@@ -2498,8 +2498,10 @@ fn a_script_ended_past_its_limit(sandbox: &Sandbox) {
         what: "step \"Install demo\" (module demo)".to_owned(),
         limit: PASSED,
     }];
+    // A build that fetches nothing: its fetcher's waits are none.
+    let waits = atomos_oci::fetch::Fetcher::default().waits();
     let started = std::time::Instant::now();
-    let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox), None, |progress| {
+    let (ran, overran) = watchdog::within(&bounds, (&Silent, sandbox, &waits), None, |progress| {
         begun_once_started(progress, || {
             sandbox.run(&mut image, &hangs, (&path_only(), ROOM))
         })
@@ -2554,12 +2556,16 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
             limit,
         }]
     };
+    // A build that fetches nothing: its fetcher's waits are none.
+    let waits = atomos_oci::fetch::Fetcher::default().waits();
     let hangs = shell(&format!("echo {STARTED}; exec busybox sleep 600"));
     let started = std::time::Instant::now();
-    let (built, overran) =
-        watchdog::within(&bounds(PASSED), (&Silent, sandbox), None, |progress| {
-            begun_once_started(progress, || recipe_built_by(&hangs))
-        });
+    let (built, overran) = watchdog::within(
+        &bounds(PASSED),
+        (&Silent, sandbox, &waits),
+        None,
+        |progress| begun_once_started(progress, || recipe_built_by(&hangs)),
+    );
     let took = started.elapsed();
     assert!(built.is_err(), "a build whose programs were killed fails");
     assert!(
@@ -2571,10 +2577,15 @@ fn a_recipe_ended_past_its_limit(sandbox: &Sandbox) {
         matches!(&overran.running, Running::Program { command, .. } if command.contains("sleep 600")),
         "{overran}"
     );
-    let (after, overran) = watchdog::within(&bounds(KEPT), (&Silent, sandbox), None, |progress| {
-        progress.began(0);
-        recipe_built_by(&shell("echo after > /out/after"))
-    });
+    let (after, overran) = watchdog::within(
+        &bounds(KEPT),
+        (&Silent, sandbox, &waits),
+        None,
+        |progress| {
+            progress.began(0);
+            recipe_built_by(&shell("echo after > /out/after"))
+        },
+    );
     assert!(overran.is_none(), "within its limit");
     let after =
         after.unwrap_or_else(|error| panic!("the next build: {}", atomos_error::said(&error)));

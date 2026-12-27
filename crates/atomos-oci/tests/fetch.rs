@@ -318,6 +318,73 @@ fn a_connection_cut_short_is_asked_again_from_its_last_byte() {
     assert_eq!(held(cache.path()).len(), 1);
 }
 
+/// A host that ends every answer early -- as deb.debian.org did on a line
+/// shaped to 2 Mbit/s, 0.1 to 4.5 MB into a range (measurement 0452) -- is
+/// asked again from the last byte for as long as each answer brings its
+/// bytes at the line's floor: such an attempt spends none of the settings'
+/// four, and the file is had over more requests than them -- the first,
+/// answered whole from its first byte, too: its next request goes on from
+/// where it was cut, as the next do.
+#[test]
+fn a_file_whose_host_cuts_every_answer_short_is_had_while_each_brings_its_bytes() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(43, 1_800_000);
+    let wanted = hosted(
+        &host,
+        cache.path(),
+        "/pool/cut-always.deb",
+        &content,
+        Fault {
+            cut_after: Some(300_000),
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    assert_eq!(had(&fetcher, &wanted), content);
+    let ranges: Vec<Option<String>> = host
+        .heard()
+        .into_iter()
+        .map(|request| request.range)
+        .collect();
+    let resumed = (1..6).map(|part| Some(format!("bytes={}-1799999", part * 300_000)));
+    assert_eq!(
+        ranges,
+        std::iter::once(None).chain(resumed).collect::<Vec<_>>()
+    );
+    assert!(ranges.len() > quick().attempts as usize);
+}
+
+/// A place that resets every answer after its first segment -- a mirror or
+/// a proxy that breaks, however fast its few bytes come -- spends an
+/// attempt each time: less than a read's chunk is no gain, and the file is
+/// given up after the settings' paced attempts rather than asked again
+/// back to back.
+#[test]
+fn a_place_that_resets_every_answer_after_its_first_segment_spends_its_attempts() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(44, 1_800_000);
+    let wanted = hosted(
+        &host,
+        cache.path(),
+        "/pool/reset-always.deb",
+        &content,
+        Fault {
+            cut_after: Some(1_400),
+            reset: true,
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(quick()).fetcher();
+    let given_up = fetcher.have(&wanted);
+    assert!(
+        matches!(&given_up, Err(Error::Unfetched { url, .. }) if *url == wanted.sources[0]),
+        "{given_up:?}"
+    );
+    assert_eq!(host.heard().len(), quick().attempts as usize);
+}
+
 #[test]
 fn a_byte_changed_on_the_way_keeps_nothing_and_says_where() {
     let host = Hosted::start();
@@ -898,7 +965,8 @@ fn a_small_file_whose_host_stands_still_is_asked_again_and_said_with_what_came()
     let took = began.elapsed();
     assert!(
         matches!(&failed, Err(Error::Unfetched { why, .. })
-            if why == "stood still: nothing came for 300ms after 5000 bytes"),
+            if why.starts_with("stood still: nothing came for 300ms after 5000 bytes in ")
+                && why.ends_with(" bytes a second")),
         "{failed:?}"
     );
     assert!(took < settings.longest(64 << 20), "{took:?}");
@@ -942,6 +1010,131 @@ fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
     assert_eq!(
         asked, ["/pool/still.deb"; 2],
         "asked again once it stood still"
+    );
+}
+
+/// A line at the slowest rate a build waits out, shared by every
+/// connection its host is given, carries every file to its end: each body
+/// is held to its share of the floor, never to the whole of it
+/// (packagefloor: sixteen transfers each held to 128 KiB/s gave a steady
+/// 2 Mbit/s line up, the line itself bringing 229 KiB/s). Eight files at
+/// 2 kB a second each, 16 kB a second together, above the slowest 10 kB:
+/// each was given up after 0.8 s when each body was held to the whole
+/// floor. And the build's wait for them is credited while their bytes
+/// come.
+#[test]
+fn a_slow_steady_archive_shared_by_every_connection_brings_every_file() {
+    let host = Hosted::start();
+    let cache = directory();
+    let files: Vec<(Wanted, Vec<u8>)> = (0..8u8)
+        .map(|seed| {
+            let content = bytes(60 + seed, 8_000);
+            let paced = Fault {
+                slow: Some(2_000),
+                ..Fault::default()
+            };
+            let path = format!("/pool/paced{seed}.deb");
+            (hosted(&host, cache.path(), &path, &content, paced), content)
+        })
+        .collect();
+    let fetcher = Scheduler::new(bounded()).fetcher();
+    let waits = fetcher.waits();
+    fetcher.ahead(files.iter().map(|(one, _)| one.clone()));
+    let began = std::time::Instant::now();
+    for (one, content) in &files {
+        assert_eq!(&had(&fetcher, one), content);
+    }
+    let took = began.elapsed();
+    assert_eq!(host.heard().len(), 8, "each asked once, none given up");
+    let waited = waits.read();
+    assert_eq!(waited.current, None, "no wait under way");
+    assert!(
+        waited.credited > Duration::ZERO && waited.credited <= took,
+        "{waited:?} of {took:?}"
+    );
+}
+
+/// The line is shared by every host's transfers, not by one host's: a file
+/// of a second host -- security.debian.org beside deb.debian.org -- that
+/// comes at its share of a line the first host's transfers fill is had,
+/// asked once. Four transfers at 4 kB a second each, 16 kB together, above
+/// the slowest 10 kB: the second host's one was given up after 0.8 s when
+/// it was held to the whole floor, its host carrying it alone.
+#[test]
+fn a_file_of_a_second_host_is_held_to_its_share_of_the_whole_line() {
+    let (busy, second) = (Hosted::start(), Hosted::start());
+    let cache = directory();
+    let paced = || Fault {
+        slow: Some(4_000),
+        ..Fault::default()
+    };
+    let crowd: Vec<Wanted> = (0..3u8)
+        .map(|seed| {
+            let path = format!("/pool/crowd{seed}.deb");
+            hosted(
+                &busy,
+                cache.path(),
+                &path,
+                &bytes(80 + seed, 20_000),
+                paced(),
+            )
+        })
+        .collect();
+    let content = bytes(90, 8_000);
+    let lone = hosted(&second, cache.path(), "/pool/lone.deb", &content, paced());
+    let fetcher = Scheduler::new(bounded()).fetcher();
+    fetcher.ahead(crowd.iter().cloned().chain(std::iter::once(lone.clone())));
+    assert_eq!(had(&fetcher, &lone), content);
+    assert_eq!(second.heard().len(), 1, "asked once, never given up");
+    for one in &crowd {
+        drop(had(&fetcher, one));
+    }
+    assert_eq!(busy.heard().len(), 3, "each asked once");
+}
+
+/// A file whose line is slower than the slowest waited out is given up by
+/// the fetcher's word, which says the address, the bytes that came and
+/// their rate: each attempt is asked again from where the last stopped,
+/// and the last attempt's shortfall is the file's answer.
+#[test]
+fn a_file_slower_than_the_floor_is_given_up_with_its_address_bytes_and_rate() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(70, 10_000);
+    let crawling = hosted(
+        &host,
+        cache.path(),
+        "/pool/crawling.deb",
+        &content,
+        Fault {
+            slow: Some(2_000),
+            ..Fault::default()
+        },
+    );
+    // One connection: the whole floor is its share.
+    let fetcher = Scheduler::new(Settings {
+        most: 1,
+        ..bounded()
+    })
+    .fetcher();
+    let failed = fetcher.have(&crawling);
+    let url = host.url("/pool/crawling.deb");
+    assert!(
+        matches!(&failed, Err(Error::Unfetched { url: said, why })
+            if *said == url
+                && why.starts_with("slower than 10000 bytes a second: ")
+                && why.contains(" bytes came in ")
+                && why.ends_with(" bytes a second")),
+        "{failed:?}"
+    );
+    let asked = host.heard();
+    assert_eq!(asked.len(), 4, "every attempt: {asked:?}");
+    assert!(
+        asked[1..].iter().all(|heard| heard
+            .range
+            .as_deref()
+            .is_some_and(|range| !range.starts_with("bytes=0-"))),
+        "each from where the last stopped: {asked:?}"
     );
 }
 
@@ -2043,7 +2236,8 @@ fn a_place_that_sends_more_or_fewer_bytes_than_the_file_has_is_not_taken() {
     let longer = wanted(&[host.url("/pool/a.deb")], cache.path(), &longer);
     assert!(matches!(
         fetcher.have(&longer),
-        Err(Error::Unfetched { why, .. }) if why == "cut short after 1000 bytes"
+        Err(Error::Unfetched { why, .. })
+            if why.starts_with("cut short after 1000 bytes in ") && why.ends_with(" bytes a second")
     ));
     // Given up, its partial files stay for whoever asks next: nothing else.
     assert!(

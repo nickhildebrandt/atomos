@@ -22,8 +22,9 @@ use crate::watchdog::Bound;
 
 /// How long each of the build's own phases may take (decision 0051): five
 /// times the slowest measured, never under 30 seconds -- and where a phase
-/// downloads, at least its bytes at one mebibyte a second, and one request
-/// lost on the way besides ([`fetching`]) ([measurement 0082]).
+/// downloads, one request lost on the way besides ([`fetching`])
+/// ([measurement 0082]). A wait for a file of the build's is no part of
+/// any phase's clock ([`crate::watchdog`]).
 ///
 /// [measurement 0082]: ../../../docs/measurements/0082-how-long-a-step-takes.md
 mod limits {

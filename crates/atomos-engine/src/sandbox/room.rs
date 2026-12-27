@@ -828,7 +828,6 @@ mod tests {
     fn what_a_step_installs_is_allowed_a_page_and_a_file_a_kibibyte() {
         let weight = crate::index::Weight {
             packages: 3,
-            fetched: 1 << 30,
             installed: 1_000,
         };
         assert_eq!(allowance(weight, 4096), (4_096_000, 1_000));

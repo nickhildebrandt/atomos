@@ -49,7 +49,10 @@
 //!   taken away only by a collection that holds the file's lock itself.
 //! - **Resumed.** A transfer cut short is asked again from its last byte
 //!   (`Range: bytes=n-`), up to [`Settings::attempts`] times with a pause
-//!   doubling from [`Settings::pause`]; its partial files are left for a
+//!   doubling from [`Settings::pause`] -- where its bytes came at its share
+//!   of the slowest line until it was cut, at once and spending no attempt:
+//!   a line whose host ends slow responses still gains, and each such
+//!   attempt carries its time's worth of bytes; its partial files are left for a
 //!   later build to go on with, and still held to the whole file's hash at
 //!   the end. A resumed file whose hash comes out wrong is fetched once
 //!   more from its first byte.
@@ -79,6 +82,7 @@ pub mod controller;
 mod files;
 pub mod range;
 mod transfer;
+mod waits;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -91,6 +95,9 @@ use crate::client::body_budget_at;
 use controller::{Controller, Ending};
 use files::{Hashed, Identity, Lock};
 use range::Span;
+use waits::Waiting;
+
+pub use waits::{Wait, Waited, Waits};
 
 /// Why a file could not be had.
 #[derive(Debug, Clone, thiserror::Error)]
@@ -336,6 +343,61 @@ impl Settings {
             .saturating_add(one_hop())
             .saturating_add(body_budget_at(limit, self.slowest, self.body_at_least))
     }
+
+    /// The slowest a transfer is waited out at where the line is shared by
+    /// `shared` connections, to every host: its share of
+    /// [`Settings::slowest`], which is the slowest *line* a build waits out,
+    /// never each connection's (packagefloor: sixteen transfers each held to
+    /// the whole floor gave a steady 2 Mbit/s line up, 229 KiB/s coming in,
+    /// measured 2026-12-27).
+    #[must_use]
+    pub fn shared(&self, shared: usize) -> u64 {
+        (self.slowest / u64::try_from(shared.max(1)).unwrap_or(u64::MAX)).max(1)
+    }
+
+    /// The most transfers any host carries at once: [`Settings::most`], or
+    /// a restrained host's own number where it is more: the share a host's
+    /// longest attempt is reckoned at, which a wait for a host whose queue
+    /// stands still waits out ([`Error::Stalled`]).
+    #[must_use]
+    pub fn most_at_once(&self) -> usize {
+        self.restrained
+            .values()
+            .copied()
+            .fold(self.most, usize::max)
+    }
+
+    /// The pause before attempt `attempt + 1`: doubling from
+    /// [`Settings::pause`], and at least what a host named, up to
+    /// [`RETRY_AFTER_MOST`].
+    #[must_use]
+    pub fn paused(&self, attempt: u32, after: Option<Duration>) -> Duration {
+        let pause = self.pause * 2u32.saturating_pow(attempt.saturating_sub(1));
+        pause.max(after.unwrap_or_default().min(RETRY_AFTER_MOST))
+    }
+
+    /// The longest the fetching of a file at `sources` places goes without
+    /// a byte of it and still fetches it: each attempt at each place, and
+    /// one more that waits for a connection of its host's, with a request
+    /// and each of its redirects unanswered for as long as one hop may
+    /// take, its body then standing still for [`Settings::still`], and the
+    /// longest pause before the next. Past it the fetcher has given its
+    /// word on the file -- had, or why not -- so a stage that waits for it
+    /// holds no silence longer than this against the build
+    /// (`atomos_engine::watchdog`), and a build that waits for another's
+    /// writing gives it as long ([`Error::Held`]).
+    #[must_use]
+    pub fn silence(&self, sources: usize) -> Duration {
+        let attempts = u32::try_from(sources.max(1))
+            .unwrap_or(u32::MAX)
+            .saturating_mul(self.attempts)
+            .saturating_add(1);
+        one_hop()
+            .saturating_mul(1 + REDIRECTS)
+            .saturating_add(self.still)
+            .saturating_add(self.paused(self.attempts, Some(RETRY_AFTER_MOST)))
+            .saturating_mul(attempts)
+    }
 }
 
 /// The longest one hop of a request waits for an answer to begin: its
@@ -486,6 +548,7 @@ impl Drop for Fetcher {
         let mut state = self.inner.lock();
         self.inner.withdraw(&mut state, self.asker);
         state.askers.remove(&self.asker);
+        state.waits.remove(&self.asker);
         drop(state);
         self.inner.changed.notify_all();
     }
@@ -523,6 +586,26 @@ impl Fetcher {
     /// answer is not it, it cannot be kept, nothing moved for longer than a
     /// transfer may take, or this fetcher stopped.
     pub fn have(&self, wanted: &Wanted) -> Result<File, Error> {
+        let mut in_wait = false;
+        let had = self.had(wanted, &mut in_wait);
+        if in_wait {
+            Inner::wait_ended(&mut self.inner.lock(), self.asker, &wanted.sha256);
+        }
+        had
+    }
+
+    /// What this build's waits for its files come to, for whoever holds a
+    /// stage that waits to its limit ([`Waits`]).
+    #[must_use]
+    pub fn waits(&self) -> Waits {
+        Waits {
+            inner: Arc::clone(&self.inner),
+            asker: self.asker,
+        }
+    }
+
+    /// [`Fetcher::have`], `in_wait` set once it waits for the file.
+    fn had(&self, wanted: &Wanted, in_wait: &mut bool) -> Result<File, Error> {
         if !nameable(wanted) {
             return Err(Error::Unnameable {
                 sha256: wanted.sha256.clone(),
@@ -574,6 +657,11 @@ impl Fetcher {
                 Some(Status::Pending) => {
                     self.inner.enqueue(&mut state, now.clone(), asker);
                     queued = true;
+                    if !*in_wait {
+                        self.inner
+                            .wait_began(&mut state, self.asker, &wanted.sha256);
+                        *in_wait = true;
+                    }
                     state = self.inner.waited(state, &wanted.sha256);
                 }
             }
@@ -678,6 +766,8 @@ struct State {
     in_flight: usize,
     /// Since when some transfer has been in flight.
     busy_since: Option<Instant>,
+    /// Each fetcher's waits for its files, by fetcher.
+    waits: BTreeMap<u64, Waiting>,
 }
 
 /// One host's queue, its connections and the search for their number.
@@ -796,8 +886,9 @@ enum Outcome {
     },
     /// No answer, or not all of it -- the connection refused or reset, a
     /// timeout, a body cut short: asked again from where it stopped, and
-    /// counted against the host's number.
-    Lost { why: String },
+    /// counted against the host's number. Whether its bytes `gained`: came
+    /// at its share of the slowest line until it ended.
+    Lost { why: String, gained: bool },
     /// A range answered with something other than it: the place gives no
     /// ranges one can rely on.
     Unranged,
@@ -847,6 +938,10 @@ struct Task {
     ranged: bool,
     /// Whether its host gives ranges one can rely on.
     ranges: bool,
+    /// How many transfers share the line as its worker took it, every
+    /// host's, itself among them ([`sharing`]): the share its body is
+    /// bounded at ([`Settings::shared`]).
+    shared: usize,
     lock: Option<Arc<Lock>>,
     superseded: Arc<AtomicBool>,
 }
@@ -1094,8 +1189,10 @@ impl Inner {
             lanes,
             files,
             writing,
+            in_flight,
             ..
         } = &mut *state;
+        let shared = sharing(lanes, *in_flight);
         let lane = self.lane(lanes, host);
         let entry = files.get_mut(&job.sha256)?;
         if entry.cut != job.cut || !matches!(entry.status, Status::Pending) {
@@ -1114,7 +1211,8 @@ impl Inner {
         }
         writing.insert(path.clone());
         entry.parts[job.part].state = PartState::Active;
-        lane.longest = lane.longest.max(self.attempt_budget(span.len()));
+        let crowded = self.settings.most_at_once();
+        lane.longest = lane.longest.max(self.attempt_budget(span.len(), crowded));
         Some(Task {
             url: entry.wanted.sources.get(entry.source)?.clone(),
             wanted: entry.wanted.clone(),
@@ -1124,6 +1222,7 @@ impl Inner {
             started: Instant::now(),
             ranged: entry.parts.len() > 1,
             ranges: lane.ranges,
+            shared,
             lock: entry.lock.clone(),
             superseded: Arc::clone(&entry.superseded),
         })
@@ -1172,7 +1271,17 @@ impl Inner {
         outcome: Outcome,
         lock: Option<Arc<Lock>>,
     ) -> Option<(Vec<Span>, Arc<Lock>)> {
-        let now = Instant::now();
+        self.settle_at(state, (host, job), (outcome, lock), Instant::now())
+    }
+
+    /// [`Inner::settle`], at `now`.
+    fn settle_at(
+        self: &Arc<Self>,
+        state: &mut State,
+        (host, job): (&str, &Job),
+        (outcome, lock): (Outcome, Option<Arc<Lock>>),
+        now: Instant,
+    ) -> Option<(Vec<Span>, Arc<Lock>)> {
         let State { lanes, files, .. } = &mut *state;
         let lane = self.lane(lanes, host);
         let entry = files
@@ -1193,14 +1302,19 @@ impl Inner {
                 self.changed.notify_all();
             }
             Outcome::Busy(held) => {
-                let quiet = match entry.foreign {
-                    Some((before, since)) if before == held => now.saturating_duration_since(since),
-                    _ => {
+                // What the other build wrote since it was looked at last:
+                // bytes that still come, for whoever waits for the file.
+                let (quiet, grown) = match entry.foreign {
+                    Some((before, since)) if before == held => {
+                        (now.saturating_duration_since(since), 0)
+                    }
+                    before => {
                         entry.foreign = Some((held, now));
-                        Duration::ZERO
+                        let grown = before.map_or(0, |(before, _)| held.saturating_sub(before));
+                        (Duration::ZERO, grown)
                     }
                 };
-                let bound = self.held_budget(&entry.wanted);
+                let bound = self.settings.silence(entry.wanted.sources.len());
                 if quiet > bound {
                     let into = entry.wanted.into.clone();
                     self.failed(state, &job.sha256, Error::Held { into, quiet });
@@ -1208,6 +1322,9 @@ impl Inner {
                 }
                 if let Some(part) = entry.parts.get_mut(job.part) {
                     part.state = PartState::Queued;
+                }
+                if grown > 0 {
+                    Self::heard(state, (None, Some(&job.sha256)), grown, now);
                 }
                 let at = now + BUSY_PAUSE;
                 self.push(state, host, &job.sha256, (job.part, job.cut), Some(at));
@@ -1233,10 +1350,12 @@ impl Inner {
             }
             Outcome::Throttled { status, after } => {
                 let why = format!("answered {status}");
-                self.again(state, (host, job), why, after);
+                self.again(state, (host, job), why, (after, false));
             }
-            Outcome::Again { why, after } => self.again(state, (host, job), why, after),
-            Outcome::Lost { why } => self.again(state, (host, job), why, None),
+            Outcome::Again { why, after } => {
+                self.again(state, (host, job), why, (after, false));
+            }
+            Outcome::Lost { why, gained } => self.again(state, (host, job), why, (None, gained)),
             Outcome::Missing(status) => {
                 self.next_source(state, &job.sha256, Error::Refused { url, status });
             }
@@ -1332,12 +1451,15 @@ impl Inner {
 
     /// Range `job.part` asked again, after its pause and not before the
     /// one its host named -- or, its attempts spent, the file's next place.
+    /// One whose bytes `gained` until it was cut is asked again at once and
+    /// spends no attempt: every such attempt carried its time's worth of
+    /// the range at the line's floor, so they end with the range.
     fn again(
         self: &Arc<Self>,
         state: &mut State,
         (host, job): (&str, &Job),
         why: String,
-        after: Option<Duration>,
+        (after, gained): (Option<Duration>, bool),
     ) {
         let Some(entry) = state.files.get_mut(&job.sha256) else {
             return;
@@ -1346,6 +1468,12 @@ impl Inner {
         let Some(part) = entry.parts.get_mut(job.part) else {
             return;
         };
+        if gained {
+            tracing::debug!("GET {url}: {why}; its bytes came at the line's floor: asked again");
+            part.state = PartState::Queued;
+            self.push(state, host, &job.sha256, (job.part, job.cut), None);
+            return;
+        }
         part.attempts += 1;
         if part.attempts >= self.settings.attempts {
             self.next_source(state, &job.sha256, Error::Unfetched { url, why });
@@ -1358,11 +1486,9 @@ impl Inner {
         self.push(state, host, &job.sha256, (job.part, job.cut), Some(at));
     }
 
-    /// The pause before attempt `attempt + 1`: doubling from the settings',
-    /// and at least what a host named, up to [`RETRY_AFTER_MOST`].
+    /// The pause before attempt `attempt + 1` ([`Settings::paused`]).
     fn pause(&self, attempt: u32, after: Option<Duration>) -> Duration {
-        let pause = self.settings.pause * 2u32.saturating_pow(attempt.saturating_sub(1));
-        pause.max(after.unwrap_or_default().min(RETRY_AFTER_MOST))
+        self.settings.paused(attempt, after)
     }
 
     /// The file cut anew -- its ranges as its host gives them now, its
@@ -1526,7 +1652,7 @@ impl Inner {
             entry.wanted.sources[entry.source].clone(),
         );
         let lane = self.lane(&mut state.lanes, &host);
-        let bound = lane.longest.max(self.attempt_budget(size)) + self.longest_pause();
+        let bound = lane.longest.max(self.attempt_budget(size, 1)) + self.longest_pause();
         let quiet = moved.max(lane.moved).elapsed();
         if quiet > bound {
             self.failed(&mut state, sha256, Error::Stalled { url, quiet });
@@ -1538,12 +1664,14 @@ impl Inner {
             .0
     }
 
-    /// The longest one attempt of a transfer of `size` bytes may take: each
-    /// hop of its redirects ([`one_hop`]), and its body ([`attempt`]).
-    fn attempt_budget(&self, size: u64) -> Duration {
+    /// The longest one attempt of a transfer of `size` bytes may take on a
+    /// line `shared` connections share: each hop of its redirects
+    /// ([`one_hop`]), and its body at its share of the slowest line
+    /// ([`Settings::shared`], [`attempt`]).
+    fn attempt_budget(&self, size: u64, shared: usize) -> Duration {
         attempt(body_budget_at(
             size,
-            self.settings.slowest,
+            self.settings.shared(shared),
             self.settings.body_at_least,
         ))
     }
@@ -1551,16 +1679,6 @@ impl Inner {
     /// The longest a range waits before it is asked again.
     fn longest_pause(&self) -> Duration {
         self.pause(self.settings.attempts, Some(RETRY_AFTER_MOST))
-    }
-
-    /// The longest another build holding `wanted`'s lock may write nothing
-    /// of it and still be fetching it: every attempt at every place, each
-    /// with its pause.
-    fn held_budget(&self, wanted: &Wanted) -> Duration {
-        let attempts = u32::try_from(wanted.sources.len())
-            .unwrap_or(u32::MAX)
-            .saturating_mul(self.settings.attempts);
-        (self.attempt_budget(wanted.size) + self.longest_pause()).saturating_mul(attempts)
     }
 
     /// The pause before attempt `attempt + 1` of fetcher `asker`'s, waited
@@ -1585,7 +1703,7 @@ impl Inner {
         url: &str,
         limit: u64,
     ) -> Result<atomos_https::Client, Error> {
-        let budget = self.attempt_budget(limit);
+        let budget = self.attempt_budget(limit, 1);
         let mut state = self.lock();
         loop {
             if let Some(stop) = Self::stopped(&state, asker) {
@@ -1639,15 +1757,19 @@ impl Inner {
     }
 
     /// Bytes arrived for `host`, of the file `sha256` where they are one's:
-    /// counted, and the file and its host marked as moving.
-    fn arrived(&self, host: &str, sha256: Option<&str>, bytes: u64) {
+    /// counted, and the file and its host marked as moving. How many
+    /// transfers the scheduler carries now, every host's: they share one
+    /// line.
+    fn arrived(&self, host: &str, sha256: Option<&str>, bytes: u64) -> usize {
         let now = Instant::now();
         let mut state = self.lock();
         state.totals.bytes += bytes;
         if let Some(entry) = sha256.and_then(|sha256| state.files.get_mut(sha256)) {
             entry.moved = now;
         }
+        Self::heard(&mut state, (Some(host), sha256), bytes, now);
         self.lane(&mut state.lanes, host).moved = now;
+        state.in_flight
     }
 
     /// A transfer of `host`'s begun at `started` ended as `ending`: judged
@@ -1743,13 +1865,31 @@ fn host_of(url: &str) -> String {
     format!("{scheme}://{authority}")
 }
 
+/// How many transfers share the line as one begins: those in flight, every
+/// host's, and those queued that their hosts' connections start at once. A
+/// body is bounded once, as it is asked ([`atomos_https::Bound`]), so the
+/// first of a burst is bounded at the share the whole burst leaves it; one
+/// that more join later is cut by its bound and asked again at once where
+/// it kept pace (`Outcome::Lost`'s `gained`).
+fn sharing(lanes: &BTreeMap<String, Lane>, in_flight: usize) -> usize {
+    let starting: usize = lanes
+        .values()
+        .map(|lane| {
+            lane.queue
+                .len()
+                .min(lane.controller.bound().saturating_sub(lane.active))
+        })
+        .sum();
+    (in_flight + starting).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::io::Read as _;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::Ordering;
-    use std::sync::{Arc, Condvar, Mutex};
+    use std::sync::{Arc, Condvar, Mutex, MutexGuard};
     use std::time::{Duration, Instant};
 
     use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -1760,9 +1900,10 @@ mod tests {
     use super::controller::Ending;
     use super::files::{self, Hashed, Identity};
     use super::{
-        BUSY_PAUSE, Error, Fetcher, Inner, Job, Outcome, PartState, Scheduler, Settings, State,
-        Status, Totals, Wanted, Working, controller, host_of,
+        BUSY_PAUSE, Error, Fetcher, Inner, Job, Outcome, PartState, RETRY_AFTER_MOST, Scheduler,
+        Settings, State, Status, Totals, Waited, Waits, Wanted, Working, controller, host_of,
     };
+    use crate::client::body_budget_at;
 
     /// The host the files of these tests are at: never asked, no worker
     /// being staffed for it but where a test runs one itself.
@@ -2082,12 +2223,7 @@ mod tests {
     #[test]
     fn another_build_holding_the_file_is_waited_for_then_given_up_as_held() {
         let directory = scratch();
-        // No attempt at all may be waited out: the holder is overdue at the
-        // first look that finds it wrote nothing.
-        let inner = scheduler(Settings {
-            attempts: 0,
-            ..Settings::default()
-        });
+        let inner = scheduler(Settings::default());
         let wanted = wanted_in(directory.path(), b"held by another build");
         let mut state = inner.lock();
         let job = asked(&inner, &mut state, &wanted, (1, true));
@@ -2103,22 +2239,35 @@ mod tests {
             queue.len() == 1 && queue[0].not_before.is_some(),
             "looked at again"
         );
-        // It wrote more: waited for anew.
+        // It wrote more: waited for anew, and heard by a wait for it.
+        inner.wait_began(&mut state, 1, &wanted.sha256);
         busy(&mut state, 9);
         assert!(matches!(state.files[&wanted.sha256].foreign, Some((9, _))));
+        assert_eq!(
+            state.waits[&1].current.as_ref().map(|wait| wait.came),
+            Some(4),
+            "what the other build wrote since it was looked at"
+        );
         assert!(matches!(
             state.files[&wanted.sha256].status,
             Status::Pending
         ));
-        // Its last write a moment ago, set rather than waited for.
-        let entry = state.files.get_mut(&wanted.sha256).expect("asked");
-        let (_, since) = entry.foreign.as_mut().expect("its holder's last write");
-        *since = since
-            .checked_sub(Duration::from_millis(1))
-            .expect("a moment before");
-        // Nothing more since: given up, and the build that asked for it
-        // ahead stopped.
-        busy(&mut state, 9);
+        // Nothing more for as long as a fetch of it goes without a byte
+        // (`Settings::silence`): still waited for. A moment past it: given
+        // up, and the build that asked for it ahead stopped.
+        let silence = inner.settings.silence(wanted.sources.len());
+        let (_, since) = state.files[&wanted.sha256]
+            .foreign
+            .expect("its holder's last write");
+        let busy_at = |state: &mut State, at| {
+            inner.settle_at(state, (HOST, &job), (Outcome::Busy(9), None), at);
+        };
+        busy_at(&mut state, since + silence);
+        assert!(matches!(
+            state.files[&wanted.sha256].status,
+            Status::Pending
+        ));
+        busy_at(&mut state, since + silence + Duration::from_millis(1));
         assert!(matches!(
             &state.files[&wanted.sha256].status,
             Status::Failed(Error::Held { into, quiet }) if *into == wanted.into && !quiet.is_zero()
@@ -2142,7 +2291,12 @@ mod tests {
         let mut state = inner.lock();
         unstaffed(&inner, &mut state);
         inner.joined(&mut state, &job, Ok(Hashed::Other(String::new())), &url);
-        inner.again(&mut state, (HOST, &job), "cut short".to_owned(), None);
+        inner.again(
+            &mut state,
+            (HOST, &job),
+            "cut short".to_owned(),
+            (None, false),
+        );
         inner.recut(&mut state, &gone);
         inner.verified(&mut state, &gone, Hashed::Other(String::new()), &url);
         let missing = Error::Refused { url, status: 404 };
@@ -2154,13 +2308,50 @@ mod tests {
         let wanted = wanted_in(directory.path(), b"one range");
         let first = asked(&inner, &mut state, &wanted, (1, false));
         let beyond = Job { part: 9, ..first };
-        inner.again(&mut state, (HOST, &beyond), "cut short".to_owned(), None);
+        inner.again(
+            &mut state,
+            (HOST, &beyond),
+            "cut short".to_owned(),
+            (None, false),
+        );
         inner.settle(&mut state, (HOST, &beyond), Outcome::Busy(0), None);
         let entry = &state.files[&wanted.sha256];
         assert!(entry.parts.len() == 1 && entry.parts[0].attempts == 0);
         drop(state);
         inner.mark_resumed(&gone);
         assert!(!inner.lock().files.contains_key(&gone));
+    }
+
+    /// A range cut short after bytes that came at its share of the floor is
+    /// queued again at once, its attempts as they were; one that did not
+    /// gain spends one and waits its pause.
+    #[test]
+    fn a_range_cut_short_spends_an_attempt_only_where_its_bytes_did_not_gain() {
+        let directory = scratch();
+        let inner = scheduler(Settings::default());
+        let mut state = inner.lock();
+        let wanted = wanted_in(directory.path(), b"one range");
+        let lost = |gained| Outcome::Lost {
+            why: "cut short after 9 bytes".to_owned(),
+            gained,
+        };
+        let queued = |state: &mut State| {
+            state
+                .lanes
+                .get_mut(HOST)
+                .and_then(|lane| lane.queue.pop())
+                .expect("its range queued again")
+        };
+        let job = asked(&inner, &mut state, &wanted, (1, false));
+        inner.settle(&mut state, (HOST, &job), lost(true), None);
+        let part = &state.files[&wanted.sha256].parts[0];
+        assert_eq!((part.attempts, part.state), (0, PartState::Queued));
+        let again = queued(&mut state);
+        assert_eq!(again.not_before, None, "asked again at once");
+        inner.settle(&mut state, (HOST, &again), lost(false), None);
+        let part = &state.files[&wanted.sha256].parts[0];
+        assert_eq!((part.attempts, part.state), (1, PartState::Queued));
+        assert!(queued(&mut state).not_before.is_some(), "after its pause");
     }
 
     #[test]
@@ -2247,7 +2438,7 @@ mod tests {
         let wanted = wanted_in(directory.path(), b"never moved");
         let mut state = inner.lock();
         asked(&inner, &mut state, &wanted, (1, false));
-        let bound = inner.attempt_budget(wanted.size) + inner.longest_pause();
+        let bound = inner.attempt_budget(wanted.size, 1) + inner.longest_pause();
         let long_ago = Instant::now()
             .checked_sub(bound + BUSY_PAUSE)
             .expect("a machine up longer than a transfer may take");
@@ -2286,7 +2477,7 @@ mod tests {
         // The one connection taken, and nothing moving for longer than any
         // transfer of the host's may take: at once where it moved that
         // long ago, and after waiting where it is a moment short of it.
-        let bound = inner.attempt_budget(64) + inner.longest_pause();
+        let bound = inner.attempt_budget(64, 1) + inner.longest_pause();
         for (ago, waits) in [
             (bound + BUSY_PAUSE, false),
             (bound.saturating_sub(BUSY_PAUSE), true),
@@ -2592,7 +2783,7 @@ mod tests {
         // of five redirects, and its body.
         let inner = scheduler(Settings::default());
         assert_eq!(
-            inner.attempt_budget(64).as_secs(),
+            inner.attempt_budget(64, 1).as_secs(),
             hop * 6 + crate::client::BODY_AT_LEAST.as_secs()
         );
     }
@@ -2624,5 +2815,153 @@ mod tests {
             b"release"
         );
         assert_eq!(hosted.heard().len(), 1);
+    }
+
+    #[test]
+    fn a_body_is_given_its_share_of_the_slowest_line_and_a_fetch_its_longest_silence() {
+        let settings = Settings::default();
+        assert_eq!(settings.shared(1), 128 << 10);
+        assert_eq!(settings.shared(16), 8 << 10);
+        assert_eq!(settings.shared(0), 128 << 10, "never shared by none");
+        let crawling = Settings {
+            slowest: 3,
+            ..Settings::default()
+        };
+        assert_eq!(crawling.shared(16), 1, "never nothing a second");
+        // The least share: of the most any host carries at once.
+        assert_eq!(settings.most_at_once(), controller::MOST);
+        let restrained = Settings {
+            restrained: BTreeMap::from([("http://a.test".to_owned(), 40)]),
+            ..Settings::default()
+        };
+        assert_eq!(restrained.most_at_once(), 40);
+        assert_eq!(settings.paused(1, None), Duration::from_secs(1));
+        assert_eq!(settings.paused(3, None), Duration::from_secs(4));
+        assert_eq!(
+            settings.paused(1, Some(Duration::from_secs(600))),
+            RETRY_AFTER_MOST
+        );
+        // Four attempts at one place and one that waits for a connection,
+        // each six hops of 70 s, 30 s standing still and a minute's pause.
+        assert_eq!(settings.silence(1), Duration::from_secs(5 * 510));
+        assert_eq!(settings.silence(2), Duration::from_secs(9 * 510));
+        assert_eq!(
+            settings.silence(0),
+            settings.silence(1),
+            "a file is at a place"
+        );
+    }
+
+    #[test]
+    fn a_wait_hears_its_files_and_their_host_and_is_credited_once_its_last_thread_ends() {
+        let directory = scratch();
+        let inner = scheduler(Settings::default());
+        let wanted = wanted_in(directory.path(), b"waited for");
+        let later = Wanted {
+            sources: vec![format!("{HOST}/later.deb")],
+            ..wanted_in(directory.path(), b"waited for later")
+        };
+        let waits = Waits {
+            inner: Arc::clone(&inner),
+            asker: 1,
+        };
+        assert_eq!(waits.read(), Waited::default(), "nothing waited for yet");
+        let mut state = inner.lock();
+        asked(&inner, &mut state, &wanted, (1, true));
+        asked(&inner, &mut state, &later, (1, true));
+        // Two threads of the fetcher's wait for one file, a third for
+        // another: one wait.
+        inner.wait_began(&mut state, 1, &wanted.sha256);
+        inner.wait_began(&mut state, 1, &wanted.sha256);
+        inner.wait_began(&mut state, 1, &later.sha256);
+        // A file nobody asked for is waited for by nobody.
+        inner.wait_began(&mut state, 1, "not asked");
+        drop(state);
+        inner.arrived(HOST, Some(&wanted.sha256), 5);
+        inner.arrived(HOST, Some(&later.sha256), 7);
+        // A small file's bytes from the host of a file waited for: its
+        // queue moves. Another host's: no wait's.
+        inner.arrived(HOST, None, 100);
+        inner.arrived("http://elsewhere.test", None, 1_000);
+        let read = waits.read();
+        let current = read.current.clone().expect("under way");
+        // Named by the file waited for the longest.
+        assert_eq!(current.url, wanted.sources[0]);
+        assert_eq!((current.size, current.came), (wanted.size, 112));
+        assert_eq!(current.silence, Settings::default().silence(1));
+        assert!(current.quiet <= current.lasted, "{current:?}");
+        assert!(read.credited <= current.lasted, "{read:?}");
+        // Another fetcher's: nothing.
+        let other = Waits {
+            inner: Arc::clone(&inner),
+            asker: 2,
+        };
+        assert_eq!(other.read(), Waited::default());
+        // The first given up: named by the one still fetched; both, by the
+        // longest waited for; neither known any more, by none.
+        let named = |state: MutexGuard<'_, State>| {
+            drop(state);
+            waits.read().current.map(|wait| wait.url)
+        };
+        let failed = |wanted: &Wanted| {
+            Status::Failed(Error::Stalled {
+                url: wanted.sources[0].clone(),
+                quiet: Duration::ZERO,
+            })
+        };
+        let mut state = inner.lock();
+        state.files.get_mut(&wanted.sha256).expect("asked").status = failed(&wanted);
+        assert_eq!(named(state), Some(later.sources[0].clone()));
+        let mut state = inner.lock();
+        state.files.get_mut(&later.sha256).expect("asked").status = failed(&later);
+        assert_eq!(named(state), Some(wanted.sources[0].clone()));
+        let mut state = inner.lock();
+        state.files.clear();
+        assert_eq!(named(state), None);
+        let mut state = inner.lock();
+        Inner::wait_ended(&mut state, 1, &wanted.sha256);
+        Inner::wait_ended(&mut state, 1, &later.sha256);
+        assert!(state.waits[&1].current.is_some(), "a thread waits still");
+        Inner::wait_ended(&mut state, 1, &wanted.sha256);
+        let ended = &state.waits[&1];
+        assert!(ended.current.is_none() && ended.files.is_empty());
+        let credited = ended.credited;
+        // A thread that waits no more where none did: nothing.
+        Inner::wait_ended(&mut state, 1, &wanted.sha256);
+        Inner::wait_ended(&mut state, 2, &wanted.sha256);
+        assert_eq!(state.waits[&1].credited, credited);
+        drop(state);
+        assert!(
+            credited >= current.lasted,
+            "the wait's whole time, its bytes still came"
+        );
+        assert_eq!(
+            waits.read(),
+            Waited {
+                credited,
+                current: None
+            }
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// On a line at the slowest rate waited out, shared alike by as
+        /// many transfers as its host is given, no body is given up:
+        /// each body's budget holds its length at its share -- for every
+        /// size the catalogue may give a package (packagefloor).
+        #[test]
+        fn no_body_is_given_up_on_a_line_at_the_floor_however_many_share_it(
+            size in 0u64..(1 << 40),
+            shared in 1usize..=(2 * controller::MOST),
+        ) {
+            let settings = Settings::default();
+            let budget = body_budget_at(size, settings.shared(shared), settings.body_at_least);
+            // Its time at an equal share, in microseconds, rounded up.
+            let takes = (u128::from(size) * shared as u128 * 1_000_000)
+                .div_ceil(u128::from(settings.slowest));
+            proptest::prop_assert!(budget.as_micros() + 1 >= takes, "{budget:?} for {size} bytes among {shared}");
+        }
     }
 }

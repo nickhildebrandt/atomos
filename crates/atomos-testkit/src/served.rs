@@ -18,7 +18,8 @@
 //! method, a directory. The directory is read when a
 //! request comes, so a file put there after the server started -- a page
 //! whose address had to be known first -- is served too. It stops when it
-//! is dropped.
+//! is dropped. A test of a slow line has every body sent at a steady rate
+//! ([`Served::paced`]).
 //!
 //! What was fetched is a page's word too: a page that fetches a file once
 //! something happened says so, and a test waits for that fetch as it is
@@ -55,13 +56,30 @@ impl Served {
     /// If no port on the loopback can be had.
     #[must_use]
     pub fn start(directory: &Path) -> Self {
+        Self::serving(Directory {
+            root: directory.to_owned(),
+            pace: None,
+        })
+    }
+
+    /// Serve the files below `directory`, each under its path there, every
+    /// body at no more than `bytes` a second: an archive on a slow, steady
+    /// line.
+    ///
+    /// # Panics
+    ///
+    /// If no port on the loopback can be had.
+    #[must_use]
+    pub fn paced(directory: &Path, bytes: usize) -> Self {
+        Self::serving(Directory {
+            root: directory.to_owned(),
+            pace: Some(bytes),
+        })
+    }
+
+    fn serving(directory: Directory) -> Self {
         Self {
-            server: http::Server::start(
-                Directory {
-                    root: directory.to_owned(),
-                },
-                SETTINGS,
-            ),
+            server: http::Server::start(directory, SETTINGS),
         }
     }
 
@@ -158,6 +176,9 @@ impl Served {
 #[derive(Debug)]
 struct Directory {
     root: PathBuf,
+    /// How many bytes a second each body is sent at, at the most, where
+    /// it is held to a rate.
+    pace: Option<usize>,
 }
 
 impl Origin for Directory {
@@ -175,9 +196,13 @@ impl Origin for Directory {
         else {
             return Answer::new(404);
         };
-        Answer::new(200)
+        let answer = Answer::new(200)
             .with("Content-Type", content_type(&name))
-            .with_body(bytes)
+            .with_body(bytes);
+        match self.pace {
+            Some(bytes) => answer.paced(bytes),
+            None => answer,
+        }
     }
 }
 
@@ -409,6 +434,31 @@ mod tests {
         );
     }
 
+    /// Verifies: STD-TEST-12. Technique: boundary value. Oracle: the
+    /// pace's own arithmetic.
+    ///
+    /// A paced directory sends each body whole, and no faster than its
+    /// rate: 60,000 bytes at 100,000 a second take 0.6 s at the least.
+    #[test]
+    fn a_paced_directory_sends_each_body_whole_at_its_rate() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-served-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let bytes: Vec<u8> = (0..60_000u32).map(|i| (i % 251) as u8).collect();
+        std::fs::write(temporary.path().join("data.bin"), &bytes).expect("the bytes");
+        let served = Served::paced(temporary.path(), 100_000);
+        let started = Instant::now();
+        let get = asked(&served, "GET /data.bin HTTP/1.1\r\n\r\n");
+        let took = started.elapsed();
+        let whole = Response::read(&get, &Limits::STANDARD)
+            .expect("a head that reads")
+            .expect("the head whole");
+        assert_eq!(&get[whole.length..], &bytes[..]);
+        assert!(took >= Duration::from_millis(600), "{took:?}");
+        assert_eq!(served.fetched("data.bin"), 1);
+    }
+
     #[test]
     fn a_connection_not_accepted_is_waited_out_and_the_next_answered() {
         // Out of descriptors twice, then a request for a file, then out of
@@ -431,6 +481,7 @@ mod tests {
         let serving = Serving::new(
             Directory {
                 root: temporary.path().to_owned(),
+                pace: None,
             },
             SETTINGS,
         );

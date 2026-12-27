@@ -88,6 +88,14 @@ the side a limit should err on.
   index gives for the names the step installs (`Catalogue::weight`), each
   package counted at the first step that installs it.
 
+  **2026-12-27:** the fetching left the allowance ([measurement
+  0452](0452-the-packages-on-a-slow-line.md), M15.139). A step's limit
+  counts its unpacking at 600 ms a mebibyte alone; its wait for its
+  packages stands its clock, but for a silence past the longest its
+  fetcher goes without a byte and still fetches. The mebibyte a second
+  above held no line under 8 Mbit/s: the stage ended a build whose
+  packages still came.
+
 ## The desktop
 
 The minimal GNOME of 0081 (list A) as a project of its own, built with

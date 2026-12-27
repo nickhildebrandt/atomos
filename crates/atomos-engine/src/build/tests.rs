@@ -1,0 +1,989 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of a build's assembly, its delivery and its record.
+
+#![cfg(test)]
+
+/// Verifies: REQ-BUILD-711. Technique: partition, a plan that installs
+/// or not. Oracle: specification (the stage is one of a plan that
+/// installs).
+#[test]
+fn the_image_s_caches_are_built_only_in_their_stage() {
+    use atomos_modulekit::rootfs::Rootfs;
+    use atomos_modulekit::sandbox::Refusing;
+
+    // A plan that installs nothing has no stage: nothing is laid.
+    let mut none = Rootfs::new();
+    super::caches_built(&Refusing, (&mut none, None), None, &crate::progress::Silent)
+        .expect("no stage");
+    assert!(none.is_empty());
+    // In its stage, over a tree that holds none of the seven builders,
+    // the stamps are laid and no sandbox is asked.
+    let mut tree = Rootfs::new();
+    super::caches_built(
+        &Refusing,
+        (&mut tree, None),
+        Some(0),
+        &crate::progress::Silent,
+    )
+    .expect("built");
+    assert!(tree.exists("/etc/.updated") && tree.exists("/var/.updated"));
+}
+
+#[test]
+fn the_verity_partition_is_made_again_byte_for_byte_from_the_system_and_its_line() {
+    // Requirement: one rule for slot A's verity partition (setupinstall
+    // review, finding 5) -- atomos Setup makes it again from the system
+    // the kernel verified and the salt the UKI's line names, and writes
+    // what the build wrote. Technique: example, two machines' names, as
+    // the salt is the configuration's. Oracle: the writer over the image
+    // and the salt `rooted` reads back from the line, as Setup calls it.
+    for name in ["gw", "desk"] {
+        let config = atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, "")
+            .expect("it reads");
+        let system = super::slotted(
+            &config,
+            vec![3; 5 * atomos_image::verity::BLOCK],
+            ("20261223T0900Z".to_owned(), b"MZ".to_vec()),
+        )
+        .expect("slotted");
+        let (root, salt) = atomos_image::verity::rooted(&system.verity.verity.cmdline())
+            .expect("the line names the root and the salt");
+        assert_eq!(root, system.verity.verity.root);
+        let again = atomos_image::verity::write(&system.image, salt).expect("whole blocks");
+        assert!(
+            again.partition == system.verity.partition,
+            "{name}: Setup's partition is not the build's"
+        );
+    }
+}
+
+/// Verifies: REQ-BOOT-212. Technique: boundary. Oracle: specification.
+#[test]
+fn a_workload_whose_units_declare_more_tasks_than_its_bound_is_refused() {
+    // A machine of the recommended configuration, its image's least
+    // memory what an empty boot image needs: its workload's own units
+    // within the bound that machine's `MemTotal` gets build, one task
+    // past it is refused, naming the unit and the finding -- as is the
+    // higher bound of the installed memory, which the machine never
+    // gets; a unit with no ceiling is never counted.
+    use atomos_config::requirements::Tasking;
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let least = crate::manifest::needed(&config, b"").minimum.memory;
+    let kept = atomos_config::memory::Shares::of(&config).kept();
+    let bound =
+        atomos_config::layers::workload_tasks(atomos_config::requirements::mem_total(least), kept);
+    let installed = atomos_config::layers::workload_tasks(least, kept);
+    assert!(installed > bound, "{installed} against {bound}");
+    let units = |most: u64| {
+        [
+            Tasking {
+                unit: "a.service".to_owned(),
+                most: Some(most),
+            },
+            Tasking {
+                unit: "web.service".to_owned(),
+                most: None,
+            },
+        ]
+    };
+    super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(bound), b"")
+        .expect("within its bound");
+    super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(installed), b"")
+        .expect_err("beyond the bound the machine gets");
+    let refused =
+        super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(bound + 1), b"")
+            .expect_err("beyond its bound");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("The workload's units declare more tasks than its bound holds")
+            && said.contains("a.service"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
+#[test]
+fn a_unit_whose_ceiling_is_below_its_start_is_refused() {
+    // A machine of the recommended configuration: a tree whose unit's
+    // start fits builds; at a ceiling of one, the start that also holds
+    // the helper for its state directory is refused, naming the unit
+    // and the finding.
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let tree = |ceiling: u32| {
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        rootfs
+            .put(
+                "/usr/lib/systemd/system/bluetooth.service",
+                atomos_modulekit::rootfs::Entry::file(
+                    format!("[Service]\nStateDirectory=bluetooth\nTasksMax={ceiling}\n"),
+                    0o644,
+                ),
+            )
+            .expect("a unit's path");
+        rootfs
+    };
+    super::starts_within_their_tasks(&config, "gw.atomos.yaml", &tree(2)).expect("its start fits");
+    let refused = super::starts_within_their_tasks(&config, "gw.atomos.yaml", &tree(1))
+        .expect_err("below its start");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("A unit's task ceiling is below what its start holds")
+            && said.contains("bluetooth.service holds 1 at most and its start 2"),
+        "{said}"
+    );
+}
+
+/// What the build's refusals of packages are tested on, one shape for
+/// every such test: an index's rows, installed packages, a plan of one
+/// step and what the resolver chooses for it.
+pub(in crate::build) mod fixtures {
+    use atomos_modulekit::packages::Chosen;
+    use atomos_modulekit::step::Step;
+
+    use crate::index::Catalogue;
+    use crate::keys::Key;
+    use crate::manifest::Package;
+    use crate::plan::{Plan, Planned};
+    use crate::resolve::Universe;
+
+    /// A row of an index's table: the package at version 1, its source and
+    /// what it depends on.
+    pub(in crate::build) fn row(name: &str, source: &str, depends: &str) -> String {
+        format!(
+            "{name}\t1\tamd64\t{:064x}\tpool/x/{name}_1_amd64.deb\t10\t10\t\t{depends}\t\tno\t\
+             optional\t{source}\t\t\n",
+            name.len()
+        )
+    }
+
+    /// The package `name` as the finished tree's inventory has it, at the
+    /// version [`row`] writes.
+    pub(in crate::build) fn package(name: &str) -> Package {
+        Package {
+            name: name.to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: None,
+            url: None,
+            built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
+        }
+    }
+
+    /// A plan of one step, `module`'s, that installs `names`.
+    pub(in crate::build) fn plan(module: &'static str, names: &[&str]) -> Plan {
+        let module = atomos_modulekit::module::ModuleId::new(module);
+        let mut step = Step::new(module, "a step", atomos_modulekit::limit::Limit::minutes(1));
+        step.installs = names.iter().map(|name| (*name).to_owned()).collect();
+        Plan {
+            steps: vec![Planned {
+                step,
+                module,
+                key: Key::root(),
+                installs: true,
+            }],
+        }
+    }
+
+    /// What the steps of `plan` would install from `catalogue`, as the build
+    /// asks the resolver once for every refusal.
+    pub(in crate::build) fn planned(plan: &Plan, catalogue: &Catalogue) -> Vec<(Chosen, usize)> {
+        crate::supply::planned(plan, (catalogue, &Universe::of(catalogue)))
+    }
+}
+
+/// A release file of `url`, signed at `date` seconds since the epoch.
+fn release(url: &str, date: u64) -> crate::upstream::ReleaseFile {
+    crate::upstream::ReleaseFile {
+        url: url.to_owned(),
+        date,
+        indexes: Vec::new(),
+        snapshot: None,
+    }
+}
+
+#[test]
+fn the_version_is_the_newest_moment_of_the_inputs_the_lock_holds() {
+    // Q-325, amended 2026-12-23: the newest date among the release
+    // files of the archive's state -- the security suite's here, signed
+    // after the release's own -- to the minute; the same for every build
+    // of that state, whenever it runs.
+    let releases = vec![
+        release(
+            "http://deb.debian.org/debian/dists/trixie/InRelease",
+            1_796_000_000,
+        ),
+        release(
+            "http://security.debian.org/debian-security/dists/trixie-security/InRelease",
+            1_796_774_459,
+        ),
+    ];
+    for upstream in [
+        super::Asked::Answered {
+            source: "the archive".to_owned(),
+            state: [1; 32],
+            releases: releases.clone(),
+        },
+        super::Asked::Recorded {
+            source: "the record".to_owned(),
+            state: [1; 32],
+            releases: releases.clone(),
+        },
+        super::Asked::Remembered {
+            source: "the archive".to_owned(),
+            state: [1; 32],
+            releases: releases.clone(),
+            since: std::time::UNIX_EPOCH,
+            why: "offline".to_owned(),
+        },
+    ] {
+        // 1_796_774_459 s is 2026-12-09 00:00:59 UTC: its minute.
+        assert_eq!(
+            super::versioned(None, &upstream).expect("a version"),
+            "20261209T0000Z"
+        );
+        // A version asked for is the version, whatever the inputs.
+        assert_eq!(
+            super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
+            "20261214T0517Z"
+        );
+    }
+}
+
+#[test]
+fn an_image_whose_inputs_have_no_moment_and_no_version_asked_is_refused() {
+    for upstream in [
+        super::Asked::Nothing,
+        super::Asked::Unknown {
+            source: "the archive".to_owned(),
+            why: "offline".to_owned(),
+        },
+    ] {
+        let refused = super::versioned(None, &upstream).expect_err("no version");
+        assert!(
+            matches!(refused, super::Error::Unversioned),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(
+            super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
+            "20261214T0517Z"
+        );
+    }
+}
+
+#[test]
+fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
+    let mut config =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
+    config.published = Some(atomos_config::schema::update::Published {
+        project: "office".to_owned(),
+        at: atomos_config::error::Location { line: 1, column: 1 },
+        administrators: Vec::new(),
+        recovery: None,
+        brake: atomos_brake::limits::Limits::default(),
+        entries: atomos_brake::kept::Kept::default(),
+    });
+    let declared = config
+        .published
+        .as_ref()
+        .expect("published")
+        .declaration()
+        .release_line();
+    let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+    rootfs
+        .write("/usr/lib/os-release", b"ID=debian\n", 0o644)
+        .expect("written");
+    let stamped = super::stamped(
+        &config,
+        (Some("20261214T0517Z"), &super::Asked::Nothing),
+        &mut rootfs,
+    )
+    .expect("stamped");
+    assert_eq!(stamped, "20261214T0517Z");
+    assert_eq!(
+        String::from_utf8_lossy(rootfs.read("/usr/lib/os-release").expect("there")),
+        format!("ID=debian\nIMAGE_VERSION=20261214T0517Z\n{declared}\n")
+    );
+    // No moment and none asked: refused before the root is touched.
+    let refused = super::stamped(&config, (None, &super::Asked::Nothing), &mut rootfs)
+        .expect_err("no version");
+    assert!(
+        matches!(refused, super::Error::Unversioned),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    // A root that cannot take the file: said, the build stopped.
+    let mut blocked = atomos_modulekit::rootfs::Rootfs::new();
+    blocked
+        .write("/usr/lib", b"a file", 0o644)
+        .expect("written");
+    let refused = super::stamped(
+        &config,
+        (Some("20261214T0517Z"), &super::Asked::Nothing),
+        &mut blocked,
+    )
+    .expect_err("refused");
+    assert!(
+        matches!(refused, super::Error::Stated(_)),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
+#[test]
+fn a_system_is_carried_in_a_disk_s_slot_as_it_was_built() {
+    let image = vec![7; 3 * atomos_image::verity::BLOCK];
+    let verity = atomos_image::verity::write(&image, [1; 32]).expect("held");
+    let system = super::System {
+        image: image.clone(),
+        verity: verity.clone(),
+        version: "20261214T0517Z".to_owned(),
+        loader: b"MZ, systemd-boot".to_vec(),
+    };
+    let slot = system.in_its_slot();
+    assert_eq!(slot.image, image.as_slice());
+    assert_eq!(slot.verity, verity.partition.as_slice());
+    assert_eq!(slot.held, verity.verity);
+    assert_eq!(slot.version, "20261214T0517Z");
+    assert_eq!(slot.loader, b"MZ, systemd-boot");
+}
+
+#[test]
+fn the_log_says_how_many_steps_ran_how_many_came_from_the_cache_and_how_long() {
+    use std::time::Duration;
+
+    let report = crate::run::Report {
+        ran: vec!["one".to_owned(), "two".to_owned()],
+        reused: vec!["three".to_owned()],
+        ..crate::run::Report::default()
+    };
+    assert_eq!(
+        super::steps_said(&report, Duration::from_millis(1500)),
+        "the steps: 2 ran, 1 from the cache, in 1.5s"
+    );
+}
+
+mod allowances {
+    //! What each step that installs may take besides its limit, the
+    //! root's packages counted on the first (Q-375).
+
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use atomos_modulekit::limit::Limit;
+    use atomos_modulekit::module::ModuleId;
+    use atomos_modulekit::step::Step;
+
+    use crate::index::Catalogue;
+    use crate::keys::Key;
+    use crate::plan::{Plan, Planned};
+    use crate::progress::Progress;
+
+    /// Whoever watches, keeping what each stage was allowed.
+    #[derive(Default)]
+    struct Allowing(Mutex<Vec<(usize, Duration)>>);
+
+    impl Progress for Allowing {
+        fn allows(&self, stage: usize, more: Duration) {
+            self.0
+                .lock()
+                .expect("held by nobody else")
+                .push((stage, more));
+        }
+    }
+
+    /// A step of `module`, which installs `names`, and whose module can.
+    fn planned(module: &'static str, installs: bool, names: &[&str]) -> Planned {
+        let id = ModuleId::new(module);
+        Planned {
+            step: Step::new(id, module, Limit::minutes(2)).installs(names.to_vec()),
+            module: id,
+            key: Key::root(),
+            installs,
+        }
+    }
+
+    #[test]
+    fn the_root_s_packages_are_allowed_on_the_first_step_that_installs() {
+        // The root's zlib1g and base-files, and vim: 3 MiB, 2 MiB and 1
+        // MiB unpacked.
+        let catalogue = Catalogue::of(
+            "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t1000\t3072\t\t\t\tno\t\t\t\t\n\
+             base-files\t13.8\tamd64\tbb\tpool/b.deb\t1000\t2048\t\t\t\tno\t\t\t\t\n\
+             vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1000\t1024\t\t\t\tno\t\t\t\t\n",
+            "http://archive/debian",
+            Some(crate::index::Component::Main),
+        )
+        .expect("a kept table");
+        let root = ["zlib1g".to_owned(), "base-files".to_owned()];
+
+        let plan = Plan {
+            steps: vec![
+                planned("hostname", false, &[]),
+                planned("apt", true, &[]),
+                planned("packages", true, &["vim"]),
+            ],
+        };
+        let progress = Allowing::default();
+        super::super::allowed(&plan, (&catalogue, &root), &progress, 10);
+        let unpacking = |installed| {
+            crate::watchdog::allowance(crate::index::Weight {
+                packages: 1,
+                installed,
+            })
+        };
+        assert_eq!(
+            progress.0.into_inner().expect("held by nobody else"),
+            [(11, unpacking(5 << 10)), (12, unpacking(1 << 10))],
+            "the root what it unpacks, and the install its own; nothing for a step that \
+             installs nothing"
+        );
+    }
+
+    /// Verifies: Q-308. Technique: boundary (the machine, a byte each side), partition (installs, not; the root's, a step's own). Oracle: specification (dpkg-gencontrol(1)'s Installed-Size, the sum of memory and swap).
+    /// A room per step, worked out as the timeouts are, the memory and
+    /// swap it needs checked: a step's room grows by a page and a file
+    /// for each kibibyte its packages unpack to, the root's on the first
+    /// that installs; a step without one stays without; and the largest
+    /// room of the steps that run is held to the machine.
+    #[test]
+    fn a_step_s_room_grows_by_what_it_installs_and_the_largest_that_runs_fits_the_machine() {
+        use atomos_modulekit::room::Room;
+
+        use crate::sandbox::room::Machine;
+
+        // The root's zlib1g and base-files unpack to 100 KiB and 50, vim
+        // to 1,000.
+        let catalogue = Catalogue::of(
+            "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t1\t100\t\t\t\tno\t\t\t\t\n\
+             base-files\t13.8\tamd64\tbb\tpool/b.deb\t1\t50\t\t\t\tno\t\t\t\t\n\
+             vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1\t1000\t\t\t\tno\t\t\t\t\n",
+            "http://archive/debian",
+            Some(crate::index::Component::Main),
+        )
+        .expect("a kept table");
+        let laying = ["zlib1g".to_owned(), "base-files".to_owned()];
+        let room = Room::mebibytes(8, 16);
+        let roomed = |module, names: &[&str]| {
+            let mut planned = planned(module, true, names);
+            planned.step = planned.step.bounded(room);
+            planned
+        };
+        let mut plan = Plan {
+            steps: vec![
+                planned("hostname", false, &[]),
+                roomed("apt", &[]),
+                roomed("packages", &["vim"]),
+            ],
+        };
+        let weights =
+            super::super::allowed(&plan, (&catalogue, &laying), &crate::progress::Silent, 0);
+        super::super::grown(&mut plan, &weights);
+        let page = u64::try_from(atomos_syscall::system::page_size().expect("a page size"))
+            .expect("a page size");
+        let rooms: Vec<Option<Room>> = plan.steps.iter().map(|planned| planned.step.room).collect();
+        let (laid, vim) = (room.and((150 * page, 150)), room.and((1000 * page, 1000)));
+        assert_eq!(rooms, [None, Some(laid), Some(vim)]);
+
+        let machine = |bytes| Machine {
+            memory: bytes / 2,
+            swap: bytes - bytes / 2,
+        };
+        assert_eq!(
+            super::super::held_by(machine(vim.bytes()), &plan, 0).ok(),
+            Some(())
+        );
+        let short =
+            super::super::held_by(machine(vim.bytes() - 1), &plan, 0).expect_err("a byte short");
+        assert!(
+            atomos_error::said(&short).contains("which this machine cannot hold"),
+            "{}",
+            atomos_error::said(&short)
+        );
+        assert_eq!(
+            super::super::held_by(machine(laid.bytes()), &plan, 2)
+                .err()
+                .map(|error| atomos_error::said(&error).contains(&vim.to_string())),
+            Some(true),
+            "the step that runs, and is the largest, is named"
+        );
+        assert_eq!(
+            super::super::held_by(machine(0), &plan, 3).ok(),
+            Some(()),
+            "a plan whose every step is kept runs nothing, and needs no room"
+        );
+    }
+}
+
+mod programs {
+    //! The programs of atomos's own the configuration's modules run, each
+    //! laid where the table of programs places it, with its module's
+    //! mode -- and the build handed one when, and only when, a module
+    //! runs it.
+
+    use atomos_config::schema::Config;
+    use atomos_modulekit::module::{Module, Runs};
+    use atomos_modulekit::registry::Registry;
+    use atomos_modulekit::rootfs::Rootfs;
+    use atomos_programs::POOLS;
+
+    use crate::build::{Error, deliver, programs_laid};
+
+    const POOLED: &str = "pools:\n  - name: data\n    disks: 1\n    \
+                          mirrored: false\n    datasets:\n      - name: srv\n        \
+                          path: /srv\n";
+
+    /// A module that runs `atomos-pools` for a machine with a pool, root's
+    /// alone, as the storage module does, and does nothing else.
+    struct Pooling;
+
+    impl Module for Pooling {
+        fn id(&self) -> atomos_modulekit::module::ModuleId {
+            atomos_modulekit::module::ModuleId::new("pooling")
+        }
+
+        fn programs(&self) -> &'static [Runs] {
+            &[Runs {
+                program: &POOLS,
+                mode: 0o700,
+            }]
+        }
+
+        fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+            config.is_persistent()
+        }
+    }
+
+    /// A program that needs nothing to start, as far as anything asks: a
+    /// program for x86-64 linked statically, as the one writer of a
+    /// test's ELF files makes one.
+    fn program() -> Vec<u8> {
+        atomos_testkit::elf::Builder::new()
+            .statically_linked()
+            .bytes()
+    }
+
+    /// The machine `gw` of `source`, with the programs `handed` laid into
+    /// `rootfs`.
+    fn laid(source: &str, handed: &[(&str, &[u8])], mut rootfs: Rootfs) -> Result<Rootfs, Error> {
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", source).expect("it reads");
+        let registry = Registry::new(vec![Box::new(Pooling)], |_| {
+            atomos_modulekit::registry::Derived::new(1, false)
+        })
+        .expect("one module");
+        let handed: deliver::Programs = handed
+            .iter()
+            .map(|(name, bytes)| ((*name).to_owned(), bytes.to_vec()))
+            .collect();
+        programs_laid(&config, &registry, &mut rootfs, &handed).map(|()| rootfs)
+    }
+
+    #[test]
+    fn a_program_a_module_runs_is_laid_where_the_table_places_it_with_its_mode() {
+        // Requirement: every program a module runs is in the image at
+        // its role's path, with its module's mode. Technique: a module
+        // that runs atomos-pools for a machine with a pool. Oracle: the
+        // table's path and the module's mode.
+        let program = program();
+        let rootfs = laid(POOLED, &[(POOLS.name, &program)], Rootfs::new()).expect("laid");
+        assert_eq!(rootfs.read(POOLS.path), Some(&program[..]));
+        assert_eq!(
+            rootfs
+                .entries()
+                .get(&POOLS.path[1..])
+                .map(|entry| entry.mode),
+            Some(0o700)
+        );
+        // A machine without a pool, handed nothing: nothing to lay.
+        assert_eq!(
+            laid("", &[], Rootfs::new()).expect("laid").entries().len(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_build_handed_the_wrong_programs_is_refused_naming_the_program() {
+        // Requirement: the build is handed exactly the programs the
+        // modules run. Technique: equivalence classes -- one missing,
+        // one more. Oracle: the error and what it says.
+        let missing = laid(POOLED, &[], Rootfs::new()).expect_err("none handed");
+        assert!(
+            matches!(&missing, Error::Program(name, true) if name == POOLS.name),
+            "{missing:?}"
+        );
+        assert_eq!(
+            missing.to_string(),
+            "the configuration runs atomos-pools, and the build was handed none"
+        );
+        let more = laid("", &[(POOLS.name, &program())], Rootfs::new()).expect_err("one more");
+        assert!(
+            matches!(&more, Error::Program(name, false) if name == POOLS.name),
+            "{more:?}"
+        );
+        assert_eq!(
+            more.to_string(),
+            "the configuration runs no atomos-pools, and the build was handed one"
+        );
+    }
+
+    #[test]
+    fn a_program_the_image_cannot_take_is_refused_before_the_machine_starts() {
+        // Requirement: a program the image cannot run, or cannot hold
+        // where it goes, stops the build. Technique: bytes that are no
+        // program; a directory in the program's place. Oracle: the error.
+        assert!(matches!(
+            laid(POOLED, &[(POOLS.name, b"no program")], Rootfs::new()),
+            Err(Error::Deliver(_))
+        ));
+        let mut occupied = Rootfs::new();
+        occupied
+            .directory(POOLS.path, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
+            .expect("a directory");
+        let refused = laid(POOLED, &[(POOLS.name, &program())], occupied).expect_err("occupied");
+        assert!(matches!(refused, Error::ProgramLaid(_, _)), "{refused:?}");
+        assert!(
+            refused
+                .to_string()
+                .starts_with("putting atomos-pools into the image: "),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+mod vault {
+    //! The vault, put into an image whose vault opens at boot, root's
+    //! alone.
+
+    use atomos_modulekit::rootfs::Rootfs;
+
+    use crate::build::{Error, VAULT, fit_the_vault};
+
+    #[test]
+    fn the_vault_is_root_s_alone_and_refused_for_a_machine_without_one() {
+        // A vault that opens for a PPPoE password.
+        let config = atomos_config::recommended::on(
+            "networks:\n  - name: wan\n    internet: exposed\n",
+            "target: vm\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      \
+             password: vault:isp\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("the machine assembles");
+        let mut rootfs = Rootfs::new();
+        fit_the_vault(&config, &mut rootfs, "the vault").expect("fitted");
+        assert_eq!(rootfs.read(VAULT), Some(&b"the vault"[..]));
+        assert_eq!(
+            rootfs.entries().get(&VAULT[1..]).map(|entry| entry.mode),
+            Some(0o600)
+        );
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        assert!(matches!(
+            fit_the_vault(&bare, &mut Rootfs::new(), "the vault"),
+            Err(Error::Vaulting(false))
+        ));
+        let mut occupied = Rootfs::new();
+        occupied
+            .directory(VAULT, 0o700, atomos_modulekit::rootfs::Owner::ROOT)
+            .expect("a directory");
+        assert!(matches!(
+            fit_the_vault(&config, &mut occupied, "the vault"),
+            Err(Error::Vault(_))
+        ));
+    }
+}
+
+mod unchecked {
+    //! What a build says when a package step came from the cache unchecked.
+
+    use atomos_modulekit::module::ModuleId;
+    use atomos_modulekit::step::Step;
+
+    use crate::build::unchecked;
+    use crate::keys::Key;
+    use crate::miss::{Miss, Outcome};
+    use crate::plan::{Plan, Planned};
+    use crate::run::Report;
+    use crate::upstream::Asked;
+
+    fn plan(installs: &[bool]) -> Plan {
+        Plan {
+            steps: installs
+                .iter()
+                .map(|installs| Planned {
+                    step: Step::new(
+                        ModuleId::new("m"),
+                        "a step",
+                        atomos_modulekit::limit::Limit::minutes(1),
+                    ),
+                    module: ModuleId::new("m"),
+                    key: Key::root(),
+                    installs: *installs,
+                })
+                .collect(),
+        }
+    }
+
+    fn report(from_cache: &[bool]) -> Report {
+        Report {
+            outcomes: from_cache
+                .iter()
+                .map(|&cached| {
+                    if cached {
+                        Outcome::FromTheCache
+                    } else {
+                        Outcome::Ran(Miss::Absent)
+                    }
+                })
+                .collect(),
+            ..Report::default()
+        }
+    }
+
+    #[test]
+    fn a_package_step_from_the_cache_that_nothing_checked_is_said() {
+        let said = unchecked(
+            &plan(&[false, true]),
+            &report(&[true, true]),
+            &Asked::Nothing,
+        )
+        .expect("said");
+        assert_eq!(said.id(), "packages-not-checked");
+        let said = said.text;
+        assert!(said.contains("not checked"), "{said}");
+        assert!(said.contains("--fresh"), "what to do about it: {said}");
+    }
+
+    #[test]
+    fn nothing_is_said_when_nothing_was_served_unchecked() {
+        // The package step ran: apt asked the archive itself.
+        assert_eq!(
+            unchecked(
+                &plan(&[false, true]),
+                &report(&[true, false]),
+                &Asked::Nothing
+            ),
+            None
+        );
+        // Nothing installs.
+        assert_eq!(
+            unchecked(&plan(&[false]), &report(&[true]), &Asked::Nothing),
+            None
+        );
+        // The archive was asked, and its answer is what the step was kept under.
+        let answered = Asked::Answered {
+            source: "the archive".to_owned(),
+            state: [1; 32],
+            releases: Vec::new(),
+        };
+        assert_eq!(unchecked(&plan(&[true]), &report(&[true]), &answered), None);
+    }
+}
+
+mod told {
+    //! What a build says about the finished tree.
+
+    use crate::build::about_the_tree;
+    use crate::manifest::Package;
+
+    fn package(name: &str, sha256: Option<&str>) -> Package {
+        Package {
+            name: name.to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: sha256.map(str::to_owned),
+            url: None,
+            built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_package_without_its_checksum_is_said_when_the_indexes_were_read() {
+        let packages = [package("vim", Some("ab")), package("superseded", None)];
+        let told = about_the_tree(&packages, TODAY, true);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].id(), "packages-without-checksum");
+        assert!(
+            told[0].text.contains("1 installed package(s)"),
+            "{}",
+            told[0].text
+        );
+        assert!(told[0].text.ends_with(": superseded"), "{}", told[0].text);
+        assert_eq!(about_the_tree(&packages, TODAY, false), Vec::new());
+    }
+
+    /// A day this atomos's Debian has years of support left on.
+    const TODAY: i64 = 1_793_577_600;
+
+    /// Requirement: the exposure of a systemd before 263 -- a unit
+    /// under `ProtectSystem=strict` can write `/run` -- is said once
+    /// for the image, for the one cause (the coordinator's ruling of
+    /// 2026-12-25 on systemdrecipe's review, decision 1). Technique:
+    /// boundary values of the version -- Debian's 257, 262, 263, a
+    /// later one, an epoch-less word that is no number, no systemd.
+    /// Oracle: v263's release notes.
+    #[test]
+    fn a_systemd_before_263_is_said_once_as_the_walls_it_leaves_open() {
+        let with = |version: &str| {
+            let mut systemd = package("systemd", Some("ab"));
+            systemd.version = version.to_owned();
+            about_the_tree(&[systemd, package("vim", Some("cd"))], TODAY, true)
+        };
+        for version in ["257.13-1~deb13u1", "262"] {
+            let told = with(version);
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert_eq!(told[0].id(), "systemd-walls-open");
+            assert!(
+                told[0]
+                    .text
+                    .starts_with(&format!("the image's systemd is {version}: before 263")),
+                "{}",
+                told[0].text
+            );
+        }
+        for version in ["263", "264.1-1", "unknown"] {
+            assert_eq!(with(version), Vec::new(), "{version}");
+        }
+        assert_eq!(
+            about_the_tree(&[package("vim", Some("cd"))], TODAY, true),
+            Vec::new()
+        );
+    }
+
+    #[test]
+    fn the_end_of_the_debian_s_support_is_said_from_half_a_year_before() {
+        assert_eq!(about_the_tree(&[], TODAY, true), Vec::new());
+        let told = about_the_tree(
+            &[],
+            atomos_config::debian::ENDS.at - 10 * 24 * 60 * 60,
+            true,
+        );
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].id(), "debian-support-ending");
+        assert!(told[0].text.contains("in 10 days"), "{}", told[0].text);
+    }
+
+    #[test]
+    fn an_image_of_another_debian_is_refused_naming_both() {
+        let refused = crate::build::Error::Debian("14.1".to_owned()).to_string();
+        assert!(
+            refused.contains("Debian 14.1") && refused.contains("Debian 13 (trixie)"),
+            "{refused}"
+        );
+        let none = crate::build::Error::Debian(String::new()).to_string();
+        assert!(
+            none.contains("no Debian release /etc/debian_version names"),
+            "{none}"
+        );
+    }
+
+    /// Requirement: decision 0044 (one Debian), read where base-files
+    /// says it, since the system's own os-release names atomos (M24.56).
+    /// Technique: equivalence classes of the file -- this release, a
+    /// point release, another release, testing's codename, none. Oracle:
+    /// Debian's `debian_version` form.
+    #[test]
+    fn the_debian_an_image_is_is_what_base_files_says_and_not_its_os_release() {
+        use atomos_modulekit::rootfs::Rootfs;
+        let image = |said: Option<&str>| {
+            let mut rootfs = Rootfs::new();
+            // What the system says it is, which is not what the
+            // packages are.
+            rootfs
+                .write(
+                    "/usr/lib/os-release",
+                    b"NAME=\"atomos\"\nID=atomos\n",
+                    0o644,
+                )
+                .expect("written");
+            if let Some(said) = said {
+                rootfs
+                    .write("/etc/debian_version", said.as_bytes(), 0o644)
+                    .expect("written");
+            }
+            rootfs
+        };
+        for this in ["13.8\n", "13.0\n", "13\n"] {
+            assert_eq!(
+                crate::build::debian(&image(Some(this))).expect("this atomos's"),
+                "trixie",
+                "{this:?}"
+            );
+        }
+        for (another, named) in [("14.1\n", "14.1"), ("forky/sid\n", "forky/sid")] {
+            assert!(
+                matches!(crate::build::debian(&image(Some(another))), Err(crate::build::Error::Debian(release)) if release == named),
+                "{another:?}"
+            );
+        }
+        assert!(
+            matches!(crate::build::debian(&image(None)), Err(crate::build::Error::Debian(release)) if release.is_empty())
+        );
+    }
+
+    #[test]
+    fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
+        use atomos_modulekit::rootfs::{Entry, Rootfs};
+        let accounts =
+            "users:\n  - name: ada\n    service: false\n  - name: grace\n    service: false\n";
+        let config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            &format!(
+                "{accounts}pools:\n  - name: data\n    disks: 2\n    datasets:\n      - \
+                 name: srv\n        path: /srv\n"
+            ),
+        )
+        .expect("it reads");
+        // ada's name leads to 36398, which a package's account holds here;
+        // grace has her own.
+        let passwd = "root:x:0:0::/root:/bin/bash\nholder:x:36398:36398::/:/bin/sh\n\
+                  ada:x:36399:36399::/home/ada:/bin/bash\n\
+                  grace:x:47091:47091::/home/grace:/bin/bash\n";
+        let rootfs = Rootfs::seeded([("etc/passwd".to_owned(), Entry::file(passwd, 0o644))].into())
+            .expect("a tree");
+        let told = crate::build::about_the_accounts(&config, &rootfs);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].id(), "account-id-held-by-the-image");
+        // Known by the tree alone: `validate` leaves an acknowledgement
+        // of it to the build.
+        assert_eq!(told[0].entry.known, atomos_catalogue::Known::Tree);
+        assert!(
+            told[0]
+                .text
+                .starts_with("the account \"ada\" has id 36399 rather than 36398"),
+            "{}",
+            told[0].text
+        );
+        assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
+        // One for each account, at its line (decision 0154).
+        assert_eq!(told[0].subject.as_deref(), Some("ada"));
+        assert_eq!(
+            told[0]
+                .at
+                .as_ref()
+                .map(|(field, location)| (field.as_str(), location.line)),
+            Some(("users.name", 2))
+        );
+        // No pool: nothing the account owns outlives the image.
+        let unpooled =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", accounts).expect("reads");
+        assert_eq!(
+            crate::build::about_the_accounts(&unpooled, &rootfs),
+            Vec::new()
+        );
+        // Nothing declared, or nothing made yet: nothing to say.
+        let none = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        assert_eq!(crate::build::about_the_accounts(&none, &rootfs), Vec::new());
+        assert_eq!(
+            crate::build::about_the_accounts(&config, &Rootfs::default()),
+            Vec::new()
+        );
+    }
+}
