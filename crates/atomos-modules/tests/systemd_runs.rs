@@ -12,6 +12,7 @@ mod common;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::signer::BOOT;
 use atomos_modules::systemd::{self, Accepting, Address, Answers, Deadline, Service, Starts};
 use atomos_program_manifest::{
     Capability, Command, DevSeen, Device, Directories, Exception, Group, GroupAccess, Kind, Limits,
@@ -1284,18 +1285,17 @@ fn a_state_directory_of_its_own_alone_is_its_own_and_no_group_s() {
     }
 }
 
-/// Requirement: section 12 -- a credential is imported by its name, and
-/// the boot's identifier handed in by the variable a program reads.
-/// Technique: equivalence partitioning of a credential's name and of a
-/// variable's, each way a name is broken. Oracle: systemd.exec(5) --
+/// CONTRIBUTING section 12: a credential is imported by its name, and
+/// the boot's identifier handed in by the variable a program reads. The
+/// cases: a credential's name, each way a name is broken (a variable's
+/// name is a `Variable`, its cases its own); decided by systemd.exec(5) --
 /// `ImportCredential=` takes a name or a glob of names, which are file
-/// names; `Environment=` a variable's name of letters, digits and `_` --
-/// and systemd.unit(5)'s `%b`, the boot's identifier.
+/// names -- and systemd.unit(5)'s `%b`, the boot's identifier.
 #[test]
 fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
     let service = Service::declared(ProgramManifest {
         imported_credentials: vec!["atomos.key".to_owned(), "atomos.*".to_owned()],
-        boot_in: Some("ATOMOS_BOOT".to_owned()),
+        boot_in: Some(BOOT),
         ..plain()
     });
     let unit = unit_of(&service);
@@ -1316,16 +1316,6 @@ fn credentials_are_imported_by_name_and_the_boot_handed_in_by_its_variable() {
         }));
         assert!(
             said.contains(&format!("{name:?} is not a credential's name")),
-            "{said}"
-        );
-    }
-    for name in ["", "1ST", "A-B"] {
-        let said = refused(&Service::declared(ProgramManifest {
-            boot_in: Some(name.to_owned()),
-            ..plain()
-        }));
-        assert!(
-            said.contains(&format!("the environment variable {name:?} is not a name")),
             "{said}"
         );
     }
@@ -1821,7 +1811,7 @@ fn verified_shapes() -> [Service; 4] {
             ]),
             dev: DevSeen::ReadOnly,
             imported_credentials: vec!["atomos.key".to_owned()],
-            boot_in: Some("ATOMOS_BOOT".to_owned()),
+            boot_in: Some(BOOT),
             refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
             declared_status: Some(3),
             limits: Limits {

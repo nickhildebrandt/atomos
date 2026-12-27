@@ -28,7 +28,10 @@
 //! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
 //! requires `ntske/1`. And RADIUS/TLS's server ([`RadiusServer`],
 //! decision 0390), which agrees `radius/1.1` alone and admits the
-//! authenticators the project's authority for them certified.
+//! authenticators the project's authority for them certified. And the
+//! machine's own OpenSSL configuration ([`system`]), which holds every
+//! other program that speaks TLS through OpenSSL to the same version,
+//! suites and groups.
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -46,6 +49,7 @@ pub mod nonblocking;
 mod nts;
 mod radius;
 mod server;
+pub mod system;
 pub mod trust;
 mod uninterrupted;
 
@@ -777,7 +781,10 @@ pub(crate) mod tests {
 
     /// A root, and a server certificate it signs for `name`, in `at`:
     /// `root.crt` and its `root.key`, `server.crt` and `server.key`, each of a
-    /// P-256 key, and `names.ext`, the name the server's is for.
+    /// P-256 key, and `names.ext`, the name the server's is for. The root
+    /// says it is an authority itself, rather than by the `v3_ca` section of
+    /// whichever `openssl.cnf` the command reads: the machine's says nothing
+    /// of the `openssl` command's (`system`).
     ///
     /// # Panics
     ///
@@ -801,6 +808,10 @@ pub(crate) mod tests {
                 "2",
                 "-subj",
                 "/CN=a test's root",
+                "-addext",
+                "basicConstraints=critical,CA:TRUE",
+                "-addext",
+                "keyUsage=critical,keyCertSign,cRLSign",
             ],
         );
         openssl(
@@ -1065,15 +1076,16 @@ pub(crate) mod tests {
 
     /// Requirement: the library speaking TLS 1.0 and 1.1 for the TLS
     /// checker alone (decision 0261) never lets a client of atomos speak
-    /// either (the coordinator's ruling on archreview-r30 R30-4, item 1).
-    /// The client is the one configuration whose oldest version is below
-    /// TLS 1.3; the others -- the server (`server.rs`), the mutual
-    /// administration link (`mutual.rs`), the device client (`device.rs`)
-    /// and unbound's `MinProtocol` -- take TLS 1.3 at the least, which their
-    /// own tests hold with TLS 1.2, and an oldest version refuses every
-    /// version older than it. Technique: one server of each old version.
-    /// Oracle: RFC 8446 appendix D and RFC 8996 -- a client whose oldest
-    /// version is newer than the server's ends with `protocol_version`.
+    /// either (the coordinator's ruling on archreview-r30 R30-4, item 1),
+    /// and a client speaks TLS 1.3 alone (D-20261222-2056-2), as the server
+    /// (`server.rs`), the mutual administration link (`mutual.rs`) and the
+    /// machine's `MinProtocol` (`system.rs`) do: a server of TLS 1.2 is
+    /// refused too,
+    /// whatever its suites -- ECDHE's among them. Technique: one server of
+    /// each old version, and TLS 1.2 with the suites a client of it would
+    /// have taken. Oracle: RFC 8446 appendix D and RFC 8996 -- a client
+    /// whose oldest version is newer than the server's ends with
+    /// `protocol_version`.
     #[test]
     fn a_server_that_speaks_nothing_newer_than_tls_1_1_is_refused() {
         let temporary = directory("old");
