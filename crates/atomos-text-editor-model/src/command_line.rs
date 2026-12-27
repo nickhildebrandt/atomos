@@ -31,8 +31,8 @@
 use std::ffi::OsString;
 
 use atomos_arguments::{
-    Argument, Arity, Command, Example, Exit, FAILURE, Flag, Invocation, Kind, Operand, Program,
-    SUCCESS, USAGE,
+    APP_SERVICE, Argument, Arity, Command, Example, Exit, FAILURE, Flag, Invocation, Kind, Operand,
+    Program, SUCCESS, USAGE,
 };
 
 use crate::arguments::{Arguments, Target};
@@ -77,7 +77,7 @@ static ROOT: Command = Command {
                   start hands its files to the first. A FILE of '-' reads standard input into \
                   a new document, in a Text Editor of its own. '+LINE', '+LINE:COLUMN' or '+' \
                   (the end) before or after a file places that file's cursor.",
-    flags: &[&IGNORE_SESSION, &NEW_WINDOW, &STANDALONE],
+    flags: &[&IGNORE_SESSION, &NEW_WINDOW, &STANDALONE, &APP_SERVICE],
     // Any word: a file's name, `-` and a position alike, which the model
     // reads ([`Arguments::of`]), an empty one too, as upstream took it.
     operands: &[Operand::new(
