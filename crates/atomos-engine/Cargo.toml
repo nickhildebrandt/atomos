@@ -59,6 +59,11 @@ atomos-archive-read = { workspace = true }
 # The one reader of a moment of the backup's, the spelling an import of
 # snapshot.debian.org shares (Q-454).
 atomos-backup-moment = { workspace = true }
+# The bus's policy files, compiled at build by the broker's own compiler
+# over the image's tree, so that an image whose bus would not start for
+# them is refused (roadmap M22.37). The edge points this way alone: the
+# build knows what runs on the target, never the other way.
+atomos-bus = { workspace = true }
 atomos-cache = { workspace = true }
 # The workspace's `.cargo/config.toml`, what of it reaches the image
 # programs' compile, read by the one reader of Cargo's configuration, which
