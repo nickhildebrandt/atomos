@@ -29,6 +29,7 @@
 # the verifier must decide whether a signature made before the expiry is
 # still held to it (question for the coordinator).
 name: expat
+project: expat
 version: 2.11.0
 tag: R_2_11_0
 released: 2026-11-23T17:57:48Z
