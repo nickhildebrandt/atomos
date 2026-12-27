@@ -2645,9 +2645,13 @@ mod tests {
     /// for how versions reach it, which needs the administrator the QEMU
     /// claim's vault admits and is nothing the preview reads.
     fn previewed_router() -> atomos_config::schema::Config {
+        let mut inside = false;
         let machine = include_str!("../data/machines/previewed/router.atomos.yaml")
             .lines()
-            .filter(|line| !line.starts_with("updates:"))
+            .filter(|line| {
+                inside = line.starts_with("updates:") || (inside && line.starts_with(' '));
+                !inside
+            })
             .collect::<Vec<_>>()
             .join("\n");
         let mut config = atomos_config::recommended::assembled(

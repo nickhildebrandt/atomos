@@ -616,8 +616,8 @@ const ADMINISTERED: (&str, &str) = (
 pub(crate) fn files_administered(fixture: &str) -> String {
     let wired = edited(
         fixture,
-        "    tagged: false\n\npools:\n",
-        &format!("    tagged: false\n{}\npools:\n", ADMINISTERED.1),
+        "    tagged: false\n\nvault:\n",
+        &format!("    tagged: false\n{}\nvault:\n", ADMINISTERED.1),
     );
     edited(
         &wired,
@@ -632,8 +632,8 @@ pub(crate) fn files_administered(fixture: &str) -> String {
 pub(crate) fn backed_up_administered(project: &str) -> String {
     edited(
         project,
-        "    internet: none\n\nproprietary:",
-        &format!("    internet: none\n{}\nproprietary:", ADMINISTERED.0),
+        "    internet: none\n\nmachines:",
+        &format!("    internet: none\n{}\nmachines:", ADMINISTERED.0),
     )
 }
 

@@ -41,6 +41,10 @@ mod storage;
 // its own.
 #[path = "validate/told.rs"]
 mod told;
+// A project put in its canonical form, its build plan unchanged, a seam
+// of its own.
+#[path = "validate/tidied.rs"]
+mod tidied;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -399,7 +403,7 @@ fn the_studio_s_workloads_are_said_once_with_their_lines() {
         "\u{2502} workload wiki             runs                   2 to 6 copies, as their processor and \
          memory    \u{2502}",
         "\u{2502} workload wiki             placement              spread by the scheduler",
-        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 137)",
+        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 118)",
         "\u{2502} bucket wiki-attachments   placement              across the object storage's \
          servers",
     ] {
@@ -843,16 +847,20 @@ fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_fil
     // fixture (which serves NTS by the internal CA, so trusts its root) with
     // no root, then with a root file that is no certificate. Oracle: the
     // file's name and the refusal's words, as the remedy the requirement
-    // names. Its `updates` line is left out: the project admits no
+    // names. Its `updates` block is left out: the project admits no
     // administrator here, which a push needs.
     let temporary = directory("malformed-root");
     let at = temporary.path();
     every_file_copied(std::path::Path::new("data/machines/gateway"), at);
     let machine = at.join("gateway.atomos.yaml");
+    let mut inside = false;
     let unpushed: String = std::fs::read_to_string(&machine)
         .expect("the machine")
         .lines()
-        .filter(|line| !line.starts_with("updates:"))
+        .filter(|line| {
+            inside = line.starts_with("updates:") || (inside && line.starts_with(' '));
+            !inside
+        })
         .flat_map(|line| [line, "\n"])
         .collect();
     std::fs::write(&machine, unpushed).expect("the machine written");
@@ -943,7 +951,7 @@ fn directory(name: &str) -> tempfile::TempDir {
 
 /// An administrator admitted to a project, as `atomos admin init` writes
 /// one into the project's file, with a key of its own made in `at`: the
-/// lines from `administrators:` on, to put into another project's file.
+/// block `administrators:`, to put into another project's file.
 fn an_administrator(at: &std::path::Path) -> String {
     let project = copied(
         std::path::Path::new("data/machines/tested"),
@@ -956,10 +964,9 @@ fn an_administrator(at: &std::path::Path) -> String {
         "a passphrase for a test of the fixtures",
     );
     let file = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("the project");
-    let (_, administrators) = file
-        .split_once("\nadministrators:")
-        .expect("the administrator admitted");
-    format!("\nadministrators:{administrators}")
+    // The administrators' block alone, wherever the schema's order put it.
+    let administrators = &file[common::manual::own_blocks(&file)];
+    format!("\n{}\n", administrators.trim_end_matches('\n'))
 }
 
 /// Every file below `from` copied to the same place below `to`: a project's
@@ -2733,6 +2740,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file",
         body: a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file,
+    },
+    Test {
+        name: "tidying_a_project_changes_no_step_of_its_build_plan",
+        body: tidied::tidying_a_project_changes_no_step_of_its_build_plan,
     },
     Test {
         name: "the_worked_example_validates",

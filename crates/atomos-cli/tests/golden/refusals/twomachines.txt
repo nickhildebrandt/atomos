@@ -2,17 +2,17 @@ Validate ./gw01.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: locale: missing the codeset
-  --> ./gw01.atomos.yaml:19:9
+  --> ./gw01.atomos.yaml:12:9
    |
-19 | locale: *****
+12 | locale: *****
    |         ^^^^^
    = expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
    = found:    "de_DE"
    = help: a codeset is required, and it must be UTF-8
 error[value-refused]: locale: missing the codeset
-  --> ./files.atomos.yaml:28:9
+  --> ./files.atomos.yaml:11:9
    |
-28 | locale: *  # *************************************************************
+11 | locale: *  # *************************************************************
    |         ^
    = expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
    = found:    "C"

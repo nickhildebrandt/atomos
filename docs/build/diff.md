@@ -81,11 +81,11 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │       declares its installation                                                                  │
 │       lays out                                                                                   │
 │ 18.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
-│                                     tcpdump", which is new        machines.name:16               │
-│ 19.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
+│                                     tcpdump", which is new        machines.name:18               │
+│ 19.   Set system locale: C.UTF-8    built on "Install packages:   locale:7                       │
 │                                     tcpdump", which is new                                       │
 │ 20.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
-│                                     tcpdump", which is new        sites.timezone:8               │
+│                                     tcpdump", which is new        sites.timezone:14              │
 │ 21.   Place the base and the        built on "Install packages:                                  │
 │       workload in slices, PID 1     tcpdump", which is new                                       │
 │       beside the base                                                                            │
@@ -101,10 +101,10 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │ Decision  Decided                             Before                              Why            │
 │ journal   in memory, at most 64 MiB, 30 days  in memory, at most 64 MiB, 90 days                 │
 │ no pool is declared, so it is lost at every boot; the journal is security evidence, and the      │
-│ project's `retention.security_evidence` says 30 days, line 13 of its file                        │
+│ project's `retention.security_evidence` says 30 days, line 23 of its file                        │
 ├─ Claims ─────────────────────────────────────────────────────────────────────────────────────────┤
 │ Change   Claim                       From                                                        │
-│ changed  journal:keep                atomos.project.yaml: retention.security_evidence:13         │
+│ changed  journal:keep                atomos.project.yaml: retention.security_evidence:23         │
 │ added    packages:installed/tcpdump  packages:10                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -151,7 +151,7 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
             "about": "journal",
             "was": "in memory, at most 64 MiB, 90 days",
             "now": "in memory, at most 64 MiB, 30 days",
-            "because": "no pool is declared, so it is lost at every boot; the journal is security evidence, and the project's `retention.security_evidence` says 30 days, line 13 of its file"
+            "because": "no pool is declared, so it is lost at every boot; the journal is security evidence, and the project's `retention.security_evidence` says 30 days, line 23 of its file"
           }
         ],
         "openings": [],

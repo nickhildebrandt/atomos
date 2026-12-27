@@ -304,6 +304,7 @@ test holds `atomos`'s verbs to the rows that name `atomos`.
 | `retire` | yes | Remove a replaced key once nothing needs it | `rotate` | `expire`, `discard` | `atomos` | `:retire` |
 | `confirm` | yes | Record a person's signed confirmation that something that happened was right | -- | `acknowledge`, `ack` | `atomos` | `:confirm` |
 | `update` | yes | Move what is pinned to the newest that upstream allows | -- | `upgrade`, `bump`, `refresh` | `atomos` | -- |
+| `tidy` | yes | Put the project's files in their one form | -- | `format`, `fmt`, `prettify`, `beautify`, `normalise`, `canonicalise` | `atomos` | -- |
 | `write` | yes | Put an artefact onto a device | `read` | `flash`, `burn`, `dd` | `atomos`, `drive` | -- |
 | `read` | no | Take what a source holds out of it, as data, into a named file or standard output, the source unchanged: a drive's bytes, a picture's codes, a document's text, a scanner's pages | `write` | `scan`, `decode`, `dump`, `text`, `acquire` | `qr`, `pdf`, `scanner`, `drive` | -- |
 | `render` | no | Draw the pages or frames of a thing as pictures into named files, the thing unchanged | -- | `rasterise`, `export`, `draw` | `pdf` | -- |
@@ -325,6 +326,13 @@ test holds `atomos`'s verbs to the rows that name `atomos`.
 | `revoke` | yes | Withdraw a thing's admission: refused everywhere until `lift` | `lift` | `ban`, `block` | `atomos` | -- |
 | `lift` | yes | End a `revoke`, the admission standing again | `revoke` | `unban`, `reinstate` | `atomos` | -- |
 | `wipe` | yes | Order a locked machine to destroy what it holds | -- | `erase`, `shred` | `atomos` | -- |
+
+`tidy` (the coordinator's ruling of 2026-12-31, acts-r19 z9) is one whole
+word, where CLI-004 refuses `fmt`; it has no other sense in any suite --
+`clean` and `prune` act on caches, never on the project's own files --
+and it is the word of `perltidy` and HTML Tidy for this very act. `format`
+stays a disk's alone; `normalise` and `canonicalise` are longer, and each
+has another sense, Unicode's and a path's.
 
 The verbs the app commands brought (decision 0409, 2026-12-28), each
 argued against the rows above: `read` is the one verb for taking data out
@@ -437,6 +445,7 @@ generated from the API (M6.19) one mechanical step.
 | `doctor` | no | Say every requirement of this host and its state (Q-318) |
 | `diff` | no | Show what a change of the project changes in each image, against its baseline |
 | `completion` | no | Write a shell's completion script |
+| `tidy` | yes | Write the project's files in their one canonical form (rulebook S-FORM-1) |
 
 | Noun | What it names | Decided by |
 | --- | --- | --- |
@@ -481,7 +490,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `proprietary`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `check`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `proprietary`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `tidy`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
 
 ### C.2 Verbs
 
@@ -611,7 +620,7 @@ and `lock` the verb belongs to `device` and `admin`.
 
 | Area | Its words | Where it is usable |
 | --- | --- | --- |
-| Project | `init`, `format`, `validate`, `diff`, `build`, `test`, `run`, `scan`, `publish`, `install`, `set`; `admin`, `key`, `vault`, `lock`, `cache`, `module`, `doc`, `ledger`, `reach`, `protection`, `installer` | where the project and fleet program is carried: an administrator's computer, atomos on a foreign system, a development environment |
+| Project | `init`, `tidy`, `validate`, `diff`, `build`, `test`, `run`, `scan`, `publish`, `install`, `set`; `admin`, `key`, `vault`, `lock`, `cache`, `module`, `doc`, `ledger`, `reach`, `protection`, `installer` | where the project and fleet program is carried: an administrator's computer, atomos on a foreign system, a development environment |
 | Fleet | `machine`, `site`, `device`, `disk`'s machine's verbs, `pool`, `workload`, `service`, `database-cluster`, `backup`, `ssh`, `printer`, `incident`, `privacy`'s officer's verbs, and the kinds the management API generates (`person`, `group`, ...; M6.19) | likewise; the acts at the machine the owner names -- the disk replacement (D-20261223-0346) -- also on the machine, where 05-diskacts' signed procedure runs there |
 | State | `status`, `logs`, `trace` | everywhere; `status -m` and `-p` with the project and fleet program |
 | This machine | `preference`, `network`, `wifi`, `bluetooth`, `display`, `sound`, `grant`, `credential`, `privacy`'s person's verbs | on an image, as its programs are carried |
@@ -637,13 +646,13 @@ program is compiled once and laid identically wherever it is laid
 
 #### The top-level verbs
 
-Sixteen: `init`, `format`, `validate`, `diff`, `build`, `test`, `run`,
+Sixteen: `init`, `tidy`, `validate`, `diff`, `build`, `test`, `run`,
 `scan`, `publish`, `install`, `set`, `status`, `logs`, `login`, `update`,
 `completion`. Against the list above:
 
 | Ruled top-level change | Area | Changes state | Meaning | Decided by | Built by |
 | --- | --- | --- | --- | --- | --- |
-| `format` enters | Project | yes | Put the project's files in their one form | M3.183; D-20261229-2331 | 03-yamlformat (M3.183) |
+| `tidy` enters | Project | yes | Put the project's files in their one form | M3.183; D-20261229-2331 | 03-yamlformat (M3.183) |
 | `run` enters | Project | yes | Start the project's machines as virtual machines on this computer, their disks kept between starts | Q-584 | M3.64 |
 | `set` enters | Project | yes | Write the project file's own fields | Q-518; D-20261229-2331, confirmed by the coordinator on 2026-12-30 | 47-assistantcommands (M3.61) |
 | `status` enters | State | no | Say how this computer, a machine, a site or the project stands, and what is to be done | [decision 0302](../decisions/0302-what-a-machine-says-of-itself.md); D-20261229-2312-7 | M17.46 (04-machinecli); 05-statusscopes |

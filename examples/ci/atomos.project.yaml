@@ -3,20 +3,20 @@
 
 name: ci
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-machines:
-  - name: runner
-    instances: one
-sites:
-  - name: ci
-    timezone: UTC  # the machines' clocks: the zone they stand in
-    people: 3
-
 # The organisation the project is of, its title and its language: what
 # the release document of every version says first.
 organisation: Example Software
 title: The continuous-integration runners and their cache
 language: en
+sites:
+  - name: ci
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 3
+
+machines:
+  - name: runner
+    instances: one
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

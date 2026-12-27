@@ -26,6 +26,12 @@
 #   validate` prints with the line it follows from.
 
 name: studio
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first.
+organisation: Example Studio
+title: The studio's network, machines and services
+language: de
 description: An architecture studio of four in Hamburg
 
 # One name, inside and out: the networks' names are below it.
@@ -71,26 +77,13 @@ networks:
     wireguard:
       peers:
         - name: laptop-drafting
-          tunnel: split  # only the project's networks through the tunnel; full sends everything
           address: 10.20.0.11
           key: generate
-        - name: laptop-site-visits
           tunnel: split  # only the project's networks through the tunnel; full sends everything
+        - name: laptop-site-visits
           address: 10.20.0.12
           key: generate
-
-# What this file's lines raise, acknowledged here.
-acknowledge:
-  - warning: unbuilt-workloads
-    digest: 84c18c3d99f5940d50e4c459615c3ccee9226361af1e3213881d87da57058b51
-    because: the wiki's lines are checked now, and run once atomos runs its images and providers
-  - warning: unlock-key-without-escrow
-    digest: e1feb4749ffac80dc0dc3ed94d54adebe527897f45724461fe89b34ae0e6e1e5
-    because: "remove when copying: `atomos init` makes your project's recovery key"
-
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+          tunnel: split  # only the project's networks through the tunnel; full sends everything
 
 # Each machine once; its name is its host name. The desks are a class: any
 # number of PCs alike, given this image and told apart when they are
@@ -104,28 +97,16 @@ machines:
     instances: one
   - name: desk
     instances: many
-plane: intranet  # where the atomos Management Plane runs, whole
-
-# Tests between machines. A desk reaches the intranet's page, by its name,
-# through the router -- asked on a desk, as any desk asks.
-tests:
-  - name: desks-reach-the-intranet
-    on: intranet
-    port: tcp/80
-    by: desk
-  # And what no configuration says, which only the studio can: how quickly
-  # the intranet's page answers -- the middle of five connections within
-  # 200 ms. What the router keeps from the guests its claims ask already.
-  - name: intranet-answers-in-time
-    on: intranet
-    latency: tcp/80
-    within: 200ms
-    from: servers
-time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
 threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: intranet  # where the atomos Management Plane runs, whole
 backup:
   every: 1d  # the most data a loss may cost
   keep: 90d  # how far back a restore reaches
@@ -152,11 +133,31 @@ workloads:
     maximum_replicas: 6  # the most its load may ask for
     memory: 512MiB  # one copy's
     database: wiki
-    migrations: { command: [/app/bin/migrate] }
+    migrations:
+      command: [/app/bin/migrate]
     buckets: [wiki-attachments]
 
-# The organisation the project is of, its title and its language: what
-# the release document of every version says first.
-organisation: Example Studio
-title: The studio's network, machines and services
-language: de
+# Tests between machines. A desk reaches the intranet's page, by its name,
+# through the router -- asked on a desk, as any desk asks.
+tests:
+  - name: desks-reach-the-intranet
+    on: intranet
+    port: tcp/80
+    by: desk
+  # And what no configuration says, which only the studio can: how quickly
+  # the intranet's page answers -- the middle of five connections within
+  # 200 ms. What the router keeps from the guests its claims ask already.
+  - name: intranet-answers-in-time
+    on: intranet
+    latency: tcp/80
+    within: 200ms
+    from: servers
+
+# What this file's lines raise, acknowledged here.
+acknowledge:
+  - warning: unbuilt-workloads
+    digest: 84c18c3d99f5940d50e4c459615c3ccee9226361af1e3213881d87da57058b51
+    because: the wiki's lines are checked now, and run once atomos runs its images and providers
+  - warning: unlock-key-without-escrow
+    digest: e1feb4749ffac80dc0dc3ed94d54adebe527897f45724461fe89b34ae0e6e1e5
+    because: 'remove when copying: `atomos init` makes your project''s recovery key'

@@ -348,6 +348,18 @@ fn written(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
     .with_context(|| format!("writing {display}"))
 }
 
+/// Where the project file's list `key` begins, where it is not there yet,
+/// and `item` arranged as an entry of it: the canonical form's (decision
+/// 0282, S-FORM-1).
+fn listed(key: &str, item: Value) -> (Placement, Value) {
+    atomos_config::canonical::listed(
+        atomos_config::schema::registry::File::Project,
+        &At::root(),
+        key,
+        item,
+    )
+}
+
 /// The entry of `machine` in `host_keys` taken out of `document`, and the
 /// list with it where it was the last.
 fn without_entry(document: &mut atomos_yaml_edit::Document, machine: &str) -> Result<(), Error> {
@@ -411,23 +423,15 @@ pub(crate) fn admit(
     let mut document =
         atomos_yaml_edit::read(&source).context("reading the project's file to change it")?;
     without_entry(&mut document, machine)?;
-    document.appended(
-        &At::root(),
-        (
-            "host_keys",
-            Value::mapping(vec![
-                ("machine", Value::text(machine)),
-                ("key", Value::text(&key.to_string())),
-            ]),
-        ),
-        Placement::Last,
-    )?;
+    let entry = Value::mapping(vec![
+        ("machine", Value::text(machine)),
+        ("key", Value::text(&key.to_string())),
+    ]);
+    let (placement, entry) = listed("host_keys", entry);
+    document.appended(&At::root(), ("host_keys", entry), placement)?;
     if let Some(before) = &before {
-        document.appended(
-            &At::root(),
-            ("revoked_host_keys", Value::text(&before.to_string())),
-            Placement::Last,
-        )?;
+        let (placement, revoked) = listed("revoked_host_keys", Value::text(&before.to_string()));
+        document.appended(&At::root(), ("revoked_host_keys", revoked), placement)?;
     }
     written(project, &source, document.text())?;
     if let Some(before) = before {
@@ -467,11 +471,8 @@ pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<(
     let mut document =
         atomos_yaml_edit::read(&source).context("reading the project's file to change it")?;
     without_entry(&mut document, machine)?;
-    document.appended(
-        &At::root(),
-        ("revoked_host_keys", Value::text(&key.to_string())),
-        Placement::Last,
-    )?;
+    let (placement, revoked) = listed("revoked_host_keys", Value::text(&key.to_string()));
+    document.appended(&At::root(), ("revoked_host_keys", revoked), placement)?;
     written(project, &source, document.text())?;
     let mut summary = Summary::new("SSH host key revoked");
     summary.row(["Machine", machine]);

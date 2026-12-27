@@ -2,9 +2,19 @@
 
 description: The office's intranet
 
+target: installation  # installed on the machine's own disks
+keyboard: gb
+locale: en_GB.UTF-8
+file_cache: 50%  # of the memory left once what the machine runs has its share
+
 networks:
   - network: staff
   - network: admin
+
+# Its secrets, the key a published version reaches it by among them, are in
+# a vault of its own, opened by a passphrase typed at its console at boot.
+vault:
+  unlock: passphrase
 
 # Two disks that mirror each other, for the pages people keep on it.
 pools:
@@ -16,14 +26,5 @@ pools:
 
 # A version an administrator publishes arrives from the administrators'
 # network alone.
-updates: { reachable_from: [admin] }
-
-# Its secrets, the key a published version reaches it by among them, are in
-# a vault of its own, opened by a passphrase typed at its console at boot.
-vault:
-  unlock: passphrase
-
-target: installation  # installed on the machine's own disks
-keyboard: gb
-locale: en_GB.UTF-8
-file_cache: 50%  # of the memory left once what the machine runs has its share
+updates:
+  reachable_from: [admin]

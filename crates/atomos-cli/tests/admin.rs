@@ -1656,12 +1656,28 @@ fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them
 /// is refused, and bert confirms not his own.
 fn confirmed_only_by_another(at: &Path, bert: &Path) {
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    // The acknowledgement goes at the end of the recovery key's block, under
+    // its last use: the block stands where the schema's order puts it, with
+    // other blocks after it.
+    let block = project.find("\nrecovery:\n").expect("a recovery key") + 1;
+    let end = project[block..]
+        .match_indices('\n')
+        .map(|(at, _)| block + at + 1)
+        .find(|line| {
+            project[*line..]
+                .chars()
+                .next()
+                .is_none_or(|first| first != ' ' && first != '\n')
+        })
+        .unwrap_or(project.len());
     std::fs::write(
         at.join("atomos.project.yaml"),
         format!(
-            "{project}      confirmed:\n        by: ada\n        because: ada lost her key\n        \
+            "{}      confirmed:\n        by: ada\n        because: ada lost her key\n        \
              signature: |\n          -----BEGIN SSH SIGNATURE-----\n          AAAA\n          \
-             -----END SSH SIGNATURE-----\n"
+             -----END SSH SIGNATURE-----\n{}",
+            &project[..end],
+            &project[end..]
         ),
     )
     .expect("written");
@@ -2718,10 +2734,11 @@ fn scoped_rights_open_no_vault_and_only_an_owner_appoints() {
     assert!(opens(&at, &opened(&ada)));
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     assert!(
-        project.contains(
-            "    external: true\n    rights:\n      - right: diagnostics\n      - right: lock\n        \
-             sites:\n          - berlin\n"
-        ),
+        project.contains("    mail: anna@example.org\n    external: true\n    key: ")
+            && project.contains(
+                "    rights:\n      - right: diagnostics\n      - right: lock\n        sites: \
+                 [berlin]\n"
+            ),
         "{project}"
     );
     let (ok, said) = run(&at, &["admin", "list"], &[]);

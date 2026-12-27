@@ -437,6 +437,21 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
+        "atomos tidy",
+        &[
+            Example {
+                does: "Write the project's files in their one canonical form.",
+                line: "atomos tidy",
+                runs: Runs::InOrder,
+            },
+            Example {
+                does: "Name each file not in its form, changing nothing (exit 4).",
+                line: "atomos tidy --check",
+                runs: Runs::InOrder,
+            },
+        ],
+    ),
+    (
         "atomos init",
         &[Example {
             does: "Make a project in this directory, for one person.",

@@ -6,6 +6,11 @@
 
 target: vm
 
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: never  # a server of the cluster works through the night
+file_cache: 25%  # of the memory left once what the machine runs has its share
+
 networks:
   - network: lan
     address: 192.168.10.20
@@ -14,19 +19,14 @@ networks:
   - network: guests
     address: 192.168.20.20
 
-pools:
-  - name: data
-    capacity: 16GiB
-    disks: 1
-    encrypted: true
-
 vault:
   unlock: hypervisor
 
+pools:
+  - name: data
+    disks: 1
+    encrypted: true
+    capacity: 16GiB
+
 updates:
   reachable_from: [lan]
-
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: never  # a server of the cluster works through the night
-file_cache: 25%  # of the memory left once what the machine runs has its share

@@ -1434,3 +1434,39 @@ fn what_makes_a_vault_not_there_is_the_project_s_as_the_reading_read_it() {
         "one secret named, no vault, and what makes it: {expected}"
     );
 }
+
+/// Verifies: CLI-022. Technique: partition of what a scope names -- a
+/// project's directory, a directory with none, the project's file, a
+/// machine's file. Oracle: specification (the one resolver every command
+/// that takes a project as scope reads it by).
+#[test]
+fn a_scope_names_a_project_by_its_directory_or_file_and_hands_back_anything_else() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let project = at.join("atomos.project.yaml");
+    std::fs::write(&project, "name: p\n").expect("written");
+    let machine = at.join("gw.atomos.yaml");
+    std::fs::write(&machine, "keyboard: us\n").expect("written");
+    let empty = at.join("empty");
+    std::fs::create_dir(&empty).expect("made");
+    assert_eq!(
+        super::scoped(Some(at)).expect("read").ok(),
+        Some(project.clone())
+    );
+    assert_eq!(
+        super::scoped(Some(&project)).expect("read").ok(),
+        Some(project)
+    );
+    assert_eq!(
+        super::scoped(Some(&machine)).expect("read").err(),
+        Some(machine.as_path())
+    );
+    let said = format!("{:#}", super::scoped(Some(&empty)).expect_err("none there"));
+    assert!(
+        said.ends_with(
+            "holds no atomos.project.yaml: a project is a directory with one; `atomos init` \
+             makes one"
+        ),
+        "{said}"
+    );
+}

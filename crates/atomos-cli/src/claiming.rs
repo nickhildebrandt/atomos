@@ -167,7 +167,7 @@ mod tests {
     /// The gateway fixture's machine, read in a project of `directory`'s,
     /// unbound: its file carries `dmz` untagged on its socket and `voice`
     /// tagged, and it serves NTS by the internal CA, so that it trusts the
-    /// instance's root. Its `updates` line is left out: the project admits
+    /// instance's root. Its `updates` block is left out: the project admits
     /// no administrator here, which a push needs.
     fn gateway(directory: &Path) -> (Place, String, Read) {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/gateway");
@@ -176,10 +176,14 @@ mod tests {
             directory.join("atomos.project.yaml"),
         )
         .expect("the project");
+        let mut inside = false;
         let machine: String = std::fs::read_to_string(fixture.join("gateway.atomos.yaml"))
             .expect("the machine")
             .lines()
-            .filter(|line| !line.starts_with("updates:"))
+            .filter(|line| {
+                inside = line.starts_with("updates:") || (inside && line.starts_with(' '));
+                !inside
+            })
             .flat_map(|line| [line, "\n"])
             .collect();
         std::fs::write(directory.join("gateway.atomos.yaml"), machine)

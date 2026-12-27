@@ -667,27 +667,6 @@
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the machine's name, its host name and its file's"
         },
-        "file": {
-          "description": "Its file, `<name>.atomos.yaml` unless written.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "`<name>.atomos.yaml`, the file named after the machine"
-        },
-        "site": {
-          "description": "Its site; derived where the project has one.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "the project's one site; refused where it has several"
-        },
-        "room": {
-          "description": "The room of its site it is in, where the site has rooms (decision 0201).",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201)"
-        },
         "instances": {
           "description": "One, many or a pair -- no default (round 15, 1.5).",
           "type": "string",
@@ -704,6 +683,27 @@
           "x-atomos-value": "word",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4)"
+        },
+        "site": {
+          "description": "Its site; derived where the project has one.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "the project's one site; refused where it has several"
+        },
+        "room": {
+          "description": "The room of its site it is in, where the site has rooms (decision 0201).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201)"
+        },
+        "file": {
+          "description": "Its file, `<name>.atomos.yaml` unless written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`<name>.atomos.yaml`, the file named after the machine"
         }
       },
       "required": [
@@ -1141,13 +1141,6 @@
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: what the file builds; nothing names it otherwise"
         },
-        "description": {
-          "description": "For a human reader.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the project is known by its name alone"
-        },
         "organisation": {
           "description": "The organisation the project is of, as it names itself: the release document's first line (Q-504).",
           "type": "string",
@@ -1170,6 +1163,13 @@
           "x-atomos-absent": "choice-not-written: in every project but a lone machine's; `en` is recommended, the language a reader anywhere is likeliest to read",
           "x-atomos-recommended": "en"
         },
+        "description": {
+          "description": "For a human reader.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the project is known by its name alone"
+        },
         "emergency_contacts": {
           "description": "Whom to reach in an emergency, each by the duty they hold, never by a person's name (Q-504, Q-489): optional.",
           "type": "array",
@@ -1183,6 +1183,13 @@
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: the release document names nobody to reach in an emergency (Q-504)"
         },
+        "domain": {
+          "description": "The one name the instance answers to, inside and out.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the instance has no name of its own, and a router pair, which needs one, is refused"
+        },
         "variables": {
           "description": "Values looked up before the file is read, for each `${name}` in this file and in every machine's file of the project.",
           "type": "array",
@@ -1195,13 +1202,6 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: no value is looked up, and a `${name}` no file declares is refused at its `${`"
-        },
-        "domain": {
-          "description": "The one name the instance answers to, inside and out.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the instance has no name of its own, and a router pair, which needs one, is refused"
         },
         "sites": {
           "description": "The places the machines are, each with its timezone: a choice, one site at least (Q-518) -- a cloud project's says `UTC`.",
@@ -1242,38 +1242,89 @@
           "x-atomos-kind": "list",
           "x-atomos-absent": "Refused: a project of no machine builds nothing"
         },
+        "threats": {
+          "description": "The threat feeds the project takes, for the resolver and the firewall alike -- a choice written where a machine of it resolves upstream or forwards (Q-496, Q-518, decision 0100).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Threat"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one"
+        },
+        "allowances": {
+          "description": "The names the threat feeds never block, each with why it is safe: on every machine of the project, for every client or the clients of the networks each names -- their one home (decision 0089; decision 0282's layout, L4).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Allowance"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: every name a threat feed lists is refused, but those the machines and atomos need"
+        },
+        "time": {
+          "description": "Whose clocks the project trusts: the servers every machine of it that takes time from the internet keeps time from, over NTS -- a choice written where one does (Q-150, Q-518).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Time"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere"
+        },
+        "cryptographic_exceptions": {
+          "description": "The servers the machines' clients ask, and the sites they serve, that speak nothing atomos agrees -- no post-quantum key exchange, or nothing newer than TLS 1.2 -- each one host, named with what it allows there and acknowledged; every machine of the project applies them all.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/CryptographicException"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: every server the machines ask, and every visitor of a site they serve, is asked as atomos's cryptography says -- SecP384r1MLKEM1024 between atomos's machines, with X25519MLKEM768 towards the outside -- and one that offers less is refused, but for the servers atomos itself fetches from, which it approves without an exception (decision 0066 as amended)"
+        },
+        "proprietary": {
+          "description": "Whether the project's images take what is proprietary -- codecs under patent pools, non-free firmware, processor microcode -- or none of it: the project's one consent, a choice written in every project (the owner, 2026-12-18; Q-521, `crate::proprietary`).",
+          "type": "boolean",
+          "x-atomos-value": "boolean",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: in every project, whether its images take processor microcode, non-free firmware and codecs under patent pools; `true` is recommended, and `false` is `proprietary-left-out` wherever a machine would take any of it, which names what stays: Mesa's Vulkan Video decoders",
+          "x-atomos-recommended": "true"
+        },
+        "retention": {
+          "description": "How long the project keeps each class of the data its machines hold (decision 0160): choices, each written where the project keeps a kind of data of its class (Q-518).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Retention"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals"
+        },
+        "location": {
+          "description": "Whom the project's desktops ask where they are: a choice written where a machine of it has a desktop session (decision 0201).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Location"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201)"
+        },
         "plane": {
           "description": "The machine the project's atomos Management Plane runs on, whole: a single machine of `machines`, by its name -- written in a managed project, and making one of a project that writes it (Q-511, Q-621).",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "choice",
           "x-atomos-absent": "choice-not-written: in a managed project -- a machine of it serves a network, offers a service, ends a site link or holds its site's backups (Q-511, Q-621; its administrators, however many, are no reason: D-20261227-1526-31) -- the single machine its atomos Management Plane runs on, whole and indivisible; the refusal proposes the machine the placement model picks, which depends on the project -- off the perimeter, no desktop session, a redundant pool, never asleep -- and a class, a router pair or an unknown machine is refused at its line; nothing in an image project, which a plane written makes a managed one"
-        },
-        "acknowledge": {
-          "description": "What the project knows it is warned of: each a warning raised at a line of this file, for any of its machines -- what a machine's own lines raise is acknowledged in its file.",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Acknowledgement"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: nothing acknowledged, so each held warning a line of this file raises stops the build"
-        },
-        "tests": {
-          "description": "Tests of its machines, each saying which with `on` (round 15).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Test"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: no test of the operator's own; atomos's own claims are asked all the same"
         },
         "links": {
           "description": "`WireGuard` between two sites' machines, each declared once (round 15, Q-274).",
@@ -1297,52 +1348,6 @@
           ],
           "x-atomos-kind": "part",
           "x-atomos-absent": "choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere"
-        },
-        "administrators": {
-          "description": "The project's administrators, each with their key: the one list of who is one (decision 0057).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Administrator"
-              }
-            ]
-          },
-          "x-atomos-kind": "record",
-          "x-atomos-absent": "none: nobody is an administrator until atomos's admin commands write one"
-        },
-        "recovery": {
-          "description": "The project's one recovery key (Q-384): its public half, who vouched for it, and every use of it.",
-          "allOf": [
-            {
-              "$ref": "#/definitions/Recovery"
-            }
-          ],
-          "x-atomos-kind": "record",
-          "x-atomos-absent": "none, before `atomos admin init` makes the recovery key"
-        },
-        "host_keys": {
-          "description": "Each single machine's SSH host key, as an administrator vouched for it: what the project's SSH host authority certifies (decision 0268).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/HostKey"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does"
-        },
-        "revoked_host_keys": {
-          "description": "The SSH host keys the project revoked: every machine and every administrator's client refuses each, certified or not (decision 0268).",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "x-atomos-value": "text"
-          },
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268)"
         },
         "passwords": {
           "description": "The one password policy of the project's persons (decision 0270): the standard where it writes none.",
@@ -1377,79 +1382,6 @@
           "x-atomos-kind": "part",
           "x-atomos-absent": "its defaults: atomos's limits for every class of security-critical acts, for one administrator and for the project (decision 0097)"
         },
-        "use": {
-          "description": "What the project's machines were used for: removed, and refused where written; the feeds a project takes are its `threats`.",
-          "not": {},
-          "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100)"
-        },
-        "allowances": {
-          "description": "The names the threat feeds never block, each with why it is safe: on every machine of the project, for every client or the clients of the networks each names -- their one home (decision 0089; decision 0282's layout, L4).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Allowance"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: every name a threat feed lists is refused, but those the machines and atomos need"
-        },
-        "cryptographic_exceptions": {
-          "description": "The servers the machines' clients ask, and the sites they serve, that speak nothing atomos agrees -- no post-quantum key exchange, or nothing newer than TLS 1.2 -- each one host, named with what it allows there and acknowledged; every machine of the project applies them all.",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/CryptographicException"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: every server the machines ask, and every visitor of a site they serve, is asked as atomos's cryptography says -- SecP384r1MLKEM1024 between atomos's machines, with X25519MLKEM768 towards the outside -- and one that offers less is refused, but for the servers atomos itself fetches from, which it approves without an exception (decision 0066 as amended)"
-        },
-        "time": {
-          "description": "Whose clocks the project trusts: the servers every machine of it that takes time from the internet keeps time from, over NTS -- a choice written where one does (Q-150, Q-518).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/Time"
-            }
-          ],
-          "x-atomos-kind": "part",
-          "x-atomos-absent": "choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere"
-        },
-        "threats": {
-          "description": "The threat feeds the project takes, for the resolver and the firewall alike -- a choice written where a machine of it resolves upstream or forwards (Q-496, Q-518, decision 0100).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Threat"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one"
-        },
-        "proprietary": {
-          "description": "Whether the project's images take what is proprietary -- codecs under patent pools, non-free firmware, processor microcode -- or none of it: the project's one consent, a choice written in every project (the owner, 2026-12-18; Q-521, `crate::proprietary`).",
-          "type": "boolean",
-          "x-atomos-value": "boolean",
-          "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: in every project, whether its images take processor microcode, non-free firmware and codecs under patent pools; `true` is recommended, and `false` is `proprietary-left-out` wherever a machine would take any of it, which names what stays: Mesa's Vulkan Video decoders",
-          "x-atomos-recommended": "true"
-        },
-        "location": {
-          "description": "Whom the project's desktops ask where they are: a choice written where a machine of it has a desktop session (decision 0201).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/Location"
-            }
-          ],
-          "x-atomos-kind": "part",
-          "x-atomos-absent": "choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201)"
-        },
         "cache": {
           "description": "How much of the build machine's disk the project's builds may keep in atomos's cache; without it, what an image or a record still uses is kept and nothing else (the owner, 2026-12-15).",
           "allOf": [
@@ -1469,35 +1401,6 @@
           ],
           "x-atomos-kind": "feature",
           "x-atomos-absent": "none: no machine ships its journal"
-        },
-        "retention": {
-          "description": "How long the project keeps each class of the data its machines hold (decision 0160): choices, each written where the project keeps a kind of data of its class (Q-518).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/Retention"
-            }
-          ],
-          "x-atomos-kind": "part",
-          "x-atomos-absent": "choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals"
-        },
-        "firewall": {
-          "description": "The firewall's threat protection's switch: removed, and refused where written (`crate::schema::removed::ProjectFirewall`).",
-          "not": {},
-          "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100)"
-        },
-        "workloads": {
-          "description": "The applications the project runs in its cluster, each referring by name to the entries that keep its data.",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Workload"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: the project runs nothing in a cluster"
         },
         "database_clusters": {
           "description": "The PostgreSQL database clusters, each with its databases.",
@@ -1550,6 +1453,103 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: no volume"
+        },
+        "workloads": {
+          "description": "The applications the project runs in its cluster, each referring by name to the entries that keep its data.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Workload"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the project runs nothing in a cluster"
+        },
+        "tests": {
+          "description": "Tests of its machines, each saying which with `on` (round 15).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Test"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no test of the operator's own; atomos's own claims are asked all the same"
+        },
+        "acknowledge": {
+          "description": "What the project knows it is warned of: each a warning raised at a line of this file, for any of its machines -- what a machine's own lines raise is acknowledged in its file.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Acknowledgement"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: nothing acknowledged, so each held warning a line of this file raises stops the build"
+        },
+        "host_keys": {
+          "description": "Each single machine's SSH host key, as an administrator vouched for it: what the project's SSH host authority certifies (decision 0268).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/HostKey"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does"
+        },
+        "revoked_host_keys": {
+          "description": "The SSH host keys the project revoked: every machine and every administrator's client refuses each, certified or not (decision 0268).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268)"
+        },
+        "administrators": {
+          "description": "The project's administrators, each with their key: the one list of who is one (decision 0057).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Administrator"
+              }
+            ]
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none: nobody is an administrator until atomos's admin commands write one"
+        },
+        "recovery": {
+          "description": "The project's one recovery key (Q-384): its public half, who vouched for it, and every use of it.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Recovery"
+            }
+          ],
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none, before `atomos admin init` makes the recovery key"
+        },
+        "use": {
+          "description": "What the project's machines were used for: removed, and refused where written; the feeds a project takes are its `threats`.",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100)"
+        },
+        "firewall": {
+          "description": "The firewall's threat protection's switch: removed, and refused where written (`crate::schema::removed::ProjectFirewall`).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100)"
         }
       },
       "required": [
@@ -2455,6 +2455,13 @@
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the test's name, which its claim carries"
         },
+        "on": {
+          "description": "In a project's tests, the machine of the project it is a test of (round 15): never in a machine's own file, whose tests are its own.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the test is of the machine whose file writes it"
+        },
         "command": {
           "description": "A program and its arguments, run on the machine with no shell: the test holds where it ends with 0.",
           "type": "array",
@@ -2810,13 +2817,6 @@
           "x-atomos-value": "duration",
           "x-atomos-kind": "tool",
           "x-atomos-absent": "10s"
-        },
-        "on": {
-          "description": "In a project's tests, the machine of the project it is a test of (round 15): never in a machine's own file, whose tests are its own.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the test is of the machine whose file writes it"
         },
         "files": {
           "description": "The files it places on the machine just before it is asked, and removes after it (roadmap M3.151): none unless written.",

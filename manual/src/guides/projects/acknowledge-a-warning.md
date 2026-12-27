@@ -36,7 +36,7 @@ Validate ./intranet.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
 error[finding-not-acknowledged]: ./intranet.atomos.yaml: warning[data-without-backup] holds the build until it is acknowledged
- --> ./intranet.atomos.yaml, line 11, pools
+ --> ./intranet.atomos.yaml, line 21, pools
 ...
   = mend it -- docs/warnings/data-without-backup.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
       acknowledge:

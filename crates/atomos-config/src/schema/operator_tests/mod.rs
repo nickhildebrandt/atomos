@@ -471,6 +471,14 @@ impl Described for Test {
                     "What it is called: its claim is `tests:<name>`.",
                 ),
                 Field::of(
+                    on,
+                    "on",
+                    registry::Kind::Fact,
+                    Absence::Nothing("none: the test is of the machine whose file writes it"),
+                    "In a project's tests, the machine of the project it is a test of (round 15): \
+                        never in a machine's own file, whose tests are its own.",
+                ),
+                Field::of(
                     command,
                     "command",
                     registry::Kind::Fact,
@@ -886,14 +894,6 @@ impl Described for Test {
                     registry::Kind::Tool,
                     Absence::Limit("10s"),
                     "A command's or a page's time limit: `30s`, `2min`.",
-                ),
-                Field::of(
-                    on,
-                    "on",
-                    registry::Kind::Fact,
-                    Absence::Nothing("none: the test is of the machine whose file writes it"),
-                    "In a project's tests, the machine of the project it is a test of (round 15): \
-                        never in a machine's own file, whose tests are its own.",
                 ),
                 Field::of(
                     files,

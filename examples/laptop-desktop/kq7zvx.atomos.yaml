@@ -6,21 +6,21 @@
 
 description: The laptop of its person, with the atomos Desktop
 
-# Intel's integrated graphics, the sound card behind Sound Open Firmware and
-# the Wi-Fi card, each with its firmware (the project consents to it).
-hardware: [intel_graphics, audio, wifi]
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: de  # the console's layout, and the desktop's
+locale: de_DE.UTF-8  # the person's language and formats
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
 
-# The person's session on the screen: the compositor, the apps of the kit,
-# the manual offline and Chromium to read it.
-desktop:
-  users: [nick]
+# The release key's one user signs with OpenSSL's command line, which systemd
+# hands the key it opened from the TPM; btrfs-progs keeps the work disk.
+packages: [openssl, btrfs-progs]
 
 users:
   - name: nick
     shell: /bin/bash  # the login shell of the person
-    service: false
     # kvm: the virtual machines of the hardware tests and of development.
     groups: [kvm]
+    service: false
 
 # The wired network at home, by the laptop's own Ethernet card. The Wi-Fi
 # card's firmware is there; networks to join on the move are chosen at the
@@ -31,6 +31,10 @@ networks:
     address: dhcp
     socket: 02:00:00:65:06:10  # the card's own hardware address; this one stands in for it
     tagged: false
+
+# Intel's integrated graphics, the sound card behind Sound Open Firmware and
+# the Wi-Fi card, each with its firmware (the project consents to it).
+hardware: [intel_graphics, audio, wifi]
 
 # By key alone, from the home network: the person, and root for what only
 # root may do on this machine -- its disk's boot entries, the work disk.
@@ -44,16 +48,6 @@ ssh:
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 
-# Root's key is a warning. The risk analysis would not require it
-# acknowledged on a machine this low, and the build would only warn; it is
-# acknowledged so that the machine's build record keeps the reason beside
-# it: whoever reads the record of what the machine runs learns why root may
-# log in to it over SSH.
-acknowledge:
-  - warning: root-over-ssh
-    digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99
-    because: root alone writes the boot entries and the work disk, and opens the sealed release key
-
 # What outlives a start, on the work disk: the work disk itself, which holds
 # the release key's sealed credentials and the hardware tests' results. The
 # installer does not make it. The person's home is not on it: nothing
@@ -64,13 +58,17 @@ mounts:
   - path: /srv/work
     label: atomos-work
 
-# The release key's one user signs with OpenSSL's command line, which systemd
-# hands the key it opened from the TPM; btrfs-progs keeps the work disk.
-packages:
-  - openssl
-  - btrfs-progs
+# The person's session on the screen: the compositor, the apps of the kit,
+# the manual offline and Chromium to read it.
+desktop:
+  users: [nick]
 
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-keyboard: de  # the console's layout, and the desktop's
-locale: de_DE.UTF-8  # the person's language and formats
-sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
+# Root's key is a warning. The risk analysis would not require it
+# acknowledged on a machine this low, and the build would only warn; it is
+# acknowledged so that the machine's build record keeps the reason beside
+# it: whoever reads the record of what the machine runs learns why root may
+# log in to it over SSH.
+acknowledge:
+  - warning: root-over-ssh
+    digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99
+    because: root alone writes the boot entries and the work disk, and opens the sealed release key

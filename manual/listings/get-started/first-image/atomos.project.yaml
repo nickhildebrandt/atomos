@@ -21,6 +21,20 @@ sites:
     timezone: UTC
     people: 1
 
+# Every network, once: a machine says only that it is on one.
+# networks:
+#   - name: uplink
+#     internet: exposed
+#   - name: office
+#     range: 192.168.10.0/24
+#     vlan: 10
+
+# Every machine: one of its own, or `instances: many` for a class of
+# devices alike. Its file is <name>.atomos.yaml beside this one.
+machines:
+  - name: first-image
+    instances: one
+
 # Whether the images take what is proprietary: processor microcode, the
 # firmware most wireless, graphics and audio hardware needs, and codecs
 # under patent pools (H.264, HEVC, AAC). false keeps them out, but for
@@ -38,20 +52,6 @@ retention:
 # with the project's key. A project with a desktop chooses.
 # location:
 #   lookup: beacondb
-
-# Every network, once: a machine says only that it is on one.
-# networks:
-#   - name: uplink
-#     internet: exposed
-#   - name: office
-#     range: 192.168.10.0/24
-#     vlan: 10
-
-# Every machine: one of its own, or `instances: many` for a class of
-# devices alike. Its file is <name>.atomos.yaml beside this one.
-machines:
-  - name: first-image
-    instances: one
 
 # The secrets the blocks name as vault:<entry> are in atomos.project.vault
 # beside this file -- `atomos vault set <entry>` puts one in.

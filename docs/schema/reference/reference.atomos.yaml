@@ -5,6 +5,16 @@
 # A router that is also a file, database and web server and shows a page on
 # its screen is no design to copy: it is where every field is looked up.
 
+# For a human reader, on one line: the machine's name for a person,
+# PRETTY_HOSTNAME in /etc/machine-info. Default: none.
+description: Reference gateway ${release} (${revision})
+
+# The machine's own -- its host name is its entry's, its clock and country its
+# site's. How it reaches the machine: an installation, laid onto the machine's
+# own disks, or a vm, whose disk the installer writes in its hypervisor's
+# format. A choice, written on every machine; installation is recommended.
+target: installation
+
 # Values looked up once, before the file is read: each `${name}` in this file
 # alone -- here in the description, a test's text and what a service speaks, a
 # list put in whole -- beside the project's, which every machine's file knows
@@ -16,7 +26,7 @@ variables:
     value: 2.4.1
   - name: revision
     # A program by its absolute path and its arguments, run on the build machine.
-    command: [/usr/bin/printf, "%s", "85b6c9c"]
+    command: [/usr/bin/printf, '%s', '85b6c9c']
     # Where the program runs. Default: this file's own directory.
     working_directory: .
     # How long the program has, a duration, or `unlimited`. Default: 60s.
@@ -28,16 +38,6 @@ variables:
     command: [/usr/bin/printf, '["http/8080"]']
     # `yaml`: the output read as YAML, a table or a list. Default: text.
     parse: yaml
-
-# For a human reader, on one line: the machine's name for a person,
-# PRETTY_HOSTNAME in /etc/machine-info. Default: none.
-description: "Reference gateway ${release} (${revision})"
-
-# The machine's own -- its host name is its entry's, its clock and country its
-# site's. How it reaches the machine: an installation, laid onto the machine's
-# own disks, or a vm, whose disk the installer writes in its hypervisor's
-# format. A choice, written on every machine; installation is recommended.
-target: installation
 # The console's and the display's keyboard layout. A choice, written on
 # every machine; us is recommended.
 keyboard: de
@@ -50,9 +50,32 @@ locale: de_DE.UTF-8
 file_cache: 50%
 
 # Debian packages to install, from trixie; recommends never. Default: none.
-packages:
-  - tcpdump
-  - vim
+packages: [tcpdump, vim]
+
+# Accounts and their groups. Default: none.
+users:
+  # The account's name. Required.
+  - name: ada
+    # Its login shell, an absolute path. A choice, written on a person's
+    # account; /bin/bash is recommended.
+    shell: /bin/sh
+    # Its supplementary groups. Default: none. No group grants root: only
+    # the project's administrators who hold `full` on the machine act as
+    # root, through run0 (Q-364 as changed on 2026-12-23), once atomos's
+    # authority behind it is built (roadmap M4.125).
+    groups: [audio]
+    # A person's account, false, or a service's, true: a fact. Required.
+    service: false
+    # Its id: needed where the one its name leads to would be another
+    # declared account's too, which is refused naming both, and where an
+    # earlier version gave it another, which the project's lock list keeps;
+    # the number its files on a pool or a mounted filesystem keep. A
+    # person's, from 1000 to 59999, where no package's account is ever
+    # made. Default: the one its name leads to.
+    uid: 41000
+  - name: reports
+    # A service's account: no shell, no password, no way in.
+    service: true
 
 # Files copied into the image at build time. Default: none.
 files:
@@ -62,7 +85,7 @@ files:
     to: /etc/motd
     # Its mode, octal and quoted. Default: Git's -- 0644, or 0755 where
     # the source's owner may execute it; required for an absolute `from`.
-    mode: "0644"
+    mode: '0644'
     # Its owner, an account the image has. Default: root.
     owner: root
     # Its group, a group the image has. Default: root.
@@ -81,8 +104,7 @@ files:
     # materials and its statements on vulnerabilities, each a path relative
     # to this file read by its content -- CycloneDX's JSON or OpenVEX --
     # and held to the bytes copied. Default: none.
-    security_documents:
-      - ./site.cdx.json
+    security_documents: [./site.cdx.json]
   - from: ./intranet.conf
     to: /etc/intranet/nginx.conf
   # A quarter of the memory as compressed swap rather than atomos's half,
@@ -92,30 +114,15 @@ files:
     # That this one named file replaces a file atomos writes. Default: false.
     replaces_atomos: true
 
-# Accounts and their groups. Default: none.
-users:
-  # The account's name. Required.
-  - name: ada
-    # A person's account, false, or a service's, true: a fact. Required.
-    service: false
-    # Its supplementary groups. Default: none. No group grants root: only
-    # the project's administrators who hold `full` on the machine act as
-    # root, through run0 (Q-364 as changed on 2026-12-23), once atomos's
-    # authority behind it is built (roadmap M4.125).
-    groups: [audio]
-    # Its login shell, an absolute path. A choice, written on a person's
-    # account; /bin/bash is recommended.
-    shell: /bin/sh
-    # Its id: needed where the one its name leads to would be another
-    # declared account's too, which is refused naming both, and where an
-    # earlier version gave it another, which the project's lock list keeps;
-    # the number its files on a pool or a mounted filesystem keep. A
-    # person's, from 1000 to 59999, where no package's account is ever
-    # made. Default: the one its name leads to.
-    uid: 41000
-  - name: reports
-    # A service's account: no shell, no password, no way in.
-    service: true
+# Sockets bundled into one bond a network's `socket` names. Default: none.
+bonds:
+  # The bond's name. Required.
+  - name: trunk
+    # What the switch it is plugged into is set to: lacp, active-backup,
+    # balance-rr, balance-xor, balance-tlb or balance-alb. Required.
+    mode: active-backup
+    # The sockets it bundles, by PCI slot or hardware address. Required.
+    sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
 
 # The project's networks this machine is on, and what it is there.
 # Default: none, and no network at all.
@@ -163,22 +170,12 @@ networks:
     priority: 1
   - network: lte
     address: 100.64.20.10/29
+    socket: a4:bb:6d:00:1f:01
+    tagged: false
     # The router, beside a fixed address on a network the internet is behind.
     # Default: none.
     gateway: 100.64.20.9
-    socket: "a4:bb:6d:00:1f:01"
-    tagged: false
     priority: 2
-
-# Sockets bundled into one bond a network's `socket` names. Default: none.
-bonds:
-  # The bond's name. Required.
-  - name: trunk
-    # What the switch it is plugged into is set to: lacp, active-backup,
-    # balance-rr, balance-xor, balance-tlb or balance-alb. Required.
-    mode: active-backup
-    # The sockets it bundles, by PCI slot or hardware address. Required.
-    sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
 
 # Coarse hardware categories: amd_graphics, intel_graphics, audio, wifi.
 # Default: none.
@@ -282,6 +279,12 @@ pools:
     # only below a tenth, held until acknowledged as pool-headroom-lowered;
     # a tenth or more written is turned away.
     headroom: 5%
+    # What is mounted from it. Default: none.
+    datasets:
+      # The dataset's name, `<pool>/<name>`. Required.
+      - name: srv
+        # Where it is mounted. Required.
+        path: /srv
     # What it holds besides its datasets, a list of words, each once:
     # `state`, the journal, the device vault and what the services keep, on
     # one of several pools; `backups` makes the machine its site's backup
@@ -290,12 +293,6 @@ pools:
     # the machine, a single one -- refused in an image project. Nothing on
     # the one pool of a machine, which holds the state.
     holds: [state, builds, tests]
-    # What is mounted from it. Default: none.
-    datasets:
-      # The dataset's name, `<pool>/<name>`. Required.
-      - name: srv
-        # Where it is mounted. Required.
-        path: /srv
   - name: archive
     # One disk, which survives none by the table.
     disks: 1
@@ -303,10 +300,10 @@ pools:
     encrypted: true
     # Whether its members may be on disks anybody can take out. Default: false.
     external: true
-    holds: [backups]
     datasets:
       - name: archive
         path: /srv-archive
+    holds: [backups]
 
 # Filesystems that exist already, mounted at every boot. Default: none.
 mounts:
@@ -329,7 +326,14 @@ services:
     # The package that brings the program. Default: none.
     package: nginx
     # The program by its absolute path, in the foreground. Required.
-    command: [/usr/sbin/nginx, -e, stderr, -c, /etc/intranet/nginx.conf, -g, "daemon off;"]
+    command:
+      - /usr/sbin/nginx
+      - -e
+      - stderr
+      - -c
+      - /etc/intranet/nginx.conf
+      - -g
+      - daemon off;
     # The application protocols it answers in, with reachable_from, each
     # on its standard's ports or, after a slash, where the program listens
     # instead (docs/schema/protocols.md); never a port alone (Q-336).
@@ -422,7 +426,7 @@ tests:
       # The unit's lines since the program: a program that reads the
       # journal itself is refused, this is how a test reads it.
       - journal: intranet.service
-        contains: "ready to serve"
+        contains: ready to serve
       - restart: intranet.service
       - unit: intranet.service
       # The provider it dials hangs up, and it dials again. A disturbance
@@ -450,7 +454,7 @@ tests:
         # system. Required.
         to: /srv/reports/readings.csv
         # Its mode, octal and quoted. Default: Git's, 0644 or 0755.
-        mode: "0640"
+        mode: '0640'
         # Its owner. Default: root.
         owner: reports
       - from: ./readings.csv
@@ -480,7 +484,7 @@ tests:
     file: /etc/motd
     # And holds this text -- here the whole of the file it was copied from.
     # Default: anything.
-    contains: "${welcome}"
+    contains: ${welcome}
   - name: site-there
     # A directory is there.
     directory: /opt/reference/site
@@ -497,7 +501,7 @@ tests:
     # A kernel setting...
     sysctl: net.ipv4.ip_forward
     # ...holds this value. Required with sysctl.
-    value: "1"
+    value: '1'
   - name: wireguard-loaded
     # A kernel module is loaded.
     kernel: wireguard
@@ -511,7 +515,7 @@ tests:
     # A Debian package is installed...
     package: nginx
     # ...of a version that begins so. Default: any.
-    version: "1.26"
+    version: '1.26'
   - name: resolver-linked
     # A path is a symbolic link...
     link: /etc/resolv.conf
@@ -536,9 +540,9 @@ tests:
     # false turns the test round. Default: true.
     holds: false
   - name: guests-reach-the-web
+    port: tcp/443
     # A host on `from` reaches a host on this network through the machine.
     route: fibre
-    port: tcp/443
     from: guests
   - name: no-echo-out-from-guests
     # An echo is answered through the machine.
@@ -548,26 +552,26 @@ tests:
   - name: debian-found
     # The machine's resolver answers the name.
     resolves: deb.debian.org
+    from: lan
     # At its address on this network. Default: on `from`.
     network: lan
     # Marked authenticated. Default: false.
     authenticated: true
-    from: lan
   - name: no-rebinding
     resolves: rebind.example.org
+    from: lan
     # With this address among its answers. Default: any.
     address: 192.168.10.5
-    from: lan
     holds: false
   - name: intranet-up
     # A page answers...
     http: http://gateway.lan.reference.example.com:8080/
+    contains: reference
+    from: lan
     network: lan
     # ...with this status. Default: 200.
     status: 200
-    contains: reference
     timeout: 30s
-    from: lan
   - name: intranet-takes-a-note
     http: http://gateway.lan.reference.example.com:8080/notes/today.json
     # The request's method, in capitals. Default: GET.
@@ -577,15 +581,15 @@ tests:
     # machine is tested, a mebibyte at most, and never put into the image.
     # Default: none.
     body: note.json
-    status: 201
     from: lan
+    status: 201
   - name: intranet-says-it-is-up
     http: http://gateway.lan.reference.example.com:8080/state.json
+    # ...that is this value. Default: any node.
+    value: up
     # An RFC 9535 JSONPath query: the answer is a JSON document in which it
     # selects a node... Default: none.
     json: $.state
-    # ...that is this value. Default: any node.
-    value: up
     from: lan
   - name: clock-keys-trusted
     # A name is served with a certificate the instance's root trusts.
@@ -604,8 +608,8 @@ tests:
   - name: guests-see-nothing
     # Exactly these ports answer; [] for none.
     reachable: []
-    network: guests
     from: guests
+    network: guests
   - name: clock-keys-encrypted
     # The TCP port speaks TLS.
     encrypted: tcp/4460
@@ -667,4 +671,5 @@ acknowledge:
     digest: 3b8f54341b35091ebbcc03f4986e635c9a05b572f0a9da7da741b37b6a2e0a44
     because: the exporter answers a token alone, of an account that reads its status page
 
-updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [lan, vpn]

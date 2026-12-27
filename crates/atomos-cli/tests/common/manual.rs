@@ -256,19 +256,53 @@ fn project_file(listing: &str) -> String {
     .expect("a listing is a project")
 }
 
+/// Where `atomos init` wrote the reader's own blocks into the project's
+/// file `written` -- the administrators and the recovery key, each at its
+/// place in the schema's order (S-FORM-1) -- from the line of
+/// `administrators:` to the first line after the recovery key's block that
+/// is the file's own again, a comment or a key.
+///
+/// # Panics
+///
+/// A file with no administrator.
+#[must_use]
+pub(crate) fn own_blocks(written: &str) -> std::ops::Range<usize> {
+    let start = written
+        .find("\nadministrators:")
+        .map(|at| at + 1)
+        .expect("atomos init writes the reader's administrator, and the recovery key");
+    let mut line = start;
+    loop {
+        line += written[line..]
+            .find('\n')
+            .map_or(written.len() - line, |at| at + 1);
+        let rest = &written[line..];
+        if rest.is_empty()
+            || !(rest.starts_with(' ') || rest.starts_with('\n') || rest.starts_with("recovery:"))
+        {
+            return start..line;
+        }
+    }
+}
+
 /// The files of `listing` written over the project in `project`, as the
 /// reader of the page has them at the block that names it: each copied,
 /// and the project's file the listing's with what `atomos init` wrote into
-/// it after its own lines -- the reader's administrator and recovery key.
+/// it -- the reader's administrator and recovery key -- at their place in
+/// the schema's order, before the first top-level key that comes after
+/// them, and the comments directly above it -- or, where none does, before
+/// the comments after the last entry.
 ///
 /// # Panics
 ///
 /// A listing that holds a link, or shows an administrator or a recovery
 /// key of its own: what a page shows is every reader's.
 pub(crate) fn overlaid(listing: &str, project: &Path) {
+    use atomos_config::schema::registry::{self, File};
+
     let file = project.join("atomos.project.yaml");
     let written = std::fs::read_to_string(&file).expect("the reader's project");
-    let own = readers_own(&written);
+    let own = &written[own_blocks(&written)];
     let shown = project_file(listing);
     assert!(
         !shown
@@ -278,7 +312,38 @@ pub(crate) fn overlaid(listing: &str, project: &Path) {
          which are each reader's own"
     );
     copied(&Path::new(MANUAL).join("listings").join(listing), project);
-    std::fs::write(&file, format!("{shown}\n{own}")).expect("the project's file");
+    let order = registry::registry().keys(File::Project, &[]);
+    let rank = |key: &str| order.iter().position(|named| named == key);
+    let recovery = rank("recovery").expect("the schema has a recovery key");
+    let mut at = 0;
+    let mut above = None;
+    // The comments after the last entry, which init's blocks go before.
+    let mut tail = None;
+    let mut place = None;
+    for line in shown.split_inclusive('\n') {
+        if line.starts_with('#') {
+            above.get_or_insert(at);
+            tail.get_or_insert(at);
+        } else if let Some((key, _)) = line.split_once(':')
+            && !line.starts_with(' ')
+            && rank(key).is_some_and(|rank| rank > recovery)
+        {
+            place = Some(above.unwrap_or(at));
+            break;
+        } else {
+            above = None;
+            if line != "\n" {
+                tail = None;
+            }
+        }
+        at += line.len();
+    }
+    let project_s = match place.or(tail) {
+        Some(place) => format!("{}{own}{}", &shown[..place], &shown[place..]),
+        // At the file's end, its last line break kept.
+        None => format!("{shown}\n{}\n", own.trim_end_matches('\n')),
+    };
+    std::fs::write(&file, project_s).expect("the project's file");
 }
 
 /// What `atomos init` wrote into the reader's project file `written` after

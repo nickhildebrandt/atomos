@@ -7,11 +7,12 @@
 //! lines of its value, the comment lines below it indented deeper than its
 //! key, and the comment lines directly above it at its key's column. New
 //! text stands in the file's indentation, and a block the document's root
-//! gains is set apart by a blank line, as the reference writes one. An
-//! empty flow collection, or a null, that gains an entry or an item is new,
-//! and becomes a block where it stands in one -- a flow collection where it
-//! would pass 100 columns; a flow collection with something in it stays
-//! one.
+//! gains is set apart by a blank line, as the reference writes one. What is
+//! new is written in the canonical form (decision 0282, S-FORM-1): an empty
+//! flow collection, or a null, that gains an entry or an item becomes a
+//! block where it stands in one -- but a list of single words or names,
+//! written in flow style, `[a]`; a flow collection with something in it
+//! stays one.
 
 use std::ops::Range;
 
@@ -19,9 +20,6 @@ use super::layout::{self, Entry, Item, Layout, Node, Shape, Style};
 use super::meaning::{self, Meaning, Reads};
 use super::render::{self, Context, Form};
 use super::{Document, Error, Operation, Path, Placement, Scalar, Segment, Substitution, Value};
-
-/// The widest line a new flow collection is written on.
-const COLUMNS: usize = 100;
 
 /// An operation, planned: what replaces which range, and what the document
 /// is to mean after it.
@@ -695,8 +693,8 @@ impl Editing<'_> {
     }
 
     /// The text that writes `new` where the empty flow collection or the
-    /// null `site` is: a block in a block, but a flow collection that
-    /// stays one where it fits.
+    /// null `site` is: a block in a block, but a list of single words or
+    /// names in flow style, as the canonical form writes them.
     fn made(
         &self,
         site: &Site<'_>,
@@ -707,19 +705,19 @@ impl Editing<'_> {
         let flow = new.flow();
         let line_end = layout::line_end(self.text, node.end);
         let rest = &self.text[node.end..line_end];
-        let fits = flow.as_ref().is_ok_and(|flow| {
-            layout::column(self.text, node.start) + flow.len() + rest.len() <= COLUMNS
-        });
         let space = Self::lead(site);
+        // A list of single words or names is written in flow style, every
+        // other new collection in a block as a block.
+        let words = new.words();
         // An empty flow collection with comments inside keeps them: the
         // child goes in after its opening bracket.
         let commented = node.is_flow() && self.text[node.start..node.end].contains('#');
-        if commented || (node.is_flow() && fits) {
+        if commented || (node.is_flow() && words) {
             let flow = flow.map_err(|why| unwritable(path, why))?;
             let inner = &flow[1..flow.len() - 1];
             return Ok((node.start + 1..node.start + 1, inner.to_owned()));
         }
-        if site.context() == Context::Flow {
+        if site.context() == Context::Flow || words {
             let flow = flow.map_err(|why| unwritable(path, why))?;
             return Ok((node.start..node.end, format!("{space}{flow}")));
         }
@@ -1293,6 +1291,15 @@ enum New<'v> {
 }
 
 impl New<'_> {
+    /// Whether the collection of it is a list of single words or names,
+    /// which the canonical form writes in flow style.
+    fn words(self) -> bool {
+        match self {
+            Self::Item(value) => render::words(std::slice::from_ref(value)),
+            Self::Entry(..) => false,
+        }
+    }
+
     /// The collection of it, as a flow collection.
     fn flow(self) -> Result<String, render::Unwritable> {
         match self {

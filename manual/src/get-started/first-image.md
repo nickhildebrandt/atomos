@@ -180,8 +180,8 @@ identity](../concepts/updates-and-boot-assessment.md#the-machines-identity).
 ## 4. See a mistake caught
 
 atomos refuses a configuration that it cannot build exactly as written,
-before it builds anything. To see this, make a typing mistake in the last
-line of the machine file, so that it reads:
+before it builds anything. To see this, make a typing mistake in the
+`sleep` line of the machine file, so that it reads:
 
 ```yaml refused syntax
 {{#include ../../listings/refused/first-image-mistake/first-image.atomos.yaml}}

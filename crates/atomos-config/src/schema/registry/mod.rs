@@ -354,7 +354,15 @@ pub struct Block {
     /// Whether a key it does not take is refused at its line (serde's
     /// `deny_unknown_fields`, rules.md E1).
     pub closed: bool,
-    /// Its fields, in the order the type declares them.
+    /// Its fields, in their reading order: the order a file in its
+    /// canonical form writes them (decision 0282's C1, S-FORM-1), and the
+    /// field table and the JSON Schema show them -- one place a key. By
+    /// three rules, in this precedence (the coordinator's ruling of
+    /// 2026-12-27): what names the thing first -- its identity, then what
+    /// it is, a kind, a target, a site; a thing before what refers to it;
+    /// otherwise the order the reference explains the keys in
+    /// (`docs/schema/reference/`), and where it has none, what every reader
+    /// needs before the rare setting.
     pub fields: &'static [Field],
 }
 
@@ -813,6 +821,40 @@ impl Registry {
         paths
     }
 
+    /// The keys of the block at `path` of `file`, in the schema's order --
+    /// the order its type declares its fields in, the order of the
+    /// canonical form (decision 0282, S-FORM-1) -- each list's entries
+    /// stepped through by their position; none where the path reaches no
+    /// block: a value, a variable's value of any shape, or a key the schema
+    /// does not have.
+    #[must_use]
+    pub fn keys(self, file: File, path: &[atomos_yaml_edit::Segment]) -> Vec<String> {
+        let mut shape = Shape::Block(file.root());
+        for segment in path {
+            shape = match (shape, segment) {
+                (Shape::Block(block), atomos_yaml_edit::Segment::Key(key)) => {
+                    match block.fields.iter().find(|field| field.key == key) {
+                        Some(field) => field.shape,
+                        None => return Vec::new(),
+                    }
+                }
+                (
+                    Shape::List(inner),
+                    atomos_yaml_edit::Segment::Index(_) | atomos_yaml_edit::Segment::Item { .. },
+                ) => *inner,
+                _ => return Vec::new(),
+            };
+        }
+        match shape {
+            Shape::Block(block) => block
+                .fields
+                .iter()
+                .map(|field| field.key.to_owned())
+                .collect(),
+            Shape::Value(_) | Shape::List(_) | Shape::Refused => Vec::new(),
+        }
+    }
+
     /// The paths of `file` a value can be set at by its path alone: every
     /// value of the file's own, outside any list's entries, but a
     /// record, a removed key and a consequence, which a person never writes
@@ -1101,6 +1143,172 @@ mod tests {
                     .eq(["type", "description", "properties", "required"])
                     && members[3].1 == Json::Array(vec![Json::text("name")])
         ));
+    }
+
+    /// The keys of a block, in the order the schema names them.
+    fn keys_of(block: &Block) -> Vec<String> {
+        block
+            .fields
+            .iter()
+            .map(|field| field.key.to_owned())
+            .collect()
+    }
+
+    /// Verifies: S-FORM-1. Technique: partition -- a path to a block, to
+    /// an item of a list of blocks by position and by name, to a value, to
+    /// a list, through a value, and a key the schema does not have. Oracle:
+    /// specification.
+    #[test]
+    fn the_keys_of_a_path_are_its_block_s_in_order_and_none_elsewhere() {
+        use atomos_yaml_edit::Segment::{Index, Item, Key};
+        let schema = super::registry();
+        let root = File::Image.root();
+        assert_eq!(schema.keys(File::Image, &[]), keys_of(root));
+        let (list, block) = root
+            .fields
+            .iter()
+            .find_map(|field| match field.shape {
+                Shape::List(Shape::Block(block)) => Some((field.key, *block)),
+                _ => None,
+            })
+            .expect("a list of blocks");
+        let item = Item {
+            field: "name".to_owned(),
+            value: "x".to_owned(),
+        };
+        for at in [Index(0), item] {
+            assert_eq!(
+                schema.keys(File::Image, &[Key(list.to_owned()), at]),
+                keys_of(block)
+            );
+        }
+        let value = root
+            .fields
+            .iter()
+            .find(|field| matches!(field.shape, Shape::Value(_)))
+            .expect("a value")
+            .key;
+        for path in [
+            vec![Key("no-such-key".to_owned())],
+            vec![Key(list.to_owned())],
+            vec![Key(value.to_owned())],
+            vec![Key(value.to_owned()), Key("inner".to_owned())],
+            vec![Index(0)],
+        ] {
+            assert_eq!(
+                schema.keys(File::Image, &path),
+                Vec::<String>::new(),
+                "{path:?}"
+            );
+        }
+    }
+
+    /// Every block the files' roots reach, each once.
+    fn every_block() -> Vec<&'static Block> {
+        fn reached(shape: Shape, found: &mut Vec<&'static Block>) {
+            match shape {
+                Shape::Block(block) => {
+                    if !found.iter().any(|known| std::ptr::eq(*known, block)) {
+                        found.push(block);
+                        for field in block.fields {
+                            reached(field.shape, found);
+                        }
+                    }
+                }
+                Shape::List(inner) => reached(*inner, found),
+                Shape::Value(_) | Shape::Refused => {}
+            }
+        }
+        let mut found = Vec::new();
+        for file in File::ALL {
+            reached(Shape::Block(file.root()), &mut found);
+        }
+        found
+    }
+
+    /// The references between two keys of one block the language checks,
+    /// as (the block, the key referred to, the key whose entries refer to
+    /// it): a machine's site and the networks its file attaches to, the
+    /// networks an allowance names, what a workload uses, where a test runs,
+    /// the users and bonds a machine's blocks name.
+    const REFERENCES: &[(&str, &str, &str)] = &[
+        ("Project", "sites", "machines"),
+        ("Project", "networks", "machines"),
+        ("Project", "networks", "allowances"),
+        ("Project", "machines", "links"),
+        ("Project", "machines", "database_clusters"),
+        ("Project", "machines", "key_value_stores"),
+        ("Project", "machines", "volumes"),
+        ("Project", "machines", "tests"),
+        ("Project", "machines", "acknowledge"),
+        ("Project", "machines", "host_keys"),
+        ("Project", "machines", "administrators"),
+        ("Project", "sites", "administrators"),
+        ("Project", "database_clusters", "workloads"),
+        ("Project", "key_value_stores", "workloads"),
+        ("Project", "buckets", "workloads"),
+        ("Project", "volumes", "workloads"),
+        ("Entry", "site", "room"),
+        ("Test", "on", "port"),
+        ("Test", "on", "by"),
+        ("ImageFile", "users", "files"),
+        ("ImageFile", "users", "ssh"),
+        ("ImageFile", "users", "kiosk"),
+        ("ImageFile", "users", "desktop"),
+        ("ImageFile", "bonds", "networks"),
+        ("ImageFile", "networks", "dns"),
+        ("ImageFile", "networks", "firewall"),
+        ("ImageFile", "networks", "ssh"),
+        ("ImageFile", "networks", "services"),
+        ("ImageFile", "networks", "updates"),
+    ];
+
+    /// Verifies: S-FORM-1. Technique: exhaustive over every block the
+    /// files reach. Oracle: specification (the reading order, one place a
+    /// key; what names a block first).
+    #[test]
+    fn every_key_has_one_place_in_its_block_s_reading_order_and_its_name_the_first() {
+        let blocks = every_block();
+        assert!(blocks.len() > 60, "{}", blocks.len());
+        for block in blocks {
+            let keys: Vec<&str> = block.fields.iter().map(|field| field.key).collect();
+            let mut once = keys.clone();
+            once.sort_unstable();
+            once.dedup();
+            assert_eq!(once.len(), keys.len(), "{}: {keys:?}", block.name);
+            if let Some(at) = block
+                .fields
+                .iter()
+                .position(|field| field.kind == Kind::Identity)
+            {
+                assert_eq!(at, 0, "{}: {keys:?}", block.name);
+            }
+        }
+    }
+
+    /// Verifies: S-FORM-1. Technique: exhaustive over the references the
+    /// language checks between a block's keys. Oracle: specification (a
+    /// thing before what refers to it).
+    #[test]
+    fn a_thing_comes_before_what_refers_to_it() {
+        let blocks = every_block();
+        for (name, referred, referring) in REFERENCES {
+            let block = blocks
+                .iter()
+                .find(|block| block.name == *name)
+                .unwrap_or_else(|| panic!("no block {name}"));
+            let at = |key: &str| {
+                block
+                    .fields
+                    .iter()
+                    .position(|field| field.key == key)
+                    .unwrap_or_else(|| panic!("{name} has no {key}"))
+            };
+            assert!(
+                at(referred) < at(referring),
+                "{name}: {referred} after {referring}"
+            );
+        }
     }
 
     /// What a test recommends: eleven.

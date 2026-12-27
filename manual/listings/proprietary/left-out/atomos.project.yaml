@@ -3,10 +3,20 @@
 
 name: foundation
 
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Foundation
+title: The foundation's server, free software alone
+language: en
+
 sites:
   - name: foundation
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 10
+
+machines:
+  - name: server
+    instances: one
 
 # No microcode, no non-free firmware, no codecs under patent pools.
 proprietary: false
@@ -17,13 +27,3 @@ acknowledge:
   - warning: proprietary-left-out
     digest: 82faf7bc6d431e009c8f7f372c3277b40949a26e50d7e9081ac4b491095df414
     because: the foundation's licence policy admits free software alone
-
-machines:
-  - name: server
-    instances: one
-
-# The organisation the project is of, its title and its language: what
-# the release document of every version says first (Q-504).
-organisation: Example Foundation
-title: The foundation's server, free software alone
-language: en

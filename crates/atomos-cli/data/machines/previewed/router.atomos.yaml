@@ -4,17 +4,19 @@
 # each identity the network plan carries.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
 
 networks:
   - network: fibre
     role: consumer
     address: 5.1.0.20/24
-    gateway: 5.1.0.1
     socket: pci-0000:00:10.0
     tagged: false
+    gateway: 5.1.0.1
   - network: lan
     role: provider
-    socket: "52:54:00:00:43:02"
+    socket: '52:54:00:00:43:02'
     tagged: false
 
 dns:
@@ -24,6 +26,9 @@ firewall:
   routes:
     - from: lan
       to: fibre
+
+vault:
+  unlock: hypervisor
 
 # What the firewall does with a packet from the LAN to the internet, asked
 # of the atomos Network Manager as an administrator asks it: the call reads
@@ -37,13 +42,9 @@ tests:
       - de.ts13.atomos.NetworkManager.ExplainPacket
       - '{"packet": {"input": "lan", "protocol": 6, "source": "192.168.43.150", "destination": "9.9.9.9", "sourcePort": 40000, "destinationPort": 443}}'
 
-vault:
-  unlock: hypervisor
-
 acknowledge:
   - warning: state-in-memory
     digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: a test machine, started for its claims and thrown away with all it handed out
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [lan]

@@ -89,8 +89,8 @@ strictest of its own and of everything that depends on it. `atomos
 validate` prints each with where it comes from:
 
 ```text
-workload search  tolerable_downtime  4h, from workload shop, which depends on it (BSI 200-2's maximum principle) (:33)
-database cluster shop-db  recovery_point  15min, from workload shop, which depends on it (BSI 200-2's maximum principle) (:35)
+workload search  tolerable_downtime  4h, from workload shop, which depends on it (BSI 200-2's maximum principle) (:40)
+database cluster shop-db  recovery_point  15min, from workload shop, which depends on it (BSI 200-2's maximum principle) (:42)
 ```
 
 A stricter need written on what is depended on stands, and is carried on

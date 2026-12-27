@@ -17,18 +17,6 @@ sites:
     timezone: UTC
     people: 1
 
-# Whether the images take what is proprietary: processor microcode, the
-# firmware most wireless, graphics and audio hardware needs, and codecs
-# under patent pools (H.264, HEVC, AAC). false keeps them out, but for
-# the decoders Mesa carries: a weakening, proprietary-left-out.
-proprietary: true
-
-# How long each class of data is kept (decision 0160): the journal,
-# incidents and the audit are security evidence. Yours to set: a works
-# council may agree another period. The sources are in the manual.
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 # The network the machine is on: one that somebody else runs, which hands
 # it an address, and which the internet is not behind.
 networks:
@@ -40,6 +28,18 @@ networks:
 machines:
   - name: lab
     instances: one
+
+# Whether the images take what is proprietary: processor microcode, the
+# firmware most wireless, graphics and audio hardware needs, and codecs
+# under patent pools (H.264, HEVC, AAC). false keeps them out, but for
+# the decoders Mesa carries: a weakening, proprietary-left-out.
+proprietary: true
+
+# How long each class of data is kept (decision 0160): the journal,
+# incidents and the audit are security evidence. Yours to set: a works
+# council may agree another period. The sources are in the manual.
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
 # Where the project's management services run: its one machine.
 plane: lab

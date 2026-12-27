@@ -7,6 +7,8 @@
 # nothing.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
 
 networks:
   - network: lan
@@ -18,12 +20,12 @@ networks:
 services:
   - name: answers
     package: socat
-    command: [/usr/bin/socat, "TCP-LISTEN:8080,fork,reuseaddr", "OPEN:/dev/null"]
+    command: [/usr/bin/socat, 'TCP-LISTEN:8080,fork,reuseaddr', OPEN:/dev/null]
     speaks: [tcp/8080]
     reachable_from: [lan]
   - name: spare
     package: socat
-    command: [/usr/bin/socat, "TCP-LISTEN:8081,fork,reuseaddr", "OPEN:/dev/null"]
+    command: [/usr/bin/socat, 'TCP-LISTEN:8081,fork,reuseaddr', OPEN:/dev/null]
     speaks: [tcp/8081]
     reachable_from: [lan]
 
@@ -33,7 +35,10 @@ tests:
   # the last check, which a breaking run breaks by moving the file aside.
   - name: a-seed-is-answered-after-a-restart
     steps:
-      - command: [/bin/sh, -c, 'mkdir -p /var/lib/stepped && echo seeded > /var/lib/stepped/seed']
+      - command:
+          - /bin/sh
+          - -c
+          - mkdir -p /var/lib/stepped && echo seeded > /var/lib/stepped/seed
       - restart: answers.service
       - latency: tcp/8080
         within: 2s
@@ -45,11 +50,21 @@ tests:
   # own line in it, and only that.
   - name: the-first-sees-its-own-line-alone
     steps:
-      - command: [/bin/sh, -c, 'mkdir -p /var/lib/stepped && echo first >> /var/lib/stepped/shared']
-      - command: [/bin/sh, -c, 'test "$(cat /var/lib/stepped/shared)" = first']
+      - command:
+          - /bin/sh
+          - -c
+          - mkdir -p /var/lib/stepped && echo first >> /var/lib/stepped/shared
+      - command:
+          - /bin/sh
+          - -c
+          - test "$(cat /var/lib/stepped/shared)" = first
   - name: the-second-sees-its-own-line-alone
     steps:
-      - command: [/bin/sh, -c, 'mkdir -p /var/lib/stepped && echo second >> /var/lib/stepped/shared']
-      - command: [/bin/sh, -c, 'test "$(cat /var/lib/stepped/shared)" = second']
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
+      - command:
+          - /bin/sh
+          - -c
+          - mkdir -p /var/lib/stepped && echo second >> /var/lib/stepped/shared
+      - command:
+          - /bin/sh
+          - -c
+          - test "$(cat /var/lib/stepped/shared)" = second

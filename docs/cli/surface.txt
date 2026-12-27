@@ -316,6 +316,12 @@ atomos test
     --network-manager-preview
     --peer <NETWORK/NAME=FILE>...
 
+atomos tidy
+    [MACHINE]...
+    -p, --project <PATH>
+    -n, --dry-run
+    --check
+
 atomos validate
     [CONFIG]
     --expectations

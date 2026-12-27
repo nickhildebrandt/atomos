@@ -31,10 +31,6 @@ networks:
   - name: uplink
     internet: exposed
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 # Each machine once: its name is its host name, and its file is named after
 # it, gw.atomos.yaml and intranet.atomos.yaml.
 machines:
@@ -42,3 +38,7 @@ machines:
     instances: one
   - name: intranet
     instances: one
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

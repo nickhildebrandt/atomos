@@ -14,20 +14,20 @@ description: A virtual machine with a pool for work
 
 target: vm
 
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
+file_cache: 50%  # of the memory left once what the machine runs has its share
+
 pools:
   - name: data
-    capacity: 2GiB
     disks: 1
     datasets:
       - name: work
         path: /srv/work
+    capacity: 2GiB
 
 acknowledge:
   - warning: data-without-backup
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the work dataset holds nothing that is not made again
-
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
-file_cache: 50%  # of the memory left once what the machine runs has its share

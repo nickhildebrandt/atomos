@@ -8,6 +8,8 @@
 # any of them.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
 
 networks:
   - network: lan
@@ -19,17 +21,12 @@ networks:
 services:
   - name: greeter
     package: socat
-    command: [/usr/bin/socat, "TCP-LISTEN:8080,fork,reuseaddr", "OPEN:/dev/null"]
+    command: [/usr/bin/socat, 'TCP-LISTEN:8080,fork,reuseaddr', OPEN:/dev/null]
     speaks: [http/8080]
     reachable_from: [lan]
   - name: crashing
     package: socat
-    command:
-      - /usr/bin/timeout
-      - 3s
-      - /usr/bin/socat
-      - "TCP-LISTEN:8081,fork,reuseaddr"
-      - "OPEN:/dev/null"
+    command: [/usr/bin/timeout, 3s, /usr/bin/socat, 'TCP-LISTEN:8081,fork,reuseaddr', OPEN:/dev/null]
     speaks: [http/8081]
     reachable_from: [lan]
   - name: unread
@@ -38,7 +35,7 @@ services:
     reachable_from: [lan]
   - name: misplaced
     package: socat
-    command: [/usr/bin/socat, "TCP-LISTEN:9090,fork,reuseaddr", "OPEN:/dev/null"]
+    command: [/usr/bin/socat, 'TCP-LISTEN:9090,fork,reuseaddr', OPEN:/dev/null]
     speaks: [http/8083]
     reachable_from: [lan]
 
@@ -49,5 +46,3 @@ tests:
     latency: tcp/8080
     within: 2s
     from: lan
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it

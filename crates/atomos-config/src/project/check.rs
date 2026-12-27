@@ -504,7 +504,7 @@ impl Project {
             );
             units::named(path, "machines.name", &host_name, longest, becomes)?;
             if let Some(file) = &machine.file {
-                let fine = file.value.ends_with(".atomos.yaml")
+                let fine = file.value.ends_with(super::MACHINE_SUFFIX)
                     && !file.value.starts_with('/')
                     && !file.value.split('/').any(|part| part == "..");
                 if !fine {

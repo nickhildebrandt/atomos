@@ -8,6 +8,10 @@
 # of 2026-12-22, roadmap M5.74).
 
 name: apart
+
+organisation: Example Bench
+title: The test bench of the fixture apart
+language: en
 # The instance's one name, which a machine that serves a network needs
 # (Q-278).
 domain: home.arpa
@@ -23,21 +27,17 @@ networks:
     vlan: 46
     dhcp: 192.168.46.100-192.168.46.200
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: router
     instances: one
   - name: files
     instances: one
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 plane: router  # where the atomos Management Plane runs, whole
 acknowledge:
   - warning: plane-on-the-perimeter
     digest: 214586bfff8af276d0f3c75f487a463ce16c2b62a87f5e74924a74c91c5c100d
     because: the bench's router carries the plane as a home router does, which Q-622 allows; the client beside it is booted for what it reaches
-
-organisation: Example Bench
-title: The test bench of the fixture apart
-language: en

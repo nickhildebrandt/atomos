@@ -548,10 +548,14 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     let at = project_of_gw("carried");
     // Of a project that admits nobody, which pushes it no version: its
     // fixture's `updates`, written for the administrator its tests admit,
-    // taken out.
+    // taken out, the block and the lines under it.
+    let mut inside = false;
     let vaulted: String = include_str!("../data/machines/vaulted/vaulted.atomos.yaml")
         .lines()
-        .filter(|line| !line.starts_with("updates:"))
+        .filter(|line| {
+            inside = line.starts_with("updates:") || (inside && line.starts_with(' '));
+            !inside
+        })
         .flat_map(|line| [line, "\n"])
         .collect();
     let said = vaulted_built_without_its_vault(&at, &vaulted, &[]);

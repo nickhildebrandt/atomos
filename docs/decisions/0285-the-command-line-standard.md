@@ -97,7 +97,7 @@ decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft
 > names, never aliased, CLI-179; R8 one verb for one act, CLI-180. Their
 > ids follow the command-parity record's CLI-100 to CLI-173, which is
 > handed and not on this tree, so that neither takes the other's. The
-> top-level list ruled is sixteen verbs -- `init`, `format`, `validate`,
+> top-level list ruled is sixteen verbs -- `init`, `tidy`, `validate`,
 > `diff`, `build`, `test`, `run`, `scan`, `publish`, `install`, `set`,
 > `status`, `logs`, `login`, `update`, `completion` (`set` confirmed by
 > the coordinator on 2026-12-30); `approve` leaves with
@@ -131,7 +131,7 @@ decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft
 > stand in tables of their own, and each enters the held tables, the
 > constants and the end of its gap rows in the commit of the block that
 > builds its command -- the block each ruled row names in its last column
-> (format: 03-yamlformat; status: 04-machinecli; the nouns of the disk:
+> (tidy: 03-yamlformat; status: 04-machinecli; the nouns of the disk:
 > 05-diskacts and 07-diskcommand; and so on, row by row). The gaps list
 > gains no row (Q-501). The words the briefs left open are spelt there;
 > three the coordinator confirmed on 2026-12-30 (decisions-r31 N1): the

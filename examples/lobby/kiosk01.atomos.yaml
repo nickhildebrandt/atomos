@@ -8,11 +8,20 @@
 
 description: Display in the entrance hall
 
+# Installed on the display's own disk, like every machine. No `pools`: a kiosk
+# keeps nothing, and every start is its first.
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+
 keyboard: de
 locale: de_DE.UTF-8
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
 
-packages:
-  - chromium
+packages: [chromium]
+
+# The account the kiosk runs as: a service's, which nobody logs in as.
+users:
+  - name: kiosk
+    service: true
 
 # Somebody else's network, and it takes an address from it by DHCP. On its
 # own card, named here: an image that keeps nothing is installed by nobody who
@@ -24,19 +33,9 @@ networks:
     socket: pci-0000:00:03.0
     tagged: false
 
-# The account the kiosk runs as: a service's, which nobody logs in as.
-users:
-  - name: kiosk
-    service: true
-
 # One page, in the machine's language and on its keyboard. The atomos Desktop's
 # compositor and Chromium show it on the console, on Wayland, with nothing else
 # of the desktop; how they are confined is not a field.
 kiosk:
   user: kiosk
   url: https://intranet.example.com/lobby
-
-# Installed on the display's own disk, like every machine. No `pools`: a kiosk
-# keeps nothing, and every start is its first.
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

@@ -3,7 +3,20 @@
 # place, the networks -- and which machines there are.
 
 name: office
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first.
+organisation: Example Office
+title: The Berlin office's network and machines
+language: de
 description: The Berlin office
+
+# Whom to reach in an emergency, by the duty they hold and never by a
+# person's name: what the release document of every version names.
+emergency_contacts:
+  - duty: IT service desk
+    phone: +49 30 5550100
+    mail: desk@example.org
 
 # One domain, inside and out. Networks take subdomains below it.
 domain: office.example.com
@@ -36,10 +49,6 @@ networks:
   - name: external
     internet: exposed
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 # Each machine, once: its name is its host name, and its file is named after
 # it (gw01.atomos.yaml). The gateway runs `private` and is told of every other
 # machine on it, which it answers by name there.
@@ -48,25 +57,16 @@ machines:
     instances: one
   - name: files
     instances: one
-plane: files  # where the atomos Management Plane runs, whole
-time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
 threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]  # keepers of legal time in three countries, so an operator that lies is outvoted
 
-# The organisation the project is of, its title and its language: what
-# the release document of every version says first.
-organisation: Example Office
-title: The Berlin office's network and machines
-language: de
-
-# Whom to reach in an emergency, by the duty they hold and never by a
-# person's name: what the release document of every version names.
-emergency_contacts:
-  - duty: IT service desk
-    phone: +49 30 5550100
-    mail: desk@example.org
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: files  # where the atomos Management Plane runs, whole
 
 # Findings raised at this file's lines, for every machine of the project,
 # each with why it is right anyway; what a machine's own lines raise, its
@@ -77,7 +77,7 @@ emergency_contacts:
 acknowledge:
   - warning: unlock-key-without-escrow
     digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
-    because: "remove when copying: `atomos init` makes your project's recovery key"
+    because: 'remove when copying: `atomos init` makes your project''s recovery key'
 
 # Tested as its operator tests it, each machine bound to its cards by a
 # settings file of its own, which the example does not ship: the operator

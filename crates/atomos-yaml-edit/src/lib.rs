@@ -55,6 +55,7 @@
 
 #![forbid(unsafe_code)]
 
+mod canonical;
 mod journal;
 mod key;
 mod layout;
@@ -71,12 +72,13 @@ use self::layout::{Layout, Style};
 use self::meaning::Meaning;
 use self::operations::Planned;
 
+pub use self::canonical::Order;
 pub use self::journal::{Journal, Malformed, Recovered, recovered};
 pub use self::key::{JournalKey, Keyring, Refusal};
 pub use self::replace::{Replacement, replaced};
 
 /// One step of a [`Path`]: an entry of a mapping, or an item of a list.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Segment {
     /// The entry of a mapping whose key is this.
     Key(String),
@@ -206,10 +208,10 @@ pub enum Placement {
     /// After every entry.
     Last,
     /// At its canonical position: the keys in their canonical order -- the
-    /// reference's, which the schema registry will give -- and the entry
-    /// after the last entry written whose key comes before its own, or
-    /// before the first whose key comes after it; last where the order
-    /// names none of them.
+    /// schema registry's, which `atomos_config::canonical::placed` gives --
+    /// and the entry after the last entry written whose key comes before
+    /// its own, or before the first whose key comes after it; last where
+    /// the order names none of them.
     Ordered(Vec<String>),
 }
 
@@ -412,6 +414,13 @@ impl Document {
     #[must_use]
     pub fn contains(&self, path: &Path) -> bool {
         self.kind(path).is_some()
+    }
+
+    /// The text of the single value at `path`, as the reader reads it, where
+    /// there is one.
+    #[must_use]
+    pub fn scalar(&self, path: &Path) -> Option<&str> {
+        operations::locate(&self.layout, path).ok()?.node.text()
     }
 
     /// Every node's path, the root's first, in the order the file writes
@@ -887,7 +896,8 @@ mod tests {
 
     /// Verifies: decision 0101. Technique: state transition. Oracle: specification.
     /// State transitions of an item appended: with no list, one is begun
-    /// at its place holding the item; with one, the item goes at its end;
+    /// at its place holding the item -- a list of words in flow style, as
+    /// the canonical form writes it; with one, the item goes at its end;
     /// a key that holds no list refuses it. Oracle: [`Operation::Insert`]
     /// and [`Operation::Append`], and the layout rule above.
     #[test]
@@ -896,11 +906,11 @@ mod tests {
         document
             .appended(&Path::root(), ("l", Value::plain("x")), Placement::Last)
             .expect("begun");
-        assert_eq!(document.text(), "a: 1\n\nl:\n  - x\n");
+        assert_eq!(document.text(), "a: 1\nl: [x]\n");
         document
             .appended(&Path::root(), ("l", Value::plain("y")), Placement::Last)
             .expect("appended");
-        assert_eq!(document.text(), "a: 1\n\nl:\n  - x\n  - y\n");
+        assert_eq!(document.text(), "a: 1\nl: [x, y]\n");
         let mut document = read("l: 1\n").expect("read");
         assert!(
             document

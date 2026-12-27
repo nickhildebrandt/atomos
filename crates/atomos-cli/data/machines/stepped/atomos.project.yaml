@@ -4,6 +4,10 @@
 
 name: stepped
 
+organisation: Example Bench
+title: The test bench of the fixture stepped
+language: en
+
 sites:
   - name: lab
     timezone: UTC  # the machines' clocks: the zone they stand in
@@ -13,15 +17,11 @@ networks:
   - name: lan
     internet: none
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: stepped
     instances: one
-plane: stepped  # where the atomos Management Plane runs, whole
 
-organisation: Example Bench
-title: The test bench of the fixture stepped
-language: en
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: stepped  # where the atomos Management Plane runs, whole

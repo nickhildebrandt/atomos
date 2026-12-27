@@ -31,18 +31,6 @@ networks:
   - name: uplink
     internet: exposed
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-# Whose clocks the machines trust, and the lists of addresses the router
-# refuses: choices of the project's, as atomos validate recommends them.
-time:
-  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
-threats:
-  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
-  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
-
 # Each machine once: its name is its host name, and its file is named after
 # it, gw.atomos.yaml and intranet.atomos.yaml.
 machines:
@@ -50,4 +38,16 @@ machines:
     instances: one
   - name: intranet
     instances: one
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+
+# Whose clocks the machines trust, and the lists of addresses the router
+# refuses: choices of the project's, as atomos validate recommends them.
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, ntppool3.time.nl, ntppool4.time.nl]
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 plane: intranet  # where the atomos Management Plane runs, whole

@@ -575,6 +575,22 @@
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the machine is known to a person by its name alone"
         },
+        "target": {
+          "description": "How the image reaches the machine it runs on, `installation` or `vm`: a choice.",
+          "type": "string",
+          "enum": [
+            "installation",
+            "vm"
+          ],
+          "x-atomos-words": {
+            "installation": "Installed to a local disk by the installer, which makes its pools there.",
+            "vm": "A virtual machine: `virtio` hardware, the console on the serial line, its pools partitions of its own disk (§14a) -- which the installer writes as the one sparse raw image every hypervisor imports (`atomos installer write <file>.img <machine>`, decision 0141, Q-427)."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on every machine; installation is recommended",
+          "x-atomos-recommended": "installation"
+        },
         "variables": {
           "description": "Values this file looks up once, before anything is built, for each `${name}` in it.",
           "type": "array",
@@ -620,6 +636,14 @@
           "x-atomos-absent": "choice-not-written: on a machine that provides nothing; allowed is recommended; refused on one that provides something, which never sleeps",
           "x-atomos-recommended": "allowed"
         },
+        "file_cache": {
+          "description": "The share of the memory left once what the machine runs has its share that its file cache may take: a choice on a machine with a pool (Q-518).",
+          "type": "string",
+          "x-atomos-value": "share",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one",
+          "x-atomos-recommended": "50%"
+        },
         "packages": {
           "description": "Debian packages to install. Recommends are never pulled in.",
           "type": "array",
@@ -629,19 +653,6 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: no Debian package beyond the image's own"
-        },
-        "files": {
-          "description": "Files copied into the image at build time.",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/FileCopy"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: no file copied in"
         },
         "users": {
           "description": "Accounts and their groups.",
@@ -656,18 +667,18 @@
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: no account of the operator's own"
         },
-        "networks": {
-          "description": "The project's networks the machine is on, and what is its own on each.",
+        "files": {
+          "description": "Files copied into the image at build time.",
           "type": "array",
           "items": {
             "allOf": [
               {
-                "$ref": "#/definitions/Attachment"
+                "$ref": "#/definitions/FileCopy"
               }
             ]
           },
           "x-atomos-kind": "list",
-          "x-atomos-absent": "none, and no network at all"
+          "x-atomos-absent": "none: no file copied in"
         },
         "bonds": {
           "description": "Sockets bundled into one, for a network's `socket` to name (Q-119).",
@@ -681,6 +692,19 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: no sockets bundled"
+        },
+        "networks": {
+          "description": "The project's networks the machine is on, and what is its own on each.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Attachment"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none, and no network at all"
         },
         "hardware": {
           "description": "Which hardware the machine has to work with, in coarse categories.",
@@ -726,39 +750,6 @@
           "x-atomos-kind": "part",
           "x-atomos-absent": "nothing is permitted"
         },
-        "tests": {
-          "description": "The operator's own tests (Q-186).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Test"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: no test of the operator's own; atomos's own claims are asked all the same"
-        },
-        "kiosk": {
-          "description": "One page or program, shown on the machine's screen as one user.",
-          "allOf": [
-            {
-              "$ref": "#/definitions/Kiosk"
-            }
-          ],
-          "x-atomos-kind": "feature",
-          "x-atomos-absent": "nothing"
-        },
-        "desktop": {
-          "description": "A desktop session, for the people it names (Q-465).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/Desktop"
-            }
-          ],
-          "x-atomos-kind": "feature",
-          "x-atomos-absent": "nothing"
-        },
         "ssh": {
           "description": "Remote access by SSH.",
           "allOf": [
@@ -778,25 +769,6 @@
           ],
           "x-atomos-kind": "feature",
           "x-atomos-absent": "none: nothing on this machine keeps the domain pointing at it"
-        },
-        "postgres": {
-          "description": "Refused: PostgreSQL runs only through `CloudNativePG` in k3s (Q-362).",
-          "not": {},
-          "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- PostgreSQL runs only through `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed"
-        },
-        "services": {
-          "description": "Programs run as services of the operator's own (M3.22, Q-314).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Service"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: no service of the operator's own"
         },
         "vault": {
           "description": "How the vault opens (Q-123): required once anything needs a vault.",
@@ -834,45 +806,51 @@
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: no filesystem mounted but the machine's own"
         },
-        "journal": {
-          "description": "The journal's block: removed, and refused where written; the project's `retention` says how long the journal keeps (decision 0160).",
-          "not": {},
-          "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention.security_evidence` writes once for every machine (decision 0160), and its share of the pool, a tenth at most 4 GiB, is the standard's bound (Q-518)"
-        },
-        "file_cache": {
-          "description": "The share of the memory left once what the machine runs has its share that its file cache may take: a choice on a machine with a pool (Q-518).",
-          "type": "string",
-          "x-atomos-value": "share",
-          "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one",
-          "x-atomos-recommended": "50%"
-        },
-        "target": {
-          "description": "How the image reaches the machine it runs on, `installation` or `vm`: a choice.",
-          "type": "string",
-          "enum": [
-            "installation",
-            "vm"
-          ],
-          "x-atomos-words": {
-            "installation": "Installed to a local disk by the installer, which makes its pools there.",
-            "vm": "A virtual machine: `virtio` hardware, the console on the serial line, its pools partitions of its own disk (§14a) -- which the installer writes as the one sparse raw image every hypervisor imports (`atomos installer write <file>.img <machine>`, decision 0141, Q-427)."
+        "services": {
+          "description": "Programs run as services of the operator's own (M3.22, Q-314).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Service"
+              }
+            ]
           },
-          "x-atomos-value": "word",
-          "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: on every machine; installation is recommended",
-          "x-atomos-recommended": "installation"
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no service of the operator's own"
         },
-        "updates": {
-          "description": "How versions reach the machine (decision 0098, amended by 0100): the networks its receiver answers on, a choice where it applies.",
+        "kiosk": {
+          "description": "One page or program, shown on the machine's screen as one user.",
           "allOf": [
             {
-              "$ref": "#/definitions/Updates"
+              "$ref": "#/definitions/Kiosk"
             }
           ],
           "x-atomos-kind": "feature",
-          "x-atomos-absent": "choice-not-written: on a single machine on the project's networks where it admits an administrator, who could sign a version -- its `reachable_from`; nothing elsewhere; refused where the project admits none, and naming a network on a class"
+          "x-atomos-absent": "nothing"
+        },
+        "desktop": {
+          "description": "A desktop session, for the people it names (Q-465).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Desktop"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "nothing"
+        },
+        "tests": {
+          "description": "The operator's own tests (Q-186).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Test"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no test of the operator's own; atomos's own claims are asked all the same"
         },
         "acknowledge": {
           "description": "The warnings the file's lines raise that it knows of, each with why the machine is right anyway (Q-225).",
@@ -886,6 +864,28 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: nothing acknowledged, so each held warning a line of this file raises stops the build"
+        },
+        "updates": {
+          "description": "How versions reach the machine (decision 0098, amended by 0100): the networks its receiver answers on, a choice where it applies.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Updates"
+            }
+          ],
+          "x-atomos-kind": "feature",
+          "x-atomos-absent": "choice-not-written: on a single machine on the project's networks where it admits an administrator, who could sign a version -- its `reachable_from`; nothing elsewhere; refused where the project admits none, and naming a network on a class"
+        },
+        "postgres": {
+          "description": "Refused: PostgreSQL runs only through `CloudNativePG` in k3s (Q-362).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written -- PostgreSQL runs only through `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed"
+        },
+        "journal": {
+          "description": "The journal's block: removed, and refused where written; the project's `retention` says how long the journal keeps (decision 0160).",
+          "not": {},
+          "x-atomos-kind": "removed",
+          "x-atomos-absent": "none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention.security_evidence` writes once for every machine (decision 0160), and its share of the pool, a tenth at most 4 GiB, is the standard's bound (Q-518)"
         }
       },
       "additionalProperties": false
@@ -2073,6 +2073,13 @@
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the test's name, which its claim carries"
         },
+        "on": {
+          "description": "In a project's tests, the machine of the project it is a test of (round 15): never in a machine's own file, whose tests are its own.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the test is of the machine whose file writes it"
+        },
         "command": {
           "description": "A program and its arguments, run on the machine with no shell: the test holds where it ends with 0.",
           "type": "array",
@@ -2429,13 +2436,6 @@
           "x-atomos-kind": "tool",
           "x-atomos-absent": "10s"
         },
-        "on": {
-          "description": "In a project's tests, the machine of the project it is a test of (round 15): never in a machine's own file, whose tests are its own.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the test is of the machine whose file writes it"
-        },
         "files": {
           "description": "The files it places on the machine just before it is asked, and removes after it (roadmap M3.151): none unless written.",
           "type": "array",
@@ -2538,6 +2538,14 @@
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the account's name"
         },
+        "shell": {
+          "description": "Login shell: a person's choice, written for every person (decision 0100), and never for a service account, which has none.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "choice",
+          "x-atomos-absent": "choice-not-written: on a person's account; /bin/bash is recommended; refused on a service account, which has none",
+          "x-atomos-recommended": "/bin/bash"
+        },
         "groups": {
           "description": "Supplementary groups. The user's own group is created regardless.",
           "type": "array",
@@ -2547,14 +2555,6 @@
           },
           "x-atomos-kind": "opening",
           "x-atomos-absent": "none: the account is let into no group's files or programs"
-        },
-        "shell": {
-          "description": "Login shell: a person's choice, written for every person (decision 0100), and never for a service account, which has none.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: on a person's account; /bin/bash is recommended; refused on a service account, which has none",
-          "x-atomos-recommended": "/bin/bash"
         },
         "service": {
           "description": "Whether this account exists for a service rather than for a person. One line, and six consequences that are not negotiable (§12b): a system id, a group of its own containing only it, no password, no login shell, no home directory, and nothing anywhere that would let anybody in. The point of the marker is that nobody assembles those by hand. Written on every account (decision 0100): a person or a program is a fact, and taking it for a person's gave the account the more rights.",

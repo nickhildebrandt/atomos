@@ -200,6 +200,10 @@ pub enum Work {
     /// change touches what such a build is made by
     /// ([`crate::sanitizers::checked`]).
     SanitizerTargets,
+    /// Every project of the index held to its canonical form by `atomos
+    /// tidy --check`, the program built from the tree first
+    /// ([`crate::canonical`]).
+    Canonical,
 }
 
 impl Work {
@@ -514,6 +518,9 @@ impl Job {
                 crate::sanitizers::selection::Sanitizer::Address.target(),
                 crate::sanitizers::selection::Sanitizer::Thread.target()
             ),
+            Work::Canonical => {
+                "atomos built, and atomos tidy --check over every project of the index".to_owned()
+            }
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -766,6 +773,19 @@ pub const PASSWORD_LISTS: Need = Need {
     own: &[],
 };
 
+/// What the job of the configuration's canonical form needs
+/// ([`crate::canonical`]): the program a person tidies with, built into
+/// cargo's own directory as the documentation's stage builds it, and run
+/// over every project of the index (decision 0282, S-FORM-1).
+pub const CANONICAL: Need = Need {
+    cores: 1,
+    memory: 8 * GIB,
+    tests: Tests::None,
+    build: Some(TARGET),
+    alone: false,
+    own: &[],
+};
+
 /// What a job of the driver's own needs but the rules' ([`rules_need`]):
 /// one core, and half a gibibyte -- the commit messages, the scan for
 /// secrets, the dependencies' tools, rustfmt and Vale, which read what they
@@ -1011,7 +1031,8 @@ fn jobs_of(
         // coordinator's ruling of 2026-12-23 22:09 on archreview-r41
         // R41-7). There the pin is a concrete stable release, held by the
         // deps stage before any job starts a program. And the rows of
-        // ci/obsolete.tsv, which reads Git and the source alone.
+        // ci/obsolete.tsv, which reads Git and the source alone; and the
+        // configuration's canonical form, by the program built.
         Stage::Contract => {
             let mut jobs = vec![
                 legacy(arguments),
@@ -1022,6 +1043,7 @@ fn jobs_of(
             }
             jobs.push(job("suites", Work::Suites, OWN));
             jobs.push(job("obsolete", Work::Obsolete, OWN));
+            jobs.push(job("canonical", Work::Canonical, CANONICAL));
             jobs
         }
         // Beside the script's tests, the lists of compromised passwords

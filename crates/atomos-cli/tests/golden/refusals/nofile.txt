@@ -1,9 +1,9 @@
 Validate ./gw01.atomos.yaml · 6 steps
    [1/6] Read configuration and resolve variables                                 failed after [..] s
 error[value-refused]: machines.name: the machine "files" is described in no file that reads
-  --> ./atomos.project.yaml:49:11
+  --> ./atomos.project.yaml:58:11
    |
-49 |   - name: *****
+58 |   - name: *****
    |           ^^^^^
    = expected: ./files.atomos.yaml, a file this user can read
    = found:    nothing at ./files.atomos.yaml

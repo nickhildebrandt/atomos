@@ -1040,10 +1040,19 @@ acknowledge:
 
 ## The canonical form
 
-- **S-FORM-1 (C1). One canonical form**: keys in the schema's order, a list
-  of single words or names in flow style, entries in block style, a scalar
-  quoted only where Q-525 requires it, comments kept. `atomos format`
-  writes it, and the examples, fixtures and listings are held to it.
+- **S-FORM-1 (C1). One canonical form**: keys in the schema's reading
+  order -- what names a thing first (its name, then what it is: a kind, a
+  target, a site), a thing before what refers to it (networks and sites
+  before machines, database clusters and buckets before workloads, a
+  test's `on` before its check), otherwise the order the reference
+  explains the keys in -- a list of single words or names in flow style,
+  entries in block style, a scalar quoted only where Q-525 requires it,
+  comments kept. `atomos tidy`
+  writes it, and the examples, fixtures and listings are held to it;
+  what `atomos init` and `atomos admin` write anew is in it already. A
+  key the schema does not have keeps its place after those it has, a
+  blank line before an entry goes with it, and a value read otherwise
+  than as text -- a number, a date, `0o644` -- is kept as written.
   *Why:* every file reads alike, as `terraform fmt`, `gofmt` and `cue fmt`
   make theirs.
 
@@ -1546,7 +1555,7 @@ Each row names the rules it holds by their identifiers.
 | S-ACK-1, S-ACK-2, S-ACK-3, S-ACK-4, S-ACK-5, S-ACK-6, S-ACK-7 | The findings' catalogue: each entry's kind and subject (decision 0154), the coherence check of every `acknowledge`, and the stop in `validate`, `build` and the installer (`warnings::held`) |
 | S-DERIVE-1, S-DERIVE-2, S-DERIVE-3 | The decisions `validate` prints (`decisions.rs`); the schema's types, which hold no loop, condition or override |
 | S-ERROR-1 | The reader's error types (`error::Error`), each with its file, line and column. Not yet: the fixed set of kinds with their identifiers of the catalogue, and the nearest keys of an unknown one (`near::nearest`, M3.179) |
-| S-FORM-1 | Not yet: `atomos format --check` in the contract stage (M3.183) |
+| S-FORM-1 | `atomos tidy` (`atomos_config::canonical`, the editor's `Document::canonical`): each form read again and held to mean what the file meant and to keep every comment at its place; `atomos tidy --check` over every project of the repository in the contract stage (`contract/canonical`); `tests/canonical.rs` of atomos-config, the fuzz target `tidy_configuration`; the reading order by the registry's tests (each key once, the name first, every reference between a block's keys after what it refers to). Not yet: a file shown inside a page of the documentation |
 | S-EXTEND-1 | The checks of every rule above; review, for a word's meaning |
 | S-DOC-1 | The glossary above: generated from [`glossary.yaml`](glossary.yaml) and compared by `tests/glossary.rs` (`ATOMOS_BLESS=1` writes it). The table of fields ([`fields.md`](fields.md)) and each file's JSON Schema (`image.schema.json`, `project.schema.json`): generated from the schema registry, the descriptions beside the reader's types, and compared by `atomos-config`'s `tests/registry` (`ATOMOS_BLESS=1` writes them; decision 0320); every field's absence says what leaving its key out means, never a bare `none` (`Field::of` refuses one). The manual's page: review. Not yet: the reference's tables and the module pages' generated from the schema (M3.59) |
 | S-DOC-2 | Every whole configuration in the documentation is checked |

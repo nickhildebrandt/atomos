@@ -5,8 +5,11 @@ the explicit-choices design's block A1 (Q-518, its §2.5), built by the
 builder; `granit-parser` and the check of the editor's reading against
 `serde-saphyr`'s superseded by [0126](0126-atomos-yaml.md) (2026-12-20): the
 editor lays a file out from the events of the one reader the configuration
-is read with · **Paragraphs:** §4, §5c, §5d, §6, §7 · **Superseded in part
-by:** [0126](0126-atomos-yaml.md)
+is read with; the form of a collection the file gains amended 2026-12-27 by
+[0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
+(C1, S-FORM-1) · **Paragraphs:** §4, §5c, §5d, §6, §7 · **Superseded in part
+by:** [0126](0126-atomos-yaml.md) · **Amended by:**
+[0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
 
 ## Context
 
@@ -60,9 +63,14 @@ with:
   one-line comment above an entry, never over a person's.
 - **The file's own style.** The indentation step and whether a list's
   dashes stand under their key or deeper are the file's own, the
-  reference's where it has none. An empty flow collection or a null that gains something is new,
-  and becomes a block in a block unless it fits in 100 columns as a flow
-  collection; a flow collection with something in it stays one. Text is
+  reference's where it has none. A collection the file gains -- in place
+  of a null, an empty flow collection or nothing -- is written in the
+  canonical form's style (*amended 2026-12-27* by decision 0282's C1,
+  S-FORM-1, roadmap M3.183; before, a flow collection where it fitted in
+  100 columns): a list of single words or names in flow style whatever
+  its width, every other collection in block style, and inside a flow
+  collection in flow style as its parent is; a flow collection with
+  something in it stays one. Text is
   written plain where it reads back as the same text, a literal block
   where it has a line break, quoted otherwise -- quoted wherever the
   reader could take it for another type: a null in any case (`nULL`), a

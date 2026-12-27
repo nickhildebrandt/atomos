@@ -565,7 +565,7 @@ pub fn write(path: &std::path::Path) -> Result<(), std::io::Error> {
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_suffix(".atomos.yaml"))
+            .and_then(|name| name.strip_suffix(crate::project::MACHINE_SUFFIX))
             .unwrap_or("machine");
         let project = crate::project::lone(name).map_err(refused)?;
         let machine =

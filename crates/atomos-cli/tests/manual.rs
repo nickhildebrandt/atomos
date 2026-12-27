@@ -819,9 +819,11 @@ fn a_transcript_runs_where_its_reader_is_after_atomos_init() {
     let file = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");
     let listing = Path::new(MANUAL).join("listings/get-started/first-image");
     let shown = std::fs::read_to_string(listing.join("atomos.project.yaml")).expect("listed");
+    let own = common::manual::own_blocks(&file);
     assert!(
-        file.starts_with(&shown) && file.contains("\nadministrators:\n  - name: reader\n"),
-        "the listing, and the reader's administrator after it:\n{file}"
+        format!("{}{}", &file[..own.start], &file[own.end..]) == shown
+            && file[own].starts_with("administrators:\n  - name: reader\n"),
+        "the listing, and the reader's administrator at its place in it:\n{file}"
     );
     assert_eq!(
         std::fs::read(project.join("first-image.atomos.yaml")).expect("written"),
@@ -874,12 +876,12 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     let shown = std::fs::read_to_string(listing.join("atomos.project.yaml")).expect("listed");
     // The organisation and the title are facts only the reader knows (Q-504):
     // the tutorial gives them to init, which writes them as given. The
-    // administrator and the recovery key are inserted after the last entry,
-    // above the file's closing comment, which stays the last.
-    let (entries, closing) = shown.rsplit_once("\n\n#").expect("a closing comment");
+    // administrator and the recovery key are inserted at their place in the
+    // schema's order (S-FORM-1): the file without them is the listing.
+    let own = common::manual::own_blocks(&written);
     assert!(
-        written.starts_with(&format!("{entries}\n\nadministrators:"))
-            && written.ends_with(&format!("\n\n#{closing}")),
+        format!("{}{}", &written[..own.start], &written[own.end..]) == shown
+            && written[own].starts_with("administrators:\n  - name: reader\n"),
         "manual/listings/get-started/first-image/atomos.project.yaml is not what atomos init \
          writes around the administrator; it writes:\n{written}"
     );

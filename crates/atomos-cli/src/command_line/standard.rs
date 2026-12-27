@@ -96,6 +96,10 @@ pub const TOP_LEVEL: &[Verb] = &[
         word: "completion",
         changes: false,
     },
+    Verb {
+        word: "tidy",
+        changes: true,
+    },
 ];
 
 /// The nouns that group verbs below `atomos` (CLI-003): the closed list.
@@ -178,6 +182,10 @@ pub const VERBS: &[Verb] = &[
     },
     Verb {
         word: "update",
+        changes: true,
+    },
+    Verb {
+        word: "tidy",
         changes: true,
     },
     Verb {
@@ -271,6 +279,7 @@ pub const WORDS: &[&str] = &[
     "brake",
     "build",
     "cache",
+    "check",
     "clean",
     "commits",
     "completion",
@@ -369,6 +378,7 @@ pub const WORDS: &[&str] = &[
     "size",
     "subject",
     "test",
+    "tidy",
     "title",
     "trust",
     "unbroken",

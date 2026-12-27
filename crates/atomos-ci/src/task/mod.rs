@@ -2317,6 +2317,10 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         ),
         Work::Mutation => mutation_job(root, log, within, unset()),
         Work::SanitizerTargets => sanitizer_targets_job(root, log, base),
+        Work::Canonical => {
+            let atomos = crate::canonical::built(&target_directory(root));
+            crate::canonical::run(root, &Program::cargo(), &atomos, log, &unset())
+        }
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -2359,6 +2363,14 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
     Ok((root, std::fs::File::from(log)))
 }
 
+/// Cargo's target directory for the repository at `root`: where
+/// `CARGO_TARGET_DIR` puts it, or its `target`.
+fn target_directory(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(|| root.join("target"), PathBuf::from)
+}
+
 /// The directory of a new run of the repository at `root`, under its
 /// build directory's `ci/` and named by when it starts, now
 /// ([`run::Name`]) -- whole, from `/`, so that every reader of it, a job in
@@ -2372,10 +2384,7 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
 /// directory is beneath, could not be read; [`Error::Unpruned`]: a run
 /// before could not be removed.
 pub(crate) fn run_directory(root: &Path, output: &Output) -> Result<PathBuf, Error> {
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .filter(|directory| !directory.is_empty())
-        .map_or_else(|| root.join("target"), PathBuf::from);
-    let runs = std::path::absolute(target.join("ci")).map_err(Error::Unplaced)?;
+    let runs = std::path::absolute(target_directory(root).join("ci")).map_err(Error::Unplaced)?;
     let name = run::Name::now();
     let records_before = name
         .seconds()

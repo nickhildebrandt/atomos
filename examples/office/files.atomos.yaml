@@ -6,6 +6,11 @@
 
 description: File store for the Berlin office
 
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share
+
 networks:
   - network: private
     address: 192.168.10.5
@@ -22,8 +27,3 @@ acknowledge:
   - warning: data-without-backup
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: the office has no machine that holds backups yet; the files are mirrored on two disks
-
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-file_cache: 50%  # of the memory left once what the machine runs has its share
