@@ -101,6 +101,7 @@ source that owes them named in the inventory.
 | RATES | The exchange rates: the European Central Bank's reference rates, when they are fetched, how they are read, kept and answered | `REQ-RATES-<n>` | [rates.md](rates.md) | `atomos-exchange-rates` |
 | APPOBS | Every workload observed by its declaration: its folder, generated dashboard and data sources in Grafana, the people's dashboards checked as hostile input, the scrape of its own metrics, its row on the Service page | `REQ-APPOBS-<n>` | [appobs.md](appobs.md) | `atomos-grafana`; `crates/atomos-config/src/observation/`, `crates/atomos-config/src/schema/observation.rs` |
 | DIRECTORIES | A person's directories, read once for every program: the XDG base directories as the environment names them, and the user directories of `user-dirs.dirs` | `REQ-DIRECTORIES-<n>` | [directories.md](directories.md) | `atomos-directories` |
+| SOUND | The sound graph's clock: the rate PipeWire runs at, the quantum a client is given, and the silence that wakes nothing, as the media module sets them | `REQ-SOUND-<n>` | [sound.md](sound.md) | `crates/atomos-modules/src/media.rs`, `crates/atomos-config/src/media.rs` |
 
 ## The integrity level of every module
 

@@ -228,6 +228,55 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     a_killed_sound_server_comes_back(&desktop);
 }
 
+/// Verifies: REQ-SOUND-1, REQ-SOUND-2, REQ-SOUND-3, REQ-SOUND-4. Technique: scenario, boundary. Oracle: observation.
+#[test]
+fn a_desktop_session_s_sound_keeps_its_clock_and_wakes_for_no_silence() {
+    // Roadmap M22.86, measurement 0447: on `ada`'s session, with the card
+    // hers by her seat and its sink the default, PipeWire reads the media
+    // module's clock and holds the graph at its rate, its one allowed rate
+    // and its default quantum, and the card's node carries WirePlumber's
+    // seconds of silence; a player asking for 256 frames is given at most
+    // 256 or the graph's floor (1024 on a virtual machine), one asking for
+    // 1024 is given at most 1024, and `pw-play`'s own ask at
+    // least the default, each stream running on the card at the graph's
+    // rate, the wakeups of PipeWire's threads and the card's xruns said; a
+    // 44.1 kHz stream and a 48 kHz one played back to back reach the card
+    // at the graph's rate alone; and once the last stream ended, the card's
+    // node is suspended no sooner than its seconds of silence, after which
+    // no thread of the sound services is woken over twice those seconds.
+    use crate::acceptance::media::{
+        a_desktop_with_a_sound_card, the_card_is_hers_by_her_seat, the_card_is_the_default,
+    };
+    use crate::acceptance::sound_clock::{
+        a_cd_s_rate_and_the_graph_s_reach_the_card_at_the_graph_s,
+        silence_wakes_nothing_of_the_sound_stack, the_graph_s_clock_is_the_media_module_s,
+        tones_play_at_the_quantum_their_player_asks,
+    };
+
+    let at = workspace();
+    let desktop = a_desktop_with_a_sound_card(&at);
+    the_card_is_hers_by_her_seat(&desktop);
+    the_card_is_the_default(&desktop);
+    the_graph_s_clock_is_the_media_module_s(&desktop);
+    tones_play_at_the_quantum_their_player_asks(&desktop);
+    a_cd_s_rate_and_the_graph_s_reach_the_card_at_the_graph_s(&desktop);
+    silence_wakes_nothing_of_the_sound_stack(&desktop);
+}
+
+/// Verifies: REQ-SOUND-1. Technique: scenario. Oracle: observation.
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0447 is taken again"]
+fn a_card_following_each_stream_s_rate_measured() {
+    // Measurement 0447: the 44.1 kHz and 48 kHz streams played back to back
+    // with the card let follow each stream's rate, and then as shipped, on
+    // lines that start with MEASURED 0447.
+    let at = workspace();
+    let desktop = crate::acceptance::media::a_desktop_with_a_sound_card(&at);
+    crate::acceptance::media::the_card_is_hers_by_her_seat(&desktop);
+    crate::acceptance::media::the_card_is_the_default(&desktop);
+    crate::acceptance::sound_clock::the_card_following_each_stream_s_rate_measured(&desktop);
+}
+
 #[test]
 fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
     // Roadmap M22.619 (decision 0332's "WirePlumber stays the session
