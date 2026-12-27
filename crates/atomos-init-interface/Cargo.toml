@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and decision 0152's arithmetic of the base's floor and the workload's bounds, with what an image's slices keep of the memory"
+description = "What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065) and the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it; and decision 0152's arithmetic of the base's floor and the workload's bounds, with what an image's slices keep of the memory, which the layers' generator lays"
 
 [package.metadata.atomos]
 domain = "foundation"
