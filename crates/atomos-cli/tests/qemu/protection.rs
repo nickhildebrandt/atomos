@@ -195,7 +195,7 @@ fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
 fn a_claim_is_ticked_by_its_whole_id_never_by_one_it_begins() {
     // Verifies: STD-SEC-50. Technique: error guessing -- two claims of the
     // gateway's cells, one id the beginning of the other's; a step line;
-    // a claim nothing broke. Oracle: docs/cli.md, a claim broken as it
+    // a claim nothing broke. Oracle: the command reference, a claim broken as it
     // should is ticked, one nothing broke is said with `-`.
     let said = " \u{2713} [5/6] Break each the prober asks: it asks\n     \u{2713} \
                 firewall:limit/private/udp/5353 [firewall.limit:9] 4 of 9: it failed\n     - \
