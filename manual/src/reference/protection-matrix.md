@@ -9,11 +9,11 @@ Every protection layer, for every topology the reference projects build, and the
 
 | Topology | Admission | Isolation | Firewall | Threat lists | Ingress program | Intrusion detection | Decoys | Rate limits | Destination host | Encryption | DNS validation | NTS | Mandatory access control |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A machine on a network it joins | planned, M5.72 | does not apply | 2 claims | does not apply | 2 claims | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
-| A router with networks, the internet reaching in | planned, M5.72 | 3 claims | 23 claims | 9 claims | 7 claims | planned, M5.58 | planned, M5.128 | 30 claims | 3 claims | 9 claims | 3 claims | 8 claims | planned, M4.9 |
-| A router going out by several ways | planned, M5.72 | 1 claim | 15 claims | 9 claims | 5 claims | planned, M5.58 | planned, M5.128 | 13 claims | 1 claim | 8 claims | 3 claims | 4 claims | planned, M4.9 |
-| A machine dialling its provider (PPPoE) | planned, M5.72 | does not apply | 2 claims | does not apply | does not apply | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
-| Two sites linked by WireGuard | 1 claim | 1 claim | 8 claims | 5 claims | 3 claims | planned, M5.58 | planned, M5.128 | 10 claims | does not apply | 5 claims | 3 claims | 4 claims | planned, M4.9 |
+| A machine on a network it joins | planned, M5.72 | does not apply | 4 claims | does not apply | 2 claims | planned, M5.58 | planned, M5.128 | 9 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
+| A router with networks, the internet reaching in | planned, M5.72 | 3 claims | 25 claims | 9 claims | 7 claims | planned, M5.58 | planned, M5.128 | 42 claims | 3 claims | 9 claims | 3 claims | 8 claims | planned, M4.9 |
+| A router going out by several ways | planned, M5.72 | 1 claim | 17 claims | 9 claims | 5 claims | planned, M5.58 | planned, M5.128 | 23 claims | 1 claim | 8 claims | 3 claims | 4 claims | planned, M4.9 |
+| A machine dialling its provider (PPPoE) | planned, M5.72 | does not apply | 4 claims | does not apply | does not apply | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
+| Two sites linked by WireGuard | 1 claim | 1 claim | 10 claims | 5 claims | 3 claims | planned, M5.58 | planned, M5.128 | 18 claims | does not apply | 5 claims | 3 claims | 4 claims | planned, M4.9 |
 | A router pair | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 |
 | A cluster | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 |
 
@@ -25,12 +25,12 @@ The machine of `crates/atomos-cli/data/machines/neighbours/desk.atomos.yaml`, bo
 | --- | --- |
 | Admission | planned, roadmap row M5.72 |
 | Isolation | does not apply: it serves no network and forwards nothing, so no flow passes it from one network to another |
-| Firewall | `firewall:answers`, `firewall:before_the_network` |
+| Firewall | `firewall:answers`, `firewall:before_the_network`, `firewall:kept_on`, `firewall:kept_through_isolation` |
 | Threat lists | does not apply: it forwards for nobody and runs no resolver: the lists act at its router, which forwards its flows and answers its names |
 | Ingress program | `ingress:attached`, `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `ingress:kept_on` (3), `ingress:kept_through_isolation` (3) |
 | Destination host | does not apply: every flow it is the end of meets its own input chain, the firewall's cell, and it runs no service that refuses beyond it by itself: the destination is this machine |
 | Encryption | `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver; the one of the network it joins validates, which is its router's cell |
@@ -45,12 +45,12 @@ The machine of `crates/atomos-cli/data/machines/gateway/gateway.atomos.yaml`, bo
 | --- | --- |
 | Admission | planned, roadmap row M5.72 |
 | Isolation | `networks:isolation` (3) |
-| Firewall | `firewall:answers` (4), `firewall:before_the_network`, `firewall:closed` (9), `firewall:routes` (3), `firewall:unspoofed` (3), `networks:peers_counted` (3) |
+| Firewall | `firewall:answers` (4), `firewall:before_the_network`, `firewall:closed` (9), `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:routes` (3), `firewall:unspoofed` (3), `networks:peers_counted` (3) |
 | Threat lists | `dns:threats` (5), `firewall:blocked` (4) |
 | Ingress program | `ingress:attached` (4), `ingress:dhcp_flood` (2), `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (23), `ingress:judged` (3), `reflect:rate` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (23), `ingress:judged` (3), `ingress:kept_on` (6), `ingress:kept_through_isolation` (6), `reflect:rate` |
 | Destination host | `ssh:unreachable` (3) |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `ssh:audited`, `ssh:policy`, `time:nts_audited` (3), `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
@@ -65,12 +65,12 @@ The machine of `crates/atomos-cli/data/machines/uplinks/router.atomos.yaml`, boo
 | --- | --- |
 | Admission | planned, roadmap row M5.72 |
 | Isolation | `networks:isolation` |
-| Firewall | `firewall:answers` (3), `firewall:before_the_network`, `firewall:bogons`, `firewall:closed` (2), `firewall:routes` (2), `firewall:synproxy` (2), `firewall:unspoofed` (3), `networks:peers_counted` |
+| Firewall | `firewall:answers` (3), `firewall:before_the_network`, `firewall:bogons`, `firewall:closed` (2), `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:routes` (2), `firewall:synproxy` (2), `firewall:unspoofed` (3), `networks:peers_counted` |
 | Threat lists | `dns:threats` (5), `firewall:blocked` (4) |
 | Ingress program | `ingress:attached` (3), `ingress:dhcp_flood`, `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (8), `ingress:judged` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (8), `ingress:judged`, `ingress:kept_on` (5), `ingress:kept_through_isolation` (5) |
 | Destination host | `ssh:unreachable` |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `ssh:audited` (2), `ssh:policy`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
@@ -85,7 +85,7 @@ The machine of `crates/atomos-cli/data/machines/dialing/dialing.atomos.yaml`, bo
 | --- | --- |
 | Admission | planned, roadmap row M5.72 |
 | Isolation | does not apply: it serves no network and forwards nothing, so no flow passes it from one network to another |
-| Firewall | `firewall:answers`, `firewall:before_the_network` |
+| Firewall | `firewall:answers`, `firewall:before_the_network`, `firewall:kept_on`, `firewall:kept_through_isolation` |
 | Threat lists | does not apply: it forwards for nobody and asks the resolver its provider names (Q-053): no list of addresses or names is its to keep |
 | Ingress program | does not apply: its one network is a PPPoE session, which carries no hardware address: the ingress program judges Ethernet's frames (decision 0086) |
 | Intrusion detection | planned, roadmap row M5.58 |
@@ -105,12 +105,12 @@ The machine of `crates/atomos-cli/data/machines/linked/gw-berlin.atomos.yaml`, b
 | --- | --- |
 | Admission | `links:keyed` |
 | Isolation | `networks:isolation` |
-| Firewall | `firewall:answers` (2), `firewall:before_the_network`, `firewall:closed` (2), `firewall:reverse_path`, `firewall:unspoofed`, `networks:peers_counted` |
+| Firewall | `firewall:answers` (2), `firewall:before_the_network`, `firewall:closed` (2), `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:reverse_path`, `firewall:unspoofed`, `networks:peers_counted` |
 | Threat lists | `dns:threats` (5) |
 | Ingress program | `ingress:attached` (2), `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (6), `ingress:judged` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (6), `ingress:judged`, `ingress:kept_on` (4), `ingress:kept_through_isolation` (4) |
 | Destination host | does not apply: every flow it is the end of meets its own input chain, the firewall's cell, and it runs no service that refuses beyond it by itself: the destination is this machine |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
