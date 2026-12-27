@@ -346,7 +346,7 @@ pub(crate) fn secure_boot_db_made_by(place: &reading::Place, directory: &Path) -
     let reading::Place::Machine { project, name, .. } = place else {
         return "`atomos init` makes them for a project's first machine".to_owned();
     };
-    let wanted = reading::located(Some(project)).and_then(|located| {
+    let wanted = reading::located(Some(project.file())).and_then(|located| {
         secure_boot_db_wanted(kept_secure_boot_db(&located.places).as_deref(), directory)
     });
     match wanted {
@@ -355,7 +355,7 @@ pub(crate) fn secure_boot_db_made_by(place: &reading::Place, directory: &Path) -
              other machine of it takes a copy of, and this one has none: `{}` makes it, as \
              `atomos init` does",
             secure_boot_db_command(
-                project,
+                project.file(),
                 name,
                 (directory != place.keys()).then_some(directory)
             )
@@ -388,22 +388,22 @@ fn secure_boot_db_command(project: &Path, machine: &str, keys: Option<&Path>) ->
     typed.join(" ")
 }
 
-/// What the project whose file is `project` derives of `kind`, chosen by
-/// `of` where it has several -- each key with the machines that need it.
+/// What `project` derives of `kind`, chosen by `of` where it has several
+/// -- each key with the machines that need it.
 ///
 /// # Errors
 ///
 /// A machine of the project that does not read, nothing of the kind, nothing
 /// `of` names, or several of the kind and none named.
 pub(crate) fn chosen(
-    project: &Path,
+    project: &reading::Resolution,
     (kind, of): (Rotated, Option<&str>),
 ) -> Result<(Vec<derived::Key>, Vec<String>), Error> {
     let mut found: BTreeMap<derived::Key, BTreeSet<String>> = BTreeMap::new();
-    for (machine, config) in reading::every_machine(project)? {
-        for key in derived::needed(&config) {
+    for machine in project.machines()? {
+        for key in derived::needed(&machine.config) {
             if key.kind() == Some(kind) {
-                found.entry(key).or_default().insert(machine.clone());
+                found.entry(key).or_default().insert(machine.name.clone());
             }
         }
     }
@@ -464,7 +464,10 @@ fn rotated(
     output: &Output,
 ) -> Result<(), Error> {
     let path: PathBuf = vault::existing(project)?;
-    let (keys, machines) = chosen(project, (kind, of))?;
+    // Read once for the command (§14b): what it derives, and the vault
+    // held to that very reading.
+    let read = reading::resolution(project)?;
+    let (keys, machines) = chosen(&read, (kind, of))?;
     vault::asked_for_opening(project, asking)?;
 
     let entries = keys
@@ -481,7 +484,7 @@ fn rotated(
         if authority {
             ssh_hosts::replacing(project, at_once)?;
         }
-        derived::renewed(project, &keys, asking)
+        derived::renewed(&read, &keys, asking)
     })?;
 
     let mut summary = Summary::new("Rotated");
