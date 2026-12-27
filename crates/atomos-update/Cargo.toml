@@ -22,8 +22,9 @@ kind = "own"
 # The velocity brake (decision 0097): a publish's acts counted from the
 # ledger on the ESP, judged, and approved.
 atomos-brake = { workspace = true }
-# The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
-atomos-cryptography = { workspace = true }
+# The manifest's hashes: the policy's SHA-256 (§4, decision 0074); and the
+# TPM, through its module `tpm`, the one place atomos's code talks to one.
+atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-error = { workspace = true }
 # A server of a cluster restarted into a version only while the other
 # voters of its etcd keep the quorum without it, the cluster's turn held:
@@ -69,6 +70,11 @@ atomos-syscall-process = { workspace = true }
 # a clock its keeper set and only there (decision 0078, as amended
 # 2026-12-26).
 atomos-time-record = { workspace = true }
+# The minimum version's counter, the record of the last version marked good
+# and the brake ledger's anchor in the TPM, each held to its Name before it
+# is read, counted or written (roadmap M18.4, decisions 0078, 0094, 0097).
+atomos-tpm = { workspace = true }
+atomos-tpm-model = { workspace = true }
 # The grammar its manifest is written in -- a name, a version and a
 # digest -- which the rollout reads by too (decisions 0067 and 0098).
 atomos-update-interface = { workspace = true }

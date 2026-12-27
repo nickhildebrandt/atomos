@@ -7,8 +7,9 @@
 //! (`tests/anchor.rs`) decide by one. The velocity brake's ledger is its
 //! first instance (decision 0097, amended 2026-12-22), its counter the NV
 //! index `0x01A70003` and the record of its begin `0x01A70004` beside it,
-//! which the brake's clock unit counts with `tpm2-tools` and the updater
-//! reads ([`Anchor`]). A log of this crate records the count it asks for in
+//! which atomos Setup defines and the brake's clock unit reads, begins and
+//! raises through `atomos-tpm` (`atomos-update brake anchor`), and the
+//! updater's pass reads as the unit left it ([`Anchor`]). A log of this crate records the count it asks for in
 //! its checkpoint (`anchored`, [`crate::checkpoint`]).
 //!
 //! **What it binds.** The count of the passes that added to the log, not
@@ -33,8 +34,9 @@
 //! counter defined and counted for the first time starts above every count
 //! the TPM ever had: the log cannot record that count before the TPM
 //! gives it. The log asks for the begin (`anchored 0`, [`BEGUN`]); the
-//! holder resets the record beside the counter, begins the counter and
-//! writes the count it read into the record; and the next pass that keeps
+//! holder begins the counter -- defined, never counted, by atomos Setup --
+//! and writes the count it read into the record beside it, over whatever
+//! that held; and the next pass that keeps
 //! the log anchors it one count above. Until then the counter reads as
 //! begun ([`Reading::Begun`]) whatever restarted in between: the record is
 //! in the TPM, and an unwritten one under a counted counter holds the first
@@ -61,8 +63,8 @@ pub trait Anchor {
 }
 
 /// The anchor a log asks for where its counter in the TPM was never
-/// begun: the holder begins it -- defines it and counts it once, the TPM
-/// setting it above every count it ever had -- and the next pass that keeps
+/// begun: the holder begins it -- counts it once, the TPM setting it above
+/// every count it ever had -- and the next pass that keeps
 /// the log anchors one count above it.
 pub const BEGUN: u64 = 0;
 
@@ -71,11 +73,12 @@ pub const BEGUN: u64 = 0;
 pub enum Reading {
     /// The counter, counted to this.
     Counted(u64),
-    /// The counter, begun -- defined where need be and counted for the first
-    /// time, the TPM setting it above every count it ever had -- and still at
+    /// The counter, begun -- counted for the first time, the TPM setting it
+    /// above every count it ever had -- and still at
     /// the count it was begun at, this, as the record beside it says.
     Begun(u64),
-    /// None the TPM holds counted: never begun, or taken away.
+    /// None the TPM holds counted: defined by atomos Setup and never begun.
+    /// (One taken away is no reading: its holder says it missing.)
     Undefined,
 }
 
@@ -109,15 +112,15 @@ pub fn counter(count: u64, first: First) -> Reading {
 pub enum Asked {
     /// Nothing.
     Nothing,
-    /// Define it and count it once.
+    /// Count it once, and write the count into the record beside it.
     Begin,
     /// Raise it to this count.
     Raise(u64),
 }
 
 impl std::fmt::Display for Asked {
-    /// As the brake's clock unit reads it from `atomos-update brake
-    /// anchor`: `none`, `begin`, or the count.
+    /// As `atomos-update brake anchor` says what it did: `none`, `begin`,
+    /// or the count.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Nothing => f.write_str("none"),
