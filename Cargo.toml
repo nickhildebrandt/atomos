@@ -57,6 +57,7 @@ members = [
     "crates/atomos-epoch",
     "crates/atomos-revision",
     "crates/atomos-sysroot",
+    "crates/atomos-sysroot-check",
     "crates/atomos-version",
     "crates/atomos-motion",
     "crates/atomos-namespace",

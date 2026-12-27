@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program `atomos-sysroot` as `cargo xtask sysroot check` and the CI's
-//! driver run it, and as `atomos-sysroot components` answers the generator
-//! of the bindings: its exit status, the one line it says and what it
-//! answers.
+//! The program `atomos-sysroot-check` as `cargo xtask sysroot check` and
+//! the CI's driver run it, and as `atomos-sysroot-check components` answers
+//! the generator of the bindings: its exit status, the one line it says and
+//! what it answers.
 
 use atomos_testkit::run::Run;
 
 /// The program cargo built for these tests.
-const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-sysroot");
+const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-sysroot-check");
 
 #[test]
 fn the_sysroot_is_said_as_its_pins_or_refused_by_one_sentence_naming_what_lays_it() {

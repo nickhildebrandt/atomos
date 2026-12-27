@@ -1907,12 +1907,12 @@ type Unstarted<'a> = (&'a [(&'a str, &'a str)], &'a [(&'a str, &'a str)], &'a st
 fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
     // Requirement: the gates lay the sysroot by themselves, and a sysroot
     // not laid starts no job that compiles (zfssysroot, item 3); a sysroot
-    // laid is only checked, by its own crate's program, never by building
-    // the program that lays one (ruling 2). Technique: a workspace that
-    // pins a component, and a cargo of the test's own that says what it was
-    // asked and answers the check and the laying as told. Oracle: what it
-    // was asked, the exit status and what is said.
-    const CHECK: &str = "run --quiet --package atomos-sysroot\n";
+    // laid is only checked, by the program on its own crate, never by
+    // building the program that lays one (ruling 2). Technique: a
+    // workspace that pins a component, and a cargo of the test's own that
+    // says what it was asked and answers the check and the laying as told.
+    // Oracle: what it was asked, the exit status and what is said.
+    const CHECK: &str = "run --quiet --package atomos-sysroot-check\n";
     const LAY: &str = "run --quiet --package atomos-manual-build -- sysroot lay\n";
     let fixture = Fixture::new(TOOLS);
     let cargo = fixture.directory.path().join("cargo");
@@ -1920,7 +1920,7 @@ fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
     atomos_testkit::executable::write(
         &cargo,
         "#!/bin/sh\necho \"$*\" >> \"$FIXTURE_ASKED\"\ncase \"$*\" in\n\
-         *atomos-sysroot) exit \"$FIXTURE_CHECKED\" ;;\n\
+         *atomos-sysroot-check) exit \"$FIXTURE_CHECKED\" ;;\n\
          *) exit \"$FIXTURE_LAID\" ;;\nesac\n",
         0o755,
     );
