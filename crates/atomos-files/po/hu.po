@@ -133,8 +133,10 @@ msgstr "_Végleges törlés"
 msgid "_Star"
 msgstr "_Csillagozás"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "C_sillagozás megszüntetése"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1095,8 +1097,3 @@ msgstr "A navigációs ablak teljes méretű legyen-e"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "A navigációs ablak alapértelmezésben teljes méretű legyen-e."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "C_sillagozás megszüntetése"

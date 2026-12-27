@@ -128,8 +128,10 @@ msgstr "_حذف همیشگی"
 msgid "_Star"
 msgstr "_ستاره‌دار کردن"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "بی‌ستاره _کردن"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1090,8 +1092,3 @@ msgstr "اینکه پنجرهٔ ناوبری بیشینه باشد یا خیر"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "اینکه پنجرهٔ ناوبری به طور پیش‌گزیده باید بیشینه باشد یا خیر."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "بی‌ستاره _کردن"

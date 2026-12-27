@@ -130,8 +130,9 @@ msgstr "_ᱥᱟᱹᱢᱟᱹᱭ ᱞᱟᱹᱜᱤᱫ ᱰᱤᱞᱤᱴ ᱢᱮ"
 msgid "_Star"
 msgstr "_ᱤᱯᱤᱞ ᱢᱮ"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "_ᱵᱤᱱ ᱤᱯᱤᱞ ᱢᱮ"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1106,7 +1107,3 @@ msgstr "ᱪᱮᱫ ᱱᱮᱵᱷᱤᱜᱮᱥᱚᱱ ᱣᱤᱱᱰᱚ ᱰᱷᱮᱨᱚ
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "ᱪᱮᱫ ᱱᱮᱵᱷᱤᱜᱮᱥᱚᱱ ᱣᱤᱱᱰᱚ ᱫᱚ ᱢᱩᱞ ᱯᱷᱮᱰᱟᱛ ᱞᱮᱠᱟᱛᱮ ᱰᱷᱮᱨᱚᱜ ᱞᱟᱹᱠᱛᱤ ᱠᱟᱱᱟ ᱥᱮ ᱵᱟᱝᱟ ᱾"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "_ᱵᱤᱱ ᱤᱯᱤᱞ ᱢᱮ"

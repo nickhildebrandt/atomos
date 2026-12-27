@@ -131,8 +131,9 @@ msgstr "S_let permanent"
 msgid "_Star"
 msgstr "_Stjernemarkér"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "F_jern stjerne"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1096,7 +1097,3 @@ msgstr "Om navigationsvinduet skal være maksimeret"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Om navigationsvinduet skal være maksimeret som standard."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "F_jern stjerne"

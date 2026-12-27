@@ -128,8 +128,9 @@ msgstr "_Окончателно изтриване"
 msgid "_Star"
 msgstr "От_белязване"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "Премахване на о_тбелязването"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1092,7 +1093,3 @@ msgstr "Дали прозорецът за навигация да се макс
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Дали прозорецът за навигация стандартно да се максимизира."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "Премахване на о_тбелязването"

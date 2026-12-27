@@ -127,8 +127,9 @@ msgstr "_Hapus Permanen"
 msgid "_Star"
 msgstr "B_intangi"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "Hapus Bintan_g"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1072,7 +1073,3 @@ msgstr "Apakah jendela navigasi mesti dimaksimalkan"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Apakah jendela navigasi ditampilkan dalam ukuran maksimal secara bawaan."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "Hapus Bintan_g"

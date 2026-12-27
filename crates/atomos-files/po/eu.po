@@ -129,8 +129,10 @@ msgstr "Ezabat_u behin betiko"
 msgid "_Star"
 msgstr "_Jarri izarra"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Ke_ndu izarra"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1081,8 +1083,3 @@ msgstr "Nabigazio-leihoa maximizatu behar den edo ez"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Nabigazio-leihoa lehenespenez maximizatu behar den edo ez."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "Ke_ndu izarra"

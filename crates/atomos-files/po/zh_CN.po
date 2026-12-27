@@ -124,8 +124,10 @@ msgstr "永久删除(_D)"
 msgid "_Star"
 msgstr "收藏(_S)"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "取消收藏(_U)"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1075,8 +1077,3 @@ msgstr "是否最大化导航窗口"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "是否默认最大化导航窗口。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "取消收藏(_U)"

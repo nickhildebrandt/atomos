@@ -130,8 +130,9 @@ msgstr "_სამუდამოდ წაშლა"
 msgid "_Star"
 msgstr "_ვარსკვლავის დასმა"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "ვარსკვლავის _მოხსნა"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1083,7 +1084,3 @@ msgstr "უნდა იყოს თუ არა ნავიგაციი�
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "უნდა იყოს თუ არა ნავიგაციის ფანჯარა მაქსიმალურად გაშლილი."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "ვარსკვლავის _მოხსნა"

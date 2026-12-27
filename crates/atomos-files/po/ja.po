@@ -124,8 +124,10 @@ msgstr "完全に削除(_D)"
 msgid "_Star"
 msgstr "お気に入りに追加(_S)"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "お気に入りから外す(_U)"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1076,8 +1078,3 @@ msgstr "ナビゲーションウィンドウを最大化する"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "ナビゲーションウィンドウをデフォルトで最大化するかどうかです。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "お気に入りから外す(_U)"

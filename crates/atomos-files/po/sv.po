@@ -128,8 +128,9 @@ msgstr "_Ta bort permanent"
 msgid "_Star"
 msgstr "_Stjärnmärk"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "Ta bort stjärn_märkning"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1090,7 +1091,3 @@ msgstr "Huruvida navigeringsfönstret ska maximeras"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Om navigeringsfönstret ska maximeras som standard."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "Ta bort stjärn_märkning"

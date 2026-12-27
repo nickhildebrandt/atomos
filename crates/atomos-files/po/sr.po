@@ -129,8 +129,9 @@ msgstr "_Трајно обриши"
 msgid "_Star"
 msgstr "Означи _звездицом"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "_Уклони звездицу"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1133,7 +1134,3 @@ msgstr "Да ли навигациони прозор треба да буде �
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Да ли навигациони прозор треба да буде подразумевано увећан."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "_Уклони звездицу"

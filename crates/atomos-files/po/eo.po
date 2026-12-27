@@ -127,8 +127,10 @@ msgstr "_Daŭre forigi"
 msgid "_Star"
 msgstr "_Steligi"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Ma_lsteligi"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1092,8 +1094,3 @@ msgstr "Ĉu la naviga fenestro estu maksimumigita"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Ĉu la naviga fenestro estu implcite maksimumigita."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "Ma_lsteligi"

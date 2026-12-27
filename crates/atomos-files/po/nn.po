@@ -130,8 +130,9 @@ msgstr "_Slett for godt"
 msgid "_Star"
 msgstr "St_jernemerk"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "Fje_rn stjernemerke"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1089,7 +1090,3 @@ msgstr "Maksimer navigasjonsvindauget"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Maksimer navigasjonsvindauget som standard."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "Fje_rn stjernemerke"

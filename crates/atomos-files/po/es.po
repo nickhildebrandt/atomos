@@ -128,8 +128,9 @@ msgstr "El_iminar permanentemente"
 msgid "_Star"
 msgstr "_Destacar"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "_Quitar el destaque"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1086,7 +1087,3 @@ msgstr "Indica si la ventana de navegación debería maximizarse"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Indica si la ventana de navegación debería maximizarse de forma predeterminada."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "_Quitar el destaque"

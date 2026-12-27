@@ -128,8 +128,10 @@ msgstr "_Толығымен өшіру"
 msgid "_Star"
 msgstr "_Жұлдызша қою"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Жұлдызшаны _өшіру"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1056,8 +1058,3 @@ msgstr "Навигация терезесі жазық болуы тиіс пе,
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Навигация терезесі үнсіз келісім бойынша жазық болуы тиіс пе, соны көрсетеді."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "Жұлдызшаны _өшіру"

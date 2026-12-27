@@ -129,8 +129,9 @@ msgstr "_Smazat trvale"
 msgid "_Star"
 msgstr "_Přidat do oblíbených"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "Odeb_rat z oblíbených"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1118,7 +1119,3 @@ msgstr "Zda by mělo být navigační okno maximalizováno"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Zda by navigační okno mělo být ve výchozím maximalizované."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "Odeb_rat z oblíbených"

@@ -127,8 +127,10 @@ msgstr "Usuń t_rwale"
 msgid "_Star"
 msgstr "Oznacz _jako ulubione"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Odznacz jako _ulubione"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1111,8 +1113,3 @@ msgstr "Określa, czy okno nawigacji powinno być zmaksymalizowane"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Określa, czy okno nawigacji powinno być domyślnie zmaksymalizowane."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "Odznacz jako _ulubione"

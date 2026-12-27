@@ -129,8 +129,9 @@ msgstr "_Definitief verwijderen"
 msgid "_Star"
 msgstr "_Aan favorieten toevoegen"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "Uit favorieten _verwijderen"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1100,7 +1101,3 @@ msgstr "Of het navigatievenster moet worden gemaximaliseerd"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Of het navigatievenster standaard moet worden gemaximaliseerd."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "Uit favorieten _verwijderen"

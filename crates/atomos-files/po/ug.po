@@ -124,8 +124,10 @@ msgstr "مەڭگۈلۈك ئۆچۈر(_D)"
 msgid "_Star"
 msgstr "يۇلتۇزلا(_S)"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "يۇلتۇزنى چىقىرىۋەت(_U)"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1054,8 +1056,3 @@ msgstr "يولباشچى كۆزنەك چوڭايتىلامدۇ يوق"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "يولباشچى كۆزنەك كۆڭۈلدىكى ئەھۋالدا چوڭايتىلامدۇ يوق."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "يۇلتۇزنى چىقىرىۋەت(_U)"

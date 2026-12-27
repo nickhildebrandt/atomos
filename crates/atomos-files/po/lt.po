@@ -131,8 +131,9 @@ msgstr "_Ištrinti negrįžtamai"
 msgid "_Star"
 msgstr "Pažymėti _žvaigždute"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "Nuimti ž_vaigždutę"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1112,7 +1113,3 @@ msgstr "Ar naršymo langas turėtų būti išdidintas"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Ar naršymo langas turi būti numatytai išdidintas."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "Nuimti ž_vaigždutę"

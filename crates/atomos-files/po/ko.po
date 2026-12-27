@@ -124,8 +124,10 @@ msgstr "영구히 삭제(_D)"
 msgid "_Star"
 msgstr "별표 붙이기(_S)"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "별표 떼기(_U)"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1055,8 +1057,3 @@ msgstr "찾아보기 창을 최대화할지 여부"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "찾아보기 창을 기본으로 최대화할지 여부."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "별표 떼기(_U)"

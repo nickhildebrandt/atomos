@@ -129,8 +129,10 @@ msgstr "Οριστική _διαγραφή"
 msgid "_Star"
 msgstr "Ε_πισήμανση"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Α_φαίρεση επισήμανσης"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1095,8 +1097,3 @@ msgstr "Αν το παράθυρο περιήγησης θα έπρεπε να �
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Αν το παράθυρο περιήγησης θα είναι μεγιστοποιημένο ως προεπιλογή."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "Α_φαίρεση επισήμανσης"

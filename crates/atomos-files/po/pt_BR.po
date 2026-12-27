@@ -126,8 +126,10 @@ msgstr "E_xcluir permanentemente"
 msgid "_Star"
 msgstr "Adici_onar aos favoritos"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Remover _dos favoritos"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1105,8 +1107,3 @@ msgstr "Se a janela de navegação deve ser maximizada"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Se a janela de navegação deve ser maximizada por padrão."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "Remover _dos favoritos"

@@ -128,8 +128,9 @@ msgstr "Ș_terge definitiv"
 msgid "_Star"
 msgstr "Marchează cu _stea"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Unstar"
+msgstr "E_limină steaua"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1108,7 +1109,3 @@ msgstr "Dacă fereastra de navigare să fie maximizată"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Dacă fereastra de navigare să fie maximizată de la început."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Unstar"
-msgstr "E_limină steaua"

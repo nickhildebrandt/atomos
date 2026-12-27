@@ -129,8 +129,10 @@ msgstr "_Удалить безвозвратно"
 msgid "_Star"
 msgstr "_Добавить в избранное"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Удалить _из избранного"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1109,8 +1111,3 @@ msgstr "Должно ли окно обозревателя иметь макс�
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Должно ли окно обозревателя иметь по умолчанию максимально возможный размер."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "Удалить _из избранного"

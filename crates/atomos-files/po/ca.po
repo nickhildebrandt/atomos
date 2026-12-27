@@ -128,8 +128,10 @@ msgstr "_Suprimeix definitivament"
 msgid "_Star"
 msgstr "_Destaca"
 
-msgid "Un_star"
-msgstr ""
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Unstar"
+msgstr "Desmarca com _a destacat"
 
 msgid "_Earlier Versions"
 msgstr ""
@@ -1085,8 +1087,3 @@ msgstr "Si la finestra de navegació s'hauria de maximitzar"
 
 msgid "Whether the navigation window should be maximized by default."
 msgstr "Si la finestra de navegació s'hauria de maximitzar per defecte."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Unstar"
-msgstr "Desmarca com _a destacat"

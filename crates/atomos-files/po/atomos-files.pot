@@ -115,7 +115,7 @@ msgstr ""
 msgid "_Star"
 msgstr ""
 
-msgid "Un_star"
+msgid "_Unstar"
 msgstr ""
 
 msgid "_Earlier Versions"
@@ -1023,7 +1023,4 @@ msgid "Whether the navigation window should be maximized"
 msgstr ""
 
 msgid "Whether the navigation window should be maximized by default."
-msgstr ""
-
-msgid "_Unstar"
 msgstr ""
