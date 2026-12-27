@@ -1674,6 +1674,42 @@ fn releasing(interface: &str) -> String {
 /// What [`holding_back`]'s drop-in is named.
 const HELD_BACK_DROP_IN: &str = "atomos-held-back";
 
+/// That the atomos Desktop's compositor, run by `unit`, is watched -- a
+/// person's session's and a graphical kiosk's alike, one program with one
+/// loop: systemd ends it once its loop has said nothing for
+/// [`COMPOSITOR_WATCHDOG`] -- stopped by a signal, or caught in a turn --
+/// rather than leaving the screen frozen, and the unit's own `Restart=`
+/// acts on it. Broken by a drop-in that turns the watchdog off, and the
+/// unit started again over it, as over the drop-in's removal: systemd
+/// fixes a run's watchdog time as the run starts (`WatchdogUSec` of a
+/// running unit stays what it started with across a reload, seen on the
+/// desktop's machine, 2026-12-27).
+///
+/// [`COMPOSITOR_WATCHDOG`]: crate::schema::desktop::COMPOSITOR_WATCHDOG
+fn compositor_watched(unit: &str, id: &str, origin: Origin) -> Expectation {
+    use crate::schema::desktop::COMPOSITOR_WATCHDOG;
+    let restarted = format!("systemctl restart {unit}");
+    Expectation {
+        breaker: dropped_in_sections(
+            unit,
+            &[(Section::Service, "WatchdogSec=0\n")],
+            Some((&restarted, &restarted)),
+        ),
+        id: id.to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=WatchdogUSec".to_owned(),
+                unit.to_owned(),
+            ],
+            needle: format!("WatchdogUSec={COMPOSITOR_WATCHDOG}"),
+        },
+    }
+}
+
 /// A breaker that lays a drop-in over `unit`, `lines` in `section`, where
 /// systemd reads it and nothing writes, and takes it away again (Q-230): the
 /// unit keeps running, and what systemd says of it changes. Laid as every

@@ -182,8 +182,8 @@ use std::num::NonZeroU8;
 use atomos_config::error::Location;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
-    ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS,
-    SCAND_SOCKET, SCHEMAS,
+    ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, COMPOSITOR_WATCHDOG, CONSOLES_UNIT,
+    CONSOLES_WORD, RESCUE_UNITS, SCAND_SOCKET, SCHEMAS, SESSION,
 };
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
@@ -208,10 +208,6 @@ pub const ID: ModuleId = ModuleId::new("desktop");
 
 /// The distribution's defaults of what a type opens in.
 pub const DEFAULTS: &str = "/usr/share/applications/mimeapps.list";
-
-/// The session's unit: the person logged in on the first console, and the
-/// compositor in the session.
-pub const SESSION: &str = "atomos-desktop";
 
 /// The unit that finds what the machine draws with -- its GPU, or Mesa's
 /// software rasteriser -- before the session's drawing units start, as
@@ -1703,8 +1699,12 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         ]);
     }
     // Up once it serves (`READY=1`): the shell's parts, ordered after it,
-    // find its socket there.
+    // find its socket there. Alive while its loop says so (`WATCHDOG=1`,
+    // every half of the watchdog's time), as the kiosk's compositor is: one
+    // whose loop stands still -- stopped by a signal, or caught in a turn --
+    // is ended by systemd, and `Restart=` below decides what follows.
     program.kind = Kind::Notify;
+    program.watchdog = Some(COMPOSITOR_WATCHDOG.to_owned());
     program.limits.files = Some(COMPOSITOR_FILES);
     program.user = User::Fixed(person.to_owned());
     program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -2010,6 +2010,26 @@ mod tests {
                 .iter()
                 .all(|part| part.program.slice == Slice::Layer)
         );
+    }
+
+    /// Verifies: M22.634. Technique: partition. Oracle: specification,
+    /// `systemd.service(5)` (`WatchdogSec=` watches a unit of
+    /// `Type=notify` whose main process notifies). A hung compositor of a
+    /// person's session is found by systemd's watchdog as the kiosk's is --
+    /// one program, one loop, one time (`COMPOSITOR_WATCHDOG`) -- and its
+    /// unit's own restart policy acts on it.
+    #[test]
+    fn the_session_s_compositor_is_watched_as_the_kiosk_s_is() {
+        let session = unit("ada", Some(1000));
+        assert_eq!(session.program.kind, Kind::Notify);
+        assert_eq!(
+            session.program.watchdog.as_deref(),
+            Some(atomos_config::schema::desktop::COMPOSITOR_WATCHDOG)
+        );
+        assert_eq!(session.program.restart, Restart::Always);
+        // As the plan writes it, before the account's id is known: watched
+        // alike.
+        assert_eq!(unit("ada", None).program.watchdog, session.program.watchdog);
     }
 
     #[test]

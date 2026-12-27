@@ -648,13 +648,17 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         "after the session's work",
     );
     nothing_failed_to_start(&plain(&machine.said()));
-    // Its compositor killed, last (M0.203): another serves, and every app
-    // runs again for it.
+    // Its compositor killed (M0.203): another serves, and every app runs
+    // again for it.
     acceptance::desktop_logout::the_compositor_killed_comes_back_with_every_app(
         &machine,
         port,
         (&key, &root),
     );
+    // Its compositor stopped, last (archreview-r73 R73-22): systemd's
+    // watchdog finds it, and the unit's restart is scheduled; what the
+    // session does then is the owner's answer to wait for (nick-bericht M2).
+    acceptance::desktop_shell::a_stalled_compositor_is_found_by_its_watchdog(port, &root);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

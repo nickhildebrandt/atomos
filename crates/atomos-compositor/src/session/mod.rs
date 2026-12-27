@@ -976,29 +976,67 @@ impl<S: Screen> Session<S> {
     /// shown drawn as the handover frame alone, no flip pending --, that
     /// frame is left on the screen for its next holder, which shows it from
     /// this compositor's end to its own first frame. Content is never left:
-    /// the next master can read the frame. Said whether it was left, where
-    /// it was asked.
+    /// the next master can read the frame. Said once wherever the screen
+    /// was handed over (D-20261223-0423-2, detect and warn): that the frame
+    /// was left; as a warning, that the device refused what was asked of
+    /// it; or, at info, why it was not asked (`kept_from_leaving`),
+    /// an ordinary end of a session that is not in front, still shows
+    /// content, or has a head that takes no frame now. A screen never
+    /// handed over -- the headless one -- holds no handover frame to leave,
+    /// and nothing is said of it.
     pub fn give_up_screen(&mut self) {
-        if !(self.in_front
-            && self.heads.iter().all(|head| head.shown_alone)
-            && (0..self.heads.len()).all(|index| !self.screen.is_busy(index)))
-        {
+        if !self.desktop.screen_was_handed_over() {
             return;
         }
-        let said = match self.screen.leave_shown() {
-            Ok(()) => (
+        let said = if let Some(why) = self.kept_from_leaving() {
+            (
                 Priority::Info,
-                "the handover frame is left on the screen for its next holder".to_owned(),
-            ),
-            Err(error) => (
-                Priority::Warning,
-                format!(
-                    "cannot leave the handover frame on the screen: {}",
-                    atomos_error::said(&error)
+                format!("the handover frame is not left on the screen: {why}"),
+            )
+        } else {
+            match self.screen.leave_shown() {
+                Ok(()) => (
+                    Priority::Info,
+                    "the handover frame is left on the screen for its next holder".to_owned(),
                 ),
-            ),
+                Err(error) => (
+                    Priority::Warning,
+                    format!(
+                        "cannot leave the handover frame on the screen: {}",
+                        atomos_error::said(&error)
+                    ),
+                ),
+            }
         };
         self.said.push(said);
+    }
+
+    /// Why the handover frame is not to be left on the screen, the first of
+    /// the reasons that holds: the session not in front of its seat, a head
+    /// whose frame last shown is not the handover frame alone -- its
+    /// content, or nothing of this session's yet --, or a head that takes
+    /// no frame now, a flip pending or the screen away or off. None where
+    /// it is to be left.
+    fn kept_from_leaving(&self) -> Option<String> {
+        if !self.in_front {
+            return Some("the session is not in front of its seat".to_owned());
+        }
+        if let Some(head) = self.heads.iter().find(|head| !head.shown_alone) {
+            return Some(format!(
+                "the frame last shown on {} is not the handover frame alone",
+                head.name
+            ));
+        }
+        self.heads
+            .iter()
+            .enumerate()
+            .find(|&(index, _)| self.screen.is_busy(index))
+            .map(|(_, head)| {
+                format!(
+                    "{} takes no frame now: a flip is pending, or the screen is away or off",
+                    head.name
+                )
+            })
     }
 
     /// Whether the session is in front of its seat: always, without one.

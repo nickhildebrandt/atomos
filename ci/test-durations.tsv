@@ -792,3 +792,4 @@ crates/atomos-system-clock/src/timer.rs	Duration::from_secs(1)	the time since bo
 crates/atomos-system-clock/tests/fixed.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks by
 crates/atomos-system-clock/tests/fixed.rs	Duration::from_secs(10)	the step after which a listener arms the next instant
 crates/atomos-system-clock/src/timer.rs	Duration::from_secs(7)	the time since boot a kernel read is made to say, which the clock hands on
+crates/atomos-testkit/src/hosted.rs	Duration::from_millis(200)	the deadline handed to the exchange under test, which a peer that never closes outlasts whatever the clock does, and which has passed where the exchange was asked that long ago; at whichever step it passes the error said is one, the verdict never the time

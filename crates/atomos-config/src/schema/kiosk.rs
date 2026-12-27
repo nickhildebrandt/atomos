@@ -61,12 +61,6 @@ pub const PROGRAM_UNIT: &str = "atomos-kiosk-program";
 /// of this account's group (least privilege per program, CONTRIBUTING §12b).
 pub const SCREEN_ACCOUNT: &str = "atomos-kiosk-screen";
 
-/// How long a graphical kiosk's compositor may go without telling systemd
-/// it is alive (`WatchdogSec=`): past it, systemd takes it for hung --
-/// stopped by a signal, or caught in a loop -- kills it and starts it
-/// again. Its loop tells systemd every half of it.
-pub const WATCHDOG: &str = "10s";
-
 /// The kiosk's state directory under `/var/lib`, its unit's `StateDirectory=`
 /// and the browser's `HOME`: named once, for the module that writes the unit,
 /// the claim that asks what holds it and the state model that says it is

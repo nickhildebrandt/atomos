@@ -4,7 +4,7 @@
 //! handed to the desktop opens in -- Chromium, the image's browser, or the
 //! one a project's own list of defaults names (Q-528).
 
-use atomos_config::expectations::{Breaker, Check};
+use atomos_config::expectations::{Breaker, Check, Level};
 
 use super::common::claims::claims;
 
@@ -190,6 +190,49 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
     assert_eq!(
         mends,
         "rm '/etc/systemd/system/atomos-kiosk.service' && systemctl daemon-reload"
+    );
+}
+
+/// Verifies: M22.634. Technique: partition. Oracle: specification,
+/// `systemd.service(5)` (`WatchdogSec=0` switches the watchdog off;
+/// `systemctl show` says `WatchdogUSec`, which a run keeps from its start).
+/// A desktop's session compositor is watched by systemd as the kiosk's is,
+/// and a drop-in that turns the watchdog off, with the unit started again
+/// over it, breaks the claim.
+#[test]
+fn a_desktop_s_machine_claims_its_compositor_watched_and_breaks_it_by_a_drop_in() {
+    let claim = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|expectation| expectation.id == "desktop:watched")
+        .unwrap_or_else(|| panic!("no claim that the session's compositor is watched"));
+    assert_eq!(claim.level, Level::Three);
+    let Check::CommandOutputContains { argv, needle } = claim.check else {
+        panic!("a command's output: {:?}", claim.check);
+    };
+    assert_eq!(
+        argv,
+        [
+            "systemctl",
+            "show",
+            "--property=WatchdogUSec",
+            "atomos-desktop.service"
+        ]
+    );
+    assert_eq!(needle, "WatchdogUSec=10s");
+    let Breaker::Commands { breaks, mends } = claim.breaker else {
+        panic!("a breaker of commands: {:?}", claim.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "mkdir -p '/run/systemd/system/atomos-desktop.service.d' && printf %s \
+         '[Service]\nWatchdogSec=0\n' > \
+         '/run/systemd/system/atomos-desktop.service.d/atomos-broken.conf' && systemctl \
+         daemon-reload && systemctl restart atomos-desktop.service"
+    );
+    assert_eq!(
+        mends,
+        "rm '/run/systemd/system/atomos-desktop.service.d/atomos-broken.conf' && systemctl \
+         daemon-reload && systemctl restart atomos-desktop.service"
     );
 }
 

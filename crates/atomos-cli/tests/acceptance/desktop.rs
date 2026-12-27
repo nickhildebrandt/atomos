@@ -1098,6 +1098,18 @@ const LEFT: &str = "the handover frame is left on the screen for its next holder
 /// What it says where the kernel refused to leave it there.
 const NOT_LEFT: &str = "cannot leave the handover frame on the screen";
 
+/// What it says where it did not ask to leave it there, before why: the
+/// session not in front, a head not showing the handover frame alone, or a
+/// head that takes no frame now.
+const NOT_ASKED: &str = "the handover frame is not left on the screen: ";
+
+/// How often `said` holds the compositor's word on giving the screen up --
+/// the frame left, refused, or not asked for -- and its word that its
+/// content was concealed: what a stop adds one of each to.
+fn given_up(said: &str) -> [usize; 4] {
+    [LEFT, NOT_LEFT, NOT_ASKED, CONCEALED].map(|line| said.matches(line).count())
+}
+
 /// A session's compositor stopped while its session is in front -- `ada`,
 /// whose process it is, sends it `SIGTERM` -- gives the screen up through
 /// the handover frame (decision 0294): it conceals its content, then leaves
@@ -1111,6 +1123,9 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
     port: u16,
     key: &Path,
 ) {
+    // What earlier ends of the boot said is theirs: this stop is judged by
+    // what it adds.
+    let [left, refused, not_asked, concealed] = given_up(&plain(&machine.said()));
     as_ada(
         port,
         key,
@@ -1121,19 +1136,18 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
         "whether the handover frame was left",
         Timeout::Boot.duration(),
         |said| {
-            let said = plain(said);
-            said.contains(LEFT) || said.contains(NOT_LEFT)
+            let [now_left, now_refused, now_not_asked, _] = given_up(&plain(said));
+            now_left + now_refused + now_not_asked > left + refused + not_asked
         },
     ));
     let lines = the_session_s_lines(&said);
-    for (line, what) in [(CONCEALED, "concealed"), (LEFT, "left the handover frame")] {
-        assert!(
-            said.contains(line),
-            "the session never {what} as it stopped:\n{lines}\n{}",
-            tail(&said)
-        );
-    }
-    assert!(!said.contains(NOT_LEFT), "{lines}");
+    assert_eq!(
+        given_up(&said),
+        [left + 1, refused, not_asked, concealed + 1],
+        "the session did not conceal its content and leave the handover frame as it \
+         stopped:\n{lines}\n{}",
+        tail(&said)
+    );
     println!(
         "stopped: {}",
         said.lines()
