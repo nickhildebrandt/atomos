@@ -119,6 +119,10 @@ pub enum Work {
     /// scope of the user's service manager, whose processor controller
     /// its starved row needs.
     Flakes,
+    /// Every absolute budget of `ci/absolute-budgets.tsv`, one program at
+    /// a time on a quiet machine reserved for it, by the driver's own
+    /// program ([`crate::budgets`]).
+    Budgets,
 }
 
 impl Work {
@@ -191,6 +195,12 @@ pub struct Need {
     /// the plan says where each stage builds. Never a second directory to
     /// spare the wait: that is a second build of everything.
     pub build: Option<&'static str>,
+    /// Whether it runs alone on the machine: started once no other job of
+    /// the run runs -- so after every job the plan names before it -- and
+    /// none started beside it: the absolute budgets' stage, which judges
+    /// processor time that whatever runs beside it adds to
+    /// ([`crate::budgets`]).
+    pub alone: bool,
 }
 
 /// A job of a run.
@@ -272,6 +282,11 @@ impl Job {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
             }
+            Work::Budgets => format!(
+                "every absolute budget of {}, one program at a time, the machine quiet and \
+                 reserved for it",
+                crate::budgets::LIST
+            ),
             Work::Flakes => {
                 return format!(
                     "the test programs of its scope run in rounds under the conditions, the \
@@ -322,12 +337,14 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         memory: GIB / 4,
         tests: false,
         build: None,
+        alone: false,
     };
     let tests = Need {
         cores: 1,
         memory: 16 * GIB,
         tests: true,
         build: Some(TARGET),
+        alone: false,
     };
     let whole = Need {
         cores: machine.cores,
@@ -417,6 +434,13 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
         // own beside the tree, on its disk -- not inside it, as cargo merges
         // every .cargo/config.toml above where it builds (stage_bench).
         Stage::Effect | Stage::Flakes | Stage::Measurements | Stage::Bench => whole,
+        // The absolute budgets, last and alone: the machine's, and no job of
+        // the run beside them, their test programs built where the
+        // stages before built them.
+        Stage::Budgets => Need {
+            alone: true,
+            ..whole
+        },
         Stage::Fuzz => Need {
             build: Some("fuzz/target-afl"),
             ..whole
@@ -436,6 +460,7 @@ pub const OWN: Need = Need {
     memory: GIB / 2,
     tests: false,
     build: None,
+    alone: false,
 };
 
 /// How the driver starts the flakes stage's job: in a transient scope of
@@ -536,6 +561,7 @@ fn jobs_of(
                     memory: 8 * GIB,
                     tests: true,
                     build: Some(TARGET),
+                    alone: false,
                 },
             ),
         ],
@@ -564,6 +590,13 @@ fn jobs_of(
         // The driver's alone since the block flakesbase: the scope's test
         // programs run in rounds by its own program.
         Stage::Flakes => vec![job("rounds", Work::Flakes, need_of(stage, tier, machine))],
+        // The driver's alone: the absolute budgets on a machine reserved
+        // for them.
+        Stage::Budgets => vec![job(
+            "reserved",
+            Work::Budgets,
+            need_of(stage, tier, machine),
+        )],
         _ => vec![job(
             "legacy",
             Work::Legacy { arguments },
@@ -677,7 +710,7 @@ impl Plan {
         for (index, job) in self.jobs.iter().enumerate() {
             let _ = writeln!(
                 said,
-                "  {:>2}  {:wide$}  {} core{}, {}{}{}; {}",
+                "  {:>2}  {:wide$}  {} core{}, {}{}{}{}; {}",
                 index + 1,
                 job.id(),
                 job.need.cores,
@@ -691,6 +724,11 @@ impl Plan {
                 job.need
                     .build
                     .map_or_else(String::new, |build| format!(", builds in {build}")),
+                if job.need.alone {
+                    ", alone, after every job before it"
+                } else {
+                    ""
+                },
                 job.why,
             );
             let _ = writeln!(said, "      {:wide$}  {}", "", job.does());
@@ -799,7 +837,7 @@ mod tests {
         );
         assert!(planned.whole && !planned.strict);
         assert_eq!(planned.kept, Some(Tier::Commit));
-        assert_eq!(planned.left_out.len(), 16);
+        assert_eq!(planned.left_out.len(), 17);
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by

@@ -68,4 +68,5 @@ left out, not in the feature tier:
   bench                  run in: release
   outstanding            run in: release
   measurements           run in: release
+  budgets                run in: release
   mutation               in no tier: the router's VM runs it, by its name

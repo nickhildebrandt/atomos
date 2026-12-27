@@ -1614,6 +1614,8 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Suites => crate::suites::run(root, log),
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
+        // The absolute budgets, on the machine the stage waits to be quiet.
+        Work::Budgets => crate::budgets::run(root, log),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -2428,6 +2430,14 @@ mod tests {
         assert_eq!(
             super::ran(&plan::Work::Format, directory.path(), log, &within),
             Outcome::Failed("Format is no job of the driver's own".to_owned())
+        );
+        // The budgets' job is the stage's own: in a directory of no list it
+        // fails at once, naming the list.
+        let log = std::fs::File::create(directory.path().join("budgets")).expect("made");
+        let budgets = super::ran(&plan::Work::Budgets, directory.path(), log, &within);
+        assert!(
+            matches!(&budgets, Outcome::Failed(why) if why.starts_with("budgets: ci/absolute-budgets.tsv could not be read")),
+            "{budgets:?}"
         );
     }
 

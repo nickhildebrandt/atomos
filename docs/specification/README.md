@@ -296,6 +296,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/bench/ | major | [0200](../decisions/0200-the-ci-in-rust.md); M15.49 | develop's builds and test runs measured against the baseline; a wrong number is visible beside the run |
 | crates/atomos-ci/src/binding.rs | critical | REQ-CI-30 | the generated OpenSSL binding held to its generator; a binding edited by hand passing lets unchecked unsafe code through |
 | crates/atomos-ci/src/bless.rs | major | [0252](../decisions/0252-folding-a-batch-three-way.md); CONTRIBUTING §5d; REQ-CI-516 | rewrites golden files by a test's own run for review; a missed or extra file fails the next run, visibly |
+| crates/atomos-ci/src/budgets/ | critical | REQ-CI-6086 | the budgets stage's verdict on every absolute budget: one that fails open passes a budget no machine reserved for it judged |
 | crates/atomos-ci/src/commits.rs | critical | REQ-CI-23 | the commit stage's judgement of every commit of the block; a false pass lets the gate pass a commit the rules refuse |
 | crates/atomos-ci/src/conservation.rs | critical | REQ-CI-415 | each process of a coverage run that ended inside a call evaluated alone; a count lost lets an untested line pass the coverage gate |
 | crates/atomos-ci/src/continuous/ | major | REQ-CI-431; REQ-CI-439; REQ-CI-440 | the router's fuzzing and mutation runs and how their finds come back; a find lost is seen in the next round |
@@ -327,6 +328,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/model.rs | critical | [0059](../decisions/0059-the-test-strategy.md); CONTRIBUTING §10; REQ-CI-330; REQ-CI-331; REQ-CI-333; REQ-CI-340; REQ-CI-390; REQ-CI-14 | the stages and which tier runs each; a stage dropped from a tier lets that tier pass unchecked |
 | crates/atomos-ci/src/plan.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-330; REQ-CI-351; REQ-CI-352; REQ-CI-354; REQ-CI-357; REQ-CI-8; REQ-CI-9; REQ-CI-558 | every job a run takes from its tier and stages; a job left out is a check never run |
 | crates/atomos-ci/src/process.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §15; REQ-CI-350; REQ-CI-359; REQ-CI-363; REQ-CI-364; REQ-CI-365; REQ-CI-12; REQ-CI-13 | starts every program of the run and reads its exit status; a misread status passes a failed check |
+| crates/atomos-ci/src/processor_time.rs | critical | REQ-CI-6086 | the one reader of the kernel's processor-time accounts: a busy machine read as quiet lets the budgets stage judge on a shared machine, and the bench's share of the machine goes wrong with it |
 | crates/atomos-ci/src/reaper.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-366; REQ-CI-367 | no job outlives the run; a fault leaves processes behind, visibly |
 | crates/atomos-ci/src/recipes.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the recipes the acceptance tests' images need, built first; a fault fails the run, visibly |
 | crates/atomos-ci/src/release/ | critical | [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | signs a release only where an independent rebuild agrees; a false agreement signs what nobody rebuilt |
@@ -1784,7 +1786,7 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/way.rs | major | Q-272; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers which way out the machine reaches the world by, so an error passes a multi-WAN failover that does not hold |
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
-| crates/atomos-testkit/src/budget.rs | minor | CONTRIBUTING §5d | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage |
+| crates/atomos-testkit/src/budget/ | major | CONTRIBUTING §5d; REQ-CI-6086 | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage, and the one judgement of an absolute budget: its runs apart, each held to one processor, and whether each had its core to itself |
 | crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |
 | crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
