@@ -10,14 +10,14 @@ use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 
 use super::{
-    Attachment, DEVICE, Entry, Instances, ImageFile, Project, ProjectNetwork, Site, cluster,
-    network_plan, pair, refused,
+    Attachment, DEVICE, Entry, ImageFile, Instances, Project, ProjectNetwork, Site, cluster,
+    metadata, network_plan, pair, refused,
 };
 use crate::error::Error;
-use crate::schema::{Config, at};
 use crate::schema::networks::Isolation;
 use crate::schema::units::{self, NETWORK_NAME};
 use crate::schema::variables::Variable;
+use crate::schema::{Config, at};
 
 /// A network's `isolation: clients` refused: atomos's standard, written
 /// only to depart from it (Q-492, decision 0100), as `dnssec: true` is.
