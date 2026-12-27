@@ -3,16 +3,24 @@
 # 8080 of `lan`, as in `applied`, which the client's suite asks.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
+files:
+  - from: ./sensor-nginx.conf
+    to: /etc/sensor/nginx.conf
+  - from: ./state.json
+    to: /etc/sensor/state.json
 
 networks:
   - network: uplink
     role: consumer
     address: dhcp
-    socket: "52:54:00:00:35:01"
+    socket: '52:54:00:00:35:01'
     tagged: false
   - network: lan
     role: provider
-    socket: "52:54:00:00:35:02"
+    socket: '52:54:00:00:35:02'
     tagged: false
 
 dns:
@@ -23,23 +31,24 @@ firewall:
     - from: lan
       to: uplink
 
-files:
-  - from: ./sensor-nginx.conf
-    to: /etc/sensor/nginx.conf
-  - from: ./state.json
-    to: /etc/sensor/state.json
-
-services:
-  - name: sensor
-    package: nginx
-    command: [/usr/sbin/nginx, -e, stderr, -c, /etc/sensor/nginx.conf, -g, "daemon off;"]
-    speaks: [http/8080]
-    reachable_from: [lan]
-
 # Its clock's certificate is issued from the instance's CA, which the vault
 # holds (Q-263).
 vault:
   unlock: hypervisor
+
+services:
+  - name: sensor
+    package: nginx
+    command:
+      - /usr/sbin/nginx
+      - -e
+      - stderr
+      - -c
+      - /etc/sensor/nginx.conf
+      - -g
+      - daemon off;
+    speaks: [http/8080]
+    reachable_from: [lan]
 
 # What its services keep is in memory, with no pool (decision 0094).
 acknowledge:
@@ -50,6 +59,5 @@ acknowledge:
     subject: sensor
     digest: 4e1fdb486198f4a90c0f62446eff6ecc52bf07bb5414a9e43e772f8582de9c17
     because: the client's suite asks the sensor's pages on tcp/8080, a test the QEMU test adds with the suite's program it compiles, which coverage's map of what a test reaches does not read
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [lan]

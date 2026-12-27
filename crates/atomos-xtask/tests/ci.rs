@@ -625,7 +625,9 @@ impl Fixture {
 
     /// The fields of each row of the history's `stages.tsv`, its header
     /// first and passed over, held to its one form: ten fields, the
-    /// processor time a number of seconds; a stage's work `-`, or a whole
+    /// processor time a number of seconds -- or `-`, a failed stage's with
+    /// a job that never started, whose processor time is not accounted; a
+    /// stage's work `-`, or a whole
     /// number where it counts it, its load `-` both; a whole run's work
     /// `-`, its processor time and load numbers never below nought.
     fn rows(&self) -> Vec<Vec<String>> {
@@ -647,7 +649,10 @@ impl Fixture {
                     );
                     return fields;
                 }
-                assert!(number(&fields[6]), "{line}");
+                assert!(
+                    number(&fields[6]) || (fields[6] == "-" && fields[4] == "failed"),
+                    "{line}"
+                );
                 assert_eq!(fields[8..], ["-", "-"], "{line}");
                 assert!(
                     fields[7] == "-"
@@ -767,17 +772,18 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "contract-cryptography.log",
         "contract-suites.log",
         "contract-obsolete.log",
+        "contract-canonical.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Seven jobs, each started and ended: clippy's three -- the shell
+    // Eight jobs, each started and ended: clippy's three -- the shell
     // script's passes, the products' refusals and the compositor's protocol
-    // code held to no reachable panic -- and the contract stage's four --
+    // code held to no reachable panic -- and the contract stage's five --
     // the shell script's checks, the cryptography audit, the test targets'
-    // suites and the tests on their way out. The fixture's list is empty:
-    // no line says a test left out.
+    // suites, the tests on their way out and the configuration's canonical
+    // form. The fixture's list is empty: no line says a test left out.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 14, "{events}");
+    assert_eq!(events.lines().count(), 16, "{events}");
     assert!(!events.contains(r#""event":"left out""#), "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.
