@@ -82,6 +82,9 @@ fn kdf_digest(
     let context = EvpKdfCtx(cvt_p(unsafe { ffi::EVP_KDF_CTX_new(kdf.0) })?);
     // SAFETY: OS-3: the context and the parameters are live for the call.
     // OS-6: OpenSSL writes `out.len()` bytes, the buffer's own length.
+    // OS-12: a derivation that runs on OpenSSL's threads (Argon2's lanes,
+    // one a lane, `Threads`) has joined every one before the call returns,
+    // so nothing lent to it is reached after.
     cvt(unsafe { ffi::EVP_KDF_derive(context.0, out.as_mut_ptr(), out.len(), params.as_ptr()) })?;
     Ok(())
 }
@@ -169,20 +172,65 @@ pub fn tls13_expand_label(
     kdf_digest(c"TLS13-KDF", &params, out)
 }
 
+/// What computes Argon2id's lanes (`EVP_KDF-ARGON2(7)`, its `threads`
+/// parameter): the calling thread, or a thread of OpenSSL's pool for each
+/// lane. The threads change when the key is ready, never which key it is:
+/// RFC 9106 section 3.2 fills the lanes of a slice independently of each
+/// other, whatever computes them.
+///
+/// The two forms are the ones every OpenSSL release from 3.5.0 computes
+/// soundly (OS-12); a count between one and the lanes is not offered.
+/// There, OpenSSL 3.5.0 to 3.5.9 reuse a thread's slot for a later lane of
+/// the same slice after freeing its handle and without clearing the slot,
+/// so a thread that then fails to start makes the derivation join the
+/// freed handles (`providers/implementations/kdfs/argon2.c`,
+/// `fill_mem_blocks_mt`; 3.5.10 clears the slot first). With one thread
+/// the lanes never reach the pool, and with one thread a lane no slot is
+/// reused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Threads {
+    /// The lanes one after another, on the calling thread.
+    One,
+    /// The lanes at once, a thread of the default library context's pool
+    /// each: started for each slice of each pass and joined before the
+    /// next (OS-12).
+    PerLane,
+}
+
+impl Threads {
+    /// The KDF's `threads` parameter for a derivation of `lanes` lanes.
+    const fn count(self, lanes: u32) -> u32 {
+        match self {
+            Self::One => 1,
+            Self::PerLane => lanes,
+        }
+    }
+}
+
 /// Fills `out` with Argon2id (RFC 9106) of the password `pass` and the
 /// salt `salt`, with the associated data `ad` and the secret `secret` if
-/// any, `iter` passes over `memcost` KiB in `lanes` lanes. The lanes are
-/// computed in
-/// one thread: OpenSSL spawns none unless a program raises its thread
-/// limit, which atomos does not.
+/// any, `iter` passes over `memcost` KiB in `lanes` lanes, the lanes
+/// computed as `threads` says.
+///
+/// [`Threads::PerLane`] is refused where fewer than `lanes` threads of the
+/// default library context's pool are free when the derivation starts.
+/// OpenSSL counts them then and reserves none; a thread started later that
+/// finds the pool full waits for another to be joined
+/// (`crypto/thread/internal.c`, `ossl_crypto_thread_start`), and a
+/// derivation joins its threads only once every lane of the slice has
+/// started. Under a limit two derivations at once could pass the count
+/// together and then wait for each other without end, so a caller lifts
+/// the pool's limit first ([`crate::thread::lift_limit`]), which leaves
+/// room for every derivation it may run at once.
 ///
 /// # Errors
 ///
-/// If `out` is longer than a C `unsigned int` counts, or the costs are
-/// outside RFC 9106's bounds (`memcost` below eight KiB per lane).
+/// If `out` is longer than a C `unsigned int` counts, the costs are
+/// outside RFC 9106's bounds (`memcost` below eight KiB per lane), or, for
+/// [`Threads::PerLane`], fewer than `lanes` threads of the pool are free.
 #[expect(
     clippy::too_many_arguments,
-    reason = "RFC 9106's inputs, one argument each, as the KDF's parameters name them"
+    reason = "RFC 9106's inputs and what computes them, one argument each, as the KDF's parameters name them"
 )]
 pub fn argon2id(
     pass: &[u8],
@@ -191,6 +239,7 @@ pub fn argon2id(
     secret: Option<&[u8]>,
     iter: u32,
     lanes: u32,
+    threads: Threads,
     memcost: u32,
     out: &mut [u8],
 ) -> Result<(), ErrorStack> {
@@ -199,7 +248,7 @@ pub fn argon2id(
     let mut builder = OsslParamBuilder::new()?;
     builder.add_octet_string(OSSL_KDF_PARAM_PASSWORD, pass)?;
     builder.add_octet_string(OSSL_KDF_PARAM_SALT, salt)?;
-    builder.add_uint(OSSL_KDF_PARAM_THREADS, 1)?;
+    builder.add_uint(OSSL_KDF_PARAM_THREADS, threads.count(lanes))?;
     builder.add_uint(OSSL_KDF_PARAM_ARGON2_LANES, lanes)?;
     builder.add_uint(OSSL_KDF_PARAM_ARGON2_MEMCOST, memcost)?;
     builder.add_uint(OSSL_KDF_PARAM_ITER, iter)?;
@@ -216,7 +265,7 @@ pub fn argon2id(
 
 #[cfg(test)]
 mod tests {
-    use super::{argon2id, hkdf, hkdf_extract, kdf_digest, tls13_expand_label};
+    use super::{Threads, argon2id, hkdf, hkdf_extract, kdf_digest, tls13_expand_label};
     use crate::md::Md;
     use crate::ossl_param::OsslParamBuilder;
 
@@ -321,43 +370,162 @@ mod tests {
         );
     }
 
+    /// Lifts the pool's limit, as every test of this process that derives
+    /// on the pool does (`thread`'s tests too): a lower limit is set only in
+    /// a process of its own.
+    fn pooled() {
+        crate::thread::lift_limit().expect("OpenSSL's thread pool");
+    }
+
+    /// Verifies: REQ-CRYPTO-265. Technique: partition. Oracle: specification.
+    ///
+    /// RFC 9106 section 5.3's vector and OpenSSL's own, their four lanes one
+    /// after another and at once: one key each.
     #[test]
     fn argon2id_derives_the_key_of_rfc_9106_and_of_openssl_s_own_vector() {
-        let mut out = [0; 32];
-        argon2id(
-            &[1; 32],
-            &[2; 16],
-            Some(&[4; 12]),
-            Some(&[3; 8]),
-            3,
-            4,
-            32,
-            &mut out,
-        )
-        .expect("derived");
-        assert_eq!(
-            hex::encode(out),
-            "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"
-        );
-        argon2id(b"", &[2; 16], None, None, 3, 4, 32, &mut out).expect("derived");
-        assert_eq!(
-            hex::encode(out),
-            "0a34f1abde67086c82e785eaf17c68382259a264f4e61b91cd2763cb75ac189a"
-        );
+        pooled();
+        for threads in [Threads::One, Threads::PerLane] {
+            let mut out = [0; 32];
+            argon2id(
+                &[1; 32],
+                &[2; 16],
+                Some(&[4; 12]),
+                Some(&[3; 8]),
+                3,
+                4,
+                threads,
+                32,
+                &mut out,
+            )
+            .expect("derived");
+            assert_eq!(
+                hex::encode(out),
+                "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659",
+                "{threads:?}"
+            );
+            argon2id(b"", &[2; 16], None, None, 3, 4, threads, 32, &mut out).expect("derived");
+            assert_eq!(
+                hex::encode(out),
+                "0a34f1abde67086c82e785eaf17c68382259a264f4e61b91cd2763cb75ac189a",
+                "{threads:?}"
+            );
+        }
     }
 
     #[test]
     fn argon2id_refuses_costs_below_rfc_9106_s_bounds_and_an_overlong_output() {
         let mut out = [0; 32];
-        assert!(argon2id(b"p", &[2; 16], None, None, 3, 4, 7, &mut out).is_err());
+        assert!(argon2id(b"p", &[2; 16], None, None, 3, 4, Threads::One, 7, &mut out).is_err());
         // Zeroed and never touched: the pages are mapped, not filled.
         let mut long = vec![0u8; usize::try_from(u32::MAX).expect("fits") + 1];
-        let refused =
-            argon2id(b"p", &[2; 16], None, None, 1, 1, 8, &mut long).expect_err("too long");
+        let refused = argon2id(b"p", &[2; 16], None, None, 1, 1, Threads::One, 8, &mut long)
+            .expect_err("too long");
         assert_eq!(
             refused.errors()[0].data(),
             Some("an Argon2 output longer than OpenSSL counts")
         );
+    }
+
+    /// Verifies: REQ-CRYPTO-265, OS-12. Technique: boundary. Oracle: specification.
+    ///
+    /// The two forms ask the KDF for one thread and for one thread a lane,
+    /// at the fewest lanes RFC 9106 allows, at the most and between: never a
+    /// count between, which OpenSSL 3.5.0 to 3.5.9 compute on a reused slot.
+    #[test]
+    fn the_lanes_are_computed_on_one_thread_or_on_one_thread_each() {
+        for lanes in [1, 4, 64, (1 << 24) - 1] {
+            assert_eq!(Threads::One.count(lanes), 1);
+            assert_eq!(Threads::PerLane.count(lanes), lanes);
+        }
+    }
+
+    /// The variable under which
+    /// [`a_derivation_on_threads_has_given_them_all_back_when_it_returns`]
+    /// starts the test program again: a process whose pool no other test
+    /// sets.
+    const OWN_POOL: &str = "ATOMOS_OPENSSL_TEST_OWN_POOL";
+
+    /// Verifies: OS-12. Technique: boundary. Oracle: specification.
+    ///
+    /// In a process of its own, whose pool no other test sets: a derivation
+    /// of four lanes, a thread each, counts the pool's free threads when it
+    /// starts -- refused where three are allowed -- and has joined every
+    /// thread it started when it returns, as the pool counts them: where
+    /// four are allowed, the next such derivation starts, three times over
+    /// (the pool would refuse it while one of the last were not joined),
+    /// and each gives the key of the lanes one after another.
+    #[test]
+    fn a_derivation_on_threads_has_given_them_all_back_when_it_returns() {
+        if std::env::var_os(OWN_POOL).is_some() {
+            let derive = |threads, out: &mut [u8; 32]| {
+                argon2id(b"password", &[2; 16], None, None, 3, 4, threads, 4096, out)
+            };
+            let mut serial = [0; 32];
+            derive(Threads::One, &mut serial).expect("on the calling thread");
+            crate::thread::set_max_threads(3).expect("OpenSSL's thread pool");
+            let refused =
+                derive(Threads::PerLane, &mut [0; 32]).expect_err("three threads for four");
+            // OpenSSL's own words (argon2.c), which print the free count, a
+            // `uint64_t`, by `%u`: read as its low 32 bits on this ABI, 3.
+            assert_eq!(
+                refused.errors()[0].data(),
+                Some("requested 4 threads, available: 3")
+            );
+            crate::thread::set_max_threads(4).expect("OpenSSL's thread pool");
+            for round in 0..3 {
+                let mut out = [0; 32];
+                derive(Threads::PerLane, &mut out).unwrap_or_else(|refused| {
+                    panic!("round {round}: {}", atomos_error::said(&refused))
+                });
+                assert_eq!(out, serial, "round {round}");
+            }
+            return;
+        }
+        let program = std::env::current_exe().expect("the test program");
+        let run = atomos_testkit::run::command(&program)
+            .args([
+                "--exact",
+                "raw::kdf::tests::a_derivation_on_threads_has_given_them_all_back_when_it_returns",
+                "--test-threads=1",
+                "--nocapture",
+            ])
+            .env(OWN_POOL, "1")
+            .output()
+            .expect("the test program started again");
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            run.status.success() && said.contains("1 passed"),
+            "{}\n{said}\n{}",
+            run.status,
+            String::from_utf8_lossy(&run.stderr)
+        );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-CRYPTO-265. Technique: property. Oracle: relation.
+        ///
+        /// Any password, salt, number of lanes and passes: the lanes at once,
+        /// a thread each, give the key they give one after another on the
+        /// calling thread.
+        #[test]
+        fn argon2id_gives_one_key_on_one_thread_and_on_one_a_lane(
+            pass in proptest::collection::vec(proptest::num::u8::ANY, 0..64),
+            salt in proptest::collection::vec(proptest::num::u8::ANY, 8..33),
+            lanes in 1_u32..9,
+            iter in 1_u32..4,
+        ) {
+            pooled();
+            let memcost = 8 * lanes * 4;
+            let mut serial = [0; 32];
+            argon2id(&pass, &salt, None, None, iter, lanes, Threads::One, memcost, &mut serial)
+                .expect("derived");
+            let mut threaded = [0; 32];
+            argon2id(&pass, &salt, None, None, iter, lanes, Threads::PerLane, memcost, &mut threaded)
+                .expect("derived");
+            proptest::prop_assert_eq!(threaded, serial);
+        }
     }
 
     #[test]
