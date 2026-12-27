@@ -142,7 +142,7 @@ pub(crate) fn command(selection: &str, fields: &[&str]) -> String {
 /// [`command`] asks, for a reader that runs journalctl its own way.
 #[must_use]
 pub(crate) fn output(fields: &[&str]) -> String {
-    let more: String = fields.iter().map(|field| format!(",{field}")).collect();
+    let more: String = fields.iter().flat_map(|field| [",", field]).collect();
     format!("-o json --output-fields={IDENTITY},_SOURCE_REALTIME_TIMESTAMP{more}")
 }
 
