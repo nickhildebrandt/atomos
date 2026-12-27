@@ -131,7 +131,6 @@ impl SocketType {
             // cipher's a sequence of packets (`af_alg`).
             AddressFamily::Pppox => vec![Self::Stream],
             AddressFamily::Alg => vec![Self::Seqpacket],
-            AddressFamily::Bluetooth => vec![Self::Stream, Self::Dgram, Self::Seqpacket, Self::Raw],
         }
     }
 

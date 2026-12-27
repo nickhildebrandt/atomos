@@ -2128,6 +2128,25 @@ fn the_memory_overwrite_request_is_written_by_its_kind_alone() {
 }
 
 #[test]
+fn an_absence_and_a_missing_family_are_asked_by_the_path_and_the_number() {
+    // Bluetooth's, which no atomos machine has (decision 0406).
+    let written = write(&[
+        claim(Check::PathAbsent {
+            path: "/sys/class/bluetooth".to_owned(),
+        }),
+        claim(Check::AddressFamilyUnsupported { family: 31 }),
+    ]);
+    assert!(
+        written.contains("\tpath-absent\t/sys/class/bluetooth\n"),
+        "{written}"
+    );
+    assert!(
+        written.ends_with("\taddress-family-unsupported\t31\n"),
+        "{written}"
+    );
+}
+
+#[test]
 fn a_mode_is_written_the_way_it_is_read() {
     let written = write(&[claim(Check::FileMode {
         path: "/etc/shadow".to_owned(),
@@ -2162,6 +2181,17 @@ fn of_its_settings() -> Vec<Check> {
             value: String::new(),
             held: false,
         },
+    ]
+}
+
+/// One of every kind that asks what the machine lacks: a path, an address
+/// family.
+fn of_what_it_lacks() -> Vec<Check> {
+    vec![
+        Check::PathAbsent {
+            path: String::new(),
+        },
+        Check::AddressFamilyUnsupported { family: 0 },
     ]
 }
 
@@ -2709,6 +2739,7 @@ fn every_kind_has_a_name_and_they_are_all_different() {
     let kinds: Vec<Check> = of_the_machine()
         .into_iter()
         .chain(of_its_settings())
+        .chain(of_what_it_lacks())
         .chain(of_its_cluster())
         .chain(of_its_resolvers())
         .chain(asked_of_a_command())

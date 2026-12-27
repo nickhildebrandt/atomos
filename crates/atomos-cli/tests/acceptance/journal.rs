@@ -4,12 +4,9 @@
 //! at `warning` or worse from PipeWire, its server of PulseAudio's protocol
 //! and WirePlumber, whose session manager is told what the image has
 //! (decision 0220): no portal's permission store (decision 0274), and no
-//! Bluetooth where the image lays no Bluetooth plugin of PipeWire's. The
-//! whole start at `warning` and worse, every program's, is
-//! `start_said`'s, which holds it to its list (roadmap M22.420).
-//!
-//! Where the image lays Bluetooth's plugin, WirePlumber's Bluetooth runs as
-//! upstream ships it, which the Bluetooth tests hold.
+//! Bluetooth, which no image has (decision 0406). The whole start at
+//! `warning` and worse, every program's, is `start_said`'s, which holds it
+//! to its list (roadmap M22.420).
 //!
 //! Every line of the sound stack's is printed under a line that starts
 //! with [`READ`].
