@@ -33,15 +33,6 @@ msgstr "Não funcionou. Tente novamente."
 msgid "Login Window"
 msgstr "Janela de acesso"
 
-msgid "Accessibility"
-msgstr "Acessibilidade"
-
-msgid "Large Text"
-msgstr "Texto grande"
-
-msgid "High Contrast"
-msgstr "Alto contraste"
-
 msgid "Power Off"
 msgstr "Desligar"
 

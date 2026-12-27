@@ -33,15 +33,6 @@ msgstr "უკაცრავად, არ იმუშავა. კიდე�
 msgid "Login Window"
 msgstr "შესვლის ფანჯარა"
 
-msgid "Accessibility"
-msgstr "წვდომადობა"
-
-msgid "Large Text"
-msgstr "დიდი ტექსტი"
-
-msgid "High Contrast"
-msgstr "მაღალი კონტრასტი"
-
 msgid "Power Off"
 msgstr "გამორთვა"
 
