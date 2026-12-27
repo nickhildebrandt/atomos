@@ -1757,7 +1757,7 @@ mod tests {
     use atomos_brake::decision::{Act, Consent, Count, Judgement, Stage};
     use atomos_brake::ledger::Cause;
     use atomos_brake::limits::{Scope, Window};
-    use atomos_journal::Priority;
+    use atomos_journal::{Priority, Recording};
 
     use super::{
         MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
@@ -1786,34 +1786,6 @@ mod tests {
         }
     }
 
-    /// One entry a journal was told: its priority, text, catalogue
-    /// message's name and fields.
-    type Heard = (
-        Priority,
-        String,
-        Option<&'static str>,
-        Vec<(String, String)>,
-    );
-
-    /// What a journal was told, each entry in its order.
-    #[derive(Default)]
-    struct Told(Vec<Heard>);
-
-    impl atomos_journal::Journal for Told {
-        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-            self.0.push((
-                entry.priority,
-                entry.message.to_owned(),
-                entry.identity.map(|message| message.name),
-                entry
-                    .fields
-                    .iter()
-                    .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
-                    .collect(),
-            ));
-        }
-    }
-
     /// Verifies: REQ-UPDATE-227. Technique: partition. Oracle: specification.
     ///
     /// Each class of what the reading gives -- a peak, no unit's own group,
@@ -1826,53 +1798,48 @@ mod tests {
             unit: "atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service".to_owned(),
             bytes: 2_621_440,
         };
-        let mut told = Told::default();
+        let mut told = Recording::default();
         said_held(Ok(Some(peak)), &mut told);
+        assert_eq!(told.said(), ["unit-memory-peak"]);
+        assert_eq!(told.entries[0].priority, Priority::Info);
         assert_eq!(
-            told.0,
-            [(
-                Priority::Info,
-                "atomos-update: atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service \
-                 held at most 2621440 bytes"
-                    .to_owned(),
-                Some("unit-memory-peak"),
-                vec![("ATOMOS_MEMORY_PEAK".to_owned(), "2621440".to_owned())]
-            )]
+            told.entries[0].text,
+            "atomos-update: atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service \
+             held at most 2621440 bytes"
+        );
+        assert_eq!(
+            told.entries[0].fields,
+            [("ATOMOS_MEMORY_PEAK".to_owned(), "2621440".to_owned())]
         );
         // In no unit's own group: a warning, never a reading left out.
-        let mut told = Told::default();
+        let mut told = Recording::default();
         said_held(Ok(None), &mut told);
+        assert_eq!(told.said(), ["-"]);
+        assert_eq!(told.entries[0].priority, Priority::Warning);
         assert_eq!(
-            told.0,
-            [(
-                Priority::Warning,
-                "atomos-update: what its unit held at most could not be read: it runs in no \
-                 group of its unit's own -- a group namespace of its own, or a group below its \
-                 unit's"
-                    .to_owned(),
-                None,
-                Vec::new()
-            )]
+            told.entries[0].text,
+            "atomos-update: what its unit held at most could not be read: it runs in no \
+             group of its unit's own -- a group namespace of its own, or a group below its \
+             unit's"
         );
+        assert_eq!(told.entries[0].fields, Vec::<(String, String)>::new());
         let unread = atomos_peer::peak::Error::Unreadable {
             path: "/sys/fs/cgroup/base.slice/x.service/memory.peak".into(),
             source: std::io::Error::from_raw_os_error(2),
         };
-        let mut told = Told::default();
+        let mut told = Recording::default();
         said_held(Err(unread), &mut told);
+        assert_eq!(told.said(), ["-"]);
+        assert_eq!(told.entries[0].priority, Priority::Warning);
         assert_eq!(
-            told.0,
-            [(
-                Priority::Warning,
-                format!(
-                    "atomos-update: what its unit held at most could not be read: \
-                     /sys/fs/cgroup/base.slice/x.service/memory.peak could not be read: {}",
-                    std::io::Error::from_raw_os_error(2)
-                ),
-                None,
-                Vec::new()
-            )]
+            told.entries[0].text,
+            format!(
+                "atomos-update: what its unit held at most could not be read: \
+                 /sys/fs/cgroup/base.slice/x.service/memory.peak could not be read: {}",
+                std::io::Error::from_raw_os_error(2)
+            )
         );
+        assert_eq!(told.entries[0].fields, Vec::<(String, String)>::new());
     }
 
     /// Verifies: REQ-UPDATE-227. Technique: decision-table. Oracle:

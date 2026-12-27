@@ -342,7 +342,7 @@ fn failure() {
         "No forecast could be fetched. Check the network connection."
     );
     let failure = journal::awaited(Sought::Failure("no forecast came"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     let report = window.report().unwrap_or_else(|| panic!("no report"));
     assert_eq!(report.temperature(), "\u{2014}");
     assert_eq!(report.updated(), "");

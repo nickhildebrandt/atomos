@@ -4547,16 +4547,26 @@ grammars: for the Wayland scanner, review: until M22.74
     every entry reaches journald with its fields and its caller's place, and
     an entry that matters is an instance of the catalogue's message
     ([decision 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md)).
-    A test reads what was said as the program says it: a program that hands
-    its journal through its code is handed one of the test's own (a
-    `Vec<u8>`); an app whose window test runs it in the test's own process
-    says through the process's journal, which the desktop's harness gives a
-    place of its own first (`atomos_journal::say_to`), and the test waits
+    A test reads what a program said through the journal's one recording:
+    a program that hands its journal through its code is handed, by a test
+    that reads its entries, an `atomos_journal::Recording`, which keeps each
+    entry's message, priority, text, fields and line for the test to match
+    by the catalogue's message (decision 0256 §2), or, where the program
+    runs on another thread, an `atomos_journal::Sending`, which hands each
+    entry, kept the same way, to the test's channel as it is said; a test
+    that reads none may hand any `std::io::Write`, which takes the entries
+    as text (decision 0256 §1, amended 2026-12-27). The tests that still
+    read a writer's text are a counted debt that only shrinks (291 call
+    sites in 20 crates on 2026-12-27, the amendment's count), paid by the
+    block that seals `Journal` (roadmap M7.70). An app whose window test runs it in the
+    test's own process says through the process's journal, which the
+    desktop's harness gives a place of its own first
+    (`atomos_journal::say_to`) that keeps a `Recording`, and the test waits
     for the entry by `atomos_desktop_testkit::journal::awaited` -- by the
-    catalogue's message, or by a field -- which fails with everything said
-    when it does not come. A window test named for something its app says,
-    said, told or warned of, where the app says it to the journal, asserts
-    that entry (the block saidtests).
+    catalogue's message, its text, its priority or a field of its own --
+    which fails with everything said when it does not come. A window test
+    named for something its app says, said, told or warned of, where the
+    app says it to the journal, asserts that entry (the block saidtests).
 
     **Enforcement** of the window tests' entries: the lint stage's
     repository rule (`atomos-conformance`, decision 0200), C-TESTCODE-7

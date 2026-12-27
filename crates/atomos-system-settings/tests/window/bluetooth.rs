@@ -204,7 +204,7 @@ fn refused() {
             .any(|text| text == "The setting could not be changed")
     });
     let failure = journal::awaited(Sought::Failure("a setting could not be changed"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     until("the switch stands where the daemon has it", || {
         !switch(&page).is_active()
     });

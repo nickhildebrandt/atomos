@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use atomos_journal::Recording;
 use atomos_peer::Roots;
 use atomos_polkit_agent::authentication::Journal;
 use atomos_polkit_agent::interface;
@@ -162,33 +163,26 @@ impl World {
     }
 }
 
-/// A journal whose entries a test reads back: each its priority and its
-/// message.
-struct Kept(Rc<RefCell<Vec<String>>>);
-
-impl atomos_journal::Journal for Kept {
-    fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-        self.0
-            .borrow_mut()
-            .push(format!("{}{}", entry.priority, entry.message));
-    }
-}
-
-/// The lines the journal was told, each with its priority.
+/// The journal a test hands the agent, read back: one [`Recording`].
 #[derive(Clone, Default)]
 pub(crate) struct Said {
-    lines: Rc<RefCell<Vec<String>>>,
+    recording: Rc<RefCell<Recording>>,
 }
 
 impl Said {
-    /// A journal that keeps what it is told.
+    /// The journal that keeps what it is told.
     pub(crate) fn journal(&self) -> Journal {
-        Rc::new(RefCell::new(Kept(self.lines.clone())))
+        self.recording.clone()
     }
 
-    /// Every line told so far.
+    /// The text of every entry told so far, in order.
     pub(crate) fn lines(&self) -> Vec<String> {
-        self.lines.borrow().clone()
+        self.recording
+            .borrow()
+            .entries
+            .iter()
+            .map(|entry| entry.text.clone())
+            .collect()
     }
 }
 

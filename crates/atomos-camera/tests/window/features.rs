@@ -495,9 +495,9 @@ fn no_encoder() {
     assert_eq!(added, vec![true; removed.len()]);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     assert_eq!(
-        failure.message(),
+        failure.text,
         format!(
             "{}: no encoder of video is installed",
             messages::VIDEO_FAILED.identifier
@@ -588,7 +588,7 @@ fn no_next_encoder() {
     let window = started_with(root.path(), &[UNNEGOTIATED]);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     until("the camera shows on", || window.state() == State::Viewing);
     assert!(
         window
@@ -618,7 +618,7 @@ fn unbuilt_next_encoder() {
     let window = started_with(root.path(), &[UNNEGOTIATED, unbuilt]);
     toasted(&window, &translated(messages::VIDEO_FAILED));
     let failure = journal::awaited(Sought::Failure(messages::VIDEO_FAILED.identifier));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     // The first encoder's failure, said before the next was tried, with
     // why it failed, which the pipeline words.
     let begins = format!(
@@ -626,15 +626,15 @@ fn unbuilt_next_encoder() {
         UNNEGOTIATED.encoder.element
     );
     let ends = format!("): it is recorded by {} instead", unbuilt.encoder.element);
-    let everything = journal::recorded();
+    let everything = journal::recorded().entries;
     let warned = everything
         .iter()
-        .find(|entry| entry.message().starts_with(&begins) && entry.message().ends_with(&ends))
+        .find(|entry| entry.text.starts_with(&begins) && entry.text.ends_with(&ends))
         .unwrap_or_else(|| {
-            let said: Vec<String> = everything.iter().map(ToString::to_string).collect();
+            let said: Vec<String> = everything.iter().map(journal::said).collect();
             panic!("the encoder's failure was not said: {}", said.join("; "))
         });
-    assert_eq!(warned.priority(), Priority::Warning);
+    assert_eq!(warned.priority, Priority::Warning);
     until("the camera shows on", || window.state() == State::Viewing);
     draws_on(&window);
     assert_eq!(
@@ -813,7 +813,7 @@ fn gallery() {
     act(&window, "win.gallery", None);
     toasted(&window, &translated(messages::GALLERY_FAILED));
     let failure = journal::awaited(Sought::Failure("the last capture could not be opened"));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     closed(&window);
 }
 
@@ -1696,11 +1696,10 @@ fn said_once_a_stream(sink: &gstreamer::Element, pad: &gstreamer::Pad) {
     );
     // Said in the journal, where a person's report finds it, at its
     // priority.
-    let entry = journal::awaited(Sought::Field(
-        "MESSAGE",
+    let entry = journal::awaited(Sought::Text(
         "a QR code was found and could not be read: neither copy of the format information is readable",
     ));
-    assert_eq!(entry.priority(), Priority::Info);
+    assert_eq!(entry.priority, Priority::Info);
     // A new stream, reasons of its own, says each again.
     let next = std::sync::Mutex::new(Reasons::default());
     pipeline::handed(&[sink.to_value(), tiny.to_value(), pad.to_value()], &next);

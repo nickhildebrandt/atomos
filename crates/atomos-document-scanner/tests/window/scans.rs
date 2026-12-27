@@ -316,7 +316,7 @@ fn stopped() {
     act(&window, "win.stop", None);
     until("the scan stops", || !window.scanning());
     let cancelled = journal::awaited(Sought::Failure("the scan service refused"));
-    assert_eq!(cancelled.priority(), Priority::Warning);
+    assert_eq!(cancelled.priority, Priority::Warning);
     until("the service sees the app go", || !service.holding());
     idle(&window);
     assert_eq!(window.pages(), []);
@@ -414,7 +414,7 @@ fn service_gone() {
         )
     );
     let refusal = journal::awaited(Sought::Failure("the scan service refused"));
-    assert_eq!(refusal.priority(), Priority::Warning);
+    assert_eq!(refusal.priority, Priority::Warning);
     dismissed(&window);
     assert!(!window.scanning());
     assert!(enabled(&window, "win.scan"));

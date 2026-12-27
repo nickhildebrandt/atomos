@@ -586,18 +586,19 @@ mod tests {
 
     use atomos_dyndns::dyndns2::Outcome;
     use atomos_dyndns::settings::Source;
+    use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::dyndns2::{Credentials, Provider};
 
     use super::{Error, Keeper, Kept, RECHECK, RETRY, Record, SPACING, client, secret, serve};
 
-    /// The lines said, each with its priority's digits in front.
-    #[derive(Default)]
-    struct Heard(Vec<String>);
+    /// The entries `heard` was told since the last call, taken.
+    fn taken(heard: &mut Recording) -> Vec<Recorded> {
+        std::mem::take(&mut heard.entries)
+    }
 
-    impl atomos_journal::Journal for Heard {
-        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-            self.0.push(format!("{}{}", entry.priority, entry.message));
-        }
+    /// Whether `entry` was said at `priority` with a text that `holds`.
+    fn says(entry: &Recorded, priority: Priority, holds: impl Fn(&str) -> bool) -> bool {
+        entry.priority == priority && holds(&entry.text)
     }
 
     /// The secret is read as systemd hands it, one line's end taken off;
@@ -626,13 +627,6 @@ mod tests {
         .expect("written");
         let read = secret(Some(directory.path())).expect("read");
         assert_eq!(read.expose_secret(), "hunter2");
-    }
-
-    impl Heard {
-        /// The lines said since the last call, taken.
-        fn taken(&mut self) -> Vec<String> {
-            std::mem::take(&mut self.0)
-        }
     }
 
     const PUBLIC: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
@@ -668,22 +662,25 @@ mod tests {
             domain: "home.example.org",
         };
         let (mut keep, asked) = provider(vec![Ok(Outcome::Kept)]);
-        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        let (mut record, mut heard, now) =
+            (Record::default(), Recording::default(), Instant::now());
         record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
-        let said = heard.taken();
+        let said = taken(&mut heard);
         assert_eq!(said.len(), 2, "{said:?}");
         assert!(
-            said[0].starts_with("<6>atomos-dyndns: the address is 203.0.113.7"),
+            says(&said[0], Priority::Info, |text| text
+                .starts_with("atomos-dyndns: the address is 203.0.113.7")),
             "{said:?}"
         );
         assert!(
-            said[1].starts_with("<6>") && said[1].contains("home.example.org"),
+            says(&said[1], Priority::Info, |text| text
+                .contains("home.example.org")),
             "{said:?}"
         );
         assert_eq!((record.address, asked.get()), (Some(PUBLIC), 1));
         // The same again: nothing said, nobody asked.
         record.looked(Ok(Some(PUBLIC)), kept, now + SPACING, &mut keep, &mut heard);
-        assert_eq!((heard.taken(), asked.get()), (Vec::<String>::new(), 1));
+        assert_eq!((taken(&mut heard), asked.get()), (Vec::new(), 1));
     }
 
     #[test]
@@ -694,15 +691,17 @@ mod tests {
             domain: "home.example.org",
         };
         let (mut keep, asked) = provider(vec![Ok(Outcome::Kept), Ok(Outcome::Unchanged)]);
-        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        let (mut record, mut heard, now) =
+            (Record::default(), Recording::default(), Instant::now());
         record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
-        heard.taken();
+        taken(&mut heard);
         let soon = now + Duration::from_secs(1);
         record.looked(Ok(Some(NEXT)), kept, soon, &mut keep, &mut heard);
-        let said = heard.taken();
+        let said = taken(&mut heard);
         assert!(
             said.iter()
-                .any(|line| line.starts_with("<6>") && line.contains("seconds from now")),
+                .any(|entry| says(entry, Priority::Info, |text| text
+                    .contains("seconds from now"))),
             "{said:?}"
         );
         assert_eq!((record.address, asked.get()), (Some(PUBLIC), 1));
@@ -736,7 +735,8 @@ mod tests {
             domain: "home.example.org",
         };
         let (mut keep, asked) = provider(vec![Ok(Outcome::Kept)]);
-        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        let (mut record, mut heard, now) =
+            (Record::default(), Recording::default(), Instant::now());
         record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
         let soon = now + Duration::from_secs(1);
         record.looked(Ok(Some(NEXT)), kept, soon, &mut keep, &mut heard);
@@ -775,31 +775,34 @@ mod tests {
             )),
             Ok(Outcome::Stop("the account is blocked")),
         ]);
-        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        let (mut record, mut heard, now) =
+            (Record::default(), Recording::default(), Instant::now());
         record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
-        let said = heard.taken();
+        let said = taken(&mut heard);
         assert!(
             said.iter()
-                .any(|line| line
-                    == "<4>atomos-dyndns: asked again in 30 minutes: the provider is busy"),
+                .any(|entry| says(entry, Priority::Warning, |text| text
+                    == "atomos-dyndns: asked again in 30 minutes: the provider is busy")),
             "{said:?}"
         );
         assert_eq!(record.address, None);
         let later = now + Duration::from_mins(30);
         record.looked(Ok(Some(PUBLIC)), kept, later, &mut keep, &mut heard);
-        let said = heard.taken();
+        let said = taken(&mut heard);
         assert!(
-            said.iter().any(|line| line
-                == "<3>atomos-dyndns: stopped until it starts anew: the account is blocked"),
+            said.iter()
+                .any(|entry| says(entry, Priority::Error, |text| text
+                    == "atomos-dyndns: stopped until it starts anew: the account is blocked")),
             "{said:?}"
         );
         record.looked(Ok(Some(NEXT)), kept, later + SPACING, &mut keep, &mut heard);
-        let said = heard.taken();
+        let said = taken(&mut heard);
         assert!(
-            said.iter().any(|line| line.starts_with(
-                "<3>atomos-dyndns: the address is 203.0.113.8, and the \
-                                                      record is not kept any more"
-            )),
+            said.iter().any(
+                |entry| says(entry, Priority::Error, |text| text.starts_with(
+                    "atomos-dyndns: the address is 203.0.113.8, and the record is not kept any more"
+                ))
+            ),
             "{said:?}"
         );
         assert_eq!((record.address, asked.get()), (None, 2));
@@ -813,12 +816,14 @@ mod tests {
             domain: "home.example.org",
         };
         let (mut keep, asked) = provider(vec![Err(Error::Unrandom), Ok(Outcome::Kept)]);
-        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        let (mut record, mut heard, now) =
+            (Record::default(), Recording::default(), Instant::now());
         record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
-        let said = heard.taken();
+        let said = taken(&mut heard);
         assert!(
-            said.iter().any(|line| line.starts_with("<4>")
-                && line.ends_with("the record stays as it was, asked again in a minute")),
+            said.iter()
+                .any(|entry| says(entry, Priority::Warning, |text| text
+                    .ends_with("the record stays as it was, asked again in a minute"))),
             "{said:?}"
         );
         assert_eq!(record.not_before, Some(now + RETRY));
@@ -834,27 +839,32 @@ mod tests {
             domain: "home.example.org",
         };
         let (mut keep, asked) = provider(Vec::new());
-        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        let (mut record, mut heard, now) =
+            (Record::default(), Recording::default(), Instant::now());
         record.looked(Ok(None), kept, now, &mut keep, &mut heard);
         record.looked(Ok(None), kept, now, &mut keep, &mut heard);
-        assert_eq!(
-            heard.taken(),
-            ["<6>atomos-dyndns: the public network has no address yet"]
+        let said = taken(&mut heard);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            says(&said[0], Priority::Info, |text| text
+                == "atomos-dyndns: the public network has no address yet"),
+            "{said:?}"
         );
         let private = Ipv4Addr::new(192, 168, 1, 2);
         record.looked(Ok(Some(private)), kept, now, &mut keep, &mut heard);
-        let said = heard.taken();
+        let said = taken(&mut heard);
         assert!(
-            said[1].starts_with("<4>") && said[1].contains("NAT"),
+            says(&said[1], Priority::Warning, |text| text.contains("NAT")),
             "{said:?}"
         );
         record.looked(Err(Error::Unrandom), kept, now, &mut keep, &mut heard);
-        assert_eq!(
-            heard.taken(),
-            [
-                "<3>atomos-dyndns: the address could not be learned: the machine's randomness could not be \
-              had; the record stays as it was"
-            ]
+        let said = taken(&mut heard);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            says(&said[0], Priority::Error, |text| text
+                == "atomos-dyndns: the address could not be learned: the machine's randomness \
+                    could not be had; the record stays as it was"),
+            "{said:?}"
         );
         assert_eq!((record.address, asked.get()), (None, 0));
     }
@@ -863,7 +873,7 @@ mod tests {
     /// what it says, as it says it. The thread waits on after its first look
     /// -- ten minutes, or the source's own pause -- and ends with the test's
     /// process.
-    fn looping(source: Source) -> std::sync::mpsc::Receiver<String> {
+    fn looping(source: Source) -> std::sync::mpsc::Receiver<Recorded> {
         let (said, lines) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let settings = atomos_dyndns::settings::Settings {
@@ -875,7 +885,7 @@ mod tests {
                 source,
             };
             let keeper = Keeper::new(&settings, &"secret".into()).expect("a keeper");
-            serve(&settings, keeper, &Instant::now, &mut Told(said))
+            serve(&settings, keeper, &Instant::now, &mut Sending(said))
         });
         lines
     }
@@ -890,7 +900,10 @@ mod tests {
         let first = lines
             .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
             .expect("the loop's first look");
-        assert_eq!(first, "program: the public network has no address yet");
+        assert_eq!(
+            first.text,
+            "atomos-dyndns: the public network has no address yet"
+        );
     }
 
     /// The loop's first look at an address it asks for, where nothing
@@ -907,9 +920,11 @@ mod tests {
             .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
             .expect("the loop's first look");
         assert!(
-            first.starts_with("program: the address could not be learned: ")
-                && first.ends_with("; the record stays as it was"),
-            "{first}"
+            first
+                .text
+                .starts_with("atomos-dyndns: the address could not be learned: ")
+                && first.text.ends_with("; the record stays as it was"),
+            "{first:?}"
         );
     }
 
@@ -1355,17 +1370,33 @@ mod tests {
     const NAMESPACED: &str =
         "tests::namespace_changes_within_the_spacing_are_kept_once_when_it_is_over";
 
-    /// What the loop says, handed to the test as it says it.
-    struct Told(std::sync::mpsc::Sender<String>);
+    /// What the test hears, in one order: what the loop says to its
+    /// journal ([`Sending`]), what the provider is asked, and the loop's end.
+    enum Heard {
+        Said(Recorded),
+        Asked(String),
+        Ended(String),
+    }
 
-    impl atomos_journal::Journal for Told {
-        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
-            let text = entry
-                .message
-                .strip_prefix("atomos-dyndns: ")
-                .unwrap_or(entry.message);
-            // The test gone, nobody listens: the loop goes on unheard.
-            self.0.send(format!("program: {text}")).unwrap_or(());
+    impl From<Recorded> for Heard {
+        fn from(entry: Recorded) -> Self {
+            Self::Said(entry)
+        }
+    }
+
+    impl std::fmt::Display for Heard {
+        /// A line of the test's log: `program: `, the loop's text without
+        /// its program's name; `provider: ` and what it was asked; or
+        /// `program ended: ` and why.
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                Self::Said(entry) => {
+                    let text = entry.text.strip_prefix("atomos-dyndns: ");
+                    write!(formatter, "program: {}", text.unwrap_or(&entry.text))
+                }
+                Self::Asked(target) => write!(formatter, "provider: {target}"),
+                Self::Ended(why) => write!(formatter, "program ended: {why}"),
+            }
         }
     }
 
@@ -1373,7 +1404,7 @@ mod tests {
     /// each line written out as it comes with the seconds since the start:
     /// a test that fails, or that its bound ends, shows how far it came.
     struct Events {
-        lines: std::sync::mpsc::Receiver<String>,
+        lines: std::sync::mpsc::Receiver<Heard>,
         log: Vec<String>,
         start: Instant,
         /// When every wait of the test ends: one bound for all, below the
@@ -1387,12 +1418,13 @@ mod tests {
         fn until(&mut self, wanted: impl Fn(&str) -> bool) {
             loop {
                 let left = self.end.saturating_duration_since(Instant::now());
-                let Ok(line) = self.lines.recv_timeout(left) else {
+                let Ok(heard) = self.lines.recv_timeout(left) else {
                     panic!(
                         "never heard what was waited for; heard:\n{}",
                         self.log.join("\n")
                     );
                 };
+                let line = heard.to_string();
                 let said = format!("{:7.3} {line}", self.start.elapsed().as_secs_f64());
                 eprintln!("{said}");
                 self.log.push(said);
@@ -1517,14 +1549,14 @@ mod tests {
     /// before the loop makes its client, which reads it then. Listening once
     /// started: each update it is asked handed to `said` as
     /// `provider: <its target>`.
-    fn trusted_provider(at: &std::path::Path, said: std::sync::mpsc::Sender<String>) -> Provider {
+    fn trusted_provider(at: &std::path::Path, said: std::sync::mpsc::Sender<Heard>) -> Provider {
         let credentials = Credentials::made().unwrap_or_else(|error| {
             panic!("the provider's credentials: {}", atomos_error::said(&error))
         });
         std::fs::write(at.join(AUTHORITY), credentials.authority())
             .unwrap_or_else(|error| panic!("the authority: {}", atomos_error::said(&error)));
         Provider::start(&credentials, move |target| {
-            said.send(format!("provider: {target}")).unwrap_or(());
+            said.send(Heard::Asked(target.to_string())).unwrap_or(());
         })
         .unwrap_or_else(|error| panic!("the provider: {}", atomos_error::said(&error)))
     }
@@ -1564,12 +1596,12 @@ mod tests {
                 base + set + running.map_or(Duration::ZERO, |since| since.elapsed())
             };
             let ended = said.clone();
-            match serve(&settings, keeper, &now, &mut Told(said)) {
+            match serve(&settings, keeper, &now, &mut Sending(said)) {
                 Ok(never) => match never {},
                 // Said where the test listens, which would otherwise wait
                 // for its bound and say only what it did not hear.
                 Err(error) => ended
-                    .send(format!("program ended: {}", atomos_error::said(&error)))
+                    .send(Heard::Ended(atomos_error::said(&error)))
                     .unwrap_or(()),
             }
         });
