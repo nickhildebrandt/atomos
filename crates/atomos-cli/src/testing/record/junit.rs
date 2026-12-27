@@ -187,14 +187,14 @@ fn declared(entry: &Entry) -> String {
         .as_ref()
         .map_or_else(String::new, |file| format!("{file}: "));
     said.push_str(&place.field);
+    // A place is read whole or not at all (`Origin`'s one reader); a text
+    // no origin is, never as a default.
     match (place.line, place.column) {
         (Some(line), Some(column)) => {
             let _ = write!(said, ":{line}:{column}");
         }
-        (Some(line), None) => {
-            let _ = write!(said, ":{line}");
-        }
-        (None, _) => said.push_str(" (default)"),
+        _ if place.unread => said.push_str(" (no origin)"),
+        _ => said.push_str(" (default)"),
     }
     said
 }
@@ -242,7 +242,7 @@ mod tests {
         let subject = subject(run);
         let mut entries = subject.first(&answered());
         let breaking = report::every_broken(
-            "TESTD broken held system:hostname/live [hostname:4]\tgiven back\n\
+            "TESTD broken held system:hostname/live [hostname:4:11]\tgiven back\n\
              TESTD broken none time:servers/0 [atomos.project.yaml: time.servers:3:5]\tnothing\n",
         );
         entries.extend(subject.broken(&breaking, &std::collections::BTreeMap::new(), ""));
@@ -278,6 +278,7 @@ mod tests {
                 field: "tests.a".to_owned(),
                 line,
                 column,
+                unread: false,
             },
             ..subject(Path::new("/run/x")).first(&answered())[0].clone()
         };
@@ -285,8 +286,11 @@ mod tests {
             declared(&place(Some("gw.yaml"), Some(3), Some(5))),
             "gw.yaml: tests.a:3:5"
         );
-        assert_eq!(declared(&place(None, Some(3), None)), "tests.a:3");
         assert_eq!(declared(&place(None, None, None)), "tests.a (default)");
+        // A text no origin is: said as none, never as a default.
+        let mut unread = place(None, None, None);
+        unread.place.unread = true;
+        assert_eq!(declared(&unread), "tests.a (no origin)");
         assert_eq!(
             escaped("<a href=\"x\">&'\t\n\r\u{0}\u{1b}\u{fffe}\u{ffff}caf\u{e9}</a>"),
             "&lt;a href=&quot;x&quot;&gt;&amp;&apos;&#9;&#10;&#13;\u{fffd}\u{fffd}\u{fffd}\u{fffd}\
