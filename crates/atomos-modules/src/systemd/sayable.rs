@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a unit file cannot say so that systemd reads it back as it was
-//! given: the checks the unit module holds a service, its user, its session,
-//! its times and its conditions to before a line of it is written.
+//! given, and what a unit may not start by atomos's policy: the checks the
+//! unit module holds a service, its user, its session, its times and its
+//! conditions to before a line of it is written -- and the program it
+//! starts, to what a user of the moment would leave behind (`left_behind`)
+//! and to the owner's acts, the only changes of persistent state a program
+//! makes by itself (`unacted`).
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
     AddressFamily, Device, Exception, Kind, MESA_ENVIRONMENT, Mounting, Network, Pids, Restart,
     Root, SESSION_UNSET, Screen, Shown, Slice, Succeeding, SystemCalls, User,
 };
+use atomos_programs::{Act, Change};
 use atomos_unit_file::written;
 
 use super::{Service, Starts, families, unloadable};
@@ -53,6 +58,38 @@ fn unsayable_own_home(service: &Service) -> Option<String> {
             "{} writes in the home of the account it runs as, and runs as no named account: \
              it runs as the account whose home it is",
             service.program.name
+        )
+    })
+}
+
+/// A change of persistent state its program makes by itself that no act of
+/// the owner's allows, said, if any (CONTRIBUTING §3, "A state is set
+/// once", and §11e, "What runs by itself").
+///
+/// Every unit the module writes is started by the machine -- a boot, a
+/// login, a timer, a path, a socket, the bus, another unit -- never by a
+/// person's command, which runs in the person's own process: so a program
+/// whose code applies a changed configuration ([`Change::AppliedConfiguration`])
+/// is laid only where its crate declares an act of the owner's, the one that
+/// change is part of (a staged update applied, a network plan restored).
+/// Which act a call is, C-STATE-1 holds to the crate's `acts` by the call's
+/// grant; a repair at every start that ships today, to its row of
+/// `ci/repairs.tsv`.
+pub(super) fn unacted(service: &Service) -> Option<String> {
+    let manifest = &service.program;
+    let program = manifest.own?;
+    let change = Change::AppliedConfiguration;
+    (manifest.changes().contains(&change) && manifest.acts().is_empty()).then(|| {
+        format!(
+            "{} (crate {}) declares `{}` in its `changes` -- its code's calls granted \
+             `applied configuration: ` (C-STATE-1) -- and no act of the owner's: a unit is \
+             started by the machine, never by a person's command, so a change it makes of \
+             persistent state is one of the acts CONTRIBUTING's \"What runs by itself\" \
+             lists, declared in its crate's `acts` -- {}",
+            program.name,
+            program.package,
+            change.word(),
+            Act::ALL.map(Act::word).join(", ")
         )
     })
 }

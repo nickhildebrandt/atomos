@@ -753,9 +753,9 @@ pub const OWN_DATASETS: [Unkept; 1] = [Unkept {
 /// gap named, to be closed by the design that keeps state a service needs
 /// before the pool is imported (decision 0094, "What is left"), or by a
 /// place of this model. Each is named here so that the manual and the
-/// decision say them all: the power service's by its unit's
-/// `StateDirectory=`, the others written by their programs without one,
-/// which the audit cannot see.
+/// decision say them all: each written by its program without a
+/// `StateDirectory=`, which the audit cannot see -- the power service's in
+/// the directory its image carries, as the clock's is.
 pub const GAPS: [Unkept; 4] = [
     Unkept {
         directory: "NetworkManager",

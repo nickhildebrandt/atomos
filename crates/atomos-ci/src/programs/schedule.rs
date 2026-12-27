@@ -2094,9 +2094,17 @@ mod tests {
         }
         assert_eq!(said.borrow().len(), 0);
         // The machines' directory this user may enter but not list.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test makes its own machines' directory unlistable"
+        )]
         std::fs::set_permissions(&machines, std::fs::Permissions::from_mode(0o300))
             .expect("made unlistable");
         let unlisted = other_machines(&own, &say);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own machines' directory again"
+        )]
         std::fs::set_permissions(&machines, std::fs::Permissions::from_mode(0o700))
             .expect("listable again");
         assert_eq!(unlisted, Vec::<PathBuf>::new());

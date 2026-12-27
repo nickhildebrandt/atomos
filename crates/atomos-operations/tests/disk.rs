@@ -36,6 +36,10 @@ use common::places::directory;
 
 const BOOT: Boot = Boot([3; 16]);
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn write(path: &Path, bytes: &[u8], mode: u32) {
     fs::write(path, bytes).expect("written");
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("its mode");
@@ -55,6 +59,10 @@ fn at(root: &Path) -> Anchored {
 /// A source tree beneath `at`: a folder with a file of several of
 /// `copy_file_range`'s calls, an empty one, a folder in it and a link,
 /// and a file beside it; their times set to the nanosecond.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn source_tree(at: &Path) -> Vec<PathBuf> {
     let album = at.join("album");
     fs::create_dir_all(album.join("inner")).expect("folders");
@@ -422,6 +430,10 @@ fn left_off(journal: &Journal, records: &[Record]) {
 /// copy, and the inodes of what was passed over -- run by the confined
 /// helper too, which is granted cutting the file it goes on with.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_resumption_passes_over_what_is_whole_and_writes_again_what_is_not() {
     let helpers = Helpers {
         program: PathBuf::from(env!("CARGO_BIN_EXE_atomos-operations")),
@@ -513,6 +525,10 @@ fn a_resumption_passes_over_what_is_whole_and_writes_again_what_is_not() {
 /// specification -- what an ended work staged is removed, read-only or
 /// not, in the folder it began in alone, and its journal says so.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn what_an_ended_work_staged_is_removed_in_its_own_folder_alone() {
     let place = directory();
     let sources = source_tree(&place.path().join("src"));

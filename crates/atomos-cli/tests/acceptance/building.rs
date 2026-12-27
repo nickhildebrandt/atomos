@@ -1583,6 +1583,10 @@ fn keys_directory(keys: &Path) {
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the kit gives the test's own key directory its keys mode"
+    )]
     std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
 }
 
@@ -1606,6 +1610,10 @@ fn policy_keys(keys: &Path) {
                 .as_bytes(),
         )
         .expect("the policy key");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the kit gives the policy key it just wrote its private mode"
+        )]
         std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
     }
 }

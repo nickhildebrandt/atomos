@@ -1157,6 +1157,10 @@ fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
         std::fs::read_link(&link).expect("put back"),
         Path::new("/usr/share/zoneinfo/Europe/Berlin")
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the file it wrote the mode it claims"
+    )]
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("a mode");
     assert_eq!(
         quick(&claim("file-mode", &[&path, "644"]), None),
@@ -1217,6 +1221,10 @@ fn an_access_control_list_is_taken_away_and_put_back() {
         value.extend(bits.to_le_bytes());
         value.extend(id.to_le_bytes());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the directory it made the list it claims"
+    )]
     atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value)
         .expect("an access control list: a filesystem that keeps one");
     assert_eq!(
@@ -1823,6 +1831,10 @@ fn a_directory_copied_aside_is_mended_as_far_as_each_step_went() {
     std::fs::create_dir(&back).expect("made");
     std::fs::write(back.join("one"), "1").expect("written");
     std::fs::write(back.join("two"), "2").expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the directory it just made its mode"
+    )]
     std::fs::set_permissions(&back, std::fs::Permissions::from_mode(0o750)).expect("its mode");
     // Copied aside and taken away whole; copied back whole, its own
     // mode with it, and the copy gone.

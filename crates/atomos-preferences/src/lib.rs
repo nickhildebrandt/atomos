@@ -1712,6 +1712,10 @@ mod tests {
     ///
     /// Verifies: REQ-PREFERENCES-13, REQ-PREFERENCES-14. Technique: fault-injection, a file where the directory goes and a directory of mode 0. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_directory_that_cannot_be_made_or_watched_stops_the_write_and_the_watch() {
         let world = World::new();
         let (opened, journal) = world.opened();
@@ -2000,6 +2004,10 @@ mod tests {
     ///
     /// Verifies: REQ-PREFERENCES-12, REQ-PREFERENCES-6. Technique: fault-injection. Oracle: specification.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn what_cannot_be_read_or_set_aside_stops_the_opening() {
         use std::os::unix::ffi::OsStrExt as _;
 

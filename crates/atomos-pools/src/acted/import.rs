@@ -83,6 +83,10 @@ pub(super) fn imported(
     }
     let dataset = zfs.dataset(pool).map_err(|why| said(&why))?;
     for (name, value) in root {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/repairs.tsv): A-3, the root dataset's properties set again at every import"
+        )]
         dataset.set(name, value).map_err(|why| said(&why))?;
     }
     // The headroom given as every dataset is, where the record names it:
@@ -138,6 +142,11 @@ fn reserved(zfs: &Zfs, headroom: &str, bytes: u64) -> Result<(), String> {
     }
     let dataset = zfs.dataset(headroom).map_err(|why| said(&why))?;
     if dataset.property(Property::Refreservation).as_deref() == Some("0") {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the headroom whose making a start cut short between its two \
+                      transactions, finished with the reservation it is made with"
+        )]
         dataset
             .set("refreservation", &bytes.to_string())
             .map_err(|why| said(&why))?;

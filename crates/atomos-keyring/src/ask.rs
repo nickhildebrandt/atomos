@@ -71,6 +71,10 @@ pub(crate) fn ask(questions: &Path, message: &str) -> Result<Answer, io::Error> 
     // A socket of the same name is one an earlier run of this process left.
     let _ = fs::remove_file(&asking.socket);
     let socket = UnixDatagram::bind(&asking.socket)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the socket bound just above, root's alone"
+    )]
     fs::set_permissions(&asking.socket, fs::Permissions::from_mode(ROOT_ALONE))?;
 
     // Written whole and then put in place, as the protocol asks: an agent that

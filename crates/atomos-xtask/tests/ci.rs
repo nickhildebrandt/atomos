@@ -54,7 +54,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::Openings;
 
 use common::Said;
-use conformant_fixture::CONFORMANT;
+use conformant_fixture::{CONFORMANT, booked, stateful};
 use fixture_texts::{budgets, register};
 
 /// `SIGTERM`'s number, as signal(7) gives it on Linux.
@@ -398,6 +398,14 @@ impl Fixture {
         self.directory.path().join("history")
     }
 
+    /// The repository's book given the section of the owner's acts
+    /// ([`booked`]), where it lacks it.
+    fn booked(&self) {
+        let book = self.root().join("CONTRIBUTING.md");
+        let held = std::fs::read_to_string(&book).unwrap_or_default();
+        self.write("CONTRIBUTING.md", &booked(&held));
+    }
+
     /// `text` written to `path` in the repository.
     fn write(&self, path: &str, text: &str) {
         let path = self.root().join(path);
@@ -430,6 +438,10 @@ impl Fixture {
         for (path, text) in atomos_conformance::generated_protocols::PROTOCOL {
             self.write(path, text);
         }
+        for (path, text) in stateful() {
+            self.write(path, &text);
+        }
+        self.booked();
         // Its deny.toml, the deps fixture's: the licence rule's list is
         // §11's table, which the graph job holds it to.
         self.write("deny.toml", &deps_fixture::deny());
@@ -478,7 +490,11 @@ impl Fixture {
         for (path, text) in atomos_conformance::generated_protocols::PROTOCOL {
             self.write(path, text);
         }
+        for (path, text) in stateful() {
+            self.write(path, &text);
+        }
         deps_fixture::audited(&self.root());
+        self.booked();
         self.write(
             "rust-toolchain.toml",
             &format!("[toolchain]\nchannel = \"{PINNED}\"\n"),

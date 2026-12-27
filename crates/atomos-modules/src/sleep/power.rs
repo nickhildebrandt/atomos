@@ -29,7 +29,9 @@
 
 use atomos_config::layers::Layer;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
+use atomos_modulekit::rootfs::Owner;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{Kind, Network, ProgramManifest, Restart, Root, Shown, User};
 
@@ -38,6 +40,13 @@ use crate::systemd::{self, Framing, Listening, Service, Stage};
 /// The power service's unit and socket, without `.service` and
 /// `.socket` (decision 0202).
 pub const SERVICE: &str = "atomos-power";
+
+/// Where the power service keeps the profile a person chose: a directory
+/// the image carries, root's, made once as the image is laid, as the
+/// clock's is (the time module's) -- never by systemd at each start, which
+/// a `StateDirectory=` would give its owner and mode again (§3, "A
+/// state is set once").
+const KEPT: &str = "/var/lib/atomos-power";
 
 /// Of `/sys`, what the power service writes (decision 0202), a path a line
 /// below its comments: the program's own file, which its tests hold every
@@ -54,8 +63,13 @@ pub(super) fn is_its(step: &Step) -> bool {
     step.inputs.get(PART.0).map(String::as_str) == Some(PART.1)
 }
 
-/// Lays the power service's units: [`step`]'s work.
+/// Lays the power service's units and the directory it keeps its profile
+/// in ([`KEPT`]): [`step`]'s work.
 pub(super) fn laid(build: &mut Build<'_>) -> Result<(), Error> {
+    build
+        .image
+        .directory(KEPT, 0o755, Owner::ROOT)
+        .map_err(|error| Error::tree(super::ID, "where the power profile is kept", error))?;
     systemd::install(build.image, super::ID, &power())
 }
 
@@ -73,6 +87,7 @@ pub(super) fn step() -> Step {
             ),
             Step::writes,
         )
+        .writes(Place::path(KEPT))
         .with(PART.0, PART.1)
 }
 
@@ -108,8 +123,9 @@ pub(super) fn step() -> Step {
 /// it is alive each round, at least each minute, and a hang is a restart;
 /// a failure is one too, within systemd's start limit, past which the
 /// socket fails and its callers say the service is not there. It keeps the
-/// profile a person chose under `/var/lib/atomos-power`, a gap of the state
-/// model ([`atomos_config::state::GAPS`]): lost at a start, the machine is
+/// profile a person chose in [`KEPT`], writable to it alone where the image
+/// carries it (`ReadWritePaths=-`), a gap of the state model
+/// ([`atomos_config::state::GAPS`]): lost at a start, the machine is
 /// balanced.
 ///
 /// **In the agent's layer** (decision 0152, [`Layer::Agent`]): the empty
@@ -131,11 +147,8 @@ pub fn power() -> Service {
             .lines()
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
             .map(str::to_owned)
+            .chain([format!("-{KEPT}")])
             .collect(),
-        directories: atomos_program_manifest::Directories {
-            state: vec![SERVICE.to_owned()],
-            ..atomos_program_manifest::Directories::default()
-        },
         watchdog: Some("120s".to_owned()),
         // Who is in front of the machine, as logind records it: what the
         // service judges a change of the profile by (decision 0202 as

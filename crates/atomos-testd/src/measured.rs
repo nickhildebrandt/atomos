@@ -636,8 +636,16 @@ mod tests {
         let places = machine(root.path());
         let shut = places.groups.join("shut.slice");
         written(&shut, "hidden.service/cgroup.procs", "10\n");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the group it just wrote"
+        )]
         std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).expect("shut");
         let lines = Measuring::started(places.clone()).said();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own group again"
+        )]
         std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).expect("opened");
         assert!(
             lines.iter().all(|line| !line.contains("hidden")),
@@ -650,8 +658,16 @@ mod tests {
         ] {
             let path = places.groups.join(below);
             let was = std::fs::metadata(&path).expect("there").permissions();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes a group it wrote"
+            )]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(shut)).expect("shut");
             let lines = Measuring::started(places.clone()).said();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test opens its own group again"
+            )]
             std::fs::set_permissions(&path, was).expect("opened");
             assert_eq!(lines.len(), 1, "{below}: {lines:?}");
             assert!(

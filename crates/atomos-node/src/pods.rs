@@ -248,6 +248,11 @@ pub fn lay(
     // Manager reads it to explain a pod's packet. Its mode set as it is
     // stated, whatever the unit's umask left of it.
     if let Some(directory) = written.parent() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory of the pods' record, given the mode it is stated \
+                      with whatever the unit's umask left of it"
+        )]
         std::fs::DirBuilder::new()
             .recursive(true)
             .create(directory)

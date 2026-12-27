@@ -509,6 +509,10 @@ fn a_register_that_is_no_directory_is_said_where_it_is() {
 /// not even its writer's lock; where
 /// one is, it reads it whole and writes on.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn where_no_log_is_nothing_is_read_and_a_reopening_begins_none() {
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path().join("register");

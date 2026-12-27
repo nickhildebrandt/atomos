@@ -1028,8 +1028,16 @@ mod tests {
         assert_eq!(std::fs::read(&file).unwrap(), [0xff, 0xfe, 0x00]);
         // A file that cannot be read, and a path that cannot be looked at:
         // refused, named.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
         let said = agents_planned(&file).unwrap_err().to_string();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own file again for cleanup"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert_eq!(said, format!("reading {}", file.display()));
         let below = file.join("AGENTS.md");
@@ -1140,8 +1148,16 @@ mod tests {
         // Nor where its file cannot be written.
         let unwritable = root.join("unwritable");
         std::fs::create_dir_all(&unwritable).unwrap();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500)).unwrap();
         let said = format!("{:#}", secure_boot_keys(&unwritable, "office").unwrap_err());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700)).unwrap();
         // The lock the pair is made under is the first file it writes.
         assert!(
@@ -1159,6 +1175,10 @@ mod tests {
     /// `.gitignore` it may read and not replace. Oracle: the error's own
     /// first line names the place, as every refusal of init does.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_project_init_cannot_write_says_where() {
         use std::os::unix::fs::PermissionsExt as _;
 

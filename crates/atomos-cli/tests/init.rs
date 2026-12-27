@@ -258,6 +258,10 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
 /// and its lock's directory among them, so that init runs again from
 /// nothing.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_founding_cut_short_after_its_vault_leaves_nothing_behind() {
     let (parent, at) = named_directory("lab");
     let unwritable = parent.path().join("unwritable");
@@ -330,6 +334,10 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
     let (_parent, at) = named_directory("kept");
     // The keys directory made by hand, and a .gitignore that says it.
     std::fs::create_dir(at.join("atomos.project.keys")).expect("made");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the directory it just made its keys mode"
+    )]
     std::fs::set_permissions(
         at.join("atomos.project.keys"),
         std::fs::Permissions::from_mode(0o700),
@@ -568,6 +576,10 @@ enum Meanwhile {
 
 /// `atomos init` in `at`, its recovery key's words typed back `right` or
 /// not, once `meanwhile` happened: how it ended, and what it said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn begun_while(at: &Path, meanwhile: Meanwhile, right: bool) -> (Option<i32>, String) {
     let (place, carl) = (at.to_owned(), at.join(".administrator/carl"));
     let answer: common::recovery::Typed = Box::new(move |words| {

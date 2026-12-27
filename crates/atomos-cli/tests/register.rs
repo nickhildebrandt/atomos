@@ -540,8 +540,16 @@ fn a_renewal_the_register_missed_is_finished_by_the_next_run_and_not_made_again(
     // in the register.
     let root = at.join("atomos.project.register");
     let mode = |bits| std::fs::Permissions::from_mode(bits);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own register to provoke a refusal"
+    )]
     std::fs::set_permissions(&root, mode(0o555)).expect("read-only");
     let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own register again"
+    )]
     std::fs::set_permissions(&root, mode(0o755)).expect("writable");
     assert!(!ok, "{said}");
     let renewed = opened(&file).public().expect("public");
@@ -846,9 +854,21 @@ fn an_infrastructure_machine_placed_at_no_site_is_locked_with_nothing_said_besid
     identity(&at, "gw");
     let keys = at.join("atomos.project.keys");
     std::fs::create_dir_all(&keys).expect("made");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the keys directory it just made its keys mode"
+    )]
     std::fs::set_permissions(&keys, mode(0o700)).expect("its own");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own project directory to provoke a refusal"
+    )]
     std::fs::set_permissions(&*at, mode(0o555)).expect("read-only");
     let (ok, said) = admit_machine(&at, "gw", "infrastructure");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own project directory again"
+    )]
     std::fs::set_permissions(&*at, mode(0o755)).expect("writable");
     assert!(
         !ok && said.contains("keeping register_checkpoint_begun in"),
@@ -1161,6 +1181,10 @@ fn log_directories(at: &Path, bits: u32) {
                 .is_some_and(|name| name.to_string_lossy().starts_with('.'));
             if path.is_dir() && !hidden {
                 each(&path, bits);
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the test gives its own project's directories a mode"
+                )]
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(bits))
                     .expect("set");
             }

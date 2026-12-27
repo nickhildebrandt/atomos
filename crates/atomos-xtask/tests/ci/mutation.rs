@@ -211,6 +211,10 @@ impl Fixture {
 /// commit's tree gives, no key is ever said, and any doubt runs the commit
 /// again.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_commit_s_verdict_is_taken_from_the_gate_s_record_alone() {
     let fixture = Fixture::new(TOOLS);
     let (environment, first) = fixture.mutable();

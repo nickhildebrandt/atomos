@@ -60,6 +60,10 @@ impl Store for Pooled<'_> {
         self.zfs.dataset(self.pool)?.user_property(PROPERTY)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the record of the datasets, written as each is made"
+    )]
     fn record(&mut self, text: &str) -> Result<(), Self::Error> {
         self.zfs.dataset(self.pool)?.set(PROPERTY, text)
     }
@@ -68,6 +72,10 @@ impl Store for Pooled<'_> {
         self.zfs.exists(name)
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a dataset its record never had, or whose creation a start cut short, made"
+    )]
     fn make(&mut self, name: &str) -> Result<(), Self::Error> {
         // What it holds decides how its names are kept; the headroom is
         // made with its reservation besides.

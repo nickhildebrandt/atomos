@@ -142,6 +142,7 @@ mod shipped;
 pub mod spdx;
 pub mod specification;
 mod starters;
+pub mod state;
 pub mod surfaces;
 pub mod syntax;
 pub mod target_gates;
@@ -501,7 +502,8 @@ pub enum Reads {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, no secret printed, the desktop's one motion, no global with interior
+    /// program, every change of persistent state granted by its class, no
+    /// secret printed, the desktop's one motion, no global with interior
     /// mutability in the user interface library's crates, the crates on its
     /// runtime and their components', the specification of
     /// requirements, no conflict's marker, every type the configuration's
@@ -639,6 +641,7 @@ pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
     owners::RULE,
+    state::RULE,
     technologies::OWNERS,
     technologies::FUZZ,
     starters::RULE,
@@ -1207,6 +1210,7 @@ mod tests {
         "C-FORM-3",
         "C-FORM-4",
         "C-OWNERS-1",
+        "C-STATE-1",
         "C-TECHNOLOGIES-1",
         "C-FORMATS-2",
         "C-PROCESS-2",

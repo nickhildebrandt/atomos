@@ -723,6 +723,10 @@ mod tests {
     /// without the capability; a dataset that is no directory; one whose
     /// place cannot be written. Oracle: the kernel's refusals, said.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn what_cannot_be_made_is_said_with_why() {
         let root = tempfile::tempdir().expect("a dataset");
         let refused = made(

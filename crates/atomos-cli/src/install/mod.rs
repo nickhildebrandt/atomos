@@ -578,6 +578,10 @@ pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf, Error> 
     };
     let beside = under.join("atomos-install");
     std::fs::create_dir_all(&beside).with_context(|| format!("making {}", beside.display()))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a person's command: the install makes its own spool directory its own alone"
+    )]
     std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o700))
         .with_context(|| format!("making {} its own", beside.display()))?;
     Ok(beside)
@@ -1384,6 +1388,10 @@ mod tests {
         if !atomos_syscall::process::geteuid().is_root() {
             let fixed = at.join("fixed.raw");
             a_disk(&fixed);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes the file it just made to provoke a refusal"
+            )]
             std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
                 .expect("read-only");
             refusals.push((fixed.clone(), format!("cannot write {}", fixed.display())));

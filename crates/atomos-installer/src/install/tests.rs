@@ -455,6 +455,10 @@ fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
     // Again: the same entries taken again, nothing written -- the
     // variables made read-only, so that any write would fail.
     for name in ["Boot0001", "Boot0002", "BootOrder"] {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own fixture's variables to catch any write"
+        )]
         std::fs::set_permissions(
             efivars.join(format!("{name}-{VENDOR}")),
             std::os::unix::fs::PermissionsExt::from_mode(0o444),

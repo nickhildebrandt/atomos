@@ -512,6 +512,10 @@ fn the_install_fails_naming_what_it_cannot_sweep_read_or_lay() {
     let libexec = directory.path().join("libexec");
     std::fs::create_dir_all(&libexec).expect("made");
     let set = |path: &Path, mode: u32| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes and opens the places it just made"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
     };
     let failed = |libexec: &Path| atomos_error::said(&super::record(libexec).expect_err("refused"));

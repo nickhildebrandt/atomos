@@ -1078,6 +1078,10 @@ pub(crate) mod tests {
     /// index's answer unread; a state closed to the run, its comparisons
     /// unkept.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn what_cannot_be_kept_is_said_and_a_name_of_no_file_is_kept_nowhere() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
         let entry = |name: &str| {

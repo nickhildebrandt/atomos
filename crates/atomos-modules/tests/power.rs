@@ -8,6 +8,8 @@
 
 mod common;
 
+use atomos_modulekit::rootfs::{Content, Owner};
+
 use common::files::text;
 use common::sandboxes::Recording;
 use common::{build, built, built_example};
@@ -93,7 +95,9 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
         "PrivateDevices=yes\n",
         "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
         "ProtectKernelTunables=yes\n",
-        "StateDirectory=atomos-power\n",
+        // Where the profile is kept, writable where the image carries it.
+        "ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile \
+         -/var/lib/atomos-power\n",
         "NoNewPrivileges=yes\n",
         "SystemCallFilter=@system-service memfd_secret\n",
         // The empty battery's guard looks after the machine: in the
@@ -107,6 +111,19 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
         unit.contains("# As root (\u{a7}12b): this unit writes the power profiles"),
         "{unit}"
     );
+    // The directory the profile is kept in, made once as the image is
+    // laid, root's, as the clock's is: no `StateDirectory=`, which systemd
+    // would give its owner and mode again at each start (\u{a7}3, "A state
+    // is set once").
+    assert!(!unit.contains("StateDirectory="), "{unit}");
+    let kept = image
+        .entry("/var/lib/atomos-power")
+        .expect("the kept profile's directory");
+    assert_eq!(
+        (&kept.content, kept.mode, kept.owner),
+        (&Content::Directory, 0o755, Owner::ROOT)
+    );
+    assert!(atomos_power::program::REMEMBERED.starts_with("/var/lib/atomos-power/"));
     // Stopped by systemd's SIGTERM, which its program reads from a signal
     // descriptor and ends at with status 0 -- the first of its own PID
     // namespace is given it for that -- never by SIGKILL; and why, for the
@@ -141,11 +158,14 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
         .unwrap_or_else(|| panic!("no ReadWritePaths in {unit}"))
         .split(' ')
         .collect();
-    // The program's own list, as it is: its tests hold every place a row
-    // writes below one of them.
+    // The program's own list of `/sys`, as it is -- its tests hold every
+    // place a row writes below one of them -- and after it the directory
+    // the profile is kept in, where the image carries it.
     assert_eq!(
         writable,
-        atomos_power::machine::writable().collect::<Vec<_>>()
+        atomos_power::machine::writable()
+            .chain(["-/var/lib/atomos-power"])
+            .collect::<Vec<_>>()
     );
 }
 

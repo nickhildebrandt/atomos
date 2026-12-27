@@ -128,6 +128,22 @@ fn storage_writes_an_early_key_s_goldens() {
 }
 
 #[test]
+fn storage_writes_a_person_s_goldens() {
+    // A home a pool's dataset holds at its top, and the places of a desktop
+    // person's home the session sees: the rule systemd-tmpfiles applies to
+    // the dataset's top at every start, a repair that ships today
+    // (ci/repairs.tsv, study stopgaps A-1) until roadmap M6.39's homes are
+    // made once; a mount holds no home (D-20261229-1348).
+    built(
+        "target: vm\nusers:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
+         pools:\n  - name: data\n    capacity: 2GiB\n    disks: 1\n    datasets:\n      \
+         - name: ada\n        path: /home/ada\n\
+         desktop:\n  users: [ada]\n",
+    )
+    .golden("storage", "storage/a-person");
+}
+
+#[test]
 fn hostname_writes_its_goldens() {
     built_assembled(common::projects::machine(NAMED, "gate", "").expect("assembled"))
         .golden("hostname", "hostname/named");

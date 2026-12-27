@@ -67,6 +67,12 @@ atomos-namespace = { workspace = true }
 # typed model, which the standard's lint holds to its rules (Q-355, Q-418):
 # on two leaves, the error and the matcher of patterns.
 atomos-openapi = { workspace = true }
+# The owner's closed list of the acts a program may do by itself, and the
+# kinds of change a program declares beside them (CONTRIBUTING §11e, §3),
+# which the grants of every change of persistent state are held to
+# (C-STATE-1): a crate on two leaves, atomos-namespace and
+# atomos-preferences-model.
+atomos-programs = { workspace = true }
 # The roadmap's rows, read by the workspace's one reader of the roadmap,
 # which every rule that reads the roadmap asks (REQ-CI-6096): a leaf.
 atomos-roadmap = { workspace = true }

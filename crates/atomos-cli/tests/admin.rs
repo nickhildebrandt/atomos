@@ -74,6 +74,17 @@ fn plane_on_its_machine(at: &Path) {
     std::fs::write(&project, text).expect("written");
 }
 
+/// The project's directory at `at` given `mode`: a test closes it and opens
+/// it again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test closes and opens its own project directory"
+)]
+fn moded(at: &Path, mode: u32) {
+    std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(mode))
+        .expect("its mode");
+}
+
 /// `text`, each line indented by `spaces`.
 fn indented(text: &str, spaces: usize) -> String {
     let indent = " ".repeat(spaces);
@@ -370,10 +381,7 @@ fn a_renewal_that_fails_leaves_every_file_as_it_was() {
     let before = files_of(&at);
     // The project's directory read-only: the project's file and its vault
     // cannot be written beside themselves, the new key beside the old can.
-    let writable = |mode| {
-        std::fs::set_permissions(&*at, std::os::unix::fs::PermissionsExt::from_mode(mode))
-            .expect("its mode");
-    };
+    let writable = |mode| moded(&at, mode);
     // The lock's directory is there, as a command on the project makes it.
     std::fs::create_dir_all(at.join("atomos.project.keys")).expect("made");
     writable(0o500);
@@ -949,6 +957,10 @@ fn admin_init_keeps_its_key_beside_another_program_s_state_and_refuses_its_own_d
     let shared = Workspace::new("shared-home");
     let theirs = shared.join(".local/state/atomos");
     std::fs::create_dir_all(theirs.join("ci")).expect("made by another program");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the directory it just made another program's mode"
+    )]
     std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).expect("set");
     let (ok, said) = founded_at_home("shared-home-refused", &shared, false);
     assert!(!ok, "{said}");
@@ -1730,10 +1742,7 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
     std::fs::create_dir(&papers).expect("made");
     let paper = papers.join("paper.txt");
     let paper_text = paper.display().to_string();
-    let writable = |mode| {
-        std::fs::set_permissions(&*at, std::os::unix::fs::PermissionsExt::from_mode(mode))
-            .expect("its mode");
-    };
+    let writable = |mode| moded(&at, mode);
     // The lock's directory is there, as a command on the project makes it.
     std::fs::create_dir_all(at.join("atomos.project.keys")).expect("made");
     writable(0o500);

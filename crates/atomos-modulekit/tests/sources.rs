@@ -37,6 +37,10 @@ impl Workspace {
             fs::create_dir_all(parent).expect("create the directories");
         }
         fs::write(&target, contents).expect("write the file");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the fixture file gets its mode right after it is written"
+        )]
         fs::set_permissions(&target, fs::Permissions::from_mode(mode)).expect("set the mode");
         self
     }
@@ -101,6 +105,10 @@ fn a_files_mode_in_the_image_is_gits_whatever_the_checkout_made_it() {
     fs::create_dir(&closed).expect("a directory");
     {
         use std::os::unix::fs::PermissionsExt as _;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives a mode to the directory it just made"
+        )]
         fs::set_permissions(&closed, fs::Permissions::from_mode(0o700)).expect("set the mode");
     }
     assert_eq!(
@@ -283,6 +291,10 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     workspace.file("site/secret", "contents", 0o000);
     let closed = workspace.path().join("shut/inside");
     fs::create_dir_all(&closed).expect("create the directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made"
+    )]
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("close it");
 
     let Err(error) = workspace.sources().read("site/secret") else {
@@ -314,6 +326,10 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
     );
 
     // Put it back, or the workspace cannot be cleaned up.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory again for cleanup"
+    )]
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).expect("open it again");
 }
 

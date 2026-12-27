@@ -123,7 +123,7 @@ use crate::supply::{self, Supply};
 pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-power", "Power");
 
 /// Where the profile the person chose is kept across restarts, in the
-/// service's state directory.
+/// directory the image carries for it, made once as the image is laid.
 pub const REMEMBERED: &str = "/var/lib/atomos-power/profile";
 
 /// How the service paces what it does again by itself.

@@ -96,7 +96,7 @@ use atomos_quantity_notation::{Notation, Stored};
 
 use super::firmware::{self, SecureBoot};
 use crate::assignment::Assigned;
-use kernel::{esp_device, esp_known};
+use kernel::{esp_device, esp_direct, esp_known, esp_medium};
 use starting::{Entry, Starting};
 
 mod kernel;
@@ -285,26 +285,6 @@ pub(super) fn prepared(
         hardware,
         selected,
     })
-}
-
-/// The ESP's own partition read and written as it was opened
-/// ([`esp_device`]), where there is one.
-fn esp_direct(esp: Option<&(File, Alignment)>) -> Option<Direct<'_>> {
-    esp.map(|(file, alignment)| Direct::new(file, *alignment))
-}
-
-/// The ESP of `plan`, through its own partition's device where there is
-/// one, otherwise through the whole `disk`: the medium and where on it the
-/// ESP begins.
-fn esp_medium<'a>(
-    disk: &'a Direct<'a>,
-    partition: Option<&'a Direct<'a>>,
-    plan: &Plan,
-) -> (&'a dyn Medium, u64) {
-    match partition {
-        Some(partition) => (partition, 0),
-        None => (disk, plan.bytes(plan.esp.0)),
-    }
 }
 
 /// A run that would stop to ask, with nobody there to answer, refused
@@ -2473,6 +2453,10 @@ pub(crate) mod tests {
         // A disk that cannot be written.
         let fixed = directory.path().join("fixed.raw");
         std::fs::write(&fixed, b"x").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(&fixed, std::os::unix::fs::PermissionsExt::from_mode(0o444))
             .expect("read-only");
         let unwritable = format!(

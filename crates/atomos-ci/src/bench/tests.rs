@@ -809,6 +809,10 @@ fn the_bench_writes_into_a_directory_of_its_own_and_stops_where_it_cannot_prepar
     let unreadable = Planted::new("0", 0).checkout(&root.path().join("unreadable"));
     let secret = unreadable.join("examples/lobby/unreadable.yaml");
     std::fs::write(&secret, "x").expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the example it just wrote to provoke a refusal"
+    )]
     std::fs::set_permissions(&secret, std::os::unix::fs::PermissionsExt::from_mode(0o000))
         .expect("unreadable");
     let (status, _) = benched(&asked(

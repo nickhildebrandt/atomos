@@ -2083,6 +2083,10 @@ fn a_person_who_does_not_know_the_password_before_says_so_twice_before_anything_
 /// its directory not the daemon's to write -- is left as it is, no key is
 /// made or handed, the person is let in, and it is said.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_file_gone_or_kept_from_being_set_aside_is_said() {
     let bed = Bed::new(&Made::default());
     sealed_before(&bed, "before");

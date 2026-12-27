@@ -890,6 +890,10 @@ pub fn gathered(
         let found = schema_directories(into).map_err(unlaid)?;
         match (found.as_slice(), schemas) {
             ([], false) => Ok(()),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the schemas the compiler just wrote, readable by every account"
+            )]
             ([directory], true) => {
                 ran(&compiler(directory), output)?;
                 fs::set_permissions(

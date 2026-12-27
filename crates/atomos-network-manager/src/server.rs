@@ -605,6 +605,10 @@ impl Server {
             _ => {}
         }
         let listener = UnixListener::bind(path)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the socket bound just above, its group's to connect to"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
         let socket = format!("the model's socket {}", path.display());
         Self::listening(listener, &socket, scopes)

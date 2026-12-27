@@ -1025,6 +1025,10 @@ fn reason(machine: &Machine, reason: atomos_update::machine::Restart) -> Option<
 /// states, and the faults of each read and of the reason's write. Oracle:
 /// decision 0067 and the Boot Loader Specification's boot counting.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the directories this test's machine made, closed to provoke and opened again"
+)]
 fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     use atomos_update::machine::{RESTART, Restart};
     let machine = Machine::new(None);

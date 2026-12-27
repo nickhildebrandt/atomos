@@ -109,6 +109,10 @@ fn file(at: &Path, bytes: &[u8], mode: u32, when: SystemTime) {
         fs::create_dir_all(parent).expect("its directory");
     }
     fs::write(at, bytes).expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the file it just wrote its mode"
+    )]
     fs::set_permissions(at, fs::Permissions::from_mode(mode)).expect("its mode");
     fs::File::options()
         .write(true)
@@ -323,6 +327,10 @@ fn a_tree_read_holds_root_s_and_the_declared_capability_alone() {
         0o755,
         SystemTime::now(),
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test marks the file it just wrote"
+    )]
     atomos_syscall::fs::setxattr(
         root.path().join("bin/tool").as_path(),
         "user.atomos-note",
@@ -1120,9 +1128,17 @@ fn a_key_whose_place_takes_no_entry_is_said_and_never_taken_for_written() {
         atomos_error::said(&said)
     );
     fs::create_dir_all(root.path().join("ef")).expect("a folder of entries");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the folder of entries it just made"
+    )]
     fs::set_permissions(root.path().join("ef"), fs::Permissions::from_mode(0o555))
         .expect("read-only");
     let refused = store.put_once("ef01", b"payload");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own folder of entries again"
+    )]
     fs::set_permissions(root.path().join("ef"), fs::Permissions::from_mode(0o755))
         .expect("writable again");
     assert!(
@@ -1273,8 +1289,16 @@ fn a_directory_or_a_file_its_reader_may_not_open_is_refused_naming_it() {
     let root = scratch("unopened");
     let tree = root.path().join("tree");
     fs::create_dir(&tree).expect("made");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the tree it just made"
+    )]
     fs::set_permissions(&tree, fs::Permissions::from_mode(0o000)).expect("closed");
     let refused = tree::read(&tree, &built());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own tree again"
+    )]
     fs::set_permissions(&tree, fs::Permissions::from_mode(0o755)).expect("opened");
     assert!(
         matches!(&refused, Err(Refused::Io { path, source })
@@ -1282,6 +1306,10 @@ fn a_directory_or_a_file_its_reader_may_not_open_is_refused_naming_it() {
         "{refused:?}"
     );
     fs::write(tree.join("closed"), b"not for this reader").expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the file it just wrote"
+    )]
     fs::set_permissions(tree.join("closed"), fs::Permissions::from_mode(0o000)).expect("closed");
     let refused = tree::read(&tree, &built());
     assert!(

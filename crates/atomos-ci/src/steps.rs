@@ -695,6 +695,10 @@ mod tests {
     /// Oracle: D-20261229-1656: the share goes with its run, and where it
     /// cannot, that is said with its counts.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_share_that_cannot_be_taken_away_is_said() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().expect("a checkout");
@@ -747,6 +751,10 @@ mod tests {
     /// goes with its run) and stepshare-review finding 4: what nobody holds
     /// is taken away by the next run, said, and what a run holds is never.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_share_a_killed_run_left_behind_is_taken_away_by_the_next_and_a_held_one_never() {
         use std::os::unix::fs::PermissionsExt;
         let root = tempfile::tempdir().expect("a checkout");

@@ -78,7 +78,7 @@ use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal,
 
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
-use sayable::{left_behind, unsayable};
+use sayable::{left_behind, unacted, unsayable};
 use sockets::SocketUnit;
 
 pub(crate) use accepting::interface_name;
@@ -1726,12 +1726,15 @@ fn held_together(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
 /// leaves nothing there, or runs a command that makes a pool or a dataset;
 /// for one a target the boot's assessment waits for would wait for until
 /// the network is online (`online::holds_the_boot_on_the_network`);
-/// and [`Error::Tree`], naming the unit.
+/// for a program that applies a changed configuration and declares no act
+/// of the owner's (CONTRIBUTING §3 and §11e); and [`Error::Tree`], naming
+/// the unit.
 pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Result<(), Error> {
     if let Some(problem) = unsayable(service)
         .or_else(|| serving::unsayable_serving(service))
         .or_else(|| online::holds_the_boot_on_the_network(service))
         .or_else(|| left_behind(rootfs, service))
+        .or_else(|| unacted(service))
     {
         return Err(Error::Unsupported {
             module: ID,

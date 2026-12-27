@@ -1654,6 +1654,7 @@ fn a_partition_beside_the_members_that_carries_the_pool_is_never_imported_beside
     );
     // One the unit may not open is one ZFS in it cannot open either:
     // passed.
+    #[expect(clippy::disallowed_methods, reason = "made here: fake disk")]
     std::fs::set_permissions(
         faked.device("sdy"),
         std::os::unix::fs::PermissionsExt::from_mode(0o000),

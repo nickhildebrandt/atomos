@@ -382,6 +382,10 @@ fn systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed()
     for place in [".config", ".config/dconf"] {
         assert_eq!(mode(place), (0o700, uid), "{place}");
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test changes a directory in its own temporary root"
+    )]
     std::fs::set_permissions(
         root.join("home/ada/.config/dconf"),
         std::fs::Permissions::from_mode(0o750),
@@ -1553,6 +1557,10 @@ fn systemd_tmpfiles_makes_a_home_not_there_hers_and_leaves_one_there_as_found() 
         std::fs::create_dir_all(root.join("home")).expect("made");
         if there {
             std::fs::create_dir(root.join("home/ada")).expect("made");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives the home it just made the mode a mount leaves"
+            )]
             std::fs::set_permissions(
                 root.join("home/ada"),
                 std::fs::Permissions::from_mode(0o755),

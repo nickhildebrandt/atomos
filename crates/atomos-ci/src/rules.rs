@@ -639,6 +639,7 @@ fn tracked(root: &Path, place: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
     use std::path::Path;
 
     use atomos_conformance::{Class, Day, Reach, Reads, Rule, Set};
@@ -703,7 +704,8 @@ mod tests {
     /// The records the rules read (§8), each at its least: a repository
     /// without them is one the records' rule fails -- CONTRIBUTING with the
     /// two tables of §7a the specification's cells are read against, the
-    /// second every key of rule 13's, the impacts of a fault.
+    /// second every key of rule 13's, the impacts of a fault, and the
+    /// owner's acts of §11e ([`records`]).
     const RECORDS: [(&str, &str); 5] = [
         (
             "CONTRIBUTING.md",
@@ -728,6 +730,22 @@ mod tests {
              in part | superseded | absorbed | withdrawn\n\n## Index\n",
         ),
     ];
+
+    /// [`RECORDS`], CONTRIBUTING's with the section of the owner's acts
+    /// C-STATE-1 holds the act list to.
+    fn records() -> Vec<(&'static str, String)> {
+        RECORDS
+            .iter()
+            .map(|(path, text)| {
+                let text = if *path == "CONTRIBUTING.md" {
+                    format!("{text}\n{}", atomos_conformance::state::section())
+                } else {
+                    (*text).to_owned()
+                };
+                (*path, text)
+            })
+            .collect()
+    }
 
     /// The day the tests judge on.
     fn day() -> Day {
@@ -867,7 +885,7 @@ mod tests {
                 // accuracy statement's list, the lists -- the table of budgets
                 // among them --, the registry of generated files, and what the
                 // rules lint.
-                RECORDS.len() + 6 + linted().len()
+                records().len() + 6 + linted().len()
             )),
             "{said}"
         );
@@ -917,8 +935,8 @@ mod tests {
     /// registry of generated files, which C-GENERATED-1 reads.
     fn clean(root: &Path) {
         atomos_testkit::repository::made(root, &[]);
-        for (path, text) in RECORDS {
-            staged(root, path, text);
+        for (path, text) in records() {
+            staged(root, path, &text);
         }
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
         staged(root, "ci/oracles/packages", "# The packages.\n");
@@ -1210,11 +1228,25 @@ mod tests {
     /// source, the protocols' generated code and the browser's seam
     /// protocol with its schema, the programs that write the journal, the
     /// unit module with its page and the unit writers it excepts, an owner
-    /// table of no rows with the entries it generates, a format table of no
-    /// rows, a formal model in its form, which C-MODELS-1 reads, and the
-    /// escape ledger of no entry.
+    /// table of the rows C-STATE-1 asks for alone -- each function that
+    /// changes persistent state, granted nowhere -- with the entries it
+    /// generates, a format table of no rows, a formal model in its form,
+    /// which C-MODELS-1 reads, and the escape ledger of no entry.
     fn linted() -> Vec<(String, String)> {
-        let none = atomos_conformance::owners::Table::default();
+        let mut owners = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n".to_owned();
+        for change in atomos_conformance::state::CHANGES {
+            let resolves = if change.starts_with("std::") {
+                "everywhere"
+            } else {
+                "where-depended"
+            };
+            let _ = writeln!(
+                owners,
+                "method\t{change}\t-\t{resolves}\tchanges persistent state"
+            );
+        }
+        let (table, unread) = atomos_conformance::owners::read(&owners);
+        assert!(unread.is_empty(), "{unread:?}");
         [
             (
                 "crates/atomos-ci/src/lib.rs",
@@ -1258,7 +1290,7 @@ mod tests {
             ),
             (
                 atomos_conformance::owners::TABLE,
-                "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n".to_owned(),
+                owners,
             ),
             (
                 atomos_conformance::technologies::TABLE,
@@ -1273,11 +1305,11 @@ mod tests {
             ),
             (
                 atomos_conformance::owners::CLIPPY,
-                atomos_conformance::owners::clippy_entries(&none),
+                atomos_conformance::owners::clippy_entries(&table),
             ),
             (
                 atomos_conformance::owners::DENY,
-                atomos_conformance::owners::deny_entries(&none),
+                atomos_conformance::owners::deny_entries(&table),
             ),
             (atomos_conformance::escapes::LEDGER, ledger()),
         ]
@@ -1905,8 +1937,8 @@ mod tests {
     /// that touches the crate's root alone and keeps it clean.
     fn a_base_breaking_a_file_the_change_leaves_alone(root: &Path) {
         atomos_testkit::repository::made(root, &["-b", "develop"]);
-        for (path, text) in RECORDS {
-            staged(root, path, text);
+        for (path, text) in records() {
+            staged(root, path, &text);
         }
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");
         staged(root, "ci/oracles/packages", "# The packages.\n");
@@ -2425,8 +2457,8 @@ mod tests {
         // lock the catalogue's rule (\u{a7}13) reads and the list it is pinned
         // from (C-ORACLES-1); and what the rules of errors and tests read --
         // as the clean index of the test above holds them.
-        for (path, text) in RECORDS {
-            staged(root, path, text);
+        for (path, text) in records() {
+            staged(root, path, &text);
         }
         staged(root, "docs/planning/roadmap.md", ROADMAP);
         staged(root, "ci/oracles/packages.lock", "# The lock.\n");

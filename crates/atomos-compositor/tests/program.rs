@@ -1347,7 +1347,10 @@ const FLOOD_TEST: &str = "a_client_that_never_stops_writing_is_disconnected_and_
 /// the request costs the client, so the socket never runs empty. None is
 /// ever answered. Its process said first; written until the compositor
 /// closes the connection, which the write's `EPIPE` or `ECONNRESET` says.
-#[expect(clippy::disallowed_methods, reason = "the test's output: no state")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own output, appended to past libtest's capture, which keeps no state"
+)]
 fn flooding_child() -> bool {
     let Some(socket) = std::env::var_os(FLOODING) else {
         return false;
@@ -2277,11 +2280,16 @@ fn no_other_process_of_the_person_s_reaches_the_lock_s_record() {
             Err(std::io::ErrorKind::PermissionDenied),
             "{descriptor}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the compositor this test started, whose descriptor refuses it"
+        )]
+        let moded = refused(std::fs::set_permissions(
+            &descriptor,
+            std::os::unix::fs::PermissionsExt::from_mode(0o600),
+        ));
         assert_eq!(
-            refused(std::fs::set_permissions(
-                &descriptor,
-                std::os::unix::fs::PermissionsExt::from_mode(0o600)
-            )),
+            moded,
             Err(std::io::ErrorKind::PermissionDenied),
             "{descriptor}"
         );
@@ -2576,6 +2584,10 @@ fn laid_for_the_person(directory: &std::path::Path, mode: u32) -> std::path::Pat
 /// its descriptors listed, the record opened anew for writing, the record's
 /// mode changed through its descriptor, its memory opened, and the
 /// descriptor taken by `pidfd_getfd(2)`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the compositor this test started, whose descriptor refuses it"
+)]
 fn ways_in(id: u32) -> [(&'static str, Result<(), std::io::ErrorKind>); 5] {
     let process = format!("/proc/{id}");
     let descriptor = format!("{process}/fd/3");

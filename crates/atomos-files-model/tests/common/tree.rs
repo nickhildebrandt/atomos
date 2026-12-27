@@ -47,6 +47,10 @@ impl Drop for Scratch {
 /// read: a folder closed to listing is listed once opened. What cannot be
 /// opened is left to the removal, which says nothing of it either.
 fn opened(folder: &Path) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a folder of the test's own scratch tree, opened for removal"
+    )]
     let _ = fs::set_permissions(folder, fs::Permissions::from_mode(0o700));
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
@@ -104,6 +108,10 @@ pub(crate) fn lay_out(root: &Path, nodes: &[(&str, Node)]) {
         match node {
             Node::File(content, mode) => {
                 fs::write(&path, content).unwrap_or_else(|error| panic!("{}", said(&error)));
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the file just laid out gets its bits"
+                )]
                 fs::set_permissions(&path, fs::Permissions::from_mode(*mode))
                     .unwrap_or_else(|error| panic!("{}", said(&error)));
             }
@@ -123,6 +131,10 @@ pub(crate) fn lay_out(root: &Path, nodes: &[(&str, Node)]) {
     folders.sort_by_key(|(path, _)| std::cmp::Reverse(path.components().count()));
     for (index, (path, mode)) in folders.iter().enumerate() {
         touched(path, nodes.len() + index);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the folder laid out above gets its bits"
+        )]
         fs::set_permissions(path, fs::Permissions::from_mode(*mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
@@ -223,9 +235,17 @@ pub(crate) fn temporaries(root: &Path) -> Vec<PathBuf> {
 /// that a test reads and changes again what it closed; its removal opens
 /// them itself ([`Scratch`]).
 pub(crate) fn writable(root: &Path) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch tree, opened again"
+    )]
     let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
     for (path, shot) in snapshot(root) {
         if shot.kind == "folder" {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: a folder of the test's own scratch tree, opened again"
+            )]
             fs::set_permissions(root.join(path), fs::Permissions::from_mode(0o700))
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
         }

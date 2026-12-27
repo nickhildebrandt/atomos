@@ -395,6 +395,10 @@ impl Fault {
         use std::os::unix::fs::PermissionsExt as _;
         let Self::Unwritable = self;
         let directory = file.parent().expect("its directory");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own vault's directory to provoke a refusal"
+        )]
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o500))
             .expect("its directory unwritable");
     }
@@ -404,6 +408,10 @@ impl Fault {
         use std::os::unix::fs::PermissionsExt as _;
         let Self::Unwritable = self;
         let directory = file.parent().expect("its directory");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own vault's directory again"
+        )]
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))
             .expect("its directory writable again");
     }

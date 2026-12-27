@@ -670,6 +670,10 @@ pub fn shared(root: &Path, places: &[&str], within: &Path) -> Result<Shared, Err
 /// Every file under `directory` given the mode `file` makes of its own, and
 /// every directory -- `directory` too -- the mode `folder` makes, where one
 /// is made: read without recursing, however deep the directories nest.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the shared copy this run just made, each file and folder given the mode it is shared with"
+)]
 fn moded(
     directory: &Path,
     file: impl Fn(u32) -> Option<u32>,
@@ -1876,6 +1880,10 @@ mod tests {
         std::fs::write(inside.join("below/file"), "").expect("written");
         let outside = directory.path().join("outside");
         std::fs::write(&outside, "").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the file it just wrote its mode"
+        )]
         std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o644))
             .expect("its mode");
         std::os::unix::fs::symlink(&outside, inside.join("link")).expect("linked");
@@ -2819,6 +2827,10 @@ mod tests {
         // A file not tracked that cannot be read: refused, by its name.
         let unreadable = root.join("crates/a/src/unreadable.rs");
         std::fs::write(&unreadable, "a\n").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(
             &unreadable,
             <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o000),
