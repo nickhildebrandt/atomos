@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::token::{Token, TokenFactory};
-use crate::{Error, EventSource, Poll, PostAction};
+use crate::{Error, EventSource, Poll, PostAction, Readiness};
 
 /// A source that fires once its deadline is reached -- at once, where it is
 /// past as the timer is registered -- and then as its callback says.
@@ -64,7 +64,12 @@ impl EventSource for Timer {
     /// A timer cannot fail.
     type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Infallible>
+    fn process_events<F>(
+        &mut self,
+        _readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> Result<PostAction, Infallible>
     where
         F: FnMut(Instant) -> TimeoutAction,
     {
@@ -236,7 +241,7 @@ mod tests {
 
     use super::{Timeout, TimeoutAction, Timer, TimerWheel};
     use crate::token::Token;
-    use crate::{EventSource as _, Poll, PostAction, TokenFactory};
+    use crate::{EventSource as _, Poll, PostAction, Readiness, TokenFactory};
 
     /// The tokens of the registration of place `slot`.
     fn tokens(slot: u32) -> TokenFactory {
@@ -284,24 +289,29 @@ mod tests {
         let mut poll = Poll::new().expect("a poll");
         let mut timer = Timer::from_duration(Duration::ZERO);
         // Not registered: nothing to fire.
-        let unregistered = timer.process_events(Token::first(1, 0), |_| TimeoutAction::Drop);
+        let unregistered = timer.process_events(Readiness::EMPTY, Token::first(1, 0), |_| {
+            TimeoutAction::Drop
+        });
         assert_eq!(unregistered.ok(), Some(PostAction::Continue));
         timer
             .register(&mut poll, &mut tokens(1))
             .expect("registered");
         let ours = Token::first(1, 0);
-        let fired = timer.process_events(Token::first(2, 0), |_| TimeoutAction::Drop);
+        let fired = timer.process_events(Readiness::EMPTY, Token::first(2, 0), |_| {
+            TimeoutAction::Drop
+        });
         assert_eq!(fired.ok(), Some(PostAction::Continue));
         // Due: the loop takes it out of the heap before it hands it over.
         let due = poll.timers().borrow_mut().next_expired(Instant::now());
         assert_eq!(due, Some(ours));
         let again = Duration::from_secs(60);
-        let fired = timer.process_events(ours, |_| TimeoutAction::ToDuration(again));
+        let fired =
+            timer.process_events(Readiness::EMPTY, ours, |_| TimeoutAction::ToDuration(again));
         assert_eq!(fired.ok(), Some(PostAction::Continue));
         // Kept again for its next deadline, a minute on.
         let next = poll.timers().borrow().next_deadline().expect("kept");
         assert!(next > Instant::now() + again / 2);
-        let fired = timer.process_events(ours, |_| TimeoutAction::Drop);
+        let fired = timer.process_events(Readiness::EMPTY, ours, |_| TimeoutAction::Drop);
         assert_eq!(fired.ok(), Some(PostAction::Remove));
         // Reregistered, it is kept once; unregistered, not at all.
         timer.reregister(&mut poll, &mut tokens(1)).expect("again");
@@ -339,14 +349,16 @@ mod tests {
             .register(&mut poll, &mut tokens(1))
             .expect("registered");
         assert_eq!(poll.timers().borrow().len(), 0);
-        let fired = never.process_events(Token::first(1, 0), |_| TimeoutAction::Drop);
+        let fired = never.process_events(Readiness::EMPTY, Token::first(1, 0), |_| {
+            TimeoutAction::Drop
+        });
         assert_eq!(fired.ok(), Some(PostAction::Continue));
         // Asked to fire again beyond an instant, it leaves the loop.
         let mut timer = Timer::from_duration(Duration::ZERO);
         timer
             .register(&mut poll, &mut tokens(2))
             .expect("registered");
-        let fired = timer.process_events(Token::first(2, 0), |_| {
+        let fired = timer.process_events(Readiness::EMPTY, Token::first(2, 0), |_| {
             TimeoutAction::ToDuration(Duration::MAX)
         });
         assert_eq!(fired.ok(), Some(PostAction::Remove));
