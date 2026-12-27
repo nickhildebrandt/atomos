@@ -31,8 +31,11 @@ runs each, and nobody lists them by hand:
 - where the XDP program is attached (see
   [XDP before the network stack](xdp-before-the-stack.md)),
   `atomos-ingress.service`, which loads it, the file system it is pinned in
-  (`/run/atomos-ingress/bpf`), and each network's
-  `atomos-ingress@<interface>.service`.
+  (`/run/atomos-ingress/bpf`), each network's
+  `atomos-ingress@<interface>.service`, and each card's of a bond,
+  `atomos-ingress-card@<network>-<number>.service` -- named by the bond's
+  first network and the card's number there -- whose stop takes the
+  program off the card.
 
 Device admission and the audit join this list, by the same rule, as their
 modules are built.
@@ -51,9 +54,15 @@ page. There is no flag, mode or confirmation that lets a stop through.
 What the machine orders itself still stops them, as it always did: its
 shutdown and reboot, an update's restart among them, and the stop of what
 a unit is bound to, such as a network's unit when its interface goes. When
-a card of a bond is plugged in again, the network's unit is reloaded,
-which attaches the XDP program to the card in place; the network stays
-protected throughout, and its DHCP server keeps serving.
+a card of a bond is plugged in again, a unit of the card's own attaches
+the XDP program to it, the network's unit is not started again, and its
+DHCP server keeps serving. The card is not filtered throughout: where
+NetworkManager makes it the bond's while its unit is still looking for
+it, for about 200 ms, while the card joins the bond, its packets pass
+without the filter -- the firewall still holds every rule -- until the
+unit's next look puts the program on it. That moment closes once atomos's
+own network manager puts the program on a card before it brings the link
+up.
 
 ## What root can still do
 

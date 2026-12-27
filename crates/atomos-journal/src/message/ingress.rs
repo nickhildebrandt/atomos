@@ -121,11 +121,7 @@ messages! {
                       the cause. The unit fails, the network's Kea, bound to \
                       it, does not serve the network, and the firewall still \
                       holds every rule. systemd starts the unit again as the \
-                      interface appears. Where a card of a network that runs \
-                      came back and the network could not be attached anew, \
-                      the entry says so: its Kea serves on, the firewall still \
-                      holds every rule, and a frame on a card the program is \
-                      not linked to goes unjudged.",
+                      interface appears.",
         remedy: "Read the cause. An interface not there is the hardware's or its \
                  wiring's; a refusal of the kernel's is a fault of the version, \
                  which the boot's assessment says.",
@@ -318,41 +314,82 @@ messages! {
         finding: None,
     };
 
-    /// `join`: a card the machine's binding gives a network's bond was not
-    /// the bond's when the wait for it ended.
-    BOND_CARD_MISSING = Message {
-        id: 0xc382_4be6_043e_4fef_b0f5_7b82_c4b3_2346,
-        name: "ingress-bond-card-missing",
-        subject: "A card of a network's bond is not the bond's",
-        explanation: "Before a network on a bond is attached for, its join waits \
-                      for each card the machine's binding names to be the \
-                      bond's, for 30 seconds at most. The card the entry names \
-                      was not the bond's when the wait ended: a fault of the \
-                      hardware, or of the cabling. The network is protected on \
-                      the bond's other cards now, and on this one once it is \
-                      the bond's.",
-        remedy: "Look at the card the entry names: its cable, its link, and \
-                 whether the kernel sees it at all. Where the binding names a \
-                 card the machine no longer has, bind the machine again.",
+    /// `attach-card`: a bond's card judged for every network on its bond.
+    CARD_ATTACHED = Message {
+        id: 0xe12f_f455_9094_4ec5_9a3c_1949_71bb_30d1,
+        name: "ingress-card-attached",
+        subject: "A bond's card is judged by the ingress program",
+        explanation: "A card of a bond has a unit of its own, started as the card \
+                      appears: it entered every network on the bond for the card, \
+                      made a link on the card where none ran the program there, \
+                      and took away the networks' entries on an interface that \
+                      went. The entry names the card, the networks, the link and \
+                      whether the bond held the card already.",
+        remedy: "Nothing.",
         finding: None,
     };
 
-    /// `join`: the kernel's links could not be heard, and the wait for a
-    /// bond's cards was not made.
-    BOND_NOT_WAITED = Message {
-        id: 0x1b50_19dd_564a_48b4_8e39_3356_eb6a_b3c1,
-        name: "ingress-bond-not-waited",
-        subject: "The cards of a network's bond were not waited for",
-        explanation: "A network on a bond waits, before it is attached for, for \
-                      the cards the machine's binding names to be the bond's, \
-                      by hearing the kernel's links on route netlink. That \
-                      could not be done -- the entry gives the cause -- and \
-                      the join's unit failed. The network is attached for on \
-                      the cards the bond holds; a card that joins it later is \
-                      judged once the network is attached again.",
-        remedy: "Read the cause. Route netlink needs no capability; a refusal \
-                 there is a fault of the version or of the unit's sandbox: \
-                 report it.",
+    /// `attach-card` failed: what the card takes in reaches its bond
+    /// unjudged.
+    CARD_NOT_ATTACHED = Message {
+        id: 0x99dc_7133_3857_46a9_a4a5_ffb8_d7e0_56ba,
+        name: "ingress-card-not-attached",
+        subject: "A bond's card could not be judged by the ingress program",
+        explanation: "A card's unit could not judge the card for the networks on \
+                      its bond: no card is yet the socket the machine's binding \
+                      names -- the unit is started again -- or the pins could not \
+                      be locked, or the kernel refused an entry or a link, and the \
+                      refusal is stated by the card's name until the card goes \
+                      and comes back. What the card takes in for those networks \
+                      reaches the bond unjudged; the firewall still holds every \
+                      rule. The entry names the card, the networks and the cause.",
+        remedy: "Read the cause. A card not there is the hardware's or its \
+                 wiring's; a refusal of the kernel's is a fault of the version, \
+                 which the boot's assessment says.",
+        finding: None,
+    };
+
+    /// `detach-card`: a bond's card no longer judged.
+    CARD_DETACHED = Message {
+        id: 0xcc92_73eb_86cf_41d9_aadc_fdf6_aa8a_06cc,
+        name: "ingress-card-detached",
+        subject: "A bond's card is no longer judged",
+        explanation: "A card's unit stopped: the networks' entries for the card and \
+                      its link went. The entry names the card and the networks.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// `detach-card` failed: what stays of the card's entries is said.
+    CARD_NOT_DETACHED = Message {
+        id: 0xec77_7e86_b821_4800_800e_3ca1_edd5_17cc,
+        name: "ingress-card-not-detached",
+        subject: "A bond's card could not be let go by the ingress program",
+        explanation: "A card's unit stopped, and what the ingress program judged of \
+                      the networks on the card could not all be taken away: the \
+                      entry says what stays and why. A card that comes back is \
+                      judged anew by its unit.",
+        remedy: "Read the cause; a refusal of the kernel's is a fault of the \
+                 version, which the boot's assessment says.",
+        finding: None,
+    };
+
+    /// The boot's assessment: a card the machine's binding gives a bond is
+    /// not here.
+    CARD_ABSENT = Message {
+        id: 0x4259_3262_f470_44f0_8e51_7178_9f42_3ad5,
+        name: "ingress-card-absent",
+        subject: "A card of a network's bond is not here",
+        explanation: "The machine's binding gives a bond the card the entry \
+                      names, and the boot's assessment found it nowhere: a \
+                      fault of the machine's hardware or its wiring, which no \
+                      restart mends and no other version would. The version is \
+                      not faulted for it; the bond's networks are served on its \
+                      other cards, and the card is judged by its own unit once \
+                      it is here.",
+        remedy: "Look at the card the entry names: its cable, its link, and \
+                 whether the kernel sees it at all. Where the binding names a \
+                 card the machine no longer has, bind the machine again.",
         finding: None,
     };
 }
