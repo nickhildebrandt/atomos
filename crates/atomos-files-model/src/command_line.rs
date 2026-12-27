@@ -13,8 +13,9 @@
 
 use std::ffi::OsString;
 
-use atomos_arguments::{APP_SERVICE, 
-    Argument, Arity, Command, FAILURE, Invocation, Kind, Operand, Program, SUCCESS, USAGE,
+use atomos_arguments::{
+    APP_SERVICE, Argument, Arity, Command, FAILURE, Invocation, Kind, Operand, Program, SUCCESS,
+    USAGE,
 };
 
 /// Files's command line.
