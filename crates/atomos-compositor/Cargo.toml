@@ -122,6 +122,7 @@ adw = { workspace = true }
 # A bus whose policy refuses the compositor's name, as a system bus's does:
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
+atomos-bus-policy = { workspace = true }
 # The desktop's context menu, as every app opens it, shown by the context
 # menu test's client (R23.18).
 atomos-desktop-kit = { workspace = true }

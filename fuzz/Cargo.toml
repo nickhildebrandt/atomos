@@ -73,6 +73,8 @@ atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 # (`read_bus_controller`), and the sockets systemd hands the launcher
 # (`read_listen_fds`).
 atomos-bus = { path = "../crates/atomos-bus" }
+# The policy the driven broker judges by.
+atomos-bus-policy = { path = "../crates/atomos-bus-policy" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
 # A person's dashboard file, read as hostile input and rewritten

@@ -44,6 +44,8 @@ atomos-archive-decoder = { workspace = true }
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
 atomos-bus = { workspace = true }
+# The policy that test's broker judges by.
+atomos-bus-policy = { workspace = true }
 # The workspace's one FNV-1a, a test's directory named by it (roadmap
 # M0.296): a leaf.
 atomos-crc = { workspace = true }
