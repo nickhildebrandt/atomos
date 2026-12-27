@@ -22,10 +22,23 @@
 //!   front of a seat, on RealtimeKit's interface, with no RTKit and no
 //!   polkit. Without a desktop session, PipeWire's threads run at an
 //!   ordinary priority, its quantum the margin.
-//! - **Each sound service confined**: Debian's user units of PipeWire,
-//!   WirePlumber and the PulseAudio server carry a drop-in with what a
-//!   person's service manager can lay on them ([`systemd::UserDaemon`]),
-//!   realtime scheduling refused, so that no service takes it for itself.
+//! - **The sound stack a person's, as the system's manager runs it**
+//!   (D-20261223-0720-3, D-20261223-0822): PipeWire, WirePlumber and the
+//!   PulseAudio server, for each person the configuration declares, are
+//!   each a unit of the system's service manager run as the person in the
+//!   person's root-owned session slice ([`sound_units`]):
+//!   `pipewire@<uid>.service`, `wireplumber@<uid>.service` and
+//!   `pipewire-pulse@<uid>.service`, the person's instances of the session
+//!   services (`atomos_peer::unit::person_instance`). Each is started with
+//!   the person's first login of any kind and ended with the last
+//!   (`user-runtime-dir@<uid>.service`, which logind starts and stops for
+//!   every person, its `.wants` and `BindsTo=`), confined by the baseline
+//!   every unit of atomos's carries, and sees of the person's own their
+//!   runtime directory -- where PipeWire makes its sockets and their locks
+//!   as upstream's do, `pipewire-0` and `pulse/native` -- and WirePlumber
+//!   its state. Debian's units of them for the person's own service
+//!   manager are not unpacked (`apt`'s settings of dpkg): one unit for each
+//!   program, and the person's manager runs none of the sound stack.
 //! - **GStreamer, with a desktop session** (R22.18): its base and good sets,
 //!   its PipeWire elements, GTK 4's paintable sink and GTK's own media
 //!   backend -- and, where the project consents to codecs under patent pools
@@ -37,18 +50,19 @@
 //!   plays through, libvpx's of the good set among them, are ranked out of
 //!   every player's choice ([`NEVER_PLAYED_BY`]).
 
-use atomos_config::media::SOUND_UNITS;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::AddressFamily;
+use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE, SessionService, WIREPLUMBER};
+use atomos_program_manifest::{
+    Device, Kind, Network, PersonsOwn, ProgramManifest, Restart, Slice, User,
+};
+use atomos_programs::HomePlace;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, UserDaemon};
-use crate::systemfile::{self, SystemFile};
+use crate::systemd::{self, Service};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("media");
@@ -77,28 +91,23 @@ pub const CONSENTED: &[&str] = &[
 
 /// The decoders R22.18 never lets play: libvpx's, `OpenH264`'s and
 /// libde265's. Debian's good set carries libvpx's, its bad set the other
-/// two; each is ranked NONE in the person's service manager's environment
-/// ([`ENVIRONMENT`]), and `decodebin3`, which `playbin3` and `GstPlay`
+/// two; each is ranked NONE in the desktop session's environment
+/// ([`decoder_ranks`]), and `decodebin3`, which `playbin3` and `GstPlay`
 /// decode through, autoplugs no element of that rank. Their encoders keep
 /// theirs.
 pub const NEVER_PLAYED_BY: &[&str] = &["vp8dec", "vp9dec", "openh264dec", "libde265dec"];
 
-/// The person's service manager's environment from the media stack, with a
-/// desktop session: what every app started in it reads.
-pub const ENVIRONMENT: &str = "/etc/environment.d/61-atomos-media.conf";
-
-/// The input that carries [`NEVER_PLAYED_BY`], with a desktop session alone.
-const UNRANKED: &str = "unranked";
-
-/// What [`ENVIRONMENT`] holds: GStreamer's ranks of its features, each of
+/// GStreamer's ranks of its features, as the desktop session tells every
+/// program of it (`GST_PLUGIN_FEATURE_RANK`,
+/// `atomos_program_manifest::SessionEnvironment`): each of
 /// [`NEVER_PLAYED_BY`] at NONE.
 #[must_use]
-pub fn environment() -> String {
-    let ranks: Vec<String> = NEVER_PLAYED_BY
+pub fn decoder_ranks() -> String {
+    NEVER_PLAYED_BY
         .iter()
         .map(|element| format!("{element}:NONE"))
-        .collect();
-    format!("GST_PLUGIN_FEATURE_RANK={}\n", ranks.join(","))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// The packages of the media stack: the sound stack always, GStreamer with
@@ -115,50 +124,173 @@ pub fn packages(framework: bool, codecs: bool) -> Vec<&'static str> {
     out
 }
 
-/// PipeWire's three services, each with what it needs beside the baseline.
-pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
-    UserDaemon {
-        unit: SOUND_UNITS[0],
-        because: &[
-            "PipeWire moves every stream of sound and video between the person's programs and",
-            "the devices, on unix sockets in the person's runtime directory, with no network.",
-        ],
-        families: &[AddressFamily::Unix],
-        state: None,
-        // Its sockets are its socket unit's, made by the person's manager,
-        // and so are the files beside them it locks.
-        writes: &[],
-        locks: &["pipewire-0.lock", "pipewire-0-manager.lock"],
-        socket: true,
+/// The sound stack's three programs, each run for a person
+/// ([`sound_units`]): what it is, what it reaches beyond the baseline,
+/// and what it is a client of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SoundProgram {
+    /// Its session service, named as upstream's unit for the person's
+    /// own manager is: the person's instance of it is its unit
+    /// ([`SessionService::instance`]).
+    pub service: SessionService,
+    /// What it is.
+    pub description: &'static str,
+    /// Its program, by its path.
+    pub program: &'static str,
+    /// How it is up: none of the three tells systemd (upstream's units are
+    /// `Type=simple`; PipeWire 1.4.2 started as `Type=notify` sent no
+    /// `READY=1` within the start's 90 seconds, QEMU, 2026-12-27), so each
+    /// is up once its program was executed (`Type=exec`).
+    pub kind: Kind,
+    /// What it reaches: local sockets, or, for the one that hears udev's
+    /// announcements, the kernel's netlink in the machine's namespace.
+    pub network: Network,
+    /// The devices it opens: the sound cards and the cameras for those
+    /// that drive them.
+    pub devices: &'static [Device],
+    /// The places of the person's home it sees.
+    pub places: &'static [HomePlace],
+    /// The session service it is a client of, started before it and
+    /// stopped with it; none for the server itself.
+    pub client_of: Option<SessionService>,
+}
+
+/// What the server and its session manager open: the sound cards and the
+/// cameras, as the device vocabulary's `audio` and `camera` rows admit them
+/// -- the one spelling of each (Q-193): libcamera opens a camera's media
+/// controller beside its video device.
+const SOUND_AND_CAMERAS: [Device; 2] = [
+    atomos_config::schema::devices::Device::Audio.grant().admits,
+    atomos_config::schema::devices::Device::Camera.grant().admits,
+];
+
+/// The sound stack's programs, in their order of start.
+pub const SOUND_PROGRAMS: [SoundProgram; 3] = [
+    SoundProgram {
+        service: PIPEWIRE,
+        description: "PipeWire, the person's sound and video server",
+        program: "/usr/bin/pipewire",
+        kind: Kind::Exec,
+        network: Network::Unix,
+        devices: &SOUND_AND_CAMERAS,
+        places: &[],
+        client_of: None,
     },
-    UserDaemon {
-        unit: SOUND_UNITS[1],
-        because: &[
-            "WirePlumber, PipeWire's session manager, finds the devices as udev announces them",
-            "(AF_NETLINK) and keeps the person's choices of devices and volumes in its state.",
-        ],
-        families: &[AddressFamily::Unix, AddressFamily::Netlink],
-        state: Some("wireplumber"),
-        // A client of PipeWire's socket alone, started with PipeWire.
-        writes: &[],
-        locks: &[],
-        socket: false,
+    SoundProgram {
+        service: WIREPLUMBER,
+        description: "WirePlumber, the person's sound and video session manager",
+        program: "/usr/bin/wireplumber",
+        kind: Kind::Exec,
+        network: Network::Kernel,
+        devices: &SOUND_AND_CAMERAS,
+        places: &atomos_programs::SOUND_HOME_PLACES,
+        client_of: Some(PIPEWIRE),
     },
-    UserDaemon {
-        unit: SOUND_UNITS[2],
-        because: &[
-            "PipeWire's PulseAudio server, for programs that speak PulseAudio's protocol, on a",
-            "unix socket in the person's runtime directory, with no network.",
-        ],
-        families: &[AddressFamily::Unix],
-        state: None,
-        // Its server's directory, where its socket unit's socket is and it
-        // writes its process's id.
-        writes: &["pulse"],
-        locks: &[],
-        socket: true,
+    SoundProgram {
+        service: PIPEWIRE_PULSE,
+        description: "PipeWire's PulseAudio server of the person",
+        program: "/usr/bin/pipewire-pulse",
+        kind: Kind::Exec,
+        network: Network::Unix,
+        devices: &[],
+        places: &[],
+        client_of: Some(PIPEWIRE),
     },
 ];
+
+/// The units of the sound stack for `person`, of user `uid`: each of
+/// [`SOUND_PROGRAMS`] a unit of the system's manager run as the person in
+/// the person's session slice, stopped with the person's last login,
+/// before the person's runtime directory goes (`BindsTo=`, `After=`); the
+/// server started with the person's first login --
+/// `user-runtime-dir@<uid>.service` wants it --, a client with its server,
+/// after it and stopped with it; each started again whenever its process
+/// ends, a clean exit too (`Restart=always`): the person's `pkill
+/// pipewire`, which PipeWire answers by exiting 0, leaves no socket unit to
+/// start it again at the next client, and the person may not restart a
+/// unit of the system's -- a stop of the unit, her last login's end
+/// passed on through `BindsTo=`, starts nothing again. Each starts after
+/// the person's own manager, whose socket the person's bus is until the
+/// bus leaves it (01-sessionunits2), as the session manager does. Each is told the
+/// session's environment, as every unit of the session is
+/// ([`crate::desktop::session_environment`]) -- on a machine with no
+/// desktop too, where it names a display nobody serves: one list for every
+/// unit of a person's session, and none of its variables is one a sound
+/// program reads.
+#[must_use]
+pub fn sound_units(person: &str, uid: u32) -> Vec<Service> {
+    let runtime = format!("user-runtime-dir@{uid}.service");
+    let manager = format!("user@{uid}.service");
+    SOUND_PROGRAMS
+        .iter()
+        .map(|sound| {
+            let name = sound.service.instance_stem(uid);
+            let mut program =
+                ProgramManifest::new(name.clone(), sound.description).reaching(sound.network);
+            program.start = vec![sound.program.to_owned()];
+            program.environment = crate::desktop::session_environment()
+                .variables()
+                .into_iter()
+                .collect();
+            program.kind = sound.kind;
+            program.user = User::Fixed(person.to_owned());
+            program.slice = Slice::Session(uid);
+            program.restart = Restart::Always;
+            // Its own runtime directory, which the person's is bound into:
+            // named without the instance's `@`, which the person's bus's
+            // address below it would have to escape.
+            program.directories.runtime.push(name.replacen('@', "-", 1));
+            program.directories.alone.runtime = true;
+            program.devices.extend_from_slice(sound.devices);
+            program.persons_own = Some(PersonsOwn {
+                uid,
+                home: atomos_config::schema::home_of(person),
+                places: sound.places,
+            });
+            // The server with the person's login; a client with its server,
+            // as upstream's are wanted by it -- so that a server started
+            // again after a crash, which stopped its clients bound to it,
+            // starts them again with it.
+            let (started_with, because) = match sound.client_of {
+                None => (
+                    runtime.clone(),
+                    "the person's sound server runs from their first login to their last",
+                ),
+                Some(server) => (
+                    server.instance(uid),
+                    "a client of the person's sound server starts with it, after a crash too",
+                ),
+            };
+            let mut service = Service::declared(program).with(&started_with, because);
+            service.bound_to.push(runtime.clone());
+            service.after.push(runtime.clone());
+            service.wants.push(manager.clone());
+            service.after.push(manager.clone());
+            if sound.client_of.is_some() {
+                service.bound_to.push(started_with.clone());
+                service.after.push(started_with);
+            }
+            service
+        })
+        .collect()
+}
+
+/// Orders `service`, a unit of user `uid`'s session that starts what
+/// plays, after the person's PulseAudio server, which it wants
+/// ([`atomos_config::media::pulse_server`]): the one order every such unit
+/// takes. An app's sound library looks for the server's socket once, as it
+/// starts, and a socket not there yet is refused at once (measurement
+/// 0232), where a socket unit of the person's manager listened before any
+/// app until 2026-12-27. The server says no readiness (`Type=exec`), so
+/// the order is of its start; it binds its socket as it starts, before the
+/// compositor has opened its screen. A kiosk's program needs none: its
+/// account is a service's, which the sound stack runs for no one of
+/// ([`atomos_config::media::sound_persons`]).
+pub(crate) fn after_the_sound_server(service: &mut Service, uid: u32) {
+    let pulse = atomos_config::media::pulse_server(uid);
+    service.wants.push(pulse.clone());
+    service.after.push(pulse);
+}
 
 /// The module.
 #[derive(Debug)]
@@ -170,8 +302,8 @@ impl Module for Media {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        // The unit module lays the drop-ins this one writes through.
-        &[systemfile::ID, systemd::ID, apt::ID]
+        // The unit module, which the sound services are written through.
+        &[systemd::ID, apt::ID]
     }
 
     fn same_machine(&self) -> &'static [ModuleId] {
@@ -188,6 +320,10 @@ impl Module for Media {
     }
 }
 
+/// The input that names each person the sound stack runs for, with the
+/// user ID the account is planned with: `<name>:<uid>`, one a line.
+const PERSONS: &str = "persons";
+
 impl Legacy for Media {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // The line that brings it: the desktop session, or the sound card.
@@ -196,52 +332,60 @@ impl Legacy for Media {
         };
         let framework = atomos_config::media::framework(config);
         let installed = packages(framework, atomos_config::media::consented_codecs(config));
+        let persons = atomos_config::media::sound_persons(config);
         let step = apt::installing(
             Step::new(
                 ID,
                 if framework {
-                    "Install the sound stack and GStreamer, and confine the sound services"
+                    "Install the sound stack and GStreamer, and run the sound services for each \
+                     person"
                 } else {
-                    "Install the sound stack, and confine the sound services"
+                    "Install the sound stack, and run the sound services for each person"
                 },
                 crate::limits::INSTALLS,
             ),
             installed.iter().copied(),
         )
         .with("packages", installed.join(" "))
-        .declared(brought.field(), brought.at());
-        let step = if framework {
-            step.with(UNRANKED, NEVER_PLAYED_BY.join(","))
-                .writes(Place::path(ENVIRONMENT))
-        } else {
-            step
-        };
-        Ok(vec![
-            SOUND_SERVICES
+        .with(
+            PERSONS,
+            persons
                 .iter()
-                .flat_map(|service| [Some(service.drop_in()), service.socket_drop_in()])
-                .flatten()
-                .map(Place::path)
+                .map(|(person, uid)| format!("{person}:{uid}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+        .declared(brought.field(), brought.at());
+        let mut units = Vec::new();
+        for (person, uid) in &persons {
+            units.extend(sound_units(person, *uid));
+        }
+        Ok(vec![
+            units
+                .iter()
+                .flat_map(systemd::written_by)
                 .fold(step, Step::writes),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         apt::install(build, &Request::declared(step)?)?;
-        if step.inputs.contains_key(UNRANKED) {
-            systemfile::install(
-                build.image,
-                &SystemFile {
-                    path: ENVIRONMENT.to_owned(),
-                    contents: environment(),
-                    because: "the decoders R22.18 never lets play, ranked below every player's \
-                              choice (media)"
-                        .to_owned(),
-                },
-            )?;
+        let persons = step.inputs.get(PERSONS).map_or_default(String::as_str);
+        for line in persons.lines() {
+            let (person, uid) = line
+                .split_once(':')
+                .and_then(|(person, uid)| Some((person, uid.parse().ok()?)))
+                .ok_or_else(|| Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a person of the sound stack's written {line:?}, which the planner does \
+                         not write"
+                    ),
+                })?;
+            for unit in sound_units(person, uid) {
+                systemd::install(build.image, ID, &unit)?;
+            }
         }
-        SOUND_SERVICES
-            .iter()
-            .try_for_each(|service| systemd::harden_user(build.image, service))
+        Ok(())
     }
 }

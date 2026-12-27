@@ -19,7 +19,7 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::Value;
-use atomos_peer::{Roots, group_of};
+use atomos_peer::Roots;
 use atomos_realtime::caller::SOUND_SERVER;
 use atomos_realtime::canary::{CHEEP, Watch};
 use atomos_realtime::grant::{ORDINARY, granted};
@@ -53,7 +53,7 @@ impl Machine {
         let written = written(
             directory.path(),
             (uid, pid),
-            &[&group_of(uid, &SOUND_SERVER)],
+            &[&SOUND_SERVER.group(uid)],
             Some("active"),
         );
         std::fs::write(written.users.join(uid.to_string()), SEATED).expect("the person");

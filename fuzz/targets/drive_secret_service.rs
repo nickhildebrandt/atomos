@@ -34,7 +34,7 @@ use std::rc::Rc;
 use atomos_dbus::message::{Kind, Message};
 use atomos_peer::unit::Placement;
 use atomos_secret::{KEY, SecretBox};
-use atomos_secret_service::portal::FRONT_END;
+use atomos_secret_service::portal::{FRONT_END, FRONT_END_SLICE};
 use atomos_secret_service::service::{Caller, MOST_SESSIONS, Program, Service};
 use atomos_secret_service::store::{self, Store};
 use atomos_secret_service::transfer::Peer;
@@ -73,7 +73,7 @@ fn program(record: u8) -> Program {
         return Program::Outside;
     }
     Program::Unit(Placement {
-        slices: vec![FRONT_END.slice.to_owned()],
+        slices: vec![FRONT_END_SLICE.to_owned()],
         unit: FRONT_END.name.to_owned(),
     })
 }
