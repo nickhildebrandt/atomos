@@ -777,7 +777,7 @@ impl Started {
     pub fn hold_to(&mut self, within: Duration) -> Result<(), std::io::Error> {
         match self.overran {
             None => {
-                if !self.asked && self.began.elapsed() >= within && !self.ended()? {
+                if self.due(within)? {
                     self.end();
                     self.overran = Some(Instant::now());
                 }
@@ -789,6 +789,22 @@ impl Started {
             }
         }
         Ok(())
+    }
+
+    /// Whether [`Started::hold_to`] asks its group to end at this look:
+    /// past its deadline, `within` of its start, it has not ended, and
+    /// neither its deadline nor the driver asked it to end before. Its
+    /// supervisor asks it first where it keeps what the program was doing
+    /// before the first signal changes it ([`crate::stacks`]).
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered the wait with.
+    pub fn due(&mut self, within: Duration) -> Result<bool, std::io::Error> {
+        Ok(self.overran.is_none()
+            && !self.asked
+            && self.began.elapsed() >= within
+            && !self.ended()?)
     }
 
     /// Its group asked to end, `SIGTERM` to every process in it.
@@ -1225,9 +1241,13 @@ mod tests {
         started.hold_to(Timeout::Build.duration()).expect("held");
         assert!(!started.asked());
         assert!(!started.overran());
+        assert!(!started.due(Timeout::Build.duration()).expect("asked"));
+        // Due past its deadline, and no longer once asked to end.
+        assert!(started.due(Duration::ZERO).expect("asked"));
         started.hold_to(Duration::ZERO).expect("held");
         assert!(started.asked());
         assert!(started.overran());
+        assert!(!started.due(Duration::ZERO).expect("asked"));
         held_to_its_end(&mut started, Timeout::Answer);
         assert_eq!(started.waited().expect("reaped"), Exit::Signal(15));
     }

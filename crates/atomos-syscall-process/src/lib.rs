@@ -8,8 +8,10 @@
 //! A process's own system calls, beneath atomos-syscall: the error number a
 //! call fails with, the signals a process notes and sends, the process
 //! groups and children it ends and waits for, the orphans it reaps, the
-//! parent whose end it hears, its mask of permissions, its terminal, and the
-//! locks it holds on files ([`locked`]) (decision 0200); and the one way a
+//! parent whose end it hears, its mask of permissions, its terminal, the
+//! locks it holds on files ([`locked`]) and what the kernel says under
+//! `/proc` of a process group's processes and their threads ([`proc_pid`])
+//! (decision 0200); and the one way a
 //! file's content is replaced and a name moved ([`replacement`]), with the
 //! calls it makes in a directory and a file opened beneath one through no
 //! symbolic link ([`file`](mod@file)), the kernel's randomness it names its
@@ -35,6 +37,7 @@
 mod errno;
 pub mod file;
 pub mod locked;
+pub mod proc_pid;
 pub mod process;
 pub mod random;
 mod raw;
