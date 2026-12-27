@@ -4,34 +4,34 @@
 
 name: one-feed
 
+organisation: Example Office
+title: The server room of the office one-feed
+language: en
+
 sites:
   - name: berlin
     timezone: Europe/Berlin
-    people: 300
     rooms:
       - name: server-room
+    people: 300
 
 networks:
   - name: lan
     range: 10.0.0.0/24
     internet: none
 
+machines:
+  - name: files
+    instances: one
+    room: server-room
+  - name: mail
+    instances: one
+    room: server-room
+  - name: web
+    instances: one
+    room: server-room
+
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-machines:
-  - name: files
-    room: server-room
-    instances: one
-  - name: mail
-    room: server-room
-    instances: one
-  - name: web
-    room: server-room
-    instances: one
 plane: files  # where the atomos Management Plane runs, whole
-
-organisation: Example Office
-title: The server room of the office one-feed
-language: en
