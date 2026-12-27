@@ -54,7 +54,7 @@ impl Window {
             .property("application", application)
             .property("settings", settings)
             .property("history", history)
-            .property("browser", Browser::new(&home))
+            .property("browser", Browser::new(&home, &machine.mount_table))
             .build();
         window.imp().thumbnails.set_helper(&machine.thumbnailer);
         window
@@ -121,6 +121,21 @@ impl Window {
             .bind_property("incomplete", &*imp.incomplete_banner, "revealed")
             .sync_create()
             .build();
+        // The banner says what is missing: a search's later results, or a
+        // disk's trash.
+        let searched = imp.incomplete_banner.title();
+        browser.connect_incomplete_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |browser| {
+                let title = if browser.place() == Location::Trash {
+                    translated(messages::TRASH_UNLISTED)
+                } else {
+                    searched.to_string()
+                };
+                window.imp().incomplete_banner.set_title(&title);
+            }
+        ));
         browser.connect_state_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -376,6 +391,12 @@ impl Window {
     /// The mount table the drives come from.
     pub(crate) fn mount_table(&self) -> PathBuf {
         self.imp().mount_table.borrow().clone()
+    }
+
+    /// The person's trash: the home trash and every other file system's,
+    /// found by the window's mount table.
+    pub(crate) fn person_trash(&self) -> atomos_trash::Trash {
+        atomos_trash::Trash::of_this_process(&glib::user_data_dir(), &self.mount_table())
     }
 
     /// Where the apps that offer actions on files are installed.

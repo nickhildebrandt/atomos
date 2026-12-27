@@ -1,5 +1,5 @@
 # The example of the freedesktop.org Trash Specification 1.0, section
-# "Contents of a trash directory", read as written.
+# "Contents of a trash directory": a top directory's relative path.
 [Trash Info]
 Path=foo/bar/meow.bow-wow
 DeletionDate=2004-08-31T22:32:08

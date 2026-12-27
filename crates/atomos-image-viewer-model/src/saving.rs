@@ -20,7 +20,18 @@
 //!   never overwritten in place, so old bytes never linger in the new file
 //!   (the aCropalypse lesson). Where the file system has no Trash, the
 //!   plan stops before the original is touched and the program offers
-//!   Save a Copy.
+//!   Save a Copy. The Trash is the desktop's one, `atomos-trash`, as Files
+//!   and the Trash portal use it: `Trash::for_file` chooses the trash of
+//!   the original's file system by its one rule, and one call of
+//!   `Directory::put_at` claims the name, places the original and syncs
+//!   the Trash -- [`Step::ClaimTrashName`],
+//!   [`Step::LinkIntoTrash`] and [`Step::SyncTrash`] together, before
+//!   [`Step::CheckOriginal`]; a check that fails removes the link from the
+//!   Trash's `files` and then its `.trashinfo` (`Directory::forget`). The
+//!   program that carries the plan out is not written yet: with its first
+//!   call it gives `put_at` the placing by a second name (a hard link into
+//!   `files`) that keeps the original's name for the rename over it, which
+//!   `atomos-trash` holds no code for before that caller.
 //! - **Lossless** is said of a plan whose file holds every pixel the
 //!   original had: a JPEG turned, mirrored or unchanged keeps its
 //!   compressed data, only its metadata written again

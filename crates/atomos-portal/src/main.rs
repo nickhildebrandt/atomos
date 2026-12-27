@@ -130,5 +130,6 @@ fn places() -> Places {
         direction: Direction::of_environment(|name| std::env::var(name).ok()),
         data: directory("XDG_DATA_HOME", ".local/share"),
         processes: PathBuf::from("/proc"),
+        mount_table: PathBuf::from(atomos_mounts::MOUNTINFO),
     }
 }

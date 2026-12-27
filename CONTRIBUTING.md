@@ -1746,6 +1746,7 @@ can test.
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
+| `atomos-trash` | The freedesktop.org Trash Specification 1.0, the one way a file is put in the trash, listed there and restored: the home trash and each other file system's top directory trash, information files written first and read as key files, nothing in a trash followed, without a toolkit |
 | `atomos-crc` | The one CRC-32 of atomos: the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
@@ -1981,17 +1982,19 @@ inherited from the workspace, each by the crate it is:
 - `atomos-portal` depends on `atomos-dbus`, the session's bus it serves
   on and asks who a caller is, on `atomos-peer`, which reads the unit a
   caller's pidfd runs in, on `atomos-syscall` and `atomos-syscall-process`,
-  whose descriptors, `openat2` and `renameat2` move a file to the trash and
-  whose error number they fail with, on `atomos-error`, which says
-  an error whole, on `atomos-palette`, whose libadwaita accent colours it
-  tells apps the person's accent in, on `atomos-desktop-entry`, the one
-  writer of a trashed file's record (decision 0342), and on
-  `atomos-journal` and `atomos-version`, as every program of atomos does;
-  of the libraries, on
-  `hex`, which escapes a path, and `jiff`, the local time a trashed file's
-  record says (decision 0227). It runs on the target, a user service of
-  the person's in `session.slice`, and links no GLib: it reads dconf's
-  databases and the compiled schemas itself. None of the atomos Desktop's
+  whose descriptors, opened one name at a time through no link, judge a
+  file handed over and whose error number they fail with, on
+  `atomos-trash`, the desktop's one trash, which the file is put in and
+  whose record it writes by `atomos-desktop-entry`, the one writer of a
+  key file (decision 0342), and `atomos-mounts`, which names the mount
+  table it finds the other file systems' trashes by, on `atomos-error`,
+  which says an error whole, on `atomos-palette`, whose libadwaita accent
+  colours it tells apps the person's accent in, and on `atomos-journal`
+  and `atomos-version`, as every program of atomos does; of the
+  libraries, on `jiff`, the local time a trashed file's record says
+  (decision 0227). It runs on the target, a user service of the person's
+  in `session.slice`, and links no GLib: it reads dconf's databases and
+  the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, on `atomos-varlink`, over which it serves the forecasts, on
@@ -2540,9 +2543,9 @@ inherited from the workspace, each by the crate it is:
   a key file, a desktop entry and an `Exec` line as text, opens no file
   and starts no program, so that the build reading an image's tree and
   auditing it, the manual's build, the test daemon on a machine, the
-  desktop's harness and Files' model read the same files by one code, and
-  the build's MIME cache, the desktop module's entry, the portal's and
-  Files' trash records are written by one. It links no GLib: the desktop's
+  desktop's harness and the desktop's one trash, `atomos-trash`, read the
+  same files by one code, and the build's MIME cache, the desktop module's
+  entry and the trash's records are written by one. It links no GLib: the desktop's
   harness, which does, holds it to GLib as an oracle test.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
@@ -3412,6 +3415,16 @@ inherited from the workspace, each by the crate it is:
   `atomos-matching` depends on nothing of this project: a folding, a
   score and a ranking from use are pure -- the store of a person's use a
   value whose file its keeper reads and replaces.
+  `atomos-trash` depends on `atomos-syscall` and `atomos-syscall-process`,
+  through which it reaches each trash one name at a time through no link,
+  on `atomos-mounts`, whose table says a file's own file system and the
+  file systems of the system's own, and on `atomos-desktop-entry`, the one
+  reader and writer of a key file, which its information files are
+  (decision 0342), and on nothing else of this project: it is the
+  freedesktop.org Trash Specification once, Apache-2.0 and without a
+  toolkit, so that Files, the Image Viewer and the Trash portal --
+  atomos's own, beneath which no GPL crate may be (§11) -- put a file in
+  the trash one way (archreview-r45 F2-3).
   `atomos-arguments` depends on nothing of this project: it reads words,
   and every program with a command line may depend on it.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
@@ -4068,7 +4081,7 @@ it.
     only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
     cryptography, desktop-entry, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, unbound-control. A crate with a small surface keeps its modules private behind the root: app-profile, cbor, http, jinja,
+    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, text, trash, unbound-control. A crate with a small surface keeps its modules private behind the root: app-profile, cbor, http, jinja,
     network-pppoe, output, provider-simulator, resample, semantics, settings, statistics, template, terminal-text, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its

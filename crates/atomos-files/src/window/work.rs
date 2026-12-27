@@ -25,7 +25,7 @@ use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
 use atomos_files_model::operation::{self, Bounds, Outcome, Placed, Progress, Stopped, Subject};
 use atomos_files_model::starred::Starred;
-use atomos_files_model::trash::Trash;
+use atomos_files_model::trash;
 use atomos_files_model::undo::{self, Kept, Record};
 use atomos_files_model::versions::{self, Unreplaced};
 use atomos_gettext::Message;
@@ -215,7 +215,7 @@ impl Window {
             many => counted(messages::TRASHING_COUNTED, count(many.len()), &[]),
         };
         let history = self.history();
-        let trash = Trash::home(&glib::user_data_dir());
+        let trash = self.person_trash();
         self.run(
             &title,
             Scope::Write,
@@ -230,7 +230,7 @@ impl Window {
                     }
                     match trash.put(path, &now) {
                         Ok(put) => trashed.push(put),
-                        Err(error) => return Finished::short(trashed, said(&error.text())),
+                        Err(error) => return Finished::short(trashed, said(&trash::text(&error))),
                     }
                     progress(&Progress {
                         bytes: 0,
@@ -258,7 +258,7 @@ impl Window {
     /// Restores the selection of the trash to where it was.
     pub(super) fn restore(&self) {
         let paths = self.selected_paths();
-        let trash = Trash::home(&glib::user_data_dir());
+        let trash = self.person_trash();
         let title = match paths.as_slice() {
             [one] => filled(messages::RESTORING, &[&display_name(one)]),
             many => counted(messages::RESTORING_COUNTED, count(many.len()), &[]),
@@ -270,20 +270,20 @@ impl Window {
             move |cancel, _| {
                 let contents = match trash.list(crate::browser::TRASH_ITEMS) {
                     Ok(contents) => contents,
-                    Err(error) => return Finished::short(Vec::new(), said(&error.text())),
+                    Err(error) => return Finished::short(Vec::new(), said(&trash::text(&error))),
                 };
                 let mut restored = Vec::new();
                 for entry in contents
                     .entries
                     .iter()
-                    .filter(|entry| paths.contains(&entry.file))
+                    .filter(|entry| paths.contains(&entry.file()))
                 {
                     if cancel.load(Ordering::Relaxed) {
                         return Finished::short(restored, String::new());
                     }
-                    match trash.restore_entry(entry) {
+                    match entry.directory.restore_entry(entry) {
                         Ok(path) => restored.push(path),
-                        Err(error) => return Finished::short(restored, said(&error.text())),
+                        Err(error) => return Finished::short(restored, said(&trash::text(&error))),
                     }
                 }
                 Finished::whole(restored)
@@ -299,7 +299,7 @@ impl Window {
     pub(crate) fn replace_with(&self, version: PathBuf, present: PathBuf) {
         let title = filled(messages::REPLACING, &[&display_name(&present)]);
         let history = self.history();
-        let trash = Trash::home(&glib::user_data_dir());
+        let trash = self.person_trash();
         self.run(
             &title,
             Scope::Write,
@@ -324,7 +324,7 @@ impl Window {
                 match replaced {
                     Ok(replaced) => Finished::whole((Some(replaced.trashed), replaced.copied)),
                     Err(Unreplaced::Trash(error)) => {
-                        Finished::short((None, Outcome::default()), said(&error.text()))
+                        Finished::short((None, Outcome::default()), said(&trash::text(&error)))
                     }
                     Err(Unreplaced::Copy { trashed, stopped }) => {
                         let item = display_name(&version);
@@ -336,7 +336,7 @@ impl Window {
                         };
                         let why =
                             operation_failure(&stopped.error, operation::Operation::Copy, &subject);
-                        Finished::short((Some(trashed), stopped.outcome), why)
+                        Finished::short((Some(*trashed), stopped.outcome), why)
                     }
                 }
             },
@@ -373,7 +373,7 @@ impl Window {
             many => counted(messages::DELETING_COUNTED, count(many.len()), &[]),
         };
         let then = move |window: &Self| {
-            let trash = Trash::home(&glib::user_data_dir());
+            let trash = window.person_trash();
             window.run(
                 &title,
                 Scope::Write,
@@ -381,17 +381,17 @@ impl Window {
                 move |cancel, _| {
                     let contents = match trash.list(crate::browser::TRASH_ITEMS) {
                         Ok(contents) => contents,
-                        Err(error) => return Finished::short((), said(&error.text())),
+                        Err(error) => return Finished::short((), said(&trash::text(&error))),
                     };
                     for entry in contents
                         .entries
                         .iter()
-                        .filter(|entry| paths.contains(&entry.file))
+                        .filter(|entry| paths.contains(&entry.file()))
                     {
                         if cancel.load(Ordering::Relaxed) {
                             return Finished::short((), String::new());
                         }
-                        if let Err(error) = trash.delete(entry) {
+                        if let Err(error) = trash::delete(entry) {
                             return Finished::short((), said(&error.text()));
                         }
                     }
@@ -414,7 +414,7 @@ impl Window {
     pub(super) fn empty_trash(&self) {
         let heading = translated(messages::EMPTY_TRASH_HEADING);
         let then = |window: &Self| {
-            let trash = Trash::home(&glib::user_data_dir());
+            let trash = window.person_trash();
             let history = window.history();
             // What was put in the trash can no longer be undone once the
             // trash is empty; an emptying stopped short leaves it undoable.
@@ -422,7 +422,7 @@ impl Window {
                 &translated(messages::EMPTYING_TRASH),
                 Scope::Write,
                 false,
-                move |cancel, _| match trash.empty(cancel) {
+                move |cancel, _| match trash::empty(&trash, cancel) {
                     Ok(_) => Finished::whole(true),
                     Err(error) => Finished::short(false, said(&error.text())),
                 },
@@ -646,14 +646,11 @@ impl Window {
     fn undoing(&self, record: Record, agreed: bool) {
         let history = self.history();
         let title = labelled(&record, false);
-        let trash = Trash::home(&glib::user_data_dir());
         self.run(
             &title,
             Scope::Write,
             Undone::Ended(Err(Kept::default())),
-            move |cancel, progress| {
-                undo_concluded(undo::undo(&record, &trash, agreed, cancel, progress))
-            },
+            move |cancel, progress| undo_concluded(undo::undo(&record, agreed, cancel, progress)),
             move |window, undone| match (window, undone) {
                 (_, Undone::Ended(ended)) => history.undone(ended),
                 (Some(window), Undone::NotEmpty(folder)) => window.undo_asked(
@@ -672,7 +669,7 @@ impl Window {
     pub(super) fn redo(&self, record: Record) {
         let history = self.history();
         let title = labelled(&record, true);
-        let trash = Trash::home(&glib::user_data_dir());
+        let trash = self.person_trash();
         self.run(
             &title,
             Scope::Write,

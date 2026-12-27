@@ -41,8 +41,9 @@ pub struct Browser {
     /// none.
     #[property(get, set, builder(State::Loading))]
     pub(super) state: Cell<State>,
-    /// Whether the search shown stopped at its bounds before it was
-    /// complete.
+    /// Whether the place is shown in part: a search stopped at its bounds
+    /// before it was complete, or a trash shown without a disk's whose
+    /// trash could not be read.
     #[property(get, set)]
     pub(super) incomplete: Cell<bool>,
     /// Why the place could not be read, in the person's words, where it
@@ -69,6 +70,9 @@ pub struct Browser {
     pub(super) forward: RefCell<Vec<Location>>,
     /// The person's home folder.
     pub(super) home: RefCell<PathBuf>,
+    /// The mount table the person's trash finds the other file systems'
+    /// trashes by.
+    pub(super) mount_table: RefCell<PathBuf>,
     /// The items of the place.
     pub(super) store: gio::ListStore,
     /// The hidden items left out unless they are shown; its function is
@@ -119,6 +123,7 @@ impl Default for Browser {
             back: RefCell::default(),
             forward: RefCell::default(),
             home: RefCell::default(),
+            mount_table: RefCell::default(),
             store,
             filter,
             filtered,

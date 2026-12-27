@@ -9,6 +9,7 @@
 
 use std::cell::RefCell;
 use std::fmt::Write as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
@@ -35,7 +36,7 @@ use atomos_files_model::drives::Drive;
 use atomos_files_model::listing;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::Starred;
-use atomos_files_model::trash::Trash;
+use atomos_files_model::trash;
 use glib::translate::IntoGlib;
 
 use super::{
@@ -82,6 +83,10 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
         Test::new(
             "browsing_lists_no_drive_from_a_table_it_cannot_read",
             unread_table,
+        ),
+        Test::new(
+            "browsing_passes_over_a_disk_s_trash_it_cannot_list",
+            unlisted_trash,
         ),
         Test::new(
             "browsing_opens_the_context_menus_and_selects_all",
@@ -648,7 +653,7 @@ fn views_of_many() {
     assert_eq!(starred_names, ["notes.txt"]);
     std::fs::remove_file(&file).unwrap_or_else(|error| panic!("{}", said(&error)));
     // The trash: named as where each file came from.
-    let trash = Trash::home(&glib::user_data_dir());
+    let trash = super::person_trash();
     let deleted = jiff::civil::date(2024, 3, 1).at(12, 0, 0, 0);
     trash
         .put(&root.join("Zebra.txt"), &deleted)
@@ -670,8 +675,7 @@ fn views_of_many() {
     assert!(enabled(&window, "win.restore"));
     assert!(!enabled(&window, "win.trash"));
     assert!(!enabled(&window, "win.copy"));
-    trash
-        .empty(&AtomicBool::new(false))
+    trash::empty(&trash, &AtomicBool::new(false))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "win.reload", None);
     loaded(&window);
@@ -698,8 +702,7 @@ fn emptiness() {
     went(&window, Location::Starred);
     shown(State::Empty, "starred-symbolic", "No Starred Files");
     // Whatever another test left in the trash goes first.
-    Trash::home(&glib::user_data_dir())
-        .empty(&AtomicBool::new(false))
+    trash::empty(&super::person_trash(), &AtomicBool::new(false))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     went(&window, Location::Trash);
     shown(State::Empty, "user-trash-symbolic", "Trash is Empty");
@@ -711,10 +714,10 @@ fn emptiness() {
     // before anything is asserted, so that a failure here leaves no broken
     // trash to the tests after it.
     broken_trash();
-    let why = Trash::home(&glib::user_data_dir())
+    let why = super::person_trash()
         .list(1)
         .map(|_| ())
-        .map_err(|error| messages::said(&error.text()));
+        .map_err(|error| messages::said(&trash::text(&error)));
     went(&window, Location::Starred);
     went(&window, Location::Trash);
     let failed = (
@@ -1177,6 +1180,70 @@ fn unread_table() {
     drained();
     assert_eq!(titles(&sidebar).len(), 6);
     window.destroy();
+}
+
+/// A disk whose trash cannot be listed -- its `files` no folder -- is
+/// passed over: the trash shows the home trash's files still, its banner
+/// says a disk's are missing, and the journal says why.
+fn unlisted_trash() {
+    let disk = scratch("disk-");
+    let uid = std::fs::metadata(disk.path())
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .uid();
+    let own = disk.path().join(format!(".Trash-{uid}"));
+    std::fs::create_dir(&own).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(own.join("files"), "").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let table = scratch("table-");
+    let mount_table = table.path().join("mountinfo");
+    std::fs::write(
+        &mount_table,
+        format!(
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw\n2 1 8:2 / {} rw - ext4 /dev/sdb1 rw\n",
+            disk.path().display()
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // Under the home, on the home trash's file system.
+    let project = AtHome::project();
+    let file = project.path().join("kept.txt");
+    std::fs::write(&file, "kept").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let trash = super::person_trash();
+    // Whatever another test left in the trash goes first.
+    trash::empty(&trash, &AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    trash
+        .put(&file, &jiff::civil::date(2024, 3, 1).at(12, 0, 0, 0))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let machine = Machine {
+        thumbnailer: super::thumbnailer_path(),
+        mount_table,
+        installed: super::fixture("file-actions"),
+    };
+    let window = Window::new(
+        &super::registered(),
+        &super::fresh_settings(),
+        &super::history(),
+        &machine,
+        Location::Trash,
+    );
+    window.present();
+    loaded(&window);
+    assert_eq!(window.browser().state(), State::Items);
+    assert_eq!(names(&window), ["kept.txt"]);
+    // The person is told that a disk's files are missing, not only the
+    // journal.
+    let banner: adw::Banner = part(&window, "incomplete_banner");
+    assert!(window.browser().incomplete());
+    assert!(banner.is_revealed());
+    assert_eq!(
+        banner.title(),
+        "A disk's trash could not be read. Its files are not shown."
+    );
+    went(&window, Location::Folder(project.path().to_path_buf()));
+    assert!(!banner.is_revealed());
+    window.destroy();
+    trash::empty(&trash, &AtomicBool::new(false))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// The sidebar shown or hidden on a wide window is kept for the next; the

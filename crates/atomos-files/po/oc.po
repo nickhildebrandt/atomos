@@ -356,6 +356,9 @@ msgstr "Cap de resultat pas trobat"
 msgid "Trash is Empty"
 msgstr "L'escobilhièr es void"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Cap de fichièrs en favorit"
 
