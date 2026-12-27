@@ -56,7 +56,7 @@ use atomos_network_plan::{Family, InterfaceName, LinkKind};
 
 use crate::departure::{Departed, Departure, Ended, Ending, Held, Incarnation, Planned, Waiting};
 use crate::intended::{Intended, IntendedLink, IntendedRoute, IntendedRule};
-use crate::kernel::{Action, Kernel, Made, PROTOCOL, Subject, UNICAST};
+use crate::kernel::{Action, Controlled, Kernel, Made, PROTOCOL, Subject, UNICAST};
 use crate::netlink::Error;
 
 /// The phases a round's writes are ordered by: what goes, in the order
@@ -810,13 +810,14 @@ impl<'a> Round<'a> {
                 metric: route.metric,
                 protocol: PROTOCOL,
                 kind: UNICAST,
+                congestion: route.congestion,
             };
             // One of atomos's own under the key, by another router or link
             // or of another type, is replaced in one write: the table holds
             // the old route or the new at every moment.
             if let Some(old) = held {
                 kept.push(*old);
-                if !self.departs(&target, "there", route_words(old, self.observed)) {
+                if !self.departs(&target, "there", route_words(old, route, self.observed)) {
                     self.plan(Phase::Route, Action::ReplaceRoute(wanted, subject(link)));
                 }
                 continue;
@@ -901,8 +902,9 @@ impl<'a> Round<'a> {
     }
 }
 
-/// A route the kernel has under a planned route's key, in words.
-fn route_words(route: &KernelRoute, observed: &Observed) -> String {
+/// A route the kernel has under a planned route's key, in words; its
+/// congestion control said where either names one.
+fn route_words(route: &KernelRoute, planned: &IntendedRoute, observed: &Observed) -> String {
     let by = route
         .link
         .and_then(|link| observed.indexed(link))
@@ -910,8 +912,13 @@ fn route_words(route: &KernelRoute, observed: &Observed) -> String {
     let through = route
         .gateway
         .map_or_else(|| "no router".to_owned(), |gateway| gateway.to_string());
+    let controlled = if route.congestion.is_none() && planned.congestion.is_some() {
+        " with the kernel's congestion control".to_owned()
+    } else {
+        Controlled(route.congestion).to_string()
+    };
     format!(
-        "replaced by one through {through} by {by} of type {}",
+        "replaced by one through {through} by {by} of type {}{controlled}",
         route.kind
     )
 }
@@ -924,12 +931,14 @@ fn same_key(found: &KernelRoute, route: &IntendedRoute) -> bool {
         && found.metric == route.metric
 }
 
-/// Whether a route the kernel has is the one intended.
+/// Whether a route the kernel has is the one intended: its congestion
+/// control too, which a route of atomos's replaced in place takes.
 fn is_route(found: &KernelRoute, route: &IntendedRoute, link: &KernelLink) -> bool {
     same_key(found, route)
         && found.gateway == route.gateway
         && found.link == Some(link.index)
         && found.kind == UNICAST
+        && found.congestion == route.congestion
 }
 
 /// The rules the kernel holds of the kind the Network Manager writes: those

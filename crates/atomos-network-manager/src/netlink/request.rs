@@ -22,7 +22,7 @@ use netlink_packet_route::link::{
     InfoMacVlan, InfoVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage, MacVlanMode, VlanFlags,
 };
 use netlink_packet_route::route::{
-    RouteAddress, RouteAttribute, RouteMessage, RouteProtocol, RouteScope, RouteType,
+    RouteAddress, RouteAttribute, RouteMessage, RouteMetric, RouteProtocol, RouteScope, RouteType,
 };
 use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
@@ -272,6 +272,18 @@ fn route_message(route: &KernelRoute) -> RouteMessage {
         .attributes
         .push(RouteAttribute::Priority(route.metric));
     message.attributes.push(RouteAttribute::Table(route.table));
+    // The congestion control by its name, which the kernel looks up -- and
+    // loads, where it is a module, for a writer that holds `CAP_NET_ADMIN`
+    // in the machine's first user namespace -- and refuses, with the route
+    // whole, where it has none of the name. Its bytes as they are: every
+    // name is one the kernel said or a constant, so none is lost.
+    if let Some(congestion) = route.congestion {
+        message
+            .attributes
+            .push(RouteAttribute::Metrics(vec![RouteMetric::CcAlgo(
+                String::from_utf8_lossy(congestion.bytes()).into_owned(),
+            )]));
+    }
     message
 }
 
@@ -306,7 +318,7 @@ mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
     use atomos_netlink::route::{
-        KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
+        Congestion, KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule,
     };
     use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
     use netlink_packet_core::{
@@ -570,6 +582,7 @@ mod tests {
     fn routes_read_back_in_every_table() {
         let routes = [
             (
+                // A way out's default, naming its congestion control.
                 KernelRoute {
                     table: 1001,
                     destination: Prefix::every(Family::Ipv4),
@@ -578,6 +591,7 @@ mod tests {
                     metric: 100,
                     protocol: PROTOCOL,
                     kind: UNICAST,
+                    congestion: Some(Congestion::BBR),
                 },
                 RouteScope::Universe,
             ),
@@ -590,6 +604,7 @@ mod tests {
                     metric: 1024,
                     protocol: PROTOCOL,
                     kind: UNICAST,
+                    congestion: None,
                 },
                 RouteScope::Link,
             ),
@@ -602,6 +617,7 @@ mod tests {
                     metric: 0,
                     protocol: PROTOCOL,
                     kind: UNICAST,
+                    congestion: Congestion::named("cubic"),
                 },
                 RouteScope::Universe,
             ),
@@ -616,6 +632,7 @@ mod tests {
                     metric: 5,
                     protocol: PROTOCOL,
                     kind: UNICAST,
+                    congestion: None,
                 },
                 RouteScope::Universe,
             ),
@@ -662,6 +679,7 @@ mod tests {
             metric: 0,
             protocol: PROTOCOL,
             kind: u8::from(RouteType::BlackHole),
+            congestion: None,
         };
         let (message, _) = of(&Action::DeleteRoute(route));
         assert!(matches!(
