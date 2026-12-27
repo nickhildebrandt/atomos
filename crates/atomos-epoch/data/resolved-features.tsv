@@ -237,6 +237,7 @@ workspace	atomos-systemd-client 0.1.0	-
 workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
+workspace	atomos-test-record 0.1.0	-
 workspace	atomos-test-world 0.1.0	-
 workspace	atomos-testd 0.1.0	-
 workspace	atomos-testkit 0.1.0	-
@@ -807,6 +808,7 @@ workspace-tests	atomos-systemd-client 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
+workspace-tests	atomos-test-record 0.1.0	-
 workspace-tests	atomos-test-world 0.1.0	-
 workspace-tests	atomos-testd 0.1.0	-
 workspace-tests	atomos-testkit 0.1.0	-
@@ -1243,6 +1245,7 @@ atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
+atomos-cli	atomos-test-record 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
 atomos-cli	atomos-time-interface 0.1.0	-
@@ -1440,6 +1443,7 @@ atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
+atomos-manual-build	atomos-test-record 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
 atomos-manual-build	atomos-time-interface 0.1.0	-

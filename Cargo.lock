@@ -540,6 +540,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-testkit",
  "atomos-toolchain-file",
  "jiff",
@@ -608,10 +609,10 @@ dependencies = [
  "atomos-security-documents",
  "atomos-settings",
  "atomos-signer",
- "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-image",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-tui",
@@ -619,7 +620,6 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "atomos-wayland",
- "atomos-yaml",
  "clap",
  "clap_complete",
  "clap_mangen",
@@ -1747,6 +1747,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-testkit",
  "atomos-version",
  "atomos-yaml",
@@ -3709,6 +3710,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-report-oracles",
+ "atomos-test-record",
  "atomos-testkit",
  "atomos-xml",
  "atomos-yaml",
@@ -3914,12 +3916,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-report-oracles",
+ "atomos-suite-report",
+ "atomos-testkit",
+ "atomos-yaml",
+ "jiff",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-crc",
+ "atomos-test-record",
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -3968,6 +3988,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-test-image",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-time",
@@ -4020,6 +4041,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-version",
  "flate2",

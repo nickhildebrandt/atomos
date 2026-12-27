@@ -14,9 +14,10 @@
 use std::io::Read as _;
 use std::path::Path;
 
-use atomos_suite_report::{Case, Outcome, Report};
+use atomos_suite_report::{Case, Report};
 use atomos_syscall::fs::{CWD, Mode, OFlags, openat};
 use atomos_syscall_process::Errno;
+use atomos_test_record::Status;
 use atomos_test_world::answer::Verdict;
 
 use super::Answer;
@@ -224,9 +225,11 @@ fn said(id: &str, cases: &[Case]) -> Vec<Said> {
             Said {
                 id: atomos_test_world::answer::case(id, &name, *occurrence),
                 verdict: match case.outcome {
-                    Outcome::Passed => Verdict::Ok,
-                    Outcome::Failed => Verdict::Failed,
-                    Outcome::Skipped => Verdict::Skipped,
+                    Status::Passed => Verdict::Ok,
+                    Status::Failed => Verdict::Failed,
+                    // Neither passed nor failed: not asked, as TAP and
+                    // JUnit, which have no word for it, say it too.
+                    Status::Skipped | Status::Other => Verdict::Skipped,
                 },
                 message: super::complaint(&case.message),
                 took: case

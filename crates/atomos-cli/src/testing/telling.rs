@@ -9,12 +9,13 @@ use std::time::Duration;
 
 use anyhow::{Error, bail};
 use atomos_output::{Outcome, Output};
+use atomos_test_record::Verdict;
 use atomos_test_world::answer::Speaker;
 
 use super::breaking::A_TEST;
 use super::connections::Windows;
 use super::record::Listening;
-use super::report::{Broken, Given};
+use super::report::Broken;
 use super::running::WIRES;
 use super::{Carried, OPERATOR_TESTS, Told, qemu, report};
 
@@ -246,17 +247,24 @@ pub(super) fn answers_of<'a>(
         .listened(listening)
 }
 
+/// The outcome a claim of `verdict` is told with, as every step's outcome
+/// is shown: none where it was not asked -- whoever asks it tells it.
+const fn told_as(verdict: Verdict) -> Option<Outcome> {
+    Some(match verdict {
+        Verdict::NotAsked => return None,
+        Verdict::Held | Verdict::Recorded => Outcome::Held,
+        Verdict::Failed | Verdict::HeldWhileBroken => Outcome::Failed,
+        Verdict::NotBuilt => Outcome::Unbuilt,
+        Verdict::Unmet | Verdict::NotBreakable | Verdict::Invalid => Outcome::Unchecked,
+    })
+}
+
 /// What a line of `speaker`'s answers tells: a claim not asked there is told
 /// by whoever asks it.
 pub(super) fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
     let claim = report::answered(line, speaker)?;
-    let (outcome, why) = match claim.given {
-        Given::Held => (Outcome::Held, String::new()),
-        Given::Failed(why) => (Outcome::Failed, why),
-        // Not judged is no pass: told as what did not hold, and why.
-        Given::Unjudged(why) => (Outcome::Failed, format!("not judged: {why}")),
-        Given::Unbuilt(why) => (Outcome::Unbuilt, why),
-    };
+    let outcome = told_as(claim.answer.verdict)?;
+    let why = claim.answer.reason;
     Some(Told {
         what: format!("{} [{}]", claim.id, claim.origin),
         id: claim.id,
@@ -307,7 +315,28 @@ pub(super) fn last_said(
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_output::Outcome;
+    use atomos_test_record::Verdict;
     use atomos_test_world::answer::Speaker;
+
+    #[test]
+    fn every_verdict_is_told_as_one_outcome_or_left_to_whoever_asks_it() {
+        // Technique: exhaustive partition over the one vocabulary. Oracle:
+        // atomos-output's outcomes, by what each says of a step; a claim
+        // not asked here is told by whoever asks it.
+        for verdict in Verdict::ALL {
+            let expected = match verdict {
+                Verdict::NotAsked => None,
+                Verdict::Held | Verdict::Recorded => Some(Outcome::Held),
+                Verdict::Failed | Verdict::HeldWhileBroken => Some(Outcome::Failed),
+                Verdict::NotBuilt => Some(Outcome::Unbuilt),
+                Verdict::Unmet | Verdict::NotBreakable | Verdict::Invalid => {
+                    Some(Outcome::Unchecked)
+                }
+            };
+            assert_eq!(super::told_as(verdict), expected, "{verdict:?}");
+        }
+    }
 
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {
@@ -385,7 +414,7 @@ mod tests {
         let listening = Some(crate::testing::record::Listening {
             recording: &recording,
             subject: &subject,
-            phase: crate::testing::record::Phase::First,
+            phase: &atomos_test_record::Phase::First,
             kinds: &kinds,
         });
         let mut telling = super::answers_of(&output, Speaker::Machine, (&counting, listening));
