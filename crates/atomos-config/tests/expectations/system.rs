@@ -106,10 +106,7 @@ fn a_machine_that_never_sleeps_is_asked_so_and_one_that_may_is_not() {
         .iter()
         .find(|expectation| expectation.id == "system:sleep/lid")
         .expect("the claim");
-    assert_eq!(
-        (lid.origin.field.as_str(), lid.origin.line),
-        ("sleep", Some(1))
-    );
+    assert_eq!((lid.origin.field(), lid.origin.line()), ("sleep", Some(1)));
 }
 
 #[test]
@@ -131,8 +128,8 @@ fn the_hostname_defaults_to_the_build_name() {
     assert_eq!(
         (
             hostname.origin.file(),
-            hostname.origin.field.as_str(),
-            hostname.origin.line
+            hostname.origin.field(),
+            hostname.origin.line()
         ),
         ("atomos.project.yaml: ".to_owned(), "machines.name", Some(7))
     );
@@ -148,8 +145,8 @@ fn the_host_name_is_claimed_at_the_line_of_the_project_file_that_names_the_machi
     assert_eq!(
         (
             hostname.origin.file(),
-            hostname.origin.field.as_str(),
-            hostname.origin.line
+            hostname.origin.field(),
+            hostname.origin.line()
         ),
         ("atomos.project.yaml: ".to_owned(), "machines.name", Some(4)),
         "a failure must be able to point at the declaration"
@@ -576,7 +573,7 @@ fn the_domain_is_claimed_to_be_the_machines_own_name() {
         .find(|expectation| expectation.id == "system:fqdn")
         .expect("the domain claim");
     assert_eq!(claim.level, Level::Three, "asking a file is not enough");
-    assert_eq!(claim.origin.field, "domain");
+    assert_eq!(claim.origin.field(), "domain");
     assert!(
         matches!(&claim.check, Check::CommandSucceeds { argv } if argv.last().is_some_and(|script| script.contains("'gw.office.example.com'"))),
         "{:?}",
@@ -751,8 +748,8 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
     // 512-byte units whatever the disk's own sectors; and the claim points
     // at the line the size was written on.
     let partition = find("target:vm/partition/data");
-    assert_eq!(partition.origin.field, "pools.capacity");
-    assert_eq!(partition.origin.line, Some(4));
+    assert_eq!(partition.origin.field(), "pools.capacity");
+    assert_eq!(partition.origin.line(), Some(4));
     found_wherever_it_is(&partition.check);
 
     // And it claims neither firmware blobs nor microcode, which a virtual
