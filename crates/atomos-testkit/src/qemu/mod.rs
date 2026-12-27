@@ -1553,9 +1553,16 @@ fn prepared_in(
         .as_ref()
         .map(|monitors| addressed(&monitors.bus).1);
     let starting = crate::evidence::started(&serial, &described.directory);
-    let reservation =
-        atomos_qemu::reservation::Reservation::named_by(described.memory.get(), environment)
-            .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    let needed = atomos_qemu::reservation::needed(described.memory, described.display);
+    let reservation = atomos_qemu::reservation::Reservation::named_by(needed, environment)
+        .unwrap_or_else(|why| {
+            panic!(
+                "the machine in {} ({} MiB given, {needed} MiB reserved with its QEMU's own): {}",
+                described.directory.display(),
+                described.memory,
+                atomos_error::said(&why)
+            )
+        });
     Prepared {
         arguments,
         serial,
