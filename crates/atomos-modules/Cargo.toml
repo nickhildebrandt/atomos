@@ -184,6 +184,10 @@ atomos-objects = { workspace = true }
 # An app's unit's name, written by the one function every service that
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
+# The print service's interface (decision 0249): the threads it may run,
+# the path its socket serves at and root's directory of its files -- one
+# place, never the program's library (C-DEPS-3).
+atomos-printd-interface = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
