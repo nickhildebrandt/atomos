@@ -12,10 +12,11 @@
 //! parent from a template ([`Tpm::create`]), a key pair loaded and described
 //! ([`Tpm::loaded`]), a digest signed under a policy the session is
 //! walked through step by step ([`Tpm::sign`]), a secret sealed to a
-//! policy and opened under it ([`Tpm::seal`], [`Tpm::unseal`]), and a
+//! policy and opened under it ([`Tpm::seal`], [`Tpm::unseal`]), a
 //! policy's digest as the TPM itself works it out in a trial session
-//! ([`Tpm::trial`]). Which parent, which attributes, which policy and which
-//! moment are `atomos-tpm`'s.
+//! ([`Tpm::trial`]), and an NV index read, defined, written, counted and
+//! taken away, each held to its Name ([`Tpm::nv_found`]). Which parent,
+//! which attributes, which policy and which moment are `atomos-tpm`'s.
 //!
 //! No type of the binding leaves this module: what goes in and comes out is
 //! bytes as the TPM 2.0 specification marshals them (TPM 2.0 Part 2), the
@@ -32,11 +33,13 @@
 //! parameter a session encrypts.
 
 mod context;
+mod nv;
 mod object;
 mod policy;
 mod sealed;
 
 pub use context::{Device, Tpm};
+pub use nv::{NvFound, NvWriter};
 pub use object::{Curve, KeyPair, Kind, ObjectPublic, Template};
 pub use policy::{Authorization, Step, Trial};
 pub use sealed::{LARGEST_SECRET, Sealing};
@@ -90,13 +93,43 @@ pub enum Error {
     /// times a signature was asked for.
     #[error("a PCR was measured during each of {0} attempts to sign; the TPM was too busy to ask")]
     PcrsChanged(usize),
-    /// Nothing is at a persistent handle the command named.
+    /// Nothing is at a persistent handle, or an NV index's, the command
+    /// named.
     #[error("nothing is kept at the TPM's handle {0:#010x}")]
     Empty(u32),
+    /// The NV index at a handle the command named is another than the one
+    /// named: its Name, which its attributes and its policy make, is not
+    /// the one the caller holds it to.
+    #[error(
+        "the NV index at {handle:#010x} is named {}, not {}: it was defined by another, or of \
+         other attributes or another policy, and nothing is asked of it",
+        hex::encode(found),
+        hex::encode(expected)
+    )]
+    Renamed {
+        /// The handle.
+        handle: u32,
+        /// The Name the TPM gives the index there.
+        found: Vec<u8>,
+        /// The Name the caller holds it to.
+        expected: Vec<u8>,
+    },
+    /// The TPM could not do the command for now -- it limits its rate of NV
+    /// writes (`TPM_RC_NV_RATE`), its NV memory is not available
+    /// (`TPM_RC_NV_UNAVAILABLE`), it tests itself, asks to be asked again
+    /// or yielded -- and may later.
+    #[error("the TPM could not do {command} for now: {answer}")]
+    Busy {
+        /// The command, by its name in TPM 2.0 Part 3.
+        command: &'static str,
+        /// The TPM's answer.
+        answer: String,
+    },
     /// The TPM refused the command for another reason, in its words.
     #[error("the TPM refused {command}: {answer}")]
     Refused {
-        /// The command, by its name in TPM 2.0 Part 3.
+        /// The command, by its name in TPM 2.0 Part 3; or the TPM stack's
+        /// call that failed without one sent, by its name in the TCG ESAPI.
         command: &'static str,
         /// The TPM's or the stack's answer.
         answer: String,

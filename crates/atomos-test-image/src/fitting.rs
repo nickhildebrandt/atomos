@@ -74,7 +74,8 @@ pub enum Fitting {
     /// kernel's simulated radios (decision 0243).
     Radios,
     /// The stand-in for atomos Setup, for an image whose TPM opens its
-    /// vault (decision 0258).
+    /// vault (decision 0258), and for one that takes updates, whose NV
+    /// indices Setup defines (decision 0094 as amended 2026-12-26).
     SetupStandIn,
     /// The files a test stands in with for a part the image does not carry
     /// yet -- a module no configuration asks for before its first caller,
@@ -136,7 +137,7 @@ impl Fitting {
             Self::VaultOpenedLate => "decision 0032",
             Self::Vault => "Q-170",
             Self::Radios => "decision 0243",
-            Self::SetupStandIn => "decision 0258",
+            Self::SetupStandIn => "decision 0258, decision 0094",
             Self::Laid => "roadmap M4.69",
             Self::Fixtures => "roadmap M3.151",
         }
@@ -248,6 +249,14 @@ pub struct TestFitting<'a> {
     /// so that the keyring opens it there at every start as it opens what
     /// Setup seals.
     pub setup: Option<&'a [u8]>,
+    /// The stand-in for atomos Setup's definition of atomos's NV indices
+    /// ([`Fitting::SetupStandIn`]), for an image that takes updates
+    /// (decision 0094 as amended 2026-12-26): `atomos-test-setup`'s program
+    /// and the count of the installed version's day, which at every start
+    /// before the minimum is read it defines every index of atomos's with,
+    /// as Setup defines them at installation, where the TPM holds no
+    /// minimum yet -- nothing at run time defines one.
+    pub provisioning: Option<Provisioning<'a>>,
     /// Whether the machine is one an administrator pushes versions to
     /// ([`Fitting::UpdatesSaid`]).
     pub updates_said: bool,
@@ -269,6 +278,10 @@ impl std::fmt::Debug for TestFitting<'_> {
             .field("vault", &self.vault.map(|_| "the test's copy"))
             .field("aired", &self.aired)
             .field("setup", &self.setup.is_some())
+            .field(
+                "provisioning",
+                &self.provisioning.map(|(_, installed)| installed),
+            )
             .field("updates_said", &self.updates_said)
             .field(
                 "laid",
@@ -291,8 +304,21 @@ impl<'a> TestFitting<'a> {
             vault: None,
             aired: &[],
             setup: None,
+            provisioning: None,
             updates_said: false,
             laid: &[],
+        }
+    }
+
+    /// This fitting with the stand-ins for atomos Setup `stand_ins`: the
+    /// one that seals the vault ([`TestFitting::setup`]) and the one that
+    /// defines atomos's NV indices ([`TestFitting::provisioning`]).
+    #[must_use]
+    pub fn stood_in(self, (setup, provisioning): StandIns<'a>) -> Self {
+        Self {
+            setup,
+            provisioning,
+            ..self
         }
     }
 
@@ -504,9 +530,19 @@ pub fn stands_in_for_setup(unlock: Option<atomos_config::schema::vault::Unlock>)
 /// asks for end it again.
 pub const SETUP_SEALED: &str = atomos_test_world::SETUP_SEALED;
 
+/// The stand-in for atomos Setup's definition of atomos's NV indices
+/// ([`TestFitting::provisioning`]): `atomos-test-setup`'s program, and the
+/// count of the installed version's day it counts the minimum to.
+pub type Provisioning<'a> = (&'a [u8], u64);
+
+/// The stand-ins for atomos Setup a machine is given, each where it needs
+/// it: the program that seals its vault ([`TestFitting::setup`]) and the
+/// definition of atomos's NV indices ([`TestFitting::provisioning`]).
+pub type StandIns<'a> = (Option<&'a [u8]>, Option<Provisioning<'a>>);
+
 /// Where the stand-in for atomos Setup's program goes, beside the test's
 /// daemon.
-pub const SETUP_PROGRAM: &str = "/usr/lib/atomos/atomos-test-setup";
+pub const SETUP_PROGRAM: &str = atomos_test_world::SETUP_PROGRAM;
 
 #[cfg(test)]
 mod tests {
@@ -690,7 +726,8 @@ mod tests {
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
              mode: 600, content: 25 bytes }], breaking: false, short_periods: false, vault: \
-             Some(\"the test's copy\"), aired: [], setup: false, updates_said: false, laid: [] }"
+             Some(\"the test's copy\"), aired: [], setup: false, provisioning: None, \
+             updates_said: false, laid: [] }"
         );
         let entries = [
             crate::layer::Entry {
@@ -745,6 +782,26 @@ mod tests {
         assert!(stands_in_for_setup(Some(Unlock::Tpm)));
         for unlock in [Some(Unlock::Hypervisor), Some(Unlock::Passphrase), None] {
             assert!(!stands_in_for_setup(unlock), "{unlock:?}");
+        }
+    }
+
+    /// Verifies: REQ-TPM-19, REQ-TPM-22. Technique: partition -- both
+    /// stand-ins, one, none. Oracle: specification: a fitting stood in for
+    /// holds exactly the stand-ins it was given, and everything else as it
+    /// was.
+    #[test]
+    fn a_fitting_stood_in_for_holds_the_stand_ins_it_is_given() {
+        let daemon = b"the daemon";
+        let program = &b"the stand-in"[..];
+        for stand_ins in [
+            (Some(program), Some((program, 7))),
+            (Some(program), None),
+            (None, Some((program, 7))),
+            (None, None),
+        ] {
+            let fitting = TestFitting::alone(daemon).stood_in(stand_ins);
+            assert_eq!((fitting.setup, fitting.provisioning), stand_ins);
+            assert_eq!(fitting.daemon, daemon);
         }
     }
 }

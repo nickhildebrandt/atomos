@@ -2280,6 +2280,10 @@ An image whose vault the test does not open, as it was made for a test
 already, is refused, as the provider would be standing for nobody. One whose
 vault a TPM opens is opened by the test's stand-in for atomos Setup
 ([decision 0258](decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
+One that takes updates has atomos's NV indices defined by that stand-in as
+Setup defines them, before the minimum is read at its first start: the
+minimum counted to the day of the version its UKI says it is
+([decision 0094](decisions/0094-one-state-model.md), amended 2026-12-26).
 
 ### Disturbing it
 

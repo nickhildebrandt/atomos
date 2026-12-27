@@ -967,21 +967,22 @@ fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_ep
         .expect("taken away");
     let held = blocked(newest(&machine, &files, later(4 * MINUTE)));
     assert!(held.kept.unanchored.is_some());
-    // The TPM refused it: said with what the unit recorded.
+    // The TPM refused it: said with what the unit said.
     machine.write(
         &format!(
             "{}/{}",
             atomos_brake::clock::ANCHOR.trim_start_matches('/'),
-            atomos_image::floor::FAILED
+            atomos_update::kept::ANCHOR_FAILED
         ),
-        "read\nthe TPM is in lockout\n",
+        "TPM2_NV_Read: 0x921, the TPM is in lockout\n",
     );
     let held = blocked(newest(&machine, &files, later(5 * MINUTE)));
     assert_eq!(
         held.kept.unanchored.as_deref(),
         Some(
-            "the TPM refused the velocity brake's ledger anchor, as the brake's clock unit read \
-             it into /run/atomos-brake/anchor: read: the TPM is in lockout"
+            "the velocity brake's ledger anchor in the TPM, as the brake's clock unit read it \
+             into /run/atomos-brake/anchor: the TPM's ledger anchor was not read: TPM2_NV_Read: \
+             0x921, the TPM is in lockout"
         )
     );
 }
@@ -1138,7 +1139,7 @@ fn a_begin_stopped_before_its_record_was_written_is_begun_at_the_count_it_holds(
 }
 
 #[test]
-fn a_record_that_is_not_atomos_s_or_was_refused_leaves_the_anchor_unknown_and_said() {
+fn an_anchor_left_unread_or_refused_leaves_it_unknown_and_said() {
     // Held to the history alone, as an anchor that did not read is, and
     // never taken for a begin.
     let machine = Machine::new(None);
@@ -1148,48 +1149,31 @@ fn a_record_that_is_not_atomos_s_or_was_refused_leaves_the_anchor_unknown_and_sa
     passed(newest(&machine, &files, common::now()));
     machine.begun(40);
     let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
-    // Another program's index at the record's handle.
+    // What is no reading: said, never a begin.
     machine.write(
-        &format!("{directory}/{}", atomos_image::floor::first::PUBLIC),
-        "0x1a70004:\n  name: 000b00\n",
+        &format!("{directory}/{}", atomos_update::kept::ANCHOR_READING),
+        "begun\n",
     );
     let (files, _) = handed_over(&Update::of(&version(1), &machine.key), &machine.key);
     let braked = passed(newest(&machine, &files, later(MINUTE)));
     assert_eq!(braked.kept.epochs, []);
     let said = braked.kept.unanchored.expect("said");
-    assert!(said.contains("another program defined it"), "{said}");
+    assert!(said.contains("is no reading"), "{said}");
     assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
-    // Written, and its value not read: the same.
-    machine.recorded(Some(40));
-    std::fs::remove_file(machine.path(&format!(
-        "{directory}/{}",
-        atomos_image::floor::first::VALUE
-    )))
-    .expect("taken away");
-    let braked = passed(newest(&machine, &files, later(2 * MINUTE)));
-    assert!(braked.kept.unanchored.is_some());
-    // Not read yet -- the unit read the counter and is still at the
-    // record: unknown, never the counter without one.
-    machine.anchor(40);
-    std::fs::remove_file(machine.path(&format!(
-        "{directory}/{}",
-        atomos_image::floor::first::PUBLIC
-    )))
-    .expect("taken away");
-    let braked = passed(newest(&machine, &files, later(2 * MINUTE)));
-    assert_eq!(braked.kept.epochs, []);
-    assert!(braked.kept.unanchored.is_some());
-    // Refused by the TPM: what it said.
+    // Refused by the TPM -- another program's index at the record's
+    // handle: what the unit said.
     machine.write(
-        &format!("{directory}/{}", atomos_image::floor::first::FAILED),
-        "first\nthe TPM is in lockout\n",
+        &format!("{directory}/{}", atomos_update::kept::ANCHOR_FAILED),
+        "the NV index at the handle of the record, 0x01a70004, is named 000b00\n",
     );
     let braked = passed(newest(&machine, &files, later(3 * MINUTE)));
+    assert_eq!(braked.kept.epochs, []);
     assert_eq!(
         braked.kept.unanchored.as_deref(),
         Some(
-            "the TPM refused the velocity brake's ledger anchor, as the brake's clock unit read \
-             it into /run/atomos-brake/anchor: first: the TPM is in lockout"
+            "the velocity brake's ledger anchor in the TPM, as the brake's clock unit read it \
+             into /run/atomos-brake/anchor: the TPM's ledger anchor was not read: the NV index \
+             at the handle of the record, 0x01a70004, is named 000b00"
         )
     );
 }
@@ -1353,4 +1337,66 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
         "{shown}"
     );
     assert!(!shown.contains("blocked until approved"), "{shown}");
+}
+
+/// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- the
+/// brake's clock unit begins the anchor a pass asked to begin and raises it
+/// to the count the next pass recorded, through `atomos-tpm`. Technique:
+/// scenario, the writer's passes and the unit's runs in their order.
+/// Oracle: what the unit left of the TPM's own answers after each run.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
+    use atomos_ledger::anchor::Reading;
+    let directory = atomos_testkit::shallow::directory("brake-anchor").expect("a directory");
+    let emulator = atomos_testkit::tpm::Emulator::started(directory.path());
+    emulator.with_parent("ecc256:aes128cfb", directory.path());
+    emulator.extend(7, b"secure boot, with the project's db");
+    let device = atomos_cryptography::tpm::Device::Emulator {
+        port: emulator.port(),
+    };
+    let mut tpm = atomos_cryptography::tpm::Tpm::open(device).expect("the TPM answers");
+    let parent = atomos_tpm::parent::take(&mut tpm).expect("a parent");
+    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    let installed = atomos_update::floor::day_of(common::RUNNING).expect("a day");
+    atomos_tpm::nv::provision(
+        &mut tpm,
+        &parent,
+        atomos_image::floor::count(installed.number()),
+        &pcr_7,
+    )
+    .expect("provisioned");
+    drop(tpm);
+    let machine = Machine::new(None);
+    let context = atomos_update::program::Context {
+        root: machine.root().to_path_buf(),
+        today: today(),
+        idle: atomos_testkit::timeout::Timeout::Answer.duration(),
+        credentials: None,
+        clocks: common::clocks(true),
+        tpm: device,
+    };
+    let left = || {
+        let directory = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
+        let text = std::fs::read_to_string(directory.join(atomos_update::kept::ANCHOR_READING))
+            .expect("left");
+        atomos_update::kept::anchor_left(Some(&text), None).expect("a reading")
+    };
+    // A pass that finds the TPM holding none asks for the begin.
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.unanchored();
+    let (files, _) = handed_over(&Update::of(&version(9), &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    assert_eq!(ledger(&machine).anchor(), Some(BEGUN));
+    assert_eq!(common::ran(&context, &["brake", "anchor"]), 0);
+    let Reading::Begun(first) = left() else {
+        panic!("not begun: {:?}", left());
+    };
+    // The next pass anchors one count above it, and the unit raises the
+    // counter to it.
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    passed(newest(&machine, &files, common::now()));
+    assert_eq!(ledger(&machine).anchor(), Some(first + 1));
+    assert_eq!(common::ran(&context, &["brake", "anchor"]), 0);
+    assert_eq!(left(), Reading::Counted(first + 1));
 }

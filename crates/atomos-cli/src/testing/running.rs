@@ -60,34 +60,36 @@ fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<(), Er
     Ok(())
 }
 
-/// The stand-in for atomos Setup, where the machine's TPM -- its vault's
-/// way is `way` -- or a neighbour's opens the vault: the program that seals
-/// it at the first start, found as every program of atomos's is (decision
-/// 0258 as amended 2026-12-23). None where no TPM opens one.
+/// The stand-in for atomos Setup, where the machine -- its vault's way is
+/// `way`, its claims `carried`'s -- or a neighbour needs one: where its TPM
+/// opens the vault, the program that seals it at the first start (decision
+/// 0258 as amended 2026-12-23); where it takes updates, the one that
+/// defines atomos's NV indices before the minimum is read (decision 0094 as
+/// amended 2026-12-26). Found as every program of atomos's is; none where
+/// no machine the test boots needs it.
 fn stand_in(
     asked: &Asked<'_>,
-    way: Option<atomos_config::schema::vault::Unlock>,
+    (way, carried): (Option<atomos_config::schema::vault::Unlock>, &Carried),
 ) -> Result<Option<Vec<u8>>, Error> {
+    let needs = |way, claims: &str| {
+        atomos_test_image::fitting::stands_in_for_setup(way)
+            || super::booting::takes_updates(claims)
+    };
     let neighbours = asked.neighbours.iter();
     sealing(
         asked.setup,
-        way,
-        neighbours.map(|neighbour| neighbour.carried.vault),
+        needs(way, &carried.claims)
+            || neighbours
+                .map(|neighbour| &neighbour.carried)
+                .any(|carried| needs(carried.vault, &carried.claims)),
     )
 }
 
 /// The stand-in -- where `named` says, or beside this program -- where a
-/// test stands in for atomos Setup for a machine it boots
-/// ([`atomos_test_image::fitting::stands_in_for_setup`]): the one under test,
-/// whose vault's way is `way`, or a neighbour, whose are `neighbours`. None
-/// where it stands in for none, nothing read.
-fn sealing(
-    named: Option<&PathBuf>,
-    way: Option<atomos_config::schema::vault::Unlock>,
-    mut neighbours: impl Iterator<Item = Option<atomos_config::schema::vault::Unlock>>,
-) -> Result<Option<Vec<u8>>, Error> {
-    use atomos_test_image::fitting::stands_in_for_setup;
-    (stands_in_for_setup(way) || neighbours.any(stands_in_for_setup))
+/// test stands in for atomos Setup for a machine it boots, as `needed`
+/// says. None where it stands in for none, nothing read.
+fn sealing(named: Option<&PathBuf>, needed: bool) -> Result<Option<Vec<u8>>, Error> {
+    needed
         .then(|| crate::program::shipped_program(named, atomos_programs::TEST_SETUP.name))
         .transpose()
 }
@@ -135,7 +137,7 @@ fn asked_and_recorded(
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
     let shadow = copied(asked, carried, &display)?;
-    let setup = stand_in(asked, shadow.as_ref().map(|shadow| shadow.way))?;
+    let setup = stand_in(asked, (shadow.as_ref().map(|shadow| shadow.way), carried))?;
     let prober = (!carried.wires.is_empty())
         .then(|| prober(&root, asked, &testd, output))
         .transpose()?;
@@ -561,20 +563,27 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-TPM-19. Technique: partition. Oracle: specification.
-    /// The stand-in for atomos Setup is read where it is named only where a
-    /// TPM opens a vault the test boots -- the machine's own or a
-    /// neighbour's -- and is said missing, by its place, where it is not
-    /// there.
+    /// Verifies: REQ-TPM-19, REQ-TPM-22. Technique: partition. Oracle:
+    /// specification. The stand-in for atomos Setup is read where it is
+    /// named only where a TPM opens a vault the test boots, or a machine it
+    /// boots takes updates -- the machine's own or a neighbour's -- and is
+    /// said missing, by its place, where it is not there.
     #[test]
-    fn the_stand_in_is_read_only_where_a_tpm_opens_a_vault_the_test_boots() {
+    fn the_stand_in_is_read_only_where_a_tpm_opens_a_vault_or_a_machine_takes_updates() {
         let at = tempfile::Builder::new()
             .prefix("atomos-test-stand-in-")
             .tempdir()
             .expect("a directory of the test's own");
         let named = at.path().join(atomos_programs::TEST_SETUP.name);
         let elsewhere = PathBuf::from("/nonexistent/atomos-test-setup");
-        // No TPM opens a vault: nothing read, not even where nothing is.
+        let plain = wired("", "base:hostname\tgw\n", Vec::new());
+        let updated = wired(
+            "",
+            "base:hostname\tgw\nupdates:floor\tthe minimum\n",
+            Vec::new(),
+        );
+        // No TPM opens a vault, and nothing takes updates: nothing read, not
+        // even where nothing is.
         let asking = crate::vault::Asking::new(true);
         let asked = super::super::Asked {
             setup: Some(&elsewhere),
@@ -582,13 +591,14 @@ mod tests {
         };
         for way in [None, Some(Unlock::Passphrase), Some(Unlock::Hypervisor)] {
             assert!(
-                super::stand_in(&asked, way)
+                super::stand_in(&asked, (way, &plain))
                     .expect("nothing asked")
                     .is_none()
             );
         }
-        // The machine's own vault the TPM opens: the program where it is
-        // named, held to be one the machine runs -- this test's own.
+        // The machine's own vault the TPM opens, or it takes updates: the
+        // program where it is named, held to be one the machine runs -- this
+        // test's own.
         let program = std::fs::read(std::env::current_exe().expect("this test")).expect("read");
         std::fs::write(&named, &program).expect("written");
         let asked = super::super::Asked {
@@ -596,13 +606,36 @@ mod tests {
             ..asked_plainly(&asking)
         };
         assert_eq!(
-            super::stand_in(&asked, Some(Unlock::Tpm)).expect("where it is named"),
+            super::stand_in(&asked, (Some(Unlock::Tpm), &plain)).expect("where it is named"),
+            Some(program.clone())
+        );
+        assert_eq!(
+            super::stand_in(&asked, (None, &updated)).expect("where it is named"),
+            Some(program.clone())
+        );
+        assert!(super::super::booting::takes_updates(&updated.claims));
+        assert!(!super::super::booting::takes_updates(&plain.claims));
+        // A neighbour that takes updates, the machine itself none and its
+        // vault not the TPM's: read for the neighbour.
+        let project = super::super::tests::a_project_s_directory(&["keeper"]);
+        let mut neighbour = super::super::tests::a_machine_beside(
+            &project.path().join("keeper"),
+            &project.path().join("keys"),
+            "keeper",
+        );
+        neighbour.carried.claims = updated.claims.clone();
+        let neighbours = [neighbour];
+        let beside = super::super::Asked {
+            neighbours: &neighbours,
+            ..asked
+        };
+        assert_eq!(
+            super::stand_in(&beside, (None, &plain)).expect("where it is named"),
             Some(program)
         );
-        // A neighbour's the TPM opens, and none where it is named: said.
+        // Needed, and none where it is named: said.
         std::fs::remove_file(&named).expect("removed");
-        let missing = super::sealing(Some(&named), None, [None, Some(Unlock::Tpm)].into_iter())
-            .expect_err("missing");
+        let missing = super::sealing(Some(&named), true).expect_err("missing");
         let said = atomos_error::said(missing.as_ref());
         assert!(
             said.starts_with(&format!(
@@ -613,13 +646,9 @@ mod tests {
             "{said}"
         );
         assert!(
-            super::sealing(
-                Some(&named),
-                None,
-                [None, Some(Unlock::Passphrase)].into_iter()
-            )
-            .expect("nothing asked")
-            .is_none()
+            super::sealing(Some(&named), false)
+                .expect("nothing asked")
+                .is_none()
         );
     }
 

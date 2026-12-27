@@ -22,8 +22,11 @@ atomos-journal = { workspace = true }
 atomos-secret = { workspace = true }
 # What it says once the seal is written, which the test waits for.
 atomos-test-world = { workspace = true }
-# The storage parent, the moment, and the one seal function.
+# The storage parent, the moment, the one seal function, and Setup's one
+# provisioning of atomos's NV indices.
 atomos-tpm = { workspace = true }
+# atomos's NV indices, by their one definition (decision 0094).
+atomos-tpm-model = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 thiserror = { workspace = true }

@@ -224,7 +224,10 @@ without. It is kept in the TPM, beside the minimum's counter:
   `dbx` update changes PCR 7: the next version marked good finds the record
   written under another state and writes it again (the index taken away and
   defined anew under this start's policy), so the record holds again after
-  one start marked good. Whether the owner authorization should be set and
+  one start marked good. (Amended 2026-12-26: no longer -- nothing at run
+  time takes an index away or defines one; the record of another state is
+  said and left, and a version held to the minimum alone, until the block
+  dbxappend gives the record a policy a `dbx` update does not change.) Whether the owner authorization should be set and
   sealed to PCR 7, or `TPM2_ClearControl` used, so that another system can
   neither take it away nor pump the counter, is a product question, open,
   as it changes 0078's stance.
@@ -307,24 +310,55 @@ There is **no fallback on the ESP**. A TPM is mandatory (Q-343, Q-405): a
 machine without one has no minimum, and its floor unit fails. And the ESP
 is what an attacker who can take the record away can rewrite as well.
 
-**The TPM's indices of atomos**, each defined by the unit that first needs
-it, none `TPMA_NV_ORDERLY` -- an orderly index may lose what was written
+**The TPM's indices of atomos**, each defined by atomos Setup as it
+installs the machine (amended 2026-12-26, below), none `TPMA_NV_ORDERLY` -- an orderly index may lose what was written
 since the last orderly shutdown, which a power cut is not:
 
-| Index | Kind, attributes | What it keeps | Decision |
-|---|---|---|---|
-| `0x01A70001` | counter, `AUTHWRITE\|COUNTER\|AUTHREAD\|NO_DA` | the minimum version | 0078 |
-| `0x01A70002` | ordinary, eight bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under PCR 7 | the last version marked good | this record |
-| `0x01A70003` | counter, as `0x01A70001` | the brake ledger's anchor | [0097](0097-the-velocity-brake.md) |
-| `0x01A70004` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the brake's ledger was begun at | [0097](0097-the-velocity-brake.md) |
+| Index | In the code | Kind, attributes | What it keeps | Decision |
+|---|---|---|---|---|
+| `0x01A70001` | `NvIndex::Minimum` | counter, `AUTHWRITE\|COUNTER\|AUTHREAD\|NO_DA` | the minimum version | 0078 |
+| `0x01A70002` | `NvIndex::Proven` | ordinary, eight bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under PCR 7 | the last version marked good | this record |
+| `0x01A70003` | `NvIndex::LedgerAnchor` | counter, as `0x01A70001` | the brake ledger's anchor | [0097](0097-the-velocity-brake.md) |
+| `0x01A70004` | `NvIndex::AnchorBegun` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the brake's ledger was begun at | [0097](0097-the-velocity-brake.md) |
+
+Amended 2026-12-26 (roadmap M18.4, the block tpmnv; archreview-r8 R8-6,
+archreview-r35 R35-2): the table is one type in the code,
+`atomos_tpm_model::NvIndex`, a `#[repr(u32)]` enum whose discriminant is
+each index's handle -- the compiler refuses a handle given twice (E0081),
+the collision a constant per crate once hid (R8-1) -- with each index's
+attributes, size and Name beside it. It links no TPM library, so that the
+configuration's claims, the image's facts and `atomos-tpm`, which acts on
+the TPM, read the same definition; `atomos-tpm` asks nothing of an index
+before its Name, which its attributes and its write policy make, is the
+one this table gives it. Each is defined by atomos Setup, under the owner
+hierarchy by the authorization it holds as it installs the machine, in one
+function (`atomos_tpm::nv::provision`), which counts the minimum to the
+installed version's day and writes the record where PCR 7 already holds
+the machine's own; nothing at run time defines, takes away or replaces an
+index -- one missing is said as not defined, and the check fails closed
+(D-20261223-0423-2). The record's write policy stays `PolicyPCR` over PCR 7
+by value. Setup's own branch beside it -- the `PolicyOR` with
+`PolicySecret` of the owner hierarchy, which the TPM needs where Setup's
+boot is not the one it installs for -- comes with the owner authorization
+Setup sets and escrows (roadmap M4.64): with the owner's authorization
+empty, as it is until then, any system the firmware starts would satisfy
+that branch and write the record lower, which `PolicyPCR` alone keeps it
+from. Until then a machine Setup installs has its record written by its
+first start marked good. An index of the record's shape under another
+policy -- another system's, or atomos's own after a firmware's `dbx`
+update changed PCR 7 -- is said and left as it is, never taken away
+(archreview-r37 R37-15); the record is held to as lost then, and a version
+to the minimum alone. Whether the record is bound to PCR 7 by value is the
+block dbxappend's to change.
 
 Amended 2026-12-23 (D-20261223-0242): `0x01A70005`, the mark that the
 vault was sealed in full, is no index of atomos's any more. It ended the
 staged seal's life, and there is no staged seal: atomos Setup seals the
 vault once, in its final form ([0258](0258-the-vault-sealed-to-the-tpm-at-installation.md)).
 
-Each is the owner's to take away, as the record is above: the owner's
-authorization is empty (decision 0078).
+Each is the owner's to take away: until the owner's authorization is set
+and escrowed at installation (roadmap M4.64), it is empty (decision 0078),
+and an index taken away is said at the next start, never defined again.
 
 ### Claimed
 

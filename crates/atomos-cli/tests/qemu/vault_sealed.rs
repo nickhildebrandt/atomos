@@ -104,9 +104,10 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
 
     // The installed system's first start: opened from the seal, nothing
     // asked and nothing of the vault's written -- the seal's bytes as
-    // Setup's stand-in left them, and no NV index of the vault's: the only
-    // ones the first start defines are the minimum version's and the last
-    // version proven, each by its own unit (decision 0094).
+    // Setup's stand-in left them, and no NV index defined: Setup's stand-in
+    // defined every index of atomos's at its start, where the machine takes
+    // updates, and nothing at run time defines one (decision 0094 as
+    // amended 2026-12-26).
     let Started { mut machine, .. } = sealed.started(&at, &firmware);
     let first = plain(
         &machine.waiting_for("TESTD summary", Timeout::Boot.duration(), |said| {
@@ -120,15 +121,12 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
         .expect("the machine shut down");
     drop(machine);
     assert_eq!(sealed.seal(&at), left.0, "the first start wrote no seal");
-    let mut defined = left.1.clone();
-    defined.extend([
-        atomos_image::floor::INDEX,
-        atomos_image::floor::proven::INDEX,
-    ]);
+    // Nothing at run time defines an NV index: atomos Setup defines each
+    // (decision 0094 as amended 2026-12-26).
     assert_eq!(
         Sealed::nv_indices(&at),
-        defined,
-        "the first start defined no NV index of the vault's"
+        left.1,
+        "the first start defined an NV index"
     );
 
     // A start after it: opened again from the same seal, and the second

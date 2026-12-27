@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use atomos_image::disk::{self, Slot};
 use atomos_image::gpt;
 use atomos_image::sector;
-use atomos_ledger::anchor::{self, Anchor, First, Reading};
+use atomos_ledger::anchor::{Anchor, Reading};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::administrator::{Administrator, Day, PublicKey};
 
@@ -163,41 +163,28 @@ pub enum Error {
     /// as a record nor written.
     #[error(
         "the record of the last version marked good, as atomos-update-floor.service \
-         read it from this machine's TPM into {}, is neither read nor written",
+         read it from this machine's TPM into {}, is not known: {said}",
         atomos_image::floor::DIRECTORY
     )]
-    Unrecorded(#[source] atomos_image::floor::proven::Error),
+    Unrecorded {
+        /// Why, as the unit said it.
+        said: String,
+    },
     /// The velocity brake's limits the image carries do not read.
     #[error(
         "the velocity brake's limits the image carries, {}",
         atomos_brake::limits::IN_IMAGE
     )]
     Limits(#[from] atomos_brake::limits::Error),
-    /// The TPM refused to read the velocity brake's ledger anchor.
+    /// What the brake's clock unit left of the velocity brake's ledger
+    /// anchor is no reading of it: the TPM refused, or what is there is not
+    /// the unit's.
     #[error(
-        "the TPM refused the velocity brake's ledger anchor, as the brake's clock unit read it \
-         into {}: {said}",
+        "the velocity brake's ledger anchor in the TPM, as the brake's clock unit read it into \
+         {}",
         atomos_brake::clock::ANCHOR
     )]
-    AnchorRefused {
-        /// What the unit recorded of the refusal, its lines joined.
-        said: String,
-    },
-    /// What was read of the velocity brake's ledger anchor is not the
-    /// counter atomos defines.
-    #[error(
-        "the velocity brake's ledger anchor, as read into {}",
-        atomos_brake::clock::ANCHOR
-    )]
-    Anchor(#[source] atomos_image::floor::Error),
-    /// What was read of the record beside the velocity brake's ledger
-    /// anchor is not the record atomos defines.
-    #[error(
-        "the record of the count the velocity brake's ledger anchor was begun at, as read \
-         into {}",
-        atomos_brake::clock::ANCHOR
-    )]
-    First(#[source] atomos_image::floor::first::Error),
+    Anchor(#[source] crate::kept::Unleft),
     /// The firmware's variable that names the file the boot's try is
     /// counted in names none.
     #[error(
@@ -218,10 +205,13 @@ pub enum Error {
     /// counter's.
     #[error(
         "the minimum version this machine's TPM holds, as atomos-update-floor.service read it \
-         into {}",
+         into {}, is not known: {said}",
         atomos_image::floor::DIRECTORY
     )]
-    Floor(#[source] atomos_image::floor::Error),
+    Floor {
+        /// Why, as the unit said it.
+        said: String,
+    },
     /// The minimum version the TPM holds was not read.
     #[error(
         "the minimum version this machine's TPM holds was not read: atomos-update-floor.service \
@@ -575,92 +565,56 @@ impl Machine {
     }
     /// The last version the machine ran and marked good, as
     /// the unit that reads the minimum read the TPM's record of it into
-    /// [`atomos_image::floor::DIRECTORY`] (decision 0094): lost where the TPM
-    /// said it holds no index at the record's handle -- none marked good yet,
-    /// or taken away -- where the index there holds no version, never
-    /// written or written as none, and where it is of the record's shape
-    /// under another Secure Boot state. A record of none is lost as a record
-    /// taken away is: no start writes one, and a TPM tells no first start
-    /// from one after the counter and the record were taken away.
+    /// [`atomos_image::floor::DIRECTORY`] (decision 0094,
+    /// [`crate::kept::left`]): lost where the TPM holds no index at the
+    /// record's handle -- taken away, as atomos Setup defines it --, where
+    /// the index there holds no version, never written or written as none,
+    /// and where it is of the record's shape under another write policy.
     ///
     /// # Errors
     ///
     /// [`Error::Unfloored`] for what is there and does not read, and
-    /// [`Error::Unrecorded`] for a record the TPM refused to say, another
-    /// program's index at its handle, one not of its size, or nothing left
-    /// of it at all -- none of which is taken for a record taken away.
+    /// [`Error::Unrecorded`] for a record the unit could not read -- the
+    /// TPM refused, another program's index at its handle -- or nothing
+    /// left of it at all: none of which is taken for a record taken away.
     pub fn proven(&self) -> Result<Proven, Error> {
-        use atomos_image::floor::proven::{
-            self, ABSENT, Error as Unread, FAILED, Found, POLICY, PUBLIC, VALUE,
-        };
+        use atomos_image::floor::proven::{ABSENT, FAILED, Record, UNBOUND, UNWRITTEN, VALUE};
         if let Some(failed) = self.left(FAILED)? {
-            return Err(Error::Unrecorded(Unread::from(
-                atomos_image::floor::refused(&String::from_utf8_lossy(&failed)),
-            )));
+            return Err(Error::Unrecorded {
+                said: String::from_utf8_lossy(&failed).trim_end().to_owned(),
+            });
         }
-        if self.left(ABSENT)?.is_some() {
-            return Ok(Proven::Lost(Lost::Absent));
+        for (mark, lost) in [
+            (ABSENT, Lost::Absent),
+            (UNWRITTEN, Lost::Empty),
+            (UNBOUND, Lost::Unbound),
+        ] {
+            if self.left(mark)?.is_some() {
+                return Ok(Proven::Lost(lost));
+            }
         }
-        let Some(public) = self.left(PUBLIC)? else {
-            return Err(Error::Unrecorded(Unread::Unleft));
+        let Some(value) = self.left(VALUE)? else {
+            return Err(Error::Unrecorded {
+                said: "the unit left nothing of it".to_owned(),
+            });
         };
-        let policy = self.left(POLICY)?.unwrap_or_default();
-        let value = self.left(VALUE)?;
-        let found = proven::read(&String::from_utf8_lossy(&public), &policy, value.as_deref())
-            .map_err(Error::Unrecorded)?;
-        Ok(match found {
-            Found::Record(record) => record.day().map_or(Proven::Lost(Lost::Empty), |day| {
-                Proven::Of(Day::at(0).days_later(day))
-            }),
-            Found::Unwritten => Proven::Lost(Lost::Empty),
-            Found::Unbound => Proven::Lost(Lost::Unbound),
-        })
+        let count = <[u8; 8]>::try_from(value.as_slice()).map_err(|_| Error::Unrecorded {
+            said: format!("{} bytes left of it, where it holds 8", value.len()),
+        })?;
+        Ok(Record {
+            count: u64::from_be_bytes(count),
+        }
+        .day()
+        .map_or(Proven::Lost(Lost::Empty), |day| {
+            Proven::Of(Day::at(0).days_later(day))
+        }))
     }
 
-    /// The record raised to `day`, the day of the version marked
-    /// good, where `recorded` -- what [`Machine::proven`] read -- is of an
-    /// earlier day, or lost as the TPM said it -- none there, none written,
-    /// or written under another Secure Boot state, which is then taken away
-    /// first: what it is to be written as left in
-    /// [`atomos_image::floor::DIRECTORY`] for the unit's commands to write
-    /// ([`atomos_image::floor::proven::NEXT`]), and the mark to take it away
-    /// first beside it ([`atomos_image::floor::proven::REPLACE`]). A record
-    /// not read is never written: it may hold a later day than the version
-    /// that runs. Otherwise nothing is left there. Whether it is to be
-    /// raised.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Write`] where it could not be left there, or what was left
-    /// before not taken away.
-    pub fn record_next(&self, day: Day, recorded: Proven) -> Result<bool, Error> {
-        use atomos_image::floor::proven::{NEXT, REPLACE, written};
-        let (raised, replaced) = match recorded {
-            Proven::Of(before) => (day > before, false),
-            Proven::Lost(Lost::Absent | Lost::Empty) => (true, false),
-            Proven::Lost(Lost::Unbound) => (true, true),
-            Proven::Lost(Lost::Unread) => (false, false),
-        };
-        // The mark first: a record left to be written without it would be
-        // written into an index of another policy, which the TPM refuses.
-        let replace = self.floored(REPLACE);
-        let done = if replaced {
-            std::fs::write(&replace, b"")
-        } else {
-            removed(&replace)
-        };
-        done.map_err(|source| Error::Write {
-            path: replace,
-            source,
-        })?;
-        let next = self.floored(NEXT);
-        let done = if raised {
-            std::fs::write(&next, written(atomos_image::floor::count(day.number())))
-        } else {
-            removed(&next)
-        };
-        done.map_err(|source| Error::Write { path: next, source })?;
-        Ok(raised)
+    /// The directory the unit that reads the minimum leaves what it read
+    /// in, [`atomos_image::floor::DIRECTORY`], under the root.
+    #[must_use]
+    pub fn floor_directory(&self) -> PathBuf {
+        self.path(atomos_image::floor::DIRECTORY.trim_start_matches('/'))
     }
 
     /// `file` of [`atomos_image::floor::DIRECTORY`], under the root.
@@ -683,36 +637,35 @@ impl Machine {
     }
 
     /// The minimum version the machine's TPM holds, as its unit read it
-    /// into [`atomos_image::floor::DIRECTORY`] (decision 0078): read there,
-    /// as the writer's sandbox reaches no TPM, and held to be the counter
-    /// atomos defines by the Name the TPM gives it. Where the TPM refused
-    /// the unit, the cause it recorded ([`atomos_image::floor::refused`]) --
-    /// an index of another kind at the handle named before it.
+    /// into [`atomos_image::floor::DIRECTORY`] (decision 0078,
+    /// [`crate::kept::left`]): read there, as the writer's sandbox reaches no
+    /// TPM; the unit held it to the Name atomos defines it with before it
+    /// read it. Where it could not, why, as it said it.
     ///
     /// # Errors
     ///
     /// [`Error::Unfloored`] where the unit left nothing -- the unit has not
-    /// run -- and [`Error::Floor`] where the TPM refused it, or what it left
-    /// is not the counter.
+    /// run -- and [`Error::Floor`] where it could not read the counter, or
+    /// what it left is not a count.
     pub fn floor(&self) -> Result<atomos_image::floor::Floor, Error> {
-        use atomos_image::floor::{COUNT, DIRECTORY, FAILED, PUBLIC, named, read, refused};
-        let directory = DIRECTORY.trim_start_matches('/');
-        let left = |file: &str| self.left(file);
-        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-        let public = left(PUBLIC)?;
-        if let Some(failed) = left(FAILED)? {
-            if let Some(public) = &public {
-                named(&text(public)).map_err(Error::Floor)?;
-            }
-            return Err(Error::Floor(refused(&text(&failed))));
+        use atomos_image::floor::{COUNT, FAILED, Floor};
+        if let Some(failed) = self.left(FAILED)? {
+            return Err(Error::Floor {
+                said: String::from_utf8_lossy(&failed).trim_end().to_owned(),
+            });
         }
-        let unfloored = |file: &str| Error::Unfloored {
-            path: self.path(&format!("{directory}/{file}")),
-            source: std::io::ErrorKind::NotFound.into(),
+        let Some(count) = self.left(COUNT)? else {
+            return Err(Error::Unfloored {
+                path: self.floored(COUNT),
+                source: std::io::ErrorKind::NotFound.into(),
+            });
         };
-        let public = public.ok_or_else(|| unfloored(PUBLIC))?;
-        let count = left(COUNT)?.ok_or_else(|| unfloored(COUNT))?;
-        read(&text(&public), &count).map_err(Error::Floor)
+        let count = <[u8; 8]>::try_from(count.as_slice()).map_err(|_| Error::Floor {
+            said: format!("{} bytes left of it, where it holds 8", count.len()),
+        })?;
+        Ok(Floor {
+            count: u64::from_be_bytes(count),
+        })
     }
 
     /// The minimum version the machine's TPM holds ([`Machine::floor`]), as
@@ -1020,70 +973,32 @@ impl Machine {
     }
 }
 
-/// `path` taken away, where it is there.
-fn removed(path: &Path) -> Result<(), std::io::Error> {
-    match std::fs::remove_file(path) {
-        Err(source) if source.kind() != std::io::ErrorKind::NotFound => Err(source),
-        _ => Ok(()),
-    }
-}
-
 impl Anchor for Machine {
     type Error = Error;
 
-    /// The count of the velocity brake's ledger anchor in the TPM
-    /// ([`atomos_image::floor::LEDGER_ANCHOR`]), as its unit read it into
-    /// [`atomos_brake::clock::ANCHOR`] before this pass, and whether it is
-    /// still at the count it was begun at, as the record beside it says
-    /// ([`atomos_image::floor::first`]): the count it holds, or none written
-    /// yet -- the count a begin read, which nothing raises before it is
-    /// written. None where the TPM holds no count of it
-    /// ([`atomos_image::floor::UNDEFINED`]) -- never begun, or taken away --
-    /// or why nothing is known: the TPM did not answer, or what it read is
-    /// not the counter, or the record, atomos defines.
+    /// The velocity brake's ledger anchor in the TPM
+    /// ([`atomos_tpm_model::NvIndex::LedgerAnchor`]), as the brake's clock
+    /// unit read it into [`atomos_brake::clock::ANCHOR`] before this pass
+    /// ([`crate::kept::left_anchor`]): counted, still at the count it was
+    /// begun at as the record beside it says, or never counted.
     ///
     /// # Errors
     ///
-    /// [`Error::AnchorRefused`] where the TPM refused, [`Error::Read`] where
-    /// what the unit left does not read, [`Error::Anchor`] where it is not
-    /// the counter atomos defines, and [`Error::First`] where the record is
-    /// not atomos's.
+    /// [`Error::Anchor`] where the unit could not read it, or what it left
+    /// is no reading; [`Error::Read`] where what it left does not read.
     fn held(&self) -> Result<Reading, Error> {
-        use atomos_image::floor::{
-            COUNT, FAILED, LEDGER_ANCHOR, PUBLIC, UNDEFINED, counted, first,
-        };
+        use crate::kept::{ANCHOR_FAILED, ANCHOR_READING, anchor_left};
         let directory = self.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
-        if directory.join(UNDEFINED).is_file() {
-            return Ok(Reading::Undefined);
-        }
-        for refused in [FAILED, first::FAILED] {
-            if let Ok(failed) = std::fs::read_to_string(directory.join(refused)) {
-                return Err(Error::AnchorRefused {
-                    said: failed.trim_end().replace('\n', ": "),
-                });
-            }
-        }
         let read = |name: &str| {
             let path = directory.join(name);
-            std::fs::read(&path).map_err(|source| Error::Read { path, source })
+            match std::fs::read_to_string(&path) {
+                Ok(text) => Ok(Some(text)),
+                Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(source) => Err(Error::Read { path, source }),
+            }
         };
-        let public = String::from_utf8_lossy(&read(PUBLIC)?).into_owned();
-        let count = counted(LEDGER_ANCHOR.index, &public, &read(COUNT)?).map_err(Error::Anchor)?;
-        // The record: none where the unit found none there -- and unknown
-        // until it read it, which it does after the counter.
-        if directory.join(first::ABSENT).is_file() {
-            return Ok(anchor::counter(count, First::Absent));
-        }
-        let recorded = String::from_utf8_lossy(&read(first::PUBLIC)?).into_owned();
-        let value = if directory.join(first::UNWRITTEN).is_file() {
-            None
-        } else {
-            Some(read(first::VALUE)?)
-        };
-        let first = match first::read(&recorded, value.as_deref()).map_err(Error::First)? {
-            Some(first) => First::Holds(first),
-            None => First::Unwritten,
-        };
-        Ok(anchor::counter(count, first))
+        let failed = read(ANCHOR_FAILED)?;
+        let reading = read(ANCHOR_READING)?;
+        anchor_left(reading.as_deref(), failed.as_deref()).map_err(Error::Anchor)
     }
 }

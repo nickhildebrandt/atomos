@@ -43,7 +43,6 @@ crates/atomos-engine/src/secure_boot.rs	standard	Authenticode's digest of a PE i
 crates/atomos-engine/src/store.rs	content	each piece of a kept entry, and a test image's UKI and daemon, each one value, put into the framed name as fields; and every download's bytes -- a program's, a package's, a recipe's source -- held to the SHA-256 it is pinned by at every read (Q-307)
 crates/atomos-engine/src/world.rs	standard	RFC 4034's DS record: the SHA-256 of the owner's wire name and the DNSKEY
 crates/atomos-feeds/src/zone.rs	content	a zone's body, whose digest is its serial
-crates/atomos-image/src/floor/mod.rs	standard	TPM 2.0's Name of an NV index (TPMS_NV_PUBLIC)
 crates/atomos-image/src/pcr.rs	standard	TPM 2.0's PCR extend and PolicyPCR digests
 crates/atomos-image/src/verity.rs	standard	dm-verity's hash tree: the salt, then each block
 crates/atomos-ledger/src/hash.rs	standard	RFC 9162's leaf and node hashes (section 2.1.1: 0x00 before a leaf, 0x01 before two children), which C2SP's tlog-tiles fixes to SHA-256
@@ -78,7 +77,8 @@ crates/atomos-testd/src/scanners/asking.rs	content	a scanned page's own bytes, r
 crates/atomos-testd/src/scanners/mod.rs	content	a simulated scanner's page, its own bytes, said as it stands so that a scan of it is held to them
 crates/atomos-testkit/src/executable.rs	content	a test program's bytes, whose digest names its copy
 crates/atomos-testkit/src/tpm.rs	standard	a measurement extended into a software TPM's PCR as the TPM extends one (TPM 2.0 Part 1): the SHA-256 of the event, handed to tpm2_pcrextend
-crates/atomos-tpm/src/policy.rs	standard	TPM 2.0's policy digests of PolicyPCR and PolicyAuthorize (Part 3, §23.7 and §23.16) and the PCRs' composite digest, worked out in software as the TPM computes them, held equal to systemd-creds's
+crates/atomos-tpm-model/src/lib.rs	standard	TPM 2.0's Name of an NV index (Part 1, §16): the name algorithm's identifier and the SHA-256 of its marshalled TPMS_NV_PUBLIC
+crates/atomos-tpm/src/policy.rs	standard	TPM 2.0's policy digests of PolicyPCR, PolicyAuthorize, PolicySecret and PolicyOR (Part 3, §23.7, §23.16, §23.4 and §23.6) and the PCRs' composite digest, worked out in software as the TPM computes them, held equal to systemd-creds's and to the TPM's own trial sessions
 crates/atomos-update/src/esp.rs	content	a file on the ESP read back in pieces, and a written UKI, held to the manifest's digest
 crates/atomos-update/src/written.rs	content	a fetched manifest's bytes, the statement its publisher signs, and a file read as it is written
 crates/atomos-vault/src/administrator/key.rs	standard	OpenSSH's key fingerprint: the SHA-256 of the key's blob

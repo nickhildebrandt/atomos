@@ -720,7 +720,7 @@ mod tests {
             claims
                 .iter()
                 .map(|claim| claim.id.as_str())
-                .take(19)
+                .take(20)
                 .collect::<Vec<_>>(),
             [
                 "updates:slot",
@@ -737,6 +737,7 @@ mod tests {
                 "updates:receiver_unix_alone",
                 "updates:receiver_sees_its_sockets",
                 "updates:units",
+                "updates:anchor_indices",
                 "updates:writer",
                 "updates:writer_unreached",
                 "updates:writer_alone",

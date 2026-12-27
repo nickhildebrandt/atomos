@@ -16,6 +16,7 @@ use atomos_cache::usage::Reference;
 use atomos_output::Output;
 use atomos_programs::every_image;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
+use atomos_test_image::fitting::StandIns;
 
 use super::enrolling::Enrolled;
 use super::fixtures::Daemon;
@@ -65,6 +66,10 @@ impl Prober {
     }
 }
 
+/// The stand-ins for atomos Setup of a machine that needs none: the
+/// prober's, whose vault no TPM opens and which takes no update.
+const ALONE: StandIns<'static> = (None, None);
+
 /// The prober, built from [`PROBER`] into `prober/` under the cache: quick
 /// once its steps are kept, like any build. Its system, and the UKI of the
 /// image made from it for a test, which it is started from: the daemon that
@@ -100,7 +105,7 @@ pub(super) fn prober(
     shared_with(root, &made.record, &made.cached)?;
     let (shipped, system) = crate::slot::read(&made.uki)?;
     // The prober's own tests place no file.
-    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), Daemon::of(testd, &[]), None)?;
+    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), Daemon::of(testd, &[]), ALONE)?;
     under_its_own(system, &fitted, &keys)
 }
 
@@ -650,18 +655,25 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 /// program's digest is part of -- a newer stand-in is another image, as a
 /// newer daemon is.
 ///
+/// With `provisioning`, that program and the day it counts the minimum to,
+/// as a machine that takes updates needs ([`TestFitting::provisioning`]):
+/// the program's digest part of the name as well, the day the shipped
+/// image's own.
+///
 /// [`TestFitting::setup`]: atomos_test_image::fitting::TestFitting::setup
+/// [`TestFitting::provisioning`]: atomos_test_image::fitting::TestFitting::provisioning
 pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
     testd: Daemon<'_>,
-    setup: Option<&[u8]>,
+    (setup, provisioning): StandIns<'_>,
 ) -> Result<Vec<u8>, Error> {
     let made = || {
         atomos_test_image::tested(
             shipped,
             &atomos_test_image::fitting::TestFitting {
                 setup,
+                provisioning,
                 ..testd.fitting()
             },
         )
@@ -673,7 +685,8 @@ pub(super) fn fitted_for_a_test(
     let directory = root.join(atomos_engine::store::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, setup);
+    let program = setup.or(provisioning.map(|(program, _)| program));
+    let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, program);
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
     let _held = Lease::taken(root, Some(&Anchor::File(image.to_owned())), None)
@@ -2004,8 +2017,13 @@ mod tests {
         )
         .expect("kept");
         assert_eq!(
-            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &[]), None)
-                .expect("kept"),
+            super::fitted_for_a_test(
+                root,
+                (&image, shipped),
+                super::Daemon::of(testd, &[]),
+                (None, None)
+            )
+            .expect("kept"),
             b"made before"
         );
         // One that stands in for atomos Setup is another image, kept under
@@ -2028,7 +2046,7 @@ mod tests {
                 root,
                 (&image, shipped),
                 super::Daemon::of(testd, &[]),
-                Some(setup)
+                (Some(setup), None)
             )
             .expect("kept"),
             b"made with Setup's stand-in"
@@ -2039,7 +2057,7 @@ mod tests {
             root,
             (&image, b"#!/bin/sh"),
             super::Daemon::of(testd, &[]),
-            Some(setup),
+            (Some(setup), None),
         )
         .expect_err("no UKI");
         assert!(
@@ -2098,7 +2116,8 @@ mod tests {
         std::fs::write(&image, b"an image").expect("an image");
         let shipped = a_uki_to_fit();
         let testd = super::Daemon::of(b"the daemon", &[]);
-        let made = super::fitted_for_a_test(root, (&image, &shipped), testd, None).expect("made");
+        let made =
+            super::fitted_for_a_test(root, (&image, &shipped), testd, (None, None)).expect("made");
         assert_eq!(
             made,
             atomos_test_image::tested(&shipped, &testd.fitting()).expect("fitted")
@@ -2116,11 +2135,12 @@ mod tests {
             "no partial file left"
         );
         assert_eq!(
-            super::fitted_for_a_test(root, (&image, &shipped), testd, None).expect("served"),
+            super::fitted_for_a_test(root, (&image, &shipped), testd, (None, None))
+                .expect("served"),
             made
         );
         // An image that is no UKI is refused, and nothing is kept for it.
-        let refused = super::fitted_for_a_test(root, (&image, b"#!/bin/sh"), testd, None)
+        let refused = super::fitted_for_a_test(root, (&image, b"#!/bin/sh"), testd, (None, None))
             .expect_err("no UKI");
         assert!(
             atomos_error::said(refused.as_ref())
@@ -2171,7 +2191,7 @@ mod tests {
                 root,
                 (&image, shipped),
                 super::Daemon::of(testd, &laid),
-                setup,
+                (setup, None),
             )
             .expect_err("no UKI to make it of");
             assert!(
@@ -2184,9 +2204,13 @@ mod tests {
             );
         }
         // Without files to place, the cache is where it is looked for.
-        let plain =
-            super::fitted_for_a_test(root, (&image, shipped), super::Daemon::of(testd, &[]), None)
-                .expect_err("no UKI to make it of");
+        let plain = super::fitted_for_a_test(
+            root,
+            (&image, shipped),
+            super::Daemon::of(testd, &[]),
+            (None, None),
+        )
+        .expect_err("no UKI to make it of");
         assert!(
             atomos_error::said(plain.as_ref()).starts_with(making),
             "{plain:?}"

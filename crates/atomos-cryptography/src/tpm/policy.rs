@@ -282,7 +282,7 @@ impl Tpm {
         let result = self
             .context
             .tr_get_name(key.into())
-            .map_err(|why| refused("TPM2_LoadExternal", why))
+            .map_err(|why| refused("Esys_TR_GetName", why))
             .and_then(|name| then(self, key, &name));
         self.flushed(key.into());
         result

@@ -14,22 +14,17 @@
 
 mod common;
 
-use std::io::Write as _;
-use std::net::{TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 
 use atomos_cryptography::public_key::{Curve, ecdsa_verified};
-use atomos_cryptography::tls::Uninterrupted;
 use atomos_cryptography::tpm::{self, Device, Tpm};
-use atomos_testkit::timeout::Timeout;
-use atomos_testkit::tpm::{Emulator as SoftwareTpm, PARENTS, verified_by_openssl};
+use atomos_testkit::tpm::{Emulator as SoftwareTpm, Interposed, PARENTS, verified_by_openssl};
 use atomos_tpm::Error;
 use atomos_tpm::key::{self, ATTRIBUTES, KeyBlob};
 use atomos_tpm::parent::{self, HANDLE};
 use atomos_tpm::policy::{Moment, SignedPolicy};
 
-use common::{ImageKey, message, opened, refused_by_the_tpm};
+use common::{ImageKey, opened, refused_by_the_tpm};
 
 /// What PCR `pcr` holds.
 fn pcr(tpm: &mut Tpm, pcr: u8) -> [u8; 32] {
@@ -611,143 +606,12 @@ const TPM_RC_PCR_CHANGED: u32 = 0x0000_0128;
 /// not offer.
 const TPM_RC_CURVE_OF_THE_PARAMETERS: u32 = 0x0000_01e6;
 
-/// What the stand-in answers itself: for a command's code, the response
-/// code it refuses it with, or nothing, where the emulator answers.
-type Answering = Box<dyn FnMut(u32) -> Option<u32> + Send>;
-
-/// A TPM whose answers a test chooses: a stand-in on the loopback address
-/// in front of an emulator, both its channels, handing each command on and
-/// its answer back -- but a command [`Self::answering`] names, which it
-/// answers itself with that response code alone, as a TPM refusing it
-/// does: the fault a sound emulator never answers, where the program asks
-/// (fault injection). A refusal carries no session, so a salted session's
-/// answers, which the emulator signs, are never forged.
-struct Interposed {
-    /// The port of its commands; its control channel is at the next.
-    port: u16,
-    /// The code of every command it was sent, in order.
-    asked: Arc<Mutex<Vec<u32>>>,
-    /// What it answers itself.
-    answering: Arc<Mutex<Answering>>,
-}
-
-impl Interposed {
-    /// The stand-in in front of `emulator`, handing every command on.
-    fn before(emulator: &SoftwareTpm) -> Self {
-        let (commands, control) = two_ports();
-        let port = commands.local_addr().expect("bound").port();
-        let behind = emulator.port();
-        let asked = Arc::new(Mutex::new(Vec::new()));
-        let answering: Arc<Mutex<Answering>> = Arc::new(Mutex::new(Box::new(|_| None)));
-        let (said, answers) = (Arc::clone(&asked), Arc::clone(&answering));
-        std::thread::spawn(move || {
-            for client in commands.incoming().map_while(Result::ok) {
-                let tpm = connected(behind);
-                let (said, answers) = (Arc::clone(&said), Arc::clone(&answers));
-                std::thread::spawn(move || handed_on(client, tpm, &answers, &said));
-            }
-        });
-        std::thread::spawn(move || {
-            for client in control.incoming().map_while(Result::ok) {
-                relayed(&client, &connected(behind + 1));
-            }
-        });
-        Self {
-            port,
-            asked,
-            answering,
-        }
-    }
-
-    /// From now on, `answer` decides which commands it answers itself.
-    fn answering(&self, answer: impl FnMut(u32) -> Option<u32> + Send + 'static) {
-        *self.answering.lock().expect("held") = Box::new(answer);
-    }
-
-    /// How many commands of `code` it was sent, and forgets them.
-    fn asked(&self, code: u32) -> usize {
-        let mut asked = self.asked.lock().expect("held");
-        let count = asked.iter().filter(|&&asked| asked == code).count();
-        asked.clear();
-        count
-    }
-
-    /// The TPM behind it, opened as a program of the crate opens one.
-    fn opened(&self) -> Tpm {
-        Tpm::open(Device::Emulator { port: self.port }).expect("the TPM answers")
-    }
-}
-
-/// Two listeners on the loopback address, at a port and the next, as
-/// `swtpm`'s channels are.
-fn two_ports() -> (TcpListener, TcpListener) {
-    for _ in 0..64 {
-        let commands = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = commands.local_addr().expect("bound").port();
-        if let Some(control) = port
-            .checked_add(1)
-            .and_then(|next| TcpListener::bind(("127.0.0.1", next)).ok())
-        {
-            return (commands, control);
-        }
-    }
-    panic!("no two free ports side by side in 64 tries");
-}
-
-/// A connection to the emulator's channel at `port`.
-fn connected(port: u16) -> TcpStream {
-    TcpStream::connect(("127.0.0.1", port)).expect("the emulator listens")
-}
-
-/// Each command `client` sends, handed on to `tpm` and its answer back, or
-/// answered as `answering` says; ends where either side does.
-fn handed_on(
-    mut client: TcpStream,
-    tpm: TcpStream,
-    answering: &Mutex<Answering>,
-    asked: &Mutex<Vec<u32>>,
-) {
-    let mut tpm = Uninterrupted::new(tpm, Timeout::Answer.duration());
-    while let Some(command) = message(&mut client) {
-        let code = u32::from_be_bytes([command[6], command[7], command[8], command[9]]);
-        asked.lock().expect("held").push(code);
-        let refused = (answering.lock().expect("held"))(code);
-        let answer = match refused {
-            // TPM_ST_NO_SESSIONS, ten bytes, the response code.
-            Some(code) => [&[0x80, 0x01, 0, 0, 0, 10][..], &code.to_be_bytes()].concat(),
-            None => match tpm
-                .write_all(&command)
-                .ok()
-                .and_then(|()| message(&mut tpm))
-            {
-                Some(answer) => answer,
-                None => return,
-            },
-        };
-        if client.write_all(&answer).is_err() {
-            return;
-        }
-    }
-}
-
-/// The control channel's bytes copied both ways until either side ends,
-/// each wait for a side bounded.
-fn relayed(client: &TcpStream, tpm: &TcpStream) {
-    let within = Timeout::Answer.duration();
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            let _copied = std::io::copy(
-                &mut Uninterrupted::new(tpm, within),
-                &mut Uninterrupted::new(client, within),
-            );
-            let _ended = client.shutdown(std::net::Shutdown::Write);
-        });
-        let _copied = std::io::copy(
-            &mut Uninterrupted::new(client, within),
-            &mut Uninterrupted::new(tpm, within),
-        );
-        let _ended = tpm.shutdown(std::net::Shutdown::Write);
-    });
+/// The TPM behind `interposed`, opened as a program of the crate opens one.
+fn through(interposed: &Interposed) -> Tpm {
+    Tpm::open(Device::Emulator {
+        port: interposed.port(),
+    })
+    .expect("the TPM answers")
 }
 
 /// `message` signed by `blob` in the machine's moment, on `tpm`.
@@ -776,7 +640,7 @@ fn a_tpm_without_p_384_has_the_anchor_key_made_and_signing_on_p_256() {
     let interposed = Interposed::before(&machine.tpm);
     interposed
         .answering(|code| (code == TPM_CC_TEST_PARMS).then_some(TPM_RC_CURVE_OF_THE_PARAMETERS));
-    let mut tpm = interposed.opened();
+    let mut tpm = through(&interposed);
     assert_eq!(tpm.offers(Curve::P384), Ok(false));
     let parent = parent::take(&mut tpm).expect("a parent");
     let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
@@ -799,7 +663,7 @@ fn a_session_a_measurement_broke_is_started_again_and_after_30_refused_said() {
     let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
     let (blob, public) = made(&machine);
     let interposed = Interposed::before(&machine.tpm);
-    let mut tpm = interposed.opened();
+    let mut tpm = through(&interposed);
     let mut first = true;
     interposed.answering(move |code| {
         (code == TPM_CC_SIGN && std::mem::take(&mut first)).then_some(TPM_RC_PCR_CHANGED)
@@ -832,7 +696,7 @@ fn a_command_the_tpm_refuses_after_another_it_answered_is_refused_by_its_name() 
     let emulator = SoftwareTpm::started(directory.path());
     emulator.with_parent(PARENTS[0], directory.path());
     let interposed = Interposed::before(&emulator);
-    let mut tpm = interposed.opened();
+    let mut tpm = through(&interposed);
     let mut reads = 0;
     interposed.answering(move |code| {
         reads += usize::from(code == TPM_CC_READ_PUBLIC);

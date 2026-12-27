@@ -82,10 +82,22 @@ pub const ID: ModuleId = ModuleId::new("updates");
 /// `systemd-bless-boot` and the check that holds it back.
 const PACKAGES: &[&str] = &["systemd-boot"];
 
-/// The library `atomos-update` is linked against and the tools its units
-/// keep the minimum version in the TPM with (decision 0078), for a machine
-/// an administrator pushes versions to.
-const UPDATING: &[&str] = &["libssl3t64", "tpm2-tools"];
+/// What `atomos-update` is linked against -- OpenSSL, and the TPM Software
+/// Stack it keeps the minimum version, the record of the last version
+/// marked good and the brake ledger's anchor in the TPM through
+/// (`atomos-tpm`, decisions 0078, 0094 and 0097): ESAPI, the response codes,
+/// marshalling, the device's TCTI and the loader of TCTIs -- and the tools
+/// the brake's clock unit reads the TPM's clock with until `atomos-tpm`
+/// reads it, for a machine an administrator pushes versions to.
+const UPDATING: &[&str] = &[
+    "libssl3t64",
+    systemd::TPM_STACK[0],
+    systemd::TPM_STACK[1],
+    systemd::TPM_STACK[2],
+    systemd::TPM_STACK[3],
+    "libtss2-tctildr0t64",
+    "tpm2-tools",
+];
 
 /// What holds `boot-complete.target` back while any unit failed.
 const CHECK: &str = "systemd-boot-check-no-failures.service";
@@ -101,12 +113,10 @@ const NO_FAILURE_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 /// The minimum's read as a check of the boot's assessment (decision 0078):
 /// it reads the TPM, and so waits for it ([`systemd::Prerequisite::Tpm`]).
 /// Judged at its first start, as every check is: a version below the
-/// minimum stays below it however often it is read. Its shell still waits
-/// today inside that start: it tries any failure again, a TPM that does
-/// not answer included, for up to a minute
-/// ([`atomos_image::floor::READ_PATIENCE`]). The change that takes the
-/// generated shell programs off images ends that wait (archreview-r1
-/// item 3).
+/// minimum stays below it however often it is read. Its program asks the
+/// TPM once (`atomos-update floor read`, through `atomos-tpm`) and waits
+/// out nothing: a TPM that does not answer is said, and the check fails
+/// (archreview-r1 item 3, the generated shell programs taken off images).
 const FLOOR_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: FLOOR,
     prerequisites: &[systemd::Prerequisite::Tpm],

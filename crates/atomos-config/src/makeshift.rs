@@ -331,13 +331,8 @@ impl Makeshift {
 /// inventory's of 2026-12-23.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Makeshift {
-    /// The minimum version in the TPM: its NV index read and defined in a shell, and the wait for
-    /// the clock (F4, F5).
-    UpdateFloor,
-    /// The minimum version raised: the record of the version proven and the NV counter raised in
-    /// shells (F6).
-    UpdateRaise,
-    /// The brake's anchor of the TPM's clock, read and kept in a shell (F4).
+    /// The brake's reading of the TPM's clock, in a shell by `tpm2_readclock` until `atomos-tpm`
+    /// reads it (F4); its anchor is kept by `atomos-update brake anchor` since 2026-12-26.
     UpdateBrakeClock,
     /// The memory controllers' corrected errors, counted by a shell over EDAC's files (F10).
     MemoryErrors,
@@ -450,8 +445,6 @@ pub enum Makeshift {
 impl Makeshift {
     /// Every member, in the order of the list.
     pub const ALL: &'static [Self] = &[
-        Self::UpdateFloor,
-        Self::UpdateRaise,
         Self::UpdateBrakeClock,
         Self::MemoryErrors,
         Self::Sensors,
@@ -497,8 +490,6 @@ impl Makeshift {
     #[must_use]
     pub const fn record(self) -> Record {
         match self {
-            Self::UpdateFloor => UPDATE_FLOOR,
-            Self::UpdateRaise => UPDATE_RAISE,
             Self::UpdateBrakeClock => UPDATE_BRAKE_CLOCK,
             Self::MemoryErrors => MEMORY_ERRORS,
             Self::Sensors => SENSORS,
@@ -542,29 +533,11 @@ impl Makeshift {
     }
 }
 
-/// The record of [`Makeshift::UpdateFloor`].
-const UPDATE_FLOOR: Record = Record {
-    places: &["etc/systemd/system/atomos-update-floor.service"],
-    kinds: &[Kind::Interpreted, Kind::Privileged],
-    what: "the TPM-held minimum version, kept by tpm2-tools in a shell",
-    until: "2027-01-15",
-    carriers: &["M18.4", "M4.64", "M9.75"],
-};
-
-/// The record of [`Makeshift::UpdateRaise`].
-const UPDATE_RAISE: Record = Record {
-    places: &["etc/systemd/system/atomos-update-raise.service"],
-    kinds: &[Kind::Interpreted],
-    what: "the raise of the minimum version, in shells",
-    until: "2027-01-15",
-    carriers: &["M18.4", "M9.75", "M9.22"],
-};
-
 /// The record of [`Makeshift::UpdateBrakeClock`].
 const UPDATE_BRAKE_CLOCK: Record = Record {
     places: &["etc/systemd/system/atomos-update-brake-clock.service"],
     kinds: &[Kind::Interpreted],
-    what: "the brake's anchor in the TPM's clock, kept in a shell",
+    what: "the brake's reading of the TPM's clock, in a shell",
     until: "2027-01-15",
     carriers: &["M18.4"],
 };
@@ -1202,7 +1175,7 @@ mod tests {
 
     #[test]
     fn a_member_covers_its_places_in_its_kinds_alone() {
-        let place = "etc/systemd/system/atomos-update-raise.service";
+        let place = "etc/systemd/system/atomos-update-brake-clock.service";
         assert!(admitted(place, Kind::Interpreted));
         assert!(!admitted(place, Kind::Privileged));
         assert!(!admitted(place, Kind::Script));
@@ -1215,7 +1188,10 @@ mod tests {
             kind: Kind::Interpreted,
             lines: Vec::new(),
         };
-        assert_eq!(Makeshift::covering(&finding), Some(Makeshift::UpdateRaise));
+        assert_eq!(
+            Makeshift::covering(&finding),
+            Some(Makeshift::UpdateBrakeClock)
+        );
     }
 
     #[test]

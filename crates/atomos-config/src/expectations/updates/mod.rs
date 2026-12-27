@@ -50,14 +50,16 @@
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::Scope;
+use atomos_tpm_model::NvIndex;
 
 use super::delivery::THE_COMMAND_LINE;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::update::{
-    BRAKE, FALLBACK, FLOOR, FLOOR_EPOCH_DAY, FLOOR_INDEX, FLOOR_READ_COUNT,
-    FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD, FLOOR_READ_RECORD_PUBLIC,
-    FLOOR_READ_RECORD_REFUSED, HARDWARE, PROVEN_INDEX, RAISE, RAISE_TIMEOUT, RECOVERY,
+    BRAKE, BRAKE_CLOCK, FALLBACK, FLOOR, FLOOR_CLAIM, FLOOR_EPOCH_DAY, FLOOR_READ_COUNT,
+    FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD, FLOOR_READ_RECORD_REFUSED,
+    FLOOR_READ_RECORD_UNBOUND, FLOOR_READ_RECORD_UNWRITTEN, HARDWARE, RAISE, RAISE_TIMEOUT,
+    RECOVERY,
 };
 
 mod pushed;
@@ -265,6 +267,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if pushed {
         claims.extend(pushed::receiver_claims(&origin));
         claims.push(pushed::units(origin.clone(), settable));
+        claims.push(anchor_indices(origin.clone()));
         claims.extend(pushed::writer_claims(&origin, settable));
     }
     claims.extend(hardware_claims(&origin));
@@ -272,6 +275,42 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     claims.extend(published.recovery.as_ref().map(recovered));
     claims.extend(waiting::unprivileged(config, origin));
     claims
+}
+
+/// Where the breaker of `updates:anchor_indices` keeps which index of
+/// atomos's another program's took the place of, and what it held.
+const FOREIGN_KEPT: &str = "/run/atomos-broken-anchor-index";
+
+/// The claim `updates:anchor_indices`, on a machine versions are pushed to:
+/// the velocity brake's clock unit ([`BRAKE_CLOCK`], decision 0097),
+/// started again, ends well -- the ledger's anchor and the record of the
+/// count it was begun at read through `atomos-tpm`, each held to the Name
+/// atomos Setup defined it with (decision 0094 as amended 2026-12-26).
+/// Broken by the test's stand-in for Setup setting another program's index
+/// at the handle of one of them, which the unit refuses for what it is and
+/// fails on; mended by atomos's defined there again as it was, which
+/// refuses unless the other program's index is there as it was set --
+/// never taken away, reset or written by the unit.
+fn anchor_indices(origin: Origin) -> Expectation {
+    use atomos_test_world::{SETUP_NV, SETUP_NV_FOREIGN, SETUP_NV_OWN, SETUP_PROGRAM};
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("{SETUP_PROGRAM} {SETUP_NV} {SETUP_NV_FOREIGN} {FOREIGN_KEPT}"),
+            mends: format!(
+                "{SETUP_PROGRAM} {SETUP_NV} {SETUP_NV_OWN} {FOREIGN_KEPT} && rm {FOREIGN_KEPT}"
+            ),
+        },
+        id: "updates:anchor_indices".to_owned(),
+        level: Level::Two,
+        origin,
+        // The unit's own limit, three minutes, and a minute for a start job
+        // queued behind another.
+        check: Check::CommandSucceeds {
+            argv: ["timeout", "240", "systemctl", "start", BRAKE_CLOCK]
+                .map(str::to_owned)
+                .to_vec(),
+        },
+    }
 }
 
 /// The claims of the hardware's unit (`atomos-update hardware`, decision
@@ -416,7 +455,7 @@ struct Unset<'a> {
 
 /// Where a machine has them: `tpm2_nvread` of the index `index` told the
 /// TPM's resource manager, the index its own authority -- the counter's
-/// ([`FLOOR_INDEX`]) or the record's ([`PROVEN_INDEX`]).
+/// ([`NvIndex::Minimum`]) or the record's ([`NvIndex::Proven`]).
 fn on_the_machine(index: u32) -> String {
     format!("TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvread -C {index:#x} -s 8 {index:#x}")
 }
@@ -564,14 +603,18 @@ fn floored_on_the_machine(half: Half, settable: bool) -> Check {
             raised: &raised,
             read: FLOOR_READ_RECORD,
             refused: FLOOR_READ_RECORD_REFUSED,
-            none: &[FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD_PUBLIC],
+            none: &[
+                FLOOR_READ_NO_RECORD,
+                FLOOR_READ_RECORD_UNWRITTEN,
+                FLOOR_READ_RECORD_UNBOUND,
+            ],
         },
     });
     Check::CommandSucceeds {
         argv: floor_held(&Floored {
             os_release: "/usr/lib/os-release",
-            counted: &on_the_machine(FLOOR_INDEX),
-            recorded: &on_the_machine(PROVEN_INDEX),
+            counted: &on_the_machine(NvIndex::Minimum.handle()),
+            recorded: &on_the_machine(NvIndex::Proven.handle()),
             said: &super::reading::read(&format!("-b -o cat --no-pager -u {FLOOR}")),
             half,
             // The raise's own timeout, and half a minute for the claim to
@@ -591,7 +634,7 @@ fn floored(origin: Origin, settable: bool) -> Expectation {
             breaks: RENAMED.to_owned(),
             mends: NAMED_AGAIN.to_owned(),
         },
-        id: "updates:floor".to_owned(),
+        id: FLOOR_CLAIM.to_owned(),
         level: Level::Three,
         origin,
         check: floored_on_the_machine(Half::Counter, settable),
@@ -620,34 +663,23 @@ const RENAMED_INSTEAD: &str = "/run/atomos-broken-record.renamed";
 
 /// The claim `updates:recorded` ([`floor_held`] of the record beside the
 /// counter, decision 0094): broken by the record written one day lower --
-/// under the policy it is written by, PCR 7 of this start, as only a start
-/// of atomos's writes it -- and mended by what it held written back. Where
-/// no record is there yet -- no version marked good raised the minimum --
-/// it is broken as `updates:floor` is, by the version's day; the record's index looked for first, as lowering one
-/// that is not there fails (the pairwise variants' breaking runs of
-/// 02559723).
+/// under its write policy, PCR 7 of this start, as
+/// only a start of atomos's writes it -- and mended by what it held written
+/// back, each by the test's stand-in for atomos Setup (decision 0094 as
+/// amended 2026-12-26), which keeps nothing where no record is written yet
+/// -- no version marked good raised the minimum --: there it is broken as
+/// `updates:floor` is, by the version's day.
 fn recorded(origin: Origin, settable: bool) -> Expectation {
-    let tpm = "TPM2TOOLS_TCTI=device:/dev/tpmrm0";
-    let index = format!("{PROVEN_INDEX:#x}");
-    let written = |from: &str| {
-        format!("{tpm} /usr/bin/tpm2_nvwrite -C {index} -P pcr:sha256:7 -i {from} {index}")
-    };
-    let lowered = format!("{RECORD_KEPT}.lowered");
+    use atomos_test_world::{SETUP_NV, SETUP_NV_LOWER, SETUP_NV_RESTORE, SETUP_PROGRAM};
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
-                "if {tpm} /usr/bin/tpm2_nvreadpublic {index} > /dev/null 2>&1; then \
-                 {tpm} /usr/bin/tpm2_nvread -C {index} -s 8 -o {RECORD_KEPT} {index} && \
-                 v=$(($(od -An -tu8 --endian=big {RECORD_KEPT} | tr -d ' ') - 1)) && \
-                 for s in 56 48 40 32 24 16 8 0; do \
-                 printf \"\\\\$(printf %03o $(((v >> s) & 255)))\"; done >{lowered} && \
-                 {} && rm -f {lowered}; else {RENAMED} && touch {RENAMED_INSTEAD}; fi",
-                written(&lowered)
+                "{SETUP_PROGRAM} {SETUP_NV} {SETUP_NV_LOWER} {RECORD_KEPT} && \
+                 {{ [ -e {RECORD_KEPT} ] || {{ {RENAMED} && touch {RENAMED_INSTEAD}; }}; }}"
             ),
             mends: format!(
                 "if [ -e {RENAMED_INSTEAD} ]; then rm {RENAMED_INSTEAD} && {NAMED_AGAIN}; else \
-                 {} && rm -f {RECORD_KEPT}; fi",
-                written(RECORD_KEPT)
+                 {SETUP_PROGRAM} {SETUP_NV} {SETUP_NV_RESTORE} {RECORD_KEPT} && rm {RECORD_KEPT}; fi"
             ),
         },
         id: "updates:recorded".to_owned(),
@@ -948,13 +980,14 @@ mod tests {
     use std::path::Path;
 
     use atomos_brake::class::Class;
+    use atomos_tpm_model::NvIndex;
 
     use super::super::{Breaker, Check};
     use super::{
         Asked, Floored, Half, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held,
         on_the_machine,
     };
-    use crate::schema::update::{FLOOR, FLOOR_INDEX, PROVEN_INDEX, Published, RAISE};
+    use crate::schema::update::{FLOOR, Published, RAISE};
 
     /// The version the machine in these tests says it runs.
     const VERSION: &str = "20261213t0900z";
@@ -1304,8 +1337,8 @@ mod tests {
         for (half, held) in [(Half::Counter, "$count"), (Half::Record, "$record")] {
             let argv = floor_held(&Floored {
                 os_release: "/usr/lib/os-release",
-                counted: &on_the_machine(FLOOR_INDEX),
-                recorded: &on_the_machine(PROVEN_INDEX),
+                counted: &on_the_machine(NvIndex::Minimum.handle()),
+                recorded: &on_the_machine(NvIndex::Proven.handle()),
                 said: &said,
                 half,
                 seconds: 1230,
@@ -1655,7 +1688,8 @@ mod tests {
             argv[4].contains("od -An -tu8 --endian=big /run/atomos-update-floor/proven ")
                 && argv[4].contains(
                     "[ -n \"$read\" ] || [ -e /run/atomos-update-floor/proven-absent ] || [ -e \
-                     /run/atomos-update-floor/proven-public ]"
+                     /run/atomos-update-floor/proven-unwritten ] || [ -e \
+                     /run/atomos-update-floor/proven-unbound ]"
                 ),
             "{}",
             argv[4]
@@ -1701,40 +1735,35 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs the pinned sh, od, tr, cp, touch and rm, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned sh, cp, touch and rm, and the mechanism stage runs it"]
     fn the_record_s_breaker_writes_it_a_day_lower_and_its_mend_writes_it_back() {
         // The review of 2026-12-16 (finding 5): `updates:recorded` broken
-        // by the record one day lower, and mended by what it held. The
-        // tools stand in for the TPM, an index a file: that the TPM writes
-        // it under PCR 7's policy is the swtpm oracle's of atomos-update.
+        // by the record one day lower, and mended by what it held. A script
+        // stands in for the test's stand-in for atomos Setup, an index a
+        // file: that it lowers and writes back the record in a TPM by the
+        // write policy is the swtpm oracle's of atomos-test-setup.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
         let index = at.join("index");
-        std::fs::write(&index, 347u64.to_be_bytes()).expect("written");
-        for (tool, script) in [
-            (
-                "tpm2_nvreadpublic",
-                format!("#!/bin/sh\n[ -e {} ]\n", index.display()),
+        std::fs::write(&index, b"347").expect("written");
+        let program = at.join("atomos-test-setup");
+        atomos_testkit::executable::write(
+            &program,
+            format!(
+                "#!/bin/sh
+[ \"$1\" = nv ] || exit 1
+case \"$2\" in
+\
+                 lower) if [ -e {index} ]; then cp {index} \"$3\" && printf 346 > {index}; fi ;;
+\
+                 restore) cp \"$3\" {index} ;;
+*) exit 1 ;;
+esac
+",
+                index = index.display()
             ),
-            (
-                "tpm2_nvread",
-                format!(
-                    "#!/bin/sh\nwhile [ $# -gt 1 ]; do [ \"$1\" = -o ] && cp {} \"$2\"; \
-                     shift; done\n",
-                    index.display()
-                ),
-            ),
-            (
-                "tpm2_nvwrite",
-                format!(
-                    "#!/bin/sh\ncase \"$*\" in *\"-P pcr:sha256:7 \"*) ;; *) exit 1;; esac\n\
-                     while [ $# -gt 1 ]; do [ \"$1\" = -i ] && cp \"$2\" {}; shift; done\n",
-                    index.display()
-                ),
-            ),
-        ] {
-            atomos_testkit::executable::write(at.join(tool), script, 0o755);
-        }
+            0o755,
+        );
         let claim = super::recorded(crate::expectations::Origin::defaulted("update"), true);
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
             panic!("{:?}", claim.breaker);
@@ -1746,7 +1775,10 @@ mod tests {
         // mount, stood in for by a file made and taken away.
         let here = |command: &str| {
             command
-                .replace("/usr/bin/", &format!("{}/", at.display()))
+                .replace(
+                    atomos_test_world::SETUP_PROGRAM,
+                    &program.display().to_string(),
+                )
                 .replace(super::RENAMED_INSTEAD, &instead.display().to_string())
                 .replace(super::RECORD_KEPT, &kept.display().to_string())
                 .replace(super::RENAMED, &format!("touch {}", renamed.display()))
@@ -1760,16 +1792,17 @@ mod tests {
             assert!(out.status.success(), "{command}: {out:?}");
         };
         ran(breaks);
-        assert_eq!(std::fs::read(&index).expect("read"), 346u64.to_be_bytes());
+        assert_eq!(std::fs::read(&index).expect("read"), b"346");
+        assert_eq!(std::fs::read(&kept).expect("kept"), b"347");
         assert!(!renamed.exists(), "a record there is broken by itself");
         ran(mends);
-        assert_eq!(std::fs::read(&index).expect("read"), 347u64.to_be_bytes());
+        assert_eq!(std::fs::read(&index).expect("read"), b"347");
         assert!(!kept.exists(), "the kept record left behind");
-        // No record there -- nothing anchored the minimum yet: the version's
-        // day broken instead, and put back.
+        // No record written -- nothing anchored the minimum yet: the
+        // version's day broken instead, and put back.
         std::fs::remove_file(&index).expect("removed");
         ran(breaks);
-        assert!(renamed.exists() && instead.exists() && !index.exists());
+        assert!(renamed.exists() && instead.exists() && !kept.exists());
         ran(mends);
         assert!(!renamed.exists() && !instead.exists() && !index.exists());
     }
@@ -2375,7 +2408,7 @@ mod tests {
             "{}",
             argv[2]
         );
-        assert_eq!(claims.len(), 25 + Class::ALL.len());
+        assert_eq!(claims.len(), 26 + Class::ALL.len());
     }
 
     #[test]
@@ -2411,11 +2444,11 @@ mod tests {
     fn the_record_is_claimed_and_broken_whichever_way_it_holds() {
         let claims = super::derive(&receiving());
         // The record beside the counter, a claim of its own, broken by the
-        // record written a day lower under this start's policy, and mended
-        // by what it held written back (the review of 2026-12-16, finding
-        // 5).
+        // record written a day lower under its write policy,
+        // and mended by what it held written back (the review of
+        // 2026-12-16, finding 5).
         // And a claim for each class of the velocity brake after it.
-        assert_eq!(claims.len(), 25 + Class::ALL.len());
+        assert_eq!(claims.len(), 26 + Class::ALL.len());
         let recorded = claimed(&claims, "updates:recorded");
         assert_eq!(recorded.id, "updates:recorded");
         let Check::CommandSucceeds { argv } = &recorded.check else {
@@ -2430,32 +2463,68 @@ mod tests {
         let Breaker::Commands { breaks, mends } = &recorded.breaker else {
             panic!("{:?}", recorded.breaker);
         };
-        // Where no record is there, the version's day, as `updates:floor`'s.
-        assert!(
-            breaks.starts_with(
-                "if TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvreadpublic 0x1a70002 > \
-                 /dev/null 2>&1; then "
-            ),
-            "{breaks}"
+        // Lowered and written back by the test's stand-in for atomos
+        // Setup; where it kept nothing, the version's day, as
+        // `updates:floor`'s.
+        assert_eq!(
+            breaks,
+            "/usr/lib/atomos/atomos-test-setup nv lower /run/atomos-broken-record && { [ -e \
+             /run/atomos-broken-record ] || { sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20251231t0000z/' \
+             /usr/lib/os-release > /run/atomos-broken-os-release && mount --bind \
+             /run/atomos-broken-os-release /usr/lib/os-release && touch \
+             /run/atomos-broken-record.renamed; }; }"
         );
-        for asked in [
-            "/usr/bin/tpm2_nvread -C 0x1a70002 -s 8 -o /run/atomos-broken-record 0x1a70002",
-            "- 1))",
-            "/usr/bin/tpm2_nvwrite -C 0x1a70002 -P pcr:sha256:7 -i \
-             /run/atomos-broken-record.lowered 0x1a70002",
-            "; else sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20251231t0000z/' \
-             /usr/lib/os-release",
-            "&& touch /run/atomos-broken-record.renamed; fi",
-        ] {
-            assert!(breaks.contains(asked), "{asked}: {breaks}");
-        }
         assert_eq!(
             mends,
             "if [ -e /run/atomos-broken-record.renamed ]; then rm \
              /run/atomos-broken-record.renamed && umount /usr/lib/os-release && rm \
-             /run/atomos-broken-os-release; else TPM2TOOLS_TCTI=device:/dev/tpmrm0 \
-             /usr/bin/tpm2_nvwrite -C 0x1a70002 -P pcr:sha256:7 -i /run/atomos-broken-record \
-             0x1a70002 && rm -f /run/atomos-broken-record; fi"
+             /run/atomos-broken-os-release; else /usr/lib/atomos/atomos-test-setup nv restore \
+             /run/atomos-broken-record && rm /run/atomos-broken-record; fi"
+        );
+    }
+
+    /// Verifies: REQ-TPM-22. Technique: partition -- pushed to, and not.
+    /// Oracle: specification: where versions are pushed, the
+    /// brake's clock unit is claimed to end well, broken by another
+    /// program's index at the handle of one of the anchor's and mended by
+    /// atomos's defined there again; where none are, no such claim.
+    #[test]
+    fn a_machine_pushed_to_claims_its_anchor_s_indices_held_to_their_names() {
+        let claims = super::derive(&receiving());
+        let held = claimed(&claims, "updates:anchor_indices");
+        assert_eq!(
+            held.check,
+            Check::CommandSucceeds {
+                argv: [
+                    "timeout",
+                    "240",
+                    "systemctl",
+                    "start",
+                    "atomos-update-brake-clock.service"
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            }
+        );
+        assert_eq!(
+            held.breaker,
+            Breaker::Commands {
+                breaks: "/usr/lib/atomos/atomos-test-setup nv foreign \
+                         /run/atomos-broken-anchor-index"
+                    .to_owned(),
+                mends: "/usr/lib/atomos/atomos-test-setup nv own /run/atomos-broken-anchor-index \
+                        && rm /run/atomos-broken-anchor-index"
+                    .to_owned(),
+            }
+        );
+        // No vault opened at boot: nothing pushed to it.
+        let mut alone = receiving();
+        alone.vault = None;
+        assert!(!alone.receives_pushes());
+        assert!(
+            super::derive(&alone)
+                .iter()
+                .all(|claim| claim.id != "updates:anchor_indices")
         );
     }
 

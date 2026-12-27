@@ -20,13 +20,13 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{self, Tpm, Trial};
-use atomos_testkit::tpm::Emulator;
+use atomos_testkit::tpm::{Emulator, message};
 use atomos_tpm::Error;
 use atomos_tpm::parent::{self, StorageParent};
 use atomos_tpm::policy::{Moment, SignedPolicy};
 use atomos_tpm::vault::{self, ATTRIBUTES, Sealed};
 
-use common::{ImageKey, message, opened, refused_by_the_tpm};
+use common::{ImageKey, opened, refused_by_the_tpm};
 
 /// The vault's secret: 64 hexadecimal characters, as decision 0258 seals.
 const SECRET: &[u8] = b"8f14e45fceea167a5a36dedd4bea2543c4ca4238a0b923820dcc509a6f75849b";

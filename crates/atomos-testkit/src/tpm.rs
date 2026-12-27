@@ -8,8 +8,15 @@
 //! sign with a key of the run's own. The programs are the test's oracles'
 //! (§3): a test that starts one runs in the mechanism stage.
 
+use std::io::Write as _;
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Output;
+use std::sync::{Arc, Mutex};
+
+use atomos_cryptography::tls::Uninterrupted;
+
+use crate::timeout::Timeout;
 
 /// The two storage parents a machine may keep at the TCG's storage root
 /// key handle: systemd's template (ECC P-256, `systemd-tpm2-setup`) and the
@@ -297,6 +304,204 @@ impl PolicyKey {
         )
         .into_bytes()
     }
+}
+
+/// `TPM_CC_NV_Increment` (TPM 2.0 Part 2, §6.5.2).
+pub const TPM_CC_NV_INCREMENT: u32 = 0x0000_0134;
+/// `TPM_CC_NV_Write`.
+pub const TPM_CC_NV_WRITE: u32 = 0x0000_0137;
+/// `TPM_CC_NV_ReadPublic`.
+pub const TPM_CC_NV_READ_PUBLIC: u32 = 0x0000_0169;
+/// `TPM_RC_FAILURE`: the TPM is in failure mode (TPM 2.0 Part 2, §6.6.3).
+pub const TPM_RC_FAILURE: u32 = 0x0000_0101;
+/// `TPM_RC_TESTING`: the TPM is testing itself and cannot do the command
+/// yet -- a warning the TPM stack sends the command again on, some times.
+pub const TPM_RC_TESTING: u32 = 0x0000_090a;
+/// `TPM_RC_NV_RATE`: the TPM limits its rate of NV writes, and refuses
+/// this one for now.
+pub const TPM_RC_NV_RATE: u32 = 0x0000_0920;
+/// `TPM_RC_RETRY`: the TPM asks for the command again -- a warning the TPM
+/// stack sends it again on, some times.
+pub const TPM_RC_RETRY: u32 = 0x0000_0922;
+
+/// What [`Interposed`] answers itself: for a command's code, the response
+/// code it refuses it with, or nothing, where the emulator answers.
+type Answering = Box<dyn FnMut(u32) -> Option<u32> + Send>;
+
+/// A TPM whose answers a test chooses: a stand-in on the loopback address
+/// in front of an [`Emulator`], both its channels, handing each command on
+/// and its answer back -- but a command [`Self::answering`] names, which it
+/// answers itself with that response code alone, as a TPM refusing it does
+/// (TPM 2.0 Part 1, §18: a response of ten bytes, `TPM_ST_NO_SESSIONS`, its
+/// size and the code): the fault a sound emulator never answers, where the
+/// program asks (fault injection). A refusal carries no session, so a
+/// salted session's answers, which the emulator signs, are never forged.
+pub struct Interposed {
+    /// The port of its commands; its control channel is at the next.
+    port: u16,
+    /// The code of every command it was sent, in order.
+    asked: Arc<Mutex<Vec<u32>>>,
+    /// What it answers itself.
+    answering: Arc<Mutex<Answering>>,
+}
+
+impl Interposed {
+    /// The stand-in in front of `emulator`, handing every command on.
+    ///
+    /// # Panics
+    ///
+    /// Where no two ports side by side are free on the loopback address.
+    #[must_use]
+    pub fn before(emulator: &Emulator) -> Self {
+        let (commands, control) = adjacent_ports();
+        let port = commands.local_addr().expect("bound").port();
+        let behind = emulator.port();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let answering: Arc<Mutex<Answering>> = Arc::new(Mutex::new(Box::new(|_| None)));
+        let (said, answers) = (Arc::clone(&asked), Arc::clone(&answering));
+        std::thread::spawn(move || {
+            for client in commands.incoming().map_while(Result::ok) {
+                let tpm = connected(behind);
+                let (said, answers) = (Arc::clone(&said), Arc::clone(&answers));
+                std::thread::spawn(move || handed_on(client, tpm, &answers, &said));
+            }
+        });
+        std::thread::spawn(move || {
+            for client in control.incoming().map_while(Result::ok) {
+                relayed(&client, &connected(behind + 1));
+            }
+        });
+        Self {
+            port,
+            asked,
+            answering,
+        }
+    }
+
+    /// The port its commands are sent to, as to an [`Emulator`]'s.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// From now on, `answer` decides which commands it answers itself: for
+    /// each command's code, in the order they are sent, the response code
+    /// to refuse it with, or none.
+    ///
+    /// # Panics
+    ///
+    /// Where a thread handing a command on panicked.
+    pub fn answering(&self, answer: impl FnMut(u32) -> Option<u32> + Send + 'static) {
+        *self.answering.lock().expect("held") = Box::new(answer);
+    }
+
+    /// How many commands of `code` it was sent, and forgets them.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answering`].
+    #[must_use]
+    pub fn asked(&self, code: u32) -> usize {
+        let mut asked = self.asked.lock().expect("held");
+        let count = asked.iter().filter(|&&asked| asked == code).count();
+        asked.clear();
+        count
+    }
+}
+
+impl std::fmt::Debug for Interposed {
+    /// Its port: what it answers itself is a closure of the test's.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Interposed")
+            .field("port", &self.port)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Two listeners on the loopback address, at a port and the next, as
+/// `swtpm`'s channels are: drawn as the kit draws a port it binds by its
+/// number ([`crate::listening::candidate`]), outside the kernel's own range,
+/// where no socket bound to port 0 and no outgoing connection of a busy
+/// machine takes the next port meanwhile.
+fn adjacent_ports() -> (TcpListener, TcpListener) {
+    std::iter::repeat_with(crate::listening::candidate)
+        .take(64)
+        .find_map(|port| {
+            let commands = TcpListener::bind(("127.0.0.1", port)).ok()?;
+            let control = TcpListener::bind(("127.0.0.1", port.checked_add(1)?)).ok()?;
+            Some((commands, control))
+        })
+        .expect("two free ports side by side in 64 tries")
+}
+
+/// A connection to the emulator's channel at `port`.
+fn connected(port: u16) -> TcpStream {
+    TcpStream::connect(("127.0.0.1", port)).expect("the emulator listens")
+}
+
+/// One command or response from `stream`, whole: its ten bytes of header,
+/// then as many as its size says; none where the stream ends first.
+#[must_use]
+pub fn message(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
+    let mut whole = vec![0; 10];
+    stream.read_exact(&mut whole).ok()?;
+    let size =
+        usize::try_from(u32::from_be_bytes([whole[2], whole[3], whole[4], whole[5]])).ok()?;
+    whole.resize(size.max(10), 0);
+    stream.read_exact(&mut whole[10..]).ok()?;
+    Some(whole)
+}
+
+/// Each command `client` sends, handed on to `tpm` and its answer back, or
+/// answered as `answering` says; ends where either side does.
+fn handed_on(
+    mut client: TcpStream,
+    tpm: TcpStream,
+    answering: &Mutex<Answering>,
+    asked: &Mutex<Vec<u32>>,
+) {
+    let mut tpm = Uninterrupted::new(tpm, Timeout::Answer.duration());
+    while let Some(command) = message(&mut client) {
+        let code = u32::from_be_bytes([command[6], command[7], command[8], command[9]]);
+        asked.lock().expect("held").push(code);
+        let refused = (answering.lock().expect("held"))(code);
+        let answer = match refused {
+            Some(code) => Some(refusal(code)),
+            None => tpm
+                .write_all(&command)
+                .ok()
+                .and_then(|()| message(&mut tpm)),
+        };
+        let answered = answer.and_then(|answer| client.write_all(&answer).ok());
+        let Some(()) = answered else { break };
+    }
+}
+
+/// A TPM's refusal with `code`: `TPM_ST_NO_SESSIONS`, a size of ten bytes,
+/// the response code.
+fn refusal(code: u32) -> Vec<u8> {
+    [&[0x80, 0x01, 0, 0, 0, 10][..], &code.to_be_bytes()].concat()
+}
+
+/// The control channel's bytes copied both ways until either side ends,
+/// each wait for a side bounded.
+fn relayed(client: &TcpStream, tpm: &TcpStream) {
+    let within = Timeout::Answer.duration();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let _copied = std::io::copy(
+                &mut Uninterrupted::new(tpm, within),
+                &mut Uninterrupted::new(client, within),
+            );
+            let _ended = client.shutdown(std::net::Shutdown::Write);
+        });
+        let _copied = std::io::copy(
+            &mut Uninterrupted::new(client, within),
+            &mut Uninterrupted::new(tpm, within),
+        );
+        let _ended = tpm.shutdown(std::net::Shutdown::Write);
+    });
 }
 
 /// `swtpm` started with its state in `state`, its commands at `port` and

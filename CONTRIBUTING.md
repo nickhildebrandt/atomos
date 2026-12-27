@@ -1343,6 +1343,7 @@ can test.
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged, and admitted by one typed rule each service gives as data -- the one way every service names and judges who connected |
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding |
+| `atomos-tpm-model` | atomos's NV indices in a machine's TPM 2.0 as data, linking no TPM library (roadmap M18.4, decision 0094): one type of them, each index's handle, the attributes it is defined with, its size and the Name the TPM gives it, which every program that defines, reads, writes or claims one holds it to |
 | `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
 | `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
 | `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history |
@@ -1827,7 +1828,15 @@ inherited from the workspace, each by the crate it is:
   `atomos-error` for a refusal said with its causes and `atomos-secret`
   for the secret it opens, wiped. It does no cryptography itself and hands
   no type of the binding's on. `atomos-keyring` depends on it, to open the
-  vault's seal itself.
+  vault's seal itself. And on `atomos-tpm-model`, atomos's NV indices as
+  one type, which it holds each index to before it acts on it (decision
+  0094 as amended 2026-12-26); `atomos-update` depends on both, to read,
+  count and write the minimum, the record beside it and the brake ledger's
+  anchor.
+- `atomos-tpm-model` depends on `atomos-cryptography` for the SHA-256 of
+  an index's Name, and links no TPM library: `atomos-config` depends on it
+  for the handles its claims read, as `atomos-tpm` does for what it acts
+  on -- one definition, never a constant per crate.
 - `atomos-test-setup` depends on `atomos-tpm`, whose one seal function
   it runs, on `atomos-cryptography` for the TPM's device, on
   `atomos-test-world` for the line the test waits for, on `atomos-secret`

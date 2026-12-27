@@ -337,6 +337,27 @@ the version that runs — which an update wrote — begins one. (*Dropped
 2026-12-23*, above: no machine without a TPM is supported, and the anchor
 is the one check of a ledger put back.)
 
+Amended 2026-12-26 (roadmap M18.4, the block tpmnv; [decision
+0094](0094-one-state-model.md) as amended the same day): both indices are
+defined by atomos Setup, unwritten, as it installs the machine, and nothing
+at run time defines, resets or takes either away. The unit's anchor step
+runs `atomos-update brake anchor` -- no shell, no `-`, no `tpm2-tools` -- which
+reads both through `atomos-tpm`, each held to its Name: a counter never
+counted is the anchor a ledger may ask to begin, and the begin counts it
+once and writes the count it reads into the record, over whatever the
+record held -- one written before the begin would otherwise stand beside
+the first count, and every pass after it begin an epoch (the model check,
+`crates/atomos-ledger/tests/anchor.rs`, finds it so); a record found
+unwritten under a counted counter -- a begin cut off between the two -- is
+filled with the count read, as no raise comes before it is written; a raise
+asked while the record does not read written is refused, and the unit
+fails. What an earlier run left is taken away as a run begins, and what it
+holds at its end is left in
+`/run/atomos-brake/anchor` for the pass. A missing index, one of another
+program's, or a TPM that refuses fails the unit, the cause said with the
+TPM's response code, and the writer, which requires it, takes no pass. The
+reset above has no place any more: the begin's write takes its part.
+
 `atomos publish` (decision 0098) declares what the build's own signed
 manifest declares (since 2026-12-23: what the project declares, which each
 kept version's `.osrel` digest is held to), counts each hop as the machine will against the version

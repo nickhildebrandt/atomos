@@ -4,9 +4,10 @@
 //! they are made under, taken as the machine keeps it ([`parent`]); the
 //! moment of decision 0065 as a policy ([`policy`]) -- its digest worked out
 //! without a TPM, and a session walked through it from the signature the
-//! image carries; and the journal's anchor key ([`key`]), a signing key that
+//! image carries; the journal's anchor key ([`key`]), a signing key that
 //! signs in that moment alone and never leaves the TPM it was made in
-//! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123).
+//! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123); and the
+//! NV indices of decision 0094's table ([`nv`]), each held to its Name.
 //!
 //! The TPM itself is reached through `atomos_cryptography::tpm` -- the one
 //! place atomos's code talks to it (decision 0074): a context on the
@@ -16,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 pub mod key;
+pub mod nv;
 pub mod parent;
 pub mod policy;
 pub mod vault;
@@ -86,6 +88,30 @@ pub enum Error {
         computed: String,
         /// The TPM's, hexadecimal.
         tpm: String,
+    },
+    /// An index of atomos's is missing from the TPM: atomos Setup defines
+    /// each as it installs the machine, and nothing at run time does
+    /// (D-20261223-0423-2).
+    #[error(
+        "the TPM holds no NV index at the handle of {0}: atomos Setup defines it as it installs \
+         the machine, and nothing defines it again at run time -- the TPM was cleared, or the \
+         index taken away, since"
+    )]
+    Missing(atomos_tpm_model::NvIndex),
+    /// What the TPM holds at the handle of an index of atomos's is named
+    /// otherwise: another program's, or defined of other attributes or
+    /// under another policy.
+    #[error(
+        "the NV index at the handle of {index} is named {}, which no index atomos defines there \
+         is: another program defined it, or it was taken away and defined anew of other \
+         attributes or under another policy, and atomos neither reads, writes nor takes it away",
+        hex::encode(found)
+    )]
+    Foreign {
+        /// The index of atomos's whose handle it holds.
+        index: atomos_tpm_model::NvIndex,
+        /// The Name the TPM gives it.
+        found: Vec<u8>,
     },
     /// Bytes given as a key kept outside the TPM are none.
     #[error("the bytes are no kept key: {0}")]

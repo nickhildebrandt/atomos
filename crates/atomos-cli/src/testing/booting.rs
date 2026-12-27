@@ -10,10 +10,11 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::schema::networks::Addressing;
+use atomos_config::schema::update::FLOOR_CLAIM;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
-use atomos_test_image::fitting::{Aired, TestFitting, stands_in_for_setup};
+use atomos_test_image::fitting::{Aired, Provisioning, StandIns, TestFitting, stands_in_for_setup};
 use atomos_test_world::answer::Speaker;
 
 use super::building::fitted_for_a_test;
@@ -359,6 +360,11 @@ impl Boot<'_> {
                 wire: &aerial.wire,
             })
             .collect();
+        // Where the TPM opens the vault, the test stands in for atomos Setup,
+        // which seals it once (decision 0258 as amended 2026-12-23); where it
+        // takes updates, for Setup's definition of atomos's NV indices as
+        // well (decision 0094 as amended 2026-12-26).
+        let stand_ins = stand_ins_for(self.setup, shadow.map(|shadow| shadow.way), carried);
         atomos_test_image::tested(
             &carried.image.uki,
             &TestFitting {
@@ -368,11 +374,7 @@ impl Boot<'_> {
                 // (Q-266).
                 short_periods: qemu::Clock::under_test() == qemu::Clock::Virtual,
                 aired: &aired,
-                // Where the TPM opens the vault, the test stands in for atomos
-                // Setup, which seals it once (decision 0258 as amended
-                // 2026-12-23).
-                setup: laid_for(self.setup, shadow.map(|shadow| shadow.way)),
-                ..self.testd.fitting()
+                ..self.testd.fitting().stood_in(stand_ins)
             },
         )
         .context("making the image a test boots")
@@ -405,7 +407,7 @@ impl Boot<'_> {
                 self.root,
                 (self.path, &carried.image.uki),
                 self.testd,
-                None,
+                stand_ins_for(self.setup, None, carried),
             )?),
             (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
         }
@@ -558,12 +560,14 @@ impl Boot<'_> {
                 carried.image.uki.clone()
             } else {
                 // Where its TPM opens its vault, with the stand-in for
-                // atomos Setup that seals the unlock key handed beside it.
+                // atomos Setup that seals the unlock key handed beside it;
+                // where it takes updates, with the one that defines atomos's
+                // NV indices.
                 neighbour.enrolled.signed(&fitted_for_a_test(
                     self.root,
                     (&neighbour.path, &carried.image.uki),
                     self.testd.with(&neighbour.fixtures),
-                    laid_for(self.setup, carried.vault),
+                    stand_ins_for(self.setup, carried.vault, carried),
                 )?)?
             };
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
@@ -1052,6 +1056,46 @@ fn laid_for(
     setup.filter(|_| stands_in_for_setup(way))
 }
 
+/// Whether a machine whose claims are `claims` -- a line each, its id
+/// first -- takes updates: every such machine, and no other, is held to the
+/// minimum version ([`FLOOR_CLAIM`]).
+pub(super) fn takes_updates(claims: &str) -> bool {
+    claims
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .any(|id| id == FLOOR_CLAIM)
+}
+
+/// The stand-in for atomos Setup's definition of atomos's NV indices a
+/// machine is given, of `setup`: where it takes updates -- its claims,
+/// `claims`, say ([`takes_updates`]) -- the program and the count of the
+/// day of the version its UKI, `uki`, says in its `.osrel`, which Setup
+/// counts the minimum to as it installs it (decision 0094 as amended
+/// 2026-12-26). None for a machine that takes none, or whose UKI names no
+/// version of a day -- its minimum then said missing at its start.
+fn provisioned_for<'a>(
+    setup: Option<&'a [u8]>,
+    (claims, uki): (&str, &[u8]),
+) -> Option<Provisioning<'a>> {
+    let setup = setup.filter(|_| takes_updates(claims))?;
+    let version = atomos_update::release::Stated::of_uki(uki)?.version?;
+    let day = atomos_update::floor::day_of(&version)?;
+    Some((setup, atomos_image::floor::count(day.number())))
+}
+
+/// The stand-ins for atomos Setup a machine carrying `carried`, its vault's
+/// way `way`, is given, of `setup`: the one that seals its vault
+/// ([`laid_for`]) and the one that defines atomos's NV indices
+/// ([`provisioned_for`]), each where it needs it.
+fn stand_ins_for<'a>(
+    setup: Option<&'a [u8]>,
+    way: Option<atomos_config::schema::vault::Unlock>,
+    carried: &Carried,
+) -> StandIns<'a> {
+    let provisioning = provisioned_for(setup, (&carried.claims, &carried.image.uki));
+    (laid_for(setup, way), provisioning)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -1074,6 +1118,54 @@ mod tests {
             assert_eq!(super::laid_for(setup, way), None);
         }
         assert_eq!(super::laid_for(None, Some(Unlock::Tpm)), None);
+    }
+
+    /// Verifies: REQ-TPM-22. Technique: partition -- a machine that takes
+    /// updates and one that takes none; a UKI that names a version of a
+    /// day, one that names none. Oracle: specification: Setup's definition
+    /// of the NV indices is stood in for only where the machine takes
+    /// updates, the minimum counted to its version's own day.
+    #[test]
+    fn setup_s_nv_indices_are_stood_in_for_only_where_the_machine_takes_updates() {
+        use atomos_config::schema::vault::Unlock;
+        let setup = Some(&b"the stand-in"[..]);
+        let updated = "base:hostname\tgw\nupdates:floor\tthe minimum\n";
+        let uki = crate::testing::enrolling::tests::an_image_released(
+            "ID=atomos\nIMAGE_VERSION=20261226t1200z\n",
+            "quiet",
+        );
+        let day = atomos_update::floor::day_of("20261226t1200z").expect("a day");
+        assert_eq!(
+            super::provisioned_for(setup, (updated, &uki)),
+            Some((
+                &b"the stand-in"[..],
+                atomos_image::floor::count(day.number())
+            ))
+        );
+        assert_eq!(
+            super::provisioned_for(setup, ("base:hostname\tgw\n", &uki)),
+            None
+        );
+        assert_eq!(super::provisioned_for(None, (updated, &uki)), None);
+        let unversioned =
+            crate::testing::enrolling::tests::an_image_released("ID=atomos\n", "quiet");
+        assert_eq!(super::provisioned_for(setup, (updated, &unversioned)), None);
+        // Both stand-ins, each where the machine needs it: the seal where its
+        // TPM opens its vault, the NV indices where it takes updates.
+        let mut carried = wired("", updated, Vec::new());
+        carried.image.uki = uki;
+        let provisioning = super::provisioned_for(setup, (updated, &carried.image.uki));
+        assert!(provisioning.is_some());
+        assert_eq!(
+            super::stand_ins_for(setup, Some(Unlock::Tpm), &carried),
+            (setup, provisioning)
+        );
+        assert_eq!(
+            super::stand_ins_for(setup, None, &carried),
+            (None, provisioning)
+        );
+        carried.claims = String::from("base:hostname\tgw\n");
+        assert_eq!(super::stand_ins_for(setup, None, &carried), (None, None));
     }
 
     #[test]

@@ -657,19 +657,15 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
         atomos_error::said(&error)
     );
     std::fs::remove_dir(&count).expect("removed");
-    let public = machine.path(&format!("{directory}/{}", atomos_image::floor::PUBLIC));
-    let foreign = std::fs::read_to_string(&public)
-        .expect("read")
-        .replace("name: 000b", "name: 000c");
+    // Or left what is no count.
     machine.write(
-        &format!("{directory}/{}", atomos_image::floor::PUBLIC),
-        foreign,
+        &format!("{directory}/{}", atomos_image::floor::COUNT),
+        [0u8; 7],
     );
-    machine.floor_count(335);
     let error = written::written(&machine.updater(), &handing(), common::pass(), SlotName::B)
         .expect_err("refused");
     assert!(
-        atomos_error::said(&error).contains("could write lower"),
+        atomos_error::said(&error).contains("7 bytes left of it"),
         "{}",
         atomos_error::said(&error)
     );
@@ -679,51 +675,30 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
 
 #[test]
 fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
-    // The floor's unit gave up on a TPM whose owner hierarchy another
-    // system gave a password: its record names the cause, and the writer
-    // says it, writing nothing.
+    // `floor read` found another program's index at the counter's handle,
+    // or the TPM refused it: what it said is what the writer says, writing
+    // nothing.
     let machine = Machine::new(Some(BEFORE));
     let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
-    machine.write(
-        &format!("{directory}/{}", atomos_image::floor::FAILED),
-        "defined\nERROR: Esys_NV_DefineSpace(0x9A2) - tpm:session(1):authorization failure\n",
-    );
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("refused");
-    assert!(
-        atomos_error::said(&error).contains("its owner hierarchy has an authorization value"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    // So where the TPM never answered which index it holds: no public area.
-    let public = machine.path(&format!("{directory}/{}", atomos_image::floor::PUBLIC));
-    let kept = std::fs::read(&public).expect("read");
-    std::fs::remove_file(&public).expect("removed");
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("refused");
-    assert!(
-        atomos_error::said(&error).contains("its owner hierarchy has an authorization value"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    std::fs::write(&public, kept).expect("written");
-    // An index of another kind at the handle is named before the refusal.
-    let foreign = std::fs::read_to_string(&public)
-        .expect("read")
-        .replace("name: 000b", "name: 000c");
-    machine.write(
-        &format!("{directory}/{}", atomos_image::floor::PUBLIC),
-        foreign,
-    );
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("refused");
-    assert!(
-        atomos_error::said(&error).contains("could write lower"),
-        "{}",
-        atomos_error::said(&error)
-    );
+    for said in [
+        "the NV index at the handle of the minimum version's counter, 0x01a70001, is named \
+         000c00, which no index atomos defines there is: another program defined it",
+        "TPM2_NV_Read: 0x921, the TPM is in lockout",
+    ] {
+        machine.write(
+            &format!("{directory}/{}", atomos_image::floor::FAILED),
+            said,
+        );
+        let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+            .expect_err("refused");
+        assert!(
+            atomos_error::said(&error).contains(said),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
     assert!(machine.slot_b() == slot_b, "slot B changed");
     assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
 }
@@ -742,7 +717,7 @@ fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
                 .number(),
         )
     };
-    machine.floor_count(ahead("2027-06-01"));
+    machine.floor(ahead("2027-06-01"));
     let newer = written::newest(
         &machine.updater(),
         &Handing::of(Update::of(NEWER, &machine.key).served(&machine.key)),
@@ -762,7 +737,7 @@ fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
         atomos_error::said(&older)
     );
     // Tomorrow's is in force, and refuses today's release.
-    machine.floor_count(ahead("2026-12-14"));
+    machine.floor(ahead("2026-12-14"));
     let refused = written::newest(
         &machine.updater(),
         &Handing::of(Update::of(NEWER, &machine.key).served(&machine.key)),
@@ -1784,10 +1759,7 @@ fn a_machine_whose_minimum_is_unread_is_offered_nothing_whatever_its_report_says
     let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
     let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
     let machine = Machine::new(None);
-    machine.write(
-        &failed,
-        "defined\nERROR: Esys_NV_DefineSpace(0x9A2) - tpm:session(1):authorization failure\n",
-    );
+    machine.write(&failed, "TPM2_NV_Read: 0x9a2, an authorization failure\n");
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
     let refused =
         written::newest(&machine.updater(), &handing, common::pass()).expect_err("no minimum");

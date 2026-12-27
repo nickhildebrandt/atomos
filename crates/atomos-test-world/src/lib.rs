@@ -428,6 +428,41 @@ pub const FIXTURES: &str = "/usr/lib/atomos/fixtures";
 pub const SETUP_SEALED: &str = "atomos-test: the vault is sealed for its next start, as atomos \
                                 Setup seals it, and the machine starts again";
 
+/// The word that starts `atomos test`'s stand-in for atomos Setup in its
+/// definition of atomos's NV indices, `<program> nv <count>`, which the
+/// test's layer writes and the program reads (decision 0094 as amended
+/// 2026-12-26).
+pub const SETUP_NV: &str = "nv";
+
+/// Where `atomos test` lays its stand-in for atomos Setup's program, beside
+/// the test's daemon: where the test's layer writes it, and what a claim's
+/// breaker runs.
+pub const SETUP_PROGRAM: &str = "/usr/lib/atomos/atomos-test-setup";
+
+/// The word after [`SETUP_NV`] by which a claim's breaker lowers the record
+/// of the last version marked good by one, what it held kept in the file
+/// named after it -- nothing kept where it is not written --
+/// `<program> nv lower <kept>`; written, as only a start of atomos's
+/// writes it, under its write policy, PCR 7 of the
+/// start (decision 0094 as amended 2026-12-26).
+pub const SETUP_NV_LOWER: &str = "lower";
+
+/// The word after [`SETUP_NV`] by which the mend writes back what
+/// [`SETUP_NV_LOWER`] kept: `<program> nv restore <kept>`.
+pub const SETUP_NV_RESTORE: &str = "restore";
+
+/// The word after [`SETUP_NV`] by which a claim's breaker sets another
+/// program's index at the handle of one of atomos's -- the ledger's anchor
+/// where it was never counted, else the record of the count it was begun
+/// at -- which index and what it held kept in the file named after it:
+/// `<program> nv foreign <kept>` (decision 0094 as amended 2026-12-26).
+pub const SETUP_NV_FOREIGN: &str = "foreign";
+
+/// The word after [`SETUP_NV`] by which the mend takes the index
+/// [`SETUP_NV_FOREIGN`] set away and defines atomos's there again, as it
+/// held: `<program> nv own <kept>`.
+pub const SETUP_NV_OWN: &str = "own";
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;

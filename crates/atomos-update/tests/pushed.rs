@@ -101,6 +101,7 @@ fn pushed_context(machine: &Machine) -> Context {
         idle: Timeout::Answer.duration(),
         credentials: None,
         clocks: common::clocks(true),
+        tpm: common::NO_TPM,
     }
 }
 
@@ -515,9 +516,9 @@ fn approval_of(
 /// manifest whose SHA-256 is `statement` is held: `brake` shows it, alerts
 /// first, with how it is released; `brake metrics` answers the ledger's
 /// families over `io.systemd.Metrics`, the boot and the TPM's clock read;
-/// `brake anchor` says there is no anchor to raise, whether the TPM holds
-/// one or not, as the ledger, kept with none read, never asked for one;
-/// and where its output goes away, `brake` fails.
+/// `brake anchor`, which reaches no TPM here, fails and leaves the anchor
+/// unknown rather than the reading before; and where its output goes away,
+/// `brake` fails.
 fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     let (status, text) = shown(machine, &["brake"]);
     assert_eq!(status, 0);
@@ -531,15 +532,14 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     );
     machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(60_000));
     brake_metrics_published(machine);
-    for count in [None, Some(7)] {
-        if let Some(count) = count {
-            machine.anchor(count);
-        }
-        assert_eq!(
-            shown(machine, &["brake", "anchor"]),
-            (0, "none\n".to_owned())
-        );
-    }
+    // `brake anchor` asks the TPM itself: with none reached, it fails, says
+    // nothing on its output, and leaves the anchor unknown for the pass --
+    // what an earlier run left taken away.
+    machine.anchor(7);
+    assert_eq!(shown(machine, &["brake", "anchor"]), (1, String::new()));
+    let anchor = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
+    assert!(!anchor.join(atomos_update::kept::ANCHOR_READING).exists());
+    assert!(anchor.join(atomos_update::kept::ANCHOR_FAILED).exists());
     let arguments = ["atomos-update", "brake"].map(OsString::from);
     assert_eq!(
         run_with(
@@ -557,7 +557,7 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
 /// until an approval gives it, as nothing is wrong with the machine, and
 /// one the brake cannot judge fails the writer's unit; `brake` shows the
 /// ledger, alerts first, `brake metrics` exposes it, and `brake anchor`
-/// says the count the anchor's units raise the TPM's counter to. Technique:
+/// leaves the anchor unknown where it reaches no TPM. Technique:
 /// state transition over a publish's verdicts across pushes, with the
 /// ledger and the limits each unread once. Oracle: decision 0097, and the
 /// verdicts and statuses of decision 0098.
@@ -615,6 +615,9 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     held(approved(None));
     held(approved(Some(&machine.key)));
     shown_alerts_first_and_exposed(&machine, statement);
+    // The failed pass took the reading away; the next start's reads the
+    // TPM's counter at 7 again.
+    machine.anchor(7);
     // A ledger that does not read: shown as such and left as it is by a
     // reader; begun anew by the writer, said at the highest priority, and
     // every act held -- released by the recovery key.
@@ -854,16 +857,13 @@ fn reported(context: &Context) -> (u8, atomos_update::report::Report, String) {
 fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     let machine = Machine::new(None);
     let context = pushed_context(&machine);
-    // A TPM whose owner another system set refused the floor's unit: the
+    // A TPM that refused the floor's unit: the
     // report is said all the same, its minimum unread -- what the
     // administrator is shown before the writer names the cause -- and the
     // version its image says, which hangs on no minimum.
     let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
     let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
-    machine.write(
-        &failed,
-        "defined\nERROR: Esys_NV_DefineSpace(0x9A2) - tpm:session(1):authorization failure\n",
-    );
+    machine.write(&failed, "TPM2_NV_Read: 0x9a2, an authorization failure\n");
     let (status, unread, said) = reported(&context);
     assert_eq!(status, 0);
     assert_eq!(unread.minimum, None, "{unread:?}");

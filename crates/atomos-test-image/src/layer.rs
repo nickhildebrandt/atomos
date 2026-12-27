@@ -130,6 +130,10 @@ const RADIOS_UNIT: &str = "/etc/systemd/system/atomos-test-radios.service";
 /// Where the test's stand-in for atomos Setup goes, in the test's layer.
 const SETUP_UNIT: &str = "/etc/systemd/system/atomos-test-setup.service";
 
+/// Where the test's stand-in for atomos Setup's definition of atomos's NV
+/// indices goes, in the test's layer.
+const PROVISIONING_UNIT: &str = "/etc/systemd/system/atomos-test-setup-nv.service";
+
 /// One entry of the test's layer: the fitting that lays it, its path in
 /// the archive, its mode and what it is. Shown for debugging without a
 /// file's bytes: the vault's copy, the radios' passphrases and the
@@ -243,10 +247,8 @@ pub fn entries(
     for (path, mode, content) in radios(fitting.aired) {
         lay(Fitting::Radios, &path, mode, content);
     }
-    if let Some(program) = fitting.setup {
-        for (path, mode, content) in setup_parts(program) {
-            lay(Fitting::SetupStandIn, &path, mode, content);
-        }
+    for (path, mode, content) in standing_in_for_setup(fitting) {
+        lay(Fitting::SetupStandIn, &path, mode, content);
     }
     // Each once: a file laid twice, or where another part lies, is refused
     // by the archive, never the last one taken.
@@ -630,16 +632,37 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     out
 }
 
-/// The stand-in for atomos Setup -- `program`, its unit
-/// ([`setup_stand_in`]) and the link that starts it with `sysinit.target`:
+/// What a test's layer adds to stand in for atomos Setup
+/// ([`TestFitting::setup`], [`TestFitting::provisioning`]): its program,
+/// once, and the units of the seal and of the NV indices asked for.
+fn standing_in_for_setup(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content)> {
+    let program = fitting
+        .setup
+        .or(fitting.provisioning.map(|(program, _)| program));
+    let mut out: Vec<(String, u32, Content)> = program
+        .map(|program| {
+            (
+                SETUP_PROGRAM.to_owned(),
+                0o755,
+                Content::File(program.to_vec()),
+            )
+        })
+        .into_iter()
+        .collect();
+    if fitting.setup.is_some() {
+        out.extend(setup_parts());
+    }
+    if let Some((_, installed)) = fitting.provisioning {
+        out.extend(provisioning_parts(installed));
+    }
+    out
+}
+
+/// The stand-in for atomos Setup's seal -- its unit ([`setup_stand_in`])
+/// and the link that starts it with `sysinit.target` -- beside its program:
 /// what a test's layer adds for it.
-fn setup_parts(program: &[u8]) -> Vec<(String, u32, Content)> {
+fn setup_parts() -> Vec<(String, u32, Content)> {
     vec![
-        (
-            SETUP_PROGRAM.to_owned(),
-            0o755,
-            Content::File(program.to_vec()),
-        ),
         (
             SETUP_UNIT.to_owned(),
             0o644,
@@ -697,6 +720,66 @@ fn setup_stand_in() -> String {
     )
 }
 
+/// The stand-in for atomos Setup's definition of atomos's NV indices --
+/// its unit ([`provisioning_stand_in`]) and the link that starts it with
+/// `sysinit.target` -- beside its program, `installed` the count of the
+/// installed version's day.
+fn provisioning_parts(installed: u64) -> Vec<(String, u32, Content)> {
+    vec![
+        (
+            PROVISIONING_UNIT.to_owned(),
+            0o644,
+            Content::File(provisioning_stand_in(installed).into_bytes()),
+        ),
+        (
+            "/etc/systemd/system/sysinit.target.wants/atomos-test-setup-nv.service".to_owned(),
+            0o777,
+            Content::Symlink(PROVISIONING_UNIT.to_owned()),
+        ),
+    ]
+}
+
+/// The stand-in for atomos Setup's definition of atomos's NV indices
+/// ([`TestFitting::provisioning`], decision 0094 as amended 2026-12-26): at
+/// every start, before the minimum is read and the brake's anchor kept,
+/// `atomos-test-setup nv <installed>` defines every index of atomos's as
+/// Setup does at installation -- the minimum counted to `installed`, the
+/// record written under the policy of this start's PCR 7, which a test
+/// machine, enrolling nothing, keeps -- where the TPM holds no minimum yet,
+/// and leaves a machine installed already as it is. After every unit of
+/// systemd's that measures into a PCR or makes the storage key before
+/// `sysinit.target`, as the seal's stand-in, and before it: the seal's
+/// success starts the machine again (`SuccessAction=reboot`), which would
+/// end a definition still queued, so that Setup's start does both.
+fn provisioning_stand_in(installed: u64) -> String {
+    use atomos_config::schema::update::{BRAKE_CLOCK, FLOOR};
+    format!(
+        "[Unit]\n\
+         Description=Stand in for atomos Setup: define atomos's NV indices in the TPM\n\
+         DefaultDependencies=no\n\
+         After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
+         systemd-pcrmachine.service systemd-pcrfs-root.service\n\
+         Before={FLOOR} {BRAKE_CLOCK} {SETUP_STARTED} sysinit.target\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         # The test's own, as every unit of the test's is: a shipped image\n\
+         # never carries it.\n\
+         Slice={TEST_SLICE}\n\
+         # Root's, in a PID namespace of its own, as every unit of root's is.\n\
+         PrivatePIDs=yes\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart={SETUP_PROGRAM} {SETUP_NV} {installed}\n\
+         \n\
+         [Install]\n\
+         WantedBy=sysinit.target\n",
+        SETUP_NV = atomos_test_world::SETUP_NV,
+        SETUP_STARTED = SETUP_UNIT.trim_start_matches("/etc/systemd/system/"),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_engine::deliver::{TEST_LAYER, Testable};
@@ -743,6 +826,7 @@ mod tests {
             vault: None,
             aired: &[],
             setup: None,
+            provisioning: None,
             updates_said: false,
             laid: &[],
         };

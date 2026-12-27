@@ -112,6 +112,9 @@ atomos-syscall-process = { workspace = true }
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
 atomos-test-world = { workspace = true }
+# atomos's NV indices in the TPM, which the claims read by their handles
+# (decision 0094).
+atomos-tpm-model = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.

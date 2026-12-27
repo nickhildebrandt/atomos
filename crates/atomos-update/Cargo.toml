@@ -19,8 +19,9 @@ role = "service"
 # The velocity brake (decision 0097): a publish's acts counted from the
 # ledger on the ESP, judged, and approved.
 atomos-brake = { workspace = true }
-# The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
-atomos-cryptography = { workspace = true }
+# The manifest's hashes: the policy's SHA-256 (§4, decision 0074); and the
+# TPM, through its module `tpm`, the one place atomos's code talks to one.
+atomos-cryptography = { features = ["tpm"], workspace = true }
 atomos-error = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
@@ -47,6 +48,11 @@ atomos-secret = { workspace = true }
 # by the one rule `atomos-time wait` waits by (decisions 0125 and 0207).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The minimum version's counter, the record of the last version marked good
+# and the brake ledger's anchor in the TPM, each held to its Name before it
+# is read, counted or written (roadmap M18.4, decisions 0078, 0094, 0097).
+atomos-tpm = { workspace = true }
+atomos-tpm-model = { workspace = true }
 # An administrator's key and the OpenSSH signature it makes, checked as every
 # signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }

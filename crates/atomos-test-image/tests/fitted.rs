@@ -90,6 +90,7 @@ fn every_fitting() -> TestFitting<'static> {
         vault: Some("atomos vault\nthe shadow\n"),
         aired: &AIRED,
         setup: Some(b"the stand-in"),
+        provisioning: None,
         updates_said: true,
         // The files a test stands in with change nothing else a test image
         // holds: a test of their own lays them
@@ -1543,6 +1544,87 @@ fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
     );
     assert!(
         layer(None)
+            .iter()
+            .all(|(entry, _, _)| !entry.contains("atomos-test-setup")),
+        "no stand-in where the test says none"
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: partition. Oracle: the test layer
+/// itself, read as cpio(5) with each entry's mode.
+#[test]
+fn a_test_stands_in_for_setup_s_nv_indices_where_the_machine_takes_updates() {
+    // Decision 0094 as amended 2026-12-26: nothing at run time defines an
+    // NV index of atomos's, so a test machine that takes updates has them
+    // defined by the stand-in, as Setup defines them, before the minimum is
+    // read and the brake's anchor kept -- the program laid once beside the
+    // seal's stand-in where both are asked for.
+    use atomos_config::schema::update::{BRAKE_CLOCK, FLOOR};
+    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
+    let layer = |setup, provisioning| {
+        let tested = atomos_test_image::tested(
+            &shipped,
+            &TestFitting {
+                setup,
+                provisioning,
+                ..TestFitting::alone(b"a daemon")
+            },
+        )
+        .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+    };
+    let laid = |path: &str| format!("{}{path}", deliver::TEST_LAYER);
+    let unit_path = laid("/etc/systemd/system/atomos-test-setup-nv.service");
+    let program = b"the stand-in";
+    let provisioned = layer(None, Some((&program[..], 360)));
+    assert!(provisioned.contains(&(laid(SETUP_PROGRAM), 0o100_755, program.to_vec())));
+    let unit = provisioned
+        .iter()
+        .find(|(name, _, _)| *name == unit_path)
+        .map(|(_, _, content)| String::from_utf8_lossy(content).into_owned())
+        .expect("the stand-in's unit");
+    for line in [
+        "DefaultDependencies=no".to_owned(),
+        format!("Before={FLOOR} {BRAKE_CLOCK} atomos-test-setup.service sysinit.target"),
+        "Type=oneshot".to_owned(),
+        format!("Slice={}", atomos_test_world::TEST_SLICE),
+        format!(
+            "ExecStart={SETUP_PROGRAM} {} 360",
+            atomos_test_world::SETUP_NV
+        ),
+        "PrivatePIDs=yes".to_owned(),
+        "WantedBy=sysinit.target".to_owned(),
+    ] {
+        assert!(unit.contains(&format!("{line}\n")), "{line}\n{unit}");
+    }
+    assert_eq!(unit.matches("ExecStart=").count(), 1, "{unit}");
+    assert!(!unit.contains("SuccessAction"), "{unit}");
+    assert!(
+        provisioned.contains(&(
+            laid("/etc/systemd/system/sysinit.target.wants/atomos-test-setup-nv.service"),
+            0o120_777,
+            b"/etc/systemd/system/atomos-test-setup-nv.service".to_vec()
+        )),
+        "linked where sysinit.target wants it"
+    );
+    assert!(
+        !provisioned
+            .iter()
+            .any(|(entry, _, _)| entry.ends_with("atomos-test-setup.service")),
+        "no seal where none is asked for"
+    );
+    // Both: one program, each unit.
+    let both = layer(Some(&program[..]), Some((&program[..], 360)));
+    assert_eq!(
+        both.iter()
+            .filter(|(entry, _, _)| *entry == laid(SETUP_PROGRAM))
+            .count(),
+        1
+    );
+    assert!(both.iter().any(|(entry, _, _)| *entry == unit_path));
+    assert!(
+        layer(None, None)
             .iter()
             .all(|(entry, _, _)| !entry.contains("atomos-test-setup")),
         "no stand-in where the test says none"

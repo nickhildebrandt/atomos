@@ -8,8 +8,10 @@
 //!
 //! | Started as | By | It |
 //! | --- | --- | --- |
-//! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and the kernel was asked whether the clock is set -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and the clock's keeper did not set the clock: 1, said at the highest priority (decisions 0078 and 0094) |
-//! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as its image says it, 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
+//! | `atomos-update floor read` | `atomos-update-floor.service`, first | reads the TPM's counter of the minimum version and the record of the last version marked good beside it through `atomos-tpm`, each held to the Name atomos defines it with, and leaves what it read -- or why not -- in `/run/atomos-update-floor` for the units and programs that reach no TPM; defines, counts and writes nothing (atomos Setup defined both); 0, 1 where nothing could be left |
+//! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `floor read` read the TPM's counter and the kernel was asked whether the clock is set -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, busy, an index missing or another program's -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and the clock's keeper did not set the clock: 1, said at the highest priority (decisions 0078 and 0094) |
+//! | `atomos-update floor record` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set, before `floor raise` | writes the day of the version that runs into the TPM's record of the last version marked good, by its write policy, where it is of a later day than the record or the record holds none; a record missing, not read, another's, or of its shape under another write policy is never written, said as a warning; 0 always |
+//! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | counts the TPM's counter up to the day of the version that runs as its image says it, and leaves it read again for `floor held`; 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start -- or where the TPM refused |
 //! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]) where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the unit that starts the machine again is started on it once this ends -- 0; 0 where it is not counted, or renamed since; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
 //! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]), which the unit its success starts is started on; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
@@ -19,19 +21,21 @@
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0, 1 where the connection carried what is no call |
-//! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
+//! | `atomos-update brake anchor` | the brake's clock unit, before each writer's pass | reads the ledger's anchor in the TPM and the record of the count it was begun at beside it through `atomos-tpm` (`NvIndex::LedgerAnchor`, `NvIndex::AnchorBegun`), does what the ledger asks of it -- begins it where the ledger asks for the begin and it was never counted, raises it where the ledger's last anchor is the one above the counter's -- and leaves what it holds then in `/run/atomos-brake/anchor` for the pass; 0, 1 where the TPM refused, the cause said and left for the pass |
 
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_cryptography::tpm::Device;
 use atomos_journal::Priority;
-use atomos_ledger::anchor::{self, Anchor as _};
+use atomos_ledger::anchor::{self, Asked};
 use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
+use crate::kept::{Kept, Unkept};
 use crate::machine::{Machine, Restart, Sensing, SlotName};
 use crate::push::{Pushed, Verdict};
 use crate::source;
@@ -69,6 +73,9 @@ pub struct Context {
     /// How the clocks are read, and whether the kernel says the wall clock
     /// is set: [`Clocks::read`] on a machine.
     pub clocks: fn() -> Result<Clocks, atomos_syscall_process::Errno>,
+    /// The TPM the units that reach one ask: the kernel's resource manager
+    /// on a machine, a test's own emulator in a test.
+    pub tpm: Device,
 }
 
 /// The name the receiver's key is given under, among its credentials:
@@ -88,6 +95,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,
+        tpm: Device::Kernel,
     };
     run_with(
         arguments,
@@ -178,6 +186,11 @@ pub const MODES: &[Mode] = &[
         run: |machine, context, _, _, _| receive(machine, context),
     },
     Mode {
+        words: &["floor", "read"],
+        starter: Starter::Unit,
+        run: |machine, context, _, _, _| floor_read(machine, context),
+    },
+    Mode {
         words: &["floor", "held"],
         starter: Starter::Unit,
         run: |machine, context, _, _, _| floor_held(machine, context),
@@ -185,12 +198,12 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["floor", "record"],
         starter: Starter::Unit,
-        run: |machine, context, _, _, _| floor_record(machine, context.today),
+        run: |machine, context, _, _, _| floor_record(machine, context),
     },
     Mode {
         words: &["floor", "raise"],
         starter: Starter::Unit,
-        run: |machine, context, _, _, output| floor_raise(machine, context.today, output),
+        run: |machine, context, _, _, _| floor_raise(machine, context),
     },
     Mode {
         words: &["hardware"],
@@ -210,7 +223,7 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["brake", "anchor"],
         starter: Starter::Unit,
-        run: |machine, context, _, _, output| brake(machine, context, Shown::Anchor, output),
+        run: |machine, context, _, _, _| brake_anchor(machine, context),
     },
     Mode {
         words: &["brake", "metrics"],
@@ -225,7 +238,7 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["brake"],
         starter: Starter::Person,
-        run: |machine, context, _, _, output| brake(machine, context, Shown::Plainly, output),
+        run: |machine, context, _, _, output| brake(machine, context, output),
     },
 ];
 
@@ -648,15 +661,6 @@ impl std::fmt::Display for Unread<'_> {
     }
 }
 
-/// How `brake` shows what the brake counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Shown {
-    /// For a person.
-    Plainly,
-    /// The count the units raise the ledger's anchor in the TPM to.
-    Anchor,
-}
-
 /// Why what the velocity brake counts on this machine was not read.
 #[derive(Debug, thiserror::Error)]
 enum Unbraked {
@@ -757,29 +761,26 @@ fn provided(
     }
 }
 
-/// `brake` and `brake anchor`: what the velocity brake counts on this
-/// machine, onto `output` -- read, never written: a ledger that does not
-/// read is said, and put aside only by the writer.
-fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Write) -> u8 {
-    let (ledger, declared, sensing) = match braked(machine, context, shown != Shown::Anchor) {
+/// `brake`: what the velocity brake counts on this machine, onto `output`
+/// -- read, never written: a ledger that does not read is said, and put
+/// aside only by the writer.
+fn brake(machine: &Machine, context: &Context, output: &mut dyn Write) -> u8 {
+    let (ledger, declared, sensing) = match braked(machine, context, true) {
         Ok(read) => read,
         Err(error) => {
             say(Priority::Error, atomos_error::said(&error));
             return 1;
         }
     };
-    let text = match shown {
-        Shown::Plainly => format!(
-            "The velocity brake on this machine (decision 0097): {} entries in its ledger, {}.\n{}",
-            ledger.length(),
-            match ledger.anchor() {
-                Some(count) => format!("anchored at {count} in the TPM"),
-                None => "never anchored in the TPM".to_owned(),
-            },
-            crate::braked::overview(&ledger, &declared.limits, &sensing.now)
-        ),
-        Shown::Anchor => format!("{}\n", anchor::asked(ledger.anchor(), machine.held().ok())),
-    };
+    let text = format!(
+        "The velocity brake on this machine (decision 0097): {} entries in its ledger, {}.\n{}",
+        ledger.length(),
+        match ledger.anchor() {
+            Some(count) => format!("anchored at {count} in the TPM"),
+            None => "never anchored in the TPM".to_owned(),
+        },
+        crate::braked::overview(&ledger, &declared.limits, &sensing.now)
+    );
     match output.write_all(text.as_bytes()) {
         Ok(()) => 0,
         Err(error) => {
@@ -787,6 +788,81 @@ fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Wr
             1
         }
     }
+}
+
+/// `brake anchor`: the velocity brake's ledger anchor in the TPM kept as
+/// its ledger asks ([`anchor::asked`]) before each writer's pass, by the
+/// brake's clock unit -- what an earlier run left taken away first
+/// ([`crate::kept::anchor_taken_away`]); read, the record of the count it was begun at
+/// filled where a begin left it unwritten ([`Kept::anchor`]); begun or
+/// raised ([`Kept::anchor_asked`]); read again -- and what it holds left
+/// in [`atomos_brake::clock::ANCHOR`] for the pass, which reaches no TPM
+/// ([`crate::kept::left_anchor`]). A ledger that does not read asks
+/// nothing, said as a warning: the pass puts it aside and begins it anew.
+/// 0; 1 where the TPM refused -- the cause, its response code among it,
+/// said at error and left for the pass, which then keeps its ledger's last
+/// anchor -- or what was read could not be left.
+fn brake_anchor(machine: &Machine, context: &Context) -> u8 {
+    let directory = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
+    if let Err(error) = crate::kept::anchor_taken_away(&directory) {
+        say(
+            Priority::Error,
+            format_args!(
+                "what an earlier run left of the ledger's anchor in {} could not be taken away: \
+                 {error}",
+                directory.display()
+            ),
+        );
+        return 1;
+    }
+    let anchored = match braked(machine, context, false) {
+        Ok((ledger, _, _)) => ledger.anchor(),
+        Err(error) => {
+            say(
+                Priority::Warning,
+                format_args!(
+                    "{}: nothing is asked of the ledger's anchor in the TPM",
+                    atomos_error::said(&error)
+                ),
+            );
+            None
+        }
+    };
+    let kept = || -> Result<_, Unkept> {
+        let mut kept = Kept::open(context.tpm)?;
+        let read = kept.anchor()?;
+        let asked = anchor::asked(anchored, Some(read));
+        if asked == Asked::Nothing {
+            return Ok(read);
+        }
+        kept.anchor_asked(asked)?;
+        say(
+            Priority::Info,
+            format_args!("the ledger's anchor in the TPM, {read:?}, is kept as asked: {asked}"),
+        );
+        kept.anchor()
+    };
+    let read = kept();
+    if let Err(error) = &read {
+        say(
+            Priority::Error,
+            format_args!(
+                "the velocity brake's ledger anchor in the TPM: {}",
+                atomos_error::said(error)
+            ),
+        );
+    }
+    if let Err(error) = crate::kept::left_anchor(&directory, &read) {
+        say(
+            Priority::Error,
+            format_args!(
+                "what was read of the ledger's anchor could not be left in {}: {error}",
+                directory.display()
+            ),
+        );
+        return 1;
+    }
+    u8::from(read.is_err())
 }
 
 /// `slot-of <device>`: what udev links the device the kernel names `device`
@@ -918,19 +994,63 @@ fn floor_held(machine: &Machine, context: &Context) -> u8 {
     }
 }
 
+/// `floor read`: the minimum version's counter and the record of the last
+/// version marked good beside it read from the TPM, each held to the Name
+/// atomos defines it with ([`Kept`]) -- and what was read, or why not, left in [`atomos_image::floor::DIRECTORY`]
+/// for `floor held`, the writer and the reporter, which reach no TPM
+/// ([`crate::kept::left`]). Nothing is defined, counted or written: atomos
+/// Setup defined both and counted the counter as it installed the machine.
+/// 0 where it left what it read -- a refusal among it, which `floor held`
+/// says and fails on; 1 where nothing could be left.
+fn floor_read(machine: &Machine, context: &Context) -> u8 {
+    let (minimum, proven) = match Kept::open(context.tpm) {
+        Ok(mut kept) => (kept.minimum(), kept.proven()),
+        Err(error) => {
+            let said = atomos_error::said(&error);
+            (Err(error), Err(Unkept::Unopened(said)))
+        }
+    };
+    left_floor(machine, &minimum, &proven)
+}
+
+/// What was read of the minimum and the record left for the units after,
+/// [`crate::kept::left`]: 0, and 1 where it could not be, said.
+fn left_floor(
+    machine: &Machine,
+    minimum: &Result<atomos_image::floor::Floor, Unkept>,
+    proven: &Result<Proven, Unkept>,
+) -> u8 {
+    let directory = machine.floor_directory();
+    match crate::kept::left(&directory, minimum, proven) {
+        Ok(()) => 0,
+        Err(error) => {
+            say(
+                Priority::Error,
+                format_args!(
+                    "what was read of the TPM's minimum could not be left in {}: {error}",
+                    directory.display()
+                ),
+            );
+            1
+        }
+    }
+}
+
 /// `floor record`: the record of the last version marked good beside the
 /// minimum raised to the day of the version that runs, marked good, as its
-/// image says it -- where it is of a later
-/// day than the record, or the record is none or lost as the TPM said it,
-/// and not of a day after tomorrow by the clock its keeper set -- left for the
-/// unit's commands to write into the TPM
-/// ([`atomos_image::floor::proven::record_commands`]), whatever the counter
+/// image says it -- where it is of a later day than the record, or the
+/// record holds none, and not of a day after tomorrow by the clock its
+/// keeper set -- written into the TPM under its write policy,
+/// PCR 7 as this start measured it ([`Kept::record`]), whatever the counter
 /// does: what holds a version beside the minimum and in its place while it
-/// is ahead of the clock (decision 0094). Nothing left where it is not to be
-/// raised, nor where the record was not read or is another program's index.
-/// Ends well where nothing is to be recorded, so that the raise goes on; a
-/// record not left is said as a warning.
-fn floor_record(machine: &Machine, today: Day) -> u8 {
+/// is ahead of the clock (decision 0094). Never written where it was not
+/// read, is another program's index, is missing -- atomos Setup defines it
+/// -- or is of its shape under another write policy, which is never taken
+/// away (D-20261223-0423-2). Ends well, so that the raise goes on; a
+/// record not written -- a TPM busy among the causes -- is said as a
+/// warning, and the next start writes it.
+fn floor_record(machine: &Machine, context: &Context) -> u8 {
+    let today = context.today;
     let running = match machine.version() {
         Ok(version) => version,
         Err(error) => {
@@ -950,37 +1070,37 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
         );
         return 0;
     };
-    // A record not read, or another program's index, is never written: it
-    // may hold a later day than the version that runs (the review of
-    // 2026-12-16, finding 3).
-    let recorded = match machine.proven() {
-        Ok(recorded) => recorded,
-        Err(error) => {
-            say(
-                Priority::Warning,
-                format_args!(
-                    "{}: {running} is not recorded as the last version marked good",
-                    atomos_error::said(&error)
-                ),
-            );
-            return 0;
+    let recorded = || -> Result<bool, Unkept> {
+        let mut kept = Kept::open(context.tpm)?;
+        // A record not read, or another program's index, is never written:
+        // it may hold a later day than the version that runs (the review of
+        // 2026-12-16, finding 3).
+        let written = match kept.proven()? {
+            Proven::Of(before) => built > before,
+            Proven::Lost(Lost::Empty) => true,
+            Proven::Lost(lost @ (Lost::Absent | Lost::Unbound | Lost::Unread)) => {
+                return Err(Unkept::Unrecordable(lost));
+            }
+        };
+        if written {
+            kept.record(built)?;
         }
+        Ok(written)
     };
-    match machine.record_next(built, recorded) {
+    match recorded() {
         Ok(true) => say(
             Priority::Info,
             format_args!(
-                "{running} is recorded as the last version marked good in this \
-                 machine's TPM, which a version is held to while the minimum is ahead of the \
-                 clock"
+                "{running} is recorded as the last version marked good in this machine's TPM, \
+                 which a version is held to while the minimum is ahead of the clock"
             ),
         ),
         Ok(false) => {}
         Err(error) => say(
             Priority::Warning,
             format_args!(
-                "{}: a version is held to an earlier record while the minimum is ahead of the \
-                 clock",
+                "{}: {running} is not recorded as the last version marked good, and a version \
+                 is held to an earlier record while the minimum is ahead of the clock",
                 atomos_error::said(&error)
             ),
         ),
@@ -988,15 +1108,32 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
     0
 }
 
-/// `floor raise`: the count the TPM's counter is raised to so that the
-/// minimum version is the day of the version that runs, marked good --
-/// said on `output`, for the unit's commands to count it up to.
-fn floor_raise(machine: &Machine, today: Day, output: &mut dyn Write) -> u8 {
-    let read = || -> Result<(atomos_image::floor::Floor, String), crate::machine::Error> {
-        Ok((machine.floor()?, machine.version()?))
+/// `floor raise`: the TPM's counter raised so that the minimum version is
+/// the day of the version that runs, marked good ([`Kept::raise`]) -- the
+/// count the TPM holds at the end, as it answered the raise -- and left
+/// with the record read again for `floor held` ([`crate::kept::left`]). 0; 1 where it is
+/// raised to none: for an image that says no version, one of no day, one
+/// built after tomorrow, or a minimum ahead of the clock -- said at the
+/// highest priority, the unit failed on every start -- or the TPM refused,
+/// or was busy: the next start counts on.
+fn floor_raise(machine: &Machine, context: &Context) -> u8 {
+    let today = context.today;
+    let running = match machine.version() {
+        Ok(running) => running,
+        Err(error) => {
+            say(Priority::Error, atomos_error::said(&error));
+            return 1;
+        }
     };
-    let (floor, running) = match read() {
-        Ok(read) => read,
+    let mut kept = match Kept::open(context.tpm) {
+        Ok(kept) => kept,
+        Err(error) => {
+            say(Priority::Error, atomos_error::said(&error));
+            return 1;
+        }
+    };
+    let floor = match kept.minimum() {
+        Ok(floor) => floor,
         Err(error) => {
             say(Priority::Error, atomos_error::said(&error));
             return 1;
@@ -1013,31 +1150,31 @@ fn floor_raise(machine: &Machine, today: Day, output: &mut dyn Write) -> u8 {
             return 1;
         }
     };
-    if target > floor.count {
-        say(
-            Priority::Notice,
-            format_args!(
-                "{running} is marked good: the minimum version this machine's TPM holds is \
-                 raised from {} by {} day(s), and no version of an earlier day is taken again",
-                crate::floor::day(floor),
-                target - floor.count
-            ),
-        );
-    }
-    said_count(target, output)
-}
-
-/// `count` said on `output`, the count the unit's commands raise the
-/// counter to: 0, and 1 where it could not be said.
-fn said_count(count: u64, output: &mut dyn Write) -> u8 {
-    if let Err(error) = writeln!(output, "{count}") {
-        say(
-            Priority::Error,
-            format_args!("saying the count the minimum is raised to: {error}"),
-        );
-        return 1;
-    }
-    0
+    let raised = if target > floor.count {
+        match kept.raise(target) {
+            Ok(count) => {
+                say(
+                    Priority::Notice,
+                    format_args!(
+                        "{running} is marked good: the minimum version this machine's TPM holds \
+                         is raised from {} by {} day(s), and no version of an earlier day is \
+                         taken again",
+                        crate::floor::day(floor),
+                        target - floor.count
+                    ),
+                );
+                atomos_image::floor::Floor { count }
+            }
+            Err(error) => {
+                say(Priority::Error, atomos_error::said(&error));
+                return 1;
+            }
+        }
+    } else {
+        floor
+    };
+    let proven = kept.proven();
+    left_floor(machine, &Ok(raised), &proven)
 }
 
 /// The process's standard input as the connection it is: a socket systemd

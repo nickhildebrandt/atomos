@@ -1,23 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The minimum version held to a software TPM (decision 0078): the commands
-//! the units run, as `atomos_image::floor` writes them, against swtpm and
-//! `tpm2-tools` -- the image's, Debian's pinned and laid over the machine's
-//! with the shell and the tools the commands run (decision 0077) -- the
-//! counter defined, counted, read and raised to a target, never lowered by
-//! its index taken away and defined again, and an index of another kind at
-//! its handle refused; a TPM out of reach, or one whose owner hierarchy
-//! another system gave a password, named and never counted a day for; and a
-//! counter that another counter ran ahead of, ahead and locking no update
-//! out.
+//! The minimum version, the record of the last version marked good beside
+//! it and the velocity brake's ledger anchor held to a software TPM
+//! (decisions 0078, 0094 and 0097; roadmap M18.4): the program's modes as
+//! the units run them -- `floor read`, `floor held`, `floor record`, `floor
+//! raise`, `brake anchor` -- through `atomos-tpm`, on a TPM atomos Setup
+//! provisioned (`atomos_tpm::nv::provision`, the one function): read,
+//! recorded, raised and begun as asked, and never defined, taken away or
+//! lowered; what Setup did not define said, an index of another program's
+//! at atomos's handle refused for what it is and left, the record after a
+//! Secure Boot state changed left as it is, and a TPM that does not answer
+//! named. And the brake's clock as the writer reads it, read by
+//! `tpm2_readclock` until `atomos-tpm` reads it.
+//!
+//! Oracles, run by the mechanism stage: each needs `swtpm` and `tpm2-tools`,
+//! which give the TPM its storage parent, its PCR 7 and an index of another
+//! program's.
 
-use std::path::{Path, PathBuf};
+mod common;
+
+use std::path::Path;
 use std::process::{Child, Output};
 
-use atomos_image::floor::{self, COUNT, INDEX, PUBLIC, first};
-use atomos_ledger::anchor::First;
+use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
+use atomos_image::floor::{Floor, count};
+use atomos_ledger::anchor::{Anchor as _, Asked, Reading};
 use atomos_testkit::timeout::Timeout;
-use atomos_update::floor::{Clock, Error, Minimum, Proven, held, target};
+use atomos_testkit::tpm::{Emulator, Interposed, TPM_CC_NV_INCREMENT, TPM_RC_FAILURE};
+use atomos_tpm::nv::{self, Held};
+use atomos_tpm::parent::{self, StorageParent};
+use atomos_tpm_model::{Counter, NvIndex, Record};
+use atomos_update::floor::{Clock, Error, Lost, Minimum, Proven, held, target};
+use atomos_update::kept::{ANCHOR_FAILED, ANCHOR_READING, Kept, Unkept};
+use atomos_update::machine::Machine as Updater;
+use atomos_update::program::Context;
+use atomos_vault::administrator::Day;
+
+use common::{Machine, RUNNING, ran, today};
 
 /// A software TPM of the test's own, on a socket in a directory: stopped
 /// when it is dropped.
@@ -66,15 +85,6 @@ impl SoftwareTpm {
             .output()
             .expect("sh runs")
     }
-
-    /// A tool of the image's `tpm2-tools`, told this TPM.
-    fn tool(&self, tool: &str, arguments: &[&str]) -> Output {
-        atomos_testkit::run::pinned(tool)
-            .args(arguments)
-            .env("TPM2TOOLS_TCTI", &self.device)
-            .output()
-            .expect("the tool runs")
-    }
 }
 
 impl Drop for SoftwareTpm {
@@ -84,20 +94,9 @@ impl Drop for SoftwareTpm {
     }
 }
 
-/// The counter as the units left it in `directory`, as the program reads
-/// it: the cause the TPM refused for, where it recorded one.
-fn read(directory: &Path) -> Result<floor::Floor, floor::Error> {
-    if let Ok(failed) = std::fs::read_to_string(directory.join(floor::FAILED)) {
-        return Err(floor::refused(&failed));
-    }
-    let public = std::fs::read_to_string(directory.join(PUBLIC)).expect("the public area");
-    let count = std::fs::read(directory.join(COUNT)).expect("the count");
-    floor::read(&public, &count)
-}
-
-/// A software TPM in a directory of the test's own, and the directory the
-/// commands leave what they read in.
-fn with_a_software_tpm() -> (tempfile::TempDir, SoftwareTpm, PathBuf) {
+/// A software TPM on a socket in a directory of the test's own, and the
+/// directory the commands leave what they read in.
+fn with_a_software_tpm() -> (tempfile::TempDir, SoftwareTpm, std::path::PathBuf) {
     // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
     // 31): swtpm binds its socket by its path, which deep in a checkout is
     // longer than a socket's address holds.
@@ -108,199 +107,300 @@ fn with_a_software_tpm() -> (tempfile::TempDir, SoftwareTpm, PathBuf) {
     (directory, tpm, left)
 }
 
-/// The commands that read the counter, run against `tpm`, leaving what they
-/// read in `left`: they end well whatever the TPM said.
-fn read_by(tpm: &SoftwareTpm, left: &Path, patience: u32) -> Result<floor::Floor, floor::Error> {
-    let out = tpm.ran(&floor::read_commands(&left.display().to_string(), patience));
-    assert!(out.status.success(), "{out:?}");
-    for scratch in ["said", "listed"] {
-        assert!(!left.join(scratch).exists(), "{scratch} left behind");
+/// A TPM of the test's own in `directory`, its storage parent kept as
+/// systemd keeps one and PCR 7 measured as a firmware measures it.
+fn tpm_in(directory: &Path) -> Emulator {
+    let tpm = Emulator::started(directory);
+    tpm.with_parent("ecc256:aes128cfb", directory);
+    tpm.extend(7, b"secure boot, with the project's db");
+    tpm
+}
+
+/// The TPM of `emulator` opened as a program opens it, with its parent.
+fn opened(emulator: &Emulator) -> (Tpm, StorageParent) {
+    let mut tpm = Tpm::open(Device::Emulator {
+        port: emulator.port(),
+    })
+    .expect("the TPM answers");
+    let parent = parent::take(&mut tpm).expect("a parent");
+    (tpm, parent)
+}
+
+/// PCR 7 as `emulator` holds it now.
+fn pcr_7(emulator: &Emulator) -> [u8; 32] {
+    let (mut tpm, _) = opened(emulator);
+    tpm.pcrs(&[7]).expect("PCR 7")[0]
+}
+
+/// The day the version that runs is of.
+fn running() -> Day {
+    atomos_update::floor::day_of(RUNNING).expect("a day")
+}
+
+/// `emulator` as atomos Setup leaves it, the machine installed with the
+/// version of `installed`: [`nv::provision`], the one function.
+fn provisioned(emulator: &Emulator, installed: Day) -> nv::Provisioned {
+    let pcr_7 = pcr_7(emulator);
+    let (mut tpm, parent) = opened(emulator);
+    nv::provision(&mut tpm, &parent, count(installed.number()), &pcr_7).expect("provisioned")
+}
+
+/// What `emulator` holds at `index`, defined with the write policy
+/// `policy`.
+fn holding(emulator: &Emulator, index: NvIndex, policy: &[u8]) -> Held {
+    let (mut tpm, parent) = opened(emulator);
+    nv::held(&mut tpm, &parent, index, policy).expect("read")
+}
+
+/// The record's write policy for PCR 7 as `emulator` holds it now.
+fn proven_policy(emulator: &Emulator) -> [u8; 32] {
+    nv::proven_policy(&pcr_7(emulator))
+}
+
+/// The context of a run on `machine`, its TPM `emulator`'s, on `today`.
+fn on_the_emulator(machine: &Machine, emulator: &Emulator, today: Day) -> Context {
+    Context {
+        root: machine.root().to_path_buf(),
+        today,
+        idle: Timeout::Answer.duration(),
+        credentials: None,
+        clocks: common::clocks(true),
+        tpm: Device::Emulator {
+            port: emulator.port(),
+        },
     }
-    read(left)
 }
 
-/// The commands that raise the counter to `target`, run against `tpm`.
-fn raised_to(tpm: &SoftwareTpm, left: &Path, target: &str) -> Output {
-    tpm.ran(&floor::raise_commands(
-        &left.display().to_string(),
-        target,
-        0,
-    ))
-}
-
+/// Verifies: REQ-TPM-22. Requirement: decisions 0078 and 0094 -- the
+/// minimum read, held, raised to the version marked good and never lowered,
+/// and the record beside it written under its write policy,
+/// never lower and never for a version after tomorrow, through
+/// `atomos-tpm`. Technique: scenario, the units' order. Oracle: the TPM's
+/// own reading of each index, held to its Name.
 #[test]
-#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_clear, sh, grep, od and tr, and the mechanism stage runs it"]
-fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
-    let (directory, tpm, left) = with_a_software_tpm();
-
-    // A TPM with no counter: defined and counted once -- the first count a
-    // TPM that never had a counter gives, 1, the epoch's day.
-    assert_eq!(read_by(&tpm, &left, 0), Ok(floor::Floor { count: 1 }));
-    // Read again on the next boot: the same, nothing counted.
-    assert_eq!(read_by(&tpm, &left, 0), Ok(floor::Floor { count: 1 }));
-
-    // Raised to 2026-12-13, as `atomos-update floor raise` says for a
-    // version of that day marked good: the count 347.
-    let out = raised_to(&tpm, &left, "echo 347");
-    assert!(out.status.success(), "{out:?}");
-    let raised = read(&left).expect("read");
-    assert_eq!(raised.count, 347);
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    let installed = running().days_later(-3);
+    let first = provisioned(&emulator, installed);
+    assert_eq!(first.minimum, count(installed.number()));
+    assert_eq!(first.proven, count(installed.number()));
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    let updater = Updater::under(machine.root());
+    // Read as Setup left it: the minimum and the record of its day.
+    assert_eq!(ran(&context, &["floor", "read"]), 0);
     assert_eq!(
-        atomos_update::floor::day(raised),
-        "2026-12-13".parse().expect("a day")
+        updater.floor().expect("read"),
+        Floor {
+            count: first.minimum
+        }
     );
-    // Raised to the same count again, or a lower one: as it was -- the
-    // count read before each increment, never a fixed number counted.
-    for target in ["echo 347", "echo 12"] {
-        let out = raised_to(&tpm, &left, target);
-        assert!(out.status.success(), "{out:?}");
-        assert_eq!(read(&left), Ok(raised));
+    assert_eq!(updater.proven().expect("read"), Proven::Of(installed));
+    assert_eq!(ran(&context, &["floor", "held"]), 0);
+    // Marked good: recorded, then raised, then held -- the raise's unit.
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(ran(&context, &["floor", "raise"]), 0);
+    assert_eq!(ran(&context, &["floor", "held"]), 0);
+    let at = count(running().number());
+    assert_eq!(holding(&emulator, NvIndex::Minimum, &[]), Held::Written(at));
+    let policy = proven_policy(&emulator);
+    assert_eq!(
+        holding(&emulator, NvIndex::Proven, &policy),
+        Held::Written(at)
+    );
+    assert_eq!(updater.floor().expect("read"), Floor { count: at });
+    assert_eq!(updater.proven().expect("read"), Proven::Of(running()));
+    // Again: nothing counted, nothing written.
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(ran(&context, &["floor", "raise"]), 0);
+    assert_eq!(holding(&emulator, NvIndex::Minimum, &[]), Held::Written(at));
+    // A record of a later day: never written lower.
+    {
+        let (mut tpm, parent) = opened(&emulator);
+        nv::write(
+            &mut tpm,
+            &parent,
+            Record::Proven,
+            &policy,
+            &NvWriter::Policy(&nv::proven_by_the_machine()),
+            at + 3,
+        )
+        .expect("written under the record's policy");
     }
-    // A target that does not come stops the commands, nothing counted.
-    let out = raised_to(&tpm, &left, "false");
-    assert!(!out.status.success(), "{out:?}");
-    assert_eq!(read_by(&tpm, &left, 0), Ok(raised));
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(
+        holding(&emulator, NvIndex::Proven, &policy),
+        Held::Written(at + 3)
+    );
+    // A version of a day after tomorrow -- a build host's clock ahead:
+    // neither recorded nor raised to, the raise's unit failed.
+    let behind = Context {
+        today: running().days_later(-2),
+        ..context.clone()
+    };
+    assert_eq!(ran(&behind, &["floor", "record"]), 0);
+    assert_eq!(ran(&behind, &["floor", "raise"]), 1);
+    assert_eq!(holding(&emulator, NvIndex::Minimum, &[]), Held::Written(at));
+}
 
-    // Root, which holds the owner's empty authorization, takes the index
-    // away: defined again at the next boot, the TPM starts it above every
-    // count it ever had. The minimum is never lowered.
-    let index = format!("{INDEX:#x}");
-    let out = tpm.tool("tpm2_nvundefine", &[&index, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let again = read_by(&tpm, &left, 0).expect("read");
-    assert!(again.count > raised.count, "{again:?} after {raised:?}");
+/// Verifies: REQ-TPM-22. Requirement: D-20261223-0423-2 and decision 0094
+/// as amended 2026-12-26 -- nothing at run time defines an index: one atomos
+/// Setup did not define is said, and the check fails closed. Technique:
+/// scenario, a TPM never provisioned. Oracle: the TPM's own answer -- no
+/// index at the handle -- after every mode ran.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn what_setup_did_not_define_is_said_and_never_defined() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    let updater = Updater::under(machine.root());
+    assert_eq!(ran(&context, &["floor", "read"]), 0);
+    let said = atomos_error::said(&updater.floor().expect_err("no minimum"));
+    assert!(said.contains("atomos Setup defines it"), "{said}");
+    assert_eq!(updater.proven().expect("read"), Proven::Lost(Lost::Absent));
+    assert_eq!(ran(&context, &["floor", "held"]), 1);
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(ran(&context, &["floor", "raise"]), 1);
+    assert_eq!(ran(&context, &["brake", "anchor"]), 1);
+    let failed = std::fs::read_to_string(machine.path(&format!(
+        "{}/{ANCHOR_FAILED}",
+        atomos_brake::clock::ANCHOR.trim_start_matches('/')
+    )))
+    .expect("said for the pass");
+    assert!(failed.contains("atomos Setup defines it"), "{failed}");
+    for index in NvIndex::ALL {
+        assert_eq!(holding(&emulator, index, &[]), Held::Absent, "{index}");
+    }
+}
 
-    // The TPM cleared (`TPM2_Clear`), as its owner or the firmware's setup
-    // clears it: every index of the owner's taken away, and the counter
-    // defined again at the next boot above every count it had -- the
-    // minimum kept (decision 0078).
-    let out = tpm.tool("tpm2_clear", &["-c", "p"]);
-    assert!(out.status.success(), "{out:?}");
-    let cleared = read_by(&tpm, &left, 0).expect("read");
-    assert!(cleared.count > again.count, "{cleared:?} after {again:?}");
-
-    // An ordinary index of the same handle, which its owner writes as low
-    // as it likes: read by the commands, and refused as the minimum.
-    let out = tpm.tool("tpm2_nvundefine", &[&index, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let out = tpm.tool(
+/// Verifies: REQ-TPM-22. Requirement: decision 0094 as amended 2026-12-26
+/// (archreview-r37 R37-15) -- an index of another program's at atomos's
+/// handle is refused for what it is and never taken away, by Setup and at
+/// run time alike. Technique: scenario, a breaker that defines the
+/// conflicting index first. Oracle: `tpm2_nvreadpublic`, which still lists
+/// it after every mode ran.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn an_index_of_another_program_s_at_atomos_s_handle_is_refused_and_left() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    let minimum = format!("{:#x}", NvIndex::Minimum.handle());
+    emulator.tool(
         "tpm2_nvdefine",
         &[
-            &index,
+            &minimum,
             "-C",
             "o",
             "-s",
             "8",
             "-a",
-            "ownerwrite|ownerread|authread|authwrite",
+            "ownerread|ownerwrite|no_da",
         ],
     );
-    assert!(out.status.success(), "{out:?}");
-    let low = directory.path().join("low");
-    std::fs::write(&low, 1u64.to_be_bytes()).expect("written");
-    let out = tpm.tool(
-        "tpm2_nvwrite",
-        &[&index, "-C", "o", "-i", &low.display().to_string()],
+    let (mut tpm, parent) = opened(&emulator);
+    let refused = nv::provision(
+        &mut tpm,
+        &parent,
+        count(running().number()),
+        &pcr_7(&emulator),
     );
-    assert!(out.status.success(), "{out:?}");
-    let refused = read_by(&tpm, &left, 0).expect_err("not the counter");
-    assert!(
-        matches!(refused, floor::Error::Foreign { .. }),
-        "{}",
-        atomos_error::said(&refused)
-    );
-}
-
-#[test]
-#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_changeauth, sh and grep, and the mechanism stage runs it"]
-fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
-    let (_directory, tpm, left) = with_a_software_tpm();
-    assert_eq!(read_by(&tpm, &left, 0), Ok(floor::Floor { count: 1 }));
-
-    // The TPM out of reach for every try of a second's patience: recorded
-    // as not reached, and nothing counted -- the counter, once reachable
-    // again, as it was.
-    let out = atomos_testkit::run::pinned("sh")
-        .args(["-c", &floor::read_commands(&left.display().to_string(), 1)])
-        .env("TPM2TOOLS_TCTI", "device:/nonexistent/tpmrm0")
-        .output()
-        .expect("sh runs");
-    assert!(out.status.success(), "{out:?}");
-    let unreached = read(&left).expect_err("not reached");
-    assert!(
-        matches!(
-            unreached,
-            floor::Error::Refused {
-                step: floor::Step::Reached,
-                code: None,
-                ..
-            }
-        ),
-        "{unreached:?}"
-    );
-    assert!(
-        unreached.to_string().contains("the TPM did not answer"),
-        "{}",
-        atomos_error::said(&unreached)
-    );
-    assert_eq!(read_by(&tpm, &left, 0), Ok(floor::Floor { count: 1 }));
-
-    // An owner authorization another system set: on a TPM without the
-    // counter, its definition refused, and the cause named -- the record of
-    // the last version marked good is never made by this unit (decision 0094).
-    let (_other, fresh, left) = with_a_software_tpm();
-    let out = fresh.tool("tpm2_changeauth", &["-c", "o", "another-system-s"]);
-    assert!(out.status.success(), "{out:?}");
-    let refused = read_by(&fresh, &left, 0).expect_err("refused");
+    drop(tpm);
     assert!(
         matches!(
             refused,
-            floor::Error::Refused {
-                step: floor::Step::Defined,
-                code: Some(0x9A2),
+            Err(atomos_tpm::Error::Foreign {
+                index: NvIndex::Minimum,
                 ..
-            }
+            })
         ),
         "{refused:?}"
     );
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    assert_eq!(ran(&context, &["floor", "read"]), 0);
+    let said = atomos_error::said(&Updater::under(machine.root()).floor().expect_err("refused"));
+    assert!(said.contains("another program defined it"), "{said}");
+    assert_eq!(ran(&context, &["floor", "held"]), 1);
+    assert_eq!(ran(&context, &["floor", "raise"]), 1);
+    let listed = emulator.asked("tpm2_nvreadpublic", &[&minimum]);
     assert!(
-        refused
-            .to_string()
-            .contains("its owner hierarchy has an authorization value"),
-        "{}",
-        atomos_error::said(&refused)
+        String::from_utf8_lossy(&listed.stdout).contains("ownerwrite"),
+        "{listed:?}"
     );
-    // Set empty again, as the message says: defined, and read.
-    let out = fresh.tool("tpm2_changeauth", &["-c", "o", "-p", "another-system-s"]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(read_by(&fresh, &left, 0), Ok(floor::Floor { count: 1 }));
+}
+
+/// Verifies: REQ-TPM-22. Requirement: archreview-r37 R37-15 -- atomos's own
+/// record after a firmware's `dbx` update changed PCR 7 is of its shape
+/// under another write policy: read as lost, never written and never taken
+/// away. Technique: scenario, PCR 7 extended after Setup. Oracle: the
+/// record read under the policy Setup defined it with, unchanged.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_record_after_a_secure_boot_change_is_left_as_it_is() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    let installed = running().days_later(-3);
+    provisioned(&emulator, installed);
+    let defined = proven_policy(&emulator);
+    emulator.extend(7, b"dbx, appended by a firmware update");
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    assert_eq!(ran(&context, &["floor", "read"]), 0);
+    assert_eq!(
+        Updater::under(machine.root()).proven().expect("read"),
+        Proven::Lost(Lost::Unbound)
+    );
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(
+        holding(&emulator, NvIndex::Proven, &defined),
+        Held::Written(count(installed.number()))
+    );
+    // The minimum, by its own authorization, is raised all the same.
+    assert_eq!(ran(&context, &["floor", "raise"]), 0);
+    assert_eq!(
+        holding(&emulator, NvIndex::Minimum, &[]),
+        Held::Written(count(running().number()))
+    );
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, sh and grep, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
 fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     // Decision 0078, "The residual risk": another counter, defined by a
     // process that may open the TPM, counted forty times and taken away.
-    // atomos's counter, defined after it, starts above it: forty days past
-    // the epoch, ahead of a machine whose clock says the epoch's thirtieth.
-    let (_directory, tpm, left) = with_a_software_tpm();
+    // atomos's counter, which Setup counts for the first time after it,
+    // starts above it: forty days past the epoch, ahead of a machine whose
+    // clock says the epoch's thirtieth.
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
     let other = "0x1800200";
-    let attributes = format!("{:#x}", floor::ATTRIBUTES);
-    let out = tpm.tool(
+    emulator.tool(
         "tpm2_nvdefine",
-        &[other, "-C", "o", "-s", "8", "-a", &attributes],
+        &[
+            other,
+            "-C",
+            "o",
+            "-s",
+            "8",
+            "-a",
+            &format!("{:#x}", NvIndex::Minimum.attributes()),
+        ],
     );
-    assert!(out.status.success(), "{out:?}");
     for _ in 0..40 {
-        let out = tpm.tool("tpm2_nvincrement", &["-C", other, other]);
-        assert!(out.status.success(), "{out:?}");
+        emulator.tool("tpm2_nvincrement", &["-C", other, other]);
     }
-    let out = tpm.tool("tpm2_nvundefine", &[other, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let pumped = read_by(&tpm, &left, 0).expect("read");
+    emulator.tool("tpm2_nvundefine", &[other, "-C", "o"]);
+    let installed = Day::at(0).days_later(atomos_image::floor::EPOCH_DAY + 1);
+    let pumped = Floor {
+        count: provisioned(&emulator, installed).minimum,
+    };
     assert!(pumped.count > 40, "{pumped:?}");
 
-    let today: atomos_vault::administrator::Day = "2026-01-30".parse().expect("a day");
+    let today: Day = "2026-01-30".parse().expect("a day");
     let tomorrow = today.days_later(1);
     let day = atomos_update::floor::day(pumped);
     // Held: the version that runs, of today, below it -- ahead, not below,
@@ -334,242 +434,169 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     assert_eq!(Minimum::of(pumped, today).enforced(), None);
 }
 
-/// The record of the last version marked good as the commands left it in
-/// `left` (decision 0094), read as the program reads it: none where the
-/// TPM holds no index at its handle.
-fn recorded(left: &Path) -> Result<Option<floor::proven::Found>, floor::proven::Error> {
-    use floor::proven::{ABSENT, Error, FAILED, POLICY, PUBLIC, VALUE, read};
-    if let Ok(failed) = std::fs::read_to_string(left.join(FAILED)) {
-        return Err(Error::from(floor::refused(&failed)));
-    }
-    if left.join(ABSENT).exists() {
-        return Ok(None);
-    }
-    let public = std::fs::read_to_string(left.join(PUBLIC)).map_err(|_| Error::Unleft)?;
-    let policy = std::fs::read(left.join(POLICY)).unwrap_or_default();
-    let value = std::fs::read(left.join(VALUE)).ok();
-    read(&public, &policy, value.as_deref()).map(Some)
-}
-
-/// The record holding `count`, as [`recorded`] reads it.
-fn holding(count: u64) -> floor::proven::Found {
-    floor::proven::Found::Record(floor::proven::Record { count })
-}
-
-/// The commands that write the record, run against `tpm`, `count` left for
-/// them as `atomos-update floor record` leaves it -- and, where `replaced`,
-/// the mark that the index there is taken away first.
-fn recorded_as(tpm: &SoftwareTpm, left: &Path, count: u64, replaced: bool) -> Output {
-    std::fs::write(
-        left.join(floor::proven::NEXT),
-        floor::proven::written(count),
-    )
-    .expect("left");
-    if replaced {
-        std::fs::write(left.join(floor::proven::REPLACE), b"").expect("left");
-    }
-    tpm.ran(&floor::proven::record_commands(
-        &left.display().to_string(),
-        0,
-    ))
-}
-
+/// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- the
+/// ledger's anchor begun once where the ledger asks for it and it was never
+/// counted, the count read written into the record beside it -- a begin cut
+/// off before it is filled at the next reading --, raised one count a pass,
+/// and kept across a TPM stopped without a shutdown. Technique: scenario.
+/// Oracle: [`atomos_ledger::anchor::counter`] on the TPM's own answers.
 #[test]
-#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_createpolicy, tpm2_flushcontext, tpm2_pcrextend, sh and grep, and the mechanism stage runs it"]
-fn the_record_of_the_last_version_proven_is_written_under_its_secure_boot_state_alone() {
-    // Decision 0094: a TPM whose counters ran ahead -- the case the record
-    // exists for -- has none made at atomos's counter's first count, as a
-    // TPM tells no first start from one after both indices were taken
-    // away; it holds what the raise writes across every start; written by
-    // PCR 7's policy alone, so that another Secure Boot state cannot write
-    // it (the review of 2026-12-16, finding 1); and taken away beside a
-    // counted counter, it stays away, never made again.
-    use floor::proven::Found;
-    let (_directory, tpm, left) = with_a_software_tpm();
-    let other = "0x1800200";
-    let attributes = format!("{:#x}", floor::ATTRIBUTES);
-    let out = tpm.tool(
-        "tpm2_nvdefine",
-        &[other, "-C", "o", "-s", "8", "-a", &attributes],
-    );
-    assert!(out.status.success(), "{out:?}");
-    for _ in 0..40 {
-        let out = tpm.tool("tpm2_nvincrement", &["-C", other, other]);
-        assert!(out.status.success(), "{out:?}");
-    }
-    let out = tpm.tool("tpm2_nvundefine", &[other, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let pumped = read_by(&tpm, &left, 0).expect("read");
-    assert!(pumped.count > 40, "{pumped:?}");
-    // Not made where the counter was: no index at its handle.
-    assert_eq!(recorded(&left), Ok(None));
-
-    // Written as the raise asks, and read at the next start.
-    let day = floor::count(floor::EPOCH_DAY + 29);
-    let out = recorded_as(&tpm, &left, day, false);
-    assert!(out.status.success(), "{out:?}");
-    assert!(!left.join(floor::proven::NEXT).exists());
-    assert_eq!(recorded(&left), Ok(Some(holding(day))));
-    assert_eq!(read_by(&tpm, &left, 0), Ok(pumped));
-    assert_eq!(recorded(&left), Ok(Some(holding(day))));
-    // Nothing left to write: nothing written, nothing said.
-    let out = tpm.ran(&floor::proven::record_commands(
-        &left.display().to_string(),
-        0,
-    ));
-    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
-
-    // Never by an authorization value: an empty one writes nothing.
-    let record = format!("{:#x}", floor::proven::INDEX);
-    let lower = left.join("lower");
-    std::fs::write(&lower, floor::proven::written(1)).expect("written");
-    let lower = lower.display().to_string();
-    let out = tpm.tool("tpm2_nvwrite", &["-C", &record, "-i", &lower, &record]);
-    assert!(!out.status.success(), "written by its value: {out:?}");
-    // Another Secure Boot state -- PCR 7 extended as a firmware extends it
-    // for another authority -- cannot write it: the TPM refuses the policy.
-    let out = tpm.tool(
-        "tpm2_pcrextend",
-        &[&format!("7:sha256={}", "01".repeat(32))],
-    );
-    assert!(out.status.success(), "{out:?}");
-    let out = tpm.tool(
-        "tpm2_nvwrite",
-        &["-C", &record, "-P", "pcr:sha256:7", "-i", &lower, &record],
-    );
-    assert!(
-        !out.status.success(),
-        "written under another state: {out:?}"
-    );
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("0x99D"),
-        "{out:?}"
-    );
-    // And what it holds is trusted by nothing there: no record, which the
-    // raise takes away and defines anew under the policy of this state.
-    assert_eq!(read_by(&tpm, &left, 0), Ok(pumped));
-    assert_eq!(recorded(&left), Ok(Some(Found::Unbound)));
-    let out = recorded_as(&tpm, &left, day, true);
-    assert!(out.status.success(), "{out:?}");
-    assert!(!left.join(floor::proven::REPLACE).exists());
-    assert_eq!(recorded(&left), Ok(Some(holding(day))));
-    assert_eq!(read_by(&tpm, &left, 0), Ok(pumped));
-    assert_eq!(recorded(&left), Ok(Some(holding(day))));
-
-    gone_unwritten_foreign_and_unread(&tpm, &left, (pumped, day));
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_ledger_s_anchor_is_begun_when_asked_and_raised_one_count_a_pass() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    provisioned(&emulator, running());
+    let device = Device::Emulator {
+        port: emulator.port(),
+    };
+    let mut kept = Kept::open(device).expect("opened");
+    assert_eq!(kept.anchor().expect("read"), Reading::Undefined);
+    kept.anchor_asked(Asked::Begin).expect("begun");
+    let Reading::Begun(first) = kept.anchor().expect("read") else {
+        panic!("not begun");
+    };
+    // A raise to the count the pass after the begin anchored.
+    kept.anchor_asked(Asked::Raise(first + 1)).expect("raised");
+    assert_eq!(kept.anchor().expect("read"), Reading::Counted(first + 1));
+    drop(kept);
+    // Stopped without a shutdown: the count outlives it.
+    let state = emulator.lost_power();
+    let emulator = Emulator::on(state);
+    let device = Device::Emulator {
+        port: emulator.port(),
+    };
+    let mut kept = Kept::open(device).expect("opened");
+    assert_eq!(kept.anchor().expect("read"), Reading::Counted(first + 1));
+    drop(kept);
+    // The unit's run: read, nothing asked of a ledger anchored elsewhere,
+    // and left for the pass as it is.
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    assert_eq!(ran(&context, &["brake", "anchor"]), 0);
+    assert!(Updater::under(machine.root()).held().is_ok());
 }
 
-/// The second half of the record's oracle, on `tpm`, its counter
-/// `pumped` and the record `day`: the record taken away, defined and never
-/// written, another program's index at its handle, a read and a write the
-/// TPM refused -- each told apart, none written over or read as a day.
-fn gone_unwritten_foreign_and_unread(
-    tpm: &SoftwareTpm,
-    left: &Path,
-    (pumped, day): (floor::Floor, u64),
-) {
-    use floor::proven::{Error as Unread, Found};
-    let record = format!("{:#x}", floor::proven::INDEX);
-    let lower = left.join("lower").display().to_string();
-    // Taken away beside the counted counter: no index there, at this start
-    // or any after -- never made again.
-    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    for _ in 0..2 {
-        assert_eq!(read_by(tpm, left, 0), Ok(pumped));
-        assert_eq!(recorded(left), Ok(None));
-    }
-    // Defined again under the policy and never written, as by hand: no
-    // record either -- and written by the next raise as it is.
-    let policy = left.join(floor::proven::POLICY).display().to_string();
-    let ordinary = format!("{:#x}", floor::proven::ATTRIBUTES);
-    let out = tpm.tool(
-        "tpm2_nvdefine",
-        &[
-            &record, "-C", "o", "-s", "8", "-a", &ordinary, "-L", &policy,
-        ],
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
-    assert_eq!(recorded(left), Ok(Some(Found::Unwritten)));
-    let out = recorded_as(tpm, left, day, false);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(recorded(left), Ok(Some(holding(day))));
-    // Gone again, and written by the raise: defined where it is not.
-    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let out = recorded_as(tpm, left, day + 1, false);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
-    assert_eq!(recorded(left), Ok(Some(holding(day + 1))));
-
-    // Another program's index at its handle, written by its value as the
-    // record was before the review: never read as a record.
-    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let open = format!("{:#x}", 0x0204_0004);
-    let out = tpm.tool(
-        "tpm2_nvdefine",
-        &[&record, "-C", "o", "-s", "8", "-a", &open],
-    );
-    assert!(out.status.success(), "{out:?}");
-    let out = tpm.tool("tpm2_nvwrite", &["-C", &record, "-i", &lower, &record]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
-    assert!(
-        matches!(recorded(left), Err(Unread::Foreign { .. })),
-        "{:?}",
-        recorded(left)
-    );
-    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let out = recorded_as(tpm, left, day + 1, false);
-    assert!(out.status.success(), "{out:?}");
-
-    // A record the unit could not read, the counter read: a refusal of its
-    // own, never taken for a record taken away (finding 3).
-    std::fs::remove_file(left.join(floor::proven::POLICY)).expect("left by the last read");
-    std::fs::create_dir(left.join(floor::proven::POLICY)).expect("in the policy's place");
-    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
-    assert!(
-        matches!(
-            recorded(left),
-            Err(Unread::Refused(floor::Error::Refused {
-                step: floor::Step::Proven,
-                ..
-            }))
-        ),
-        "{:?}",
-        recorded(left)
-    );
-    std::fs::remove_dir(left.join(floor::proven::POLICY)).expect("taken away");
-
-    // A TPM out of reach for the record's write: said as a warning, the
-    // commands end well, nothing left to write -- the read back refused --
-    // and the record as it was at the next start.
-    std::fs::write(
-        left.join(floor::proven::NEXT),
-        floor::proven::written(day + 2),
+/// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- the
+/// begin writes the count it reads into the record over whatever the record
+/// held. Technique: fault injection -- the record written before the begin,
+/// as whoever holds its empty authorization may (the model check's
+/// `BeginKeepsTheRecord`). Oracle: the reading after the begin, begun at
+/// the counter's count.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_record_written_before_the_begin_is_written_over_by_it() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    provisioned(&emulator, running());
+    let (mut tpm, parent) = opened(&emulator);
+    nv::write(
+        &mut tpm,
+        &parent,
+        Record::AnchorBegun,
+        &[],
+        &NvWriter::Own,
+        12_345,
     )
-    .expect("left");
-    let out = atomos_testkit::run::pinned("sh")
-        .args([
-            "-c",
-            &floor::proven::record_commands(&left.display().to_string(), 0),
-        ])
-        .env("TPM2TOOLS_TCTI", "device:/nonexistent/tpmrm0")
-        .output()
-        .expect("sh runs");
-    assert!(out.status.success(), "{out:?}");
+    .expect("written before the begin");
+    drop(tpm);
+    let mut kept = Kept::open(Device::Emulator {
+        port: emulator.port(),
+    })
+    .expect("opened");
+    assert_eq!(kept.anchor().expect("read"), Reading::Undefined);
+    kept.anchor_asked(Asked::Begin).expect("begun");
+    let read = kept.anchor().expect("read");
     assert!(
-        String::from_utf8_lossy(&out.stderr)
-            .contains("<4>atomos-update: the TPM refused to list the record"),
-        "{out:?}"
+        matches!(read, Reading::Begun(first) if first != 12_345),
+        "{read:?}"
     );
-    assert!(!left.join(floor::proven::NEXT).exists());
-    assert!(matches!(recorded(left), Err(Unread::Refused(_))));
-    assert_eq!(read_by(tpm, left, 0), Ok(pumped));
-    assert_eq!(recorded(left), Ok(Some(holding(day + 1))));
+}
+
+/// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- a begin
+/// cut off after it counted and before it wrote the record is read begun
+/// at that count, the record filled with it. Technique: scenario, the
+/// count made by hand. Oracle: the record, read back.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_begin_cut_off_before_its_record_is_filled_at_the_next_reading() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    provisioned(&emulator, running());
+    {
+        let (mut tpm, parent) = opened(&emulator);
+        nv::increment(&mut tpm, &parent, Counter::LedgerAnchor).expect("counted");
+    }
+    let Held::Written(count) = holding(&emulator, NvIndex::LedgerAnchor, &[]) else {
+        panic!("not counted");
+    };
+    assert_eq!(
+        holding(&emulator, NvIndex::AnchorBegun, &[]),
+        Held::Unwritten
+    );
+    let mut kept = Kept::open(Device::Emulator {
+        port: emulator.port(),
+    })
+    .expect("opened");
+    assert_eq!(kept.anchor().expect("read"), Reading::Begun(count));
+    drop(kept);
+    assert_eq!(
+        holding(&emulator, NvIndex::AnchorBegun, &[]),
+        Held::Written(count)
+    );
+}
+
+/// Verifies: REQ-TPM-22. Requirement: the brief tpmnv item 5 -- a TPM that
+/// does not answer fails the brake's clock unit, the cause said and left for
+/// the pass, never taken for an anchor. Technique: fault injection, the
+/// TPM stopped. Oracle: the exit status and what the pass reads.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn an_anchor_the_tpm_does_not_answer_for_fails_the_unit_and_is_said() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    provisioned(&emulator, running());
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    drop(emulator.lost_power());
+    assert_eq!(ran(&context, &["brake", "anchor"]), 1);
+    let said = atomos_error::said(&Updater::under(machine.root()).held().expect_err("refused"));
+    assert!(said.contains("was not read"), "{said}");
+}
+
+/// Verifies: REQ-TPM-22. Requirement: decision 0078 -- the raise's unit
+/// fails where the TPM refuses the count it read the minimum for.
+/// Technique: fault injection -- `TPM2_NV_Increment` refused
+/// (`TPM_RC_FAILURE`) after the minimum and the record were read. Oracle:
+/// specification (TPM 2.0 Part 3, `TPM2_NV_Increment`): the unit fails,
+/// and the minimum the TPM holds is the one it held.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_raise_the_tpm_refuses_fails_the_unit_and_counts_nothing() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    let first = provisioned(&emulator, running().days_later(-3));
+    let machine = Machine::new(None);
+    assert_eq!(
+        ran(
+            &on_the_emulator(&machine, &emulator, today()),
+            &["floor", "record"]
+        ),
+        0
+    );
+    let interposed = Interposed::before(&emulator);
+    interposed.answering(|code| (code == TPM_CC_NV_INCREMENT).then_some(TPM_RC_FAILURE));
+    let refusing = Context {
+        tpm: Device::Emulator {
+            port: interposed.port(),
+        },
+        ..on_the_emulator(&machine, &emulator, today())
+    };
+    assert_eq!(ran(&refusing, &["floor", "raise"]), 1);
+    assert_eq!(interposed.asked(TPM_CC_NV_INCREMENT), 1);
+    assert_eq!(
+        holding(&emulator, NvIndex::Minimum, &[]),
+        Held::Written(first.minimum)
+    );
 }
 
 #[test]
@@ -625,215 +652,116 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
     assert_eq!((alone.boot, alone.tpm), (first.boot, None));
 }
 
+/// Verifies: REQ-TPM-22. Requirement: decisions 0078 and 0097 as amended
+/// -- a unit that cannot take away what an earlier run left, or leave what
+/// it read, fails and says so; a ledger that does not read asks nothing of
+/// the anchor; a machine that names no version, or one of a day after
+/// tomorrow, is never raised to; what the brake's unit left that cannot be
+/// read is no reading. Technique: fault injection -- a directory where a
+/// file is left, a directory that cannot be written, the version's file
+/// taken away and written otherwise. Oracle: specification: each unit's
+/// status as its unit expects it.
 #[test]
-#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, sh, grep, od and tr, and the mechanism stage runs it"]
-fn the_ledger_s_anchor_is_read_where_begun_begun_when_asked_and_raised_one_count_a_pass() {
-    // Decision 0097: the velocity brake's unit's steps on the ledger's
-    // anchor and the record of the count it was begun at, as
-    // atomos_image::floor writes them, against a software TPM -- read as
-    // the writer reads them (`Machine::anchor`).
-    let (_directory, tpm, left) = with_a_software_tpm();
-    let at = left.display().to_string();
-    let counter = floor::LEDGER_ANCHOR;
-    let anchor = |commands: &str| {
-        let out = tpm.ran(commands);
-        for scratch in ["said", "listed"] {
-            assert!(!left.join(scratch).exists(), "{scratch} left behind");
-        }
-        assert!(!left.join(floor::FAILED).exists(), "{out:?}");
-        assert!(!left.join(first::FAILED).exists(), "{out:?}");
-        if left.join(floor::UNDEFINED).is_file() {
-            return None;
-        }
-        let public = std::fs::read_to_string(left.join(PUBLIC)).expect("the public area");
-        let count = std::fs::read(left.join(COUNT)).expect("the count");
-        Some(floor::counted(counter.index, &public, &count).expect("the anchor"))
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_unit_that_cannot_leave_what_it_read_fails_and_says_so() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    provisioned(&emulator, running());
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    let mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
     };
-    let peek = floor::anchor_peek_commands(&at, 0);
-    let read = floor::anchor_read_commands(&at, 0);
-    // A TPM that never held it: read as none, and nothing defined.
-    assert_eq!(anchor(&peek), None);
-    assert_eq!(anchor(&peek), None);
-    assert_eq!(record_left(&left), None);
-    let listed = tpm.tool("tpm2_nvreadpublic", &[]);
-    for index in [counter.index, first::INDEX] {
-        assert!(
-            !String::from_utf8_lossy(&listed.stdout).contains(&format!("{index:#x}:")),
-            "{listed:?}"
-        );
-    }
-    // Begun when the ledger asks: the record reset, the counter defined
-    // and counted once, and the record written with the count it was
-    // begun at -- what a ledger still anchored at the begin is told apart
-    // by from a copy put back (the security review, finding 3).
-    let begun = anchor(&read).expect("begun");
-    assert!(begun >= 1);
-    assert_eq!(record_left(&left), Some(First::Holds(begun)));
-    // The next runs' peeks: read as it is, nothing counted or written.
-    assert_eq!(anchor(&peek), Some(begun));
-    assert_eq!(anchor(&peek), Some(begun));
-    assert_eq!(record_left(&left), Some(First::Holds(begun)));
-    // Cut off between the first count and the record's write: the record
-    // defined and unwritten -- and no raise until it is written.
-    let record = format!("{:#x}", first::INDEX);
-    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let out = tpm.tool(
-        "tpm2_nvdefine",
-        &[
-            &record,
-            "-C",
-            "o",
-            "-s",
-            "8",
-            "-a",
-            &format!("{:#x}", first::ATTRIBUTES),
-        ],
+    let anchor = machine.path(atomos_brake::clock::ANCHOR.trim_start_matches('/'));
+    // What an earlier run left that cannot be taken away: the unit fails.
+    std::fs::create_dir_all(anchor.join(ANCHOR_READING).join("held")).expect("made");
+    assert_eq!(ran(&context, &["brake", "anchor"]), 1);
+    std::fs::remove_dir_all(anchor.join(ANCHOR_READING)).expect("taken away");
+    // A ledger that does not read: nothing asked of the anchor, its
+    // reading left all the same.
+    machine.write(
+        &format!("efi/{}", atomos_update::esp::LEDGER),
+        "not a ledger\n",
     );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(anchor(&peek), Some(begun));
-    assert_eq!(record_left(&left), Some(First::Unwritten));
-    let raise = |target: u64| {
-        let out = tpm.ran(&floor::anchor_raise_commands(
-            &at,
-            &format!("echo {target}"),
-            0,
-        ));
-        (out.status.success(), anchor(&peek))
-    };
-    assert_eq!(raise(begun + 1), (false, Some(begun)));
-    // The read fills it with the count the counter holds -- the first --
-    // and then a raise counts on, the record kept.
-    assert_eq!(anchor(&read), Some(begun));
-    assert_eq!(record_left(&left), Some(First::Holds(begun)));
-    // Raised to the one count above, as a pass asks; never lowered.
-    assert_eq!(raise(begun + 1), (true, Some(begun + 1)));
-    assert_eq!(raise(begun), (true, Some(begun + 1)));
-    assert_eq!(anchor(&read), Some(begun + 1));
-    assert_eq!(record_left(&left), Some(First::Holds(begun)));
-    // The record taken away by root: found absent -- the counter read as
-    // counted -- and a raise goes on; only a begin defines it again.
-    let out = tpm.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(anchor(&read), Some(begun + 1));
-    assert_eq!(record_left(&left), Some(First::Absent));
-    assert_eq!(raise(begun + 2), (true, Some(begun + 2)));
-    assert_eq!(record_left(&left), Some(First::Absent));
-    // Taken away by root: read as none -- under a ledger anchored, behind
-    // it -- and begun again above every count the TPM had, the record
-    // defined anew and written with the new first count.
-    let index = format!("{:#x}", counter.index);
-    let out = tpm.tool("tpm2_nvundefine", &[&index, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(anchor(&peek), None);
-    assert_eq!(record_left(&left), None);
-    let again = anchor(&read).expect("begun again");
-    assert!(again > begun + 2, "{again} after {}", begun + 2);
-    assert_eq!(record_left(&left), Some(First::Holds(again)));
-    // Defined and never counted: none too.
-    let out = tpm.tool("tpm2_nvundefine", &[&index, "-C", "o"]);
-    assert!(out.status.success(), "{out:?}");
-    let out = tpm.tool(
-        "tpm2_nvdefine",
-        &[
-            &index,
-            "-C",
-            "o",
-            "-s",
-            "8",
-            "-a",
-            &format!("{:#x}", floor::ATTRIBUTES),
-        ],
+    assert_eq!(ran(&context, &["brake", "anchor"]), 0);
+    assert!(anchor.join(ANCHOR_READING).is_file());
+    // A directory the reading cannot be left in: the unit fails.
+    std::fs::remove_file(anchor.join(ANCHOR_READING)).expect("taken away");
+    mode(&anchor, 0o500);
+    let unleft = ran(&context, &["brake", "anchor"]);
+    mode(&anchor, 0o755);
+    assert_eq!(unleft, 1);
+    // The same of the minimum's reading.
+    assert_eq!(ran(&context, &["floor", "read"]), 0);
+    let floor = Updater::under(machine.root()).floor_directory();
+    mode(&floor, 0o500);
+    let unleft = ran(&context, &["floor", "read"]);
+    mode(&floor, 0o755);
+    assert_eq!(unleft, 1);
+    // No version the machine runs: nothing recorded, and never raised to.
+    std::fs::remove_file(machine.path(atomos_update::release::FILE)).expect("taken away");
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(ran(&context, &["floor", "raise"]), 1);
+    // A version of a day after tomorrow: never raised to.
+    machine.write(
+        atomos_update::release::FILE,
+        "ID=atomos\nIMAGE_VERSION=20991231t0000z\n",
     );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(anchor(&peek), None);
+    assert_eq!(ran(&context, &["floor", "raise"]), 1);
+    // What the brake's unit left that cannot be read: no reading.
+    std::fs::create_dir_all(anchor.join(ANCHOR_FAILED).join("held")).expect("made");
+    assert!(Updater::under(machine.root()).held().is_err());
 }
 
-/// What the anchor's commands left in `left` of the record of the count
-/// it was begun at, as the writer reads it: none where they left nothing of
-/// it -- the counter not counted -- and otherwise what they found.
-fn record_left(left: &Path) -> Option<First> {
-    if left.join(first::ABSENT).is_file() {
-        assert!(
-            !left.join(first::PUBLIC).exists(),
-            "a record and the mark of none"
-        );
-        return Some(First::Absent);
-    }
-    let public = std::fs::read_to_string(left.join(first::PUBLIC)).ok()?;
-    let value = std::fs::read(left.join(first::VALUE)).ok();
-    assert_eq!(
-        value.is_none(),
-        left.join(first::UNWRITTEN).is_file(),
-        "a value and the mark of none"
-    );
-    Some(
-        first::read(&public, value.as_deref())
-            .expect("the record")
-            .map_or(First::Unwritten, First::Holds),
-    )
-}
-
+/// Verifies: REQ-TPM-22. Requirement: decisions 0078, 0094 and 0097 as
+/// amended -- indices defined and never written are said for what they
+/// are: a minimum never counted, a record of no version, which the first
+/// start marked good writes, a counter begun beside no record of its
+/// begin; nothing asked does nothing, and a raise before the begin is
+/// refused. Technique: state transition -- each index defined, the anchor
+/// counted, the record of its begin never defined. Oracle: specification,
+/// and the TPM's own reading of the record after the write.
 #[test]
-#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, tpm2_readclock, sh, grep, od and tr, and the mechanism stage runs it"]
-fn the_anchor_s_count_outlives_a_tpm_stopped_without_a_shutdown_and_its_clock_no_reset() {
-    // Decision 0097: the counter and the record beside it are no orderly
-    // indices, so each count and write is in the TPM's NV memory once its
-    // command is answered -- not only once the TPM is shut down. QA's runs
-    // said `tpm-emulator: Could not cleanly shutdown the TPM` as a timeout
-    // ended QEMU: an emulator stopped without TPM2_Shutdown loses nothing
-    // counted or written, and the clock it starts again with is not taken
-    // for a reset. Here it is killed, not even told to stop, and started
-    // again on its state.
-    const BOOT: &str = "5e9a4b0c0d6f4f4e9a554a1c1b0d2e3f";
-    let (directory, tpm, left) = with_a_software_tpm();
-    let at = left.display().to_string();
-    let counter = floor::LEDGER_ANCHOR;
-    let count = |tpm: &SoftwareTpm| {
-        let out = tpm.ran(&floor::anchor_peek_commands(&at, 0));
-        assert!(out.status.success(), "{out:?}");
-        assert!(!left.join(floor::FAILED).exists(), "{out:?}");
-        assert!(!left.join(first::FAILED).exists(), "{out:?}");
-        let public = std::fs::read_to_string(left.join(PUBLIC)).expect("the public area");
-        let count = std::fs::read(left.join(COUNT)).expect("the count");
-        floor::counted(counter.index, &public, &count).expect("the anchor")
-    };
-    let sensed = |tpm: &SoftwareTpm| {
-        let out = tpm.ran(&atomos_brake::clock::sense_commands(&at, BOOT));
-        assert!(out.status.success(), "{out:?}");
-        let sensed =
-            atomos_brake::clock::read(&std::fs::read_to_string(left.join("sensed")).expect("left"))
-                .expect("it reads");
-        let clock = sensed.tpm.expect("the TPM's clock");
-        (
-            atomos_brake::clock::Reading::taken(0, 0, false, Some(&sensed)),
-            clock.safe,
-        )
-    };
-    let out = tpm.ran(&floor::anchor_read_commands(&at, 0));
-    assert!(out.status.success(), "{out:?}");
-    let begun = count(&tpm);
-    let out = tpm.ran(&floor::anchor_raise_commands(
-        &at,
-        &format!("echo {}", begun + 1),
-        0,
-    ));
-    assert!(out.status.success(), "{out:?}");
-    let (before, _) = sensed(&tpm);
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn indices_defined_and_never_written_are_said_for_what_they_are() {
+    let directory = atomos_testkit::shallow::directory("floor").expect("a directory");
+    let emulator = tpm_in(directory.path());
+    let policy = proven_policy(&emulator);
+    let (mut tpm, parent) = opened(&emulator);
+    for (index, policy) in [
+        (NvIndex::Minimum, &[][..]),
+        (NvIndex::Proven, &policy[..]),
+        (NvIndex::LedgerAnchor, &[][..]),
+    ] {
+        nv::define(&mut tpm, &parent, index, policy).expect("defined");
+    }
+    nv::increment(&mut tpm, &parent, Counter::LedgerAnchor).expect("counted");
     drop(tpm);
-    // Killed, it left its sockets behind.
-    for socket in ["tpm", "tpm.ctrl"] {
-        std::fs::remove_file(directory.path().join(socket)).expect("its socket");
-    }
-    let again = SoftwareTpm::started(directory.path());
-    assert_eq!(count(&again), begun + 1);
-    assert_eq!(record_left(&left), Some(First::Holds(begun)));
-    // The clock: said unsaved, and back no further than an unsaved clock
-    // loses -- no reset, no epoch.
-    let (after, safe) = sensed(&again);
-    assert!(!safe, "a clock the TPM was not told to save, said safe");
-    assert!(
-        !atomos_brake::clock::went_back(&before, &after, safe),
-        "{before:?} then {after:?}"
+    let mut kept = Kept::open(Device::Emulator {
+        port: emulator.port(),
+    })
+    .expect("opened");
+    assert!(matches!(kept.minimum(), Err(Unkept::Uncounted)));
+    assert_eq!(kept.proven().expect("read"), Proven::Lost(Lost::Empty));
+    assert!(matches!(
+        kept.anchor(),
+        Err(Unkept::Tpm(atomos_tpm::Error::Missing(
+            NvIndex::AnchorBegun
+        )))
+    ));
+    assert!(matches!(kept.anchor_asked(Asked::Nothing), Ok(())));
+    assert!(matches!(
+        kept.anchor_asked(Asked::Raise(5)),
+        Err(Unkept::Unbegun)
+    ));
+    drop(kept);
+    // The record of no version: the first start marked good writes it.
+    let machine = Machine::new(None);
+    let context = on_the_emulator(&machine, &emulator, today());
+    assert_eq!(ran(&context, &["floor", "record"]), 0);
+    assert_eq!(
+        holding(&emulator, NvIndex::Proven, &policy),
+        Held::Written(count(running().number()))
     );
 }

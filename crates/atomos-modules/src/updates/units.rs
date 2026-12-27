@@ -129,13 +129,9 @@ fn shell(script: &str) -> Command {
 /// What the units that reach the TPM share: its resource manager their one
 /// device -- `/dev/tpmrm0`, which Debian's `tpm-udev` gives the group `tss`
 /// (0660), opened as its member rather than by a capability that passes
-/// every file's mode -- named to `tpm2-tools`, leaving what they read in
-/// `directory` of `/run`, kept past their run for the writer, which is
-/// shown it read-only.
+/// every file's mode -- leaving what they read in `directory` of `/run`,
+/// kept past their run for the writer, which is shown it read-only.
 fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramManifest {
-    program
-        .environment
-        .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
     program.devices = vec![Device::Tpm];
     program.groups = vec!["tss".to_owned()];
     program.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
@@ -250,7 +246,9 @@ fn slot_writer(slot: &'static str) -> Service {
         connections: 1,
         answers: Answers::OverTheConnection,
     });
-    service.wants = vec![HARDWARE.to_owned(), BRAKE_CLOCK.to_owned()];
+    service.wants = vec![HARDWARE.to_owned()];
+    // The anchor kept and read before the pass, or no pass.
+    service.requires = vec![BRAKE_CLOCK.to_owned()];
     service.after = [
         "boot-complete.target",
         "systemd-bless-boot.service",
@@ -283,48 +281,23 @@ fn reboot() -> Service {
 
 /// The unit that reads the boot's identifier and the TPM's clock before
 /// each writer's pass, for the velocity brake (decision 0097), and keeps the
-/// ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): a
-/// oneshot that does not stay active, so that each writer started starts it
-/// again.
+/// ledger's anchor in the TPM (`atomos_tpm_model::NvIndex::LedgerAnchor`):
+/// a oneshot that does not stay active, so that each writer started starts
+/// it again, and requires it.
 ///
 /// Its first command reads the clocks and never fails: a TPM that does not
 /// answer leaves the boot's identifier alone, which the writer reads as a
-/// clock of one boot. Its second, which may fail without failing the unit,
-/// reads the anchor where the TPM holds one, and the record of the count it
-/// was begun at beside it -- defining nothing -- asks the program what the
-/// ledger wants of it (`atomos-update brake anchor`) and does that: `begin`,
-/// the record reset, the counter defined and counted once, and the record
-/// filled with its count; a count, the record filled where it is not yet,
-/// and the counter raised to that count, one above the last, and read again;
-/// `none`, nothing ([`atomos_image::floor::first`]). No TPM device leaves the
-/// refusal recorded at once, rather than tried for. Up to seven steps of ten
-/// seconds' tries -- the counter and the record peeked; read, the record
-/// read, written and read again; raised -- each sleeping 15 s at most, and
-/// what reads them.
+/// clock of one boot. Its second, `atomos-update brake anchor`, reads the
+/// anchor and the record of the count it was begun at beside it through
+/// `atomos-tpm`, each held to its Name, does what the ledger asks of it --
+/// begins or raises it -- and leaves what it holds for the pass; a TPM that
+/// refuses fails the unit, the cause said, and with it the writer's start.
+/// Ordered after the TPM's resource manager's device and `tpm2.target`.
+/// Nothing is waited out: a busy TPM is said, and the next pass's start
+/// asks again.
 fn brake_clock() -> Service {
-    use atomos_image::floor::{
-        ANCHOR_PATIENCE, COUNT, FAILED, PUBLIC, UNDEFINED, anchor_peek_commands,
-        anchor_raise_commands, anchor_read_commands,
-    };
     let directory = atomos_brake::clock::DIRECTORY;
-    let anchor = atomos_brake::clock::ANCHOR;
     let sense = atomos_brake::clock::sense_commands(directory, &format!("\"${BOOT}\""));
-    let read = anchor_read_commands(anchor, ANCHOR_PATIENCE);
-    let raise = anchor_raise_commands(anchor, "echo \"$what\"", ANCHOR_PATIENCE);
-    let anchored = format!(
-        "mkdir -p {anchor}; \
-         if [ ! -e /dev/tpmrm0 ]; then \
-         rm -f {anchor}/{PUBLIC} {anchor}/{COUNT} {anchor}/{UNDEFINED}; printf \"reached\\n/dev/tpmrm0 is not there\\n\" >{anchor}/{FAILED}; \
-         exit 0; fi; \
-         {}; \
-         what=$({PROGRAM} brake anchor) || what=none; \
-         case \"$what\" in \
-         none) ;; \
-         begin) {read} ;; \
-         *) {read}; {raise} ;; \
-         esac",
-        anchor_peek_commands(anchor, ANCHOR_PATIENCE)
-    );
     let mut program = reaching_the_tpm(
         of_root(
             BRAKE_CLOCK,
@@ -333,14 +306,19 @@ fn brake_clock() -> Service {
         ),
         directory,
     );
+    // The clock's reader is `tpm2_readclock` until `atomos-tpm` reads it.
+    program
+        .environment
+        .insert("TPM2TOOLS_TCTI".to_owned(), "device:/dev/tpmrm0".to_owned());
     program.boot_in = Some(BOOT.to_owned());
-    program.commands = vec![shell(&sense), shell(&anchored).may_fail()];
+    program.commands = vec![shell(&sense), Command::of(&[PROGRAM, "brake", "anchor"])];
     // `atomos-update brake anchor` reads the clocks as every pass does, the
     // kernel's word on the wall clock among them.
     program.clock = ClockAccess::Read;
     program.limits.time = Some("3min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);
-    service.after = vec!["tpm2.target".to_owned()];
+    service.wants = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
+    service.after = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
     service
 }
 
@@ -413,35 +391,32 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 }
 
 /// The unit that reads the minimum version from the TPM (decision 0078):
-/// the record of the last version marked good made where the counter was never
-/// counted, the counter defined where the TPM has none, counted where it
-/// never was, and read, the record beside it -- what the TPM refused
-/// recorded; the clock waited for to be set, two minutes at most
+/// the counter and the record of the last version marked good beside it
+/// read through `atomos-tpm` (`atomos-update floor read`), each held to
+/// its Name, once -- defining, counting and
+/// writing nothing, as atomos Setup defined both and counted the counter --
+/// and what it read, or why not, left for what comes after; the clock
+/// waited for to be set, two minutes at most
 /// ([`atomos_image::floor::CLOCK_PATIENCE`]), asked once where nothing can
 /// set it (`settable`) -- a wait that ends either way, as the program
 /// judges whether the version needs the clock; the version that runs held
 /// to it, by the clock where the kernel says it is set, a version on trial
 /// falling back where it is not -- a check of `boot-complete.target`, which
 /// the updates module makes it, ordered there after the TPM's device
-/// (`FLOOR_CHECKED`); any failure tried again, for a minute
-/// ([`atomos_image::floor::READ_PATIENCE`]), a TPM that does not answer
-/// included; staying active once it ran. The wait and the program each
-/// read the kernel's discipline of the clock inside the sandbox
+/// (`FLOOR_CHECKED`); staying active once it ran. The wait and the program
+/// each read the kernel's discipline of the clock inside the sandbox
 /// ([`ClockAccess::Read`]), with no capability.
 fn floor(settable: bool) -> Service {
-    use atomos_image::floor::{CLOCK_PATIENCE, DIRECTORY, READ_PATIENCE};
+    use atomos_image::floor::CLOCK_PATIENCE;
     let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM");
     program.kind = Kind::Standing;
     program.commands = vec![
-        shell(&atomos_image::floor::read_commands(
-            DIRECTORY,
-            READ_PATIENCE,
-        )),
+        Command::of(&[PROGRAM, "floor", "read"]),
         clock_waited(settable, CLOCK_PATIENCE).may_fail(),
         Command::of(&[PROGRAM, "floor", "held"]),
     ];
     program.clock = ClockAccess::Read;
-    // A minute of tries, two minutes for the clock, and what reads them.
+    // Two minutes for the clock, and the TPM read once on either side.
     program.limits.time = Some("5min".to_owned());
     Service::declared(program)
         .in_layer(Layer::Agent)
@@ -452,11 +427,12 @@ fn floor(settable: bool) -> Service {
 /// (decision 0078), the clock set -- five minutes for the clock
 /// ([`atomos_image::floor::RAISE_CLOCK_PATIENCE`], asked once where nothing
 /// can set it, `settable`), waited for inside the sandbox as the minimum's
-/// read waits, a pass skipped where it is not set -- five of
-/// tries for the record and five for the counting, and five to spare: the
-/// record of the last version marked good beside it first, in the
-/// TPM as well ([`atomos_image::floor::proven`], decision 0094), where
-/// nothing else keeps it from one start to the next. Marked good on this
+/// read waits, a pass skipped where it is not set, and the rest of its
+/// time to spare -- the record of the last version marked good beside it
+/// first, in the
+/// TPM as well (`atomos-update floor record`, decision 0094), where
+/// nothing else keeps it from one start to the next, then the counter
+/// (`atomos-update floor raise`), each through `atomos-tpm`. Marked good on this
 /// boot, or never on trial, as `atomos-update marked-good` reads the boot's
 /// assessment, confined -- the firmware's variables read through the
 /// read-only `/sys` `ProtectKernelTunables=` leaves, the ESP through the
@@ -470,22 +446,14 @@ fn floor(settable: bool) -> Service {
 /// `systemd-boot-check-no-failures`, after the default target, on every
 /// counted start. After `basic.target` through the minimum's read.
 fn raise(settable: bool) -> Service {
-    use atomos_image::floor::{DIRECTORY, RAISE_CLOCK_PATIENCE, RAISE_PATIENCE};
+    use atomos_image::floor::RAISE_CLOCK_PATIENCE;
     let mut program = of_the_minimum(
         RAISE,
         "Raise this machine's minimum version to the version marked good",
     );
     program.commands = vec![
         Command::of(&[PROGRAM, "floor", "record"]),
-        shell(&atomos_image::floor::proven::record_commands(
-            DIRECTORY,
-            RAISE_PATIENCE,
-        )),
-        shell(&atomos_image::floor::raise_commands(
-            DIRECTORY,
-            &format!("{PROGRAM} floor raise"),
-            RAISE_PATIENCE,
-        )),
+        Command::of(&[PROGRAM, "floor", "raise"]),
         Command::of(&[PROGRAM, "floor", "held"]),
     ];
     program.clock = ClockAccess::Read;
@@ -1223,9 +1191,11 @@ mod tests {
     ///
     /// Requirement: decisions 0078 and 0098 -- the writer starts after the
     /// minimum is read and raised, whose units wait for the clock at a boot,
-    /// wanting the hardware and the velocity brake's clock without requiring
-    /// them, never held back by a unit failed since the version was marked
-    /// good; alone in a PID namespace, `/dev` read-only by a bind of its own,
+    /// wanting the hardware without requiring it, never held back by a unit
+    /// failed since the version was marked good; requiring the velocity
+    /// brake's clock, whose failure -- the ledger's anchor not kept, the
+    /// cause said -- refuses the pass (decision 0097 as amended
+    /// 2026-12-26); alone in a PID namespace, `/dev` read-only by a bind of its own,
     /// stopped at once, a day at most, `/efi` the one path it writes, the
     /// clock's discipline its to read, as it asks the kernel itself, and its
     /// reads and writes counted so that it says what it held as it stops
@@ -1239,8 +1209,8 @@ mod tests {
     fn the_writer_waits_for_the_minimum_and_stops_at_once() {
         let rootfs = written(true, true);
         let pushed = unit(&rootfs, &writer("a"));
-        assert!(listed(&pushed, "Requires").is_empty(), "{pushed}");
-        assert_eq!(listed(&pushed, "Wants"), [HARDWARE, BRAKE_CLOCK]);
+        assert_eq!(listed(&pushed, "Requires"), [BRAKE_CLOCK], "{pushed}");
+        assert_eq!(listed(&pushed, "Wants"), [HARDWARE]);
         assert_eq!(
             listed(&pushed, "After"),
             [
@@ -1625,22 +1595,28 @@ mod tests {
 
     /// The velocity brake's clocks.
     ///
-    /// Requirement: decision 0097 -- the writer reaches no TPM, so the boot and
-    /// the TPM's clock are read by a oneshot the writer wants, started again
-    /// before each pass, into a directory shown the writer read-only; its
-    /// second command, which may fail alone, keeps the ledger's anchor as the
-    /// program says. Technique: specification-based checks, the anchor's
-    /// commands compared with the ones `atomos_image::floor` writes. Oracle:
-    /// decision 0097, the commands `atomos_image::floor`'s own oracle holds to
-    /// a software TPM, and systemd.exec(5) (`%b`, the boot's identifier) and
-    /// systemd.service(5) (the `-` prefix).
+    /// Requirement: decision 0097 and the brief tpmnv's item 5 -- the writer
+    /// reaches no TPM, so the boot and the TPM's clock are read by a oneshot
+    /// the writer requires, started again before each pass, into a directory
+    /// shown the writer read-only; its second command, the program's `brake
+    /// anchor`, keeps the ledger's anchor through `atomos-tpm` -- no shell, no
+    /// `-`: a refusal fails the unit and with it the pass. Ordered after the
+    /// TPM's device and `tpm2.target`. Technique: specification-based checks.
+    /// Oracle: decision 0097, and systemd.exec(5) (`%b`, the boot's
+    /// identifier) and systemd.service(5) (the `-` prefix).
     #[test]
     fn the_velocity_brake_s_clocks_are_read_by_a_unit_of_their_own_before_each_pass() {
         let rootfs = written(true, true);
         let (clock, pushed) = (unit(&rootfs, BRAKE_CLOCK), unit(&rootfs, &writer("a")));
         let directory = atomos_brake::clock::DIRECTORY;
         assert!(
-            listed(&pushed, "Wants")
+            listed(&pushed, "Requires")
+                .iter()
+                .any(|unit| unit == BRAKE_CLOCK),
+            "{pushed}"
+        );
+        assert!(
+            !listed(&pushed, "Wants")
                 .iter()
                 .any(|unit| unit == BRAKE_CLOCK),
             "{pushed}"
@@ -1657,56 +1633,33 @@ mod tests {
         );
         assert!(!pushed.contains("tpmrm0") && !pushed.contains("SupplementaryGroups"));
         let ran = commands(&clock, "ExecStart");
-        assert_eq!(ran.len(), 2, "{clock}");
         assert!(has(&clock, "Environment=ATOMOS_BOOT=%b"), "{clock}");
         assert_eq!(
-            ran[0],
-            inside(shell(&atomos_brake::clock::sense_commands(
-                directory,
-                "\"$ATOMOS_BOOT\""
-            )))
-        );
-        let anchor = atomos_brake::clock::ANCHOR;
-        let (peek, read, raise) = {
-            use atomos_image::floor::{
-                ANCHOR_PATIENCE, anchor_peek_commands, anchor_raise_commands, anchor_read_commands,
-            };
-            (
-                anchor_peek_commands(anchor, ANCHOR_PATIENCE),
-                anchor_read_commands(anchor, ANCHOR_PATIENCE),
-                anchor_raise_commands(anchor, "echo \"$what\"", ANCHOR_PATIENCE),
-            )
-        };
-        // The raise says "the velocity brake's ledger anchor", whose quote
-        // once ended the word systemd read (`sh: ledger: 3: Syntax error`):
-        // read back as systemd splits the line, the script is one word.
-        assert!(raise.contains("brake's ledger anchor"), "{raise}");
-        let (prefix, anchored) = &ran[1];
-        assert_eq!(prefix, "-");
-        assert_eq!(anchored[..2], ["/bin/sh", "-c"]);
-        assert!(
-            anchored[2].starts_with(&format!(
-                "mkdir -p {anchor}; if [ ! -e /dev/tpmrm0 ]; then "
-            )),
-            "{anchored:?}"
-        );
-        assert!(
-            anchored[2].ends_with(&format!(
-                "exit 0; fi; {peek}; what=$({PROGRAM} brake anchor) || what=none; case \"$what\" \
-                 in none) ;; begin) {read} ;; *) {read}; {raise} ;; esac"
-            )),
-            "{anchored:?}"
+            ran,
+            [
+                inside(shell(&atomos_brake::clock::sense_commands(
+                    directory,
+                    "\"$ATOMOS_BOOT\""
+                ))),
+                inside(words(&[PROGRAM, "brake", "anchor"])),
+            ]
         );
         assert_confined(BRAKE_CLOCK, &clock);
         assert!(!clock.contains("RemainAfterExit"), "{clock}");
+        assert_eq!(
+            listed(&clock, "After"),
+            ["tpm2.target", "dev-tpmrm0.device"]
+        );
+        assert_eq!(
+            listed(&clock, "Wants"),
+            ["tpm2.target", "dev-tpmrm0.device"]
+        );
         for line in [
             "Type=oneshot",
-            "After=tpm2.target",
             "RuntimeDirectory=atomos-brake",
             "RuntimeDirectoryPreserve=yes",
             "DeviceAllow=/dev/tpmrm0 rw",
             "SupplementaryGroups=tss",
-            "Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0",
             "PrivateNetwork=yes",
             "PrivatePIDs=yes",
             "TimeoutStartSec=3min",
@@ -1718,29 +1671,20 @@ mod tests {
 
     /// The record of the last version marked good.
     ///
-    /// Requirement: decision 0094 -- left by the program, written into the TPM
+    /// Requirement: decision 0094 -- written into the TPM by the program
     /// before the counter is raised, and nothing kept in `/var`, which is
     /// memory; five minutes each for the record, the clock and the counter.
-    /// Technique: the raise's commands compared, in order, with the ones
-    /// `atomos_image::floor` writes. Oracle: decision 0094 and the commands
-    /// `atomos_image::floor`'s own oracle holds to a software TPM.
+    /// Technique: the raise's commands compared, in order, with the
+    /// program's modes. Oracle: decision 0094.
     #[test]
     fn the_record_of_the_last_version_proven_is_raised_before_the_minimum() {
         let rootfs = written(true, true);
         let (floor, raise) = (unit(&rootfs, FLOOR), unit(&rootfs, RAISE));
-        let directory = atomos_image::floor::DIRECTORY;
         assert_eq!(
             commands(&raise, "ExecStart"),
             [
                 inside(words(&[PROGRAM, "floor", "record"])),
-                inside(shell(&atomos_image::floor::proven::record_commands(
-                    directory, 300
-                ))),
-                inside(shell(&atomos_image::floor::raise_commands(
-                    directory,
-                    "/usr/lib/atomos/atomos-update floor raise",
-                    300
-                ))),
+                inside(words(&[PROGRAM, "floor", "raise"])),
                 inside(words(&[PROGRAM, "floor", "held"])),
             ]
         );
@@ -1752,7 +1696,7 @@ mod tests {
 
     /// The minimum's two units.
     ///
-    /// Requirement: decision 0078 -- the counter read through tpm2-tools (before
+    /// Requirement: decision 0078 -- the counter read through `atomos-tpm` (before
     /// `boot-complete.target` and after the TPM's device by its check's
     /// drop-in, which the test of the check holds), a minute of tries under
     /// a deadline, the clock waited for two minutes inside the sandbox between
@@ -1762,19 +1706,17 @@ mod tests {
     /// no default dependencies -- with them `multi-user.target`, which wants
     /// it, would be ordered after it, a cycle with
     /// `systemd-boot-check-no-failures` on a counted start. Technique:
-    /// specification-based checks, the commands compared with the ones
-    /// `atomos_image::floor` writes, and every `$` held doubled. Oracle:
-    /// decision 0078, `atomos_image::floor`'s commands, and systemd.service(5)
-    /// (`$` expanded in a command line, `ExecCondition=`).
+    /// specification-based checks, the commands compared with the program's
+    /// modes, and no `$` unexpanded. Oracle: decision 0078 and
+    /// systemd.service(5) (`$` expanded in a command line, `ExecCondition=`).
     #[test]
     fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good() {
         let rootfs = written(true, true);
         let (floor, raise) = (unit(&rootfs, FLOOR), unit(&rootfs, RAISE));
-        let directory = atomos_image::floor::DIRECTORY;
         assert_eq!(
             commands(&floor, "ExecStart"),
             [
-                inside(shell(&atomos_image::floor::read_commands(directory, 60))),
+                inside(words(&[PROGRAM, "floor", "read"])),
                 (
                     "-".to_owned(),
                     words(&["/usr/lib/atomos/atomos-time", "wait", "120"])
@@ -1784,8 +1726,8 @@ mod tests {
         );
         for (name, text) in [(FLOOR, &floor), (RAISE, &raise)] {
             assert_confined(name, text);
+            assert!(!text.contains("TPM2TOOLS"), "{text}");
             for line in [
-                "Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0",
                 "RuntimeDirectory=atomos-update-floor",
                 "RuntimeDirectoryPreserve=yes",
                 "DeviceAllow=/dev/tpmrm0 rw",
@@ -1910,22 +1852,23 @@ mod tests {
     /// The counter the claims read.
     ///
     /// Requirement: decision 0078 -- the claims of the configuration, which
-    /// cannot reach `atomos-image`, read the TPM's index and epoch the units
-    /// keep, and the files the minimum's read leaves where it leaves them.
+    /// cannot reach `atomos-image`, read the epoch the units count by, and the files the minimum's read leaves where it leaves them.
     /// Technique: equality of each claimed constant to the counter's. Oracle:
     /// `atomos_image::floor`, the counter's own definition.
     #[test]
     fn the_claim_reads_the_counter_the_units_keep() {
         use atomos_config::schema::update as claimed;
         use atomos_image::floor as kept;
-        assert_eq!(claimed::FLOOR_INDEX, kept::INDEX);
-        assert_eq!(claimed::PROVEN_INDEX, kept::proven::INDEX);
         assert_eq!(claimed::FLOOR_EPOCH_DAY, kept::EPOCH_DAY);
         for (claim, file) in [
             (claimed::FLOOR_READ_COUNT, kept::COUNT),
             (claimed::FLOOR_READ_RECORD, kept::proven::VALUE),
             (claimed::FLOOR_READ_NO_RECORD, kept::proven::ABSENT),
-            (claimed::FLOOR_READ_RECORD_PUBLIC, kept::proven::PUBLIC),
+            (
+                claimed::FLOOR_READ_RECORD_UNWRITTEN,
+                kept::proven::UNWRITTEN,
+            ),
+            (claimed::FLOOR_READ_RECORD_UNBOUND, kept::proven::UNBOUND),
             (claimed::FLOOR_READ_COUNT_REFUSED, kept::FAILED),
             (claimed::FLOOR_READ_RECORD_REFUSED, kept::proven::FAILED),
         ] {

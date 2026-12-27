@@ -1437,7 +1437,7 @@ mod tests {
     /// under test has it ([`super::Built::beside`]), of its build in
     /// `directory` with the db key in `keys`: an image that carries no
     /// claim, and the passphrase its build had for its vault.
-    fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> super::Neighbour {
+    pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> super::Neighbour {
         let (uki_of, _) = an_image_carrying(directory, "");
         let uki = directory.join("image.efi");
         std::fs::write(&uki, uki_of("")).expect("written");

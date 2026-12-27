@@ -52,15 +52,3 @@ pub(crate) fn refused_by_the_tpm(result: Result<Vec<u8>, Error>) -> String {
         other => panic!("the TPM was to refuse the policy: {other:?}"),
     }
 }
-
-/// One command or answer read whole from `stream`: its header of ten
-/// bytes, the size in it, the rest; nothing where the stream ended.
-pub(crate) fn message(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
-    let mut whole = vec![0; 10];
-    stream.read_exact(&mut whole).ok()?;
-    let size =
-        usize::try_from(u32::from_be_bytes([whole[2], whole[3], whole[4], whole[5]])).ok()?;
-    whole.resize(size.max(10), 0);
-    stream.read_exact(&mut whole[10..]).ok()?;
-    Some(whole)
-}

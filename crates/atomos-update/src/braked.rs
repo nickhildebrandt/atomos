@@ -43,7 +43,7 @@
 //! **The ledger is never taken for one with nothing in it.** Before a
 //! publish is judged, an epoch is begun ([`atomos_brake::ledger::Cause`])
 //! where the TPM's clock went back, where the ledger's anchor in the TPM
-//! ([`atomos_image::floor::LEDGER_ANCHOR`]) shows it cut or put back, or
+//! (`atomos_tpm_model::NvIndex::LedgerAnchor`) shows it cut or put back, or
 //! where the version that runs came by an update the ledger does not hold
 //! -- the ledger taken away or emptied: every act is held for a day, and
 //! said at the highest priority.

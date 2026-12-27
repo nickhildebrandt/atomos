@@ -186,11 +186,16 @@ pub const FALLBACK: &str = "atomos-update-fallback.service";
 pub const FALLBACK_TIMER: &str = "atomos-update-fallback.timer";
 
 /// The unit that reads the minimum version the machine's TPM holds
-/// (decision 0078) -- defining the counter on a machine whose TPM has none
-/// -- and holds the version that runs to it: one of the checks
-/// `boot-complete.target` waits for, so that a version that cannot read the
-/// minimum, which no update is written without, falls back.
+/// (decision 0078) -- the counter atomos Setup defined, a machine whose TPM
+/// has none said (decision 0094 as amended 2026-12-26) -- and holds the
+/// version that runs to it: one of the checks `boot-complete.target` waits
+/// for, so that a version that cannot read the minimum, which no update is
+/// written without, falls back.
 pub const FLOOR: &str = "atomos-update-floor.service";
+
+/// The claim that the version that runs is held to the minimum ([`FLOOR`]):
+/// claimed on every machine that takes updates, and on no other.
+pub const FLOOR_CLAIM: &str = "updates:floor";
 
 /// The unit that reads the hardware the machine has and records it for the
 /// writer, which is confined from the processor's flags and the machine's
@@ -215,16 +220,6 @@ pub const RAISE_TIMEOUT: u32 = 1200;
 /// commands leave in its `/run` outlasts them.
 pub const BRAKE_CLOCK: &str = "atomos-update-brake-clock.service";
 
-/// The NV index of the TPM's counter, `atomos_image::floor::INDEX`, which
-/// this crate cannot reach: the claim reads the counter by it, and the
-/// engine's test holds the two to each other.
-pub const FLOOR_INDEX: u32 = 0x01A7_0001;
-
-/// The NV index of the record beside the counter of the last version marked
-/// good, `atomos_image::floor::proven::INDEX` (decision 0094),
-/// held to it the same way.
-pub const PROVEN_INDEX: u32 = 0x01A7_0002;
-
 /// The day a count of 1 stands for, as days since 1970-01-01,
 /// `atomos_image::floor::EPOCH_DAY`, held to it the same way.
 pub const FLOOR_EPOCH_DAY: i64 = 20_454;
@@ -243,10 +238,14 @@ pub const FLOOR_READ_RECORD: &str = "/run/atomos-update-floor/proven";
 /// `atomos_image::floor::proven::ABSENT`, held to it the same way.
 pub const FLOOR_READ_NO_RECORD: &str = "/run/atomos-update-floor/proven-absent";
 
-/// And the record's public area, `atomos_image::floor::proven::PUBLIC`,
-/// held to it the same way: there with no value beside it where the TPM
-/// holds a record never written.
-pub const FLOOR_READ_RECORD_PUBLIC: &str = "/run/atomos-update-floor/proven-public";
+/// And the mark it leaves where the TPM holds a record never written,
+/// `atomos_image::floor::proven::UNWRITTEN`, held to it the same way.
+pub const FLOOR_READ_RECORD_UNWRITTEN: &str = "/run/atomos-update-floor/proven-unwritten";
+
+/// And the mark it leaves where the TPM holds an index of the record's shape
+/// under another write policy, `atomos_image::floor::proven::UNBOUND`, held
+/// to it the same way.
+pub const FLOOR_READ_RECORD_UNBOUND: &str = "/run/atomos-update-floor/proven-unbound";
 
 /// And the marks it leaves where the TPM refused it the counter,
 /// `atomos_image::floor::FAILED`, or the record,

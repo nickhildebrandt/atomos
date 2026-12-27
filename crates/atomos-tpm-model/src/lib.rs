@@ -1,0 +1,449 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos's NV indices in a machine's TPM 2.0, as data: decision 0094's
+//! table of them as one type ([`NvIndex`]), each index's handle, the
+//! attributes it is defined with, its size, and the Name the TPM gives it
+//! (TPM 2.0 Part 1, §16; Part 2, §13.5) -- what every program that defines,
+//! reads, writes or claims an index holds it to before it acts.
+//!
+//! Linking no TPM library, so that the configuration's claims and the
+//! image's facts read the same type as `atomos-tpm`, which acts on the
+//! TPM; one definition of each index, which the compiler holds unique:
+//! a handle given twice is refused as a duplicate discriminant (E0081), the
+//! collision of two indices at one handle that a constant per crate hid
+//! once (archreview-r8 R8-1).
+//!
+//! **The owner's range.** Every handle is in the owner's range of NV
+//! indices, `0x01800000` to `0x01BFFFFF` in the TCG's registry of handles,
+//! which no specification hands out; atomos's are `0x01A7xxxx`.
+
+#![forbid(unsafe_code)]
+
+use atomos_cryptography::digest::sha256;
+
+/// The bits of `TPMA_NV` (TPM 2.0 Part 2, §13.4) atomos's indices are
+/// defined with, or read for, by their names there.
+pub mod attribute {
+    /// `TPMA_NV_AUTHWRITE`: written by the index's own authorization value.
+    pub const AUTHWRITE: u32 = 1 << 2;
+    /// `TPMA_NV_POLICYWRITE`: written by a policy session alone.
+    pub const POLICYWRITE: u32 = 1 << 3;
+    /// `TPM_NT_COUNTER` in the type field, bits 4 to 7: a counter, which
+    /// `TPM2_NV_Increment` alone writes.
+    pub const COUNTER: u32 = 1 << 4;
+    /// The type field's bits: `TPM_NT_ORDINARY` where all are nought.
+    pub const TYPE: u32 = 0xF << 4;
+    /// `TPMA_NV_AUTHREAD`: read by the index's own authorization value.
+    pub const AUTHREAD: u32 = 1 << 18;
+    /// `TPMA_NV_NO_DA`: a wrong authorization counts no failure towards the
+    /// TPM's dictionary-attack lockout.
+    pub const NO_DA: u32 = 1 << 25;
+    /// `TPMA_NV_WRITTEN`: set by the TPM once the index was first written.
+    pub const WRITTEN: u32 = 1 << 29;
+}
+
+/// `TPM_ALG_SHA256`: every index's name algorithm.
+pub const SHA256: u16 = 0x000B;
+
+/// Every index's size: eight bytes, most significant first -- a counter's,
+/// and a count's where an ordinary index records one.
+pub const SIZE: u16 = 8;
+
+/// The first handle of the owner's range of NV indices.
+const OWNER_FIRST: u32 = 0x0180_0000;
+
+/// The last handle of the owner's range of NV indices.
+const OWNER_LAST: u32 = 0x01BF_FFFF;
+
+/// An NV index of atomos's: decision 0094's table of them, one variant a
+/// handle. Each is defined once, by atomos Setup as it installs the
+/// machine, and never at run time: a machine whose index is missing says
+/// so and defines nothing (D-20261223-0423-2).
+#[repr(u32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NvIndex {
+    /// The minimum version (decision 0078): a counter of the days since
+    /// 2026-01-01, raised to the day of each version marked good and
+    /// lowered by nothing.
+    Minimum = 0x01A7_0001,
+    /// The last version proven and marked good (decision 0094): the count
+    /// of its day, written under a policy alone.
+    Proven = 0x01A7_0002,
+    /// The velocity brake's ledger anchor (decision 0097): how far the
+    /// ledger on the ESP has come, a counter.
+    LedgerAnchor = 0x01A7_0003,
+    /// The count the ledger anchor was begun at (decision 0097, amended
+    /// 2026-12-22), recorded beside it.
+    AnchorBegun = 0x01A7_0004,
+}
+
+impl NvIndex {
+    /// Every index, in the order of their handles.
+    pub const ALL: [Self; 4] = [
+        Self::Minimum,
+        Self::Proven,
+        Self::LedgerAnchor,
+        Self::AnchorBegun,
+    ];
+
+    /// Its handle.
+    #[must_use]
+    pub const fn handle(self) -> u32 {
+        self as u32
+    }
+
+    /// The index at `handle`; none where atomos defines none there.
+    #[must_use]
+    pub fn at(handle: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|index| index.handle() == handle)
+    }
+
+    /// What it is, as a sentence names it.
+    #[must_use]
+    pub const fn what(self) -> &'static str {
+        match self {
+            Self::Minimum => "the minimum version's counter",
+            Self::Proven => "the record of the last version proven",
+            Self::LedgerAnchor => "the velocity brake's ledger anchor",
+            Self::AnchorBegun => "the record of the count the ledger anchor was begun at",
+        }
+    }
+
+    /// Its attributes as it is defined, `TPMA_NV_WRITTEN` aside.
+    ///
+    /// - A counter -- the minimum, the ledger anchor --
+    ///   counted and read by its own empty authorization value, so that no
+    ///   hierarchy's is needed to raise it and nothing lowers it; no
+    ///   dictionary-attack lockout. Not `TPMA_NV_ORDERLY`, whose count a TPM
+    ///   keeps in RAM and, after a shutdown it was not told of, moves on by
+    ///   as many as it might have lost.
+    /// - The record of the last version proven: written by its policy alone
+    ///   and read by its own empty authorization value.
+    /// - The record of the count the anchor was begun at: written and read
+    ///   by its own empty authorization value.
+    #[must_use]
+    pub const fn attributes(self) -> u32 {
+        use attribute::{AUTHREAD, AUTHWRITE, COUNTER, NO_DA, POLICYWRITE};
+        match self {
+            Self::Minimum | Self::LedgerAnchor => AUTHWRITE | COUNTER | AUTHREAD | NO_DA,
+            Self::Proven => POLICYWRITE | AUTHREAD | NO_DA,
+            Self::AnchorBegun => AUTHWRITE | AUTHREAD | NO_DA,
+        }
+    }
+
+    /// Whether it is a counter (`TPM_NT_COUNTER`), which
+    /// `TPM2_NV_Increment` alone writes.
+    #[must_use]
+    pub const fn counter(self) -> bool {
+        self.attributes() & attribute::TYPE == attribute::COUNTER
+    }
+
+    /// Whether it is written under a policy alone, whose digest is part of
+    /// its Name: the record of the last version proven.
+    #[must_use]
+    pub const fn policed(self) -> bool {
+        self.attributes() & attribute::POLICYWRITE != 0
+    }
+
+    /// The public area the TPM keeps of it, defined with `policy` -- the
+    /// digest of its write policy, empty for one written by its own
+    /// authorization value -- and written where `written` says.
+    #[must_use]
+    pub fn public(self, policy: &[u8], written: bool) -> NvPublic {
+        NvPublic {
+            handle: self.handle(),
+            name_algorithm: SHA256,
+            attributes: if written {
+                self.attributes() | attribute::WRITTEN
+            } else {
+                self.attributes()
+            },
+            policy: policy.to_vec(),
+            size: SIZE,
+        }
+    }
+
+    /// The Name the TPM gives it, defined with `policy` and written where
+    /// `written` says: [`NvPublic::name`] of [`Self::public`].
+    #[must_use]
+    pub fn name(self, policy: &[u8], written: bool) -> [u8; 34] {
+        self.public(policy, written).name()
+    }
+}
+
+/// A counter of atomos's (`TPM_NT_COUNTER`): the indices that
+/// `TPM2_NV_Increment` alone writes, so that nothing can be asked to write
+/// one otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counter {
+    /// [`NvIndex::Minimum`].
+    Minimum,
+    /// [`NvIndex::LedgerAnchor`].
+    LedgerAnchor,
+}
+
+impl Counter {
+    /// The index it is.
+    #[must_use]
+    pub const fn index(self) -> NvIndex {
+        match self {
+            Self::Minimum => NvIndex::Minimum,
+            Self::LedgerAnchor => NvIndex::LedgerAnchor,
+        }
+    }
+}
+
+/// An ordinary index of atomos's that records a count (`TPM_NT_ORDINARY`),
+/// written whole, so that nothing can be asked to count one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Record {
+    /// [`NvIndex::Proven`].
+    Proven,
+    /// [`NvIndex::AnchorBegun`].
+    AnchorBegun,
+}
+
+impl Record {
+    /// The index it is.
+    #[must_use]
+    pub const fn index(self) -> NvIndex {
+        match self {
+            Self::Proven => NvIndex::Proven,
+            Self::AnchorBegun => NvIndex::AnchorBegun,
+        }
+    }
+}
+
+impl std::fmt::Display for NvIndex {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "{}, {:#010x}", self.what(), self.handle())
+    }
+}
+
+/// An NV index's public area as TPM 2.0 lays it out (`TPMS_NV_PUBLIC`,
+/// Part 2, §13.5): what the TPM answers `TPM2_NV_ReadPublic` with, and
+/// what a definition hands it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NvPublic {
+    /// Its handle.
+    pub handle: u32,
+    /// Its name algorithm, by the TCG's identifier.
+    pub name_algorithm: u16,
+    /// Its `TPMA_NV`.
+    pub attributes: u32,
+    /// The digest of the policy that authorises it, empty for none.
+    pub policy: Vec<u8>,
+    /// Its size in bytes.
+    pub size: u16,
+}
+
+impl NvPublic {
+    /// Its bytes as TPM 2.0 marshals them: the handle, the name algorithm,
+    /// the attributes, the policy as a `TPM2B` -- its size, then its bytes
+    /// -- and the size, each big-endian.
+    #[must_use]
+    pub fn marshalled(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(14 + self.policy.len());
+        out.extend_from_slice(&self.handle.to_be_bytes());
+        out.extend_from_slice(&self.name_algorithm.to_be_bytes());
+        out.extend_from_slice(&self.attributes.to_be_bytes());
+        // A digest is at most 64 bytes; a longer policy is no policy the TPM
+        // takes, and its length is said as the most a TPM2B holds.
+        out.extend_from_slice(
+            &u16::try_from(self.policy.len())
+                .unwrap_or(u16::MAX)
+                .to_be_bytes(),
+        );
+        out.extend_from_slice(&self.policy);
+        out.extend_from_slice(&self.size.to_be_bytes());
+        out
+    }
+
+    /// Its Name, as the TPM works it out (Part 1, §16): the name algorithm,
+    /// then the SHA-256 of [`Self::marshalled`] -- every index of atomos's
+    /// is named by SHA-256, whatever this public area says.
+    #[must_use]
+    pub fn name(&self) -> [u8; 34] {
+        let mut out = [0u8; 34];
+        out[..2].copy_from_slice(&SHA256.to_be_bytes());
+        out[2..].copy_from_slice(&sha256(&self.marshalled()));
+        out
+    }
+
+    /// Whether its handle is in the owner's range of NV indices.
+    #[must_use]
+    pub fn owners(&self) -> bool {
+        (OWNER_FIRST..=OWNER_LAST).contains(&self.handle)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Counter, NvIndex, NvPublic, Record, SHA256, SIZE, attribute};
+
+    /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
+    #[test]
+    fn every_index_is_at_its_own_handle_in_the_owner_s_range_and_found_there() {
+        for index in NvIndex::ALL {
+            assert!(index.public(&[], false).owners(), "{index}");
+            assert_eq!(NvIndex::at(index.handle()), Some(index));
+            assert_eq!(index.handle() & 0xFFFF_0000, 0x01A7_0000, "{index}");
+        }
+        let mut handles: Vec<u32> = NvIndex::ALL.iter().map(|index| index.handle()).collect();
+        handles.dedup();
+        assert_eq!(
+            handles.len(),
+            NvIndex::ALL.len(),
+            "ALL holds each once, in order"
+        );
+        assert!(handles.is_sorted());
+        // A handle atomos does not define is none of its indices.
+        assert_eq!(NvIndex::at(0x01A7_0000), None);
+        assert_eq!(NvIndex::at(0x0180_0101), None);
+    }
+
+    /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_counters_and_the_records_are_defined_as_decision_0094_says() {
+        // The counters: authwrite|nt=counter|authread|no_da, as tpm2-tools
+        // printed the minimum's (`0x2040014` without written).
+        for counter in [NvIndex::Minimum, NvIndex::LedgerAnchor] {
+            assert_eq!(counter.attributes(), 0x0204_0014, "{counter}");
+            assert!(counter.counter() && !counter.policed(), "{counter}");
+        }
+        // The proven record: policywrite|authread|no_da, ordinary.
+        assert_eq!(NvIndex::Proven.attributes(), 0x0204_0008);
+        assert!(!NvIndex::Proven.counter() && NvIndex::Proven.policed());
+        // The anchor's begin: authwrite|authread|no_da, ordinary.
+        assert_eq!(NvIndex::AnchorBegun.attributes(), 0x0204_0004);
+        assert!(!NvIndex::AnchorBegun.counter() && !NvIndex::AnchorBegun.policed());
+        // The typed kinds are exactly the counters and the ordinary ones.
+        for counter in [Counter::Minimum, Counter::LedgerAnchor] {
+            assert!(counter.index().counter(), "{counter:?}");
+        }
+        for record in [Record::Proven, Record::AnchorBegun] {
+            assert!(!record.index().counter(), "{record:?}");
+        }
+        assert_eq!(
+            NvIndex::ALL.iter().filter(|index| index.counter()).count(),
+            2,
+            "every counter is a Counter"
+        );
+        // None is orderly (bit 26) or deleted by policy (bit 10).
+        for index in NvIndex::ALL {
+            assert_eq!(index.attributes() & ((1 << 26) | (1 << 10)), 0, "{index}");
+        }
+    }
+
+    /// Verifies: REQ-TPM-21. Technique: differential. Oracle: reference.
+    #[test]
+    fn the_name_is_the_tpm_s_for_a_counter_of_the_minimum_s_attributes() {
+        // swtpm 0.7 named a counter of these attributes, counted, at
+        // 0x01800101 `000bf485...9a88` (tpm2_nvreadpublic 5.7).
+        let public = NvPublic {
+            handle: 0x0180_0101,
+            name_algorithm: SHA256,
+            attributes: 0x2204_0014,
+            policy: Vec::new(),
+            size: SIZE,
+        };
+        assert_eq!(
+            hex::encode(public.name()),
+            "000bf485b556b50018e4212c5af58d99f80643e7cd46ecb55cb138bd9ffbd53e9a88"
+        );
+        // And the minimum's own is the same layout at its handle.
+        let ours = NvIndex::Minimum.public(&[], true);
+        assert_eq!(ours.attributes, 0x2204_0014);
+        assert_eq!(ours.marshalled()[..4], 0x01A7_0001u32.to_be_bytes());
+        assert_eq!(ours.marshalled()[4..], public.marshalled()[4..]);
+        assert_eq!(NvIndex::Minimum.name(&[], true), ours.name());
+    }
+
+    /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
+    #[test]
+    fn written_and_policy_change_the_name_and_nothing_else_does() {
+        let policy = [0x5a; 32];
+        let index = NvIndex::Proven;
+        let unwritten = index.public(&policy, false);
+        let written = index.public(&policy, true);
+        assert_eq!(
+            written.attributes,
+            unwritten.attributes | attribute::WRITTEN
+        );
+        assert_ne!(written.name(), unwritten.name());
+        assert_ne!(index.name(&policy, true), index.name(&[0xa5; 32], true));
+        assert_eq!(index.name(&policy, true), written.name());
+        // The policy is laid out as a TPM2B: its size, then its bytes.
+        let bytes = written.marshalled();
+        assert_eq!(bytes.len(), 14 + 32);
+        assert_eq!(bytes[10..12], [0, 32]);
+        assert_eq!(bytes[12..44], policy);
+        assert_eq!(bytes[44..], SIZE.to_be_bytes());
+    }
+
+    /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_index_is_said_by_what_it_is_and_its_handle() {
+        assert_eq!(
+            NvIndex::Minimum.to_string(),
+            "the minimum version's counter, 0x01a70001"
+        );
+        for index in NvIndex::ALL {
+            assert!(
+                index
+                    .to_string()
+                    .ends_with(&format!("{:#010x}", index.handle()))
+            );
+            assert_ne!(index.what(), "");
+        }
+    }
+
+    /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_type_is_the_table_the_state_model_writes_down() {
+        // Decision 0094's table of the indices names each by its handle and
+        // its variant: every row an index of the type, every index a row.
+        let record = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/decisions/0094-one-state-model.md"
+        ))
+        .expect("the state model is read");
+        let rows: Vec<(u32, String)> = record
+            .lines()
+            .filter_map(|line| line.strip_prefix("| `0x"))
+            .map(|row| {
+                let mut cells = row.split(" | ");
+                let handle = cells.next().and_then(|cell| cell.strip_suffix('`'));
+                let variant = cells.next().and_then(|cell| {
+                    cell.strip_prefix("`NvIndex::")
+                        .and_then(|name| name.strip_suffix('`'))
+                });
+                (
+                    u32::from_str_radix(handle.expect("a handle"), 16).expect("hexadecimal"),
+                    variant.expect("a variant").to_owned(),
+                )
+            })
+            .collect();
+        let typed: Vec<(u32, String)> = NvIndex::ALL
+            .iter()
+            .map(|index| (index.handle(), format!("{index:?}")))
+            .collect();
+        assert_eq!(rows, typed);
+    }
+
+    /// Verifies: REQ-TPM-21. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_owner_s_range_is_held_at_both_of_its_ends() {
+        let at = |handle| NvPublic {
+            handle,
+            name_algorithm: SHA256,
+            attributes: 0,
+            policy: Vec::new(),
+            size: SIZE,
+        };
+        assert!(!at(0x017F_FFFF).owners());
+        assert!(at(0x0180_0000).owners());
+        assert!(at(0x01BF_FFFF).owners());
+        assert!(!at(0x01C0_0000).owners());
+    }
+}

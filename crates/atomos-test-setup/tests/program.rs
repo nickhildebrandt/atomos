@@ -29,8 +29,26 @@ fn the_program_without_its_words_says_how_it_is_run_and_ends() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>it is run as `atomos-test-setup <secret> <policy key> <place>...`, not with 0 \
-         words\n"
+        "<3>it is run as `atomos-test-setup <secret> <policy key> <place>...`, \
+         `atomos-test-setup nv <count>` or \
+         `atomos-test-setup nv lower|restore|foreign|own <kept>`, not with 0 words\n"
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: partition -- `nv` with a word that is
+/// no count. Oracle: specification: refused before any TPM is asked, the
+/// word said back.
+#[test]
+fn the_program_refuses_an_nv_count_that_is_no_number_before_it_asks_the_tpm() {
+    let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-test-setup"))
+        .args(["nv", "tomorrow"])
+        .output()
+        .expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "<3>\"tomorrow\" is no count of a day: `atomos-test-setup nv <count>`\n"
     );
 }
 

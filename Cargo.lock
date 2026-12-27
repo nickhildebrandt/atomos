@@ -558,6 +558,7 @@ dependencies = [
  "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-tpm-model",
  "atomos-tui",
  "atomos-update",
  "atomos-vault",
@@ -770,6 +771,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-tpm-model",
  "atomos-vault",
  "atomos-yaml",
  "hex",
@@ -3375,6 +3377,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-testkit",
  "atomos-tpm",
+ "atomos-tpm-model",
  "atomos-version",
  "tempfile",
  "thiserror",
@@ -3597,12 +3600,21 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tpm-model",
  "hex",
  "proptest",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-tpm-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "hex",
 ]
 
 [[package]]
@@ -3656,6 +3668,8 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-tpm",
+ "atomos-tpm-model",
  "atomos-varlink",
  "atomos-vault",
  "atomos-version",

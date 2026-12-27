@@ -8,6 +8,8 @@ place, the last version marked good")
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. Where this record says the clock "chrony set", read the clock the time service set: the kernel marks it synchronised only through the time service's steerer, from sources that met the quorum (or the hypervisor's clock), and the units that judge by the clock ask the kernel (`atomos-time wait`, `atomos_config::schema::time::waited`) where they asked `chronyc waitsync`. The judgements themselves stand as written.
 
+**Amended 2026-12-26 (roadmap M18.4, the block tpmnv; archreview-r22 R22-3, archreview-r35 R35-2, archreview-r37 R37-15; D-20261223-0423-2): the counter is defined by atomos Setup, and read, counted and written through `atomos-tpm`.** Every NV index of atomos's is one type, `atomos_tpm_model::NvIndex` ([decision 0094](0094-one-state-model.md)'s table as amended the same day), and every act on one goes through `atomos-tpm`, which holds the index to the Name atomos defines it with before it reads, counts or writes it, in a session whose HMAC binds that Name. The units run the program -- `atomos-update floor read`, `floor held`, `floor record`, `floor raise` -- and no shell, no `tpm2-tools` and no `-C o`: **nothing at run time defines an index**. atomos Setup defines every one, under the owner hierarchy by the authorization it holds as it installs the machine, counts the counter to the installed version's day and writes the record beside it where PCR 7 already holds the machine's own -- its write policy stays `PolicyPCR` over PCR 7 until Setup escrows an owner authorization (decision 0094 as amended the same day) --, in one function (`atomos_tpm::nv::provision`); a missing index is said as not defined and the check fails closed, and one another program defined at atomos's handle is refused for what it is and never taken away. "This is provisioning: the first start of a machine defines the counter" below no longer holds, nor the run-time definitions and replacements of "Provisioning, raising, reading": what that section says of the units' order, their device, their group and the causes named stands. Row "Owner authorization set and forgotten" of the research is answered by Setup holding the authorization while it defines -- escrowed, roadmap M4.64 -- and persisting the storage root key while it holds it (roadmap M4.64, too); until M4.64 the owner's authorization stays empty, and root can still take an index away, which the next start says. `tpm2-tools` stays in the image for the brake's clock alone (`tpm2_readclock`) until `atomos-tpm` reads it.
+
 > **Amended 2026-12-23** (roadmap M9.77; the owner's rule of 2026-12-23
 > 07:20, D-20261223-0720-2: no mark file between two of atomos's
 > programs): the root hash the running system was verified against
@@ -535,7 +537,8 @@ open the device, and the floor's unit named a TPM that did not answer.
   checked, and the version that runs of its day or later. **This is
   provisioning**: the first start of a machine defines the counter, as
   nothing at the install can -- the installer runs on another machine, and
-  its TPM is not this one's.
+  its TPM is not this one's. (Amended 2026-12-26: atomos Setup defines it,
+  on the machine it installs; nothing at run time does.)
 - **`atomos-update-raise.service`**, once `systemd-bless-boot` says the boot
   is `good`, or `clean` -- a version never on trial, or marked good on an
   earlier start -- and chrony set the clock; where `systemd-bless-boot`
@@ -803,7 +806,8 @@ what it needs, which an order says and a retry only hides. So:
 - Two waits stay inside checks today, each named with the change that
   ends it: the minimum's read tries any failure again for up to a minute,
   a TPM that does not answer included (`READ_PATIENCE`; ended with the
-  images' generated shell programs, archreview-r1 item 3); the ingress
+  images' generated shell programs, archreview-r1 item 3 -- ended
+  2026-12-26 by the block tpmnv: `atomos-update floor read` asks once); the ingress
   assessment waits up to a minute for each protected network's Kea to
   hold its socket (`PATIENCE`; ended by atomos's own DHCP server in place
   of Kea, roadmap M21.41). A third, chrony's start after a loop in

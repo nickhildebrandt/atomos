@@ -57,28 +57,28 @@ pub(crate) const RUNNING_ROOT: [u8; 32] = [0x11; 32];
 /// (`dm/uuid`), which names the root hash it was verified against.
 pub(crate) const IDENTIFIED: &str = "sys/class/block/dm-0/dm/uuid";
 
-/// The policy the floor's unit worked out for the record on the start of
-/// the tests' machine: a digest of `TPM2_PolicyPCR`, standing for the PCR 7
-/// its firmware measured.
-pub(crate) const POLICY_OF_THIS_START: [u8; 32] = [0xA7; 32];
-
 /// What the floor's unit left of the record of the last version marked good
 /// (decision 0094), as [`Machine::proven`] lays it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Left {
-    /// The record, written under this start's policy, holding the count.
+    /// The record, holding the count.
     Record(u64),
     /// The mark that the TPM holds no index at its handle.
     Absent,
-    /// An index of its shape written under another Secure Boot state.
+    /// An index of its shape under another write policy.
     Unbound,
-    /// Defined under this start's policy, and never written.
+    /// Defined, and never written.
     Unwritten,
     /// What the TPM refused as the record was read.
     Failed,
     /// Nothing at all.
     Nothing,
 }
+
+/// The TPM a test that reaches none is given: a port on the loopback
+/// address nothing listens on, which refuses at once.
+pub(crate) const NO_TPM: atomos_cryptography::tpm::Device =
+    atomos_cryptography::tpm::Device::Emulator { port: 1 };
 
 /// The day the tests judge signatures on.
 pub(crate) fn today() -> Day {
@@ -635,71 +635,51 @@ impl Machine {
         }
     }
 
-    /// What the floor's unit read of the TPM: a counter atomos defines, of
-    /// `count`, as `tpm2_nvreadpublic` and `tpm2_nvread` leave it.
+    /// What the floor's unit read of the TPM: the counter, of `count`, as
+    /// `atomos-update floor read` leaves it.
     pub(crate) fn floor(&self, count: u64) {
-        use atomos_image::floor::{DIRECTORY, INDEX, PUBLIC, name};
-        let directory = DIRECTORY.trim_start_matches('/');
-        self.write(
-            &format!("{directory}/{PUBLIC}"),
-            format!(
-                "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: 0x22040014\n  size: 8\n",
-                hex::encode(name())
-            ),
-        );
-        self.floor_count(count);
+        atomos_update::kept::left_minimum(
+            &self.path(atomos_image::floor::DIRECTORY.trim_start_matches('/')),
+            &Ok(atomos_image::floor::Floor { count }),
+        )
+        .expect("left");
     }
 
-    /// The TPM's record of the last version marked good, as the
-    /// floor's unit leaves it (decision 0094): what it left of the index at
-    /// the record's handle, as `left` says, and the policy the record is
-    /// written under on this start beside it.
+    /// The TPM's record of the last version marked good, as the floor's
+    /// unit leaves it (decision 0094): what it read at the record's handle,
+    /// as `left` says.
     pub(crate) fn proven(&self, left: Left) {
         use atomos_image::floor::DIRECTORY;
-        use atomos_image::floor::proven::{
-            ABSENT, FAILED, INDEX, POLICY, PUBLIC, VALUE, name, written,
-        };
-        let at = |file: &str| format!("{}/{file}", DIRECTORY.trim_start_matches('/'));
-        for file in [ABSENT, FAILED, PUBLIC, VALUE, POLICY] {
-            let _ = std::fs::remove_file(self.path(&at(file)));
-        }
-        let public = |named: [u8; 34]| {
-            // TPMA_NV_WRITTEN where the Name says it was written.
-            let attributes = if named == name(&POLICY_OF_THIS_START, false) {
-                "0x2040008"
-            } else {
-                "0x22040008"
-            };
-            format!(
-                "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: {attributes}\n  size: 8\n",
-                hex::encode(named)
-            )
-        };
-        match left {
+        use atomos_image::floor::proven::{ABSENT, FAILED, UNBOUND, UNWRITTEN, VALUE};
+        use atomos_update::floor::{Lost, Proven};
+        use atomos_update::kept::Unkept;
+        let directory = self.path(DIRECTORY.trim_start_matches('/'));
+        let read = match left {
             Left::Record(count) => {
-                self.write(&at(POLICY), POLICY_OF_THIS_START);
-                self.write(&at(PUBLIC), public(name(&POLICY_OF_THIS_START, true)));
-                self.write(&at(VALUE), written(count));
+                // Any count, also one of no day: the bytes the TPM holds.
+                for file in [VALUE, ABSENT, UNWRITTEN, UNBOUND, FAILED] {
+                    let _ = std::fs::remove_file(directory.join(file));
+                }
+                self.write(
+                    &format!("{}/{VALUE}", DIRECTORY.trim_start_matches('/')),
+                    count.to_be_bytes(),
+                );
+                return;
             }
-            Left::Absent => {
-                self.write(&at(POLICY), POLICY_OF_THIS_START);
-                self.write(&at(ABSENT), b"");
+            Left::Absent => Ok(Proven::Lost(Lost::Absent)),
+            Left::Unbound => Ok(Proven::Lost(Lost::Unbound)),
+            Left::Unwritten => Ok(Proven::Lost(Lost::Empty)),
+            Left::Failed => Err(Unkept::Unopened(
+                "TPM2_NV_Read: 0x923, the TPM was not ready".to_owned(),
+            )),
+            Left::Nothing => {
+                for file in [VALUE, ABSENT, UNWRITTEN, UNBOUND, FAILED] {
+                    let _ = std::fs::remove_file(directory.join(file));
+                }
+                return;
             }
-            Left::Unbound => {
-                self.write(&at(POLICY), POLICY_OF_THIS_START);
-                self.write(&at(PUBLIC), public(name(&[0x5A; 32], true)));
-                self.write(&at(VALUE), written(1));
-            }
-            Left::Unwritten => {
-                self.write(&at(POLICY), POLICY_OF_THIS_START);
-                self.write(&at(PUBLIC), public(name(&POLICY_OF_THIS_START, false)));
-            }
-            Left::Failed => self.write(
-                &at(FAILED),
-                "proven\nERROR: Esys_NV_Read(0x923) - tpm:warn(2.0): the TPM was not ready\n",
-            ),
-            Left::Nothing => {}
-        }
+        };
+        atomos_update::kept::left_proven(&directory, &read).expect("left");
     }
 
     /// What the image that runs says of itself in its `os-release`
@@ -754,13 +734,6 @@ impl Machine {
             ),
             inventory.lines(),
         );
-    }
-
-    /// The count alone, as `tpm2_nvread` leaves it.
-    pub(crate) fn floor_count(&self, count: u64) {
-        use atomos_image::floor::{COUNT, DIRECTORY};
-        let directory = DIRECTORY.trim_start_matches('/');
-        self.write(&format!("{directory}/{COUNT}"), count.to_be_bytes());
     }
 
     /// What `atomos-init` and the build told the machine: the slot it runs
@@ -877,79 +850,60 @@ impl Machine {
         self.says(&os_release(RUNNING, declared));
     }
 
-    /// What the brake's clock unit read of the ledger's anchor in the TPM:
-    /// a counter atomos defines at its handle, of `count`, as
-    /// `tpm2_nvreadpublic` and `tpm2_nvread` leave it -- beside whatever it
-    /// read of the record of the count it was begun at, which a raise
-    /// leaves as it was: none found where it read none yet.
-    pub(crate) fn anchor(&self, count: u64) {
-        use atomos_image::floor::{COUNT, LEDGER_ANCHOR, PUBLIC, UNDEFINED, first, name_of};
+    /// What the brake's clock unit left of the ledger's anchor in the TPM,
+    /// as `atomos-update brake anchor` leaves it.
+    fn anchor_left(&self, reading: atomos_ledger::anchor::Reading) {
+        atomos_update::kept::left_anchor(
+            &self.path(atomos_brake::clock::ANCHOR.trim_start_matches('/')),
+            &Ok(reading),
+        )
+        .expect("left");
+    }
+
+    /// The anchor as the unit left it last, where it left one.
+    fn anchor_read(&self) -> Option<atomos_ledger::anchor::Reading> {
         let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
-        let _ = std::fs::remove_file(self.path(&format!("{directory}/{UNDEFINED}")));
-        if !self
-            .path(&format!("{directory}/{}", first::PUBLIC))
-            .is_file()
-        {
-            self.write(&format!("{directory}/{}", first::ABSENT), "");
-        }
-        let index = LEDGER_ANCHOR.index;
-        self.write(
-            &format!("{directory}/{PUBLIC}"),
-            format!(
-                "{index:#x}:\n  name: {}\n  attributes:\n    value: 0x22040014\n  size: 8\n",
-                hex::encode(name_of(index))
-            ),
-        );
-        self.write(&format!("{directory}/{COUNT}"), count.to_be_bytes());
+        let reading = std::fs::read_to_string(self.path(&format!(
+            "{directory}/{}",
+            atomos_update::kept::ANCHOR_READING
+        )))
+        .ok()?;
+        atomos_update::kept::anchor_left(Some(&reading), None).ok()
+    }
+
+    /// What the brake's clock unit read of the ledger's anchor in the TPM:
+    /// counted to `count`, beside the record of the count it was begun at,
+    /// which a raise leaves as it was.
+    pub(crate) fn anchor(&self, count: u64) {
+        use atomos_ledger::anchor::{First, Reading, counter};
+        let first = match self.anchor_read() {
+            Some(Reading::Begun(first)) => First::Holds(first),
+            _ => First::Absent,
+        };
+        self.anchor_left(counter(count, first));
     }
 
     /// The same, begun: counted for the first time, to `count`, and the
     /// record beside it written with it.
     pub(crate) fn begun(&self, count: u64) {
-        self.anchor(count);
-        self.recorded(Some(count));
+        self.anchor_left(atomos_ledger::anchor::Reading::Begun(count));
     }
 
     /// What the unit read of the record of the count the anchor was begun
-    /// at ([`atomos_image::floor::first`]): written with `first`, or -- none
-    /// -- defined and not yet written.
+    /// at beside the counter it read last: written with `first`, or -- none
+    /// -- not yet written, which the unit fills with the count it read.
     pub(crate) fn recorded(&self, first: Option<u64>) {
-        use atomos_image::floor::first::{ABSENT, INDEX, PUBLIC, UNWRITTEN, VALUE, name};
-        let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
-        let _ = std::fs::remove_file(self.path(&format!("{directory}/{ABSENT}")));
-        self.write(
-            &format!("{directory}/{PUBLIC}"),
-            format!(
-                "{INDEX:#x}:\n  name: {}\n  attributes:\n    value: 0x2040004\n  size: 8\n",
-                hex::encode(name(first.is_some()))
-            ),
-        );
-        for file in [VALUE, UNWRITTEN] {
-            let _ = std::fs::remove_file(self.path(&format!("{directory}/{file}")));
-        }
-        match first {
-            Some(first) => self.write(&format!("{directory}/{VALUE}"), first.to_be_bytes()),
-            None => self.write(&format!("{directory}/{UNWRITTEN}"), ""),
-        }
+        use atomos_ledger::anchor::{First, Reading, counter};
+        let Some(Reading::Counted(count) | Reading::Begun(count)) = self.anchor_read() else {
+            return;
+        };
+        self.anchor_left(counter(count, first.map_or(First::Unwritten, First::Holds)));
     }
 
-    /// What the brake's clock unit read of the ledger's anchor where the
-    /// TPM holds none: the mark the commands leave, and nothing of the
-    /// record.
+    /// What the brake's clock unit read of the ledger's anchor where it was
+    /// never counted.
     pub(crate) fn unanchored(&self) {
-        use atomos_image::floor::{COUNT, PUBLIC, UNDEFINED, first};
-        let directory = atomos_brake::clock::ANCHOR.trim_start_matches('/');
-        for file in [
-            PUBLIC,
-            COUNT,
-            first::PUBLIC,
-            first::VALUE,
-            first::UNWRITTEN,
-            first::ABSENT,
-        ] {
-            let _ = std::fs::remove_file(self.path(&format!("{directory}/{file}")));
-        }
-        self.write(&format!("{directory}/{UNDEFINED}"), "");
+        self.anchor_left(atomos_ledger::anchor::Reading::Undefined);
     }
 
     /// What the brake's clock unit read for the writer
@@ -1022,4 +976,14 @@ impl Machine {
             std::fs::read(self.path("dev/vda3")).expect("verity A"),
         )
     }
+}
+
+/// The program's run with `arguments` in `context`: its status, what it
+/// said on its output left unread.
+pub(crate) fn ran(context: &atomos_update::program::Context, arguments: &[&str]) -> u8 {
+    let arguments: Vec<std::ffi::OsString> = std::iter::once("atomos-update")
+        .chain(arguments.iter().copied())
+        .map(std::ffi::OsString::from)
+        .collect();
+    atomos_update::program::run_with(arguments, context, &mut &b""[..], &mut Vec::new())
 }

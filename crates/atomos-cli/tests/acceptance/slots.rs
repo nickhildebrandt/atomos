@@ -642,12 +642,18 @@ fn version_built_braked(
         .collect();
     // atomos Setup's seal, stood in for at the first start by the program a
     // release lays beside atomos (decision 0258 as amended 2026-12-23).
-    let setup = fitted
-        .sealed
-        .then(|| std::fs::read(shipped("atomos-test-setup")).expect("the stand-in"));
+    let stand_in = std::fs::read(shipped("atomos-test-setup")).expect("the stand-in");
+    let setup = fitted.sealed.then_some(stand_in.as_slice());
+    // And atomos's NV indices, which Setup defines as it installs a
+    // machine that takes updates, the minimum counted to the version's day
+    // (decision 0094 as amended 2026-12-26).
+    let day =
+        atomos_update::floor::day_of(version).unwrap_or_else(|| panic!("{version} is of a day"));
+    let installed = atomos_image::floor::count(day.number());
     let fitting = atomos_test_image::fitting::TestFitting {
         breaking: fitted.breaking,
-        setup: setup.as_deref(),
+        setup,
+        provisioning: fitted.pushed.then_some((stand_in.as_slice(), installed)),
         updates_said: fitted.pushed,
         laid: &laid,
         ..atomos_test_image::fitting::TestFitting::alone(&daemon)
@@ -1411,7 +1417,9 @@ pub(crate) fn said_below_the_last_proven(started: Lowered, at: &Path) -> String 
     assert_eq!(
         record_in(at),
         Some(
-            atomos_image::floor::proven::written(atomos_image::floor::count(day.number())).to_vec()
+            atomos_image::floor::count(day.number())
+                .to_be_bytes()
+                .to_vec()
         ),
         "the record moved"
     );
@@ -1936,7 +1944,7 @@ pub(crate) fn with_a_counter_ahead(at: &Path) -> Updated {
 fn counter_ran_ahead(at: &Path, version: &str) {
     let ahead = atomos_update::floor::day_of(version).expect("a day");
     let other = "0x1800200";
-    let attributes = format!("{:#x}", atomos_image::floor::ATTRIBUTES);
+    let attributes = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.attributes());
     let define = [other, "-C", "o", "-s", "8", "-a", attributes.as_str()];
     let (increment, undefine) = (["-C", other, other], [other, "-C", "o"]);
     let mut seed: Vec<(&str, &[&str])> = vec![("tpm2_nvdefine", &define)];
@@ -2034,25 +2042,59 @@ fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
     }
 }
 
-/// The TPM of the machine started in `at` ([`seeded`]), its minimum version
-/// raised to the day of `version` by the commands the units run
-/// (`atomos_image::floor`), before the machine first starts.
+/// The TPM of the machine started in `at` ([`seeded`]) as atomos Setup
+/// leaves it, its minimum version counted to the day of `version`, before
+/// the machine first starts: the minimum's counter and the brake's anchor
+/// and the record of its begin defined, each of the attributes atomos
+/// defines it with, and the counter counted to the day. The record of the
+/// last version marked good, whose write policy holds the Secure Boot
+/// state the machine measures -- which the host's emulator, measuring
+/// none, never has -- is the machine's own start's to be given.
 fn minimum_kept(at: &Path, version: &str) {
-    use atomos_image::floor;
-    let left = at.join("seeded");
-    std::fs::create_dir_all(&left).expect("a directory");
+    use atomos_tpm_model::{NvIndex, SIZE};
     let day = atomos_update::floor::day_of(version).expect("a day");
-    let at_left = left.display().to_string();
-    let target = format!("echo {}", floor::count(day.number()));
-    let read = floor::read_commands(&at_left, 0);
-    let raise = floor::raise_commands(&at_left, &target, 0);
-    seeded(at, &[("sh", &["-c", &read]), ("sh", &["-c", &raise])]);
-    let public = std::fs::read_to_string(left.join(floor::PUBLIC)).expect("read");
-    let count = std::fs::read(left.join(floor::COUNT)).expect("read");
-    assert_eq!(
-        floor::read(&public, &count).map(atomos_update::floor::day),
-        Ok(day)
+    let target = atomos_image::floor::count(day.number());
+    let words: Vec<[String; 7]> = [
+        NvIndex::Minimum,
+        NvIndex::LedgerAnchor,
+        NvIndex::AnchorBegun,
+    ]
+    .into_iter()
+    .map(|index| {
+        [
+            format!("{:#x}", index.handle()),
+            "-C".to_owned(),
+            "o".to_owned(),
+            "-s".to_owned(),
+            SIZE.to_string(),
+            "-a".to_owned(),
+            format!("{:#x}", index.attributes()),
+        ]
+    })
+    .collect();
+    let defines: Vec<Vec<&str>> = words
+        .iter()
+        .map(|words| words.iter().map(String::as_str).collect())
+        .collect();
+    let minimum = format!("{:#x}", NvIndex::Minimum.handle());
+    let increment = ["-C", minimum.as_str(), minimum.as_str()];
+    let mut seed: Vec<(&str, &[&str])> = defines
+        .iter()
+        .map(|words| ("tpm2_nvdefine", words.as_slice()))
+        .collect();
+    for _ in 0..target {
+        seed.push(("tpm2_nvincrement", &increment));
+    }
+    seeded(at, &seed);
+    let read = at.join("minimum-read");
+    let command = format!(
+        "/usr/bin/tpm2_nvread -C {minimum} -s {SIZE} -o {} {minimum}",
+        read.display()
     );
+    seeded(at, &[("sh", &["-c", &command])]);
+    let count = std::fs::read(&read).expect("read");
+    let _ = std::fs::remove_file(&read);
+    assert_eq!(count, target.to_be_bytes(), "the minimum seeded");
 }
 
 /// The TPM of the machine started in `at` given the record of the last
@@ -2065,7 +2107,7 @@ fn minimum_kept(at: &Path, version: &str) {
 /// raised and recorded, and shut down. The record read back on the host is
 /// `version`'s day.
 fn recorded_by_a_start(at: &Path, version: &str) {
-    use atomos_image::floor::{count, proven};
+    use atomos_image::floor::count;
     let recording = at.join("recording");
     let build = recording.join("first");
     one_project(&at.join("first"), &build);
@@ -2104,7 +2146,7 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     let day = atomos_update::floor::day_of(version).expect("a day");
     assert_eq!(
         record_in(at),
-        Some(proven::written(count(day.number())).to_vec()),
+        Some(count(day.number()).to_be_bytes().to_vec()),
         "the record the start wrote; read, the TPM said: {}",
         why_no_record(at)
     );
@@ -2114,25 +2156,35 @@ fn recorded_by_a_start(at: &Path, version: &str) {
 /// ([`seeded`]) taken away, as a system that holds the owner's empty
 /// authorization takes it.
 fn record_taken_away(at: &Path) {
-    let index = format!("{:#x}", atomos_image::floor::proven::INDEX);
+    let index = format!("{:#x}", atomos_tpm_model::NvIndex::Proven.handle());
     seeded(at, &[("tpm2_nvundefine", &[index.as_str(), "-C", "o"])]);
     assert_eq!(record_in(at), None, "the record taken away");
 }
 
 /// The TPM of the machine started in `at` ([`seeded`]) given a record of
-/// the last version marked good of the day of `version`, written by the
-/// commands of the raise on the host -- whose emulator measured nothing,
-/// so under another Secure Boot state than the machine's, as another
-/// system the firmware starts writes one (decision 0094).
+/// the last version marked good of the day of `version`, defined and
+/// written on the host under `TPM2_PolicyPCR` of the host emulator's PCR 7
+/// -- another Secure Boot state than the machine's, as another system the
+/// firmware starts writes one (decision 0094).
 fn record_written_elsewhere(at: &Path, version: &str) {
-    use atomos_image::floor::{count, proven};
+    use atomos_tpm_model::{NvIndex, SIZE};
     let left = at.join("seeded");
     std::fs::create_dir_all(&left).expect("a directory");
     let day = atomos_update::floor::day_of(version).expect("a day");
-    let written = proven::written(count(day.number()));
-    std::fs::write(left.join(proven::NEXT), written).expect("left to be written");
-    let record = proven::record_commands(&left.display().to_string(), 0);
-    seeded(at, &[("sh", &["-c", &record])]);
+    let written = atomos_image::floor::count(day.number()).to_be_bytes();
+    let value = left.join("record");
+    std::fs::write(&value, written).expect("left to be written");
+    let policy = left.join("record-policy");
+    let index = format!("{:#x}", NvIndex::Proven.handle());
+    let commands = format!(
+        "/usr/bin/tpm2_createpolicy --policy-pcr -l sha256:7 -L {policy} >/dev/null && \
+         /usr/bin/tpm2_nvdefine {index} -C o -s {SIZE} -a {attributes:#x} -L {policy} \
+         >/dev/null && /usr/bin/tpm2_nvwrite -C {index} -P pcr:sha256:7 -i {value} {index}",
+        policy = policy.display(),
+        attributes = NvIndex::Proven.attributes(),
+        value = value.display(),
+    );
+    seeded(at, &[("sh", &["-c", &commands])]);
     assert_eq!(record_in(at), Some(written.to_vec()), "written elsewhere");
 }
 
@@ -2149,16 +2201,15 @@ fn why_no_record(at: &Path) -> String {
 /// `at` ([`seeded`]) holds, read on the host by its own empty
 /// authorization: none where the TPM holds no index there.
 fn record_in(at: &Path) -> Option<Vec<u8>> {
-    use atomos_image::floor::proven;
     let read = at.join("record-read");
     let _ = std::fs::remove_file(&read);
-    let index = format!("{:#x}", proven::INDEX);
+    let index = format!("{:#x}", atomos_tpm_model::NvIndex::Proven.handle());
     // What tpm2_nvread says where it reads nothing is kept beside, for a
     // test that expected a record to say why there was none
     // ([`why_no_record`]).
     let command = format!(
         "/usr/bin/tpm2_nvread -C {index} -s {} -o {} {index} 2>{} || :",
-        atomos_image::floor::SIZE,
+        atomos_tpm_model::SIZE,
         read.display(),
         at.join(NO_RECORD).display()
     );
@@ -2204,7 +2255,7 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
 /// under this machine's Secure Boot state, the record read on the host the
 /// update's day -- and the publication done.
 pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at: &Path) -> String {
-    use atomos_image::floor::{count, proven};
+    use atomos_image::floor::count;
     let Started { mut machine, port } = started;
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
@@ -2262,7 +2313,7 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
     let day = atomos_update::floor::day_of(&update.after).expect("a day");
     assert_eq!(
         record_in(at),
-        Some(proven::written(count(day.number())).to_vec()),
+        Some(count(day.number()).to_be_bytes().to_vec()),
         "recorded again"
     );
     booted
@@ -2289,6 +2340,9 @@ pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
             "updates:receiver_sees_its_sockets",
             "updates:receive_reached",
             "updates:units",
+            // The ledger's anchor read from the indices atomos Setup
+            // defined, each held to its Name (decision 0094).
+            "updates:anchor_indices",
             // The hardware the machine has, recorded at every start for
             // the writer, which holds each version to it (decision 0099).
             "updates:hardware",
