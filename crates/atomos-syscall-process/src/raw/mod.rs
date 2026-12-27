@@ -525,6 +525,11 @@ mod tests {
         "Sync for Region",
         "a part's bytes",
         "a part's bytes written",
+        // a watch of an inotify instance taken away: a thread's file
+        // watches share one instance, and the last watch of a directory
+        // takes the kernel's away (decision 0149's amendment of
+        // 2026-12-27; the coordinator's grant on filewatch's review).
+        "inotify_rm_watch",
     ];
 
     #[test]

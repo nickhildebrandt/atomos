@@ -53,6 +53,12 @@ bitflags! {
         /// `IN_DONT_FOLLOW`: a symbolic link the path ends in watched
         /// itself, not what it points to.
         const DONT_FOLLOW = libc::IN_DONT_FOLLOW;
+        /// `IN_ONLYDIR`: the path watched only where it is a directory, the
+        /// kernel's own check at the watch's making.
+        const ONLYDIR = libc::IN_ONLYDIR;
+        /// `IN_EXCL_UNLINK`: nothing told of a name once it is removed,
+        /// though a process still has its file open.
+        const EXCL_UNLINK = libc::IN_EXCL_UNLINK;
     }
 }
 
@@ -201,6 +207,18 @@ pub fn add_watch(inotify: impl AsFd, path: impl Argument, flags: WatchFlags) -> 
     path.with_c_str(|path| raw::fs::inotify_add_watch(inotify.as_fd(), path, flags.bits()))
 }
 
+/// `inotify_rm_watch(2)`: the watch numbered `watch` taken away; the kernel
+/// tells its end as an [`EventFlags::IGNORED`] event of it.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] where no watch of the
+/// descriptor has that number -- one taken away already, or ended by the
+/// kernel as its file went.
+pub fn remove_watch(inotify: impl AsFd, watch: i32) -> Result<(), Errno> {
+    raw::fs::inotify_rm_watch(inotify.as_fd(), watch)
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
@@ -286,6 +304,25 @@ mod tests {
     }
 
     #[test]
+    fn a_watch_taken_away_tells_its_end_and_is_taken_away_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let inotify = made();
+        let watch =
+            super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
+        assert_eq!(super::remove_watch(&inotify, watch), Ok(()));
+        let mut buffer = [0_u8; 4096];
+        assert_eq!(
+            super::read_events(&inotify, &mut buffer),
+            Ok(vec![event(watch, EventFlags::IGNORED, None)])
+        );
+        // Nothing is told of the directory any more, and the number is
+        // no watch's.
+        std::fs::write(directory.path().join("unheard"), b"").expect("made");
+        assert_eq!(super::read_events(&inotify, &mut buffer), Err(Errno::AGAIN));
+        assert_eq!(super::remove_watch(&inotify, watch), Err(Errno::INVAL));
+    }
+
+    #[test]
     fn several_events_are_read_at_once_in_their_order() {
         let directory = tempfile::tempdir().expect("a directory");
         let inotify = made();
@@ -360,6 +397,8 @@ mod tests {
             (WatchFlags::DELETE_SELF.bits(), kernel::IN_DELETE_SELF),
             (WatchFlags::MOVE_SELF.bits(), kernel::IN_MOVE_SELF),
             (WatchFlags::DONT_FOLLOW.bits(), kernel::IN_DONT_FOLLOW),
+            (WatchFlags::ONLYDIR.bits(), kernel::IN_ONLYDIR),
+            (WatchFlags::EXCL_UNLINK.bits(), kernel::IN_EXCL_UNLINK),
             (EventFlags::ACCESS.bits(), kernel::IN_ACCESS),
             (EventFlags::MODIFY.bits(), kernel::IN_MODIFY),
             (EventFlags::ATTRIB.bits(), kernel::IN_ATTRIB),

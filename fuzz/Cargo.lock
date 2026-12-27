@@ -909,6 +909,7 @@ dependencies = [
 name = "atomos-event-loop"
 version = "0.1.0"
 dependencies = [
+ "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",

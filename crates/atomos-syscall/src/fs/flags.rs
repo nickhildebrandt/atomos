@@ -168,6 +168,9 @@ bitflags! {
         const TYPE = libc::STATX_TYPE;
         /// `STATX_INO`: the file's inode number, `stx_ino`.
         const INO = libc::STATX_INO;
+        /// `STATX_BTIME`: when the file was made, `stx_btime`, where its
+        /// file system keeps it.
+        const BTIME = libc::STATX_BTIME;
         /// `STATX_DIOALIGN`: how I/O past the page cache is aligned,
         /// `stx_dio_mem_align` and `stx_dio_offset_align`; from Linux 6.1.
         const DIOALIGN = libc::STATX_DIOALIGN;
@@ -329,6 +332,7 @@ mod tests {
             (StatxFlags::DIOALIGN.bits(), kernel::STATX_DIOALIGN),
             (StatxFlags::MNT_ID.bits(), kernel::STATX_MNT_ID),
             (StatxFlags::INO.bits(), kernel::STATX_INO),
+            (StatxFlags::BTIME.bits(), kernel::STATX_BTIME),
             (Access::READ_OK.bits(), kernel::R_OK),
             (Access::WRITE_OK.bits(), kernel::W_OK),
             (Access::EXEC_OK.bits(), kernel::X_OK),
