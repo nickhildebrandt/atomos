@@ -151,7 +151,7 @@ pub const ROWS: &[Row] = &[
     row(
         requirement("TEST.3.2", "15a34e7f-067f-4f27-92a8-4d32cce4dee6"),
         Standing::Implemented(Carrying {
-            how: "atomos coverage show reports which declared ports a project's own tests reached; \
+            how: "atomos reach show reports which declared ports a project's own tests reached; \
                 atomos's own changes are held to full coverage at their feature stage.",
             decisions: &[Decision(59), Decision(259), Decision(277)],
             claims: &[],
