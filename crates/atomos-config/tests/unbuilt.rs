@@ -266,7 +266,7 @@ fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
         .into_iter()
         .find(|claim| claim.id == "storage:encrypted/data")
         .expect("claimed");
-    assert_eq!(claim.origin.line, Some(4));
+    assert_eq!(claim.origin.line(), Some(4));
 }
 
 #[test]
