@@ -440,6 +440,7 @@ judged with its first run kept before it, both times said.
 
 **Chance reds** (`ci/quarantine.tsv`, the verdict above): the one list a
 gate honours; a red not on it, or on a row past its last day, fails.
+
 **A red of the base told from a red of the change** (`verdict::base`,
 roadmap M0.435). A test `broken` or `flaky` by its repetitions is run again
 five times, alone, on the base's own build: the commit the run compares
