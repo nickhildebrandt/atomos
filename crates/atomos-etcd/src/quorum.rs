@@ -14,7 +14,7 @@
 //! and one with no other member beside it has no quorum but its own to keep.
 
 use std::fmt::Write as _;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::answers::{Member, Members};
 use crate::{Error, Etcd};
@@ -143,38 +143,9 @@ pub fn looked(etcd: &dyn Etcd, members: &Members) -> Standing {
     })
 }
 
-/// The time a wait is measured in and paused by: the monotonic clock on a
-/// machine, one a test moves by the pauses alone.
-pub trait Clock {
-    /// The time now.
-    fn now(&self) -> Instant;
-
-    /// Wait for `pause`.
-    fn pause(&self, pause: Duration);
-}
-
-/// The machine's own clock: [`Instant`] and a sleep of the thread.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Monotonic;
-
-impl Clock for Monotonic {
-    fn now(&self) -> Instant {
-        Instant::now()
-    }
-
-    fn pause(&self, pause: Duration) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the pause between two looks at etcd's members, which say no event when a \
-                      member is reached again (decision 0148, amended 2026-12-26); the Clock seam \
-                      lets the tests move time without it"
-        )]
-        std::thread::sleep(pause);
-    }
-}
-
 /// Asked of `etcd` until the other voters keep the quorum without this
-/// one, looking again each [`LOOKED_AGAIN`] by `clock`, for as long as
+/// one, looking again each [`LOOKED_AGAIN`] by `clock` -- the machine's
+/// [`atomos_monotonic::Monotonic`], a test's moved one -- for as long as
 /// `within`. Where this server's own etcd takes no connection, its voter is
 /// down already, and what takes it takes nothing more.
 ///
@@ -184,7 +155,7 @@ impl Clock for Monotonic {
 /// the last look, or why etcd said no members.
 pub fn kept_without_this(
     etcd: &dyn Etcd,
-    clock: &dyn Clock,
+    clock: &dyn atomos_monotonic::Clock,
     within: Duration,
 ) -> Result<(), Error> {
     let started = clock.now();
@@ -203,40 +174,24 @@ pub fn kept_without_this(
                 last,
             });
         }
+        // etcd's members say no event when a member is reached again
+        // (decision 0148, amended 2026-12-26): whether it is is asked anew.
         clock.pause(LOOKED_AGAIN);
     }
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use std::collections::BTreeSet;
     use std::sync::Mutex;
     use std::time::Duration;
 
+    use atomos_monotonic::{Clock as _, Moved};
+
     use super::{
-        Clock as _, Error, Etcd, LOOKED_AGAIN, Member, Members, Standing, kept_without_this,
-        standing,
+        Error, Etcd, LOOKED_AGAIN, Member, Members, Standing, kept_without_this, standing,
     };
     use crate::turn::WITHIN;
-
-    /// A clock that moves by the pauses alone.
-    pub(crate) struct Moved(std::cell::Cell<std::time::Instant>);
-
-    impl Moved {
-        pub(crate) fn new() -> Self {
-            Self(std::cell::Cell::new(std::time::Instant::now()))
-        }
-    }
-
-    impl super::Clock for Moved {
-        fn now(&self) -> std::time::Instant {
-            self.0.get()
-        }
-
-        fn pause(&self, pause: Duration) {
-            self.0.set(self.0.get() + pause);
-        }
-    }
 
     /// A cluster of `voters` voters and `learners` learners, this server
     /// the first voter: each member's id its place, counted from one.
@@ -494,14 +449,5 @@ pub(crate) mod tests {
         ]);
         assert_eq!(kept_without_this(&starting, &clock, WITHIN), Ok(()));
         assert_eq!(clock.now() - started, LOOKED_AGAIN);
-    }
-
-    #[test]
-    fn the_machine_s_clock_pauses_as_long_as_it_is_asked() {
-        // Oracle: the monotonic clock, which a pause moves by at least it.
-        let clock = super::Monotonic;
-        let before = clock.now();
-        clock.pause(Duration::from_millis(5));
-        assert!(clock.now() - before >= Duration::from_millis(5));
     }
 }
