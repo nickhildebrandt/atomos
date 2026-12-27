@@ -650,7 +650,8 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&catalogue).expect("made");
         for entry in std::fs::read_dir("/usr/lib/systemd/catalog").expect("read") {
             let entry = entry.expect("an entry");
-            std::fs::copy(entry.path(), catalogue.join(entry.file_name())).expect("copied");
+            atomos_testkit::mode::copied(entry.path(), catalogue.join(entry.file_name()))
+                .expect("copied");
         }
         std::fs::write(
             catalogue.join("forms.de.catalog"),
