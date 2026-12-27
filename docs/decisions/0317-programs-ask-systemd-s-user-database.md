@@ -138,7 +138,12 @@ JSON (`docs/USER_GROUP_API.md`, `docs/USER_RECORD.md`,
    daemon: a file's owner and group, and its access control list's
    entries, by name; and `atomos-testd account UID`, the name, the
    disposition and whether every user's list holds it, as a test asks the
-   machine.
+   machine -- a failure where the list gives the ID to another name too,
+   which the kernel cannot tell apart (`time:steerer_numbered`). The time
+   service's retention of the journal asks nobody: the steerer's number,
+   469, by which it takes the clock's records, is part of the image -- the
+   build makes the account at it or refuses the image, and gives it to no
+   other account -- not a lookup of the machine's (decision 0295).
 6. **Every image has the multiplexer** -- router and gateway alike, as
    built, rather than only on images whose programs ask or with an exit
    when idle: the coordinator's decision of 2026-12-23, for the owner's
