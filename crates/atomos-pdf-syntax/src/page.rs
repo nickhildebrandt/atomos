@@ -288,6 +288,9 @@ impl PageIndex {
                     code: Code::PageTreeRebuilt,
                     offset: catalogue_at(cross_reference),
                     object: Some(cross_reference.catalogue()),
+                    glyph: None,
+                    glyphs: None,
+                    cause: None,
                 });
                 Self::scan(cross_reference)
             })
@@ -357,6 +360,9 @@ impl PageIndex {
                         code: Code::NestingTooDeep,
                         offset: None,
                         object: identifier,
+                        glyph: None,
+                        glyphs: None,
+                        cause: None,
                     });
                     continue;
                 }
