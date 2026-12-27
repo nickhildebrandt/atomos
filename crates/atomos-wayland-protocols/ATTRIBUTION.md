@@ -82,6 +82,10 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   2014, 2015 Collabora, Ltd.
 - `protocols/primary-selection-unstable-v1.xml`, from wayland-protocols:
   Copyright © 2015, 2016 Red Hat.
+- `protocols/single-pixel-buffer-v1.xml`, from wayland-protocols:
+  Copyright © 2022 Simon Ser.
+- `protocols/alpha-modifier-v1.xml`, from wayland-protocols: Copyright ©
+  2024 Xaver Hugl.
 
 The input method's two protocols come from wlroots, whose `protocol/`
 directory carries them and no release of wayland or wayland-protocols
