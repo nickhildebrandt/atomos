@@ -141,6 +141,25 @@ fn a_locked_password_is_asked_of_the_machine_s_own_shadow_file() {
     assert!(why.starts_with("/etc/shadow "), "{why}");
 }
 
+/// Verifies: REQ-TEST-860. Technique: partition. Oracle: specification.
+/// A pool's service claimed is answered by its kind's own reader: a pool
+/// this machine has not imported is said so, and the service is never
+/// started.
+#[test]
+fn a_pool_service_of_a_pool_not_imported_is_said_and_never_started() {
+    let Answer::Failed(why) = about(&claim(
+        "pool-service-runs",
+        &["atomos-no-such-pool", "atomos-no-such.service"],
+    )) else {
+        panic!("no pool of that name is on this machine");
+    };
+    assert!(
+        why.contains("atomos-no-such-pool")
+            && why.contains("so atomos-no-such.service was not started: "),
+        "{why}"
+    );
+}
+
 #[test]
 fn a_path_without_an_access_control_list_holds_no_entry() {
     let temporary = tempfile::Builder::new()

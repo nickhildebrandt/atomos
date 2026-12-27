@@ -33,7 +33,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_test_world::answer::Takes;
 use atomos_test_world::refusal::Provoked;
 
-use crate::answer::{self, Answer};
+use crate::answer::{self, Answer, Asking};
 use crate::claim::{Claim, unescape};
 use crate::denials::Unexcused;
 use crate::held::{self, Held, Stop, Stopped};
@@ -863,6 +863,10 @@ impl Broken {
     }
 }
 
+/// How a claim is asked: within an asking, which answers a claim that runs
+/// a unit from the one run it made (`Asking`).
+type Ask<'a> = dyn Fn(&Claim, &Asking) -> Answer + 'a;
+
 /// Break `claim`, ask it, mend it and ask it again -- each of the breaking
 /// and the mending begun with the starts of every unit forgotten, as
 /// `machine` asks systemd's manager to, the mending ended as what it started
@@ -876,7 +880,7 @@ fn broken(
     (claim, declared): (&Claim, Option<&Declared>),
     patience: Patience,
     (machine, kept): (systemd::Machine<'_>, Kept),
-    ask: &dyn Fn(&Claim) -> Answer,
+    ask: &Ask<'_>,
 ) -> Broken {
     let manager = machine.forget;
     let window = match declared {
@@ -979,16 +983,19 @@ fn why_failed(answer: Answer) -> Option<String> {
     }
 }
 
-/// Ask `claim` as `ask` asks until `enough` is true of the answer, or
-/// `patience` is over: the last answer.
+/// Ask `claim` as `ask` asks, in one asking, until `enough` is true of the
+/// answer, or `patience` is over: the last answer.
 fn asked_until(
-    (claim, ask): (&Claim, &dyn Fn(&Claim) -> Answer),
+    (claim, ask): (&Claim, &Ask<'_>),
     patience: Duration,
     enough: impl Fn(&Answer) -> bool,
 ) -> Answer {
     let started = Instant::now();
+    // One asking: a claim that runs a unit is answered by its one run until
+    // the wait ends (roadmap M19.47), never started again at each look.
+    let asking = Asking::default();
     loop {
-        let answer = ask(claim);
+        let answer = ask(claim, &asking);
         if enough(&answer) || started.elapsed() >= patience {
             return answer;
         }
@@ -1026,7 +1033,7 @@ pub(crate) fn run_over(
             (claim, declared.get(&claim.id)),
             PATIENCE,
             (machine, crate::quorum::kept),
-            &crate::fixtures::ask,
+            &crate::fixtures::asked,
         );
         let took = began.elapsed().as_millis();
         match &came {
@@ -1052,12 +1059,13 @@ mod tests {
     use std::time::Duration;
 
     use atomos_test_world::refusal::Provoked;
+    use atomos_testkit::timeout::Timeout;
 
     use super::{
         BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, broken, by_its_kind,
         declared, keymap_broken, owned, run_over,
     };
-    use crate::answer::{self, Answer};
+    use crate::answer::{self, Answer, Asking};
     use crate::claim::Claim;
     use crate::held::{self, Stop, Stopped};
     use crate::systemd;
@@ -1128,7 +1136,7 @@ mod tests {
             (claim, declared),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         )
     }
 
@@ -1137,6 +1145,46 @@ mod tests {
             .prefix(&format!("atomos-breaking-{name}-"))
             .tempdir()
             .expect("a directory of the test's own")
+    }
+
+    /// Verifies: REQ-TEST-860. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_wait_asks_in_one_asking_and_runs_a_unit_again_only_on_new_evidence() {
+        // M19.47: a breaker's mend wait looks every half second; a claim
+        // that runs a unit runs it once in the wait, and again only once the
+        // machine says something new (for a pool's service, an event ZFS
+        // posted) -- never at each look, which met systemd's start limit.
+        // The ask here is the pool services' shape: the kept run, the
+        // evidence it was kept with, and a run where the evidence grew.
+        let asks = std::cell::Cell::new(0usize);
+        let runs = std::cell::Cell::new(0usize);
+        let ask = |_: &Claim, asking: &Asking| {
+            asks.set(asks.get() + 1);
+            // The third look finds an event posted since the first run.
+            let posted = usize::from(asks.get() >= 3);
+            if let Some((answer, seen)) = asking.ran("a.service")
+                && posted <= seen
+            {
+                return answer;
+            }
+            runs.set(runs.get() + 1);
+            let answer = if runs.get() == 1 {
+                Answer::Failed("a.service did not end well".to_owned())
+            } else {
+                Answer::Ok(answer::content(""))
+            };
+            asking.keep("a.service", answer.clone(), posted);
+            answer
+        };
+        let claim = claim("pool-service-runs", &["data", "a.service"]);
+        let answer = super::asked_until((&claim, &ask), Timeout::Answer.duration(), Answer::holds);
+        assert_eq!(answer, Answer::Ok(answer::content("")));
+        assert_eq!((asks.get(), runs.get()), (3, 2), "two looks on one run");
+        // A wait whose answer is enough at once looks once and runs once;
+        // the next wait is an asking of its own and runs the unit again.
+        let answer = super::asked_until((&claim, &ask), Timeout::Answer.duration(), |_| true);
+        assert_eq!(answer, Answer::Ok(answer::content("")));
+        assert_eq!((asks.get(), runs.get()), (4, 3));
     }
 
     #[test]
@@ -1256,7 +1304,7 @@ mod tests {
         });
         let imported = machine.at("/srv/import/readings.csv");
         let asks = std::cell::Cell::new(0);
-        let importing = |claim: &Claim| {
+        let importing = |claim: &Claim, _: &Asking| {
             placing.about(claim, |_| {
                 asks.set(asks.get() + 1);
                 match std::fs::remove_file(&imported) {
@@ -1353,7 +1401,7 @@ mod tests {
             (&held, Some(&mending_refuses)),
             QUICK,
             (machine, unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert!(
             matches!(&came, Broken::Held(why) if why.starts_with("AppArmor never refused")),
@@ -1399,7 +1447,7 @@ mod tests {
             (&held, Some(&declared)),
             QUICK,
             (machine, unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert!(
             matches!(&came, Broken::Unmended(why) if why.starts_with(
@@ -1474,7 +1522,7 @@ mod tests {
             (&held, Some(&refusing)),
             QUICK,
             (machine, unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert!(matches!(came, Broken::Failed(_)), "{came:?}");
         assert!(crate::denials::tests::excused_at(1_798_123_999, 4));
@@ -1490,7 +1538,7 @@ mod tests {
                 (&held, Some(&silent)),
                 QUICK,
                 (machine, unasked),
-                &answer::about
+                &answer::asked
             ),
             Broken::Held(
                 "AppArmor never refused what the breaker declares: /usr/sbin/unbound refusing \
@@ -1504,7 +1552,7 @@ mod tests {
             ..manager.machine()
         };
         assert!(matches!(
-            broken((&held, Some(&silent)), QUICK, (unread, unasked), &answer::about),
+            broken((&held, Some(&silent)), QUICK, (unread, unasked), &answer::asked),
             Broken::Unmended(why) if why.starts_with("the refusals before it could not be read")
         ));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
@@ -1587,7 +1635,7 @@ mod tests {
             (&held, Some(&declared)),
             QUICK,
             (machine, unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert!(
             matches!(&came, Broken::Unmended(why) if unbroken(why)),
@@ -1780,7 +1828,7 @@ mod tests {
                 (&held, Some(&script)),
                 QUICK,
                 (manager.machine(), short),
-                &answer::about,
+                &answer::asked,
             ),
             Broken::Unmended("it could not be broken: 1 of the 2 other voters reached".to_owned())
         );
@@ -1791,7 +1839,7 @@ mod tests {
                 (&held, Some(&script)),
                 QUICK,
                 (manager.machine(), kept),
-                &answer::about,
+                &answer::asked,
             ),
             Broken::Failed(_)
         ));
@@ -1848,7 +1896,7 @@ mod tests {
             (&runs, Some(&stopping(&["a.service"], None, None))),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert!(matches!(came, Broken::Failed(_)), "{came:?}");
         // Started again, and nothing of the hold left.
@@ -1868,7 +1916,7 @@ mod tests {
             ),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert_eq!(
             came,
@@ -1898,7 +1946,7 @@ mod tests {
             ),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert_eq!(
             came,
@@ -1919,7 +1967,7 @@ mod tests {
             ),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         let Broken::Unmended(why) = came else {
             panic!("{came:?}");
@@ -1941,7 +1989,7 @@ mod tests {
             ),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert_eq!(
             came,
@@ -1960,7 +2008,7 @@ mod tests {
             ),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         let Broken::Unmended(why) = came else {
             panic!("{came:?}");
@@ -2176,7 +2224,7 @@ mod tests {
                 (&held, Some(&nothing)),
                 QUICK,
                 (manager.machine(), unasked),
-                &answers,
+                &|claim: &Claim, _: &Asking| answers(claim),
             )
         };
         let elsewhere = asked(|_| Answer::Elsewhere("the prober's"));
@@ -2416,7 +2464,7 @@ mod tests {
             (&held, Some(&script)),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert!(!marked.exists(), "its breaker was not run");
@@ -2424,7 +2472,7 @@ mod tests {
             (&held, None),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
@@ -2435,7 +2483,7 @@ mod tests {
             (&held, None),
             QUICK,
             (manager.machine(), unasked),
-            &answer::about,
+            &answer::asked,
         );
         assert_eq!(
             came,
