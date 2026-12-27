@@ -266,10 +266,11 @@ pub struct PopupConfigure {
 pub(crate) enum Kind {
     /// No role object yet.
     Undecided,
-    /// A window, boxed: its state is many times a popup's.
+    /// A window, boxed as a popup is: each role's state is hundreds of
+    /// bytes, a surface without a role none.
     Toplevel(Box<ToplevelState>),
     /// A popup.
-    Popup(PopupState),
+    Popup(Box<PopupState>),
 }
 
 /// A window's role state.
