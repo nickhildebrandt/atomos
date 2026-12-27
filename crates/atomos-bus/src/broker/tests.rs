@@ -11,6 +11,7 @@ use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
+use atomos_bus_policy::{Ownership, Unlisted};
 use atomos_dbus::authentication::{self, GREETING, Guid};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::specified::{BUS, BUS_PATH, INTROSPECTABLE, MONITORING, PEER, PROPERTIES};
@@ -20,10 +21,7 @@ use atomos_syscall::net::MAX_DESCRIPTORS;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use proptest::prelude::*;
 
-use super::{
-    Broker, Credentials, Ending, Limits, Monitoring, Options, Ownership, PeerId, Unlisted,
-    Violation,
-};
+use super::{Broker, Credentials, Ending, Limits, Monitoring, Options, PeerId, Violation};
 use crate::identity::{Identity, Unidentified};
 
 /// The interface the tests' clients call and signal by: of no service's.
