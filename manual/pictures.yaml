@@ -15,7 +15,7 @@ pictures:
     caption: "Each app has a window of its own, placed here by dragging its header bar, the one used last on top; nothing else surrounds the windows yet."
   - id: desktop-narrowest
     source: crates/atomos-system-settings/tests/golden/narrow/window.png
-    alt: "Settings at 360 by 294 pixels: the panels Wi-Fi, Network, Bluetooth and Displays as rows that fill the window, with no sidebar."
+    alt: "Settings at 360 by 294 pixels: the panels Wi-Fi, Network, Displays and Sound as rows that fill the window, with no sidebar."
     caption: "At the smallest size Settings turns its sidebar into the whole window, as an app on a phone does."
   - id: desktop-dark
     source: crates/atomos-system-monitor/tests/golden/dark/resources.png
@@ -125,10 +125,6 @@ pictures:
     source: crates/atomos-system-settings/tests/golden/network/window.png
     alt: "The Network panel: under Wired, lab & test is turned off, and wan is Connected with the addresses 192.0.2.7/24 and 2001:db8::7/64."
     caption: "Each wired network shows its state under its name and its addresses at the right, and the note under Wired says that the configuration owns them."
-  - id: settings-bluetooth
-    source: crates/atomos-system-settings/tests/golden/bluetooth/window.png
-    alt: "The Bluetooth panel: the switch on for the adapter laptop, and under Devices, Searching for devices…, a Headset Not Set Up and a Mouse Connected."
-    caption: "While the radio is on, the page searches and lists each device with its state; choosing a row sets the device up, connects or disconnects it."
   - id: settings-power
     source: crates/atomos-system-settings/tests/golden/power/window.png
     alt: "The Power panel: the battery at 57 % and Discharging under Battery Level, and the modes Performance, Balanced and Power Saver, with Balanced chosen."

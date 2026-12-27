@@ -2,7 +2,7 @@
 
 //! Which hardware this machine has to work with.
 //!
-//! Six coarse categories and nothing finer, because a field per chipset is a
+//! Four coarse categories and nothing finer, because a field per chipset is a
 //! field nobody can fill in without the machine in front of them — and the
 //! machine in front of them is the one thing a configuration file does not have.
 //! A category says "this machine has an AMD graphics card in it", and what that
@@ -22,11 +22,15 @@
 //! `amdgpu` and `i915`/`xe` are two kernel drivers with a firmware package
 //! each behind them. (Each also has an Xorg driver, which is not installed:
 //! it would bring an X server with it, and which display server a machine
-//! runs is not a hardware question.) Audio, wireless and Bluetooth
-//! are one each, because there the vendor is not the question — the question is
-//! whether the machine has a sound card or a radio at all, and the firmware for
-//! every wireless or Bluetooth chipset Debian can distribute is a handful of
-//! packages.
+//! runs is not a hardware question.) Audio and wireless are one each,
+//! because there the vendor is not the question — the question is whether the
+//! machine has a sound card or a radio at all, and the firmware for every
+//! wireless chipset Debian can distribute is a handful of packages.
+//!
+//! **There is no Bluetooth** ([decision 0406]): its stack is a standing risk
+//! to a machine's security that atomos 1.0 does not need, so no category
+//! installs BlueZ or its firmware, and a file that names `bluetooth` is
+//! refused at its word, saying why ([`BLUETOOTH_REMOVED`]).
 //!
 //! **No NVIDIA graphics in atomos 1.0** ([decision 0407], the owner,
 //! 2026-12-27 10:51, D-20261227-1051): `nvidia_graphics` is no category, and
@@ -40,6 +44,7 @@
 //! [decision 0407]: ../../../../docs/decisions/0407-no-nvidia-graphics-in-atomos-1-0.md
 //!
 //! [the drivers module]: ../../../../docs/modules/README.md
+//! [decision 0406]: ../../../../docs/decisions/0406-bluetooth-leaves-atomos-1-0.md
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -82,27 +87,20 @@ pub enum Hardware {
     /// Wireless networking: the firmware for the chipsets Debian can
     /// distribute, and what the backend needs to authenticate with them.
     Wifi,
-
-    /// Bluetooth: BlueZ, confined, under a policy that pairs only with the
-    /// person's consent and is visible only when asked; the firmware for
-    /// the controllers Debian can distribute; and, beside `audio`,
-    /// `PipeWire`'s Bluetooth plugin and its codecs.
-    Bluetooth,
 }
 
-/// The user Bluetooth's daemon, `bluetoothd`, runs as where the machine
-/// has Bluetooth (roadmap M22.104): its own, not root, as `wpa_supplicant`
-/// runs as its own (decision 0243, point 9) -- the owner of BlueZ's bonds
-/// ([`crate::state::BONDS`]), of its name on the system bus, and of the
-/// devices it hands input to.
-pub const BLUETOOTH_ACCOUNT: &str = "atomos-bluetoothd";
+/// What `hardware: [bluetooth]` is refused with: atomos 1.0 has no
+/// Bluetooth (decision 0406). Said where the word is written; nothing takes
+/// its place.
+pub const BLUETOOTH_REMOVED: &str = "bluetooth is no hardware category: atomos 1.0 has no \
+     Bluetooth (decision 0406) -- its stack is a standing risk to a machine's security, so no \
+     image carries it and every image refuses the kernel's Bluetooth modules. Delete the word; \
+     a combined Wi-Fi and Bluetooth card keeps its Wi-Fi under `wifi`";
 
 impl Shaped for Hardware {
     const SHAPE: Shape = {
-        let (Some(
-            Self::AmdGraphics | Self::IntelGraphics | Self::Audio | Self::Wifi | Self::Bluetooth,
-        )
-        | None) = None::<Self>;
+        let (Some(Self::AmdGraphics | Self::IntelGraphics | Self::Audio | Self::Wifi) | None) =
+            None::<Self>;
         Shape::Value(Value::Word(&[
             Word {
                 word: Self::AmdGraphics.word(),
@@ -123,12 +121,6 @@ impl Shaped for Hardware {
                 help: "Wireless networking: the firmware for the chipsets Debian can distribute, \
                     and what the backend needs to authenticate with them.",
             },
-            Word {
-                word: Self::Bluetooth.word(),
-                help: "Bluetooth: BlueZ, confined, pairing only with the person's consent and \
-                    visible only when asked; the firmware for the controllers Debian can \
-                    distribute; and, beside `audio`, PipeWire's Bluetooth plugin and its codecs.",
-            },
         ]))
     };
 }
@@ -144,12 +136,11 @@ pub const REMOVED: &str = "nvidia_graphics is no hardware category: atomos 1.0 s
 
 impl Hardware {
     /// Every category, in their order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 4] = [
         Self::AmdGraphics,
         Self::IntelGraphics,
         Self::Audio,
         Self::Wifi,
-        Self::Bluetooth,
     ];
 
     /// The name the configuration spells it with.
@@ -160,7 +151,6 @@ impl Hardware {
             Self::IntelGraphics => "intel_graphics",
             Self::Audio => "audio",
             Self::Wifi => "wifi",
-            Self::Bluetooth => "bluetooth",
         }
     }
 
@@ -187,13 +177,20 @@ const WORDS: [&str; Hardware::ALL.len()] = {
     words
 };
 
-/// From its word; [`REMOVED`]'s refusal for `nvidia_graphics`, and any
-/// other word refused naming the categories there are.
+/// From its word; a category atomos 1.0 left out refused with why --
+/// [`REMOVED`] for `nvidia_graphics`, [`BLUETOOTH_REMOVED`] for
+/// `bluetooth` -- and any other word refused naming the categories there
+/// are.
 impl<'de> Deserialize<'de> for Hardware {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let word = String::deserialize(deserializer)?;
-        if word == "nvidia_graphics" {
-            return Err(serde::de::Error::custom(REMOVED));
+        let removed = match word.as_str() {
+            "nvidia_graphics" => Some(REMOVED),
+            "bluetooth" => Some(BLUETOOTH_REMOVED),
+            _ => None,
+        };
+        if let Some(why) = removed {
+            return Err(serde::de::Error::custom(why));
         }
         Self::ALL
             .into_iter()

@@ -1024,7 +1024,7 @@ mod tests {
             ),
             (&["kms"], Some(Suite::ByHand)),
             (&["kms", "network"], None),
-            (&["bluetooth"], None),
+            (&["shortwave"], None),
             (&["network", "real-world"], None),
         ];
         for (gates, suite) in cases {
@@ -1189,13 +1189,13 @@ mod tests {
         let workspace = workspace(vec![package(
             "c",
             vec![
-                target("radio", "test", "crates/c/tests/radio.rs", &["bluetooth"]),
+                target("radio", "test", "crates/c/tests/radio.rs", &["shortwave"]),
                 target("speed", "bench", "crates/c/benches/speed.rs", &[]),
                 target("demo", "example", "crates/c/examples/demo.rs", &[]),
                 skipped,
                 target("either", "test", "crates/c/tests/either.rs", &[]),
             ],
-            &[("network", &[]), ("bluetooth", &[]), ("real-world", &[])],
+            &[("network", &[]), ("shortwave", &[]), ("real-world", &[])],
         )]);
         let inventory = planted(&workspace, &fuzz(), PLANTED, &Within::new());
         let found = inventory.findings.join("\n");
@@ -1212,7 +1212,7 @@ mod tests {
             assert!(found.contains(said), "{said}\n{found}");
         }
         // The product's own feature is no test's gate.
-        assert!(!found.contains("feature bluetooth"), "{found}");
+        assert!(!found.contains("feature shortwave"), "{found}");
         let (lines, outcome) = judged(&inventory);
         assert_eq!(
             outcome,
@@ -1231,7 +1231,7 @@ mod tests {
         assert_eq!(
             inventory.findings,
             [
-                "a/plain (crates/a/tests/plain.rs) is gated on bluetooth, which no suite runs: \
+                "a/plain (crates/a/tests/plain.rs) is gated on shortwave, which no suite runs: \
                  \u{a7}5d rule 33 names network, qemu (with network), kms and real-world, each \
                  run by its stages; gate it on one of them, or name the new need in the rule \
                  and its stages first"
@@ -1246,9 +1246,9 @@ mod tests {
                 "plain",
                 "test",
                 "crates/a/tests/plain.rs",
-                &["bluetooth"],
+                &["shortwave"],
             )],
-            &[("bluetooth", &[])],
+            &[("shortwave", &[])],
         )])
     }
 

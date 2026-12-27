@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The module blocklist as the kernel reads it from its command line:
-//! every name the list holds refused, each once, spelt as the kernel
+//! every name the list refuses by name, each once, spelt as the kernel
 //! compares it, and nothing else.
 //!
 //! Oracle: the kernel's own comparison, `blacklisted()` in
@@ -21,10 +21,10 @@ fn kernel_refuses(listed: &str, name: &str) -> bool {
 }
 
 #[test]
-fn every_name_of_the_list_is_on_the_command_line_once_as_the_kernel_spells_it() {
+fn every_refused_name_of_the_list_is_on_the_command_line_once_as_the_kernel_spells_it() {
     // Exhaustive over the list (technique: the whole of a finite domain).
     let pieces: Vec<&str> = blocklist::LISTED.split(',').collect();
-    for name in blocklist::names() {
+    for name in blocklist::refused() {
         let spelt = Name::new(name).to_string();
         assert_eq!(
             pieces.iter().filter(|piece| **piece == spelt).count(),
@@ -33,7 +33,7 @@ fn every_name_of_the_list_is_on_the_command_line_once_as_the_kernel_spells_it() 
         );
         assert!(kernel_refuses(blocklist::LISTED, &spelt), "{name}");
     }
-    assert_eq!(pieces.len(), blocklist::names().count());
+    assert_eq!(pieces.len(), blocklist::refused().count());
     // Kbuild's names: lower-case letters, digits and `_`, which is all the
     // kernel ever compares with.
     assert!(
@@ -88,10 +88,12 @@ proptest! {
     #[test]
     fn the_kernel_refuses_a_module_exactly_when_the_list_names_it(name in a_module_s_name()) {
         // Whatever the spelling a file or a person uses, the kernel compares
-        // Kbuild's, and refuses it exactly when the list blocks the name.
+        // Kbuild's, and refuses it by name exactly when the list refuses
+        // the name.
+        let name = Name::new(&name);
         prop_assert_eq!(
-            kernel_refuses(blocklist::LISTED, Name::new(&name).as_str()),
-            blocklist::blocked(&Name::new(&name))
+            kernel_refuses(blocklist::LISTED, name.as_str()),
+            blocklist::refused().any(|refused| Name::new(refused) == name)
         );
     }
 }

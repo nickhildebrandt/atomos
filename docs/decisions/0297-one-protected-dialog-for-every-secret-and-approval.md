@@ -18,7 +18,12 @@ trusteddialog's report, kept with the project's coordination records.
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
 2026-12-26: the dialog drawn by atomos's own library on the graphics card;
 the owner's answers of 2026-12-27 15:26 (D-20261227-1526-31, -32):
-questions 3 and 7
+questions 3 and 7; [0406](0406-bluetooth-leaves-atomos-1-0.md),
+2026-12-27: the Bluetooth agent no asker
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the Bluetooth agent is no asker of the
+> dialog's: Bluetooth is gone.
 
 **Paragraphs:** CONTRIBUTING sections 3, 5, 12 and 14; rulebook R1.5,
 R18.6, R22.34, R22.36, R22.38; roadmap, claimed for the blocks that build
@@ -174,9 +179,9 @@ What the study found against these decisions:
      fonts and the sockets it reaches), no network, `@system-service`
      without `@privileged`, no capabilities, `MemoryDenyWriteExecute` with cairo
      rendering, no devices, non-dumpable, no core dump, no swap.
-   - Asked only by six askers -- the authority, the keyring, the permission
-     service, the Network Manager, the Bluetooth agent
-     (`atomos-bluetooth-agent`, BlueZ's one agent) and the login daemon --
+   - Asked only by five askers -- the authority, the keyring, the permission
+     service, the Network Manager and the login daemon (a sixth, the
+     Bluetooth agent, went with Bluetooth, decision 0406) --
      through one interface, the Varlink interface `io.atomos.Prompt`, in
      fixed forms per asker. Strings from outside are shown as data, never as
      markup. Only identities the person's programs cannot forge are shown.
