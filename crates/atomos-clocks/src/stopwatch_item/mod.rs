@@ -19,7 +19,6 @@ mod imp;
 
 use std::time::Duration;
 
-use atomos_clocks_model::alarm::new_id;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::stopwatch::{self, Lap, Named, State, Stopwatch};
 use atomos_clocks_model::text::Text;
@@ -40,7 +39,7 @@ impl StopwatchItem {
     /// A new stopwatch, at zero and unnamed, counting by `clock`.
     #[must_use]
     pub fn new(clock: &Clock) -> Self {
-        Self::of(new_id(), String::new(), None, Stopwatch::new(), clock)
+        Self::of(clock.new_id(), String::new(), None, Stopwatch::new(), clock)
     }
 
     /// The stopwatch a person kept, counted on from `now`, by `clock`.
