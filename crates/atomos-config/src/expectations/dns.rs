@@ -55,17 +55,14 @@ fn asking(config: &Config) -> Vec<Expectation> {
     };
     // The block as a whole has no line of its own; the list it holds does,
     // and the block exists for it. Never empty: the check step asks for two.
-    let block = Origin::written(
-        "dns.upstream",
-        dns.upstream.first().map(|first| first.defined.line()),
-    );
+    let block = Origin::written("dns.upstream", dns.upstream.first().map(crate::schema::at));
 
     // The name the resolvers prove, written or following from resolvers
     // atomos knows: none only where `tls_name: none` asks in the clear.
     let proven = dns.proven_name();
     for resolver in &dns.upstream {
         let address = &resolver.value;
-        let origin = Origin::declared("dns.upstream", resolver.defined.line());
+        let origin = Origin::placed("dns.upstream", resolver);
 
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
@@ -179,12 +176,9 @@ fn threats(config: &Config) -> Vec<Expectation> {
     // A machine with a `dns` block is protected by the project's feeds of
     // names and addresses: where the project takes none, nothing is refused.
     let protection = crate::threats::derived(config);
-    let line = config
-        .threats
-        .as_ref()
-        .map_or(0, |threats| threats.defined.line());
+    let written = config.threats.as_ref().map(crate::schema::at);
     if protection.feeds.is_empty() {
-        return vec![turned_off(line)];
+        return vec![turned_off(written)];
     }
     let mut out: Vec<Expectation> = protection
         .feeds
@@ -201,9 +195,9 @@ fn threats(config: &Config) -> Vec<Expectation> {
         // The collection at its URL, which is what is fetched; a keyed
         // feed at its key, without which it waits; a free one at its word.
         let origin = match (&threat.collection, &threat.key) {
-            (Some(url), _) => Origin::declared("threats.collection", url.defined.line()),
-            (None, Some(key)) => Origin::declared("threats.key", key.defined.line()),
-            (None, None) => Origin::declared("threats.feed", threat.at().map_or(0, |at| at.line)),
+            (Some(url), _) => Origin::placed("threats.collection", url),
+            (None, Some(key)) => Origin::placed("threats.key", key),
+            (None, None) => Origin::written("threats.feed", threat.at()),
         };
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
@@ -274,14 +268,15 @@ fn retried(config: &Config) -> Option<Expectation> {
     })
 }
 
-/// That a machine whose project takes no feed of names or addresses, its
-/// `threats` on `line` of its file, refuses nothing as a threat: no file of the resolver's
-/// configuration opens a response policy zone. Asked of every file under the
+/// That a machine whose project takes no feed of names or addresses -- its
+/// `threats` at `written`, where the file writes it -- refuses nothing as a
+/// threat: no file of the resolver's configuration opens a response policy
+/// zone. Asked of every file under the
 /// resolver's directory, the fragments it includes with them, by `grep`'s
 /// own answer -- 1, it ran and found none -- so that a directory it could
 /// not read fails the claim. Broken by a zone of a policy's given to the
 /// resolver, which reads it without its file and refuses nothing.
-fn turned_off(line: u64) -> Expectation {
+fn turned_off(written: Option<crate::error::Location>) -> Expectation {
     Expectation {
         breaker: told_the_resolver(&[
             "rpz:",
@@ -294,7 +289,7 @@ fn turned_off(line: u64) -> Expectation {
         ]),
         id: "dns:threats/off".to_owned(),
         level: Level::One,
-        origin: Origin::declared("threats", line),
+        origin: Origin::written("threats", written),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
@@ -317,13 +312,7 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
         ]),
         id: format!("dns:threats/{word}"),
         level: Level::Four,
-        origin: Origin::declared(
-            "threats",
-            config
-                .threats
-                .as_ref()
-                .map_or(0, |threats| threats.defined.line()),
-        ),
+        origin: Origin::written("threats", config.threats.as_ref().map(crate::schema::at)),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
@@ -383,12 +372,16 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
         index + 1,
         atomos_feeds::zone::ATOMOS
     );
-    let line = allowed.at.line;
-    let written = |id: String, field: &str, path: &str, needle: String| Expectation {
+    // Each claim at the value it is of, in the project's file, which writes
+    // every allowance.
+    let written = |id: String,
+                   (field, at): (&str, crate::error::Location),
+                   path: &str,
+                   needle: String| Expectation {
         breaker: Breaker::OfItsKind,
         id,
         level: Level::One,
-        origin: Origin::in_the_project(field, Some(line)),
+        origin: Origin::in_the_project(field, Some(at)),
         check: Check::FileContains {
             path: path.to_owned(),
             needle,
@@ -397,7 +390,7 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
     let id = format!("dns:threats/allows/{}", allowed.name);
     out.push(written(
         id.clone(),
-        "allowances.name",
+        ("allowances.name", allowed.at),
         &zone,
         format!("\n{} CNAME rpz-passthru.\n", allowed.name),
     ));
@@ -405,7 +398,7 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
     // -- and in the log of every answer, which names the zone.
     out.push(written(
         format!("{id}/because"),
-        "allowances.because",
+        ("allowances.because", allowed.because_at),
         &zone,
         format!(
             "; Let through by the project's allowances: {}: {}\n",
@@ -415,10 +408,10 @@ fn let_through(index: usize, allowed: &crate::threats::Allowed) -> Vec<Expectati
     ));
     // For whom: the zone held to the tags of the networks named, and to no
     // client's where none is.
-    if !allowed.everywhere() {
+    if let Some(networks_at) = allowed.networks_at {
         out.push(written(
             format!("{id}/for"),
-            "allowances.networks",
+            ("allowances.networks", networks_at),
             THREATS,
             format!(
                 "    zonefile: \"{zone}\"\n    tags: \"{}\"\n",
@@ -447,7 +440,7 @@ fn not_let_through_here(allowed: &crate::threats::Allowed) -> Expectation {
         },
         id: format!("dns:threats/allows/{}/not-here", allowed.name),
         level: Level::One,
-        origin: Origin::in_the_project("allowances.machines", Some(allowed.at.line)),
+        origin: Origin::in_the_project("allowances.machines", allowed.machines_at),
         check: Check::CommandOutputExcludes {
             // Every zone of the names let through, read whole; none at all
             // is read as nothing, which lets nothing through.
@@ -484,7 +477,7 @@ fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectatio
         breaker: Breaker::OfItsKind,
         id: id.to_owned(),
         level: Level::One,
-        origin: Origin::declared(field, name.defined.line()),
+        origin: Origin::placed(field, &name),
         check: Check::FileContains {
             path: CONFIGURATION.to_owned(),
             needle: needle.to_owned(),
@@ -495,7 +488,7 @@ fn over_tls(dns: &crate::schema::dns::Dns, project: &[String]) -> Vec<Expectatio
         // And TLS 1.3 alone, as the cryptography standard has every client
         // of atomos's: a resolver that offers less is not asked.
         written("dns:tls_protocol", "tls-protocols: \"TLSv1.3\"\n"),
-        nothing_in_the_clear(Origin::declared(field, name.defined.line()), project),
+        nothing_in_the_clear(Origin::placed(field, &name), project),
     ]
 }
 
@@ -636,7 +629,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
             breaker: super::stopped(RESOLVER_UNIT),
             id: "dns:answers_its_own_name".to_owned(),
             level: Level::Three,
-            origin: Origin::declared("name", config.name.defined.line()),
+            origin: Origin::placed("name", &config.name),
             check: asked(name, &["status: NOERROR", "ANSWER: [1-9]"]),
         },
         Expectation {
@@ -747,15 +740,15 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
 /// (the warning `dns-without-dnssec`).
 fn checked(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation> {
     match &dns.dnssec {
-        Some(unchecked) => vec![unchecked_as_written(unchecked.defined.line())],
+        Some(unchecked) => vec![unchecked_as_written(unchecked)],
         None => validated(block),
     }
 }
 
 /// That the resolver passes answers on unchecked, as `dns.dnssec: false`
-/// at `line` says: the modules it runs, as Unbound reads its configuration,
+/// `written` says: the modules it runs, as Unbound reads its configuration,
 /// hold no validator. Broken by telling it to run one.
-fn unchecked_as_written(line: u64) -> Expectation {
+fn unchecked_as_written(written: &atomos_yaml::Spanned<bool>) -> Expectation {
     Expectation {
         breaker: told_the_resolver(&[
             "server:",
@@ -763,7 +756,7 @@ fn unchecked_as_written(line: u64) -> Expectation {
         ]),
         id: "dns:passes_answers_unchecked".to_owned(),
         level: Level::Two,
-        origin: Origin::declared("dns.dnssec", line),
+        origin: Origin::placed("dns.dnssec", written),
         check: Check::CommandOutputExcludes {
             argv: vec![
                 "unbound-checkconf".to_owned(),
@@ -861,16 +854,16 @@ fn of_the_project(config: &Config) -> Vec<Expectation> {
         .project_zones()
         .into_iter()
         .map(|zone| {
-            let line = config
+            let written = config
                 .networks
                 .iter()
                 .find(|network| network.name.value == zone.network)
-                .map(|network| network.name.defined.line());
+                .map(|network| crate::schema::at(&network.name));
             Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("dns:asks_the_project/{}", zone.zone),
                 level: Level::One,
-                origin: Origin::written("networks.network", line),
+                origin: Origin::written("networks.network", written),
                 check: Check::FileContains {
                     path: CONFIGURATION.to_owned(),
                     needle: zone.resolvers.iter().fold(
@@ -903,7 +896,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
     else {
         return Vec::new();
     };
-    let origin = Origin::declared("networks.role", decided_by.role.defined.line());
+    let origin = Origin::placed("networks.role", &decided_by.role);
     let resolution = config.resolution();
 
     if !matches!(resolution, Resolution::Local(_)) {
@@ -971,11 +964,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         Resolution::Local(Forwarding::Upstream(block)) if !config.provides_a_network() => {
             Origin::written(
                 "dns.upstream",
-                block
-                    .value
-                    .upstream
-                    .first()
-                    .map(|first| first.defined.line()),
+                block.value.upstream.first().map(crate::schema::at),
             )
         }
         Resolution::Local(_) | Resolution::Assigned | Resolution::Absent => origin,
