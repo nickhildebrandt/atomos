@@ -1096,7 +1096,7 @@ fn dependencies_of(text: &str) -> Result<BTreeMap<String, BTreeSet<String>>, Fin
             at(
                 OWNERSHIP,
                 LOCK,
-                refused.line().unwrap_or(0),
+                refused.line(),
                 format!(
                     "{LOCK} is no lock Cargo writes: {}",
                     atomos_error::said(&refused)
@@ -2102,7 +2102,7 @@ mod tests {
         );
         tree.insert(
             LOCK,
-            "version = 4\n\n[[package]]\nversion = \"0.1.0\"\ndependencies = [\"png\"]\n",
+            "version = 4\n\n[[package]]\nversion = \"0.1.0\"\ndependencies = [\n \"png\",\n]\n",
         );
         let nameless = locked(&tree).expect_err("a nameless package");
         assert!(
@@ -2112,7 +2112,7 @@ mod tests {
         tree.insert(
             LOCK,
             "version = 4\n\n[[package]]\nname = \"png\"\nversion = \"0.18.0\"\n\
-             dependencies = [\"fdeflate 0.3.7\"]\n\n[[package]]\nname = \"fdeflate\"\n\
+             dependencies = [\n \"fdeflate 0.3.7\",\n]\n\n[[package]]\nname = \"fdeflate\"\n\
              version = \"0.3.7\"\n\n[[package]]\nname = \"fdeflate\"\nversion = \"0.2.0\"\n",
         );
         assert_eq!(
