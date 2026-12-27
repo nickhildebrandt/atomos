@@ -949,7 +949,6 @@ workspace-tests	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_
 workspace-tests	guillotiere 0.7.0	-
 workspace-tests	half 2.7.1	-
 workspace-tests	handlebars 6.4.4	default
-workspace-tests	hashbrown 0.17.2	-
 workspace-tests	hashbrown 0.17.2	default-hasher
 workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
@@ -1277,12 +1276,15 @@ atomos-cli	clap_derive 4.6.7	default
 atomos-cli	clap_lex 1.1.1	-
 atomos-cli	clap_mangen 0.3.4	default
 atomos-cli	crc32fast 1.5.2	-
+atomos-cli	equivalent 1.0.3	-
 atomos-cli	find-msvc-tools 0.1.13	-
 atomos-cli	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,libz-sys,zlib
+atomos-cli	hashbrown 0.17.2	-
 atomos-cli	heck 0.5.0	-
 atomos-cli	hex 0.4.3	alloc,default,std
 atomos-cli	http 1.5.0	std
 atomos-cli	httparse 1.10.1	-
+atomos-cli	indexmap 2.15.0	std
 atomos-cli	itoa 1.0.18	-
 atomos-cli	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
 atomos-cli	jiff-core 1.1.1	alloc,std
