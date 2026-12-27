@@ -316,7 +316,7 @@ fn covers(member: &Member) -> BTreeSet<Covered> {
 
 /// Whether `name` is one a project gives, as the updater reads one.
 fn named(name: &str) -> Result<(), Error> {
-    atomos_update::manifest::well_named(name)
+    atomos_update_interface::well_named(name)
         .map(|_| ())
         .ok_or_else(|| Error::Name(name.to_owned()))
 }
@@ -332,7 +332,7 @@ pub(crate) fn model_text(text: &str) -> bool {
 /// can hold and read back, every machine named once and at a site of the
 /// project.
 fn checked(version: &Version, fleet: &Fleet) -> Result<(), Error> {
-    if !atomos_update::manifest::is_version(&version.name) {
+    if !atomos_update_interface::is_version(&version.name) {
         return Err(Error::Version(version.name.clone()));
     }
     let mut sites = BTreeSet::new();
@@ -348,7 +348,7 @@ fn checked(version: &Version, fleet: &Fleet) -> Result<(), Error> {
         if !machines.insert(member.machine.as_str()) {
             return Err(Error::Twice(member.machine.clone()));
         }
-        if !atomos_update::manifest::is_version(&member.runs) {
+        if !atomos_update_interface::is_version(&member.runs) {
             return Err(Error::Runs {
                 machine: member.machine.clone(),
                 runs: member.runs.clone(),

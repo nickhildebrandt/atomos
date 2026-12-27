@@ -531,7 +531,7 @@ impl Rollout {
             Observation::Written { version, .. } => vec![version],
         };
         for version in versions {
-            if !atomos_update::manifest::is_version(version) {
+            if !atomos_update_interface::is_version(version) {
                 return Err(Error::Unwritable(version.clone()));
             }
         }
