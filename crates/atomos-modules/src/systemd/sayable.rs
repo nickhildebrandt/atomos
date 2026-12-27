@@ -474,12 +474,29 @@ fn unsayable_listening(service: &Service) -> Option<String> {
     (listening.mode > 0o777).then(|| format!("{:o} is not a socket's mode", listening.mode))
 }
 
+/// Whether `service` is the one form of a unit whose start is its run that
+/// may back off: one that stays active ([`Kind::Standing`]), bound to a
+/// device (`BindsTo=` a `.device`), with a refusal of its own counted done
+/// (`declared_status`). Its device's upholding starts it again at once
+/// whenever it is failed or inactive, at every turn, and so a run that
+/// cannot succeed must end done; a run that met the device not yet ready
+/// alone backs off (decision 0086, measured on systemd 257).
+fn backs_off_for_its_device(service: &Service) -> bool {
+    service.program.kind == Kind::Standing
+        && service.program.declared_status.is_some()
+        && service
+            .bound_to
+            .iter()
+            .any(|unit| unit.ends_with(".device"))
+}
+
 /// What of what a service does beyond its process a unit may not say, if
 /// anything: mounting, by any but root, or where every call that mounts is
 /// refused; starting the machine again, by a unit with a command of its
 /// own, or with no condition of systemd's; backing off, by a unit whose
-/// start is its run; and a watchdog, by a unit that says nothing to
-/// systemd.
+/// start is its run, but for one that waits for its device
+/// ([`backs_off_for_its_device`]); and a watchdog, by a unit that says
+/// nothing to systemd.
 fn unsayable_effects(service: &Service) -> Option<String> {
     if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.program.restart
         && let Some(span) = [recovery.first, recovery.last]
@@ -508,7 +525,8 @@ fn unsayable_effects(service: &Service) -> Option<String> {
         if matches!(
             service.program.kind,
             Kind::Oneshot | Kind::Standing | Kind::Held
-        ) {
+        ) && !backs_off_for_its_device(service)
+        {
             return Some(
                 "it is started again after a wait, which a unit whose start is its run would \
                  either wait through, holding what is ordered after it, or fail its start at \
@@ -908,7 +926,8 @@ fn too_few_files(files: Option<u32>) -> Option<String> {
 const FEWEST_FILES: u32 = 4;
 
 /// Whether `time` is a span systemd reads as it is written: a number, not
-/// nought, and one unit of time.
+/// nought, and one unit of time -- milliseconds the shortest, for a wait
+/// that must end within a moment.
 pub(super) fn is_span(time: &str) -> bool {
     let digits = time.bytes().take_while(u8::is_ascii_digit).count();
     let (number, unit) = time.split_at(digits);
