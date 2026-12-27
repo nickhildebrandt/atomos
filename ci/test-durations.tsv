@@ -617,6 +617,12 @@ crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(1)	the least each s
 crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(1500)	a signal's moment drawn first but falling after the timeout, which must not hold back the earlier one
 crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(200)	a signal's moment drawn second, inside the timeout, after the wait has begun on a loaded runner
 crates/atomos-syscall/src/event/mod.rs	Duration::from_secs(1)	the timeout of the one wait of the kernel's own the earlier signal must end
+crates/atomos-syscall-process/src/event.rs	Duration::from_secs(1)	a length asked and a length passed, what is left of a wait their difference: the arithmetic's subject
+crates/atomos-syscall-process/src/event.rs	Duration::from_secs(3)	a length passed beyond the one asked, of which nought is left: the arithmetic's subject
+crates/atomos-syscall-process/src/supervision/tests.rs	Duration::from_millis(300)	a bound the program is to run past, which ends its group: the subject of the test
+crates/atomos-syscall-process/src/supervision/tests.rs	Duration::from_millis(100)	the processor time a program's work spends at least and its waiting stays below: the subject of the test
+crates/atomos-testd/src/answer/running.rs	Duration::from_millis(300)	the patience a command that runs on is given, at which it is ended: the subject of the test
+crates/atomos-testd/src/answer/running.rs	Duration::from_secs(2)	the patience a command that starts a child and runs on is given, at which both are ended: the subject of the test, past what the shell takes to start the child and say its ID on a loaded machine
 crates/atomos-syscall/src/time.rs	Duration::from_millis(700)	a length passed, less than the length asked: what is left of it, the subject
 crates/atomos-syscall/src/time.rs	Duration::from_secs(60)	a length passed, more than the length asked: nought is left, the subject
 crates/atomos-syscall/src/time.rs	Duration::from_nanos(1)	a length passed, the least there is: taken from the longest length a timespec holds, the subject

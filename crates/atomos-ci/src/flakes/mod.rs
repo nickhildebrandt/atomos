@@ -217,7 +217,7 @@ pub enum Error {
         arguments: String,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// Git refused what it was asked.
     #[error("git {arguments} ended with status {status}: {said}")]
@@ -254,7 +254,7 @@ pub enum Error {
         program: PathBuf,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// A test program asked for its tests failed.
     #[error("{} ended with status {status} asked for its tests", program.display())]
@@ -304,7 +304,7 @@ pub enum Error {
     },
     /// cargo could not be started to build the tests.
     #[error("the tests could not be built")]
-    Build(#[source] crate::process::Error),
+    Build(#[source] atomos_syscall_process::supervision::Error),
     /// cargo failed to build the tests.
     #[error("the tests could not be built: cargo ended with status {status}")]
     Unbuilt {

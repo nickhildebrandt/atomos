@@ -1005,9 +1005,16 @@ fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
         .expect("started");
     assert_eq!(
         started
-            .wait(Timeout::Start.duration(), None)
+            .wait(
+                &mut atomos_syscall_process::supervision::Deadline::within(
+                    Timeout::Start.duration()
+                ),
+                None
+            )
             .expect("waited"),
-        atomos_ci::process::Waited::Exited(atomos_ci::process::Exit::Code(0))
+        atomos_syscall_process::supervision::Waited::Exited(
+            atomos_syscall_process::supervision::Exit::Code(0)
+        )
     );
     let said = std::fs::read_to_string(&path).expect("read");
     assert_eq!(said, "0 1 2 3\n- - - -\n");

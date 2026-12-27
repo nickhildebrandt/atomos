@@ -16,6 +16,8 @@ use atomos_qemu::machine::{
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
 use atomos_secret::SecretBox;
+use atomos_syscall_process::supervision::Streams;
+use atomos_testkit::run::program;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
@@ -1738,10 +1740,12 @@ fn a_program_that_ends_badly_is_said_with_its_words_and_one_that_ends_well_is_no
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let log = temporary.path().join("gw.tpm.log");
     let started = |script: &str| {
-        atomos_testkit::run::command("sh")
+        program("/bin/sh")
             .args(["-c", script])
-            .stderr(std::fs::File::create(&log).expect("the log"))
-            .spawn()
+            .start(
+                Streams::Into(std::fs::File::create(&log).expect("the log")),
+                |_| {},
+            )
             .expect("sh runs")
     };
     let refused = super::ended(
@@ -1764,7 +1768,7 @@ fn a_program_that_ends_badly_is_said_with_its_words_and_one_that_ends_well_is_no
         "it ended well"
     );
     // And one that never started: said so, with why.
-    let never = atomos_testkit::run::command(temporary.path().join("nothing")).spawn();
+    let never = program(temporary.path().join("nothing")).start(Streams::Discarded, |_| {});
     let refused = atomos_error::said(
         super::ended(never, &log, Timeout::Answer.duration())
             .expect_err("not started")
@@ -1779,11 +1783,11 @@ fn a_program_that_ends_badly_is_said_with_its_words_and_one_that_ends_well_is_no
 #[test]
 fn a_program_that_does_not_end_is_stopped_once_its_patience_is_spent() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let program = atomos_testkit::run::command("sleep")
+    let program = program("/bin/sleep")
         .arg("60")
-        .spawn()
+        .start(Streams::Discarded, |_| {})
         .expect("sleep runs");
-    let pid = program.id();
+    let pid = program.id().expect("running").as_raw_nonzero();
     let refused = super::ended(
         Ok(program),
         &temporary.path().join("nothing.log"),
