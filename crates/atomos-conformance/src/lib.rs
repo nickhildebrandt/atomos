@@ -659,6 +659,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fuzzing::FUZZING,
     technologies::versions::RULE,
     upstreams::WAYLAND_BACKEND,
+    character_database::libraries::RULE,
     rule_ids::RULE,
     blessing::RULE,
 ];
@@ -1043,6 +1044,7 @@ mod tests {
                 "C-CRYPTO-2",
                 "C-CRYPTO-3",
                 "C-ADOPTED-1",
+                "C-UNICODE-2",
             ]
         );
     }
