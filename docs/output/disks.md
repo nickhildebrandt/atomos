@@ -152,7 +152,7 @@ installation.
 
 | Partition | Type | Size | Holds |
 | --- | --- | --- | --- |
-| ESP | EFI System, FAT32 | 1 GiB, larger where the UKIs need it | systemd-boot at the fallback path; `loader/loader.conf` (`timeout 10`, the project's first machine the default); `loader/entries/<machine>.conf`, one a machine, titled by it and sorted in the project's order (`sort-key atomos-001` onwards); `EFI/atomos/<machine>/atomos_<version>.efi` and, for a machine that takes updates, its `.manifest` |
+| ESP | EFI System, FAT32 | 1 GiB, larger where the UKIs need it | systemd-boot at the fallback path; `loader/loader.conf` (`timeout menu-force`: the menu waits for a choice and starts nothing by itself; the project's first machine where it begins); `loader/entries/<machine>.conf`, one a machine, titled `atomos Setup: <machine>`, sorted in the project's order (`sort-key atomos-001` onwards), starting the machine's UKI in atomos Setup's profile (`options @1`); `EFI/atomos/<machine>/atomos_<version>.efi`, its `settings.yml` and, for a machine that takes updates, its `.manifest` |
 | `medium-1` | Root (x86-64) | the first machine's system image, to the mebibyte | its system |
 | `medium-1-verity` | Root verity (x86-64) | its verity partition, to the mebibyte | its hash tree and parity |
 | `medium-2`, ... | | | each further machine's, in the project's order |
@@ -162,7 +162,11 @@ updated. Its pairs are no slots -- `atomos_image::disk::slots` holds a
 disk's two to the names `atomos-a` to `atomos-b-verity` -- so an update
 never writes one machine's system over another's. The chosen entry's UKI
 finds its system as it finds a slot, by the verity partition whose top block
-its root hash is the digest of.
+its root hash is the digest of, and starts atomos Setup, never the system
+itself ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md)):
+Setup installs the machine onto the disks its `settings.yml` names, by their
+serials, and starts the machine again from them ([the setup
+module](../modules/setup.md)).
 
 ## Read back
 
@@ -174,8 +178,9 @@ harness's through its tables -- then the partition table, in
 the logical sectors the disk is laid out in, found where its header is, byte
 512 or byte 4096 (decision 0133), for the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
 version's under `EFI/Linux/` that systemd-boot at the fallback path starts, or,
-on a disk with no system in a slot, `EFI/BOOT/BOOTX64.EFI` itself, which is
-what the firmware starts. Beside another system, systemd-boot is
+on an installer medium, the UKI of the entry its `loader/loader.conf` names
+as the default -- its first machine's, where the menu begins -- or, on a disk with neither,
+`EFI/BOOT/BOOTX64.EFI` itself, which is what the firmware starts. Beside another system, systemd-boot is
 `EFI/atomos/atomos.efi` and `EFI/Linux` is the eight-and-three `LINUX` the
 installer writes; names are matched as FAT matches them, in any case. Of the
 versions' UKIs the reader takes the one systemd-boot starts: one with no tries

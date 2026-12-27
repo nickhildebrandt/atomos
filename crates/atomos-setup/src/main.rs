@@ -3,7 +3,9 @@
 //! `atomos-setup`: atomos Setup's install program (roadmap M8.29), which
 //! its service runs once `atomos-setup.target` is reached (decision 0260).
 //! It installs the image the machine started from onto the disks the
-//! settings on its ESP name, asking nobody: the UKI and the system as
+//! settings on its ESP name, asking nobody -- an installed disk's, or, on
+//! the project's installer medium, the settings of the machine whose entry
+//! started it ([`started::Origin`]): the UKI and the system as
 //! `atomos-init` found them ([`started`]), what the image declares
 //! (`atomos_installer::declared`), and the installer's one installation
 //! (`atomos_installer::installation`) -- the settings held to the image,
@@ -29,7 +31,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_installer::declared;
-use atomos_installer::install::{Destination, SETTINGS_ON_THE_ESP, Unwritten};
+use atomos_installer::install::{Destination, Unwritten};
 use atomos_installer::installation::{self, Disks, FrontEnd, Here, Image, Proving, Settings};
 use atomos_output::Output;
 
@@ -186,13 +188,14 @@ fn installed(
         "what the image declares its installation is held to and lays out",
     )?)?;
     installation::not_sealed_yet(&declared.machine, declared.sealed)?;
-    let settings_at = esp.join(SETTINGS_ON_THE_ESP);
+    let efivars = root.join(atomos_init::esp::EFIVARS.trim_start_matches('/'));
+    let (origin, entry) = started::Origin::read(&efivars, &declared.machine)?;
+    let settings_at = origin.settings(&esp);
     let settings = read(
         &settings_at,
         "the settings on the ESP the machine started from, which name the disks to install",
     )?;
-    let efivars = root.join(atomos_init::esp::EFIVARS.trim_start_matches('/'));
-    let started = started::Started::read(root, &esp, &efivars)?;
+    let started = started::Started::read(root, (&esp, &efivars), (&origin, entry))?;
     let system = started.system();
     let needs = installation::Needs::declared(&declared, started.uki().1);
     // Whom the image takes the proof of its version from, as its updater
@@ -206,7 +209,7 @@ fn installed(
     } else {
         None
     };
-    let proof_at = esp.join(atomos_image::disk::boot_manifest(system.version));
+    let proof_at = origin.proof(&esp, system.version);
     let mounts = root.join(atomos_mounts::MOUNTINFO.trim_start_matches('/'));
     let here = Here {
         root,
@@ -328,8 +331,9 @@ mod tests {
         // else (roadmap M8.30). Technique: partition -- the declaration
         // absent, refused; present and not as written, refused at its line;
         // read and sealed, refused with neither settings nor a started
-        // system there; read, the settings next, then what the machine
-        // started from. Oracle: the order of the steps above.
+        // system there; read, the entry systemd-boot started next, which
+        // says where the settings are, then the settings, then what the
+        // machine started from. Oracle: the order of the steps above.
         let root = tempfile::tempdir().expect("a directory");
         let said = |error: Error| atomos_error::said(&error);
         let absent = said(run(root.path(), &BTreeMap::new()).expect_err("nothing there"));
@@ -365,6 +369,18 @@ mod tests {
             format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n")
                 .as_bytes(),
         );
+        let entry = said(run(root.path(), &BTreeMap::new()).expect_err("no entry"));
+        assert!(
+            entry.contains("the entry systemd-boot says it started"),
+            "{entry}"
+        );
+        crate::started::tests::made(
+            &root
+                .path()
+                .join(atomos_init::esp::EFIVARS.trim_start_matches('/'))
+                .join(atomos_init::slot::LOADER_ENTRY_SELECTED),
+            &crate::started::tests::variable("atomos_20261223T0900Z.efi@setup"),
+        );
         let settings = said(run(root.path(), &BTreeMap::new()).expect_err("no settings"));
         assert!(
             settings.contains("EFI/ATOMOS/SETTINGS.YML, the settings on the ESP"),
@@ -374,7 +390,7 @@ mod tests {
             &root
                 .path()
                 .join(ESP.trim_start_matches('/'))
-                .join(super::SETTINGS_ON_THE_ESP),
+                .join(atomos_installer::install::SETTINGS_ON_THE_ESP),
             b"hostname: box\n",
         );
         let started = said(run(root.path(), &BTreeMap::new()).expect_err("nothing started"));
@@ -406,7 +422,9 @@ mod tests {
             declared.as_bytes(),
         );
         crate::started::tests::made(
-            &laid.esp.join(super::SETTINGS_ON_THE_ESP),
+            &laid
+                .esp
+                .join(atomos_installer::install::SETTINGS_ON_THE_ESP),
             settings.as_bytes(),
         );
         // The machine's mount table, as the kernel writes it: its root alone,
@@ -462,6 +480,59 @@ mod tests {
         );
         let id = file("EFI/ATOMOS/MACHINE.ID").expect("the machine's ID");
         assert_eq!(id.len(), 33, "{id:?}");
+    }
+
+    #[test]
+    fn from_the_medium_the_machine_whose_entry_started_it_is_installed_by_its_own_settings() {
+        // Requirement: decision 0133 as amended 2026-12-26 -- the project's
+        // medium starts Setup by a machine's entry, and Setup installs that
+        // machine onto the disks its settings, beside its UKI on the
+        // medium, name; an installed disk's settings are no medium's.
+        // Technique: example, end to end, of a machine laid out under a
+        // root of the test's as a medium starts it, its one disk a file.
+        // Oracle: the disk read back by the image crate's reader -- the
+        // medium's UKI, and the machine's settings on its ESP.
+        let directory = tempfile::tempdir().expect("a directory");
+        let settings = "hostname: box\npools:\n  - pool: data\n    disks: [S1]\n";
+        let (laid, named) = started(
+            directory.path(),
+            &format!("machine box\nnaming itself\n{HARDWARE}pool data 1 67108864 internal\n"),
+            "hostname: another\n",
+        );
+        let esp = &laid.esp;
+        std::fs::remove_dir_all(esp.join(atomos_init::esp::BOOT_IMAGES)).expect("gone");
+        crate::started::tests::made(
+            &esp.join(atomos_image::installer::boot_image("box", "20261223T0900Z")),
+            &laid.uki,
+        );
+        crate::started::tests::made(
+            &esp.join(atomos_image::installer::settings("box")),
+            settings.as_bytes(),
+        );
+        crate::started::tests::made(
+            &laid.efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED),
+            &crate::started::tests::variable("box.conf"),
+        );
+        let ended = run(&directory.path().join("root"), &named).expect_err("no boot entry");
+        assert!(
+            matches!(&ended, Error::NotFirst(why) if why.0.starts_with("a disk is a file")),
+            "{}",
+            atomos_error::said(&ended)
+        );
+        let disk = &named["S1"];
+        let read = atomos_image::read::image(disk).expect("the disk read back");
+        assert!(read.uki == laid.uki, "the disk starts another UKI");
+        let esp = atomos_image::read::esp(disk).expect("its ESP");
+        let written = esp
+            .files
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case("EFI/ATOMOS/SETTINGS.YML"))
+            .map(|(_, contents)| contents.clone());
+        assert_eq!(
+            written,
+            Some(settings.as_bytes().to_vec()),
+            "the machine's own"
+        );
     }
 
     #[test]

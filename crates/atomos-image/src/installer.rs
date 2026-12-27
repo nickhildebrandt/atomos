@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An installer medium: one for the project, carrying every machine it
-//! installs (Q-324, [decision 0133]) -- each machine's system, its UKI and
-//! the manifest that proves its version, and systemd-boot's menu to choose
-//! among them.
+//! installs (Q-324, [decision 0133]) -- each machine's system, its UKI, the
+//! manifest that proves its version and the settings it is installed by,
+//! and systemd-boot's menu to choose among them.
 //!
 //! | Partition | Type | Size |
 //! | --- | --- | --- |
@@ -14,12 +14,18 @@
 //!
 //! The firmware starts systemd-boot at the fallback path, which shows one
 //! entry a machine ([`entry`]), titled by its name, and starts the one
-//! chosen -- the project's first machine where nobody chooses within
-//! [`TIMEOUT`] seconds ([`loader_conf`]). The entry's UKI is the machine's
-//! own, signed by the project's db key as every machine's is (Q-405), and
-//! its system is the partition pair whose verity partition's top block its
-//! root hash is the digest of: `atomos-init` finds it on any disk, among
-//! any number, as it finds a slot ([`crate::disk`]).
+//! chosen -- and none where nobody chooses: the menu waits for a choice
+//! however long it is left ([`MENU`], [`loader_conf`]), as an entry
+//! writes over whole disks and the person's choice of a machine is the
+//! consent to it. An entry starts its machine's UKI
+//! in atomos Setup's profile ([`crate::pcr::SETUP_PROFILE`], decision
+//! 0260), never its system: Setup installs the machine onto the disks its
+//! settings ([`settings`]) name, by their serials, and starts it again from
+//! them. The entry's UKI is the machine's own, signed by the project's db
+//! key as every machine's is (Q-405), and its system is the partition pair
+//! whose verity partition's top block its root hash is the digest of:
+//! `atomos-init` finds it on any disk, among any number, as it finds a slot
+//! ([`crate::disk`]).
 //!
 //! A medium holds one version of each machine and no second slot: what an
 //! installed machine keeps of its versions is the update's fallback, never
@@ -37,10 +43,11 @@ use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::sector;
 use crate::sparse::Extent;
 
-/// How long systemd-boot's menu waits for a choice, in seconds, before it
-/// starts the project's first machine: long enough to read the names and
-/// press a key, and a medium in a machine nobody watches still starts.
-pub const TIMEOUT: u32 = 10;
+/// How long systemd-boot's menu waits for a choice: until one is made,
+/// never starting an entry by itself (`menu-force`, loader.conf(5)). A
+/// medium left in a machine that starts from it installs nothing; the
+/// first machine is only where the menu's highlight begins.
+pub const MENU: &str = "menu-force";
 
 /// Where systemd-boot reads its settings on the ESP.
 pub const LOADER_CONF: &str = "loader/loader.conf";
@@ -48,15 +55,20 @@ pub const LOADER_CONF: &str = "loader/loader.conf";
 /// Where the menu's entries are, one file a machine.
 pub const ENTRIES: &str = "loader/entries";
 
-/// Where the machines' UKIs and manifests are, a directory a machine.
+/// Where the machines' UKIs, manifests and settings are, a directory a
+/// machine ([`directory`]).
 pub const MACHINES: &str = "EFI/atomos";
+
+/// What a machine's settings are called in its directory ([`settings`]).
+pub const SETTINGS: &str = "settings.yml";
 
 /// One machine on the medium: its name, its UKI, its version, its boot
 /// loader -- the first machine's is the medium's -- the manifest that proves
-/// its version where it takes updates, and how large its system and its
-/// verity partition are. The system's bytes are no part of it: they go
-/// where [`Laid::placed`] places them, from the files its build wrote, so
-/// that a medium of many machines is never held in memory whole.
+/// its version where it takes updates, the settings it is installed by, and
+/// how large its system and its verity partition are. The system's bytes
+/// are no part of it: they go where [`Laid::placed`] places them, from the
+/// files its build wrote, so that a medium of many machines is never held
+/// in memory whole.
 #[derive(Debug, Clone, Copy)]
 pub struct Carried<'a> {
     /// The machine's name: its entry's title and file, and its directory.
@@ -70,6 +82,9 @@ pub struct Carried<'a> {
     /// The manifest an administrator signed for the version, where the
     /// machine takes updates.
     pub proof: Option<&'a [u8]>,
+    /// Its settings, as `atomos-settings` reads them: the disks atomos
+    /// Setup installs it onto, by their serials, and its wiring.
+    pub settings: &'a [u8],
     /// How large its system image is, in bytes.
     pub image: u64,
     /// How large its verity partition is, in bytes.
@@ -110,8 +125,7 @@ pub struct Medium<'a> {
     pub guid: Guid,
     /// The ESP's identifier.
     pub esp: Guid,
-    /// The machines, in the project's order: the first is started where
-    /// nobody chooses.
+    /// The machines, in the project's order: the menu begins on the first.
     pub carried: &'a [Carried<'a>],
     /// Their menu, [`Menu::of`] them.
     pub menu: &'a Menu,
@@ -141,12 +155,26 @@ impl Placed {
     }
 }
 
-/// Where `machine`'s entry lies on the ESP: `loader/entries/gw.conf`. Its
-/// file name is the entry's identifier, which systemd-boot's `default` and
-/// its `LoaderEntryOneShot` variable name it by.
+/// The identifier of `machine`'s entry, `gw.conf`: its file's name, which
+/// systemd-boot's `default`, its `LoaderEntryOneShot` variable and the
+/// `LoaderEntrySelected` it says it started name it by.
+#[must_use]
+pub fn entry_id(machine: &str) -> String {
+    format!("{machine}.conf")
+}
+
+/// Where `machine`'s entry lies on the ESP: `loader/entries/gw.conf`
+/// ([`entry_id`]).
 #[must_use]
 pub fn entry(machine: &str) -> String {
-    format!("{ENTRIES}/{machine}.conf")
+    format!("{ENTRIES}/{}", entry_id(machine))
+}
+
+/// The directory of `machine`'s files on the ESP, `EFI/atomos/gw`: its
+/// UKI, the manifest that proves its version and its settings.
+#[must_use]
+pub fn directory(machine: &str) -> String {
+    format!("{MACHINES}/{machine}")
 }
 
 /// Where `machine`'s UKI of `version` lies on the ESP:
@@ -154,34 +182,51 @@ pub fn entry(machine: &str) -> String {
 /// machine's is ([`disk::boot_image`]) in a directory of the machine's.
 #[must_use]
 pub fn boot_image(machine: &str, version: &str) -> String {
-    format!("{MACHINES}/{machine}/{}.efi", disk::version_name(version))
+    format!("{}/{}.efi", directory(machine), disk::version_name(version))
 }
 
 /// Where the manifest proving `machine`'s `version` lies, beside its UKI.
 #[must_use]
 pub fn boot_manifest(machine: &str, version: &str) -> String {
     format!(
-        "{MACHINES}/{machine}/{}.{MANIFEST}",
+        "{}/{}.{MANIFEST}",
+        directory(machine),
         disk::version_name(version)
     )
 }
 
+/// Where `machine`'s settings lie, beside its UKI:
+/// `EFI/atomos/gw/settings.yml`, which atomos Setup, started for it, reads
+/// as it reads an installed machine's own.
+#[must_use]
+pub fn settings(machine: &str) -> String {
+    format!("{}/{SETTINGS}", directory(machine))
+}
+
 /// systemd-boot's settings for a medium whose first machine is `first`:
-/// the menu shown for [`TIMEOUT`] seconds, then the first machine's entry.
+/// the menu shown until a machine is chosen ([`MENU`]), its highlight on
+/// the first machine's entry.
 #[must_use]
 pub fn loader_conf(first: &str) -> String {
-    format!("timeout {TIMEOUT}\ndefault {first}.conf\n")
+    format!("timeout {MENU}\ndefault {}\n", entry_id(first))
 }
 
 /// The entry of `machine`'s `version`, the `number`th on the medium, as the
 /// Boot Loader Specification's first type writes one: titled by the
-/// machine, sorted by its place in the project -- systemd-boot otherwise
-/// sorts entries by their names, backwards -- its UKI started as an EFI
-/// program, which the firmware holds to the db as it loads it.
+/// machine and atomos Setup, sorted by its place in the project --
+/// systemd-boot otherwise sorts entries by their names, backwards -- its
+/// UKI started as an EFI program, which the firmware holds to the db as it
+/// loads it, in atomos Setup's profile: the load options `@1`, which
+/// systemd's stub reads as the profile to start before it reads, or under
+/// Secure Boot drops, any other option (decision 0260), and which
+/// systemd-boot measures into PCR 12, so that nothing sealed to the system
+/// opens.
 fn entry_text(number: usize, machine: &str, version: &str) -> String {
     format!(
-        "title {machine}\nsort-key atomos-{number:03}\nversion {version}\nefi /{}\n",
-        boot_image(machine, version)
+        "title atomos Setup: {machine}\nsort-key atomos-{number:03}\nversion {version}\nefi \
+         /{}\noptions @{}\n",
+        boot_image(machine, version),
+        crate::pcr::SETUP_PROFILE
     )
 }
 
@@ -212,6 +257,7 @@ pub fn place(carried: &[Carried<'_>], menu: &Menu, sector: sector::Size) -> Plac
                 carried.uki.len(),
                 carried.loader.len(),
                 carried.proof.map_or(0, <[u8]>::len),
+                carried.settings.len(),
             ]
         })
         .chain(menu.entries.iter().map(String::len))
@@ -286,6 +332,7 @@ pub fn lay_out<'a>(medium: &Medium<'a>) -> Result<Laid<'a>, Error> {
         if let Some(proof) = carried.proof {
             files.push((boot_manifest(machine, version), proof));
         }
+        files.push((settings(machine), carried.settings));
     }
     let esp = fat::written(
         files

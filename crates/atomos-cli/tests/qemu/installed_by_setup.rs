@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! atomos Setup's install program (roadmap M8.29), on OVMF under Secure
-//! Boot: a machine started into Setup from an installed disk -- the
-//! medium -- installs the image it started onto the blank disk its
-//! settings name, by its serial, writes a boot entry for it first in the
-//! firmware's boot order and starts the machine again; the disk it wrote
-//! then starts, every claim holding. And its breaker: settings that name
-//! the very disk Setup started from are refused before anything is
-//! written.
+//! Boot, started from the project's installer medium (decision 0133 as
+//! amended 2026-12-26): the medium `atomos installer write` wrote of the
+//! machine's finished build and its settings starts the machine's entry,
+//! which starts its UKI in Setup's profile; Setup installs the image it
+//! started onto the blank disk the settings name, by its serial, writes a
+//! boot entry for it first in the firmware's boot order and starts the
+//! machine again; the disk it wrote then starts alone, the medium taken
+//! out, every claim holding -- its network up on the socket the settings
+//! name (Q-121). And its breaker: settings that name the very disk Setup
+//! started from are refused before anything is written.
 //!
-//! The medium is the installed fixture as `atomos install` writes it, and
-//! Setup is started from it as `atomos test` starts a disk -- beneath an
-//! overlay that holds its ESP again around the test image's UKI, whose
-//! Setup profile's line hands the journal to the serial console -- by the
-//! entry systemd-boot lists for the profile, chosen as `systemctl reboot
-//! --boot-loader-entry` chooses one.
+//! The machine is built with the settings, which bind its network in the
+//! image (`atomos build --settings`), and the medium carries the same
+//! settings for Setup: the start renders no network from the ESP's
+//! settings until roadmap M8.2. Setup is started from the medium as `atomos
+//! test` starts a disk -- beneath an overlay that holds the medium's ESP
+//! again around the test image made from the machine's UKI, whose Setup
+//! profile's line hands the journal to the serial console -- by the
+//! medium's entry of the machine: highlighted as `systemctl reboot
+//! --boot-loader-entry` sets it, and chosen as a person chooses it, by
+//! Enter, since the medium's menu waits for a choice (`timeout menu-force`)
+//! and starts nothing by itself. A medium nobody chooses from writes no
+//! disk.
 
 use std::path::{Path, PathBuf};
 
@@ -51,9 +60,11 @@ fn setup_patience() -> std::time::Duration {
 }
 
 /// The installed fixture's project, keyed, in `at`, and its medium: the
-/// machine `atomos install` wrote onto a disk that is a file, as the
-/// installed machine's own test writes it. The project, and the medium.
-fn medium(at: &Path) -> (PathBuf, PathBuf) {
+/// machine built with its settings, as an operator builds it for a medium,
+/// and the medium `atomos installer write` writes of that build into a
+/// file, carrying the same settings for Setup. The project, the medium, and
+/// the version built.
+fn medium(at: &Path) -> (PathBuf, PathBuf, String) {
     let project = at.join("box");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
@@ -61,43 +72,60 @@ fn medium(at: &Path) -> (PathBuf, PathBuf) {
     }
     every_machine_keyed(&project);
     shared_with_every_test(&at.join("cache"));
-    let medium = at.join("medium.raw");
-    std::fs::File::create(&medium)
-        .and_then(|file| file.set_len(24 << 30))
-        .expect("a disk of twenty-four gibibytes");
-    let named = format!("{SERIAL}={}", medium.display());
-    let (machine, settings, cache) = (
+    let (machine, settings, cache, built) = (
         project.join("box.atomos.yaml"),
         project.join("settings.yaml"),
         at.join("cache"),
+        at.join("built"),
     );
-    let programs = every_program("install");
+    std::fs::create_dir_all(&built).expect("a directory for the build");
+    let output = built.join("box");
+    let programs = every_program("build");
     let mut arguments: Vec<&std::ffi::OsStr> = vec![
-        "install".as_ref(),
+        "build".as_ref(),
         machine.as_os_str(),
         "--settings".as_ref(),
         settings.as_os_str(),
-        "--disk".as_ref(),
+        "--cache".as_ref(),
+        cache.as_os_str(),
+        "--output".as_ref(),
+        output.as_os_str(),
+    ];
+    arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
+    atomos_installed(&arguments);
+    let record = std::fs::read_to_string(built.join("box.manifest.json")).expect("its record");
+    let version = atomos_engine::manifest::version(&record)
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let medium = at.join("medium.raw");
+    let named = format!("box={}", settings.display());
+    let said = atomos_installed(&[
+        "installer".as_ref(),
+        "write".as_ref(),
+        medium.as_os_str(),
+        project.join("atomos.project.yaml").as_os_str(),
+        "--images".as_ref(),
+        built.as_os_str(),
+        "--settings".as_ref(),
         named.as_ref(),
         "--cache".as_ref(),
         cache.as_os_str(),
-    ];
-    arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
-    let said = atomos_installed(&arguments);
-    assert!(said.contains("Installed"), "{said}");
-    (project, medium)
+    ]);
+    assert!(said.contains("Installer medium written"), "{said}");
+    (project, medium, version.clone())
 }
 
 /// The disk Setup is started from in `at`: an overlay of `medium` that
-/// holds its ESP again around the test image made from its UKI, signed
-/// with the machine's keys in `keys`; the entry of Setup's profile, as
-/// systemd-boot lists it; and that test image, the UKI Setup starts and so
+/// holds its ESP again around the test image made from the machine's UKI
+/// on it -- the one its menu begins on -- signed with the
+/// machine's keys in `keys`; the medium's entry of the machine, which
+/// starts Setup's profile; and that test image, the UKI Setup starts and so
 /// installs.
 fn started_into_setup(at: &Path, medium: &Path, keys: &Path) -> (PathBuf, String, Vec<u8>) {
     let read = atomos_image::read::image(medium).expect("the medium, read");
-    let started = read
-        .started
-        .expect("the medium starts a version by systemd-boot");
+    assert!(
+        read.started.is_some(),
+        "the medium starts no machine's UKI by systemd-boot"
+    );
     let fitted = signed_with(
         keys,
         &atomos_engine::deliver::tested(
@@ -116,7 +144,7 @@ fn started_into_setup(at: &Path, medium: &Path, keys: &Path) -> (PathBuf, String
         &read.members.unwrap_or_default(),
         Starting::Disk(medium),
     );
-    (overlay, format!("{}@setup", started.name), fitted)
+    (overlay, atomos_image::installer::entry_id("box"), fitted)
 }
 
 /// `text` as UTF-16, its nought after it: as systemd-boot reads an entry's
@@ -128,8 +156,10 @@ fn utf_16(text: &str) -> Vec<u8> {
         .collect()
 }
 
-/// The machine started from `disks` in `at` into Setup's entry `entry`,
-/// under the machine's keys in `keys`, its firmware's variables kept in the
+/// The machine started from `disks` in `at` into Setup's entry `entry` --
+/// highlighted by `LoaderEntryOneShot`, which under `menu-force` starts
+/// nothing by itself, and chosen by Enter once the menu shows it -- under
+/// the machine's keys in `keys`, its firmware's variables kept in the
 /// workspace: QEMU ends where the machine starts again. Its one card is in
 /// the slot the settings bind `lan` to, `pci-0000:00:10.0`: the wired port
 /// the image needs at the minimum, which Setup holds the machine to before
@@ -145,7 +175,7 @@ fn booted_into_setup(at: &Path, keys: &Path, entry: &str, disks: Vec<Disk>) -> M
             )
             .expect("room");
     });
-    Machine::start(
+    let machine = Machine::start(
         &firmware,
         at,
         &machine::Machine {
@@ -154,7 +184,28 @@ fn booted_into_setup(at: &Path, keys: &Path, entry: &str, disks: Vec<Disk>) -> M
             reboot: Reboot::Ends,
             ..described(at)
         },
-    )
+    );
+    // The medium's menu waits for a choice: Enter on the entry the one-shot
+    // variable highlights, as a person chooses the machine.
+    menu_shown(
+        &machine,
+        &format!("atomos Setup: {}", entry.trim_end_matches(".conf")),
+    );
+    machine.press(&["ret"]).expect("Enter pressed");
+    machine
+}
+
+/// The machine's medium menu drawn, waiting for a choice, and showing
+/// `title`: what it said by then. systemd-boot draws its menu on a line it
+/// never ends, whose last entry on OVMF is the firmware's own.
+fn menu_shown(machine: &Machine, title: &str) -> String {
+    let said = plain(&machine.until_asked(
+        "Reboot Into Firmware Interface",
+        &[],
+        Timeout::Boot.duration(),
+    ));
+    assert!(said.contains(title), "the menu shows no {title:?}:\n{said}");
+    said
 }
 
 /// A disk on SATA answering with the serial [`SERIAL`]: what the settings
@@ -187,18 +238,49 @@ fn reached(said: &str) -> Vec<&str> {
         .collect()
 }
 
+/// Setup's target reached in what the console `said`, and nothing the
+/// system's start reaches past its initialisation: every target reached
+/// before it is one `sysinit.target` pulls in -- no sockets, no timers, no
+/// login -- and after it only those of the restart Setup asks for once it
+/// installed.
+fn setup_s_targets_alone(said: &str) {
+    let targets = reached(said);
+    let Some(setup) = targets.iter().position(|target| *target == "atomos Setup") else {
+        panic!("Setup's target was not reached: {targets:?}");
+    };
+    let (started, restarted) = (&targets[..setup], &targets[setup + 1..]);
+    for target in started {
+        assert!(
+            SYSINIT.contains(target),
+            "{target} was reached in Setup: {targets:?}"
+        );
+    }
+    for target in restarted {
+        assert!(
+            RESTART.contains(target),
+            "{target} was reached after Setup: {targets:?}"
+        );
+    }
+    assert_eq!(restarted.last(), Some(&"System Reboot"), "{targets:?}");
+}
+
 #[test]
 fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() {
-    // Roadmap M8.29, decision 0260: Setup's own program, non-interactive,
-    // installs the image the machine started -- its UKI and the system
-    // atomos-init verified -- onto the blank disk the settings on its ESP
-    // name, by the installer's one library, and starts the machine again.
-    // Technique: scenario, end to end. Oracle: the disk read back by the
-    // image crate's reader -- the UKI the medium's, the ESP's files beside
-    // it -- the firmware's variables as the store keeps them, and the disk
-    // started by `atomos test`, every claim holding.
+    // Roadmap M8.29, decisions 0260 and 0133 as amended 2026-12-26: the
+    // project's medium starts Setup by the machine's entry, and Setup's own
+    // program, non-interactive, installs the image the machine started --
+    // its UKI and the system atomos-init verified -- onto the blank disk
+    // the settings the medium carries for it name, by the installer's one
+    // library, and starts the machine again. Technique: scenario, end to
+    // end. Oracle: the disk read back by the image crate's reader -- the
+    // UKI the medium's, the version the build's, the settings the
+    // operator's beside it -- the firmware's variables as the store keeps
+    // them, and the disk started alone by `atomos test`, every claim
+    // holding -- its network's (Q-121), the version it says it runs
+    // (`updates:slot`) and the machine it is (`identity:image_id`) among
+    // them.
     let at = workspace();
-    let (project, medium) = medium(&at);
+    let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
     let (overlay, entry, fitted) = started_into_setup(&at, &medium, &keys);
     let target = at.join("target.raw");
@@ -218,28 +300,7 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     );
     let said = plain(&machine.finished(setup_patience()));
     eprintln!("{said}");
-    // Setup's target, and nothing the system's start reaches past its
-    // initialisation: every target reached before it is one
-    // `sysinit.target` pulls in -- no sockets, no timers, no login -- and
-    // after it only those of the restart Setup asks for once it installed.
-    let targets = reached(&said);
-    let Some(setup) = targets.iter().position(|target| *target == "atomos Setup") else {
-        panic!("Setup's target was not reached: {targets:?}");
-    };
-    let (started, restarted) = (&targets[..setup], &targets[setup + 1..]);
-    for target in started {
-        assert!(
-            SYSINIT.contains(target),
-            "{target} was reached in Setup: {targets:?}"
-        );
-    }
-    for target in restarted {
-        assert!(
-            RESTART.contains(target),
-            "{target} was reached after Setup: {targets:?}"
-        );
-    }
-    assert_eq!(restarted.last(), Some(&"System Reboot"), "{targets:?}");
+    setup_s_targets_alone(&said);
     // Its program's steps, the disk read back, and the summary.
     for step in ["Read every disk back", "Installed", SERIAL, "Boot entries"] {
         assert!(said.contains(step), "{step:?} not said:\n{said}");
@@ -249,6 +310,16 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
     // beside them.
     let installed = atomos_image::read::image(&target).expect("the disk Setup wrote");
     assert!(installed.uki == fitted, "the disk starts another UKI");
+    // The version built, which the machine is told it runs (`IMAGE_VERSION`,
+    // Q-325) by the name of the UKI it starts.
+    assert_eq!(
+        installed
+            .started
+            .as_ref()
+            .map(|started| started.version.as_str()),
+        Some(version.as_str()),
+        "the disk starts another version"
+    );
     let esp = atomos_image::read::esp(&target).expect("its ESP");
     let file = |path: &str| {
         esp.files
@@ -304,6 +375,16 @@ fn atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name() 
         &[],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
+    // Among them, asked of the disk's own start: the version it says it
+    // runs, `IMAGE_VERSION` in its os-release, the name of the UKI it
+    // started -- the version built, read off the disk above -- and the
+    // machine it is, `IMAGE_ID=box`.
+    for claim in ["updates:slot", "identity:image_id"] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} was not asked of the installed disk, or did not hold:\n{said}"
+        );
+    }
 }
 
 #[test]
@@ -314,7 +395,7 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // medium given the serial the settings name. Oracle: what Setup says,
     // and the medium's partition table read back as it was.
     let at = workspace();
-    let (project, medium) = medium(&at);
+    let (project, medium, _) = medium(&at);
     let keys = machine_keys(&project, "box");
     let (overlay, entry, _) = started_into_setup(&at, &medium, &keys);
     let table = |disk: &Path| {
@@ -347,6 +428,58 @@ fn atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written() {
     // is all it ever wrote there.
     drop(machine);
     assert!(table(&overlay) == before, "the medium's table changed");
+}
+
+#[test]
+fn a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen() {
+    // Decision 0133 as amended 2026-12-26 (the coordinator's ruling on the
+    // review of mediumsetup, (a)): a medium never begins an installation by
+    // itself -- its menu waits for a choice, which is the consent to write
+    // over the disks. Technique: scenario, the stick left in at power on,
+    // nothing chosen, beside the blank disk the settings name. Oracle: the
+    // menu's own state as systemd-boot draws it -- every machine's entry
+    // and no countdown, which a timeout draws with the menu ("Boot in 10
+    // s." before 2026-12-27) -- and the disk the settings name read back
+    // blank.
+    let at = workspace();
+    let (project, medium, _) = medium(&at);
+    let keys = machine_keys(&project, "box");
+    let target = at.join("target.raw");
+    std::fs::File::create(&target)
+        .and_then(|file| file.set_len(24 << 30))
+        .expect("a blank disk of twenty-four gibibytes");
+    let run = at.join("left-in");
+    std::fs::create_dir_all(&run).expect("a directory for the start");
+    let machine = Machine::start(
+        &enrolled_firmware(&keys, &run),
+        &run,
+        &machine::Machine {
+            disks: vec![
+                Disk {
+                    format: machine::Format::Raw,
+                    written: machine::Written::Discarded,
+                    ..booted_from(&medium)
+                },
+                named_by_its_serial(&target, machine::Format::Raw),
+            ],
+            reboot: Reboot::Ends,
+            ..described(&run)
+        },
+    );
+    let said = menu_shown(&machine, "atomos Setup: box");
+    drop(machine);
+    eprintln!("{said}");
+    assert!(
+        !said.contains("Boot in"),
+        "the menu counts down to an entry nobody chose:\n{said}"
+    );
+    let blank = std::fs::File::open(&target).expect("the disk");
+    let mut front = vec![0xff; 1 << 20];
+    std::os::unix::fs::FileExt::read_exact_at(&blank, &mut front, 0).expect("its first mebibyte");
+    assert!(
+        front.iter().all(|&byte| byte == 0),
+        "the disk the settings name was written"
+    );
 }
 
 /// The targets `sysinit.target` reaches as Debian 13's systemd starts a

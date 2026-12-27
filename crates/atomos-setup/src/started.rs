@@ -10,6 +10,14 @@
 //! boot loader that started it and the manifest that proves the version,
 //! where the ESP holds one.
 //!
+//! Where on the ESP they are, and the settings that name the disks, the
+//! entry systemd-boot says it started tells ([`Origin`]): an installed
+//! disk's version, `atomos_<version>.efi@setup`, keeps its UKI under
+//! `EFI/Linux/` and its settings where an installation put them; an
+//! installer medium's entry of the machine, `<machine>.conf`, keeps them in
+//! the machine's directory there (`atomos_image::installer`), the version
+//! the name of the UKI that names the root.
+//!
 //! Nothing is taken from a name alone: the UKI is the one whose signed
 //! command line names the root the kernel verified, and the system is what
 //! the kernel read through that root; a UKI or a system that is not the
@@ -78,6 +86,85 @@ pub(crate) enum Error {
     },
 }
 
+/// Where what atomos Setup installs is kept on the ESP the machine started
+/// from, as the entry systemd-boot says it started tells.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// An installed disk, started in Setup's profile of the UKI of
+    /// `version`: its UKI under `EFI/Linux/`, its settings where every
+    /// installation puts them.
+    Installed {
+        /// The version, as the entry's name says it.
+        version: String,
+    },
+    /// An installer medium, started by the entry of `machine`, the machine
+    /// the image declares: its UKI, the manifest that proves its version
+    /// and its settings in its directory there.
+    Medium {
+        /// The machine.
+        machine: String,
+    },
+}
+
+impl Origin {
+    /// Where the machine whose firmware's variables are at `efivars`
+    /// started from, the image being `machine`'s, and the entry
+    /// systemd-boot says it started: a version's UKI by its name, or the
+    /// medium's entry of `machine` (`atomos_image::installer::entry_id`),
+    /// in whichever case systemd-boot gives it.
+    ///
+    /// # Errors
+    ///
+    /// The variable not read, or an entry that is neither.
+    pub(crate) fn read(efivars: &Path, machine: &str) -> Result<(Self, String), Error> {
+        let selected = efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED);
+        let variable = read(&selected, "the entry systemd-boot says it started")?;
+        let entry = atomos_init::slot::text(&variable).unwrap_or_default();
+        match atomos_init::slot::version(&variable) {
+            Ok(version) => Ok((Self::Installed { version }, entry)),
+            Err(_) if entry.eq_ignore_ascii_case(&atomos_image::installer::entry_id(machine)) => {
+                Ok((
+                    Self::Medium {
+                        machine: machine.to_owned(),
+                    },
+                    entry,
+                ))
+            }
+            Err(source) => Err(Error::Version {
+                path: selected,
+                source,
+            }),
+        }
+    }
+
+    /// Where on the ESP at `esp` the settings are that name the disks to
+    /// install onto.
+    pub(crate) fn settings(&self, esp: &Path) -> PathBuf {
+        esp.join(match self {
+            Self::Installed { .. } => atomos_installer::install::SETTINGS_ON_THE_ESP.to_owned(),
+            Self::Medium { machine } => atomos_image::installer::settings(machine),
+        })
+    }
+
+    /// Where on the ESP at `esp` the UKIs are, among them the one that
+    /// started the machine.
+    fn images(&self, esp: &Path) -> PathBuf {
+        esp.join(match self {
+            Self::Installed { .. } => atomos_init::esp::BOOT_IMAGES.to_owned(),
+            Self::Medium { machine } => atomos_image::installer::directory(machine),
+        })
+    }
+
+    /// Where on the ESP at `esp` the manifest proving `version` is, or
+    /// would be.
+    pub(crate) fn proof(&self, esp: &Path, version: &str) -> PathBuf {
+        esp.join(match self {
+            Self::Installed { .. } => atomos_image::disk::boot_manifest(version),
+            Self::Medium { machine } => atomos_image::installer::boot_manifest(machine, version),
+        })
+    }
+}
+
 /// What the machine started from.
 #[derive(Debug)]
 pub(crate) struct Started {
@@ -91,40 +178,43 @@ pub(crate) struct Started {
 }
 
 impl Started {
-    /// What the machine under `root` started from: the system the kernel
-    /// verified and the root hash it keeps as its identifier, the UKI on
-    /// the ESP at `esp` that names it, and the version and the boot loader
-    /// systemd-boot says in the firmware's variables at `efivars`.
+    /// What the machine under `root` started from, as `origin` and the
+    /// entry systemd-boot says it started, `entry`, place it on the ESP at
+    /// `esp` ([`Origin::read`]): the system the kernel verified and the
+    /// root hash it keeps as its identifier, the UKI there that names it,
+    /// its version, and the boot loader systemd-boot says in the firmware's
+    /// variables at `efivars`.
     ///
     /// # Errors
     ///
     /// What does not read, a UKI that names the root hash missing or not
-    /// alone, an entry that names no version, or a system that does not
-    /// hash to the root hash.
-    pub(crate) fn read(root: &Path, esp: &Path, efivars: &Path) -> Result<Self, Error> {
+    /// alone -- or, on a medium, named as no version's UKI -- or a system
+    /// that does not hash to the root hash.
+    pub(crate) fn read(
+        root: &Path,
+        (esp, efivars): (&Path, &Path),
+        (origin, entry): (&Origin, String),
+    ) -> Result<Self, Error> {
         let (verified, bytes, hash) = verified(root)?;
-        let (uki_at, uki, cmdline) = uki_naming(&esp.join(atomos_init::esp::BOOT_IMAGES), &hash)?;
+        let (uki_at, uki, cmdline) = uki_naming(&origin.images(esp), &hash)?;
         let (root_hash, salt) = verity::rooted(&cmdline).ok_or_else(|| {
             Error::Unsaid(format!(
                 "the UKI that names the root hash {hash} does not say how its system is held, as \
                  a build of atomos writes it"
             ))
         })?;
-        let selected = efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED);
-        let variable = read(&selected, "the entry systemd-boot says it started")?;
-        let version = atomos_init::slot::version(&variable).map_err(|source| Error::Version {
-            path: selected.clone(),
-            source,
-        })?;
-        // Read as a version already, so text.
-        let entry = atomos_init::slot::text(&variable).unwrap_or_default();
+        let version = match origin {
+            Origin::Installed { version } => version.clone(),
+            Origin::Medium { .. } => named_version(&uki_at)?,
+        };
         let loader = loader(esp, efivars)?;
-        let proof = match std::fs::read(esp.join(atomos_image::disk::boot_manifest(&version))) {
+        let proof_at = origin.proof(esp, &version);
+        let proof = match std::fs::read(&proof_at) {
             Ok(proof) => Some(proof),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             Err(source) => {
                 return Err(Error::Read {
-                    path: esp.join(atomos_image::disk::boot_manifest(&version)),
+                    path: proof_at,
                     what: "the manifest that proves the version",
                     source,
                 });
@@ -150,7 +240,8 @@ impl Started {
     }
 
     /// The entry systemd-boot says it started: atomos Setup's, by its
-    /// profile's `ID=` -- `atomos_<version>.efi@setup`.
+    /// profile's `ID=` -- `atomos_<version>.efi@setup` -- or a medium's
+    /// entry of the machine, `<machine>.conf`.
     pub(crate) fn entry(&self) -> &str {
         &self.entry
     }
@@ -166,6 +257,32 @@ impl Started {
             proof: self.proof.as_deref(),
         }
     }
+}
+
+/// The version a medium's UKI at `uki` is of, as its name says it --
+/// `atomos_<version>.efi`, as the medium names a machine's UKI
+/// (`atomos_image::installer::boot_image`), in capitals as a moment is
+/// written: the name of the UKI whose signed command line names the root
+/// the kernel verified -- for a machine that takes updates believed only
+/// where the manifest an administrator signed for it says so, for one that
+/// takes none, which has no manifest, the name's alone, as on an installed
+/// disk.
+///
+/// # Errors
+///
+/// A name that is no version's UKI's.
+fn named_version(uki: &Path) -> Result<String, Error> {
+    uki.file_stem()
+        .and_then(std::ffi::OsStr::to_str)
+        .and_then(atomos_image::disk::version_of)
+        .map(str::to_ascii_uppercase)
+        .ok_or_else(|| {
+            Error::Unsaid(format!(
+                "{} names the root the machine was started with, and is named as no version's \
+                 UKI, atomos_<version>.efi",
+                uki.display()
+            ))
+        })
 }
 
 /// The file at `path`, `what` it is.
@@ -445,7 +562,7 @@ fn remade(
 pub(crate) mod tests {
     use std::path::Path;
 
-    use super::{Error, Started, loader, named, remade, uki_naming};
+    use super::{Error, Origin, Started, loader, named, remade, uki_naming};
 
     /// A stub of systemd's at its least, with room in its headers for the
     /// one section a test's UKI carries: a PE's headers, as the image
@@ -478,7 +595,7 @@ pub(crate) mod tests {
 
     /// A firmware variable holding `text` as systemd-boot sets one: four
     /// bytes of attributes, then UTF-16 ending in nought.
-    fn variable(text: &str) -> Vec<u8> {
+    pub(crate) fn variable(text: &str) -> Vec<u8> {
         let mut bytes = vec![7, 0, 0, 0];
         bytes.extend(
             format!("{text}\0")
@@ -605,6 +722,14 @@ pub(crate) mod tests {
         }
     }
 
+    /// What the machine under `root`, laid out as `laid`, started from, the
+    /// image the machine `box`'s: where it started from read first, as the
+    /// program reads it.
+    fn started(root: &Path, laid: &Laid) -> Result<Started, Error> {
+        let (origin, entry) = Origin::read(&laid.efivars, "box")?;
+        Started::read(root, (&laid.esp, &laid.efivars), (&origin, entry))
+    }
+
     /// A file at `path` holding `contents`, its directories made.
     pub(crate) fn made(path: &Path, contents: &[u8]) {
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
@@ -714,8 +839,7 @@ pub(crate) mod tests {
         let root = directory.path();
         let laid = laid(root);
         let said = |root: &Path| {
-            Started::read(root, &laid.esp, &laid.efivars)
-                .map_or_else(|error| atomos_error::said(&error), |_| String::new())
+            started(root, &laid).map_or_else(|error| atomos_error::said(&error), |_| String::new())
         };
         assert_eq!(said(root), "", "room enough");
         // The system is 16 blocks of 4 KiB: 64 KiB, each node 32 KiB free.
@@ -793,7 +917,7 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
         let laid = laid(root);
-        let read = Started::read(root, &laid.esp, &laid.efivars).expect("what it started");
+        let read = started(root, &laid).expect("what it started");
         assert_eq!(read.uki().1, laid.uki);
         assert_eq!(
             read.uki().0,
@@ -818,7 +942,7 @@ pub(crate) mod tests {
                 .join(atomos_image::disk::boot_manifest("20261223T0900Z")),
             b"the version's proof",
         );
-        let read = Started::read(root, &laid.esp, &laid.efivars).expect("what it started");
+        let read = started(root, &laid).expect("what it started");
         assert_eq!(read.system().proof, Some(&b"the version's proof"[..]));
     }
 
@@ -834,7 +958,7 @@ pub(crate) mod tests {
             let root = directory.path();
             let laid = laid(root);
             broken(root, &laid);
-            atomos_error::said(&Started::read(root, &laid.esp, &laid.efivars).expect_err("refused"))
+            atomos_error::said(&started(root, &laid).expect_err("refused"))
         };
         let images = refused(&|_, laid| {
             std::fs::remove_dir_all(laid.esp.join(atomos_init::esp::BOOT_IMAGES)).expect("gone");
@@ -899,5 +1023,120 @@ pub(crate) mod tests {
             made(&root.join("dev/dm-1"), &laid.image[..laid.image.len() - 1]);
         });
         assert!(cut.contains("cannot be held to its root hash"), "{cut}");
+    }
+
+    #[test]
+    fn on_a_medium_what_started_is_read_from_the_directory_of_the_machine_whose_entry_it_was() {
+        // Requirement: decision 0133 as amended 2026-12-26 and M8.29 -- Setup
+        // started from the project's medium by a machine's entry installs
+        // that machine: its UKI, the manifest that proves its version and
+        // its settings, from the machine's directory on the medium's ESP.
+        // Technique: partition by the entry systemd-boot started -- a
+        // version's, the medium's entry of the machine in either case,
+        // another machine's, nobody's -- then the medium read whole, and its
+        // UKI named as no version's. Oracle: the places the medium is
+        // written in (`atomos_image::installer`), an installed disk's
+        // (`atomos_image::disk`, `SETTINGS_ON_THE_ESP`), and systemd-boot's
+        // entry identifiers.
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let laid = laid(root);
+        let selected = laid.efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED);
+        let origin = |entry: &str| {
+            made(&selected, &variable(entry));
+            Origin::read(&laid.efivars, "box")
+        };
+        let version = "20261223T0900Z";
+        assert_eq!(
+            origin("atomos_20261223T0900Z.efi@setup").expect("a version's"),
+            (
+                Origin::Installed {
+                    version: version.to_owned()
+                },
+                "atomos_20261223T0900Z.efi@setup".to_owned()
+            )
+        );
+        for entry in ["box.conf", "BOX.CONF"] {
+            assert_eq!(
+                origin(entry).expect("the medium's"),
+                (
+                    Origin::Medium {
+                        machine: "box".to_owned()
+                    },
+                    entry.to_owned()
+                )
+            );
+        }
+        for entry in ["desk.conf", "auto-windows"] {
+            let said = atomos_error::said(&origin(entry).expect_err("nobody's"));
+            assert!(
+                said.contains(atomos_init::slot::LOADER_ENTRY_SELECTED),
+                "{said}"
+            );
+        }
+        std::fs::remove_file(&selected).expect("gone");
+        let said = atomos_error::said(&Origin::read(&laid.efivars, "box").expect_err("unread"));
+        assert!(
+            said.contains("the entry systemd-boot says it started"),
+            "{said}"
+        );
+        // Where each keeps what Setup installs.
+        let esp = &laid.esp;
+        let medium = Origin::Medium {
+            machine: "box".to_owned(),
+        };
+        assert_eq!(
+            medium.settings(esp),
+            esp.join("EFI/atomos/box/settings.yml")
+        );
+        assert_eq!(
+            medium.proof(esp, version),
+            esp.join(atomos_image::installer::boot_manifest("box", version))
+        );
+        let installed = Origin::Installed {
+            version: version.to_owned(),
+        };
+        assert_eq!(
+            installed.settings(esp),
+            esp.join(atomos_installer::install::SETTINGS_ON_THE_ESP)
+        );
+        assert_eq!(
+            installed.proof(esp, version),
+            esp.join(atomos_image::disk::boot_manifest(version))
+        );
+        // The medium read whole: the UKI in the machine's directory, the
+        // version its name, its proof beside it.
+        std::fs::remove_dir_all(esp.join(atomos_init::esp::BOOT_IMAGES)).expect("gone");
+        let uki_at = esp.join(atomos_image::installer::boot_image("box", version));
+        made(&uki_at, &laid.uki);
+        made(
+            &esp.join(atomos_image::installer::boot_manifest("box", version)),
+            b"the version's proof",
+        );
+        made(
+            &esp.join(atomos_image::installer::settings("box")),
+            b"hostname: box\n",
+        );
+        made(&selected, &variable("box.conf"));
+        let read = started(root, &laid).expect("what the medium started");
+        assert_eq!(read.uki(), (uki_at.as_path(), laid.uki.as_slice()));
+        assert_eq!(read.entry(), "box.conf");
+        assert_eq!(read.system().version, version);
+        assert_eq!(read.system().proof, Some(&b"the version's proof"[..]));
+        // Its UKI named as no version's: no version is taken from it.
+        let renamed = esp
+            .join(atomos_image::installer::directory("box"))
+            .join("box.efi");
+        std::fs::remove_file(&uki_at).expect("removed");
+        made(&renamed, &laid.uki);
+        let said = atomos_error::said(&started(root, &laid).expect_err("no version"));
+        assert_eq!(
+            said,
+            format!(
+                "{} names the root the machine was started with, and is named as no version's \
+                 UKI, atomos_<version>.efi: nothing has been written",
+                renamed.display()
+            )
+        );
     }
 }

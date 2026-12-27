@@ -59,8 +59,9 @@ impl Unbuilt {
 pub fn derive(config: &Config) -> Vec<Unbuilt> {
     let mut out = Vec::new();
     // Bound to a machine, its networks have their profiles; otherwise the
-    // sockets are the machine's settings', which only the installer writes --
-    // or, on a machine nothing installs, the build's to be given (Q-119).
+    // sockets are the machine's settings', which a build given them binds
+    // -- `atomos install --settings` builds so -- while those a medium
+    // carries for Setup are read for no network until M8.2 (Q-119).
     let unbound = config.networks.iter().any(|network| {
         !config
             .machine
@@ -74,8 +75,9 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             about: "networks",
             instead: if config.is_persistent() {
                 "a network without `socket:` does not come up: which socket it is on is the \
-                 machine's settings', written by the installer, which is not built -- \
-                 `--settings` builds the image for one machine whose wiring is known"
+                 machine's settings', which a build given them binds -- `--settings`, as \
+                 `atomos install --settings` builds -- while the settings a medium carries for \
+                 atomos Setup are not read for it until roadmap M8.2"
             } else {
                 "a stateless image is built with every network bound, and a network without \
                  `socket:` here is bound by `--settings` or the build refuses it"
