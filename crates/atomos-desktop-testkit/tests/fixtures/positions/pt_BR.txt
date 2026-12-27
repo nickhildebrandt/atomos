@@ -1,0 +1,2087 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `pt_BR`:
+# 2082 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d de %B de %Y
+360,1024	%-e de %b_%R
+360	%-e de %b_%R:%S
+360	%-e de %b_%l:%M %p
+360	%-e de %b_%l:%M:%S %p
+360	%A, %e de %B de %Y
+360,1050	%H∶%M
+360	%OB
+360	%OB de %Y
+360	%R
+360	%R:%S
+360	%a %-e de %b_%R
+360	%a %-e de %b_%R:%S
+360	%a %-e de %b_%l:%M %p
+360	%a %-e de %b_%l:%M:%S %p
+360,800	%a %H∶%M
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360	%d
+360,980	%d %%
+360,780	%d ano atrás
+360,780	%d anos atrás
+360,890	%d arquivo movido para a lixeira
+360,890	%d arquivo removido dos favoritos
+360,890	%d arquivos movidos para a lixeira
+360,890	%d arquivos removidos dos favoritos
+360	%d bit
+360	%d bits
+360,800	%d de %b %H∶%M
+360,800	%d de %b de %Y
+360,780	%d dia atrás
+360,780	%d dias atrás
+360,800	%d dpi
+360,800	%d dpi (alta resolução)
+360,800	%d dpi (padrão)
+360,800	%d dpi (rascunho)
+360,780	%d meses atrás
+360,780	%d mês atrás
+360,980	%d plano de fundo removido
+360,980	%d planos de fundo removidos
+360,780	%d semana atrás
+360,780	%d semanas atrás
+360,980	%e de %B de %Y, %R
+360,980	%e de %B de %Y, %l:%M %p
+360,1050	%e de %b
+360	%l:%M %p
+360	%l:%M:%S %p
+360	%s
+360	%s (%s) - Editor de Texto
+360	%s (Administrador)
+360,800	%s (PID %u)
+360	%s (novo)
+360,1050	%s / %s
+360,870	%s dia
+360,870	%s dias
+360,870	%s hora
+360,870	%s hora atrás
+360,870	%s hora à frente
+360,870	%s horas
+360,870	%s horas atrás
+360,870	%s horas à frente
+360,870	%s minuto
+360,870	%s minutos
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Adiado até %s
+360	%u de %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minuto
+360,870	10 minutos
+360,800	10s
+360,870	15 m
+360,870	15 minutos
+360	16 bits
+360,870	2 m
+360,870	20 minutos
+360,870	3 m
+360,870	30 m
+360,870	30 minutos
+360	32 bits
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minutos
+360	64 bits
+360	8 bits
+360,720	<b>Falha ao iniciar</b> — %s
+360,720	<b>Somente leitura</b> — Comando encerrado
+360,720	<b>Somente leitura</b> — Comando encerrado com código %i
+360	=
+360,1050	A altura da janela principal.
+360	A altura da linha para utilizar na fonte selecionada.
+360,800	A altura do papel em décimos de milímetro (ou 0 para detecção automática de papel).
+360	A calculadora avançada suporta diversas operações, incluindo: funções logarítmicas, fatoriais, trigonométricas e hiperbólicas, divisão de módulos, números complexos, geração de números aleatórios e fatoração de números primos.
+360	A combinação só é possível para números inteiros positivos
+360	A combinação é indefinida se n for menor que r
+360	A divisão por zero não é definida
+360,800	A duração da contagem regressiva para tirar fotos, em segundos
+360	A entrada padrão foi solicitada várias vezes. Ignorando pedido.
+360,800	A funcionalidade de gráficos de recursos mostra a você uma rápida visão geral do que está acontecendo com o seu computador, ao exibir o uso de rede, memória e de processador.
+360	A função inversa da tangente não está definida para valores i e -i
+360	A função “%s” está faltando argumentos
+360	A função “%s” leva %d argumento
+360	A função “%s” leva %d argumentos
+360	A função “%s” leva 1 argumento
+360	A função “%s” leva 1 ou 2 argumentos
+360	A função “%s” leva ao menos 2 argumentos
+360	A função “%s” não está definida
+360,1050	A largura da janela principal.
+360,800	A largura do papel em décimos de mm (ou 0 para detecção automática de papel).
+360,960	A largura padrão para o nome da coluna na lista de arquivos.
+360	A mediana é somente definida para números reais
+360,890	A pasta de destino está dentro da pasta de origem.
+360,960	A pasta de destino “%s” não existe.\n\nVocê deseja criá-la?
+360,960	A pasta padrão para usar para os comandos “--add” e “--extract”
+360	A permutação é definida apenas para números inteiros positivos
+360	A permutação é indefinida se n for menor que r
+360	A posição em caracteres em que a margem direita deve ser exibida.
+360	A potência de zero é indefinida para um expoente negativo
+360	A precisão interna usada com a biblioteca MPFR
+360	A raiz de zero de um número é indefinida
+360,800	A resolução em pontos por polegada (dpi) a ser usada na digitalização de imagens.
+360,800	A resolução em pontos por polegada (dpi) a ser usada na digitalização de textos.
+360	A tangente não é definida para ângulos que são múltiplos de π (180°) a partir de π∕2 (90°)
+360	A variável “%s” é desconhecida
+360,980	AM / _PM
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,800	A_juda
+360	A_talhos de teclado
+360,720	Aba %i
+360,720	Aba anterior
+360,720	Abas
+360	Abra um documento
+360,960	Abra um pacote ou crie um novo.
+360,960	Abra, modifique e crie arquivos de pacotes comprimidos
+360,890	Abre a lixeira
+360,890	Abre a pasta pessoal
+360,890	Abre aba
+360,800	Abre arquivos
+360,800	Abre as preferências
+360	Abre as propriedades do documento
+360,890	Abre em nova aba
+360,890	Abre em nova janela
+360,890	Abre menu de contexto
+360	Abre novo documento
+360,780,800,870	Abre o menu
+360	Abre os arquivos fornecidos em uma nova janela
+360,960	Abre um pacote
+360	Abre uma nova janela
+360,890,960	Abrir
+360,960	Abrir c_om
+360	Abrir como _administrador
+360,890	Abrir em nova a_ba
+360,890	Abrir em nova ja_nela
+360,800	Abrir link
+360,960	Abrir local do ar_quivo
+360	Abrir menu
+360,720	Abrir no Console
+360	Abrir no gerenciador de arquivos
+360	Aceleração da Terra
+360,890	Acesse e organize arquivos
+360,1024	Acessibilidade
+360	Acres
+360,870	Adiado até %s
+360,960	Adiciona arquivos ao pacote especificado e sai do programa
+360,960	Adiciona arquivos perguntando o nome do pacote e sai do programa
+360,870	Adiciona um alarme
+360,870	Adiciona um relógio mundial
+360,960	Adicionando arquivos a “%s”
+360,960	Adicionar
+360,870	Adicionar A_larme
+360	Adicionar [+]
+360,960	Adicionar arquivos
+360,960	Adicionar arquivos ao pacote
+360	Adicionar função
+360,780	Adicionar gravações
+360,870	Adicionar relógio mundial
+360	Administrador
+360,1050	Agora
+360	Agora mesmo
+360	Agrupar dígitos
+360,800	Aguardando canal
+360,800,960,980	Aj_uda
+360,800	Ajuda
+360,870	Ala_rmes
+360,870	Alarme
+360,870	Alarme %s perdido
+360,870	Alarme definido para %s a partir de agora
+360,870	Alarme perdido
+360,870	Alarme tocando
+360,870	Alegre
+360	Alexandre Folle de Menezes\nJoao Emanuel\nEstêvão Samuel Procópio\nRaphael Higino (In memoriam)\nAfonso Celso Medina\nLicio Fernando\nOg Maciel\nLeonardo Ferreira Fontenelle\nRodrigo L. M. Flores\nDaniel S. Koda\nAntonio Fernandes C. Neto\nFlamarion Jorge\nAndré Gondim (In memoriam)\nEnrico Nicoletto\nYuri Otávio Lopes Gomes\nRafael Fontenelle\nRilson Joás\nLeônidas Araújo\nSamuel Schlemper\nJuliano de Souza Camargo
+360,720	Alguns comandos ainda estão em execução, fechar esta aba irá encerrá-los e pode causar resultados inesperados
+360,720	Alguns comandos ainda estão em execução, fechar esta janela irá encerrá-los e pode causar resultados inesperados
+360,800	Alta
+360	Alterar _codificação
+360	Alterar base
+360	Alterar codificação
+360,980	Alterar níveis, entradas saídas e alertas de som volume de som e eventos de som
+360	Alterar o tipo do documento
+360	Alterar sinal
+360	Alterar tamanho da palavra
+360	Alterações não salvas serão perdidas permanentemente.
+360,980	Altere os atalhos de teclado e defina suas preferências de digitação, disposições de teclado e fontes de entrada
+360,980	Altere sua imagem de plano de fundo ou as cores da interface
+360	Alterna a quebra de texto
+360	Alterna a visibilidade do cursor de inserção
+360,720	Alterna para a aba 1-9
+360,720	Alterna para a aba 10
+360	Alterna para binário
+360	Alterna para decimal
+360	Alterna para hexadecimal
+360	Alterna para octal
+360,800	Alterna para processos
+360,800	Alterna para recursos
+360,800	Alterna para sistemas de arquivos
+360	Alternar a ordem de bits
+360	Alternar a ordem de bytes só é possível com inteiros
+360,1024	Alto contraste
+360	Altura da linha
+360,800	Altura do papel em décimos de milímetro
+360,870	Amanhã
+360	Amplia
+360	Ampliar
+360	Ampliação
+360,780	Ano passado
+360,1050	Anoitecer
+360	Anos
+360	Anos-luz
+360,980	Aparência
+360	Aplica configurações usando modelines, editorconfig e outros padrões sensíveis
+360,720	Aplicativo
+360	Argumento de número complexo
+360	Argumento não definido para zero
+360	Armazena valor em uma variável existente ou nova
+360	Armazenamento digital
+360,960	Arqui_vos:
+360,960	Arquivo
+360	Arquivo alterado no disco
+360	Arquivo: %s
+360,890	Arquivos
+360,960	Arquivos _selecionados
+360,800	Arquivos abertos
+360,890	Arquivos com “.” no início dos seus nomes são ocultos
+360,890	Arquivos favoritos
+360,890	Arquivos recentes
+360	Arredondamento é definido somente para números reais
+360	Arredondar
+360	Arredondar [[]]
+360	As alterações não salvas ao documento foram restauradas.
+360	As associações de teclas para usar com o Editor de Texto.
+360	Associações de teclas
+360,980	Atalho;Área de Trabalho;Janela;Redimensionar;Zoom;Contraste;Entrada;Fonte;Bloquear;Volume;Tecla de atalho;Compositor;Caractere;
+360,890	Atalhos
+360,720,780,800,890,960,980	Atalhos de _teclado
+360,720,780,800,870,960,980,1050	Atalhos de teclado
+360	Ativa sobrescrever
+360,800	Ativar a gravação de áudio
+360	Ativar áudio
+360	Atividades
+360	Atmosfera Padrão,Atmosfera padrão,atmosfera padrão,Atm,atm
+360	Atmosfera padrão
+360,870	Ato de classe
+360,800	Atraso em milissegundos entre as páginas
+360	Atraso no salvamento automático
+360,800	Atuali_zar
+360,800,960	Atualiza
+360,800	Atualiza a lista de dispositivos
+360,890	Atualiza a visualização
+360,1050	Atualizado %d dia atrás.
+360,1050	Atualizado %d dias atrás.
+360,1050	Atualizado %d hora atrás.
+360,1050	Atualizado %d horas atrás.
+360,1050	Atualizado %d minuto atrás.
+360,1050	Atualizado %d minutos atrás.
+360,1050	Atualizado %d semana atrás.
+360,1050	Atualizado %d semanas atrás.
+360,1050	Atualizado agora mesmo.
+360,1050	Atualizado há %d meses atrás.
+360,1050	Atualizado há %d mês atrás.
+360,1050	Atualizar
+360,960	Atualizar as pastas armazenadas no pacote
+360	Atômico e nuclear
+360,720	Aumentar texto
+360	Autenticar
+360	Autenticação necessária
+360	Auto Recuo
+360	Autocompletar ativado
+360,800	Automático
+360,780,890	Avança
+360,780	Avança 10s
+360,890,960	Avançar
+360,890	Ações
+360,980	Ba_lanceado
+360	Backspace
+360,800	Baixa
+360,980	Balanço
+360	Bar,bar
+360,890	Barra de endereços com o local da Pasta pessoal
+360,890	Barra de endereços com o local da raiz
+360	Barra superior
+360	Bars
+360	Base numérica
+360,980	Bateria
+360	Bdd
+360,1050	Bem-vindo ao Meteorologia!
+360	Binário
+360,870	Bipe bipe
+360	Bits
+360,980	Bluetooth
+360,980	Bluetooth desligado
+360,870	Boudoir
+360	Braças inglesas
+360	Brilho
+360,870	Brinquedos
+360	Bytes
+360	Básico
+360,720	COMANDO
+360,800	CPU
+360,800	CPU%d
+360	C_alcular
+360,720,890	C_olar
+360,870	C_oncluído
+360,980	Cabeada
+360,980	Cabo desconectado
+360	Cabos
+360,800	Cache %s
+360	Calcula a depreciação linear de um ativo para um período. O método de depreciação linear divide o custo de depreciação de forma uniforme sobre a vida útil de um ativo. A vida útil é o número de períodos, normalmente anos, no qual um ativo é depreciado.
+360	Calcula o desconto de depreciação de um ativo para um período específico de tempo, utilizando o método da “soma dos algarismos dos anos”. Este método de depreciação acelera a taxa de depreciação, para que a maior depreciação ocorra em períodos iniciais do que em posteriores. A vida útil é o número de períodos, normalmente em anos, no qual o bem é depreciado.
+360	Calcula o desconto de depreciação em um ativo para um período específico de tempo utilizando o método de balanço de declínio duplo.
+360	Calcula o montante do pagamento periódico de um empréstimo, no qual pagamentos são feitos no final de cada período de pagamento.
+360	Calcula o número de períodos compostos necessários para aumentar um investimento de valor presente para um de valor futuro, com uma taxa de juros fixa por período composto.
+360	Calcula o número de períodos de pagamento que são necessários durante o prazo de uma anuidade ordinária para acumular um valor futuro, sob uma taxa de juros periódica.
+360	Calcula o período necessário para aumentar um investimento para um valor futuro, sobre o número de períodos compostos.
+360	Calcula o preço de revenda de um produto, baseado no custo do produto e na margem de lucro bruto desejada.
+360	Calcula o resultado
+360	Calcula o valor atual de um investimento baseado em uma série de pagamentos iguais descontados sob uma taxa de juros periódica sobre o número de períodos de pagamento no prazo.
+360	Calcula o valor futuro de um investimento baseado em uma série de pagamentos iguais sob uma taxa de juros periódica sobre o número de períodos de pagamento no prazo.
+360	Calculadora
+360	Calculadora é um aplicativo que resolve equações matemáticas. Embora a princípio pareça ser uma calculadora simples com apenas operações aritméticas básicas, você pode alternar para os modos avançado, financeiro ou programador para encontrar um conjunto surpreendente de recursos.
+360	Calculando
+360	Calorias
+360,720	Campainha de terminal
+360,800	Campos de informação
+360,780	Canais disponíveis
+360,780	Canal de áudio
+360,980	Cancela pesquisa
+360,890	Cancelado
+360,800,890,980,1024	Cancelar
+360	Caractere
+360	Caracteres inválido detectados
+360	Caracteres, sem espaços
+360,980	Carga completa
+360	Carga elementar
+360,980	Carregando
+360,960	Carregando “%s”
+360,890	Carregando…
+360	Cdl
+360	Celsius
+360	Centímetros
+360	Centímetros quadrados
+360	Cerca de %u ano atrás
+360	Cerca de %u anos atrás
+360	Cerca de um ano atrás
+360,720	Certifique-se que você sabe o que o comando faz:\n%s
+360	Chão
+360	Chão (⌊⌋)
+360	Chão [Alt+[]]
+360,1050	Cidades configuradas das quais mostrar a meteorologia
+360,870	Cinco minutos
+360,870	Cintilante
+360	Codificação UTF-16
+360	Codificação UTF-8
+360	Col
+360,720	Cola
+360	Cola o texto da área de transferência
+360,890	Colar
+360,800	Coluna de ordenação da visão de discos
+360,800	Coluna de ordenação da visão de processos
+360,800	Combinar os lados
+360,800	Combinar os lados (reverso)
+360	Combinação
+360,800	Começar gravação
+360,960	Como ordenar arquivos
+360	Comparação (Kronecker Delta)
+360,800	Compartilhada e limpa
+360,800	Compartilhada e suja
+360,980	Compilação do sistema operacional
+360	Complemento de dois
+360	Complexo
+360,720,800	Comportamento
+360,800	Compressão
+360	Comprimento
+360,960	Comum
+360,980	Con_figuração
+360,980	Conectado
+360,980	Conectando
+360,800	Conectar um dispositivo de câmera
+360,980	Conecte um dongle para usar o Bluetooth
+360,800	Conexão de rede IPv4
+360,800	Conexão de rede IPv6
+360,980	Configurações
+360,980	Configurações de fuso horário e relógio
+360,980	Configurações é a interface primária para configurar seu sistema.
+360	Conjugação de número complexo
+360,720	Console
+360	Constante de Avogadro
+360	Constante de Boltzmann
+360	Constante de Planck
+360	Constante de Stefan-Boltzmann
+360	Constante de estrutura fina
+360	Constante gravitacional
+360	Constante molar dos gases
+360	Constantes
+360,800	Contagem regressiva
+360,870	Contagem regressiva do temporizador finalizada
+360,800	Contexto de segurança
+360,800	Conteúdo
+360,780	Continua a gravação
+360,720	Controle como os alertas são indicados
+360,980	Controle como você conecta a redes Wi-Fi
+360,980	Controle como você conecta à Internet
+360	Conversão
+360	Conversão desconhecida
+360	Converter para
+360,720,890	Copia
+360	Copia e cola
+360	Copia o texto selecionado para a área de transferência
+360	Copia tudo para a área de transferência
+360,800	Copiado para a área de transferência
+360,890	Copiando %'d arquivo para “%s”
+360,890	Copiando %'d arquivos para “%s”
+360,890	Copiando “%s” para “%s”
+360,720	Copiar endereço do _link
+360,800	Copiar para a área de transferência
+360,800	Cor padrão da memória no gráfico
+360,800	Cor padrão da swap no gráfico
+360,800	Cor padrão do gráfico de tráfego de entrada de rede
+360,800	Cor padrão do gráfico de tráfego de saída de rede
+360,800	Cor padrão do gráfico para escrita no disco
+360,800	Cor padrão do gráfico para leitura do disco
+360,800	Cores da CPU
+360	Corresponder apenas pala_vra inteira
+360,720	Correspondência anterior
+360	Cosseno
+360	Cosseno hiperbólico
+360,960	Cr_iar
+360,960	Cria a pasta de destino sem pedir confirmação
+360,960	Cria um novo pacote
+360,890	Cria uma pasta
+360,960	Criando “%s”
+360,960	Criar _pasta
+360,960	Crie e modifique um pacote
+360	Crie um novo documento (Ctrl+N) ou  abrir um existente (Ctrl+O)
+360,870	Cronômetro
+360,720	Ctrl-clique para abrir:\n%s
+360	Ctrm
+360	Custo
+360,800	Câmera
+360,800	Código detectado
+360,890	Cópia
+360,890	Cópia %zu
+360,870	D
+360,980	D_esempenho
+360,980	D_ispositivo de entrada
+360,980	Da_ta e hora
+360,980	Data & hora
+360,980	Data _e hora automática
+360	Decimal
+360	Decrementa o número no cursor
+360,870	Define alarmes para lhe acordar
+360,720	Define o diretório de trabalho
+360,720	Define o título da janela inicial
+360,870	Define temporizadores para que você cozinhe apropriadamente sua comida
+360,870	Definir temporizador
+360,800	Dependências
+360	Depreciação da soma dos algarismos dos anos
+360	Depreciação da “soma dos algarismos dos anos”
+360	Depreciação de declínio duplo
+360	Depreciação linear
+360,980	Desabilitado
+360,980	Desaparecer
+360,980	Desativar mudo
+360,980	Descarregando
+360	Descartar alterações a “%s”?
+360	Descobrir configurações dos arquivos
+360,980	Desconhecido
+360,1024	Desculpe, essa tentativa falhou. Por favor, tente novamente.
+360,890	Desculpe, não foi possível renomear “%s” para “%s”: %s
+360,980	Desempenho e consumo de energia alto
+360,980	Desempenho e consumo de energia padrão
+360,980	Desempenho e consumo de energia reduzido
+360	Desenhar espaços
+360,800	Desenhar gráfico como gráfico _suave
+360,780	Desfaz
+360	Desfaz e refaz
+360	Desfaz o comando anterior
+360,960	Desfaz seleção de todos
+360,890	Desfazer
+360	Desktop Publishing Points
+360,1024	Desligar
+360	Desligar…
+360,800	Deslocamento da VM
+360	Deslocamento à direita [>>]
+360	Deslocamento à direita sem sinal [>>>]
+360	Deslocamento à esquerda [<<]
+360	Desvio padrão da amostra
+360	Desvio padrão da população
+360,800	Detalhes
+360,980	Detalhes de hardware e versões de software
+360,800	Determina quais processos mostrar.
+360,870	Devaneio
+360	Dias
+360,870	Dias da semana
+360	Diferenciar _maiúsculas de minúsculas
+360,870	Diferença
+360,800	Digitaliza continuamente pelo vidro de scanner
+360,800	Digitaliza múltiplas páginas
+360,800	Digitaliza todas as páginas pelo alimentador de documentos
+360,800	Digitaliza uma única página
+360,800	Digitalizador de documentos
+360,800	Digitalização
+360	Digite para pesquisar
+360,870	Digitone
+360,800	Diretório
+360	Diretório do último salvamento
+360,800	Diretório para salvar arquivos
+360,800	Disco
+360,980	Disp_ositivo de saída
+360,800	Disponível
+360,800	Dispositivo
+360,800	Dispositivo com o qual deve-se digitalizar
+360,980	Dispositivo de entrada
+360,980	Dispositivo de saída
+360,980	Dispositivos
+360	Diversos
+360	Divide (÷)
+360	Dividir [/]
+360	Divisão de módulo é definido apenas para números reais
+360,800	Documento digitalizado
+360	Documento restaurado
+360,800	Documento salvo
+360	Documentos
+360	Documentos usados recentemente
+360,870	Dois minutos
+360,870	Domingos
+360,800	Dormindo
+360	Duração
+360,870	Duração da soneca
+360,870	Duração do toque
+360	Décadas
+360,890,960	E_xcluir
+360,890	E_xcluir permanentemente
+360,980	Ec_onomia de energia
+360	Editar
+360,870	Editar alarme
+360	Edite arquivos de texto
+360	Editor de Texto
+360	Edição
+360,720	Efeitos _visuais
+360	Efetue cálculos aritméticos, científicos ou financeiros
+360	Eletromagnetismo
+360	Elétron-volts
+360,800	Em uso
+360,720	Emulador de terminal
+360,870	Encanto
+360,800	Encerrar %s?
+360,800	Encerrar falhou em %i: %s
+360,800	Encerrar os %d processos selecionados?
+360,800	Encerrar processo selecionado?
+360,800	Encerrar processos pode resultar em perda de dados, travamentos e falhas de sistema
+360	Encerrar sessão…
+360,980	Energia
+360,980	Energia;Dormir;Suspender;Hibernar;Bateria;Brilho;Escurecer;Vazio;Branca;Monitor;DPMS;Inativo;Bateria;
+360,870	Enrico Nicoletto\nDjavan Fagundes\nFábio Nogueira\nRafael Fontenelle\nLeônidas Araújo\nJuliano de Souza Camargo
+360,780	Enrico Nicoletto\nRafael Fontenelle
+360	Enrico Nicoletto <hiko@duck.com>\nRafael Fontenelle <rafaelff@gnome.org>\nMatheus Barbosa <mdpb.matheus@gmail.com>\nLeônidas Araújo <leorusvellt@hotmail.com>\nJhonata Fernandes <fjhonata14@gmail.com>
+360,1050	Enrico Nicoletto <liverig@gmail.com>\nYuri Otávio <yuriotavio@hotmail.com>\nRafael Fontenelle <rafaelff@gnome.org>\nLeônidas Araújo <leorusvellt@hotmail.com>\nJuliano de Souza Camargo <julianosc@pm.me>
+360,980	Entrada
+360	Entrada de som
+360	Entrada de teclado
+360,800	Envia o sinal para continuar (retomar)
+360,800	Envia o sinal para encerrar (terminar processo)
+360,800	Envia o sinal para forçar o encerramento (matar processo)
+360,800	Envia o sinal para parar (pausar)
+360,800	Enviados
+360,890	Enviando %'d arquivo para a lixeira
+360,890	Enviando %'d arquivos para a lixeira
+360,890	Enviando “%s” para a lixeira
+360	Equação
+360	Equação anterior
+360	Ergs
+360,890	Erro ao copiar.
+360,890	Erro ao criar o diretório %s.
+360,890	Erro ao excluir.
+360	Erro ao iniciar “%s”
+360,890	Erro ao mover arquivos para a lixeira.
+360,890	Erro ao mover.
+360,1024	Erro de autenticação
+360	Erro de estouro de pilha
+360	Erro de esvaziamento de pilha
+360,800	Erro na comunicação com o scanner
+360	Erro: o número de períodos deve ser positivo
+360,800	Escrita em disco
+360,800	Escritos
+360,980	Escu_ro
+360	Espaço
+360	Espaços por _recuo
+360	Espaços por _tabulação
+360	Esperar
+360	Esta ação não pode ser desfeita
+360,800	Estado
+360,980	Estado desconhecido
+360,870	Estado do painel
+360	Estatísticas
+360,890	Este local não parece ser uma pasta.
+360,960	Este tipo de pacote não pode ser modificado
+360,980	Estilo
+360	Estilo de recuo
+360	Estouro de capacidade. Tente um tamanho de palavra maior
+360,780	Estéreo
+360,890	Esvaziando lixeira
+360,890	Esvaziar _lixeira
+360,890	Esvaziar lixeira?
+360	Exabits
+360	Exabytes
+360	Exbibits
+360	Exbibytes
+360,780	Exclui
+360,780	Exclui a gravação
+360	Exclui a linha atual
+360,800	Exclui a página
+360,800	Exclui a página selecionada
+360,960	Exclui arquivos ou pastas de um pacote
+360	Exclui do cursor até o fim da palavra
+360	Exclui do cursor até o fim da parágrafo
+360	Exclui do cursor até o início da palavra
+360	Exclui do cursor até o início da parágrafo
+360,890	Excluindo %'d arquivo
+360,890	Excluindo %'d arquivos
+360,960	Excluindo arquivos de “%s”
+360,890	Excluindo “%s”
+360,870,960	Excluir
+360,890	Excluir Permanentemente “%s”?
+360,890	Excluir permanentemente o item selecionado %'d?
+360,890	Excluir permanentemente os itens selecionados %'d?
+360	Exclusão
+360,720	Executa o argumento para essa opção dentro do terminal
+360	Executa uma nova instância do Editor de Texto (implica em --ignore-session)
+360,800	Executando
+360,960	Exibe a barra lateral.
+360,960	Exibe a visão de árvore das pastas no painel lateral
+360,960	Exibe as propriedades do pacote
+360,720,780,800,870,1050	Exibe informações da versão e sai
+360,980	Exibir número da versão
+360	Exibir números das _linhas
+360	Exibir o mapa de _visão geral
+360	Existem documentos não salvos
+360	Expoente [^ ou **]
+360	Expoente modular é muito grande
+360	Expoente natural
+360	Expoente é muito grande
+360	Exponencial base-10
+360	Exponencial base-2
+360	Exponenciação modular
+360,780	Exporta
+360,800	Exportar
+360,780	Exportar gravação
+360	Expressão mal formada
+360	Expressões re_gular
+360,960	Extensão
+360,960	Extrai o conteúdo dos pacotes na pasta do pacote e sai do programa
+360,960	Extrai pacotes para a pasta especificada e sai do programa
+360,960	Extrai pacotes perguntando a pasta de destino e sai do programa
+360,960	Extraindo arquivos de “%s”
+360,960	Extrair
+360,960	Extrair arquivos
+360,960	Extrair arquivos do pacote
+360,960	Extração concluída com sucesso
+360,960	Extração não realizada
+360,800	FD
+360,780	FLAC
+360	F_echar
+360	Fahrenheit
+360,800	Falha ao digitalizar
+360,800	Falha ao salvar o arquivo
+360	Falha ao salvar o documento
+360,980	Falha na conexão
+360,720	Faltando argumento para o --command
+360	Faltando dígitos após o sinal de menos
+360	Faltando dígitos depois do ponto decimal
+360,800	Faltando permissão de câmera
+360	Faltando símbolo de minutos (′)
+360	Faltando símbolo de segundos (″)
+360	Fatorar
+360	Fatorar [Ctrl+F]
+360	Fatorial [!]
+360	Fatorial de números complexos não é suportado
+360	Fatorial é muito grande
+360,890	Favoritos
+360,870	Fazer uma pesquisa
+360,800	Faça uma cópia digital de suas fotos e documentos
+360,800	Fe_char
+360,720,780,800,870,960,980,1050	Fecha a janela
+360,890	Fecha a janela ou a aba
+360	Fecha o documento
+360,890	Fechar _outras abas
+360,720	Fechar a aba?
+360,720	Fechar a janela?
+360,720,780,800,870,890,960,980,1050	Fechar aba
+360	Fechar pesquisa
+360,800	Fim da VM
+360,870	Finais de semana
+360	Financeiro
+360,960	Focar a localização
+360,870	Fogueira
+360,720	Fonte
+360	Fonte personalizada
+360,980	Fontes de entrada
+360,800	Formato da foto
+360,800	Formato de arquivo que é usado para salvar arquivos de imagem
+360	Formato do número
+360	Formato do resultado
+360,780	Formato preferido
+360,780	Formatos de áudio com suporte:
+360,870	Formigamento
+360,800	Forçar a parada de %s?
+360,800	Forçar a parada de processos pode resultar em perda de dados, travamentos e falhas de sistema
+360,800	Forçar a parada do processo selecionado?
+360,800	Forçar a parada dos %d processos selecionados?
+360	Forçar saída
+360,800	Foto de {date}
+360,800	Francisco Petrúcio Cavalcante Junior\nEvandro Fernandes Giovanini\nAfonso Celso Medina\nRaphael Higino (In memoriam)\nVinicius Pinheiro\nOg Maciel\nVladimir Melo\nHugo Doria\nDjavan Fagundes\nAndré Gondim (In memoriam)\nFábio Nogueira\nRafael Fontenelle\nEnrico Nicoletto\nBruno Lopes\nMatheus Polkorny\nDaniel Coelho\nJuliano de Souza Camargo
+360	Frequência
+360	Funções adicionais
+360	Funções definidas
+360,980	Fuso h_orário
+360,870	Fuso horário atual
+360,800	Galeria
+360	Galões americanos
+360	Galões ingleses
+360,720,780,800,870,890,960,980,1050	Geral
+360,960	Gerenciador de compactação
+360,800	Gerenciamento de documento
+360	Gibibits
+360	Gibibytes
+360	Gigabits
+360	Gigabytes
+360	Gigahertz
+360,800	Gira a página à direita (sentido horário)
+360,800	Gira a página à esquerda (sentido anti-horário)
+360,800	Gira à direita (sentido horário)
+360,800	Gira à esquerda (sentido anti-horário)
+360,800	Gira_r área recortada
+360	Grados
+360	Gramas
+360	Graus
+360	Graus (Decimal)
+360	Graus (D°M′S″)
+360	Graus (°)
+360	Graus, Minutos, Segundos
+360,780	Gravador de som
+360,800	Gravando vídeo
+360,780	Gravar
+360,780	Gravação
+360,780	Gravação %d
+360,800	Gravação de {date}
+360,780	Grave som por meio de microfone e reproduza-o
+360	Gravidade
+360	Grupo [()]
+360,800	Grupo de controle
+360,890	Gustavo Maciel Dias Vieira <gdvieira@zaz.com.br>\nEvandro Fernandes Giovanini <evandrofg@ig.com.br>\nGustavo Noronha Silva <kov@debian.org>\nAlexandre Folle de Menezes <afmenez@terra.com.br>\nGoedson Teixeira Paixão <goedson@debian.org>\nRaphael Higino (In memoriam)\nAfonso Celso Medina <medina@maua.br>\nGuilherme de S. Pastore <gpastore@gnome.org>\nLeonardo Ferreira Fontenelle <leonardof@gnome.org>\nOg Maciel <ogmaciel@gnome.org>\nRodrigo Flores <rodrigomarquesflores@gmail.com>\nVladimir Melo <vmelo@gnome.org>\nFabrício Godoy <skarllot@gmail.com>\nAndré Gondim (In memoriam)\nKrix Apolinário <krixapolinario@gmail.com>\nHenrique P. Machado <hpmachado@gnome.org>\nAntonio Fernandes C. Neto <fernandesn@gnome.org>\nJonh Wendell <jwendell@gnome.org>\nRafael Fontenelle <rafaelff@gnome.org>\nFábio Nogueira <fnogueira@gnome.org>\nFlorêncio Neves <florencioneves@gmail.com>\nEnrico Nicoletto <liverig@gmail.com>\nBruno Lopes da Silva <brunolopesbldsb@gmail.com>\nRicardo Silva Veloso <ricvelozo@gmail.com>\nLeônidas Araújo <leorusvellt@hotmail.com>\nGiovanni Almeida <giovannilombone.io@gmail.com>\nJuliano de Souza Camargo <julianosc@pm.me>
+360	Habilita o uso de trechos registrados com GtkSourceView de dentro do editor.
+360,800	Habilita/desabilita a atualização suave
+360,870	Habilitar alarme
+360	Habilitar trechos
+360	Hectares
+360	Hectopascais
+360	Hectopascal,hectopascal,hPa
+360	Hertz
+360	Hexadecimal
+360,800	Hoje %H∶%M
+360,870	Horas
+360,890	Houve um erro ao copiar o arquivo para %s.
+360,890	Houve um erro ao criar o diretório em %s.
+360,890	Houve um erro ao mover o arquivo para %s.
+360	Houve um erro de conversão de codificações, então um caractere alternativo foi usado.
+360,800	ID
+360,800	ID da última câmera utilizada
+360,800	ID do processo
+360	Identidade
+360,890	Imagens maiores que esse tamanho (em megabytes) não terão miniaturas. O objetivo desta configuração é evitar a geração de miniaturas de arquivos muito grandes, que pode levar muito tempo e usar muita memória.
+360	Impedância no vácuo
+360	Imprime informações da versão e sai
+360	Incrementa o número no cursor
+360	Indica se os dígitos são agrupados em números grandes.
+360	Indica se quaisquer zeros à direita após o ponto numérico (a vírgula) devem ser mostrados no valor de exibição.
+360,980	Indisponível
+360,980	Informações de software
+360,870	Inici_ar
+360	Inicia com a equação dada
+360,800	Inicia um novo documento
+360,800	Iniciado
+360,870	Iniciar
+360,800	Ininterrupto
+360,800	Inode
+360	Insere números no formato científico
+360	Insere números sobrescrito
+360	Insere números subscrito
+360	Insere sinal de menos sobrescrito
+360	Insere um emoji no documento
+360	Inserir código de caractere
+360,890	Inserir local
+360,800	Interrompe a digitalização em andamento
+360,800	Intervalo para digitalizar várias páginas
+360	Inversa da tangente
+360	Inversa da tangente hiperbólica
+360	Inversa do cosseno
+360	Inversa do cosseno hiperbólico
+360	Inversa do seno
+360	Inversa do seno hiperbólico
+360	Inverso (⁻¹)
+360	Inverso [Ctrl+I]
+360,800	Inverter
+360,800	Início da VM
+360,870	Início rápido
+360	Ir
+360,890	Isso abrirá %d aba e janela separada.
+360,890	Isso abrirá %d abas e janelas separadas.
+360,890	Isso abrirá %d janela separada.
+360,890	Isso abrirá %d janelas separadas.
+360,890	Isto abrirá %d aba separada.
+360,890	Isto abrirá %d abas separadas.
+360,890	Itens excluídos permanentemente não podem ser restaurados
+360,800	JPEG (comprimido)
+360,720	Janela
+360,1024	Janela de início de seção
+360,870,1050	Janela maximizada
+360	Janelas
+360,890	Janelas e abas
+360	Jardas
+360	Joule,J,joule,joules
+360	Joules
+360,960	Já existe outro arquivo com o mesmo nome em “%s”.
+360,800	Já existe um arquivo com o nome “%s”. Você deseja substituí-lo?
+360	KJ,kilojoules,kilojoule
+360	Kelvin
+360	Kibibits
+360	Kibibytes
+360	Kilobits
+360	Kilobytes
+360	Kilojoules
+360,800	Lado da página a ser digitalizado
+360,960	Largura da coluna nome
+360	Largura da tabulação
+360	Largura do Recuo
+360,800	Largura do papel em décimos de milímetro
+360,800	Leitura de disco
+360,800	Leônidas Araújo, 2023\nRafael Fontenelle, 2023\nJuliano de Souza Camargo\nÁlvaro Burns
+360	Libra por Polegada Quadrada,Libra por polegada quadrada,libra por polegada quadrada,psi
+360	Libras
+360	Libras por polegada quadrada
+360,800	Lidos
+360,980	Ligue e desligue o Bluetooth e conecte seus dispositivos
+360	Limpa o histórico
+360	Limpa o visor
+360	Limpar entradas
+360	Limpar histórico de arquivos?
+360	Limpar o visor [Tecla Esc]
+360	Lin
+360	Lin %u, Col %u
+360,800	Linha de comando
+360	Linhas
+360,720	Lista de Processos
+360,870	Lista de relógios mundiais a serem mostrados.
+360,980	Lista possíveis nomes de painéis e sai
+360	Litros
+360,800	Livre
+360,890	Lixeira
+360,890	Lixeira está vazia
+360,1050	Locais
+360	Local
+360,720,960	Localiza
+360	Localiza um documento por nome
+360	Localiza/substitui
+360,960	Localizar
+360,720	Localizar no terminal
+360,720	Localizar texto
+360,960,980	Localização
+360,1050	Localização automática
+360	Logaritmo
+360	Logaritmo binário
+360	Logaritmo comum
+360	Logaritmo natural
+360,980	Login;Início de sessão;Nome;Impressão;Digital;Digitais;Avatar;Logotipo;Rosto;Face;Senha;Parental;Restrições;Uso;Utilização;Limite de uso;Criança;Filho;Filha;Garoto;Garota;Infantil;
+360	MJ,megajoules,megajoule
+360,780	MP3
+360	Mac pré-OS X (CR)
+360	Maior divisor comum
+360,800	Mais ações
+360,1050	Manhã
+360,870	Mantenha rastro do tempo
+360,800	Mapas de memória
+360,780	Mapeia tipos de mídia de nomes de predefinições de codificador de áudio.
+360,780	Mapeia tipos de mídia para nomes de predefinições de codificação de áudio. Se não houver mapeamento definido, as configurações padrão de codificação serão usadas.
+360,960	Marcus Brito\nDavid Barzilay\nGustavo Noronha Silva\nGoedson Teixeira Paixão\nAfonso Celso Medina\nOg Maciel\nLeonardo Ferreira Fontenelle\nFábio Nogueira\nFabrício Godoy\nKrix Apolinário\nAntonio Fernandes C. Neto\nIsis Binder\nRafael Fontenelle\nEnrico Nicoletto\nDaniel Dias Rodrigues
+360	Margem
+360	Margem de lucro bruto
+360	Massa
+360	Massa do elétron
+360	Massa do próton
+360	Matemática
+360	Mebibits
+360	Mebibytes
+360,870	Mede o tempo gasto através de um cronômetro preciso
+360	Mediana
+360	Megabits
+360	Megabytes
+360	Megahertz
+360	Megajoules
+360,800	Memória
+360,800	Memória compartilhada
+360,800	Memória e swap
+360,800	Memória gravável
+360,800	Memória residente
+360,800	Memória virtual
+360	Menor múltiplo comum
+360,890	Mensagem de erro sem tratamento: %s
+360,720	Menu
+360,1024	Menu de Desligar
+360,720,800,870,890,960,980,1050	Menu principal
+360	Meses
+360,1050	Meteorologia
+360	Metros
+360	Metros cúbicos
+360	Metros por segundo
+360	Metros quadrados
+360	Microfone
+360	Microgramas
+360	Microlitros
+360	Microssegundos
+360	Micrômetros
+360	Milhas
+360	Milhas náuticas
+360	Milhas por hora
+360	Milhas quadradas
+360	Miligramas
+360	Mililitros
+360	Milissegundos
+360	Milímetro de mercúrio,milímetro de mercúrio,mmHg
+360	Milímetros
+360	Milímetros de mercúrio
+360	Milímetros quadrados
+360,870	Minutos
+360,870	Mistério
+360	Mlb
+360,890,960	Modificado
+360	Modificador inverso [Shift]
+360,800	Modificação de documento
+360,800	Modo Solaris para porcentagem de CPU
+360,800	Modo captura
+360,980	Modo de desempenho ativado por “%s”
+360,980	Modo de desempenho temporariamente desabilitado
+360,980	Modo de desempenho temporariamente desabilitado devido à alta temperatura de operação
+360,800	Modo de digitalização de código QR
+360,980	Modo de economia de energia ativado por “%s”
+360,980	Modo de economia de energia habilitada por causa de bateria baixa. O modo anterior será restaurado quando a bateria estiver suficientemente carregada.
+360,980	Modo de energia
+360,960	Modo de lista
+360,890	Modo de ordenação padrão
+360	Modo de programação tem suporte a conversão entre bases comuns (binário, octal, decimal e hexadecimal), álgebra booleana, complementação de um e de dois, conversão de caractere para código caractere e mais.
+360	Modo financeiro tem suporte a diversas computações, incluindo taxa de juro periódica, valor presente e futuro, depreciação de declinação dupla e linear, e muitos outros.
+360,800	Modo foto
+360,800	Modo gravação
+360	Modo programador
+360	Modo sobrescrito [Ctrl]
+360	Modo subscrito [Alt]
+360,800	Monitor do sistema
+360,800	Monitor;Sistema;Processo;CPU;Memória;Rede;Histórico;Uso;Desempenho;Performance;Tarefa;Gerenciador;Atividade;
+360,780	Mono
+360,800	Mostra a aba de arquivos de sistema
+360,800	Mostra a aba de processos
+360,800	Mostra a aba de recursos
+360,720,780,800,870,890,960,980,1050	Mostra a ajuda
+360,960	Mostra a coluna caminho na janela principal.
+360,960	Mostra a coluna hora na janela principal.
+360,960	Mostra a coluna tamanho na janela principal.
+360,960	Mostra a coluna tipo na janela principal.
+360,800	Mostra a versão de lançamento
+360,890	Mostra a versão do programa.
+360	Mostra ajuda
+360,800	Mostra as dependências do processo na forma de árvore
+360,720,780,800,870,890,960,980,1050	Mostra as preferências
+360,800	Mostra atalhos
+360	Mostra atalhos do teclado
+360,1050	Mostra condições meteorológicas e previsão do tempo
+360,800	Mostra diálogo de aviso ao encerrar processos
+360,800	Mostra memória e swap em IEC
+360,800	Mostra memória em IEC
+360,800	Mostra memória em escala logarítmica
+360,960	Mostra o conteúdo de um pacote como estrutura de uma pasta
+360,960	Mostra o conteúdo de um pacote como uma lista de arquivos
+360,800	Mostra o gráfico de CPU como gráfico de área empilhada
+360,870	Mostra o horário de diferentes cidades ao redor do mundo
+360,800	Mostra o tráfego da rede em bits
+360,800	Mostra o tráfego total da rede em bits
+360,800	Mostra os gráficos de CPU, Memória, Rede e Disco como gráficos suaves usando curvas Bezier
+360	Mostra preferências
+360,800	Mostra todos os sistemas de arquivos
+360,960	Mostra versão
+360,890	Mostra/oculta a barra lateral
+360,890	Mostra/oculta arquivos ocultos
+360,800	Mostrar Memória e swap em IEC
+360,800	Mostrar _dependências
+360	Mostrar a margem di_reita
+360	Mostrar a margem direita
+360,890	Mostrar arquivos _ocultos
+360,890	Mostrar barra lateral
+360,960	Mostrar caminho
+360,960	Mostrar hora
+360,800	Mostrar linhas de composição
+360	Mostrar mapa de visão geral
+360,800	Mostrar memória em IEC
+360,800	Mostrar memória na escala logarítmica
+360,720	Mostrar no _Arquivos
+360	Mostrar números de linha
+360,960	Mostrar tamanho
+360,960	Mostrar tipo
+360,890	Mostrar todas as a_bas
+360,720,890	Mostrar todas as abas
+360,800	Mostrar tráfego _total da rede em bits
+360	Mostrar zeros à direita
+360,800	Mostrar/ocultar linhas de composição
+360,720	Mova a aba para a direita
+360,720	Mova a aba para a esquerda
+360,800	Move a página para a direita
+360,800	Move a página para a esquerda
+360,890	Move aba para direita
+360,890	Move aba para esquerda
+360	Move o documento para uma nova janela
+360	Move para a aba anterior
+360	Move para a aba posterior
+360,890	Move para a lixeira
+360	Move para baixo a linha atual ou linhas selecionadas
+360,890	Move para cima
+360	Move para cima a linha atual ou linhas selecionadas
+360	Move para o começo do documento
+360	Move para o fim do documento
+360	Move para o fim do próximo parágrafo
+360	Move para o início do parágrafo anterior
+360,890	Movendo %'d arquivo para “%s”
+360,890	Movendo %'d arquivos para “%s”
+360,890	Movendo “%s” para “%s”
+360	Movimentos
+360	Mudar unidades de conversão
+360,980	Mudo
+360,800	Muito alta
+360,800	Muito baixa
+360	Multiplica (×)
+360	Multiplicar [*]
+360,800	Máxima
+360	Média
+360	Mês anterior
+360,780	Mês passado
+360,800	Mínima
+360,720	NOME DO DIRETÓRIO
+360,960	N_ovo nome da pasta:
+360	Nanossegundos
+360	Nanômetros
+360,870	Nascer do sol
+360,890	Navegação
+360,980	Nenhum Bluetooth encontrado
+360,980	Nenhum dispositivo de entrada
+360,980	Nenhum dispositivo de saída
+360	Nenhum documento recente
+360,960	Nenhum pacote aberto
+360	Nenhum resultado
+360,870	Nenhum resultado encontrado
+360,890	Nenhum resultado localizado
+360,800	Nenhum scanner detectado
+360,980	Nenhum som sendo reproduzindo
+360,800	Nenhuma
+360,800	Nenhuma câmera encontrada
+360	Nibbles
+360,800	Nice
+360,1050	Noite
+360,800,870,890,960	Nome
+360	Nome da função
+360	Nome da variável
+360,1024	Nome de usuário
+360,800	Nome do arquivo
+360,980	Nome do sistema operacional
+360,890	Nomes de arquivos não podem conter “/”
+360,890	Nomes de pastas não podem conter “/”
+360,800	Normal
+360,890	Nova _aba
+360,890	Nova _janela
+360,890	Nova _pasta
+360,720,890	Nova aba
+360,720,890	Nova janela
+360,890	Nova pasta
+360,870	Novo alarme
+360	Novo documento
+360,890	Novo nome do arquivo
+360,960	Novo p_acote
+360,960	Novo pacote
+360,870	Novo temporizador
+360,980	Não está carregando
+360,1024	Não está na lista?
+360,890	Não existe aplicativo instalado para os arquivos “%s”
+360,890	Não existe “%s” neste local. Será que ele foi movido ou excluído?
+360,720	Não foi possível abrir a pasta
+360,720	Não foi possível abrir link
+360	Não foi possível abrir o arquivo
+360,960	Não foi possível abrir “%s”
+360,890	Não foi possível acessar “%s”
+360,960	Não foi possível adicionar os arquivos ao pacote
+360,800	Não foi possível codificar a página %i
+360,720	Não foi possível colar o texto
+360,800	Não foi possível conectar ao scanner
+360,960	Não foi possível criar a pasta de destino: %s.
+360,960	Não foi possível criar o pacote
+360,890	Não foi possível determinar a localização original de “%s”\u{20}
+360,960	Não foi possível executar a operação
+360,890	Não foi possível exibir “%s”
+360,800	Não foi possível gravar vídeo
+360,800	Não foi possível iniciar a digitalização
+360,890	Não foi possível localizar o arquivo solicitado. Verifique a grafia e tente novamente.
+360,890	Não foi possível localizar “%s”. Verifique a grafia e tente novamente.
+360,960	Não foi possível renomear a pasta
+360,960	Não foi possível renomear o arquivo
+360,890	Não foi possível renomear o item.
+360,890	Não foi possível renomear “%s”, pois um processo está usando-o. Se estiver aberto em outro aplicativo, feche-o antes de renomeá-lo.
+360,800	Não foi possível reproduzir stream da câmera
+360,960	Não foi possível salvar o pacote “%s”
+360,800	Não foi possível tirar foto
+360,980	Não gerenciável
+360,960	Não há suporte a este tipo de pacote.
+360,890	Não há suporte a locais “%s”.
+360	Não há um valor razoável para armazenar
+360	Não perturbe
+360,800	Não pode encerrar processo
+360	Não pode usar a variável embutida ou nomes de constantes
+360	Não pode usar funções embutidas ou nomes de operadores
+360	Não pode usar uma função definida ou nomes de operação
+360	Não pode usar variável definida ou nomes de constantes
+360	Não restaura a sessão na inicialização
+360,960	Não s_obrescrever arquivos mais novos
+360,960	Não sobrescrever arquivos mais novos
+360,890	Não é possível colar arquivos em favoritos
+360,890	Não é possível colar arquivos em recentes
+360,890	Não é possível colar arquivos na lixeira
+360,890	Não é possível manipular esse tipo de local.
+360,720	Não é possível usar ambos os parâmetros --command e positional
+360,980	Níveis de volume
+360,980	Nível de bateria
+360,960	Nível de compressão usado ao adicionar arquivos a um pacote. Possíveis valores: “very-fast”, “fast”, “normal”, “maximum”.
+360	Nós
+360	Número de Euler
+360	Número de _decimais
+360,960	Número de arquivos
+360	Número de períodos
+360,780	O Gravador de som lida automaticamente com o processo de salvamento, desta forma você não precisa ficar com receio de descartar acidentalmente a gravação anterior.
+360,800	O Monitor do sistema é um visualizador de processos e monitor de sistema com interface atraente e fácil de usar.
+360,800	O alimentador de documentos está vazio
+360	O arquivo foi alterado por outro programa.
+360,960	O arquivo já existe em “%s”.  Ao substituí-lo, estará sobrescrevendo seu conteúdo.
+360,960	O arquivo “%s” já existe. Você deseja sobrescrevê-lo?
+360	O atraso em segundos de espera antes de salvar automaticamente um rascunho.
+360	O chão é definido somente para números reais
+360	O complemento de dois é definido apenas para números inteiros positivos
+360	O deslocamento só é possível para valores inteiros
+360,800	O diretório no qual salvar os arquivos. Se não configurado, o diretório Documentos é usado como padrão.
+360	O diretório usado pela última vez em um diálogo de salvar e salvar como.
+360	O documento não salvo foi restaurado.
+360	O fatorial é indefinido para inteiros negativos
+360	O formato para exibir número em
+360,980	O identificador para abrir o último painel de configurações
+360	O inverso da tangente hiperbólica não é definido para valores fora do intervalo [-1, 1]
+360	O inverso do cosseno hiperbólico não é definido para valores inferiores a um
+360	O inverso do cosseno não é definido para valores fora do intervalo [-1, 1]
+360	O inverso do seno não é definido para valores fora do intervalo [-1, 1]
+360,890	O item não pode ser restaurado da lixeira
+360,800	O lado da página a ser digitalizado.
+360	O logaritmo de base 0 ou 1 não é definido
+360	O logaritmo de zero não é definido
+360	O maior divisor comum só é definido para inteiros
+360	O menor múltiplo comum só é definido para inteiros
+360	O nome da função não pode começar com um dígito
+360	O nome da função pode conter apenas dígitos, letras e sublinhados
+360,890	O nome da pasta é muito longo
+360	O nome da variável não pode começar com um dígito
+360	O nome da variável pode conter apenas dígitos, letras e sublinhados
+360,890	O nome do arquivo é muito longo
+360,890	O nome “%s” já é usado neste local. Por favor use um nome diferente.
+360,960	O nome “%s” não é válido porque contêm pelo menos um dos seguintes caracteres: %s, por favor, digite outro nome.
+360,890	O nome “%s” não é válido. Por favor use um nome diferente.
+360,890	O nome “%s” é muito comprido. Por favor, use um nome diferente.
+360,960	O novo nome está vazio, por favor, digite um nome.
+360,960	O novo nome é o mesmo que um antigo, por favor, digite outro nome.
+360	O número de dígitos exibidos após o ponto numérico
+360	O número de espaços para o recuo ou -1 para usar uma largura de tabulação.
+360	O número de espaços representados por uma tabulação.
+360	O resultado é demasiado longo para ser exibido num formato fixo. Tente outros formatos de resultados
+360	O teto é definido somente para números reais
+360	O valor máximo é definido apenas para números reais
+360	O valor mínimo é definido apenas para números reais
+360	O “AND” bit a bit é definido apenas para números inteiros positivos
+360	O “NAND” bit a bit é definido apenas para números inteiros positivos
+360	O “NOR” bit a bit é definido apenas para números inteiros positivos
+360	O “NOT” bit a bit é definido apenas para números inteiros positivos
+360	O “OR” bit a bit é definido apenas para números inteiros positivos
+360	O “XNOR” bit a bit é definido apenas para números inteiros positivos
+360	O “XOR” bit a bit é definido apenas para números inteiros positivos
+360,800	Objeto
+360,960	Obtendo a lista de arquivos
+360,960	Ocorreu um erro ao excluir os arquivos do pacote.
+360,960	Ocorreu um erro ao extrair os arquivos.
+360,960	Ocorreu um erro ao testar o pacote.
+360,960	Ocorreu um erro.
+360	Octal
+360,780,870	Ontem
+360,800	Ontem %H∶%M
+360	Onça troy,Onças troy,ozt
+360	Onças
+360	Onças troy
+360,890	Opa! Alguma coisa deu errado.
+360,780	Opus
+360	Opções da pesquisa
+360,800	Opções de digitalização
+360,890	Opções de visualização
+360,800	Ordem da visão de discos
+360,800	Ordem das colunas de discos
+360,800	Ordem das colunas na visão de processos
+360,890	Ordena
+360,960	Ordenar de modo ascendente ou descendente. Valores possíveis: ascendente, descendente.
+360,800	Ordenação da visão de processos
+360	Os documentos abertos contêm alterações não salvas. As alterações que não forem salvas serão perdidas permanentemente.
+360,870	Os resultados de pesquisa aparecerão aqui
+360	Os tipos de propostas de preenchimento a serem mostrados na lista de autocompletar.
+360	Os vários tipos de espaços para desenhar no editor.
+360	Outros tipos de documentos
+360,960	PACOTE
+360,960	PASTA
+360,800	PDF (documento com múltiplas páginas)
+360,800	PNG (sem perdas)
+360,890	P_rimeira modificação
+360,800	Pa_rar
+360,960	Pacote
+360,960	Pacote não localizado
+360	Pagamento periódico
+360,870	Painel do relógio atual.
+360,980	Painel para exibir
+360,980	Painéis
+360	Palavras
+360	Palavras-chave embutidas
+360	Panorama
+360,780	Para a gravação
+360,960	Para cima
+360,1050	Para começar, selecione uma localização.
+360,800	Para tirar fotos ou vídeos (Fuzzy)
+360,800	Parado
+360,800,870	Parar
+360,800	Parar (pausar) processos pode resultar em perda de dados, travamentos e falhas de sistema
+360,800	Parar gravação
+360,800	Parar temporariamente %s?
+360,800	Parar temporariamente o processo selecionado?
+360,800	Parar temporariamente os %d processos selecionados?
+360	Parsecs
+360	Parte imaginária
+360	Parte real
+360	Pascais
+360	Pascal,pascal,Pa
+360,870	Passos cautelosos
+360,960	Pasta
+360,890	Pasta está vazia
+360,890,960	Pasta pessoal
+360,960	Pastas
+360,890	Pastas com “.” no início dos seus nomes são ocultos
+360,780	Pausa
+360,780	Pausa a gravação
+360,870	Pausa tudo
+360,870	Pausar
+360	Pebibits
+360	Pebibytes
+360	Pedra
+360	Permeabilidade no vácuo
+360	Permissividade no vácuo
+360,800	Permita o uso da câmera nas Configurações
+360	Permutação
+360	Permutação é muito grande
+360	Período
+360	Período de pagamento
+360,800,890,980	Pesquisa
+360	Pesquisa dentro do documento
+360	Pesquisa e substitui dentro do documento
+360,890	Pesquisando…
+360	Pesquisar
+360	Pesquisar & substituir
+360	Pesquisar codificações
+360,980	Pesquisar configurações
+360	Pesquisar documentos
+360,890	Pesquisar pasta atual
+360,980	Pesquisar por string
+360,1050	Pesquisar por uma cidade
+360,1050	Pesquisar por uma cidade ou país
+360,870	Pesquise por cidades
+360	Petabits
+360	Petabytes
+360	Pgt
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,870	Piando
+360,870	Ping Ping
+360	Pintos americanos
+360	Pintos britânicos
+360,980	Placa;Card;Microfone;Microphone;Volume;Desaparecer;Fade;Balanço;Bluetooth;Fone de ouvido com microfone;Headset;Áudio;Saída;Output;Entrada;Input;
+360,980	Plano de fundo
+360,980	Plano de fundo removido
+360,980	Plano de fundo;Papel de parede;Tela;Área de trabalho;Estilo;Claro;Escuro;Aparência;
+360	Polegada de Mercúrio,Polegada de mercúrio,polegada de mercúrio,inHg
+360	Polegadas
+360	Polegadas de mercúrio
+360	Ponto de código unicode
+360,800	Pontos de dados do gráfi_co
+360,1050	Por _hora
+360,960	Por favor, use um nome diferente.
+360,800	Por favor, verifique se o seu scanner está conectado e ligado
+360	Porcentagem [%]
+360	Porção fracionária
+360	Porção inteira
+360	Posição da _margem
+360	Posição da margem direita
+360	Prazo
+360	Prazo composto
+360	Precisão interna
+360,800	Preferências
+360,980	Preferências;Configurações;Ajustes;
+360	Pressão
+360,1050	Previsão por hora
+360	Principal
+360,800	Prioridade
+360,800	Privada e limpa
+360,800	Privada e suja
+360,800	Processos
+360,800	Processos ati_vos
+360	Procura para abrir um documento
+360,800	Procurando por scanners…
+360,800	Procurar
+360,800	Procurar processos e usuários
+360	Programável
+360,800	Pronto para digitalizar
+360	Proporção áurea
+360,800,960	Propriedades
+360	Propriedades do documento
+360,720	Próxima aba
+360,720	Próxima correspondência
+360	Próxima equação
+360	Próximo mês
+360	Página %N de %Q
+360,870	Pássaro
+360	Pés
+360	Pés por segundo
+360	Pés quadrados
+360	Pés-libras
+360,870	Pôr-do-sol
+360,870	Q
+360	Quadrado (²)
+360	Quadrado [Ctrl+2]
+360,960	Qual critério deve ser usado para organizar arquivos. Possíveis valores: “name”, “size”, “type”, “time”, “path”.
+360,800	Qualidade
+360,800	Qualidade para usar na compressão JPEG
+360,800	Qualidade para usar na compressão JPEG.
+360	Quando o Editor de Texto estiver aberto, restaurar a sessão anterior.
+360,890	Quando uma pasta é visitada este visualizador é usado. Valores possíveis são “list-view” (lista) e “icon-view” (ícones).
+360,800	Quantidade de tempo dos pontos de dados nos gráficos de recursos
+360,870	Quarenta e cinco minutos
+360,870	Quartas-feiras
+360	Quartos americanos
+360	Quebra de linha
+360	Quebra de texto
+360,870	Quicando
+360	Quilocalorias
+360	Quilogramas
+360	Quilohertz
+360	Quilopascais
+360	Quilopascal,quilopascal,kPa
+360	Quilowatt-hora
+360	Quilômetros
+360	Quilômetros por hora
+360	Quilômetros quadrados
+360,870	Quintas-feiras
+360,870	Quinze minutos
+360,870	R_emover alarme
+360	Radianos
+360,720	Rafael Fontenelle\nEnrico Nicoletto\nLeônidas Araújo\nGustavo Costa\nGiovanni Almeida\nJuliano de Souza Camargo
+360	Raiz enésima
+360	Raiz quadrada
+360	Raiz quadrada (√)
+360	Raiz quadrada [Ctrl+R]
+360	Raiz é muito grade
+360	Rankine
+360	Rascunho
+360	Rascunho: %s
+360	Realçar a _linha atual
+360	Realçar a linha atual
+360	Realçar chaves e colchetes correspondentes
+360	Realçar chaves e colchetes correspondentes.
+360,800	Recebidos
+360,890	Recentes
+360,890	Recor_tar
+360,800	Recorta a página selecionada
+360	Recorta o texto selecionado para a área de transferência
+360,890	Recortar
+360	Recuar automaticamente novas linhas copiando o recuo da linha anterior.
+360	Recuo
+360	Recuo _automático
+360,800	Recursos
+360,800,980	Rede
+360,980	Rede;Network;IP,LAN;Proxy;WAN;Banda larga;Broadband;Modem;Bluetooth;vpn;DNS;
+360,980	Rede;Network;Sem fio;Wireless;Wi-Fi;Wifi;IP;LAN;Banda larga;Broadband;DNS;Ponto de acesso;Hotspot;
+360	Redefine a ampliação
+360,720	Redefinir tamanho
+360	Reduz
+360	Reduzir
+360,720	Reduzir texto
+360	Refaz
+360	Refaz o comando anterior
+360,890	Refazer
+360,870	Reinicia
+360,870,1024	Reiniciar
+360	Reiniciar…
+360,870	Relógio
+360,980	Relógio;Fuso horário;Localização;
+360,870	Relógios
+360,870	Relógios mundiais
+360,870	Relógios mundiais configurados
+360,870	Relógios para horários mundiais além de alarmes, cronômetro e um temporizador
+360	Remover
+360,980	Remover a imagem de fundo
+360,890	Reno_mear
+360,960	Renomear
+360,890	Renomear arquivo
+360,960	Renomear os arquivos em “%s”
+360,890	Renomear pasta
+360,780,890	Renomeia
+360,960	Renomeia o arquivo ou a pasta em um pacote
+360	Reordena após a aba anterior
+360	Reordena após a próxima aba
+360,800	Reordenar páginas
+360,870	Repete
+360,870	Repetições
+360,780	Reproduz
+360,780	Reproduz / Pausa / Continua
+360,720	Reproduzir _sons
+360,800	Reproduzir som do obturador
+360	Rescunho com alterações restaurado
+360	Resgate
+360,800	Resolução da _imagem
+360,800	Resolução do _texto
+360,800	Resolução para digitalização de imagens
+360,800	Resolução para digitalização de textos
+360	Resolve a equação dada
+360	Restaura
+360	Restaura a aba anteriormente fechada
+360,890	Restaura aba fechada
+360	Restaurar sessão
+360	Resto da divisão
+360,960	Resultado do teste
+360	Retorna para sua sessão anterior quando o Editor de Texto é iniciado
+360,890	Reverter ordenação em novas janelas
+360,720	Rolagem de linha_s
+360,870	S
+360	S_obre a calculadora
+360	Saa
+360,720,780,800,870,890,960,980	Sai
+360	Sai da tela cheia
+360	Sai do aplicativo
+360,1050	Sair
+360,720	Sair da _tela cheia
+360,960	Sal_var como
+360,780	Salva
+360,800	Salva a aba exibida atualmente
+360,960	Salva com outro nome
+360	Salva como
+360,800	Salva o documento digitalizado
+360,960	Salvando “%s”
+360,960	Salvar
+360	Salvar _como
+360	Salvar alterações em “%s”?
+360	Salvar alterações?
+360,800	Salvar como
+360,800	Salvar o documento antes de sair?
+360,800	Salvar o documento atual?
+360,980	Saída
+360	Saída de som
+360,800	Se VERDADEIRO, o monitor do sistema mostra o gráfico da CPU como um gráfico de área empilhada ao invés de um gráfico de linhas.
+360,800	Se VERDADEIRO, o monitor do sistema mostra os gráficos de CPU, Memória, Rede e Disco como gráficos suaves, do contrário, como gráficos de linhas.
+360,800	Se VERDADEIRO, o monitor do sistema opera no “modo Solaris” onde o uso da cpu pela tarefa é dividido pelo número total de CPUs. Caso contrário, opera no “modo Irix”.
+360,890	Se a janela de navegação deve ser maximizada
+360,890	Se a janela de navegação deve ser maximizada por padrão.
+360,870,1050	Se a janela está maximizada.
+360,800	Se as informações sobre todos os sistemas de arquivos devem ser exibidas
+360,800	Se as informações sobre todos os sistemas de arquivos devem ser exibidas (incluindo tipos como “autofs” e “procfs”). Isso pode ser útil para obter uma lista de todos os sistemas de arquivos montados no momento.
+360,800	Se as linhas de composição devem ser mostradas ao usar a câmera
+360	Se ativado, a linha atual será realçada.
+360	Se ativado, o Editor de Texto tentará descobrir as configurações do arquivo a partir demodelines, editorconfig ou configurações específicas de cada idioma.
+360	Se ativado, um mapa geral do arquivo será exibido ao lado do editor.
+360,800	Se deseja salvar imagens como png ou jpeg
+360,800	Se deve gravar o áudio quando gravando um vídeo
+360,800	Se deve reproduzir um som do obturador ao tirar fotos
+360	Se deve ser usada a fonte monoespaçada padrão do sistema.
+360	Se o editor deve inserir espaços múltiplos em vez de tabulações.
+360	Se o texto deve ser quebrado em várias linhas.
+360	Se os números das linhas devem ser mostrados ao lado de cada linha.
+360	Se uma linha de margem deve ser mostrada à direita do editor.
+360,890	Se verdadeiro, arquivos em novas janelas serão ordenados em ordem reversa. Se estiverem organizados por nome, ao invés de ordenar de “a” a “z”, eles serão ordenados de “z” a “a”; se organizados por tamanho, ao invés de em ordem crescente, estarão em ordem decrescente.
+360,800	Se você não salvar, as alterações serão permanentemente perdidas.
+360,870	Segundas-feiras
+360,870	Segundos
+360	Seleciona a linha atual
+360,960	Seleciona todos
+360,890	Seleciona tudo
+360,890	Selecionar
+360,800	Selecionar câmera
+360,980	Selecionar imagem
+360	Selecione o nº de argumentos
+360,980	Selecione um alto-falante
+360,800	Selecione uma cor para “%s”
+360	Seleções
+360,890	Sem arquivos favoritos
+360,890	Sem arquivos recentes
+360,720	Sem conjunto de fontes
+360	Sem histórico para desfazer
+360	Sem histórico para refazer
+360	Sem áudio
+360	Semana %V
+360,780	Semana passada
+360	Semanas
+360,1024	Senha
+360	Seno
+360	Seno hiperbólico
+360,1050	Sensação de %.0f°
+360,870	Sextas-feiras
+360,870	Silêncio
+360	Sinal
+360,800	Sinalizadores
+360,870	Sino de travessia
+360,870	Sino de vidro
+360,870	Sino escolar
+360,980	Sistema
+360,890	Sistema operacional
+360,800	Sistemas de arquivos
+360,870	So_neca
+360,980	Sobre
+360,980	Sobre o Configur_ações
+360,980	Som
+360,870	Som do alarme
+360	Soma
+360	Soma dos quadrados
+360,870	Sonar
+360,870	Soneca
+360,980	Sua Conta
+360,800	Subs_tituir
+360	Substituir
+360,960	Substituir _nada
+360,960	Substituir _todos
+360	Substituir _tudo
+360,960	Substituir arquivo “%s”?
+360	Subtrair [-]
+360,980	Subwoofer
+360,980	Superfície instável detectada: modo de desempenho temporariamente indisponível. Coloque o dispositivo em uma superfície estável para restaurar.
+360	Suspender
+360,800	Swap
+360,870	Sábados
+360	Séculos
+360,870	T
+360,980	T_ransição
+360	Tabulação
+360,890,960	Tamanho
+360,960	Tamanho comprimido
+360,800	Tamanho da VM
+360,890	Tamanho máximo de imagem para gerar miniatura
+360,960	Tamanho não compactado
+360	Tangente
+360	Tangente hiperbólica
+360,1050	Tarde
+360	Tau
+360	Taxa
+360,960	Taxa de compressão
+360	Taxa de juro periódica
+360	Tebibits
+360	Tebibytes
+360,980	Teclado
+360,720	Tela cheia
+360,980	Telas
+360	Temperatura
+360,870	Tempo
+360,800	Tempo da CPU
+360,800	Tempo em milissegundos entre atualizações da lista de dispositivos
+360,800	Tempo em milissegundos entre atualizações da visão de processos
+360,800	Tempo em milissegundos entre atualizações dos gráficos
+360,870	Tempo esgotado!
+360,870	Temporizador
+360,800	Temporizador de contagem regressiva
+360,870	Tente uma pesquisa diferente
+360	Terabits
+360	Terabytes
+360	Terahertz
+360,720	Terminal
+360	Termo financeiro
+360	Termodinâmica
+360,870	Terças-feiras
+360,960	Testando “%s”
+360,980	Testar alto-falantes
+360	Teto
+360	Teto (⌈⌉)
+360	Teto [Ctrl+[]]
+360,1024	Texto grande
+360	Texto simples
+360,800,960	Tipo
+360,960	Tipo de ordenação
+360	Tipo do _documento
+360	Tipo do documento
+360,800	Tipo do documento a ser digitalizado
+360,800	Tira foto ou começa gravação
+360,800	Tirar foto
+360,800	Tire fotos e vídeos
+360,800	Tire fotos e vídeos em seu computador, tablet ou telefone.
+360,800	Todas as páginas a partir do ali_mentador
+360,870	Todo dia
+360	Todos caracteres
+360,960	Todos os arquivos
+360,890	Todos os itens na Lixeira serão excluídos permanentemente
+360,960	Todos os pacotes
+360	Toneladas
+360,800	Total
+360,800	Total de escrita em disco
+360,800	Total de leitura de disco
+360,800	Total enviados
+360,800	Total escritos
+360,800	Total lidos
+360,800	Total recebidos
+360,800	Tradutores do GNOME:\n  Enrico Nicoletto <liverig@gmail.com>\n  Fábio Nogueira <fnogueira@gnome.org>\n  Isaac F. Ferreira Filho <isaacmob@riseup.net>\n  Rafael Fontenelle <rafaelff@gnome.org>\n  Leônidas Araújo <leorusvellt@hotmail.com>\n  Juliano de Souza Camargo <julianosc@pm.me>\n\nTradutores do Launchpad:\n  André Gondim https://launchpad.net/~andregondim\n  Beatriz Vital https://launchpad.net/~vitalb\n  Benjamim Gois https://launchpad.net/~benjamim-gois\n  Celio Alves https://launchpad.net/~celio.alves\n  Celio Ricardo Quaio Goetten https://launchpad.net/~celioric\n  Celso H. L. S. Junior https://launchpad.net/~celsojunior\n  Douglas Santos https://launchpad.net/~douglasrpg\n  Fábio Nogueira https://launchpad.net/~fnogueira\n  Matheus Pacheco de Andrade https://launchpad.net/~matheusp-andrade-deactivatedaccount\n  Neliton Pereira Jr. https://launchpad.net/~nelitonpjr\n  Pablo Diego Moço https://launchpad.net/~pablodm89\n  Paulo José https://launchpad.net/~pauloup\n  Rafael Neri https://launchpad.net/~rafepel\n  Rafael Zenni https://launchpad.net/~rafaeldz\n  Salomão Carneiro de Brito https://launchpad.net/~salomaocar\n  Tiago Hillebrandt https://launchpad.net/~tiagohillebrandt\n  Vinicius Almeida https://launchpad.net/~vinicius-algo\n  Vitor da Silva Gonçalves https://launchpad.net/~vitorsgoncalves\n  Vítor Avelino https://launchpad.net/~vitoravelino\n  andbelo https://launchpad.net/~andbelo\n  kahue https://launchpad.net/~kahuemm\n  millemiglia https://launchpad.net/~dnieper650
+360,980	Tradutores do GNOME:\n  Enrico Nicoletto <liverig@gmail.com>\n  Fábio Nogueira <fnogueira@gnome.org>\n  Isaac F. Ferreira Filho <isaacmob@riseup.net>\n  Rafael Fontenelle <rafaelff@gnome.org>\n  Leônidas Araújo <leorusvellt@hotmail.com>\n  Yuri Otávio Lopes Gomes <yuriotavio@hotmail.com>\n\nTradutores do Launchpad:\n  André Gondim https://launchpad.net/~andregondim\n  Beatriz Vital https://launchpad.net/~vitalb\n  Benjamim Gois https://launchpad.net/~benjamim-gois\n  Celio Alves https://launchpad.net/~celio.alves\n  Celio Ricardo Quaio Goetten https://launchpad.net/~celioric\n  Celso H. L. S. Junior https://launchpad.net/~celsojunior\n  Douglas Santos https://launchpad.net/~douglasrpg\n  Fábio Nogueira https://launchpad.net/~fnogueira\n  Matheus Pacheco de Andrade https://launchpad.net/~matheusp-andrade-deactivatedaccount\n  Neliton Pereira Jr. https://launchpad.net/~nelitonpjr\n  Pablo Diego Moço https://launchpad.net/~pablodm89\n  Paulo José https://launchpad.net/~pauloup\n  Rafael Neri https://launchpad.net/~rafepel\n  Rafael Zenni https://launchpad.net/~rafaeldz\n  Salomão Carneiro de Brito https://launchpad.net/~salomaocar\n  Tiago Hillebrandt https://launchpad.net/~tiagohillebrandt\n  Vinicius Almeida https://launchpad.net/~vinicius-algo\n  Vitor da Silva Gonçalves https://launchpad.net/~vitorsgoncalves\n  Vítor Avelino https://launchpad.net/~vitoravelino\n  andbelo https://launchpad.net/~andbelo\n  kahue https://launchpad.net/~kahuemm\n  millemiglia https://launchpad.net/~dnieper650
+360	Trigonometria
+360,870	Trinta minutos
+360,800	Trocar de câmera
+360,870	Três minutos
+360,720	TÍTULO
+360	U
+360,800	Um ID que representa a última câmera utilizada
+360,870	Um aplicativo de relógio simples e elegante. Ele inclui relógios mundiais, alarmes, cronômetro e um temporizador.
+360,890	Um arquivo com este nome já existe
+360,960	Um arquivo com o nome “%s” já existe.\n\n%s
+360,890	Um arquivo não pode se chamar “.” ou “..”
+360,720	Um comando ainda está em execução, fechar esta aba irá encerrá-lo e pode causar resultados inesperados
+360,720	Um comando ainda está em execução, fechar esta janela irá encerrá-lo e pode causar resultados inesperados
+360,870	Um minuto
+360,1050	Um pequeno aplicativo que permite a você monitorar as atuais condições meteorológicas da sua cidade, ou qualquer lugar do mundo.
+360,720	Um simples emulador de terminal fácil de usar para o ambiente GNOME.
+360	Uma fonte personalizada para usar no editor.
+360,870	Uma hora
+360	Uma hora atrás
+360,890	Uma pasta com este nome já existe
+360,960	Uma pasta com o nome “%s” já existe.\n\n%s
+360,890	Uma pasta não pode se chamar “.” ou “..”
+360	Unidade de massa atômica
+360	Unidade de ângulo: %s
+360	Unidade imaginária
+360	Unidade termal britânca
+360	Unidade “%s” é desconhecida
+360	Unidades astronômicas
+360	Unidades de rack
+360	Unix/Linux (LF)
+360	Usar a fonte do sistema
+360,960	Usar o sistema de notificação para notificar a finalização da operação
+360,720	Usar padrão do _sistema
+360,780	Use o botão <b>Gravar</b> para efetuar gravações de sons
+360,960	Use “all-files” para ver todos os arquivos no pacote em uma lista única, use “as-folder” para navegar no pacote como uma pasta.
+360,800	Uso
+360,800	Usuário
+360,980	Usuários
+360,890	Vai para a Pasta pessoal
+360	Vai para a linha
+360,890	Vai para a próxima aba
+360,870	Vai para a próxima seção
+360,870	Vai para a seção anterior
+360,870	Vai para a seção de alarmes
+360,870	Vai para a seção de cronômetro
+360,870	Vai para a seção de mundial
+360,870	Vai para a seção de temporizador
+360,980	Vai para o painel anterior
+360	Valor absoluto
+360	Valor absoluto [||]
+360	Valor de precisão
+360	Valor futuro
+360	Valor máximo
+360	Valor mínimo
+360	Valor presente
+360	Variáveis definidas
+360	Variáveis e constantes
+360	Variância amostral
+360	Variância populacional
+360	Veja e edite arquivos de texto
+360,800	Veja e gerencie recursos do sistema
+360,980	Veja informações sobre seu sistema
+360,980	Veja o estado da sua bateria e altere as configurações de economia de energia
+360,800	Veja os processos atuais e monitore o estado do sistema
+360	Velocidade
+360	Velocidade da luz
+360,960	Ver a barra lateral
+360,960	Ver como uma pas_ta
+360,960	Ver todos os _arquivos
+360	Vf
+360	Vida
+360,870	Violão
+360,800	Virar as páginas pares de cabeça para baixo
+360,800	Virar as páginas ímpares de cabeça para baixo
+360,890	Visualizador padrão de pastas
+360,890,960	Visualização
+360,890	Visão do conteúdo
+360,890	Visão em grade
+360,890	Visão em lista
+360,1050	Visão mundial
+360,800	Visões
+360,960	Você deve especificar um nome para o pacote.
+360,720	Você está colando um comando que executa como um administrador
+360,870	Você já tem um alarme para este horário
+360,960	Você não pode adicionar um pacote a ele mesmo.
+360,890	Você não pode copiar uma pasta para dentro de si mesma.
+360,890	Você não pode mover uma pasta para dentro de si mesma.
+360,960	Você não possui as permissões corretas.
+360,960	Você não possui permissão para criar um pacote nesta pasta
+360,890	Você não tem as permissões necessárias para renomear “%s”.
+360,890	Você não tem permissões para acessar o local solicitado.
+360	Você pode optar por esperar um pouco para ver se o aplicativo continua ou pode forçar que o aplicativo seja fechado completamente
+360,890	Você tem certeza que quer abrir todos os arquivos?
+360,980	Vol_ume de saída
+360,780	Volta
+360,870	Volta %i
+360,780	Volta 10s
+360,890	Volta para a aba anterior
+360,890,960	Voltar
+360,980	Volume
+360,980	Volume de e_ntrada
+360,780	Vorbis
+360	Vp
+360,1050	Weather;Meteorologia;Forecast;Previsão;
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360	Xícaras métricas
+360	Yobibits
+360	Yobibytes
+360	Yottabits
+360	Yottabytes
+360	Zebibits
+360	Zebibytes
+360	Zero elevado a zero é indefinido
+360	Zettabits
+360	Zettabytes
+360,800	Zumbi
+360	[ARQUIVOS…]
+360,890	[URI…]
+360,960	[somente leitura]
+360,980	_24 horas
+360,890	_A-Z
+360,890,960	_Abrir
+360,720	_Abrir link
+360,960	_Abrir o pacote
+360,890	_Abrir tudo
+360,870	_Adicionar
+360,980	_Adicionar imagem…
+360,870	_Adicionar relógio mundial
+360	_Agrupar dígitos
+360,870,890	_Ajuda
+360,800	_Alertar antes de encerrar ou forçar a parada de processos
+360,800	_Arquivos abertos
+360,800,870	_Atalhos de teclado
+360,800	_Atalhos do teclado
+360,800	_Atraso em segundos
+360	_Automático
+360,980	_Balanço
+360,720,800,870,890,960	_Cancelar
+360	_Caractere
+360,800	_Carta
+360	_Científico
+360	_Codificação
+360,980	_Configuração
+360,800,870	_Continuar
+360,720,890	_Copiar
+360,890	_Criar
+360,870	_Cronômetro
+360,980	_Data e hora
+360	_Descartar
+360,800	_Descartar alterações
+360	_Descartar alterações e recarregar
+360	_Descartar tudo
+360	_Descobrir configurações do documento
+360,800	_Desenhar gráfico da CPU como gráfico de área empilhada
+360,890,980	_Desfazer
+360,890	_Desfazer a criação da pasta
+360,890	_Desfazer a cópia
+360,890	_Desfazer a cópia de %d item
+360,890	_Desfazer a cópia de %d itens
+360,890	_Desfazer a duplicação
+360,890	_Desfazer a duplicação de %d item
+360,890	_Desfazer a duplicação de %d itens
+360,890	_Desfazer a operação de mover
+360,890	_Desfazer mover para a lixeira
+360,890	_Desfazer o mover de %d item
+360,890	_Desfazer o mover de %d itens
+360,890	_Desfazer renomeação
+360,1050	_Diariamente
+360,800	_Digitalizar
+360,800	_Dividir uso da CPU pela contagem de CPU
+360,800	_Encerrar
+360,800	_Encerrar processo
+360	_Engenharia
+360,890	_Esvaziar lixeira
+360,780	_Exportar
+360,960	_Extrair
+360,720,800,890,960	_Fechar
+360	_Fixo
+360,720	_Fonte personalizada
+360,980	_Formato da hora
+360,800	_Forçar a parada
+360,800	_Gravar áudio
+360,800	_Habilitar atualização suave
+360,960	_Ignorar
+360,800	_Imagem
+360	_Imprimir
+360	_Inserir
+360,800	_Intervalo de atualização em segundos
+360,800	_Lados a digitalizar
+360,870	_Limpar
+360	_Limpar histórico
+360	_Limpar tudo
+360	_Line Feed
+360,800	_Linhas de composição
+360	_Localizar/substituir
+360,960	_Manter a estrutura do diretório
+360,800	_Mapas de memória
+360,800	_Meus processos
+360,960	_Mostrar os arquivos
+360,720	_Mostrar todas as abas
+360,800	_Mostrar velocidade da rede em bits
+360,890	_Mover para a lixeira
+360,890	_Mover para nova janela
+360,870	_Mundial
+360,800	_Múltiplas páginas a partir do vidro do scanner
+360,800	_Nenhum
+360,980	_Nome
+360,890	_Nome da pasta
+360,720	_Nova janela
+360	_Novo arquivo vazio
+360,960	_Novo nome do arquivo:
+360,800	_Ofício
+360,980	_Padrão
+360,870	_Parar
+360,800,870	_Pausar
+360,800	_Personalizar
+360,720,800,890	_Preferências
+360,800	_Processos
+360,800,960	_Propriedades
+360,800	_Página única
+360	_Quebrar linhas automaticamente (Alt+W)
+360,800	_Recursos
+360,890	_Refazer
+360,890	_Refazer a criação da pasta
+360,890	_Refazer a cópia
+360,890	_Refazer a cópia de %d item
+360,890	_Refazer a cópia de %d itens
+360,890	_Refazer a duplicação
+360,890	_Refazer a duplicação de %d item
+360,890	_Refazer a duplicação de %d itens
+360,890	_Refazer a operação de mover
+360,890	_Refazer mover para a lixeira
+360,890	_Refazer o mover de %d item
+360,890	_Refazer o mover de %d itens
+360,890	_Refazer renomeação
+360,890,960	_Renomear
+360,800	_Reordenar páginas
+360,890	_Restaurar da lixeira
+360	_Restaurar sessão
+360,720	_Rolagem ilimitada
+360,800	_Sair sem salvar
+360,800	_Salvar
+360,720,890	_Selecionar tudo
+360,800	_Sistemas de arquivos
+360,980	_Sobre
+360,890	_Sobre o Arquivos
+360,720	_Sobre o Console
+360,800	_Sobre o Câmera
+360,800	_Sobre o Digitalizador de documentos
+360	_Sobre o Editor de texto
+360,1050	_Sobre o Meteorologia
+360,800	_Sobre o Monitor do sistema
+360,870	_Sobre o relógios
+360,800	_Som do obturador
+360,960	_Substituir
+360,980	_Subwoofer
+360,890	_Tamanho
+360,800	_Tamanho da página
+360,720	_Tela cheia
+360,870	_Temporizador
+360	_Tentar novamente
+360,980	_Testar
+360,960	_Testar integridade
+360,800	_Texto
+360,890	_Tipo
+360,960	_Todos os arquivos
+360,800	_Todos os processos
+360,980	_Usuários
+360,870	_Volta
+360,890	_Z-A
+360	_Zeros à direita
+360	acre,acres
+360	ano,anos
+360	ano-luz,anos-luz,al
+360,800	arquivo
+360	bit,bits,b
+360	braça,braças,ftm,br
+360	btu,BTU
+360	byte,bytes,B
+360	cabo,cabos,cb
+360	calorias,caloria,cal
+360	centímetro,centímetros,centimetro,centimetros,cm
+360	cm²
+360,720	comando;command;prompt;cmd;linha de comando;commandline;executar;run;shell;terminal;kgx;kings cross;
+360,980	compartilhar;compartilhamento;bluetooth;obex;
+360	cup,cups,cp,xíc
+360	cálculo;cálculos;aritmético;científico;científica;financeiro;financeira;aritmética;
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360	dia,dias
+360,980	dispositivo;sistema;informação;informações;nome de máquina; hostname;memória;processado;cpu;versão;aplicativo;padrão;preferido;cd;dvd;usb;áudio;som;vídeo;disco;unidade;removível;mídia;autorun;autoinicialização;autoinicializável;winver;
+360,980	dispositivo;sistema;informações;detalhes;nome do host;memória;processador;versão;software;operacional;sistema operacional;modelo;idioma;região;país;formatos;números;unidades;relógio;fuso horário;data;localização;remoto;desktop;rdp;vnc;ssh;
+360	década,décadas
+360	electronvolt,electronvolts,ev
+360,870	em
+360	ergs,erg
+360	escrever;escreva;notas;bloco de notas;
+360	exabit,exabits,Eb
+360	exabyte,exabytes,EB
+360	exbibit,exbibits,Eib
+360	exbibyte,exbibytes,EiB
+360	ft²
+360	galão,galões,gal
+360	gibibit,gibibits,Gib
+360	gibibyte,gibibytes,GiB
+360	gigabit,gigabits,Gb
+360	gigabyte,gigabytes,GB
+360	gigahertz,GHz
+360	grado,grados,gon
+360	grama,gramas,g
+360	grau,graus,grau
+360	hectar,hectares,ha,he
+360	hertz,Hz
+360	hora,horas
+360,870	hora;temporizador;alarme;relógio mundial;cronômetro;fuso horário;
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360	jarda,jardas,yd
+360	k,K,Kelvin,kelvin
+360	kibibit,kibibits,Kib
+360	kibibyte,kibibytes,KiB
+360	kilobit,kilobits,kb,Kb
+360	kilobyte,kilobytes,kB,KB
+360	km²
+360	kwh,kWh,kilowatt-hora,kilowatthora
+360	libra,libras,lb,lbs
+360	litro,litros,l,L
+360	mebibit,mebibits,Mib
+360	mebibyte,mebibytes,MiB
+360	megabit,megabits,Mb
+360	megabyte,megabytes,MB
+360	megahertz,MHz
+360	mes,meses
+360	metro,metros,m
+360	metros por segundo,mps
+360	micrograma,microgramas,μg,ug
+360	microssegundo,microssegundos,us,μs
+360	micrômetro,micrômetros,micrometro,micrometers,um
+360	milha,milhas,mi
+360	milhasph,milhas por hora,mi/h,miph,mph
+360	miligrama,miligramas,mg
+360	mililitro,mililitros,mL,ml,cm³
+360	milissegundo,milissegundos,ms
+360	milímetro,milímetros,milimetro,millimeters,mm
+360	minuto,minutos
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	nanossegundo,nanossegundos,ns
+360	nanômetro,nanômetros,nanometers,nm
+360	nibble,nibbles
+360	nmi
+360,800	não disponível
+360	nó,kt,kn,nd,knot,knots
+360	onça,onças,oz
+360,960	pacotes gzip (.tar.gz, .tgz)
+360,960	pacotes xz (.tar.xz)
+360,960	pacotes zip (.zip)
+360	para
+360	parsec,parsecs,pc
+360	pebibit,pebibits,Pib
+360	pebibyte,pebibytes,PiB
+360	pedra,st,pedras
+360	petabit,petabits,Pb
+360	petabyte,petabytes,PB
+360,800	picture;photos;camera;webcam;snapshot;imagem;fotos;camera;webcam;captura;imagens;
+360	pinto,pintos,pt
+360,800	pipe
+360	polegada,polegadas,in,"
+360	ponto,pt,pontos,pts
+360	pps,pés por segundo,pésps
+360	pé,pés,ft
+360	pé-libra,pé-libras,ft-lb,ft-lbs
+360	quarto,quartos,qt
+360	quilocalorias,calorias,caloria,cal
+360	quilograma,quilogramas,kilograma,kilogramas,kg,kgs
+360	quilohertz,quilo-hertz,kilohertz,kHZ
+360	quilômetro,quilômetros,kilometro,kilometros,km
+360	quilômetros por hora,qmph,qmp,kmph,kmh,kph
+360	radiano,radianos,rad
+360	segundo,segundos,s
+360	semana,semanas
+360,800	socket local
+360	século,séculos
+360	tebibit,tebibits,Tib
+360	tebibyte,tebibytes,TiB
+360	terabit,terabits,Tb
+360	terabyte,terabytes,TB
+360	terahertz,THz
+360,800	tipo desconhecido
+360	tonelada,toneladas
+360	ua
+360	x
+360	yobibit,yobibits,Yib
+360	yobibyte,yobibytes,YiB
+360	yottabit,yottabits,Yb
+360	yottabyte,yottabytes,YB
+360	zebibit,zebibits,Zib
+360	zebibyte,zebibytes,ZiB
+360	zettabit,zettabits,Zb
+360	zettabyte,zettabytes,ZB
+360,960	zip;tar;extrair;descompactar;
+360	Área
+360,780	Áudio;Aplicativo;Gravador;Sons;Som;
+360	Ângulo
+360	É necessário um valor inteiro para fatorar
+360,890	Última _modificação
+360,960	Última modificação
+360,960	“%s” criado com sucesso
+360,780	“%s” excluído
+360,890	“%s” movido para a lixeira
+360	“%s” não está respondendo
+360,890	“%s” removido dos favoritos
+360	“AND” bit a bit
+360	“NAND” bit a bit
+360	“NOR” bit a bit
+360	“NOR” exclusivo bit a bit
+360	“NOT” bit a bit
+360	“OR” bit a bit
+360	“OR” exclusivo bit a bit

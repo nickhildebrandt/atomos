@@ -1,0 +1,2018 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `tr`:
+# 2013 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,780	"%s" silindi
+360,980	%%%d
+360,890	%'d dosya siliniyor
+360,890	%'d dosya çöpe atılıyor
+360,890	%'d dosya “%s” içine kopyalanıyor
+360,890	%'d dosya “%s” içine taşınıyor
+360	%-d %B %Y
+360	%-e %b %a_%R
+360	%-e %b %a_%R:%S
+360	%-e %b %a_%l∶%M %p
+360	%-e %b %a_%l∶%M∶%S %p
+360,1024	%-e %b_%R
+360	%-e %b_%R:%S
+360	%-e %b_%l∶%M %p
+360	%-e %b_%l∶%M∶%S %p
+360,1050	%.0f° gibi hissediliyor
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%V. Hafta
+360	%a %R
+360	%a %R∶%S
+360,800	%a %l∶%M %p
+360	%a %l∶%M %p
+360	%a %l∶%M∶%S %p
+360,800	%b %d %Y
+360,800	%b %d %l∶%M %p
+360,1050	%b %e
+360	%d
+360,800	%d Süreç Sonlandırılsın Mı?
+360,980	%d arka plan kaldırıldı
+360,780	%d ay önce
+360,1050	%d ay önce güncellendi.
+360,1050	%d dakika önce güncellendi.
+360,890	%d dosya çöpe taşındı
+360,890	%d dosyanın yıldızı kaldırıldı
+360,800	%d dpi
+360,800	%d dpi (taslak)
+360,800	%d dpi (yüksek çözünürlük)
+360,800	%d dpi (öntanımlı)
+360,780	%d gün önce
+360,1050	%d gün önce güncellendi.
+360,780	%d hafta önce
+360,1050	%d hafta önce güncellendi.
+360,1050	%d saat önce güncellendi.
+360,780	%d yıl önce
+360,890	%d ögenin Kopyalanmasını _Geri Al
+360,890	%d ögenin Taşınmasını Geri _Al
+360,890	%d ögenin İkizlenmesini _Geri Al
+360,890	%d ögeyi _Yeniden Kopyala
+360,890	%d ögeyi _Yeniden Taşı
+360,890	%d ögeyi _Yeniden İkizle
+360	%d-bit
+360	%e %B %Y %A
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,800	%i üstünde öldürme başarısız: %s
+360,870	%i. Tur
+360,800	%i. sayfa kodlanamıyor
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Metin Düzenleyici
+360,800	%s (PID %u)
+360	%s (Yönetici)
+360	%s (yeni)
+360,1050	%s / %s
+360,800	%s Durmaya Zorlansın Mı?
+360,800	%s Geçici Olarak Durdurulsun Mu?
+360,800	%s Sonlandırılsın Mı?
+360,870	%s alarmı geçti
+360,870	%s dakika
+360,870	%s gün
+360,870	%s için alarm ayarlandı
+360,890	%s içinde dizin oluştururken hata oluştu.
+360,870	%s saat
+360,870	%s saat geri
+360,870	%s saat ileri
+360,870	%s saatine dek ertelendi
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: %s saatine dek ertelendi
+360	%u yıl önce
+360	%u/%u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360,720	--command için eksik argüman
+360,720	--command ve konumsal parametreler birlikte kullanılamaz
+360	06
+360,870	1 dakika
+360,870	1 dk
+360,870	1 sa.
+360,720	1-9. Sekmeye Geç
+360,870	10 dakika
+360,720	10. Sekmeye Geç
+360,800	10sn
+360,780	10sn Geri Sar
+360,780	10sn İleri Sar
+360,870	15 dakika
+360,870	15 dk.
+360	16-bit
+360,870	2 dakika
+360,870	2 dk
+360,870	20 dakika
+360,870	3 dakika
+360,870	3 dk
+360,870	30 dakika
+360,870	30 dk.
+360	32-bit
+360,800	3sn
+360,870	45 dakika
+360,870	45 dk
+360,800	4×6
+360,870	5 dakika
+360,870	5 dk.
+360	64-bit
+360	8-bit
+360,720	<b>Başlatılamadı</b> — %s
+360,720	<b>Salt Okunur</b> — Komut çıktı
+360,720	<b>Salt Okunur</b> — Komut, %i koduyla çıktı
+360	=
+360	ABD Galonu
+360	ABD Kuart
+360	ABD Pinti
+360,960	ARŞİV
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,800,870,890,960	Ad
+360,960	Ad sütununun genişliği
+360,890	Adı “.” ile başlayan dosyalar gizlidir
+360,890	Adı “.” ile başlayan klasörler gizlidir
+360	Adıyla dosya bul
+360	Akre
+360,1050	Akşam
+360,870	Ala_rmlar
+360	Alan
+360,870	Alarm
+360,870	Alarm Ekle
+360,870	Alarm Sesi
+360,870	Alarm _Ekle
+360,870	Alarm geçti
+360,870	Alarm Çalıyor
+360,870	Alarmlar Bölümüne Git
+360,870	Alarmı Düzenle
+360,870	Alarmı Etkinleştir
+360,870	Alarmı _Kaldır
+360	Alt Simge Sayılarını Gir
+360	Altsimge Kipi [Alt]
+360	Altın Oran
+360,800	Alınıyor
+360,890	Amanın! Bir şey yanlış gitti.
+360	Ana Kütle Standart Sapması
+360	Ana Kütle Varyansı
+360,720,800,870,890,960,980,1050	Ana Menü
+360,960	Ana pencerede boyut sütununu görüntüle.
+360,960	Ana pencerede tür sütununu görüntüle.
+360,960	Ana pencerede yol sütununu görüntüle.
+360,960	Ana pencerede zaman sütununu görüntüle.
+360,1050	Ana pencerenin genişliği.
+360,1050	Ana pencerenin yüksekliği.
+360,800,960	Ara
+360	Ara ve Değiştir
+360,890,980	Arama
+360,870	Arama Gerçekleştir
+360	Arama Seçenekleri
+360,870	Arama sonuçları burada görünecek
+360	Aramayı Kapat
+360,980	Aramayı iptal et
+360,890	Aranıyor…
+360,720	Argümanı uçbirimin içinde bu seçeneğe çalıştır
+360	Aritmetik, bilimsel ve finansal hesaplamalar gerçekleştirir
+360,980	Arka Plan
+360,980	Arka Planı Kaldır
+360,980	Arka plan görüntüsü veya kullanıcı arayüzü renklerinizi değiştirin
+360,980	Arka plan kaldırıldı
+360,980	Arka plan;Arkaplan;Duvar kağıdı;Ekran;Masaüstü;Biçim;Biçem;Stil;Aydınlık;Açık;Karanlık;Koyu;Görünüm;Görünüş;
+360,960	Arşiv
+360,960	Arşiv Açılmadı
+360,960	Arşiv Yöneticisi
+360,960	Arşiv adı belirtmelisiniz.
+360,960	Arşiv aç
+360,960	Arşiv aç ya da yenisini oluştur.
+360,960	Arşiv bulunamadı
+360,960	Arşiv oluştur ve değiştir
+360,960	Arşiv oluşturulamadı
+360,960	Arşiv sınanırken hata oluştu.
+360,960	Arşiv türü desteklenmiyor.
+360,960	Arşiv özelliklerini gör
+360,960	Arşivde saklanan klasörleri yeniden oluştur
+360,960	Arşivdeki dosya veya klasörü yeniden adlandır
+360,960	Arşivdeki tüm dosyaları tek bir listede görüntülemek için “all-files”, arşivi bir klasör olarak gezinmek için “as-folder” kullanın.
+360,960	Arşivden dosya veya klasör sil
+360,960	Arşivden dosyalar silinirken hata oluştu.
+360,960	Arşive dosya eklerken kullanılan sıkıştırma düzeyi. Olası değerler: very-fast (çok hızlı), fast (hızlı), normal, maximum (en yüksek).
+360,960	Arşivi _Aç
+360,960	Arşivin içeriğini dosya listesi olarak gör
+360,960	Arşivin içeriğini klasör yapısı olarak gör
+360,960	Arşivlerin içeriklerini arşiv klasöründe çıkar ve programdan çık
+360	Askıya Al
+360	Astronomik Birimler
+360	Atomik Kütle Birimi
+360	Atomik ve Nükleer
+360	Avogadro Sayısı
+360	Ay
+360,980	Ayar ara
+360,980	Ayarlar
+360,980	Ayarlar _Hakkında
+360,980	Ayarlar, sisteminizi yapılandırmak için birincil arayüzdür.
+360,800	Ayarlar’da kamera kullanımına izin ver
+360,800	Aygıt
+360,800	Aygıt Listesini Yenile
+360,980	Aygıtlar
+360,800	Ayrıntılar
+360,890,960	Aç
+360	Açı
+360	Açı Birimi: %s
+360,800	Açık Dosyalar
+360	Açık belgeler kaydedilmemiş değişiklikler içeriyor. Kaydedilmeyen değişiklikler kalıcı olarak yitirilecek.
+360,800,980	Ağ
+360,800	Ağ Hızını _Bit Türünde Göster
+360,800	Ağ _Toplamlarını Bit Türünde Göster
+360,800	Ağ toplamlarını bit türünden göster
+360,800	Ağ trafiğini bit türünden göster
+360	Aşağı Yuvarla
+360	Aşağı Yuvarla (⌊⌋)
+360	Aşağı Yuvarla [Alt+[]]
+360	Aşağı Yuvarla yalnızca gerçek sayılar için tanımlıdır
+360	Aşağı taşma hatası
+360,720	BAŞLIK
+360	Bar
+360	Bar,bar
+360,870	Basit ve şık saat uygulaması. Dünya saatleri, alarm, kronometre ve zamanlayıcı içerir.
+360	Basınç
+360	Bayt
+360,720	Bazı komutlar hala çalışıyor, bu pencereyi kapatmak onları öldürebilir ve beklenmedik sonuçlara neden olabilir
+360,720	Bazı komutlar hala çalışıyor, bu sekmeyi kapatmak onları öldürebilir ve beklenmedik sonuçlara neden olabilir
+360,890	Bağlam Menüsünü Aç
+360,720	Bağlantı Açılamadı
+360,980	Bağlantı başarısız
+360,800	Bağlantıyı Aç
+360,720	Bağlantıyı _Aç
+360,980	Bağlanıyor
+360,980	Bağlı
+360,800	Bağımlılıklar
+360	Bağımsız değişken sayısı seç
+360	Bağımsız değişken, sıfır değeri için tanımlı değil
+360,980	Başarım kipi geçici olarak devre dışı bırakıldı
+360,980	Başarım kipi, yüksek çalışma sıcaklığı nedeniyle geçici olarak devre dışı bırakıldı
+360,960	Başka adla kaydet
+360,870	Başka arama dene
+360,870	Başla
+360,1050	Başlamak için konum seç.
+360,800	Başlamış
+360	Başlangıçta oturumu geri yükleme
+360	Bekle
+360,800	Bekleyen Kanal
+360	Belge Ayarlarını _Keşfet
+360	Belge Aç
+360,800	Belge Besleyicisinden Tüm Sayfaları Tara
+360,800	Belge Değiştirme
+360	Belge Geri Yüklendi
+360,800	Belge Kaydedildi
+360,800	Belge Tarayıcı
+360,800	Belge Tarayıcı _Hakkında
+360	Belge Türü
+360	Belge Türünü Değiştir
+360,800	Belge Yönetimi
+360	Belge açmak için göz at
+360,800	Belge besleyici boş
+360	Belge içinde ara
+360	Belge içinde ara ve değiştir
+360	Belge kaydedilemedi
+360	Belge Özellikleri
+360	Belge özelliklerini aç
+360	Belgedeki kaydedilmemiş değişiklikler geri yüklendi.
+360	Belgeler
+360	Belgeleri ara
+360	Belgenin başına git
+360	Belgenin sonuna git
+360	Belgeye emoji ekle
+360	Belgeyi kapat
+360	Belgeyi yeni pencereye taşı
+360,960	Belirtilen hedef klasör oluşturulamadı: %s.
+360,800	Bellek
+360,800	Bellek Eşlemler
+360,800	Bellek Eşlemleri
+360,800	Bellek grafiği öntanımlı rengi
+360,800	Bellek ve Takas Alanı
+360,800	Bellek ve Takas Alanını IEC Biçiminde Göster
+360,800	Bellek ve takas alanını IEC biçiminde göster
+360,800	Belleği IEC Biçiminde Göster
+360,800	Belleği IEC biçiminde göster
+360,800	Belleği Logaritmik Ölçekte Göster
+360,800	Belleği logaritmik ölçekte göster
+360	Belli bir süre için bir varlık üzerinde, çift azalan bakiye yöntemini kullanarak amortisman parası hesaplar.
+360	Belli bir süre için bir varlık üzerinde,Yılların-Toplamı yöntemi kullanarak amortisman miktarını hesaplar. Bu yöntemli amortismanda amortisman oranı hızlandırılır, böylece sonra olanlardan daha çok amortisman gideri daha önceki dönemlerde oluşur. Yararlı yaşam süresi genellikle yıl üzerinden varlığın amortisman edileceği süreyi belirtir.
+360	Bileşik Vade
+360	Bileşik yıllar boyunca bir yatırımı gelecekteki bir değere yükseltmek için gereken periyodik faizi hesaplar.
+360,800	Bilgi Alanları
+360,800	Bilgisayarınızdan, tabletinizden ya da telefonunuzdan resim ve video çekin.
+360,980	Bilinmeyen
+360	Bilinmeyen birim “%s”
+360	Bilinmeyen dönüşüm
+360	Bilinmeyen “%s” değişkeni
+360,870	Bip-Bip
+360,960	Bir arşivi kendisine ekleyemezsiniz.
+360	Bir dönem için bir varlığın doğrusal amortismanını hesaplar. Doğrusal yöntemli amortisman bir varlığın faydalı ömrü üzerinden amortisman maliyetini eşit olarak böler. Yararlı yaşam süresi genellikle yıl olarak bir varlığın amortisman uygulanacağı süreyi belirtir.
+360,890	Bir klasörü kendi içine kopyalayamazsınız.
+360,890	Bir klasörü kendi içine taşıyamazsınız.
+360,870	Bir saat
+360	Bir saat önce
+360	Bir sekmenin kaç boşluk olduğu.
+360,890	Bir süreç kullandığı için “%s” yeniden adlandırılamadı. Başka uygulamada açıksa, yeniden adlandırmadan önce kapatın.
+360	Bir yatırımın bugünkü değerini bir gelecek değere, bileşik dönem başına sabit bir faiz oranı ile artırmak için gerekli bileşik dönem sayısını hesaplar.
+360	Bir yatırımın gelecekteki değerini bir dizi eşit ödeme vadesinde ödeme dönemlerinin sayısı üzerinden dönemsel faiz oranı tabanında hesaplar.
+360	Bir yatırımın mevcut değerini vadesi içerisinde ödeme dönemleri üzerinden dönemsel faiz oranı düşürülerek eşit ödemelere göre hesaplar.
+360	Bir yıl önce
+360	Bir ürünün ürün maliyetine dayalı satış fiyatı ve istenen brüt kar marjını hesaplar.
+360	Birden küçük değerler için ters hiperbolik kosinüs tanımsızdır
+360	Birden çok kez standart girdi istendi. İstem görmezden geliniyor.
+360,960	Birlikte _Aç
+360	Bit
+360	Bitsel DEĞİL
+360	Bitsel DEĞİL yalnızca negatif olmayan tamsayılar için tanımlıdır
+360	Bitsel Dışlayıcı VEYA
+360	Bitsel Dışlayıcı VEYA DEĞİL
+360	Bitsel VE
+360	Bitsel VE DEĞİL
+360	Bitsel VE DEĞİL yalnızca negatif olmayan tamsayılar için tanımlıdır
+360	Bitsel VE yalnızca negatif olmayan tamsayılar için tanımlıdır
+360	Bitsel VEYA
+360	Bitsel VEYA DEĞİL
+360	Bitsel VEYA DEĞİL yalnızca negatif olmayan tamsayılar için tanımlıdır
+360	Bitsel VEYA yalnızca negatif olmayan tamsayılar için tanımlıdır
+360	Bitsel ÖZEL VEYA DEĞİL yalnızca negatif olmayan tamsayılar için tanımlıdır
+360	Bitsel ÖZEL VEYA yalnızca negatif olmayan tamsayılar için tanımlıdır
+360,980	Biçim
+360,980	Bluetooth
+360,980	Bluetooth Bulunamadı
+360,980	Bluetooth Kapatıldı
+360,980	Bluetooth özelliğini kullanmak için aygıt takmalısınız
+360,980	Bluetooth’u açıp kapatın ve aygıtlarınızı bağlayın
+360	Boltzmann Sabiti
+360,870	Boudoir
+360,890,960	Boyut
+360,720	Boyutu Sıfırla
+360,960	Boyutu görüntüle
+360,800	Boş
+360,980	Boşalıyor
+360	Boşluk
+360	Boşlukları Çiz
+360	Brüt Kar Marjı
+360,890	Bu %d ayrı pencere açar.
+360,890	Bu %d ayrı sekme açar.
+360,890	Bu %d ayrı sekme ve pencere açar.
+360,890	Bu adda dosya zaten var
+360,890	Bu adda klasör zaten var
+360,960	Bu arşiv türü değiştirilemiyor
+360,890	Bu boyuttan (megabayt olarak) büyük olan resimler örneklenmeyecek. Bu seçeneğin amacı yüklenmesi uzun zaman alacak ya da çok bellek kullanacak büyük resimlerin örneklenmesini önlemektir.
+360	Bu işlem geri alınamaz
+360,960	Bu klasör içinde arşiv oluşturmaya izniniz yok
+360,890	Bu konum klasör gibi görünmüyor.
+360,890	Bu konum türü işlenemedi.
+360,890	Bu konumda “%s” bulunamadı. Henüz silinmiş ya da taşınmış olabilir mi?
+360,800	Bugün %l∶%M %p
+360	Bugünkü Değer
+360,720,960	Bul
+360	Bul/Değiştir
+360	Burada ödemeler her ödeme dönemi sonunda yapılan kredinin periyodik ödeme miktarını hesaplar.
+360	Böl (÷)
+360	Böl [/]
+360,1024	Büyük Yazı
+360	Büyük sayılarda hanelerin gruplanıp gruplanmayacağını belirtir.
+360,960	Büyükten küçüğe ya da küçükten büyüğe doğru sıralanacağı. Olası değerler: ascending, descending.
+360,870	Büyüleyici
+360,870	C
+360,870	Cam Çan
+360,980	Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Kart;Mikrofon;Ses;Kaybolma;Denge;Kulaklık Seti;Ses;Çıktı;Girdi;
+360,720	Console;command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;komut;istem;komut satırı;çalıştır;kabuk;uçbirim;
+360,870	Ct
+360	Ctrm
+360,870	Cumalar
+360,870	Cumartesiler
+360,870	Cıvıldama
+360,800	DT
+360,890	D_iğer Sekmeleri Kapat
+360,800	Daha Çok İşlem
+360,870	Dakika
+360,720,800	Davranış
+360,800	Dağıtım sürümünü göster
+360	Ddb
+360,800	Deklanşör _Sesi
+360,800	Deklanşör sesini aç
+360,800	Denetim Kümesi
+360,980	Denge
+360	Deniz Mili
+360	Denklem
+360	Derece
+360	Derece (D°M′S″)
+360	Derece (Ondalık)
+360	Derece (°)
+360	Derece, Dakika, Saniye
+360,780	Desteklenen ses biçimleri:
+360,800	Devam Et (Sürdür) Sinyali Gönder
+360,980	Devre dışı
+360	Değeri var olan veya yeni değişkene sakla
+360	Değişiklikler Kaydedilsin Mi?
+360,800	Değişiklikleri _Gözden Çıkar
+360	Değişiklikleri _Gözden Çıkar ve Yeniden Yükle
+360	Değişken adı
+360	Değişken adı rakamla başlayamaz
+360	Değişken adı yalnızca rakam, harf ve alt çizgi içerebilir
+360	Değişkenler ve Sabitler
+360,800	Değişmemiş Paylaşılan Bellek
+360,800	Değişmemiş Özel Bellek
+360,800	Değişmiş Paylaşılan Bellek
+360,800	Değişmiş Özel Bellek
+360	Değiştir
+360,960	Değiştirildi
+360,890	Değiştirilme
+360,870	Dijiton
+360,800	Disk
+360,800	Disk görünümü sütun düzeni
+360,800	Disk görünümü sıralama düzeni
+360,800	Disk görünümü sıralama sütunu
+360,800	Diske Yazma
+360,800	Diskten Okuma
+360,980	Diz saptandı: başarım kipi geçici olarak kullanılamıyor. Düzeltmek için aygıtı sabit yüzeye taşıyın.
+360,980	Dizgeyi ara
+360,960	Dizin yapısını _koru
+360	Diğer Belge Türleri
+360,960	Do_syaları Göster
+360,980	Donanım ayrıntıları ve yazılım sürümleri
+360,960	Dosya
+360	Dosya Adı
+360	Dosya Ayarlarını Keşfet
+360	Dosya Açılamadı
+360	Dosya Diskte Değiştirildi
+360,960	Dosya Ekle
+360	Dosya Geçmişi Temizlensin Mi?
+360,960	Dosya Sayısı
+360,800	Dosya Sistemleri
+360,800	Dosya Sistemleri sekmesini göster
+360,800	Dosya Sistemlerine Geç
+360,890	Dosya Son Kullanılanlarʼa yapıştırılamadı
+360	Dosya Yöneticisinde Aç
+360,890	Dosya Yıldızlılarʼa yapıştırılamadı
+360,890	Dosya adları “/” içeremez
+360,800	Dosya adı
+360,890	Dosya adı çok uzun
+360	Dosya başka yazılımca değiştirildi.
+360,800	Dosya indeksi
+360,800	Dosya kaydedilemedi
+360,960	Dosya listesi alınıyor
+360,960	Dosya listesindeki ad sütununun öntanımlı genişliği.
+360,960	Dosya yeniden adlandırılamadı
+360,890	Dosya Çöpʼe yapıştırılamadı
+360,960	Dosya “%s” klasöründe zaten var.  Onun yerine koymak, dosya içeriğinin üzerine yazacak.
+360,890	Dosya, %s içine kopyalanırken hata oluştu.
+360,890	Dosya, %s içine taşınırken hata oluştu.
+360	Dosya: %s
+360,890	Dosyalar
+360,890	Dosyalar _Hakkında
+360,960	Dosyalar arşive eklenemedi
+360,960	Dosyalar nasıl sıralanır
+360,890	Dosyalar çöpe taşınırken hata.
+360,960	Dosyalar çıkarılırken hata oluştu.
+360,960	Dosyalar “%s” arşivinden siliniyor
+360,960	Dosyalar “%s” arşivinden çıkarılıyor
+360,960	Dosyalar “%s” arşivine ekleniyor
+360,890	Dosyalara eriş ve düzenle
+360,960	Dosyaları arşivden çıkar
+360,960	Dosyaları arşive ekle
+360,960	Dosyaları belirtilen arşive ekle ve programdan çık
+360,960	Dosyaları belirtilen klasöre çıkar ve programdan çık
+360,960	Dosyaları sıralarken hangi kıstasın kullanılması gerektiği. Olası değerler: name, size, type, time, path.
+360,960	Dosyaları Çıkar
+360,960	Dosyaları, adını sorduğun arşive ekle ve programdan çık
+360,960	Dosyaları, adını sorduğun hedef klasörüne çıkar ve programdan çık
+360,800	Dosyaların kaydedileceği dizin
+360,800	Dosyaların kaydedileceği dizin. Ayarlanmadıysa, belgeler dizini öntanımlıdır.
+360,890	Dosyayı Yeniden Adlandır
+360	Doğal Logaritma
+360	Doğal Üstel
+360,870	Doğru bir kronometre ile geçen zamanı ölçmek
+360,960	Doğru izinleriniz yok.
+360	Doğrula
+360	Doğruluk değeri
+360	Doğrusal Amortisman
+360,870	Dur
+360,780,870	Duraklat
+360,800	Durdur
+360,800	Durdur (Duraklat) Sinyali Gönder
+360,800	Durdurulmuş
+360,800	Durum
+360,980	Durum bilinmiyor
+360	Dönem
+360	Dönem Sayısı
+360	Dönemsel Faiz Oranı
+360	Dönemsel faiz oranıyla, gelecekteki bir değere ulaşması için, sıradan bir rant dönemi süresince gereken ödeme dönemlerinin sayısını hesaplar.
+360	Dönemsel Ödeme
+360	Dönüşüm
+360	Dönüşüm Birimlerini Yer Değiştir
+360	Dörtlü
+360,780,870	Dün
+360,800	Dün %l∶%M %p
+360,870	Dünya Bölümüne Git
+360,870	Dünya Saati Ekle
+360,870	Dünya Saati _Ekle
+360,870	Dünya Saatleri
+360,1050	Dünya görünümü
+360,870	Dünya saatleri, alarmlar, kronometre ve zamanlayıcı
+360,870	Dünya çapında farklı şehirlerdeki saati göstermek
+360	Düz Metin
+360,800	Düz Yatak Tarayıcıdan Sürekli Tara
+360,800	Düz Yataktan _Çoklu Sayfa
+360	Düzenle
+360	Düzenleme
+360	Düzenleyicide GtkSourceView ile kayıtlı parçacıkların kullanımını etkinleştir.
+360	Düzenleyicide kullanılacak özel yazı tipi.
+360	Düzenleyicide çizilecek çeşitli boşluk türleri.
+360	Düzenleyicinin sağında kenar boşluğu çizgisinin gösterilme durumu.
+360	Düzenleyicinin sekme yerine birden çok boşluk karakteri ekleme durumu.
+360,870	Düzgün yemek pişirmek için zamanlayıcı ayarlamak
+360,870	Düş
+360,800	Düşük
+360,980	Düşük başarım ve güç kullanımı
+360,720	DİZİNADI
+360,780,800	Dışa Aktar
+360,780	Dışa aktar
+360	Ek Fonksiyonlar
+360,960	Ekle
+360	Ekleme şapkasının görünürlüğünü aç/kapat
+360,980	Ekranlar
+360	Ekranı Temizle
+360	Ekranı Temizle [Escape]
+360	Eksi işaretinden sonra eksik rakamlar
+360,800	Eksik Kamera İzni
+360	Eksik dakika sembolü (′)
+360	Eksik saniye sembolü (″)
+360	Elektromanyetizma
+360	Elektron Kütlesi
+360	Elektron Volt
+360,800	Emin Tufan Çetin\nMuhammet Kara
+360,870	Emin Tufan Çetin\nMuhammet Kara\nSabri Ünal
+360,780	Emin Tufan Çetin\nSabri Ünal
+360,1050	Emin Tufan Çetin <etcetin@gmail.com>\nGökhan Gurbetoğlu <ggurbet@gmail.com>
+360	Emin Tufan Çetin <etcetin@gmail.com>\nHasan Merkit <hasanmerkit@outlook.com>\nMehmet Kerem Gökcek <mehmetkeremgokcek654@gmail.com>
+360,890	Emin Tufan Çetin <etcetin@gmail.com>\nMuhammet Kara <muhammetk@gmail.com>
+360,800	Emin Tufan Çetin <etcetin@gmail.com>\nSabri Ünal <yakushabb@gmail.com>
+360,980	Emin Tufan Çetin <etcetin@gmail.com>\nSabri Ünal <yakushabb@gmail.com>\nMuhammet Kara <muhammetk@gmail.com>
+360	En Büyük Değer
+360	En Büyük Ortak Bölen
+360	En Küçük Değer
+360	En Küçük Ortak Kat
+360,800	En az boyut
+360	En büyük değer yalnızca gerçek sayılar için tanımlıdır
+360	En büyük ortak bölen yalnızca tam sayılar için tanımlıdır
+360	En küçük değer yalnızca gerçek sayılar için tanımlıdır
+360	En küçük ortak kat yalnızca tam sayılar için tanımlıdır
+360,980	En son açılan Ayarlar paneli için tanımlayıcı
+360	Endian Sırasını Değiştir
+360	Endian Sırasını Değiştirme yalnızca tamsayılar üzerinde olabilir
+360	Enerji
+360	Erg
+360,1024	Erişilebilirlik
+360,870	Ertele
+360,870	Erteleme Süresi
+360	Etkin tamamlamalar
+360	Etkinleştirilirse, düzenleyicinin yanında dosyanın genel bakış haritası gösterilecektir.
+360	Etkinleştirilirse, geçerli satır vurgulanacaktır.
+360	Etkinlikler
+360	Euler Sayıları
+360,890,960	Ev
+360,890	Ev Klasörüne Git
+360,890	Ev Konumuyla Konum Çubuğu
+360	Exabayt
+360	Exabit
+360	Exbibayt
+360	Exbibit
+360,890	Eylemler
+360,800	Eğer TRUE ise sistem gözlemcisi MİB, Bellek, Ağ ve Disk grafiklerini çizgi grafiği yerine pürüzsüz grafik olarak gösterir.
+360,800	Eğer TRUE yapılırsa sistem gözlemcisi MİB grafiğini çizgi grafiği yerine yığılmış alan grafiği olarak gösterir.
+360,800	Eğer TRUE yapılırsa sistem gözlemcisi bir görevin mib kullanımı toplam MİB sayısına bölündüğü “Solaris kipinde” işlem yapar. Diğer şekilde “Irix kipinde” işlem yapar.
+360	Eğer etkinse, Metin Düzenleyici dosya ayarlarını modelines, editorconfig ya da dil öntanımlılardan keşfetmeyi deneyecek.
+360,800	Eğer kaydetmezseniz değişiklikler kalıcı olarak yitirilecek.
+360,890	Eğer seçiliyse, yeni pencerelerdeki dosyalar ters sırayla dizilecekler. Yani, eğer ad ile sıralanırlarsa, dosyalar “a”dan “z”ye sıralama yerine, “z”den “a”ya sıralanacak; eğer boyuta göre sıralanırsa, artan boyut yerine azalan boyutta sıralanacak.
+360	Eşleşen Parantezleri Vurgula
+360	Eşleşen küme parantezlerini ve parantezleri vurgula.
+360,780	FLAC
+360	Fahrenhayt
+360	Faktöriyel [!]
+360	Faktöriyel negatif tam sayılar için tanımsızdır
+360	Faktöriyel çok büyük
+360,870	Fark
+360,800	Farklı Kaydet
+360	Farklı _Kaydet
+360	Farklı kaydet
+360	Finansal
+360	Finansal Vade
+360	Finansal kip çeşitli hesaplamaları destekler, örneğin: dönemsel faiz oranı, mevcut ve gelecekteki değer, çift düşüş ve doğrusal düşüş ve birçok benzer hesaplama.
+360	Fit
+360	Fit Bölü Saniye
+360	Fit-Pound
+360	Fitkare
+360	Fonksiyon adı
+360	Fonksiyon adı rakamla başlayamaz
+360	Fonksiyon adı yalnızca rakam, harf ve alt çizgi içerebilir
+360	Fonksiyon ekle
+360,800	Fotoğraf tarihi {date}
+360,800	Fotoğraf çekerken deklanşör sesinin durumu
+360,800	Fotoğraf çekilemedi
+360,800	Fotoğraf çekmeden önceki geri sayım süresi, saniye türünden
+360	Frekans
+360	Fv
+360,720	GNOME masaüstü için basit, kullanıcı dostu uçbirim öykünücü.
+360,800	Galeri
+360,1050	Gece
+360	Gelecek Değer
+360	Gelecek ay
+360	Gelişmiş hesap makinesi bir çok işlemi destekler, örneğin: logaritmalar, faktöriyeller, trigonometrik ve hiperbolik fonksiyonlar, modüler bölme, karmaşık sayılar, rastgele sayı üretimi ve asal çarpanlara ayırma.
+360,720,780,800,870,890,960,980,1050	Genel
+360	Genel Bakış Haritasını Göster
+360	Genel Görünüm
+360,890,960	Geri
+360,780,890	Geri Al
+360,890	Geri Git
+360	Geri al geçmişi yok
+360	Geri al ve yinele
+360,800	Geri sayım
+360,870	Geri sayım tamamlandı
+360,800	Geri sayım zamanlayıcısı
+360	Geri silme tuşu
+360	Gerçel Bileşen
+360,890	Gezinim
+360,890	Gezinme penceresi boyutunun büyültülüp büyültülmeyeceği
+360,890	Gezinme penceresi boyutunun öntanımlı olarak büyültülmüş olup olmayacağı.
+360,780	Geçen ay
+360,780	Geçen hafta
+360,780	Geçen yıl
+360,890	Geçerli Klasörde Ara
+360	Geçerli Satırı _Vurgula
+360,800	Geçerli belge kaydedilsin mi?
+360,870	Geçerli saat dilimi
+360,870	Geçerli saat paneli.
+360	Geçerli satırı seç
+360	Geçerli satırı sil
+360	Geçerli satırı vurgula
+360	Geçerli veya seçili satırları aşağı taşı
+360	Geçerli veya seçili satırları yukarı taşı
+360	Geçersiz Karakterler Algılandı
+360	Geçmişi Temizle
+360	Geçmişi _Temizle
+360	Gibibayt
+360	Gibibit
+360	Gigabayt
+360	Gigabit
+360	Gigahertz
+360,980	Girdi
+360,980	Girdi Aygıtı
+360,980	Girdi Aygıtı Yok
+360,980	Girdi Kaynakları
+360	Girdiyi Temizle
+360	Girinti Biçemi
+360	Girinti Genişliği
+360	Girintile
+360	Girintilenecek boşluk sayısı veya sekme genişliği kullanmak için -1.
+360	Git
+360,870	Gitar
+360,870	Gizem
+360,890	Gizli Dosyaları Göster/Gizle
+360	Gomina
+360	Gpm
+360	Grad
+360,800	Grafikleri Y_umuşak Grafik Olarak Çiz
+360	Gram
+360	Grup [()]
+360,800	Gönderiliyor
+360,960	Gör
+360,720	Görsel _Etkiler
+360,800,890,980	Görünüm
+360,890	Görünüm Seçenekleri
+360,890	Görünümü Tazele
+360,870	Gösterilecek dünya saatleri.
+360,980	Gösterilecek panel
+360,1024	Gücü Kapat
+360,1024	Gücü Kapat Menüsü
+360	Gücü Kapat…
+360	Gün
+360,870	Gün batımı
+360,870	Gün doğumu
+360,1050	Günlük Tahmin
+360,800	Güvenlik Bağlamı
+360,980	Güç
+360,980	Güç Kipi
+360,980	Güç tutumu, düşük pil nedeniyle etkinleştirildi. Pil yeterince dolduğunda önceki kipe dönülecek.
+360	Hacim
+360	Hafta
+360,870	Hafta Sonları
+360,870	Hafta İçleri
+360,980	Hakkında
+360	Haneleri _Grupla
+360	Haneleri grupla
+360,800	Hangi işlemin yapılacağı, resim ya da video çekim
+360,800	Hangi süreçlerin gösterileceğini belirler.
+360,960	Hata oluştu.
+360	Hata: Dönemlerin toplamı sıfırdan büyük olmalıdır
+360	Hatalı kurulan ifade
+360,1050	Hava Durumu
+360,1050	Hava Durumu _Hakkında
+360,1050	Hava Durumuʼna Hoş Geldiniz!
+360,1050	Hava durumu gösterilecek şehirler
+360,1050	Hava durumunu ve tahminleri göster
+360,870	Havalı
+360	Hectopascal
+360,890	Hedef klasör, kaynak klasörünün içinde.
+360	Hektar
+360	Hektopaskal,hektopaskal,hPa
+360,870	Her Gün
+360	Hertz
+360,980	Hesabınız
+360	Hesap Makinesi
+360	Hesap Makinesi _Hakkında
+360	Hesap Makinesi matematiksel denklemleri çözen bir uygulamadır. Başlangıçta yalnızca temel aritmetik işlemleri yapabileceğiniz basit hesap makinesi gibi görünse de Gelişmiş, Finansal ve Programlama kiplerine geçerek şaşırtıcı türlü yeteneklerini bulabilirsiniz.
+360	Hesaplanıyor
+360	Hiperbolik Kosinüs
+360	Hiperbolik Sinüs
+360	Hiperbolik Tanjant
+360,870	Hiçbir Sonuç Bulunamadı
+360,800	Hiçbiri
+360,980	Hoparlör Seç
+360,980	Hoparlörleri Sına
+360	Hurda
+360	Hız
+360,870	Hızlı Başlat
+360,800	IPv4 ağ bağlantısı
+360,800	IPv6 ağ bağlantısı
+360	Işık Hızı
+360	Işık Yılı
+360,800	JPEG (sıkıştırılmış)
+360,800	JPEG sıkıştırması için nitelik değeri
+360,800	JPEG sıkıştırması için nitelik değeri.
+360	Joule,J,joule,joules,Jul,jul
+360	Jul
+360	KJ,kilojoules,kilojoule,Kilojul,kilojul
+360,960	KLASÖR
+360,720	KOMUT
+360,980	Kablo takılı değil
+360,980	Kablolu
+360,980	Kablosuz
+360,980	Kablosuz ağlarına nasıl bağlandığınızı denetleyin
+360	Kaldır
+360	Kalori
+360,890	Kalıcı olarak silinen ögeler kurtarılamaz
+360,800	Kamera
+360,800	Kamera Bulunamadı
+360,800	Kamera Değiştir
+360,800	Kamera Seç
+360,800	Kamera _Hakkında
+360,800	Kamera akımı oynatılamadı
+360,800	Kamera kullanılırken yapıt ızgaralarının gösterilmesi
+360,800	Kameraya bağlanamadı
+360	Kapanmaya Zorla
+360,890	Kapatılan Sekmeyi Geri Yükle
+360	Kapatılan sekmeyi geri yükle
+360	Karakter
+360	Karakter Kodu Ekle
+360	Karakterler, Boşluksuz
+360	Kare (²)
+360	Kare Kök
+360	Kare [Ctrl+2]
+360	Karekök (√)
+360	Karekök [Ctrl+R]
+360	Kareler Toplamı
+360	Karmaşık
+360	Karmaşık Bağımsız Değişken
+360	Karmaşık Eşlenik
+360	Karmaşık sayıların faktöriyeli desteklenmiyor
+360,870	Karıncalanma
+360	Karşılaştırma (Kronecker Deltası)
+360,980	Kayboluş
+360	Kaydedilmemiş belge geri yüklendi.
+360	Kaydedilmemiş belgeler var
+360	Kaydedilmemiş değişiklikler kalıcı olarak yitirilecek.
+360,780,960	Kaydet
+360	Kaydet veya farklı kaydet penceresinde kullanılan son dizin.
+360,800	Kaydı Başlat
+360,780	Kaydı Duraklat
+360,780,800	Kaydı Durdur
+360,780	Kaydı Dışa Aktar
+360,780	Kaydı Sil
+360,780	Kaydı Sürdür
+360	Kaydırma yalnızca tamsayılarda yapılabilir
+360,800	Kaynak grafiklerdeki veri noktalarının zaman ölçüsü
+360,800	Kaynak grafiği; ağın, belleğin ve işlemcinin kullanımıyla ve sisteminizde ne olup bittiğiyle ilgili hızlı bakış sunar.
+360,800	Kaynaklar
+360,800	Kaynaklar sekmesini göster
+360,800	Kaynaklara Geç
+360,780	Kayıt
+360,780	Kayıt %d
+360,780	Kayıt Ekle
+360,800	Kayıt Kipi
+360,800	Kayıt tarihi {date}
+360	Kelvin
+360,960	Kenar bölmede klasörlerin ağaç görünümünü göster
+360,890	Kenar Çubuğunu Göster
+360,890	Kenar Çubuğunu Göster/Gizle
+360,960	Kenar çubuğunu göster
+360,960	Kenar çubuğunun gösterilmesi.
+360,800	Kendiliğinden
+360	Kendiliğinden Girinti
+360	Kendiliğinden Kayıt Gecikmesi
+360,980	Kendiliğinden _Tarih ve Saat
+360	Kendiliğinden tamamlama listesinde gösterilecek tamamlama önerilerinin türleri.
+360,890	Kes
+360,800	Kesilemez
+360	Kesirli Bileşen
+360	Kibibayt
+360	Kibibit
+360	Kilobayt
+360	Kilobit
+360	Kilogram
+360	Kilohertz
+360	Kilojoule
+360	Kilokalori
+360	Kilometre
+360	Kilometre Bölü Saat
+360	Kilometrekare
+360	Kilopascal
+360	Kilopascal,kilopascal,kPa
+360	Kilowatt-Saat
+360,800	Kimlik
+360	Kimlik Doğrulaması Gerekli
+360,1024	Kimlik doğrulama hatası
+360,890	Kişisel Klasörü Aç
+360,960	Klas_ör Olarak Görüntüle
+360,960	Klasör
+360,720	Klasör Açılamadı
+360,890	Klasör Boş
+360,890	Klasör Oluştur
+360,890	Klasör Oluşturmayı _Geri Al
+360,890	Klasör Oluşturmayı _Yinele
+360,960	Klasör _Oluştur
+360,890	Klasör adları “/” içeremez
+360,890	Klasör adı çok uzun
+360,960	Klasör yeniden adlandırılamadı
+360,890	Klasöre bakılırken bu görüntüleyici kullanılır. Olası değerler: “list-view” (liste görünümü) ve “icon-view” (simge görünümü).
+360,960	Klasörler
+360,890	Klasörü Yeniden Adlandır
+360,980	Klavye
+360	Klavye Girişi
+360,720,800,870,980,1050	Klavye Kısayolları
+360,780,960,980	Klavye kısayolları
+360	Klavye kısayollarını göster
+360,980	Klavye kısayollarını, klavye düzenlerini, girdi kaynaklarını değiştirin ve yazım tercihlerinizi belirleyin
+360	Knot
+360,800	Kod Algılandı
+360	Kodlama ara
+360	Kodlama dönüştürme hatası vardı, bu nedenle yedek karakter kullanıldı.
+360	Kodlamayı Değiştir
+360	Kombinasyon
+360	Kombinasyon yalnızca negatif olmayan tam sayılar için tanımlıdır
+360,800	Komut Satırı
+360,720	Komutun ne yaptığından emin olun:\n%s
+360,720	Konsol
+360,720	Konsol _Hakkında
+360,720	Konsolʼda Aç
+360,800,960,980	Konum
+360,890	Konum Gir
+360,960	Konuma odaklan
+360,890	Kopya
+360,890	Kopya %zu
+360,720,890	Kopyala
+360	Kopyala ve Yapıştır
+360,890	Kopyalamayı _Geri Al
+360,890	Kopyalarken hata oluştu.
+360	Kosinüs
+360,870	Kronometre
+360,870	Kronometre Bölümüne Git
+360	Kulaç
+360,800	Kullanıcı
+360,1024	Kullanıcı Adı
+360,980	Kullanıcılar
+360,800	Kullanılabilir
+360,980	Kullanılamıyor
+360,800	Kullanılan
+360,800	Kullanılan Son Kamera Kimliği
+360,800	Kullanım
+360	Kuvvet (Üs) [^ ya da **]
+360	Kuvvet çok büyük
+360,870	Kuş
+360,890	Kök Konumuyla Konum Çubuğu
+360	Kök çok büyük
+360	Kütle
+360	Kütleçekim
+360	Kütleçekim Sabiti
+360	Kütleçekim İvmesi
+360,890	Küçük resim için azami boyut
+360,980	Kıs
+360,890	Kısayollar
+360,800	Kısayolları Göster
+360,890	Liste Görünümü
+360,960	Liste Kipi
+360,1024	Listede yok mu?
+360	Litre
+360	Logaritma
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Giriş yap;Oturum aç;Ad;Parmak izi;Profil resmi;Avatar;Logo;Yüz;Parola;Şifre;Ebeveyn Denetimleri;Kullanım;Çocuk;Yavru;
+360,960	Lütfen başka ad kullanın.
+360,800	Lütfen tarayıcınızın bağlı ve açık olduğundan emin olun
+360	MJ,megajoules,megajoule
+360,780	MP3
+360	MPFR kitaplığı ile kullanılan iç duyarlılık
+360	Mac OS Classic (CR)
+360	Maliyet
+360	Marj
+360	Masaüstü Yayınlama Puntosu
+360	Matematik
+360	Mebibayt
+360	Mebibit
+360	Medyan
+360	Medyan yalnızca gerçek sayılar için tanımlıdır
+360	Megabayt
+360	Megabit
+360	Megahertz
+360	Megajoule
+360,800,870	Menüyü Aç
+360,780	Menüyü aç
+360	Metin Düzenleyici
+360	Metin Düzenleyici _Hakkında
+360	Metin Düzenleyici başladığında önceki oturumunuza geri dönün
+360	Metin Düzenleyici çalıştırıldığında önceki oturumun geri yüklenme durumu.
+360	Metin Düzenleyici’de kullanılacak tuş bağları.
+360	Metin Düzenleyici’nin yeni örneğini çalıştır (--ignore-session imlenir)
+360,720	Metin Yapıştırılamadı
+360,720	Metin bul
+360	Metin dosyalarını düzenle
+360	Metin dosyalarını görüntüle ve düzenle
+360	Metin kaydırmayı aç/kapat
+360	Metin kaydırılma durumu.
+360,800	Metin taramaları için çözünürlük
+360,800	Metin tararken kullanılacak inç başına nokta sayısı türünden çözünürlük.
+360,720	Metni Daralt
+360,720	Metni Genişlet
+360	Metni Kaydır
+360	Metre
+360	Metre Bölü Saniye
+360	Metrekare
+360	Metreküp
+360	Metrik Küp
+360	Mikrofon
+360,780	Mikrofonla ses kaydet ve yeniden oynat
+360	Mikrogram
+360	Mikrolitre
+360	Mikrometre
+360	Mikrosaniye
+360	Mil
+360	Mil Bölü Saat
+360	Miligram
+360	Mililitre
+360	Milimetre
+360	Milimetre Cıva
+360	Milimetre Cıva,milimetre cıva,mmHg
+360	Milimetrekare
+360	Milisaniye
+360,800	Milisaniye olarak aygıt listesi güncellemeleri arasında geçen zaman
+360,800	Milisaniye olarak grafiklerin güncellenmesi arasında geçen zaman
+360,800	Milisaniye olarak süreç görüntüleme güncellemeleri arasında geçen zaman
+360	Milkare
+360	Modeline, editorconfig veya duyarlı öntanımlıları kullanarak ayarları uygula
+360	Modül Bölümü
+360	Modüler bölme işlemi yalnızca gerçek sayılar için tanımlıdır
+360	Modüler Üs Alma
+360	Modüler üst çok büyük
+360	Molar Gaz Sabiti
+360,800	Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;İzleyici;Gözlemci;Sistem;Süreç;İşlem;MİB;CPU;Bellek;Ağ;Geçmiş;Kullanım;Performans;Başarım;Görev;Yönetici;Etkinlik;
+360,960	Muhammet Kara\nEmin Tufan Çetin\nBarış Çiçek\nFatih Ergüven
+360	Muhammet Kara\nEmin Tufan Çetin\nSabri Ünal\nBarış Çiçek\nBurçin Dönmez
+360	Muhtelif
+360	Mutlak Değer
+360	Mutlak Değer [||]
+360,800	MİB
+360,800	MİB Kullanımını MİB Sayısına _Böl
+360,800	MİB Zamanı
+360,800	MİB grafiğini yığılmış alan grafiği olarak göster
+360,800	MİB renkleri
+360,800	MİB yüzdesi için Solaris kipi
+360,800	MİB%d
+360,800	MİB, Bellek, Ağ ve Disk grafiklerini Bezier eğrileri kullanarak pürüzsüz grafik olarak göster
+360	Nanometre
+360	Nanosaniye
+360	Negatif bir üs için sıfırın kuvveti tanımsızdır
+360,800	Nesne
+360,980	Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Ağ;Genişbant;Geniş Bant;
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;Ağ;Kablosuz;Kablosuz Ağ;Genişbant;Geniş Bant;Bağlantı Noktası;
+360,870	Neşeli
+360,800	Nitelik
+360,800	Normal
+360	N’inci Kök
+360,870	Okul Zili
+360,800	Okuma
+360,980	Olası panel adlarını listele ve çık
+360	On yıl
+360	Onaltılık
+360	Onaltılık Tabana Geç
+360,960	Onay almadan hedef klasörü oluştur
+360,800	Ondabirlik mm türünden kağıdın genişliği
+360,800	Ondabirlik mm türünden kağıdın genişliği (ya da kendiliğinden kağıt sezimi için 0).
+360,800	Ondabirlik mm türünden kağıdın yüksekliği
+360,800	Ondabirlik mm türünden kağıdın yüksekliği (ya da kendiliğinden kağıt sezimi için 0).
+360	Ondalık
+360	Ondalık _Basamak Sayısı
+360	Ondalık noktasından sonra eksik rakamlar
+360	Onluk Tabana Geç
+360	Ons
+360,780	Opus
+360	Oran
+360,960	Ortak
+360	Ortak Logaritma
+360	Ortalama
+360,780	Ortam türlerini önceden tanımlanmış ses kodlayıcı adlarıyla eşleştirir.
+360,780	Ortam türlerini önceden tanımlanmış ses kodlayıcı adlarıyla eşleştirir. Eğer herhangi bir eşleşme yapılmamışsa, öntanımlı kodlayıcı ayarları kullanılır.
+360,1024	Oturum Açma Penceresi
+360	Oturumu Kapat…
+360	Oturumu geri yükle
+360,780	Oynat
+360,780	Oynat / Duraklat / Sürdür
+360,870	Oyuncaklar
+360,870	P
+360,800	PDF (çok sayfalı belge)
+360,800	PNG (kayıpsız)
+360,870	Panel durumu
+360,980	Paneller
+360	Panodan metin yapıştır
+360,800	Panoya Kopyala
+360,800	Panoya kopyalandı
+360	Parlaklık
+360,870	Parlama
+360,1024	Parola
+360	Parsek
+360	Parçacıkları Etkinleştir
+360	Pascal
+360	Pascal,pascal,Pa
+360,800	Paylaşılan Bellek
+360,870	Pazarlar
+360,870	Pazartesiler
+360	Pebibayt
+360	Pebibit
+360,720	Pencere
+360,720	Pencere Kapatılsın Mı?
+360,870,1050	Pencere ekranı kapladı
+360	Pencereler
+360,890	Pencereler ve Sekmeler
+360,1050	Pencerenin ekranı kaplama durumu.
+360,870	Pencerenin ekranı kapsayıp kapsamadığı.
+360,720,780,800,870,980,1050	Pencereyi Kapat
+360,960	Pencereyi kapat
+360,890	Pencereyi ya da Sekmeyi Kapat
+360	Permütasyon
+360	Permütasyon yalnızca negatif olmayan tam sayılar için tanımlıdır
+360	Permütasyon çok büyük
+360,870	Perşembeler
+360	Petabayt
+360	Petabit
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,980	Pil
+360,980	Pil Düzeyi
+360,980	Pil durumunuzu görüntüleyin ve güç koruma ayarlarını değiştirin
+360,870	Ping Ping
+360	Planck Sabiti
+360	Pmt
+360	Pound
+360,980	Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;Güç;Uyku;Askıya Al;Hazırda Beklet;Derin Uyku;Pil;Parlaklık;Karartma;Boş;Monitör;Boşta;Eylemsiz;Enerji;
+360,980	Preferences;Settings;Tercihler;Ayarlar;
+360	Programlama
+360	Programlama Kipi
+360	Programlama kipi yaygın sayı tabanlarını (ikilik, sekizlik, onluk ve on altılık) kullanarak hesaplamayı, bit işlemleri, ikinin tümleyenini, karakterden karaktere kod dönüşümü ve daha fazlasını destekler.
+360,890	Programın sürümünü göster.
+360	Proton Kütlesi
+360,870	Pt
+360	Pv
+360,870	Pş
+360,800	QR Kod Tarama Kipi
+360	Radyan
+360	Raf Üniteleri
+360	Rahatsız Etme
+360	Rankin
+360,800	Resim Kipi
+360,980	Resim Seç
+360,980	Resim _Ekle…
+360,800	Resim biçimi
+360,800	Resim dosyalarını kaydederken kullanılan dosya biçimi
+360,800	Resim taramaları için çözünürlük
+360,800	Resim tararken kullanılacak inç başına nokta sayısı türünden çözünürlük.
+360,800	Resim ve belgelerinizin sayısal kopyasını oluşturun
+360,800	Resim ve video çek
+360,800	Resim Çek
+360,800	Resim Çek ya da Kayıt Başlat
+360,800	Resimlerin hangi biçimde kaydedileceği, png ya da jpeg
+360,870	S
+360,800	SB Başlangıç
+360,800	SB Bitiş
+360,800	SB Boyutu
+360,800	SB Ofseti
+360,870	Saat
+360,980	Saat _Biçimi
+360,980	Saat _Dilimi
+360,980	Saat dilimi ve saat ayarları
+360,980	Saat;Zaman;Saat dilimi;Zaman dilimi;Konum;
+360,870	Saatler
+360,870	Saatler _Hakkında
+360,1050	Saatlik Tahmin
+360,1050	Sabah
+360	Sabitler
+360,720,800	Sabri Ünal\nEmin Tufan Çetin
+360	Saklanacak mantıklı bir değer yok
+360,870	Sakıngan Adımlar
+360,870	Salılar
+360,800	Sanal Bellek
+360	Sanal Bileşen
+360	Sanal Birim
+360,870	Saniye
+360,800	Saniye Türünde _Gecikme
+360,800	Saniye Türünde _Güncelleme Aralığı
+360	Santigrat
+360	Santimetre
+360	Santimetrekare
+360	Satır Kaydır
+360	Satır Sayılarını Göster
+360	Satır Yüksekliği
+360	Satır numaralarının her satırın yanında gösterilme durumu.
+360	Satıra Git
+360	Satıra git
+360	Satırlar
+360,720	Satırları _Geri Kaydır
+360	Sayfa %N/%Q
+360,800	Sayfalar arasındaki gecikmenin milisaniye türünden değeri
+360,800	Sayfaları Yeniden Sırala
+360,800	Sayfaları _Yeniden Sırala
+360,800	Sayfayı Sağa Döndür (Saat Yönünde)
+360,800	Sayfayı Sağa Taşı
+360,800	Sayfayı Sil
+360,800	Sayfayı Sola Döndür (Saat Yönünün Tersine)
+360,800	Sayfayı Sola Taşı
+360	Sayı Tabanı
+360	Sayı biçimi
+360	Sayıları Bilimsel Biçemde Gir
+360	Sayıların gösterileceği biçim
+360	Sayıların sıfırıncı kökleri tanımsızdır
+360	Sayısal Depolama
+360	Sağ Kenar Boşluğu Konumu
+360	Sağ Kenar Boşluğunu Göster
+360	Sağ Kenar _Boşluğunu Göster
+360	Sağ kenar boşluğunun hangi karakter konumunda gösterilmesi gerektiği.
+360,800	Sağa Döndür (saat yönünde)
+360	Sağa Kaydır [>>]
+360	Sağlanan dosyaları yeni pencerede aç
+360	Sekizlik
+360	Sekizlik Tabana Geç
+360	Sekme
+360,720	Sekme %i
+360,890	Sekme Aç
+360	Sekme Genişliği
+360,720	Sekme Kapatılsın Mı?
+360,720	Sekmeler
+360,720,780,800,870,890,960,980,1050	Sekmeyi Kapat
+360,720,890	Sekmeyi Sağa Taşı
+360,720,890	Sekmeyi Sola Taşı
+360,980	Ses
+360,980	Ses Düzeyleri
+360	Ses Girdisi
+360,780	Ses Kanalı
+360,780	Ses Kaydedici
+360,780	Ses Kaydedicisi, kaydetme sürecini kendi kendine yönetir; böylece, bir önceki kaydı yanlışlıkla silmekten korkmanıza gerek kalmaz.
+360,800	Ses _Kaydet
+360,720	Ses _Çal
+360,980	Ses düzeylerini, girdileri, çıktıları ve uyarı seslerini değiştir
+360,780	Ses kaydı yapmak için <b>Kaydet</b> düğmesini kullanın
+360,800	Ses kaydını etkinleştir
+360,980	Ses Çalmıyor
+360	Ses Çıktısı
+360,780	Ses;Uygulama;Kayıt;
+360,980	Sesi Aç
+360	Sesi aç
+360,870	Sessiz
+360,890	Seç
+360,890	Seçili %'d Öge Kalıcı Olarak Silinsin Mi?
+360,800	Seçili %d Süreç Durmaya Zorlansın Mı?
+360,800	Seçili %d Süreç Geçici Olarak Durdurulsun Mu?
+360,800	Seçili Sayfayı Kırp
+360,800	Seçili Sayfayı Sil
+360	Seçili metni panoya kes
+360	Seçili metni panoya kopyala
+360	Seçili yazı tipi için kullanılacak satır yüksekliği.
+360	Seçimler
+360,980	Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;Kısayol;Çalışma alanı;Pencere;Yeniden boyutlandır;Yakınlaşma;Karşıtlık;Girdi;Kaynak;Kilit;Ses;Kısayol tuşu;Kestirme tuşu;Geçiş tuşu;Hotkey;Compose;Karakter;Birleşim;Bileşim;Birleştirme;Bileştirme;
+360,780,870,960	Sil
+360,890	Silinirken hata oluştu.
+360	Silinme
+360	Sinüs
+360,980	Sistem
+360,800	Sistem Gözlemcisi
+360,800	Sistem Gözlemcisi _Hakkında
+360,800	Sistem Gözlemcisi; çekici, kullanımı kolay arayüzlü süreç görüntüleyici ve sistem izleyicisidir.
+360	Sistem Yazı Tipi Kullan
+360,800	Sistem kaynaklarını görüntüle ve yönet
+360,980	Sisteminizle ilgili bilgileri görüntüleyin
+360,870	Sizi uyandırmak için alarm kurmak
+360	Sln
+360,800	Sola Döndür (saat yönü tersinde)
+360	Sola Kaydır [<<]
+360,890	Son
+360,960	Son Değiştirilme
+360,890	Son Dosyalar
+360	Son Kayıt Dizini
+360	Son Kullanılan Belge Yok
+360	Son Kullanılan Belgeler
+360,890	Son Kullanılan Dosya Yok
+360,890	Son _Değiştirme
+360	Son komutu geri al
+360	Son komutu yinele
+360,800	Son kullanılan kamerayı belirten kimlik
+360,870	Sonar
+360,800	Sonlandır (Süreci Bitir) Sinyali Gönder
+360,870	Sonraki Bölüme Git
+360	Sonraki Denklem
+360,720	Sonraki Eşleşme
+360,720	Sonraki Sekme
+360,890	Sonraki Sekmeye Git
+360	Sonraki paragrafın sonuna git
+360	Sonraki sekmeden sonra yeniden sırala
+360	Sonraki sekmeye taşı
+360	Sonucu Hesapla
+360	Sonuç Biçimi
+360,890	Sonuç Bulunamadı
+360	Sonuç yok
+360	Sonuç, sabit biçimde görüntülenemeyecek kadar uzun. Diğer sonuç biçimlerini deneyin
+360	St
+360	St %u, Süt %u
+360	Standart Atmosfer
+360	Standart Atmosfer,Standart atmosfer,standart atmosfer,Atm,atm
+360	Stefan-Boltzmann Sabiti
+360	Stone
+360,980	Subwoofer
+360	Syd
+360	Sözcük Boyutunu Değiştir
+360	Sözcükler
+360	Süre
+360,870	Süre doldu!
+360,800	Süreci _Sonlandır
+360,800	Süren Taramayı Durdur
+360,800	Süreç Kimliği
+360,800	Süreç bağımlılıklarını ağaç yapısında göster
+360,800	Süreç görünümü sütun düzeni
+360,800	Süreç görünümü sıralama düzeni
+360,800	Süreç görünümü sıralama sütunu
+360,720	Süreç listesi
+360,800	Süreç ve kullanıcı ara
+360,800	Süreç Öldürülemedi
+360,800	Süreçler
+360,800	Süreçler sekmesini göster
+360,800	Süreçler öldürülürken uyarı iletisi göster
+360,800	Süreçlere Geç
+360,800	Süreçleri Sonlandırmadan Ya Da Durmaya _Zorlamadan Önce Uyar
+360,800	Süreçleri durmaya zorlamak veri yitimine, çökmeye ve sistem hatalarına neden olabilir
+360,800	Süreçleri_m
+360,800	Süreçlerin durdurulması (duraklatılması) veri yitimine, çökmeye ve sistem hatalarına neden olabilir
+360,800	Süreçlerin sonlandırılması veri yitimine, çökmeye ve sistem hatalarına neden olabilir
+360	Sürmesini bekleyebilir ya da uygulamayı tümüyle kapanmaya zorlayabilirsiniz
+360	Sürüklemeler
+360,720,780,800,870,1050	Sürüm bilgisini yazdır ve çık
+360,980	Sürüm numarasını göster
+360,960	Sürümü göster
+360	Süt
+360	Sıcaklık
+360	Sıfır üzeri sıfır tanımsızdır
+360	Sıfıra bölüm tanımsızdır
+360,870	Sıfırla
+360	Sıfırın logaritması tanımsızdır
+360,800	Sıkıştırma
+360,960	Sıkıştırma Oranı
+360,960	Sıkıştırma oranı
+360,960	Sıkıştırılmamış Boyut
+360,960	Sıkıştırılmış Boyut
+360,960	Sıkıştırılmış arşiv dosyalarını aç, değiştir ve oluştur
+360,960	Sınama Sonucu
+360,890	Sırala
+360,960	Sıralama türü
+360,870	Sıçrama
+360	Taban-10 Üstel
+360	Taban-2 Üstel
+360	Tabanı 0 veya 1 olan logaritma tanımsızdır
+360	Tabanı Değiştir
+360,890	Tablo Görünümü
+360,800	Takas Alanı
+360	Takip Eden _Sıfırlar
+360	Takip eden sıfırları göster
+360,720	Tam Ekran
+360	Tam Ekranı Kapat
+360,720	Tam Ekranı _Kapat
+360,800	Tam ayrıntı
+360	Tamsayı Bileşeni
+360	Tanjan, π∕2 (90°)’den π (180°)’ye kadar olan açıların katları için tanımlı değildir
+360	Tanjant
+360	Tanımlanmış fonksiyon ya da operatör adları kullanılamaz
+360	Tanımlı Değişkenler
+360	Tanımlı Fonksiyonlar
+360	Tanımlı değişken ya da sabit adları kullanılamaz
+360,800	Tarama
+360,800	Tarama Seçenekleri
+360,800	Tarama _Yüzleri
+360,800	Tarama başlatılamadı
+360,800	Tarama yapılacak aygıt
+360,800	Taramaya Hazır
+360,800	Taranacak belgenin türü
+360,800	Taranacak sayfa yüzü
+360,800	Taranacak sayfa yüzü.
+360,800	Taranamadı
+360,800	Taranan Belge
+360,800	Taranmış Belgeyi Kaydet
+360,800	Tarayıcı Bulunamadı
+360,800	Tarayıcı ile iletişim kurulamıyor
+360,800	Tarayıcılar aranıyor…
+360,800	Tarayıcıya bağlanılamadı
+360,980	Tarih ve Saat
+360,980	Tarih ve _Saat
+360	Taslak
+360	Taslak Değişiklikler Geri Yüklendi
+360	Taslak: %s
+360	Taslağı kendiliğinden kaydetmeden önce beklenecek süre.
+360	Tau
+360	Taşma hatası
+360	Taşma. Daha büyük bir sözcük boyutu deneyin
+360,890	Taşımayı _Geri Al
+360,890	Taşınırken hata oluştu.
+360	Tebibayt
+360	Tebibit
+360,800	Tek Sayfa Tara
+360,800	Tek sayfaları baş aşağı çevir
+360,780	Tekli
+360	Temel
+360	Temel Yük
+360,980	Temel başarım ve güç kullanımı
+360	Tepe Çubuğu
+360,720	Ter_cihler
+360	Terabayt
+360	Terabit
+360	Terahertz
+360,800	Tercihler
+360,800	Tercihleri Aç
+360,720,780,800,870,890,960,980,1050	Tercihleri Göster
+360	Tercihleri göster
+360	Termodinamik
+360	Ters Değiştirici [Shift]
+360	Ters Hiperbolik Kosinüs
+360	Ters Hiperbolik Sinüs
+360	Ters Hiperbolik Tanjant
+360	Ters Kosinüs
+360	Ters Sinüs
+360	Ters Tanjant
+360	Tersi [Ctrl+I]
+360,800	Tersine çevir
+360	Tersini Al (⁻¹)
+360	Text Editor;write;notepad;yaz;not defteri;not kağıdı;bloknot;gedit;
+360	Ton
+360	Topla [+]
+360,800	Toplam
+360,800	Toplam Alınan
+360,800	Toplam Diske Yazma
+360,800	Toplam Diskten Okuma
+360,800	Toplam Gönderilen
+360,800	Toplam Okuma
+360,800	Toplam Yazılan
+360	Trigonometri
+360	Troy Ons
+360	Troy ons,Troy ons,ozt
+360	Tuş Bağları
+360,960	Tü_m Dosyaları Görüntüle
+360	Tüm Karakterler
+360,890	Tüm Sek_meleri Göster
+360,720,890	Tüm Sekmeleri Göster
+360,720	Tüm _Sekmeleri Göster
+360,960	Tüm arşivler
+360,800	Tüm dosya sistemleriyle ilgili bilgilerin gösterilip gösterilmeyeceği (“autofs” ve “procfs” gibi dosya sistemi türlerini de içeren). Şu an bağlı olan tüm dosya sistemlerinin listesini almak için yararlıdır.
+360,800	Tüm dosya sistemleriyle ilgili bilgilerin gösterilmesi
+360,960	Tüm dosyalar
+360,890	Tüm dosyaları açmak istediğinize emin misiniz?
+360,960	Tüm seçimi kaldır
+360,960	Tümlüğü _Sına
+360,870	Tümünü Duraklat
+360,890	Tümünü Seç
+360,890	Tümünü _Aç
+360	Tümünü _Gözden Çıkar
+360,720	Tümünü _Seç
+360	Tümünü _Temizle
+360	Tümünü panoya kopyala
+360,960	Tümünü seç
+360,980	Tümüyle dolu
+360,800,960	Tür
+360,960	Türü görüntüle
+360	U
+360	UTF-16 Kodlaması
+360	UTF-8 Kodlaması
+360	Unicode Kod Noktası
+360	Unix/Linux (LF)
+360,720	Uyarıların nasıl belirtileceğini denetler
+360,720	Uygulama
+360	Uygulamadan Çık
+360,780	Uygun kanallar
+360,800	Uykuda
+360	Uzaklaştır
+360,960	Uzantı
+360	Uzunluk
+360,720	Uçbirim
+360,720	Uçbirim Zili
+360,720	Uçbirim Öykünücü
+360,720	Uçbirimde Bul
+360	Vade
+360	Vakum Empedansı
+360	Vakumum Elektriksel Geçirgenliği
+360	Vakumun Manyetik Geçirgenliği
+360	Verilen denklem ile başla
+360	Verilen denklemi çöz
+360,800	Video Kaydı
+360,800	Video kaydederken sesin kaydedilmesi
+360,800	Video kaydedilemedi
+360	Virgülden sonra gösterilen hane sayısı
+360	Virgülden sonra sayının sağındaki sıfırların  gösterilip gösterilmeyeceğini belirtir.
+360,780	Vorbis
+360,1050	Weather;Forecast;Hava;Tahmin;Öngörü;Hava Durumu;
+360	Windows (CR+LF)
+360,800	Yakalama kipi
+360	Yakınlaştır
+360	Yakınlaştırma
+360	Yakınlaştırmayı Sıfırla
+360	Yalnızca Tüm _Sözcüğü Eşleştir
+360,870	Yapılandırılmış dünya saatleri
+360,800	Yapıt Izgaralarını Göster/Gizle
+360,800	Yapıt ızgaralarını göster
+360,720,890	Yapıştır
+360	Yarda
+360,800	Yardım
+360,980	Yardım göster
+360,720,780,800,870,890,1050	Yardımı Göster
+360,960	Yardımı göster
+360,870	Yarın
+360	Yazarak ara
+360,800	Yazma
+360,720	Yazı Tipi
+360,720	Yazı Tipi Ayarlanmadı
+360,800	Yazılabilir Bellek
+360,980	Yazılım Bilgisi
+360	Yaşam
+360,870	Yeni Alarm
+360,960	Yeni Arşiv
+360	Yeni Belge
+360	Yeni Belge Aç
+360,800	Yeni Belge Başlat
+360,890	Yeni Dosya Adı
+360,890	Yeni Klasör
+360,720,890	Yeni Pencere
+360	Yeni Pencere Aç
+360,890	Yeni Pencerede Aç
+360,890	Yeni Pencereye _Taşı
+360,720,890	Yeni Sekme
+360,890	Yeni Sekmede Aç
+360,870	Yeni Zamanlayıcı
+360,890	Yeni _Klasör
+360,890	Yeni _Pencere
+360,890	Yeni _Pencerede Aç
+360,890	Yeni _Sekme
+360,890	Yeni _Sekmede Aç
+360,960	Yeni ad eskisiyle aynı; lütfen başka ad yazın.
+360,960	Yeni ad geçersiz, lütfen ad yazın.
+360,960	Yeni arşiv oluştur
+360	Yeni belge
+360	Yeni belge oluştur (Ctrl+N) ya da var olan belgeyi aç (Ctrl+O)
+360,960	Yeni dosyaların _üzerine yazma
+360,960	Yeni dosyaların üzerine yazma
+360	Yeni pencere
+360,890	Yeni pencerelerde ters sıralama düzeni
+360	Yeni satırları önceki satırın girintisini kopyalayarak kendiliğinden girintile.
+360,780,890,960	Yeniden Adlandır
+360,890	Yeniden Adlandırmayı _Geri Al
+360,890	Yeniden Adlandırmayı _Yinele
+360,1024	Yeniden Başlat
+360	Yeniden Başlat…
+360,780	Yeniden adlandır
+360,800,960,1050	Yenile
+360,1050	Yerler
+360	Yerleşik Anahtar Sözcükler
+360,800	Yerleşik Bellek
+360	Yerleşik değişken ya da sabit adları kullanılamaz
+360	Yerleşik fonksiyon ya da operatör adları kullanılamaz
+360,780	Yeğlenen Biçim
+360,870,890	Yinele
+360	Yineleme geçmişi yok
+360,870	Yinelemeler
+360	Yobibayt
+360	Yobibit
+360,960	Yolu görüntüle
+360	Yottabayt
+360	Yottabit
+360,960	Yukarı
+360,890	Yukarı Git
+360	Yukarı Yuvarla
+360	Yukarı Yuvarla (⌈⌉)
+360	Yukarı Yuvarla [Ctrl+[]]
+360	Yukarı Yuvarla yalnızca gerçek sayılar için tanımlıdır
+360,800	Yumuşak yenilemeyi etkinleştir/kapat
+360	Yuvarla
+360	Yuvarla [[]]
+360	Yuvarla yalnızca gerçek sayılar için tanımlıdır
+360	Yuvarlama
+360	Yönetici
+360,720	Yönetici olarak çalışan komut yapıştırıyorsunuz
+360,980	Yönetilmeyen
+360,890	Yükleniyor…
+360,800	Yüksek
+360,1024	Yüksek Karşıtlık
+360,980	Yüksek başarım ve güç kullanımı
+360	Yüzde [%]
+360,800	Yüzleri birleştir
+360,800	Yüzleri birleştir (ters)
+360	Yüzyıl
+360	Yıl
+360,890	Yıldızlı
+360,890	Yıldızlı Dosya Yok
+360,890	Yıldızlı Dosyalar
+360	Yılların-Toplamı Amortisman
+360,870	Zaman
+360,870	Zaman takibi yap
+360,870	Zamanlayıcı
+360,870	Zamanlayıcı Belirle
+360,870	Zamanlayıcı Bölümüne Git
+360,960	Zamanı görüntüle
+360,870	Zaten bu saate kurulmuş alarmınız var
+360	Zebibayt
+360	Zebibit
+360	Zettabayt
+360	Zettabit
+360,800	Zombi
+360	[-1, 1] aralığı dışındaki değerler için ters kosinüs tanımsızdır
+360	[-1, 1] aralığı dışındaki değerler için ters sinüs tanımsızdır
+360	[-1, 1] aralığının dışındaki değerler için ters hiperbolik tanjant tanımsızdır
+360	[DOSYALAR…]
+360,890	[URI…]
+360,960	[salt okunur]
+360,980	_24 saat
+360,890	_A-Z
+360,980	_Ad
+360,960	_Atla
+360,890,960	_Aç
+360,800	_Açık Dosyalar
+360,720	_Bağlantı Adresini Kopyala
+360,800	_Bağımlılıkları Göster
+360,980	_Başarım
+360,870	_Başlat
+360	_Belge Türü
+360,800	_Bellek Eşlemler
+360,800	_Besleyicideki Tüm Sayfalar
+360	_Bilimsel
+360,890	_Boyut
+360	_Bul/Değiştir
+360	_Büyük/Küçük Harf Duyarlı
+360,980	_Denge
+360,980	_Dengeli
+360,800,960	_Değiştir
+360,800	_Dosya Sistemleri
+360,960	_Dosyalar:
+360,720	_Dosyalarʼda Göster
+360,870	_Dur
+360,800,870	_Duraklat
+360,800	_Durdur
+360,800	_Durmaya Zorla
+360,870	_Dünya
+360	_Düzenli İfadeler
+360,780	_Dışa Aktar
+360,870	_Ekle
+360,870	_Ertele
+360,800	_Etkin Süreçler
+360,960	_Farklı Kaydet
+360	_Genel Görünüm Haritasını Göster
+360,890,980	_Geri Al
+360,980	_Girdi Aygıtı
+360,980	_Girdi Sesi
+360	_Girinti Başına Boşluk
+360,890	_Gizli Dosyaları Göster
+360,800	_Grafik Veri Noktaları
+360	_Gözden Çıkar
+360,1050	_Günlük
+360,980	_Güç Tutumu
+360,980	_Hakkında
+360	_Hesapla
+360,800	_Hiçbiri
+360,960	_Hiçbirini Değiştirme
+360,890	_Kalıcı Olarak Sil
+360,720,800,890,960	_Kapat
+360	_Karakter
+360,800	_Kaydet
+360,800	_Kaydetmeden Çık
+360,800	_Kaynaklar
+360	_Kenar Boşluk Konumu
+360	_Kendiliğinden
+360	_Kendiliğinden Girintile
+360,890	_Kes
+360,890	_Klasör Adı
+360,720,780,800,870,890,960,980	_Klavye Kısayolları
+360	_Kodlama
+360	_Kodlamayı Değiştir
+360,720,890	_Kopyala
+360,980	_Koyu
+360,870	_Kronometre
+360,980	_Kullanıcılar
+360,800	_Kırpmayı Döndür
+360,800	_Mektup
+360,800	_Metin
+360,800	_Metin Çözünürlüğü
+360	_Mühendislik
+360,800	_MİB Grafiğini Yığılmış Alan Grafiği Olarak Çiz
+360,890,960	_Oluştur
+360	_Oturumu Geri Yükle
+360,800	_Resim
+360,800	_Resim Çözünürlüğü
+360,1050	_Saatlik
+360	_Sabit
+360	_Satır Besleme
+360	_Satır Sayılarını Göster
+360	_Satırları Kendiliğinden Kaydır (Alt+W)
+360,800	_Sayfa Boyutu
+360	_Sekme Başına Boşluk
+360,960	_Seçilen dosyalar
+360,890,960	_Sil
+360,720	_Sistem Öntanımlısını Kullan
+360,980	_Soldur
+360,800	_Sonlandır
+360,980	_Subwoofer
+360,800,870	_Sürdür
+360,800	_Süreçler
+360,980	_Sına
+360,720	_Sınırsız Geri Kaydırma
+360,720	_Tam Ekran
+360,870	_Tamam
+360,800	_Tara
+360,980	_Tarih ve Saat
+360,800	_Tek Sayfa
+360,870	_Temizle
+360,800,890	_Tercihler
+360,870	_Tur
+360,800	_Tüm Dosya Sistemlerini Göster
+360,800	_Tüm Süreçler
+360,960	_Tüm dosyalar
+360,960	_Tümünü Değiştir
+360,890	_Tümünü Seç
+360,890	_Tür
+360,980	_Yapılandırma
+360,800	_Yapıt Izgaraları
+360,720,890	_Yapıştır
+360,800,870,890,960,980	_Yardım
+360,800	_Yasal
+360	_Yazdır
+360,960	_Yeni Arşiv
+360	_Yeni Boş Dosya
+360,720	_Yeni Pencere
+360,960	_Yeni dosya adı:
+360,960	_Yeni klasör adı:
+360,890,960	_Yeniden Adlandır
+360	_Yeniden Dene
+360,890	_Yeniden Kopyala
+360,890	_Yeniden Taşı
+360,890	_Yeniden İkizle
+360,800	_Yenile
+360,890	_Yinele
+360,800	_Yumuşak Yenilemeyi Etkinleştir
+360	_Yönetici Olarak Aç
+360,890	_Z-A
+360,870	_Zamanlayıcı
+360,960	_Çıkar
+360,980	_Çıktı Aygıtı
+360,980	_Çıktı Sesi
+360,800	_Özel
+360,960	_Özellikler
+360,720	_İptal
+360	akre,akre
+360	au
+360	ay,aylar
+360	ayak,ayak,ft
+360,980	aygıt;sistem;düzen;dizge;bilgi;ana makine adı;ana makina adı;anamakine adı;anamakina adı;hostname;bellek;hafıza;işlemci;sürüm;versiyon;öntanımlı;varsayılan;uygulama;yeğlenen;tercih edilen;cd;dvd;usb;ses;video;görüntü;disk;çıkarılabilir;çıkartılabilir;kaldırılabilir;ortam;medya;kendiliğinden çalıştır;otomatik çalıştır;autorun;winver;
+360	bayt,bayt,B
+360,800	bilinmeyen tür
+360	bit,bit,b
+360,800	boru
+360	btu,BTU
+360	calculator;calculation;arithmetic;scientific;financial;hesaplama;aritmetik;bilimsel;finansal;
+360,800	camera;picture;photos;webcam;snapshot;resim;fotoğraf;görüntü;web kamerası;kamera;şipşak;cheese;
+360	cm²
+360	dakika,dakika
+360	derece,derece,der
+360,980	device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;aygıt;sistem;bilgi;ayrıntılar;makineadı;anamakineadı;bellek;işlemci;sürüm;yazılım;işletimsistemi;model;dil;bölge;ülke;biçimler;sayılar;birimler;saat;zamandilimi;saat dilimi;tarih;konum;uzak;masaüstü;
+360,800	dosya
+360	dörtlü,dörtlü
+360	elektronvolt,ev
+360	ergs,erg
+360	exabayt,exabayt,EB
+360	exabit,exabit,Eb
+360	exbibayt,exbibayt,EiB
+360	exbibit,exbibit,Eib
+360	fahrenhayt derece,˚F,F,f,Fahrenhayt,fahrenhayt
+360	foot-pound,ft-lb,ft-lbs
+360	fps,fit bölü saniye,fit saniye,fit/saniye,feetps
+360	ft²
+360	galon,galon,gal
+360	gibibayt,gibibayt,GiB
+360	gibibit,gibibit,Gib
+360	gigabayt,gigabayt,GB
+360	gigabit,gigabit,Gb
+360	gigahertz,GHz
+360,870	gnome clocks;clocks;time;timer;alarm;world clock;stopwatch;time zone;saat;zaman;geri sayım;alarm;dünya saatleri;kronometre;saat dilimi;zaman dilimi;
+360	gomina,gomina,cb
+360	grad,grad,grad
+360	gram,gram,gram,gram,g
+360,960	gzip arşivleri (.tar.gz, .tgz)
+360	gün,gün
+360	hafta,hafta
+360	hektar,hektar,ha
+360	hertz,Hz
+360	i ve -i değerleri için ters tanjant fonksiyonu tanımsızdır
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360	inç,inç,in
+360	k,K,Kelvin,kelvin
+360	kalori,kalori,cal
+360	kaç
+360	kibibayt,kibibayt,KiB
+360	kibibit,kibibit,Kib
+360	kilobayt,kilobayt,kB,KB
+360	kilobit,kilobit,kb,Kb
+360	kilogram,kilogram,kilogram,kilogram,kg,kg
+360	kilohertz,kHz
+360	kilokalori,kilokalori,kcal
+360	kilometre bölü saat,kilometre/saat,kmph,kmh,kph
+360	kilometre,kilometre,km,km
+360	km²
+360	kt,kn,nd,knot,knots
+360	kuart,kuart,qt
+360	kulaç,kulaç,ftm
+360,800	kullanılabilir değil
+360	kwh,kWh,kilowatt-saat,kilowattsaat
+360	küp,küp,cp
+360	litre,litre,litre,litre,L
+360	mebibayt,mebibayt,MiB
+360	mebibit,mebibit,Mib
+360	megabayt,megabayt,MB
+360	megabit,megabit,Mb
+360	megahertz,MHz
+360	metre bölü saniye,metre saniye,metre/saniye,mps
+360	metre,metre,m
+360	mikrogram,mikrogram,mikrogram,mikrogram,μg,ug
+360	mikrometre,mikrometre,um
+360	mikrosaniye,mikrosaniye,us,μs
+360	mil bölü saat,mil/saat,milesph,mi/h,mi/s,miph,mph
+360	mil,mil,mi
+360	miligram,miligram,miligram,miligram,mg
+360	mililitre,mililitre,mililitre,mililitre,mL,cm³
+360	milimetre,milimetre,mm
+360	milisaniye,milisaniye,ms
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	n, rʼden küçükse kombinasyon tanımsızdır
+360	n, rʼden küçükse permütasyon tanımsızdır
+360	nanometre,nanometre,nm
+360	nanosaniye,nanosaniye,ns
+360	nmi
+360	on yıl,on yıl
+360	ons,ons,oz
+360	parsek,parsek,pc
+360	pebibayt,pebibayt,PiB
+360	pebibit,pebibit,Pib
+360	petabayt,petabayt,PB
+360	petabit,petabit,Pb
+360	pint,pint,pt
+360	pound,pound,lb,lbs
+360	punto,pt,punto,pt
+360	radyan,radyan,rad
+360	rankin derece,°R,˚R,°Ra,˚Ra,r,R,Rankin,rankin
+360	saat,saat
+360	saniye,saniye,s
+360	santigrat derece,˚C,C,c,Santigrat,santigrat
+360	santimetre,santimetre,cm,cm
+360,980	share;sharing;bluetooth;obex;paylaş;paylaşım;
+360	stone,st
+360	tebibayt,tebibayt,TiB
+360	tebibit,tebibit,Tib
+360	terabayt,terabayt,TB
+360	terabit,terabit,Tb
+360	terahertz,THz
+360	ton,ton
+360	x
+360,960	xz arşivleri (.tar.xz)
+360	yarda,yarda,yd
+360,800	yerel yuva
+360	yobibayt,yobibayt,YiB
+360	yobibit,yobibit,Yib
+360	yottabayt,yottabayt,YB
+360	yottabit,yottabit,Yb
+360	yüzyıl,yüzyıl
+360	yıl,yıl
+360	zebibayt,zebibayt,ZiB
+360	zebibit,zebibit,Zib
+360	zettabayt,zettabayt,ZB
+360	zettabit,zettabit,Zb
+360,960	zip arşivleri (.zip)
+360,960	zip;tar;aç;çıkart;ayıkla;
+360,870	Ç
+360,870	Çalma Süresi
+360,800	Çalışan süreçleri ve sistem durumunu gösterir
+360,720	Çalışma dizinini belirle
+360,800	Çalışıyor
+360,870	Çapraz Çan
+360	Çarp (×)
+360	Çarp [*]
+360	Çarpanlara Ayır
+360	Çarpanlara Ayır [Ctrl+F]
+360	Çarpanlara ayırmak için bir tamsayıya ihtiyaç var
+360,870	Çarşambalar
+360	Çift Azalan Amortisman
+360,800	Çift sayfaları baş aşağı çevir
+360,780	Çiftli
+360,800	Çok Düşük
+360,800	Çok Yüksek
+360,800	Çoklu Sayfa Tara
+360,800	Çoklu sayfaları tarama aralığı
+360,890	Çöp
+360,890	Çöp Boş
+360,890	Çöp Boşaltılsın Mı?
+360,890	Çöp Boşaltılıyor
+360,890	Çöpe Taşı
+360,890	Çöpe _Taşı
+360,890	Çöpteki tüm ögeler kalıcı olarak silinecek
+360,890	Çöpten _Geri Yükle
+360,890	Çöpü Aç
+360,890	Çöpü _Boşalt
+360,890	Çöpü _Geri Al
+360,890	Çöpü _Yinele
+360,720,800,890,960,980,1050	Çık
+360,960	Çıkar
+360,960	Çıkarma başarıyla tamamlandı
+360,960	Çıkarma işlemi gerçekleştirilemedi
+360	Çıkart [-]
+360,800	Çıkmadan önce belge kaydedilsin mi?
+360,980	Çıktı
+360,980	Çıktı Aygıtı
+360,980	Çıktı Aygıtı Yok
+360,780,870	Çıkış
+360,980	Ö_ntanımlı
+360	Ödeme Dönemi
+360,960	Öge _Konumunu Aç
+360,890	Öge yeniden adlandırılamadı.
+360,890	Öge çöpten geri getirilemedi
+360,800	Öldür (Zorla Durdur) Sinyali Gönder
+360,800	Önbellek %s
+360,870	Önceki Bölüme Git
+360	Önceki Denklem
+360,720	Önceki Eşleşme
+360,720	Önceki Sekme
+360,890	Önceki Sekmeye Git
+360	Önceki ay
+360,980	Önceki panele geri dön
+360	Önceki paragrafın başına git
+360	Önceki sekmeden önce yeniden sırala
+360	Önceki sekmeye sürükle
+360,800	Öncelik
+360,800	Öntanımlı disk okuma grafik rengi
+360,800	Öntanımlı disk yazma grafik rengi
+360,800	Öntanımlı gelen ağ trafiği grafik rengi
+360,800	Öntanımlı giden ağ trafiği grafik rengi
+360,890	Öntanımlı klasör görüntüleyici
+360	Öntanımlı sistem eş aralıklı yazı tipinin kullanılma durumu.
+360,890	Öntanımlı sıralama düzeni
+360,800	Öntanımlı takas grafik rengi
+360	Örneklem Standart Sapması
+360	Örneklem Varyansı
+360,800	Öze_llikler
+360	Özel Yazı Tipi
+360,720	Özel _Yazı Tipi
+360,800,960	Özellikler
+360,980	ÖÖ / Ö_S
+360,1050	Öğleden sonra
+360	Üst Simge Eksi İşaretini Gir
+360	Üst Simge Sayılarını Gir
+360	Üstsimge Kipi [Ctrl]
+360	Üzerine yazmayı aç/kapat
+360,890	Üzgünüm; “%s”, “%s” olarak adlandırılamadı: %s
+360,1024	Üzgünüz ama işe yaramadı. Lütfen yeniden deneyin.
+360,890	İ_lk Değiştirme
+360,800,870,890,960	İ_ptal
+360	İkili Logaritma
+360	İkilik
+360	İkilik Tabana Geç
+360	İkiye tümleyen yalnızca negatif olmayan tamsayılar için tanımlıdır
+360,890	İkizlemeyi _Geri Al
+360	İki’nin Tümleyeni
+360,890,960	İleri
+360,890	İleri Git
+360,720	İlk pencere başlığını belirle
+360,800	İmler
+360	İmleçteki sayıyı artır
+360	İmleçteki sayıyı azalt
+360	İmleçten paragraf başlangıcına dek sil
+360	İmleçten paragraf sonuna dek sil
+360	İmleçten sözcük başlangıcına dek sil
+360	İmleçten sözcük sonuna dek sil
+360	İnce Yapı Sabiti
+360	İngiliz Galonu
+360	İngiliz Isı Birimi
+360	İngiliz Pinti
+360,980	İnternete nasıl bağlandığınızı denetleyin
+360	İnç
+360	İnç Cıva
+360	İnç Cıva,inç cıva,inHg
+360	İnç Kare Başına Pound
+360	İnç Kare Başına Pound,inç kare başına pound,psi
+360,800,890,980,1024	İptal
+360,890	İptal Edildi
+360	İstatistik
+360	İstatistikler
+360,890	İstenen dosya bulunamadı. Lütfen yazımı denetleyin ve yeniden deneyin.
+360,890	İstenen konuma erişim izni yok.
+360	İç duyarlılık
+360,800	İçerik
+360,890	İçerik Görünümü
+360	İşaret Değiştir
+360	İşaret Fonksiyonu
+360	İşaretsiz Sağa Kaydır [>>>]
+360,960	İşlem gerçekleştirilemedi
+360,960	İşlemin tamamlandığını bildirmek için bildirim sistemini kullan
+360,890	İşlenemeyen hata iletisi: %s
+360,890	İşletim Sistemi
+360,980	İşletim Sistemi Adı
+360,980	İşletim Sistemi İnşası
+360	ışıkyılı,ışıkyılı,ly
+360,980	Şarj olmuyor
+360,980	Şarj oluyor
+360,870,1050	Şehir ara
+360,1050	Şehir veya ülke ara
+360,1050	Şehrinizin ya da dünyadaki herhangi bir yerin anlık hava durumunu gözleyebileceğiniz ufak bir uygulama.
+360,870	Şenlik Ateşi
+360,1050	Şimdi
+360,1050	Şimdi güncellendi.
+360,800	Şu an gösterilen sekmeleri kaydet
+360	Şuna Dönüştür
+360	şuna
+360	“%s” Değişiklikleri Gözden Çıkarılsın Mı?
+360	“%s” Değişiklikleri Kaydedilsin Mi?
+360,890	“%s” Gösterilemedi
+360,890	“%s” Kalıcı Olarak Silinsin Mi?
+360	“%s” Yanıtlamıyor
+360,800	“%s” adlı dosya zaten var.  Değiştirmek ister misiniz?
+360,890	“%s” adı bu konumda daha önceden kullanılmış. Lütfen başka ad kullanın.
+360,890	“%s” adı geçerli değil. Lütfen başka ad kullanın.
+360,890	“%s” adı çok uzun. Lütfen başka ad kullanın.
+360,960	“%s” adı şu karakterlerden en az birini içerdiği için geçersizdir: %s; lütfen başka ad yazın.
+360,960	“%s” adında dosya zaten var.\n\n%s
+360,960	“%s” adında dosya zaten var.  Bu dosya ile değiştirmek ister misiniz?
+360,960	“%s” adında klasör zaten var.\n\n%s
+360,890	“%s” adını değiştirmek için yeterli izniniz yok.
+360,960	“%s” arşivi kaydedilemedi
+360,960	“%s” açılamadı
+360,720	“%s” bağlantısını Ctrl+tık ile aç
+360,960	“%s” başarıyla oluşturuldu
+360	“%s” başlatılamadı
+360,890	“%s” bulunamadı. Lütfen yazımı denetleyin ve yeniden deneyin.
+360,890	“%s” dizini oluştururken hata.
+360,890	“%s” dosyaları için kurulu uygulama yok
+360,960	“%s” dosyası değiştirilsin mi?
+360	“%s” fonksiyonu %d bağımsız değişken alır
+360	“%s” fonksiyonu 1 bağımsız değişken alır
+360	“%s” fonksiyonu 1 ya da 2 bağımsız değişken alır
+360	“%s” fonksiyonu en az 2 bağımsız değişken alır
+360	“%s” fonksiyonu tanımlı değil
+360	“%s” fonksiyonun bağımsız değişkeni eksik
+360,960	“%s” hedef klasörü yok. \n\nOluşturmak istiyor musunuz?
+360,960	“%s” içinde aynı adda dosya zaten var.
+360,960	“%s” içindeki dosyalar yeniden adlandırılıyor
+360,960	“%s” kaydediliyor
+360,890	“%s” konumları desteklenmiyor.
+360,960	“%s” oluşturuluyor
+360,890	“%s” siliniyor
+360,960	“%s” sınanıyor
+360,960	“%s” yükleniyor
+360,890	“%s” yıldızı kaldırıldı
+360,890	“%s” çöpe atılıyor
+360,890	“%s” çöpe taşındı
+360,890	“%s” ögesine erişilemiyor
+360,800	“%s” İçin Renk Seç
+360,980	“%s”, Başarım kipini etkinleştirdi
+360,980	“%s”, Güç Tutum kipini etkinleştirdi
+360,890	“%s”, “%s” içine kopyalanıyor
+360,890	“%s”, “%s” içine taşınıyor
+360,890	“%s”in özgün konumu bulunamadı\u{20}
+360,960	“--add” ve “--extract” komutları için kullanılacak öntanımlı klasör
+360,890	“.” ya da “..” adlı dosya olamaz
+360,890	“.” ya da “..” adlı klasör olamaz

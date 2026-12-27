@@ -70,19 +70,23 @@ A message catalogue is not an exemption from this rule but its object: the
 owner decided on 2026-12-18 that atomos Desktop is always fully translated, and
 a translation is text in another language by definition. The catalogues -- a
 desktop crate's `po/<language>.po` and a test's catalogue fixture under
-`tests/fixtures/translation/` -- are the only such files. Everything around
-them, the msgids included, is English.
+`tests/fixtures/translation/` -- are the only such files, with the goldens
+that hold their translations as Pango lays them out
+(`crates/atomos-desktop-testkit/tests/golden/positions/`, roadmap M22.462),
+their invisible characters escaped. Everything around them, the msgids
+included, is English.
 
 **Enforcement:** the `lint` stage's rule of §1 (atomos-conformance's
 `language`, decision 0200) rejects non-ASCII letters in every file of the
 index, with a narrow allowlist for proper names and unit symbols that must be
 spelled correctly -- their authors' names in a desktop crate's
 `ATTRIBUTION.md` among them -- the letters pi, tau and micro, which are
-symbols in a calculator's keys and units, two path patterns for the
-catalogues above, and the upstream files kept byte for byte and pinned by
-their hash whose text quotes letters as they are spelled -- the Wayland
-protocols' XML, AWS's model of S3, and Unicode's `NormalizationTest.txt`,
-whose comments show each normal form in its characters (decision 0397). Every text file is held to it, read as characters under
+symbols in a calculator's keys and units, three path patterns for the
+catalogues and the goldens above, and the upstream files kept byte for byte
+and pinned by their hash whose text quotes letters as they are spelled --
+the Wayland protocols' XML, AWS's model of S3, and Unicode's
+`NormalizationTest.txt`, whose comments show each normal form in its
+characters (decision 0397). Every text file is held to it, read as characters under
 no locale, and a text that is not UTF-8 is refused, as no check could read its letters. A
 catalogue may hold the invisible characters translations are written with
 -- joiners, the word separator of Khmer and Lao, the soft hyphen, the marks
