@@ -62,24 +62,38 @@ pub const ATTRIBUTES: u32 = attribute::FIXED_TPM
 /// type (TPM 2.0 Part 2, §6.3, `TPM_ALG_KEYEDHASH`).
 const KEYED_HASH: u16 = 0x0008;
 
+/// The length of a PCR's value: SHA-256's.
+const PCR: usize = 32;
+
 /// The largest file read as a seal: two marshalled halves of
-/// [`LARGEST_HALF`] bytes each, with their lengths.
-pub const LARGEST: usize = 2 * (2 + LARGEST_HALF);
+/// [`LARGEST_HALF`] bytes each, with their lengths, and PCR 7's value.
+pub const LARGEST: usize = 2 * (2 + LARGEST_HALF) + PCR;
 
 /// The vault's seal as an ESP keeps it: its `TPM2B_PUBLIC` followed by its
 /// `TPM2B_PRIVATE`, each a two-byte big-endian length and its bytes -- the
-/// framing of a kept key ([`crate::key::KeyBlob`]).
+/// framing of a kept key ([`crate::key::KeyBlob`]) -- and the 32 bytes of
+/// PCR 7 it was sealed for (Q-499): what tells a machine whose Secure Boot
+/// state changed from a seal made otherwise ([`check`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sealed {
     /// The two halves.
     pair: KeyPair,
+    /// PCR 7 as the moment it was sealed for held it. Nothing vouches for
+    /// it: it says only which Secure Boot state to work the seal's policy
+    /// out for, and the policy the TPM loaded is the proof.
+    secure_boot: [u8; PCR],
 }
 
 impl Sealed {
     /// The seal as it is kept.
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        [self.pair.public.as_slice(), self.pair.wrapped.as_slice()].concat()
+        [
+            self.pair.public.as_slice(),
+            self.pair.wrapped.as_slice(),
+            self.secure_boot.as_slice(),
+        ]
+        .concat()
     }
 
     /// The seal kept as `bytes`. Only its framing is read here: the TPM
@@ -90,18 +104,19 @@ impl Sealed {
     /// # Errors
     ///
     /// [`Error::Unread`] where `bytes` are not two marshalled halves of at
-    /// most [`LARGEST_HALF`] bytes each and nothing after them.
+    /// most [`LARGEST_HALF`] bytes each followed by a PCR's 32 bytes, and
+    /// nothing after them.
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
         let (public, rest) = half(bytes).ok_or(Error::Unread("its public area"))?;
         let (private, rest) = half(rest).ok_or(Error::Unread("its private part"))?;
-        if !rest.is_empty() {
-            return Err(Error::Unread("bytes after its private part"));
-        }
+        let secure_boot = <[u8; PCR]>::try_from(rest)
+            .map_err(|_| Error::Unread("the Secure Boot state it was sealed for"))?;
         Ok(Self {
             pair: KeyPair {
                 public: public.to_vec(),
                 wrapped: private.to_vec(),
             },
+            secure_boot,
         })
     }
 }
@@ -149,7 +164,10 @@ pub fn seal(
         tpm.trial(parent.handle(), &moment.trial())?,
     )?;
     let pair = tpm.seal(parent.handle(), &sealing(moment), secret)?;
-    let sealed = Sealed { pair };
+    let sealed = Sealed {
+        pair,
+        secure_boot: moment.secure_boot(),
+    };
     check(tpm, parent, &sealed, moment)?;
     let bytes = sealed.to_bytes();
     let places = places
@@ -263,20 +281,32 @@ fn read(place: &Path) -> Result<Sealed, Lack> {
 ///
 /// # Errors
 ///
-/// [`Error::Tpm`] where it does not load; [`Error::NotTheSeal`] naming what
-/// differs.
+/// [`Error::Tpm`] where it does not load; [`Error::AnotherSecureBootState`]
+/// where its policy is `moment`'s in all but PCR 7 -- the machine's
+/// measured state changed since it was sealed; [`Error::NotTheSeal`] naming
+/// what else differs.
 pub fn check(
     tpm: &mut Tpm,
     parent: &StorageParent,
     sealed: &Sealed,
     moment: &Moment,
 ) -> Result<(), Error> {
-    held(&tpm.loaded(parent.handle(), &sealed.pair)?, moment)
+    held(
+        &tpm.loaded(parent.handle(), &sealed.pair)?,
+        sealed.secure_boot,
+        moment,
+    )
 }
 
 /// `loaded`, the public area a seal loaded with, held to the vault's seal
-/// of `moment`.
-fn held(loaded: &ObjectPublic, moment: &Moment) -> Result<(), Error> {
+/// of `moment` -- `sealed_for` the PCR 7 the seal says it was sealed for.
+///
+/// A policy other than the moment's is told apart by working it out again
+/// under `sealed_for`: where that is the loaded policy, the seal was made
+/// by this TPM for this image's PCR-policy key and reference, and PCR 7
+/// alone moved -- the policy, a SHA-256 digest over all three, is the proof,
+/// whatever the file says.
+fn held(loaded: &ObjectPublic, sealed_for: [u8; PCR], moment: &Moment) -> Result<(), Error> {
     if loaded.kind != Kind::Other(KEYED_HASH) {
         return Err(Error::NotTheSeal(format!(
             "it is a {:?} object, not a sealed data object",
@@ -289,15 +319,21 @@ fn held(loaded: &ObjectPublic, moment: &Moment) -> Result<(), Error> {
             loaded.attributes
         )));
     }
-    if loaded.policy != moment.digest() {
-        return Err(Error::NotTheSeal(format!(
-            "its policy is {}, not this moment's {}: it was sealed for another Secure Boot state, \
-             another image's PCR-policy key or another reference",
-            hex::encode(&loaded.policy),
-            hex::encode(moment.digest())
-        )));
+    if loaded.policy == moment.digest() {
+        return Ok(());
     }
-    Ok(())
+    if loaded.policy == moment.clone().in_secure_boot_state(sealed_for).digest() {
+        return Err(Error::AnotherSecureBootState {
+            sealed: hex::encode(sealed_for),
+            now: hex::encode(moment.secure_boot()),
+        });
+    }
+    Err(Error::NotTheSeal(format!(
+        "its policy is {}, not this moment's {}, nor this moment's under the PCR 7 it says it was \
+         sealed for: another image's PCR-policy key or another reference",
+        hex::encode(&loaded.policy),
+        hex::encode(moment.digest())
+    )))
 }
 
 /// The secret `sealed` keeps, opened by `tpm` in `moment` as `signed` --
@@ -307,7 +343,8 @@ fn held(loaded: &ObjectPublic, moment: &Moment) -> Result<(), Error> {
 /// # Errors
 ///
 /// [`Error::NotTheSeal`] for an object atomos does not seal so;
-/// [`Error::Tpm`] with `atomos_cryptography::tpm::Error::PolicyRefused`
+/// [`Error::AnotherSecureBootState`] for one sealed alike under another
+/// PCR 7; [`Error::Tpm`] with `atomos_cryptography::tpm::Error::PolicyRefused`
 /// where the TPM refuses the moment -- after `sysinit`, under another
 /// PCR 7, with PCR 12 at anything but noughts, under an approval another
 /// key or another reference signed --, and for any other refusal.
@@ -327,7 +364,7 @@ mod tests {
     use atomos_cryptography::tpm::{Kind, ObjectPublic, attribute};
     use proptest::prelude::*;
 
-    use super::{ATTRIBUTES, LARGEST, LARGEST_HALF, Lack, Sealed, found, held, put};
+    use super::{ATTRIBUTES, LARGEST, LARGEST_HALF, Lack, PCR, Sealed, found, held, put};
     use crate::Error;
     use crate::policy::{Moment, PolicyKey};
 
@@ -342,14 +379,19 @@ mod tests {
         )
     }
 
-    /// Two halves framed as a seal.
-    fn framed(public: &[u8], private: &[u8]) -> Vec<u8> {
+    /// Two halves framed as a seal, without the PCR 7 it was sealed for.
+    fn halves(public: &[u8], private: &[u8]) -> Vec<u8> {
         let mut bytes = Vec::new();
         for half in [public, private] {
             bytes.extend_from_slice(&u16::try_from(half.len()).expect("short").to_be_bytes());
             bytes.extend_from_slice(half);
         }
         bytes
+    }
+
+    /// Two halves framed as a seal, sealed for PCR 7 at sevens.
+    fn framed(public: &[u8], private: &[u8]) -> Vec<u8> {
+        [halves(public, private), vec![7; PCR]].concat()
     }
 
     /// Verifies: REQ-TPM-17. Technique: partition. Oracle: specification.
@@ -419,9 +461,14 @@ mod tests {
             "its public area"
         ));
         assert!(refused(&[0, 1, 1], "its private part"));
-        let mut trailing = framed(&[1], &[2]);
+        // PCR 7 it was sealed for: none, one byte short, one byte over.
+        let state = "the Secure Boot state it was sealed for";
+        assert!(refused(&halves(&[1], &[2]), state));
+        let framed_whole = framed(&[1], &[2]);
+        assert!(refused(&framed_whole[..framed_whole.len() - 1], state));
+        let mut trailing = framed_whole.clone();
         trailing.push(3);
-        assert!(refused(&trailing, "bytes after its private part"));
+        assert!(refused(&trailing, state));
         assert_eq!(
             LARGEST,
             framed(&[1; LARGEST_HALF], &[1; LARGEST_HALF]).len()
@@ -443,14 +490,16 @@ mod tests {
     fn a_loaded_object_is_the_seal_only_as_a_sealed_data_object_of_its_attributes_and_policy() {
         let moment = moment();
         let sealed = Kind::Other(0x0008);
+        let now = moment.secure_boot();
         assert_eq!(
             held(
                 &loaded(sealed.clone(), ATTRIBUTES, moment.digest()),
+                now,
                 &moment
             ),
             Ok(())
         );
-        let refused = |public: ObjectPublic| match held(&public, &moment) {
+        let refused = |public: ObjectPublic| match held(&public, now, &moment) {
             Err(Error::NotTheSeal(why)) => why,
             other => panic!("refused as no seal: {other:?}"),
         };
@@ -470,9 +519,67 @@ mod tests {
         // Sealed for the empty reference, held to another: another policy.
         let referenced = moment.clone().referenced(b"atomos-floor");
         assert!(matches!(
-            held(&loaded(sealed, ATTRIBUTES, moment.digest()), &referenced),
+            held(
+                &loaded(sealed, ATTRIBUTES, moment.digest()),
+                now,
+                &referenced
+            ),
             Err(Error::NotTheSeal(_))
         ));
+    }
+
+    /// Verifies: REQ-TPM-17. Technique: decision table. Oracle:
+    /// specification. One refusal alone is the machine's measured state
+    /// (Q-499): the seal made for this image's PCR-policy key and reference
+    /// under another PCR 7. A seal made for another key or reference -- the
+    /// version's doing --, or one whose recorded PCR 7 is not what its
+    /// policy was made for, is no seal of this moment, whatever PCR 7 it
+    /// names: decided over what differs between the seal's moment and this
+    /// one, and whether the recorded PCR 7 is the one sealed for.
+    #[test]
+    fn only_a_seal_made_alike_under_another_pcr_7_is_another_secure_boot_state() {
+        let now = moment();
+        let before = [9; 32];
+        let other_key = Moment::new(
+            PolicyKey::read(include_bytes!(
+                "../tests/fixtures/policy-key/policy-key-other.pem"
+            ))
+            .expect("a key"),
+            now.secure_boot(),
+        );
+        let sealed_under =
+            |moment: &Moment| loaded(Kind::Other(0x0008), ATTRIBUTES, moment.digest());
+        let measured = now.clone().in_secure_boot_state(before);
+        assert_eq!(
+            held(&sealed_under(&measured), before, &now),
+            Err(Error::AnotherSecureBootState {
+                sealed: "09".repeat(32),
+                now: "07".repeat(32),
+            })
+        );
+        let not_the_seal = |public: ObjectPublic, said: [u8; 32]| {
+            matches!(held(&public, said, &now), Err(Error::NotTheSeal(_)))
+        };
+        // The PCR 7 it names is not the one its policy was made for.
+        assert!(not_the_seal(sealed_under(&measured), [8; 32]));
+        // Another key, another reference, under this PCR 7 or another.
+        assert!(not_the_seal(sealed_under(&other_key), now.secure_boot()));
+        assert!(not_the_seal(
+            sealed_under(&other_key.clone().in_secure_boot_state(before)),
+            before
+        ));
+        assert!(not_the_seal(
+            sealed_under(&measured.clone().referenced(b"atomos-floor")),
+            before
+        ));
+        assert!(
+            Error::AnotherSecureBootState {
+                sealed: "09".repeat(32),
+                now: "07".repeat(32),
+            }
+            .to_string()
+            .contains("made for another Secure Boot state of this machine")
+        );
     }
 
     /// A test's directory of its own.
