@@ -608,7 +608,8 @@ mod tests {
         let at = directory.path();
         let path = at.join("image.efi");
         let carried = wired("", "", Vec::new());
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let asked = asked_plainly(&asking);
         let enrolled =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
@@ -732,7 +733,8 @@ mod tests {
         );
         // No vault opens at boot, and nothing takes updates: nothing read,
         // not even where nothing is.
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let asked = super::super::Asked {
             building: crate::program::Where {
                 programs: crate::shipped::Directory::named(elsewhere),
@@ -818,7 +820,8 @@ mod tests {
         let at = directory.path();
         let path = at.join("image.efi");
         let carried = wired("", "", Vec::new());
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let asked = asked_plainly(&asking);
         let enrolled =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
@@ -880,7 +883,8 @@ mod tests {
     /// plainly: no claim, and no line handed to either machine.
     #[test]
     fn a_test_asked_plainly_leaves_out_nothing_and_breaks_every_claim() {
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let carried = wired("", "base:hostname\tgw\n", Vec::new());
         let ((left, left_ids), (unbroken, unbroken_ids)) =
             super::chosen(&asked_plainly(&asking), &carried, "gw.efi").expect("chosen");
@@ -892,7 +896,8 @@ mod tests {
     fn an_image_made_for_a_test_already_is_never_broken_and_one_that_ships_is_as_asked() {
         // Q-239: the breaking run as asked -- but for an image a test was
         // made from already, which cannot be made into one that breaks.
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let output = atomos_output::Output::new(false);
         let shipped = wired("", "", Vec::new());
         let fitted = super::super::Carried {
@@ -1274,7 +1279,8 @@ mod tests {
     /// run's is ([`super::super::building::finished`]).
     #[test]
     fn a_test_of_an_end_of_a_link_alone_fails_before_anything_of_its_run_is_made() {
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let asked = asked_plainly(&asking);
         let output = Output::new(false);
         let run = tempfile::tempdir().expect("a directory of the test's own");
@@ -1346,7 +1352,8 @@ mod tests {
         // unbroken each handed on as a line of ids, what is left unbroken
         // kept by the run too, for its own breaking.
         use crate::command_line::arguments::{LeftOut, Unbroken};
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let left_out = [LeftOut::Claims("base:hostname".to_owned())];
         let unbroken = [Unbroken("time:".to_owned())];
         let asked = super::super::Asked {
@@ -1384,7 +1391,8 @@ mod tests {
         // A mistyped id would leave out nothing and ask what was meant to
         // be left: refused, with the image's name before the reason.
         use crate::command_line::arguments::{LeftOut, Unbroken};
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let carried = wired("", "base:hostname\tgw\n", Vec::new());
         let mistyped = [LeftOut::Claims("base:hostnme".to_owned())];
         let leaving = super::super::Asked {
