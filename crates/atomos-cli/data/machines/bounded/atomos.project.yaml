@@ -3,22 +3,22 @@
 
 name: bounded
 
-networks:
-  - name: lan
-    internet: none
-
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-machines:
-  - name: bounded
-    instances: one
+organisation: Example Bench
+title: The test bench of the fixture bounded
+language: en
 sites:
   - name: bounded
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 10
 
-organisation: Example Bench
-title: The test bench of the fixture bounded
-language: en
+networks:
+  - name: lan
+    internet: none
+
+machines:
+  - name: bounded
+    instances: one
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
