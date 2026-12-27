@@ -9,7 +9,9 @@ transcript's output held by one rule of atomos's own, the brain's too) ·
 **Research:** atomos-coordination `research/user-documentation.md` §5.4 ·
 **Paragraphs:** §8, §8a · **Amended by:** Q-502 (2026-12-21: one diagram
 tool, Graphviz, with a house theme);
-[0314](0314-the-release-document-a-signed-archive-of-json-and-html.md)
+[0314](0314-the-release-document-a-signed-archive-of-json-and-html.md);
+the owner's D-20261226-1638 (2026-12-27: no text equivalent for screen
+readers, no contrast held)
 
 > **Amended 2026-12-21** (the owner, voice, 2026-12-16, Q-502; roadmap
 > M14.38, M14.39): **one diagram tool, Graphviz, with a house theme, and
@@ -41,6 +43,14 @@ tool, Graphviz, with a house theme);
 > classes and the same text equivalent for screen readers alone; the
 > manual keeps Graphviz with its house theme until the owner decides its
 > move to the engine (M14.53), so that there is one tool again.
+
+> **Amended 2026-12-27** (the owner, voice, 2026-12-26 16:38,
+> D-20261226-1638; roadmap M22.630, M14.39 dropped): nothing for blind,
+> deaf or otherwise disabled people is built, planned or tested. A
+> drawing carries no SVG description, no `role` and no ARIA name; the
+> figure's caption names it to the eye, and the diagram in words is
+> written for Vale alone. No label, line, arrow or outline is held to a
+> ratio on what is around it. The two amendments above stand in all else.
 
 ## Context
 

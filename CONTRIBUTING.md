@@ -1767,7 +1767,7 @@ can test.
 | `atomos-gstreamer` | GStreamer's one start: once, first in the main of every program that uses it, before its application and its second thread, with the types of GStreamer's base libraries that register a value transformation as they are first used; and its outcome, read wherever GStreamer is used |
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 | `atomos-greeter-model` | The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages |
-| `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus |
+| `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock and power menu |
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
@@ -7870,10 +7870,10 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     named, as no font is loaded (M14.10).
   - *A link's underline:* `.content main a:link` and `a:visited` are
     underlined, as in four of mdBook's themes, with the corrections in, and
-    in its colours without scripts, a link's colour alone does not set it
-    3:1 apart from the text around it (WCAG 2.2, success criterion 1.4.1).
-    It changes how mdBook's themes look, where Q-503 takes them as they
-    are; the owner is asked to keep it (M14.37).
+    in its colours without scripts, a link's colour alone sets it little
+    apart from the text around it. It changes how mdBook's themes look,
+    where Q-503 takes them as they are; the owner is asked to keep it
+    (M14.37).
   - *The width:* `--content-max-width` is `calc(100% - 240px)`, the whole
     column where mdBook moves its page-turn arrows below the text (at
     1080 pixels and narrower, and at 1380 with the sidebar open); the
@@ -7882,12 +7882,13 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     highlighting among them, and its sixth set of colours, a copy of
     coal's for a reader who prefers dark and runs no scripts
     (`html:not(.js)` within its dark media query), corrected as coal is
-    within the same query. A colour measured below WCAG 2.2 AA on what it
-    is read on is corrected through mdBook's variable in the theme mdBook
-    sets it in, its hue kept; a correction that applies to nothing, or
-    that mdBook no longer needs, fails. The highlighting
-    sheets have no variables and are taken as they are; their measured
-    shortfalls are named in roadmap M14.37.
+    within the same query. The corrections Q-503 and roadmap M14.37
+    record are made through mdBook's variable in the theme mdBook sets it
+    in, its hue kept, and stay the manual's look; a correction that
+    applies to nothing fails. No colour is measured against what it is
+    read on: nothing for blind, deaf or otherwise disabled people is
+    tested (the owner, 2026-12-26, D-20261226-1638). The highlighting
+    sheets have no variables and are taken as they are.
   - *The notices:* every file the build writes that is not atomos's --
     mdBook's front end, the libraries it bundles, a file of `theme/` that
     replaces one of mdBook's -- is named on the page of third-party
@@ -7895,10 +7896,9 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     does not name.
   - *The tests are of this alone*, never of mdBook: the variables apply,
     the text clears the arrows with the search open at five widths, and
-    the colours, every diagram's labels and lines, and the links without
-    scripts in the dark hold as a browser computes them. The browser's
-    check asks its breakers first, views broken on purpose it must
-    catch.
+    every diagram's labels stay within their boxes, as a browser computes
+    them. The browser's check asks its breakers first, views broken on
+    purpose it must catch.
 - **The manual explains the principles beneath every feature**
   ([decision 0087](docs/decisions/0087-the-documentation-explains-the-principles.md)):
   the standards, protocols and technology a feature rests on, its caveats
@@ -7923,9 +7923,7 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     block. The graph's name is the caption. It sets no colour, no font and
     no style of its own. What stands out has a class by its meaning --
     `accent`, `check`, `good`, `refused`, `atomos`, `external`, `store`,
-    `planned` -- which the words say as well as the colour. A node's label
-    is its title and, below it, its detail. Its labels are its text
-    equivalent.
+    `planned`. A node's label is its title and, below it, its detail.
   - *A sequence diagram* is a graph of the class `sequence`, drawn from the
     house template in STYLE.md: participants, a lifeline of instants under
     each, named `<participant>_<n>` and of the class `instant`, lifelines of
@@ -7934,13 +7932,12 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   - *Drawing it:* run `ci/manual-diagrams.sh` before
     `cargo xtask manual build` or `check`. The script draws every source
     into the target directory, and the task draws that drawing inline into
-    the page with its caption, the drawing's accessible name by
-    `aria-labelledby` -- no SVG `<title>`, which a browser shows as a
-    tooltip -- and the diagram in words within it as its SVG description,
-    for screen readers alone (WCAG 2.2, 1.1.1). The theme's
-    `theme/diagrams.css` fills and strokes every shape from the variables
-    of the theme the reader picks, by its class. Graphviz is run by the CI
-    scripting and never by the task (§3).
+    the page with its caption, and no SVG `<title>`, which a browser shows
+    as a tooltip. The diagram in words -- each cluster with what is in it,
+    each edge from its tail to its head -- is written for Vale alone. The
+    theme's `theme/diagrams.css` fills and strokes every shape from the
+    variables of the theme the reader picks, by its class. Graphviz is run
+    by the CI scripting and never by the task (§3).
   - *The recipe:* `manual/diagrams.recipe` pins Debian 13's Graphviz
     (2.42.4-3) and its packages, its plugins (the core renderer and the dot
     layout alone, so that labels are measured by Graphviz's own tables and
@@ -7955,10 +7952,8 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
     recipe sets, which Graphviz would ignore; an instant named after no
     participant, or a sequence diagram's class in a graph that is none; a
     directive that names no source; and a source no page shows. The
-    `docbuild` stage's browser check fails, besides, a label below 4.5:1
-    on what it is set on, a line, arrow or outline below 3:1 on what is
-    around it (WCAG 2.2, 1.4.11), and a node's label past its box, in any
-    of the five themes or without scripts.
+    `docbuild` stage's browser check fails, besides, a node's label past
+    its box, in any of the five themes or without scripts.
 - **The same sources give the same manual**, to the byte and the mode,
   wherever they are.
 - **A build empties only what is its own**: `--into` is read from the
@@ -7974,12 +7969,13 @@ every command, argument and option with its page and manual page, every
 page's front matter and shape, a directive mdBook left unresolved, two
 builds from two copies of the sources compared to the byte and the mode,
 every link and anchor of the built pages and their style sheets followed
-and a request to a third party refused, the sidebar's structure, and
-mdBook's five themes with the corrections against WCAG 2.2 AA, read from
-the style sheets the build wrote -- then `ci/manual-layout.py`, which opens
+and a request to a third party refused, the sidebar's structure, and the
+manual's corrections of mdBook's themes applying to them, read from the
+style sheet the build wrote -- then `ci/manual-layout.py`, which opens
 that build in Chromium, headless and off the network, run by the CI
 scripting as Graphviz is (§3) and a failure where it is missing, and holds
-the width, the arrows and the colours to what the browser computes; then
+the width, the arrows and each diagram's labels within their boxes to what
+the browser computes; then
 Vale on the pages the build generates, the diagrams' words among them, and
 the manual's examples (`atomos-cli`'s `tests/manual.rs`). Stage 3 follows
 the pages (`tests/qemu.rs`). The mechanism stage asks `mandoc` and `groff` about every manual page.
@@ -8104,26 +8100,24 @@ English alone (the owner, 2026-12-20).
   script. The manual's pages get a policy of their own, which allows
   mdBook's inline scripts, style sheets, `style` attributes and handlers by
   their SHA-256 alone, computed from the pages built.
-- **Accessible, light and found.** Every text colour of the style sheet
-  meets WCAG 2.2 AA against each ground it is set on, on screen and on
-  paper, and text is set in those colours alone; an
-  element HTML's content model does not allow where it is fails the build.
-  Every interaction works by keyboard, and with reduced motion asked for
-  nothing moves, a page's change included. What moves by itself stops once
-  it is out of view or the page is hidden, plays from its beginning when it
-  comes back, and moves nothing else on the page as it plays; without the
-  script every claim, terminal and visual stands whole. The start page, with everything
+- **Well-formed, light and found.** An element HTML's content model does
+  not allow where it is fails the build. Every interaction works by
+  keyboard, and with reduced motion asked for nothing moves, a page's
+  change included. What moves by itself stops once it is out of view or
+  the page is hidden, plays from its beginning when it comes back, and
+  moves nothing else on the page as it plays; without the script every
+  claim, terminal and visual stands whole. The start page, with everything
   it loads, stays under 250 kB, and the pictures it loads only as a reader
   scrolls to them under 600 kB besides, or the build fails. Each page has
   its title, its description and, where it is indexed, its canonical
   address, one `<h1>` that opens headings going down a level at a time, an
   `alt` on every image, and links whose words say where they lead; Open
-  Graph and X cards with a card the build draws, and JSON-LD. The fonts the
-  first view draws with are preloaded, each `font-display: swap`.
+  Graph and X cards with a card the build draws, and JSON-LD. The fonts
+  the first view draws with are preloaded, each `font-display: swap`.
   `sitemap.xml` lists the manual's pages too, and `robots.txt` names it.
 
 **Enforcement:** the build refuses a page that breaks the policy, the
-content model, the contrast, the budget, its headings, title, description,
+content model, the budget, its headings, title, description,
 canonical address, images' text or links' words, as it refuses a figure no
 longer measured or not measured yet. It then checks its own output whole:
 every link and anchor followed as the manual's are, a request to a third

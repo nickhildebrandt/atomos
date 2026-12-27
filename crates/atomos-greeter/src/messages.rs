@@ -19,10 +19,6 @@ pub const DOMAIN: &str = "atomos-greeter";
 pub const NOT_LISTED: Label = Label::of(text::NOT_LISTED);
 /// The confirmation's button that cancels.
 pub const CANCEL: Label = Label::of(text::CANCEL);
-/// The accessibility menu's switch of larger text.
-pub const LARGE_TEXT: Label = Label::of(text::LARGE_TEXT);
-/// The accessibility menu's switch of the high-contrast style.
-pub const HIGH_CONTRAST: Label = Label::of(text::HIGH_CONTRAST);
 /// The power menu's item that asks to power the machine off.
 pub const POWER_OFF_ITEM: Label = Label::of(text::POWER_OFF_ITEM);
 /// The power menu's item that asks to restart the machine.
@@ -33,11 +29,9 @@ pub const POWER_OFF_BUTTON: Label = Label::of(text::POWER_OFF_BUTTON);
 pub const RESTART_BUTTON: Label = Label::of(text::RESTART_BUTTON);
 /// Every label of the greeter's, whose translations end in no ellipsis
 /// (the desktop's rulebook, R23.6).
-pub const LABELS: [Label; 8] = [
+pub const LABELS: [Label; 6] = [
     NOT_LISTED,
     CANCEL,
-    LARGE_TEXT,
-    HIGH_CONTRAST,
     POWER_OFF_ITEM,
     RESTART_ITEM,
     POWER_OFF_BUTTON,

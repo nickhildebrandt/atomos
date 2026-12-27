@@ -2656,7 +2656,7 @@ own test.
   its `width-request` and `height-request` -- no exception (the owner,
   2026-12-20): content taller than 294 scrolls below what must stay in
   sight, or folds into a compact form. It rearranges only at three
-  widths, in `sp`, so that large text moves them, the kit's
+  widths, in `sp`, the kit's
   `atomos_desktop_kit::layout`, each a breakpoint written in a template:
 
   | Name | Condition | What happens there |
@@ -2893,13 +2893,13 @@ own test.
   its host as the kit finds it (`menu::shown`). The check
   `menu::context_violations` reads the geometry of a menu shown on the
   display, so it is made per open menu, not in
-  `conformance::violations`: the kit's tests make it on the kit's menu at
-  the text's own size and at large text, and the compositor's test on
-  the kit's menu, opened by a key with its grab, at 1, 1.25 and 2 and at
-  large text, with the menu's rows on the screen -- an app's menu, which
-  opens with a grab, is not shown on the widget tests' display, which
-  grants a grab only to a press. A text field's own menu is GTK's: the
-  desktop's QEMU test holds the Text Editor's first one to its picture.
+  `conformance::violations`: the kit's tests make it on the kit's menu,
+  and the compositor's test on the kit's menu, opened by a key with its
+  grab, at 1, 1.25 and 2, with the menu's rows on the screen -- an app's
+  menu, which opens with a grab, is not shown on the widget tests'
+  display, which grants a grab only to a press. A text field's own menu
+  is GTK's: the desktop's QEMU test holds the Text Editor's first one to
+  its picture.
 
 ## What this page adds to CONTRIBUTING
 

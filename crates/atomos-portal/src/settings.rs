@@ -34,15 +34,20 @@
 //!
 //! **Departures from GNOME's.** `enable-animations` is the person's
 //! setting: GNOME's back end asks the shell whether it animates now, and
-//! the atomos Desktop's shell has no such state yet. The fontconfig serial
-//! (`org.gnome.fontconfig`), which GNOME's back end counts up when a font
-//! directory changes, is not served: an image's fonts change with the
-//! image, and GTK then keeps its own. The window's controls are the
-//! desktop's ([`controls`]): `button-layout` and the `button-placement`
-//! derived from it say the close button alone at the window's top right, in
-//! the session's language whichever way it is written, whatever the
-//! person, a site or a vendor's default for a desktop set, and never
-//! change.
+//! the atomos Desktop's shell has no such state yet. `contrast` is always
+//! 0, no preference, and the theme's name is the person's as it is stored:
+//! GNOME's back end derives the one from `high-contrast` and then names the
+//! `HighContrast` theme, and atomos offers no high-contrast style (the
+//! owner, 2026-12-26, D-20261226-1638). Programs from outside atomos read
+//! the key, so it is served, and says what every atomos program shows. The
+//! fontconfig serial (`org.gnome.fontconfig`), which GNOME's back end
+//! counts up when a font directory changes, is not served: an image's fonts
+//! change with the image, and GTK then keeps its own. The window's controls
+//! are the desktop's ([`controls`]): `button-layout` and the
+//! `button-placement` derived from it say the close button alone at the
+//! window's top right, in the session's language whichever way it is
+//! written, whatever the person, a site or a vendor's default for a desktop
+//! set, and never change.
 
 use std::collections::BTreeMap;
 
@@ -234,15 +239,6 @@ impl Snapshot {
             .or_default()
             .insert(BUTTON_LAYOUT.to_owned(), Value::from(controls.layout()));
         let appearance = appearance(schemas, &namespaces, controls);
-        // GNOME's back end says the high-contrast theme's name where the
-        // person asked for high contrast, so that a toolkit that knows
-        // themes by name draws it.
-        if appearance.get("contrast") == Some(&Value::Uint32(1))
-            && let Some(interface) = namespaces.get_mut(INTERFACE_SCHEMA)
-            && interface.contains_key("gtk-theme")
-        {
-            interface.insert("gtk-theme".to_owned(), Value::from("HighContrast"));
-        }
         namespaces.insert(APPEARANCE.to_owned(), appearance);
         Self { namespaces }
     }
@@ -334,7 +330,8 @@ fn dictionary(keys: &BTreeMap<String, Value>) -> Result<Value, value::Error> {
 /// `org.freedesktop.appearance`, derived from the person's settings of
 /// `namespaces` as GNOME's back end derives it, each key the schemas it is
 /// derived from have; the buttons' placement is the desktop's
-/// `controls` ([`controls`]).
+/// `controls` ([`controls`]); and `contrast`, which is always 0 (the
+/// module's departures).
 fn appearance(
     schemas: &[Schema],
     namespaces: &BTreeMap<String, BTreeMap<String, Value>>,
@@ -370,11 +367,7 @@ fn appearance(
             ]),
         );
     }
-    let contrast = namespaces
-        .get(ACCESSIBILITY)
-        .and_then(|keys| keys.get("high-contrast"))
-        == Some(&Value::Boolean(true));
-    appearance.insert("contrast".to_owned(), Value::Uint32(u32::from(contrast)));
+    appearance.insert("contrast".to_owned(), Value::Uint32(0));
     let reduced = setting(ACCESSIBILITY, "reduced-motion") == Some("reduce");
     appearance.insert(
         "reduced-motion".to_owned(),
@@ -600,9 +593,11 @@ mod tests {
             snapshot.read_one(APPEARANCE, "color-scheme"),
             Some(&Value::Uint32(0))
         );
+        // High contrast asked for is no preference, and the theme stays
+        // the person's.
         assert_eq!(
             snapshot.read_one(APPEARANCE, "contrast"),
-            Some(&Value::Uint32(1))
+            Some(&Value::Uint32(0))
         );
         assert_eq!(
             snapshot.read_one(APPEARANCE, "reduced-motion"),
@@ -618,7 +613,7 @@ mod tests {
         );
         assert_eq!(
             snapshot.read_one("org.gnome.desktop.interface", "gtk-theme"),
-            Some(&Value::from("HighContrast"))
+            Some(&Value::from("Adwaita"))
         );
         assert_eq!(snapshot.read_one(APPEARANCE, "nothing"), None);
         assert_eq!(snapshot.read_one("nothing", "color-scheme"), None);
@@ -654,22 +649,6 @@ mod tests {
             Some(&Value::Uint32(0))
         );
         assert_eq!(empty.read_one(APPEARANCE, "accent-color"), None);
-        // High contrast without a theme key says no theme.
-        let accessibility = schema(
-            "org.gnome.desktop.a11y.interface",
-            &[("high-contrast", Value::Boolean(true))],
-        );
-        let interface = schema("org.gnome.desktop.interface", &[]);
-        let snapshot = Snapshot::of(
-            &[interface, accessibility],
-            &Databases::default(),
-            &[],
-            Direction::LeftToRight,
-        );
-        assert_eq!(
-            snapshot.read_one("org.gnome.desktop.interface", "gtk-theme"),
-            None
-        );
     }
 
     #[test]

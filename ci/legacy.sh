@@ -2438,8 +2438,8 @@ check_manual() {
 # manual `cargo xtask manual check` built into <directory> at or after
 # <since>, seconds since the epoch, as its mark's time says: the width by
 # mdBook's one variable, nothing under the page-turn arrows with the search
-# open, the corrected colours as the browser computes them in each of the
-# five themes, and every label of a diagram on what it is drawn on.
+# open, in each of the five themes and without scripts, and every label of
+# a diagram within its box.
 # Chromium is the CI scripting's, as Graphviz is (§3); without it, or
 # without the build, the manual is not checked whole, and that is a
 # failure, not a skip.
@@ -2453,12 +2453,12 @@ check_manual_in_a_browser() {
         fail "the manual's check in a browser: $(rel "$built") was built before this run's check, which built nothing (§8a)"
         action "its build is not measured as this one's; the check's own failure or skip is above"
     elif ! command -v chromium >/dev/null 2>&1; then
-        fail "the manual's width and colours: Chromium is not installed (§8a, Q-503)"
+        fail "the manual's width and diagrams: Chromium is not installed (§8a, Q-503)"
         action "apt install chromium, as ci/host-setup.sh does"
     elif nice -n 19 timeout 900 python3 -I "$REPO_ROOT/ci/manual-layout.py" "$built"; then
-        note "the manual's width, arrows, colours and diagrams held in a browser"
+        note "the manual's width, arrows and diagrams held in a browser"
     else
-        fail "the manual's width, colours or diagrams do not hold in a browser (§8a, Q-503)"
+        fail "the manual's width, arrows or diagrams do not hold in a browser (§8a, Q-503)"
         action "each view that broke is named above; mend manual/theme/ or the diagram"
     fi
 }

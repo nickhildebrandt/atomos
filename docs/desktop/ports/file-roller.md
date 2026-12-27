@@ -430,10 +430,11 @@ Upstream has no other tests. The port adds:
   each answer's data borrowed from the message);
 - program: the window tests (`tests/window.rs`, `harness = false`) --
   every template constructed, behaviour through actions and keys, reference
-  pictures (light, dark, high contrast, German), accessibility trees, the
-  keyboard walk, the command line through the program's application with
-  the reader the tests built -- and the
-  translations test.
+  pictures (light, dark, German), accessibility trees, the keyboard walk,
+  the command line through the program's application with the reader the
+  tests built -- and the translations test. No high-contrast picture is
+  made, as atomos offers no high-contrast style (the owner, 2026-12-26,
+  D-20261226-1638).
 
 ## 7. Translations
 

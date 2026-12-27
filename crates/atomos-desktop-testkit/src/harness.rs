@@ -60,7 +60,6 @@ use std::time::{Duration, Instant};
 use atomos_testkit::bus::{self, Bus, Configuration};
 use atomos_testkit::run::orphanless;
 use atomos_testkit::timeout::Timeout;
-use gtk::gio;
 use gtk::prelude::*;
 use libtest_mimic::{Arguments, Trial};
 
@@ -714,28 +713,16 @@ impl Began {
     }
 }
 
-/// The schema of the desktop's accessibility settings, whose high
-/// contrast a test of a window's style sets.
-const ACCESSIBILITY: &str = "org.gnome.desktop.a11y.interface";
-
 /// What a test changes of the whole process to draw a window as a person
 /// may have it, put back after the test failed before it could: the
-/// colour scheme and the text direction to what it `began` with, the high
-/// contrast to its default -- the child's settings are its own and fresh
-/// -- and the language the app's `translate` binds its messages in to the
-/// installed one, where the target names it ([`Harness::language`]).
-/// Without it, one failed picture of the German
-/// dialogs left the Archive Manager speaking German, and 22 tests after it
-/// failed on their words (2026-12-23).
+/// colour scheme and the text direction to what it `began` with, and the
+/// language the app's `translate` binds its messages in to the installed
+/// one, where the target names it ([`Harness::language`]). Without it, one
+/// failed picture of the German dialogs left the Archive Manager speaking
+/// German, and 22 tests after it failed on their words (2026-12-23).
 fn restored(began: &Began, language: Option<fn(&Path)>) {
     adw::StyleManager::default().set_color_scheme(began.scheme);
     gtk::Widget::set_default_direction(began.direction);
-    let known = gio::SettingsSchemaSource::default()
-        .and_then(|source| source.lookup(ACCESSIBILITY, true))
-        .is_some();
-    if known {
-        gio::Settings::new(ACCESSIBILITY).reset("high-contrast");
-    }
     if let Some(translate) = language {
         translate(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
     }

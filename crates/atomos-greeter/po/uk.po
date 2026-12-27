@@ -33,15 +33,6 @@ msgstr "Вибачте, це не спрацювало. Спробуйте ще.
 msgid "Login Window"
 msgstr "Вікно входу"
 
-msgid "Accessibility"
-msgstr "Доступність"
-
-msgid "Large Text"
-msgstr "Більший текст"
-
-msgid "High Contrast"
-msgstr "Висока контрастність"
-
 msgid "Power Off"
 msgstr "Вимкнути"
 

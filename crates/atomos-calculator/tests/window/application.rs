@@ -274,23 +274,6 @@ pub(crate) fn dark() {
     assert!(!styles.is_dark());
 }
 
-/// The high contrast style's rules are on while it is.
-pub(crate) fn high_contrast() {
-    // Without a portal, libadwaita reads the desktop's own setting.
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(
-        adw::StyleManager::default().is_high_contrast(),
-        "libadwaita follows the desktop's setting"
-    );
-    drawn_in("high-contrast");
-    settings.reset("high-contrast");
-    drained();
-}
-
 /// The program run as the bus starts it, without arguments -- started as
 /// the testkit starts a program, given the test's own buses -- is the one
 /// instance a launcher reaches by the Calculator's name: `Activate` with a

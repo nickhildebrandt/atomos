@@ -4,23 +4,19 @@
    variables, or a tint of one mixed into the theme's background. The build
    draws black as the text's colour and leaves the canvas out; this sheet
    fills and strokes every shape by the class its source gave it, a meaning
-   each, which the drawing's words say too (WCAG 2.2, success criterion
-   1.4.1). The labels are set in a face of Helvetica's widths, which
-   Graphviz measured them in. `ci/manual-layout.py` holds every label to
-   4.5:1 on what it is set on, every line, arrow and outline to 3:1 on what
-   is around it (WCAG 2.2, 1.4.11), and every label of a node within its
-   box, in each theme. */
+   each. The labels are set in a face of Helvetica's widths, which
+   Graphviz measured them in. `ci/manual-layout.py` holds every label of a
+   node within its box, in each theme. */
 
 .content figure.diagram {
     margin: 1.5em 0;
     color: var(--fg);
-    /* Lines and arrows, and what a label says beside an edge: a line at
-       3:1 at least in every theme, on the page or a cluster's tint (60 %
-       is the least that holds, in coal). */
+    /* Lines and arrows, and what a label says beside an edge: a line
+       that stands out in every theme, on the page or a cluster's tint. */
     --diagram-line: color-mix(in srgb, var(--fg) 72%, var(--bg));
     --diagram-muted: color-mix(in srgb, var(--fg) 82%, var(--bg));
     /* A neutral group: a cluster, the outside world, what is kept; its
-       outline, and a lifeline, quieter than an edge and 3:1 all the same. */
+       outline, and a lifeline, quieter than an edge. */
     --diagram-neutral: color-mix(in srgb, var(--fg) 65%, var(--bg));
 }
 

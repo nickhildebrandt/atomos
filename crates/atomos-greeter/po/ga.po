@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "Fuinneog Logála Isteach"
 
-msgid "Accessibility"
-msgstr "Inrochtaineacht"
-
-msgid "Large Text"
-msgstr "Téacs Mór"
-
-msgid "High Contrast"
-msgstr "Ardchodarsnacht"
-
 msgid "Power Off"
 msgstr ""
 

@@ -355,15 +355,15 @@ weakens, the ledger's tree heads are signed again under newer ones (RFC
   family; verdicts by word and drawn shape, never by colour alone; tables
   with numbers right-aligned and a caption that says what the table
   proves; every chapter opens with its verdict box.
-- **Accessibility.** WCAG 2.2 AA in light and dark (EN 301 549 maps to
-  it). Headings nest, tables have header cells, the language is set, the
-  reading order is the source order. A figure without links is
-  `role="img"`, named by `aria-labelledby` pointing at its visible
-  `<figcaption>` and described by `aria-describedby` pointing at its
-  `<desc>`, with no SVG `<title>`, which a browser shows as a tooltip (the
-  manual's form, M14.39); a figure with links is `role="group"`, named and
-  described the same way, with real links and a visible focus.
-  The diagram in words is for screen readers alone (Q-502).
+- **Structure.** Headings nest, tables have header cells, the language
+  is set, the reading order is the source order. A figure has its visible
+  `<figcaption>` and no SVG `<title>`, which a browser shows as a tooltip;
+  a figure with links has real links and a visible focus. *Amended
+  2026-12-27* (roadmap M22.630): the accessibility this item planned --
+  WCAG 2.2 AA, a figure's `role`, its ARIA name and description and the
+  diagram in words for screen readers (M14.39) -- is withdrawn: nothing
+  for blind, deaf or otherwise disabled people is built, planned or tested
+  (the owner, 2026-12-26, D-20261226-1638).
 - **Language.** The first page follows the organisation's language
   (German or English, from the project's metadata); the chapters are in
   English. Whether the management and emergency views follow the
@@ -550,7 +550,7 @@ rendered there.
 | --- | --- | --- |
 | Reproducible | The same model renders the same bytes twice, and on a second machine with other locales and time zone | Read the clock in the renderer → differs |
 | Self-reproducing | `atomos doc verify` re-renders every corpus document byte for byte | A stale model in the archive → differs |
-| Conformant | Every corpus page parses as HTML without error, meets atomos's structure and accessibility rules and WCAG 2.2 AA's machine-checkable criteria, and opens in Chromium headless in light and dark with no policy violation and no request, readable with scripts off and as a lone copy (M14.34); WCAG's other criteria (meaningful sequence, a link's purpose in its context and the like) judged by eye on the contact sheet and the corpus | Drop a figure's text equivalent → fails |
+| Conformant | Every corpus page parses as HTML without error, meets atomos's structure rules, and opens in Chromium headless in light and dark with no policy violation and no request, readable with scripts off and as a lone copy (M14.34) | Drop a figure's caption → fails |
 | Signed and anchored | `verify` passes; one flipped byte fails; a signer without the right at that position fails; a missing inclusion proof gives exit 3 (incomplete); an archive that cannot be read gives exit 1 | each named |
 | Verifiable without atomos | The OpenSSL 3.5 recipe verifies every release's archive | A wrong public key → fails |
 | Complete (M14.25) | Every built feature has its section; every register row, matrix cell and acknowledgement appears; every mapped identifier exists in its pinned catalogue | Remove a section → fails |

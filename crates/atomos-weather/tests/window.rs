@@ -58,7 +58,6 @@ fn main() -> ExitCode {
     tests.extend(provider::provider_tests());
     tests.extend(date_menu::date_menu_tests());
     tests.extend(application_run::application_tests());
-    tests.extend(views::last_tests());
     Harness::new(tests)
         .language(|directory| atomos_weather::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))

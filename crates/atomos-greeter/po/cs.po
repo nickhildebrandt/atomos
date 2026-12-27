@@ -33,15 +33,6 @@ msgstr "Ověření bohužel nebylo úspěšné. Zkuste to prosím znovu."
 msgid "Login Window"
 msgstr "Přihlašovací okno"
 
-msgid "Accessibility"
-msgstr "Přístupnost"
-
-msgid "Large Text"
-msgstr "Styl velkého textu"
-
-msgid "High Contrast"
-msgstr "Vysoký kontrast"
-
 msgid "Power Off"
 msgstr "Vypnout"
 

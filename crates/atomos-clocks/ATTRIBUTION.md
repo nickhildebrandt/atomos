@@ -147,6 +147,9 @@ carries its own as well.
 - The Settings portal for the clock format; `gnome-desktop`'s wall clock;
   ICU.
 - `src/twilight.c`'s sunrise equation, replaced by the sun's elevation.
+- The high-contrast rule of `data/css/gnome-clocks.css` (its
+  `@media (prefers-contrast: more)`, a bold time): atomos offers no
+  high-contrast style (the owner, 2026-12-26, D-20261226-1638).
 - The shortcuts dialog (`data/ui/shortcuts-dialog.ui`), replaced by the
   atomos Desktop's own.
 - The empty `data/sounds/silent`: silence needs no file.

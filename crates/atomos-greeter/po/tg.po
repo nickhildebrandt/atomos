@@ -32,15 +32,6 @@ msgstr "Мутаассифона, ин амал иҷро нашуд. Лутфа�
 msgid "Login Window"
 msgstr "Равзанаи воридшавӣ"
 
-msgid "Accessibility"
-msgstr "Қобилияти дастрасӣ"
-
-msgid "Large Text"
-msgstr "Матни бузург"
-
-msgid "High Contrast"
-msgstr "Контрасти баланд"
-
 msgid "Power Off"
 msgstr ""
 

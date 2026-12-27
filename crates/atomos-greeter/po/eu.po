@@ -33,15 +33,6 @@ msgstr "Huts egin du. Saiatu berriro."
 msgid "Login Window"
 msgstr "Saio-hasierako leihoa"
 
-msgid "Accessibility"
-msgstr "Erabilerraztasuna"
-
-msgid "Large Text"
-msgstr "Testu handia"
-
-msgid "High Contrast"
-msgstr "Kontraste handia"
-
 msgid "Power Off"
 msgstr "Itzali"
 

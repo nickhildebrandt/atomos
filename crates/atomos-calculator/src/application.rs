@@ -121,7 +121,6 @@ fn made(flags: gio::ApplicationFlags, session: &Session) -> adw::Application {
         // GTK's own startup, before this, ends the program where there is
         // no display: there is always the one.
         for display in gtk::gdk::DisplayManager::get().list_displays() {
-            crate::style::follow(&display);
             crate::resources::icons(&display);
         }
     });

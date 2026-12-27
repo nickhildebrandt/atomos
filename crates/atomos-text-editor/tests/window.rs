@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Text Editor on a headless display: its window as a person and a
-//! screen reader meet it, in the light and dark styles, in large text and in
-//! German; documents opened, typed, saved, changed on disk, searched and
-//! gone through by line; the session's drafts kept and restored; the
-//! settings a document discovers; the dialogs; the keys; and the command
-//! line.
+//! screen reader meet it, in the light and dark styles and in German;
+//! documents opened, typed, saved, changed on disk, searched and gone
+//! through by line; the session's drafts kept and restored; the settings a
+//! document discovers; the dialogs; the keys; and the command line.
 //!
 //! The reference pictures and the accessibility trees are under
 //! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew.
@@ -70,9 +69,7 @@ fn main() -> ExitCode {
     let mut tests = vec![
         Test::new("a_new_window_is_drawn_and_named", new_window),
         Test::new("the_dark_style_is_drawn", dark),
-        Test::new("the_high_contrast_style_is_drawn", high_contrast),
         Test::new("the_status_bar_comes_with_vim_s_keys", vim),
-        Test::new("large_text_is_drawn", large_text),
         Test::new("the_window_speaks_german", german),
         Test::new("a_window_without_documents_says_how_to_start", empty),
         Test::new("the_keyboard_reaches_every_control", keyboard_walk),
@@ -357,30 +354,6 @@ fn dark() {
     drained();
 }
 
-/// The high contrast style, with the preferences open: the page and the
-/// preferences' sample in the high-contrast scheme.
-fn high_contrast() {
-    // Without a portal, libadwaita reads the desktop's own setting.
-    let desktop = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    desktop
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the high contrast style", || {
-        adw::StyleManager::default().is_high_contrast()
-    });
-    let window = window();
-    activate(&window, "app.preferences");
-    drawn_and_named(&window, "high-contrast");
-    if let Some(dialog) = window.visible_dialog() {
-        dialog.close();
-    }
-    desktop.reset("high-contrast");
-    until("the default style", || {
-        !adw::StyleManager::default().is_high_contrast()
-    });
-    window.destroy();
-}
-
 /// The status bar, which carries Vim's command and mode, comes with Vim's
 /// keys alone; with them the window is drawn and named.
 fn vim() {
@@ -401,20 +374,6 @@ fn vim() {
     drawn_and_named(&window, "vim");
     fresh_settings();
     until("the status bar hiding", || !statusbar.is_visible());
-    window.destroy();
-}
-
-/// The window with text half as large again.
-fn large_text() {
-    let gtk_settings = gtk::Settings::default().unwrap_or_else(|| panic!("no GTK settings"));
-    let dpi = gtk_settings.gtk_xft_dpi();
-    gtk_settings.set_gtk_xft_dpi(96 * 1024 * 3 / 2);
-    let window = window();
-    let drawn = picture::rendered(&window);
-    gtk_settings.set_gtk_xft_dpi(dpi);
-    let drawn = drawn.unwrap_or_else(|error| panic!("{}", said(&error)));
-    picture::compare(&drawn, &golden("large-text", "window.png"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
 }
 
@@ -699,8 +658,8 @@ fn reserved_keys() {
 }
 
 /// The scheme a page is drawn in, of the style libadwaita draws: Adwaita
-/// in the light style, Adwaita-dark in the dark, and classic and
-/// classic-dark in high contrast; the page follows the style as it changes.
+/// in the light style and Adwaita-dark in the dark; the page follows the
+/// style as it changes.
 fn schemes() {
     let window = window();
     let document = page(&window).document();
@@ -714,16 +673,7 @@ fn schemes() {
     assert_eq!(drawn(), style::LIGHT_SCHEME);
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
     assert_eq!(drawn(), style::DARK_SCHEME);
-    let desktop = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    desktop
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the high contrast style", || styles.is_high_contrast());
-    assert_eq!(drawn(), style::DARK_HIGH_CONTRAST_SCHEME);
     styles.set_color_scheme(adw::ColorScheme::Default);
-    assert_eq!(drawn(), style::HIGH_CONTRAST_SCHEME);
-    desktop.reset("high-contrast");
-    until("the default style", || !styles.is_high_contrast());
     assert_eq!(drawn(), style::LIGHT_SCHEME);
     window.destroy();
 }

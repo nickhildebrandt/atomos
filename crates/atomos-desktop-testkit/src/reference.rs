@@ -966,16 +966,12 @@ fn laid_out(seen: &Seen<'_>) -> String {
         settings.gtk_xft_dpi(),
         settings.is_gtk_hint_font_metrics()
     );
-    // High contrast is no variant of atomos's look (Nick, 2026-12-26
-    // 16:38): it is said so that a view its own test drew in high contrast
-    // can be recognised.
     let styles = adw::StyleManager::default();
     let _ = writeln!(
         layout,
-        "style\tdark {}\taccent {:?}\thigh-contrast {}",
+        "style\tdark {}\taccent {:?}",
         styles.is_dark(),
-        styles.accent_color(),
-        styles.is_high_contrast()
+        styles.accent_color()
     );
     let (minimum_width, ..) = window.measure(gtk::Orientation::Horizontal, -1);
     let (minimum_height, ..) = window.measure(gtk::Orientation::Vertical, minimum_width);

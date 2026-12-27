@@ -5,8 +5,8 @@
 //!
 //! A page names a diagram on a line of its own, `{{#diagram <name>}}`, and
 //! the build puts the drawing of `manual/diagrams/<name>.dot` in its place:
-//! a figure with the drawing inline and its caption, the diagram in words
-//! within the drawing for whoever cannot see it.
+//! a figure with the drawing inline and its caption; the diagram in words
+//! goes to Vale.
 //!
 //! - **Drawn by Graphviz, never by this task** (§3): `ci/manual-diagrams.sh`
 //!   renders every source to SVG under the target directory by the recipe
@@ -26,8 +26,7 @@
 //!   variables of whichever of mdBook's themes the reader picks, by the
 //!   class a source gives it -- [`CLASSES`], each a meaning. A node's first
 //!   line is its title and the lines below it its detail, which the build
-//!   marks for the stylesheet. Colour is never the only carrier: the words
-//!   say each class too (WCAG 2.2, success criterion 1.4.1).
+//!   marks for the stylesheet.
 //! - **Sequence diagrams in the same tool**: a graph of the class
 //!   `sequence` is a protocol's exchange drawn from the house template --
 //!   participants, a column of instants under each, named
@@ -41,14 +40,13 @@
 //! - **Nothing but a drawing**: no link, picture, script or style -- only
 //!   the elements and attributes Graphviz draws a graph with, each held to
 //!   what it may say; anything else is refused by name.
-//! - **Accessible, and nothing shown twice**: the graph's name is the
-//!   figure's caption and, by `aria-labelledby`, the drawing's accessible
-//!   name -- no SVG `<title>`, which a browser shows as a tooltip; the
-//!   diagram in words -- each cluster with what is in it, each edge from its
-//!   tail to its head with its label -- is the drawing's `<desc>`, its
-//!   accessible description, which a screen reader reads and nobody sees
-//!   (WCAG 2.2, success criterion 1.1.1; Q-502). It is made from the same
-//!   drawing, so it cannot say anything else.
+//! - **Nothing shown twice**: the graph's name is the figure's caption --
+//!   no SVG `<title>`, which a browser shows as a tooltip. The diagram in
+//!   words -- each cluster with what is in it, each edge from its tail to
+//!   its head with its label -- is made from the same drawing, so it
+//!   cannot say anything else, and Vale reads it; nothing for blind, deaf
+//!   or otherwise disabled people is built (the owner, 2026-12-26,
+//!   D-20261226-1638), so the drawing carries no accessible description.
 //!
 //! [decision 0087]: ../../../../docs/decisions/0087-the-documentation-explains-the-principles.md
 
@@ -469,9 +467,8 @@ struct Reader {
     /// Whether the text read is a title's, or a label's.
     in_title: bool,
     in_text: bool,
-    /// Where in the body each `<svg>` element's content begins: where its
-    /// title and its description go.
-    opened: Vec<usize>,
+    /// How many `<svg>` elements it holds.
+    drawings: usize,
 }
 
 impl Reader {
@@ -481,7 +478,7 @@ impl Reader {
     }
 
     /// An element opened, `closed` where it closes itself.
-    fn start(&mut self, name: &str, element: &str, attributes: &[(String, String)], closed: bool) {
+    fn start(&mut self, element: &str, attributes: &[(String, String)], closed: bool) {
         if !ELEMENTS.contains(&element) {
             self.faults.push(format!(
                 "it has a `{element}` element, which no diagram of the manual has: a diagram is \
@@ -556,13 +553,6 @@ impl Reader {
             return;
         }
         let _ = write!(self.body, "<{element}");
-        if element == "svg" {
-            let _ = write!(
-                self.body,
-                " role=\"img\" aria-labelledby=\"diagram-{name}-caption\" \
-                 aria-describedby=\"diagram-{name}-desc\""
-            );
-        }
         if let Some(line) = line {
             let _ = write!(self.body, " class=\"{line}\"");
         }
@@ -572,9 +562,7 @@ impl Reader {
             }
         }
         self.body.push_str(if closed { "/>" } else { ">" });
-        if element == "svg" {
-            self.opened.push(self.body.len());
-        }
+        self.drawings += usize::from(element == "svg");
     }
 
     /// An element closed.
@@ -621,7 +609,7 @@ pub(super) fn drawn(name: &str, svg: &str) -> Result<Drawing, Vec<String>> {
     for read in tokens(svg) {
         match read {
             Read::Start(element, attributes, closed) => {
-                reader.start(name, &element, &attributes, closed);
+                reader.start(&element, &attributes, closed);
             }
             Read::End(element) => reader.end(&element),
             Read::Text(text) => reader.text(&text),
@@ -630,14 +618,13 @@ pub(super) fn drawn(name: &str, svg: &str) -> Result<Drawing, Vec<String>> {
     let Reader {
         mut faults,
         groups,
-        mut body,
-        opened,
+        body,
+        drawings,
         ..
     } = reader;
-    if opened.len() != 1 {
+    if drawings != 1 {
         faults.push(format!(
-            "it holds {} drawings: Graphviz draws one, `<svg>`, of a source",
-            opened.len()
+            "it holds {drawings} drawings: Graphviz draws one, `<svg>`, of a source"
         ));
     }
     let caption = groups
@@ -653,25 +640,14 @@ pub(super) fn drawn(name: &str, svg: &str) -> Result<Drawing, Vec<String>> {
         );
     }
     let words = words(&groups, &mut faults);
-    let (&[at], true) = (opened.as_slice(), faults.is_empty()) else {
+    if !faults.is_empty() {
         return Err(faults);
-    };
-    // The drawing's accessible description, first in it as SVG has it:
-    // read by a screen reader, shown to nobody. Its accessible name is the
-    // figure's caption, which the drawing names by its id: an SVG `<title>`
-    // would show as a tooltip besides.
-    body.insert_str(
-        at,
-        &format!(
-            "<desc id=\"diagram-{name}-desc\">{}</desc>",
-            escaped(&description(&words))
-        ),
-    );
+    }
     // The drawing on one line, and no line empty: a blank line would end
     // the page's HTML block, and the rest would be read as Markdown.
     let figure = format!(
-        "<figure class=\"diagram\" id=\"diagram-{name}\">\n{body}\n<figcaption \
-         id=\"diagram-{name}-caption\">{}</figcaption>\n</figure>\n",
+        "<figure class=\"diagram\" id=\"diagram-{name}\">\n{body}\n<figcaption>{}</figcaption>\n\
+         </figure>\n",
         escaped(&caption)
     );
     Ok(Drawing {
@@ -839,21 +815,6 @@ fn participant<'a>(name: &str, nodes: &BTreeMap<&str, &'a Group>) -> Option<&'a 
         .get(participant)
         .copied()
         .filter(|node| !node.is("instant"))
-}
-
-/// The diagram in words as the drawing's description: a sentence a line.
-fn description(words: &[String]) -> String {
-    words
-        .iter()
-        .map(|line| {
-            if line.ends_with(['.', '?', '!']) {
-                line.clone()
-            } else {
-                format!("{line}.")
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The names of the diagrams in `root`'s `diagrams/`, each a `<name>.dot`;
@@ -1211,8 +1172,8 @@ pub(crate) mod tests {
 
     use super::{
         CLASSES, Drawing, Error, Group, PEN_WIDTHS, RECIPE, SEQUENCE, SOURCES, Word, coordinates,
-        description, diagram, dot_words, drawn, escaped, extent, fence, inline, joined, known,
-        named, overridden, rendering, sorted_out, sources, worded,
+        diagram, dot_words, drawn, escaped, extent, fence, inline, joined, known, named,
+        overridden, rendering, sorted_out, sources, worded,
     };
 
     /// What Graphviz 2.42 draws of
@@ -1366,7 +1327,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_drawing_is_made_a_figure_with_its_caption_its_words_hidden_within_it() {
+    fn a_drawing_is_made_a_figure_with_its_caption_and_its_words_for_vale() {
         let Drawing {
             caption,
             figure,
@@ -1383,21 +1344,15 @@ pub(crate) mod tests {
         );
         assert!(
             figure.starts_with(
-                "<figure class=\"diagram\" id=\"diagram-vault\">\n<svg role=\"img\" \
-                 aria-labelledby=\"diagram-vault-caption\" aria-describedby=\"diagram-vault-desc\" \
-                 width=\"241pt\" height=\"139pt\" viewBox=\"0.00 0.00 241.00 139.00\"><desc \
-                 id=\"diagram-vault-desc\">At boot (TPM, PCR 7). TPM, PCR 7 \u{2192} key (unseals) \
-                 (the subject). lone.</desc><g class=\"graph\""
+                "<figure class=\"diagram\" id=\"diagram-vault\">\n<svg width=\"241pt\" \
+                 height=\"139pt\" viewBox=\"0.00 0.00 241.00 139.00\"><g class=\"graph\""
             ),
-            "the caption the drawing's name, the words its description: {figure}"
+            "the drawing as Graphviz drew it: {figure}"
         );
         assert!(figure.contains("<g class=\"edge accent\">"), "{figure}");
         assert!(figure.contains("stroke=\"currentColor\""), "{figure}");
         assert!(
-            figure.ends_with(
-                "\n<figcaption id=\"diagram-vault-caption\">How a vault opens</figcaption>\n\
-                 </figure>\n"
-            ),
+            figure.ends_with("\n<figcaption>How a vault opens</figcaption>\n</figure>\n"),
             "{figure}"
         );
         // A node's first line is its title, the lines below its detail; a
@@ -1438,15 +1393,6 @@ pub(crate) mod tests {
             figure.lines().all(|line| !line.trim().is_empty()),
             "no line ends the page's HTML block: {figure}"
         );
-    }
-
-    #[test]
-    fn the_description_is_a_sentence_a_line() {
-        assert_eq!(
-            description(&["one".into(), "two.".into(), "three?".into(), "four!".into()]),
-            "one. two. three? four!"
-        );
-        assert_eq!(description(&[]), "");
     }
 
     #[test]

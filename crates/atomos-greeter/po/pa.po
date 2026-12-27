@@ -33,15 +33,6 @@ msgstr "ਅਫਸੋਸ, ਉਹ ਕੰਮ ਨਹੀਂ ਕਰਦਾ। ਫੇਰ
 msgid "Login Window"
 msgstr "ਲਾਗਇਨ ਵਿੰਡੋ"
 
-msgid "Accessibility"
-msgstr "ਅਸੈੱਸਬਿਲਟੀ"
-
-msgid "Large Text"
-msgstr "ਵੱਡੇ ਅੱਖਰ"
-
-msgid "High Contrast"
-msgstr "ਵੱਧ ਕਨਟਰਾਸਟ"
-
 msgid "Power Off"
 msgstr "…ਬੰਦ ਕਰੋ"
 
