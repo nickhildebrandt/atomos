@@ -404,7 +404,10 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
     // network untagged (Q-121), one binding a network the configuration
     // does not declare, one leaving a stateless machine's network bound
     // nowhere. Oracle: `atomos build --settings` of the same
-    // files, stopped before anything is fetched.
+    // files, stopped before anything is fetched; and the file at fault,
+    // which the refusal names -- the settings file, or for a network bound
+    // nowhere the configuration -- since no step of the route names the
+    // binding.
     let temporary = directory("settings-differential");
     let at = temporary.path();
     one(at, "gw", "networks:\n  - network: lte\n");
@@ -429,13 +432,15 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
         (out.status.success(), refused, said)
     };
     let slot = "socket: pci-0000:00:10.0\n    tagged: false\n";
-    for (case, settings) in [
-        ("contradicts itself", "hostname: GW\n".to_owned()),
+    let (file, configuration) = ("gw.settings.yaml", "gw.atomos.yaml");
+    for (case, settings, at_fault) in [
+        ("contradicts itself", "hostname: GW\n".to_owned(), file),
         (
             "tagged on a socket of no network",
             "hostname: gw\nnetworks:\n  - network: lte\n    socket: pci-0000:00:10.0\n    \
              tagged: true\n"
                 .to_owned(),
+            file,
         ),
         (
             "an undeclared network",
@@ -443,10 +448,11 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
                 "hostname: gw\nnetworks:\n  - network: lte\n    {slot}  - network: wan\n    \
                  socket: pci-0000:00:11.0\n    tagged: false\n"
             ),
+            file,
         ),
-        ("bound nowhere", "hostname: gw\n".to_owned()),
+        ("bound nowhere", "hostname: gw\n".to_owned(), configuration),
     ] {
-        std::fs::write(at.join("gw.settings.yaml"), settings).expect("the settings");
+        std::fs::write(at.join(file), settings).expect("the settings");
         let given = ["--settings".to_owned(), "gw.settings.yaml".to_owned()];
         let (built, by_the_build, whole) = said(
             common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT])
@@ -463,6 +469,10 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
             !by_the_build.iter().any(|line| line.contains("not-there")),
             "{case}: the build went past the binding: {whole}"
         );
+        assert!(
+            by_the_build.iter().any(|line| line.contains(at_fault)),
+            "{case}: the refusal names no {at_fault}: {whole}"
+        );
         let (valid, by_validate, whole) = said(
             ["validate".to_owned(), "gw.atomos.yaml".to_owned()]
                 .into_iter()
@@ -474,6 +484,67 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
             "{case}: validate took what the build refused, {by_the_build:?}: {whole}"
         );
         assert_eq!(by_validate, by_the_build, "{case}");
+    }
+}
+
+/// Verifies: REQ-VAULT-244. Technique: fault-injection. Oracle: specification.
+fn a_malformed_instance_root_is_refused_by_validate_and_protection_show_naming_its_file() {
+    // Requirement: the internal CA's root a machine trusts is bound before
+    // its claims are derived, by `validate` and `protection show` alike
+    // (`claiming::bound`), and a file there that is not the one
+    // certificate the build writes is refused naming the file and `atomos
+    // key rotate ca-root`, which makes it anew -- said by the error, since
+    // no step of the route names the binding. Technique: fault injection,
+    // the gateway fixture (which serves NTS by the internal CA, so trusts
+    // its root) with no root, then with a root file that is no
+    // certificate. Oracle: the file's name and the refusal's words, as the
+    // remedy the requirement names. Its `updates` line is left out: the
+    // project admits no administrator here, which a push needs.
+    let temporary = directory("malformed-root");
+    let at = temporary.path();
+    every_file_copied(std::path::Path::new("data/machines/gateway"), at);
+    let machine = at.join("gateway.atomos.yaml");
+    let unpushed: String = std::fs::read_to_string(&machine)
+        .expect("the machine")
+        .lines()
+        .filter(|line| !line.starts_with("updates:"))
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    std::fs::write(&machine, unpushed).expect("the machine written");
+    let said = |arguments: &[&str]| {
+        let out = atomos()
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("run");
+        (
+            out.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let show: &[&str] = &["protection", "show", "-p", ".", "-m", "gateway"];
+    let (shown, whole) = said(show);
+    assert!(shown, "no root is no refusal: {whole}");
+    std::fs::create_dir_all(at.join("atomos.project.keys")).expect("the project's keys");
+    std::fs::write(
+        at.join("atomos.project.keys/ca-root.crt"),
+        "a root that is no certificate\n",
+    )
+    .expect("the root");
+    for arguments in [show, &["validate", "gateway.atomos.yaml"][..]] {
+        let (passed, whole) = said(arguments);
+        assert!(!passed, "{arguments:?}: {whole}");
+        assert!(
+            whole.contains(
+                "atomos.project.keys/ca-root.crt is not the one certificate the build writes of \
+                 the internal CA's root"
+            ) && whole.contains("`atomos key rotate ca-root`"),
+            "{arguments:?}: {whole}"
+        );
     }
 }
 
@@ -2113,6 +2184,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words",
         body: what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words,
+    },
+    Test {
+        name: "a_malformed_instance_root_is_refused_by_validate_and_protection_show_naming_its_file",
+        body: a_malformed_instance_root_is_refused_by_validate_and_protection_show_naming_its_file,
     },
     Test {
         name: "the_worked_example_validates",
