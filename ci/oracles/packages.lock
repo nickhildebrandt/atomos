@@ -74,6 +74,10 @@ package fontconfig-config 2.15.0-2.3 amd64 0475c00d02660c07a15085051818625331bb5
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package golang-1.24-go 1.24.4-1 amd64 93c6c109bbc0f1d55523282a16739d10634499c04f6d066a6aa58b67b687a44f 28672232 debian/pool/main/g/golang-1.24/golang-1.24-go_1.24.4-1_amd64.deb oracles
+package golang-1.24-src 1.24.4-1 all c396bc2c2e94606e0a060cff52b9bbbf1d7cefacb040eb3c40a55604111e66e1 21182488 debian/pool/main/g/golang-1.24/golang-1.24-src_1.24.4-1_all.deb oracles
+package golang-go 2:1.24~2 amd64 884c2158ecd8ed3205bdaf70bbb3a3afe03c48298c6cd527d86a6ddf2c7e8f5a 44336 debian/pool/main/g/golang-defaults/golang-go_1.24~2_amd64.deb oracles
+package golang-src 2:1.24~2 all e1cc08319df53c17b7468d1136bc39154d06734601b144a07dba81181fae8016 5136 debian/pool/main/g/golang-defaults/golang-src_1.24~2_all.deb oracles
 package grep 3.11-4 amd64 2d78ed07d86a530ebf538f05cb2415f37c8daf908596bc32fc2563cc7e88c55a 431488 debian/pool/main/g/grep/grep_3.11-4_amd64.deb oracles
 package groff-base 1.23.0-9 amd64 cb13bd856be0837d683377d618f2c0cc9b56b4abb2a821aafe33baf2b8ac215c 1187176 debian/pool/main/g/groff/groff-base_1.23.0-9_amd64.deb oracles
 package gtk-update-icon-cache 4.18.6+ds-2 amd64 88378a48ac07d253fb9bf0503dfbfbee2037ed9cd83eeff1df398801ab183125 52700 debian/pool/main/g/gtk4/gtk-update-icon-cache_4.18.6+ds-2_amd64.deb oracles

@@ -154,6 +154,50 @@ pub enum Error {
     },
 }
 
+/// What a file the cache keeps is held to, and the name it is kept under:
+/// a digest of its bytes ([`Digest`]), or a lock's pin of another kind
+/// ([`atomos_ecosystem::Integrity`], Go's `h1:` among them) -- one way a
+/// file comes into a build, however it is pinned (Q-307).
+pub trait Held: std::fmt::Display {
+    /// The name the file is kept under: hexadecimal, and one name for the
+    /// files of one pin alone.
+    fn key(&self) -> String;
+
+    /// Whether `bytes` are the file it pins.
+    fn holds(&self, bytes: &[u8]) -> bool;
+}
+
+impl Held for Digest {
+    /// Its sixty-four hexadecimal digits, without the algorithm.
+    fn key(&self) -> String {
+        self.encoded().to_owned()
+    }
+
+    fn holds(&self, bytes: &[u8]) -> bool {
+        self.names(bytes)
+    }
+}
+
+impl Held for atomos_ecosystem::Integrity {
+    /// A SHA-256's or a SHA-512's hexadecimal digits, as the digest of the
+    /// same bytes is kept under, so that one file is kept once however it
+    /// was pinned; Go's `h1:` followed by a byte that says what it is over
+    /// -- `01` a module's zip, `02` its `go.mod` --, a name of 66 digits,
+    /// which no digest's of 64 or 128 is, beginning as the hash does, so
+    /// that the store spreads it over its folders as it spreads a digest.
+    fn key(&self) -> String {
+        match self {
+            Self::Sha256(_) | Self::Sha512(_) => self.hexadecimal(),
+            Self::GoZip(_) => format!("{}01", self.hexadecimal()),
+            Self::GoMod(_) => format!("{}02", self.hexadecimal()),
+        }
+    }
+
+    fn holds(&self, bytes: &[u8]) -> bool {
+        atomos_ecosystem::Integrity::holds(self, bytes)
+    }
+}
+
 /// A download, had ([`Cache::download`]).
 #[derive(Debug)]
 pub struct Downloaded {
@@ -697,7 +741,7 @@ impl Cache {
     pub fn download<E>(
         &self,
         kept: Retention,
-        digest: &Digest,
+        digest: &impl Held,
         length: Option<u64>,
         fetch: impl FnOnce() -> Result<Vec<u8>, E>,
     ) -> Result<Downloaded, Undownloaded<E>> {
@@ -709,7 +753,7 @@ impl Cache {
             });
         }
         let bytes = fetch().map_err(Undownloaded::Unfetched)?;
-        if !of_length(length, &bytes) || !digest.names(&bytes) {
+        if !of_length(length, &bytes) || !digest.holds(&bytes) {
             return Err(Undownloaded::Mismatched {
                 length: bytes.len() as u64,
                 sha256: hex::encode(atomos_cryptography::digest::content(&bytes)),
@@ -736,7 +780,7 @@ impl Cache {
     /// a read of the step store's that cannot be marked is a miss.
     pub fn marks_used(&self, digest: &Digest) {
         if let Some(store) = &self.blobs {
-            let _ = store.mark_used(&hex(digest));
+            let _ = store.mark_used(&digest.key());
         }
     }
 
@@ -758,7 +802,7 @@ impl Cache {
     pub fn kept_file(
         &self,
         kept: Retention,
-        digest: &Digest,
+        digest: &impl Held,
         length: Option<u64>,
     ) -> Option<Vec<u8>> {
         // A file that is not what its digest names is broken and taken
@@ -767,7 +811,7 @@ impl Cache {
         // One that cannot be marked used is a miss, as [`Cache::download`]
         // fetches it again: never served unmarked (decision 0091).
         self.kept(kept)?
-            .held(&hex(digest), |bytes| digest.names(bytes))
+            .held(&digest.key(), |bytes| digest.holds(bytes))
             .ok()
             .flatten()
             .filter(|bytes| of_length(length, bytes))
@@ -779,7 +823,7 @@ impl Cache {
     /// keeps no cache.
     #[must_use]
     pub fn arriving(&self, kept: Retention, digest: &Digest) -> Option<std::path::PathBuf> {
-        self.kept(kept)?.arriving(&hex(digest)).ok()
+        self.kept(kept)?.arriving(&digest.key()).ok()
     }
 
     /// Keep a file of a known hash as `kept` says: a pinned download in the
@@ -788,11 +832,16 @@ impl Cache {
     /// # Errors
     ///
     /// The message the cache gave, for the build report.
-    pub fn keep_file(&self, kept: Retention, digest: &Digest, bytes: &[u8]) -> Result<(), Error> {
+    pub fn keep_file(
+        &self,
+        kept: Retention,
+        digest: &impl Held,
+        bytes: &[u8],
+    ) -> Result<(), Error> {
         let Some(store) = self.kept(kept) else {
             return Ok(());
         };
-        kept_in(store, &hex(digest), bytes)
+        kept_in(store, &digest.key(), bytes)
     }
 
     /// The store `kept` names, if the build keeps a cache.
@@ -1139,13 +1188,6 @@ fn token_source_under(registry: &str, repository: &str) -> String {
 /// and the fields it is made of, in hexadecimal.
 fn named(domain: &str, fields: &[&[u8]]) -> String {
     hex::encode(framed(domain, fields))
-}
-
-/// A digest as the store spells a key: hexadecimal, without the algorithm
-/// -- a SHA-256's sixty-four digits or a SHA-512's hundred and twenty-eight,
-/// so that one key names one file whichever pinned it.
-fn hex(digest: &Digest) -> String {
-    digest.encoded().to_owned()
 }
 
 /// Whether `bytes` are of `length` bytes, where a signed list or a pin
