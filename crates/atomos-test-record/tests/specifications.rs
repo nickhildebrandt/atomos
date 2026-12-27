@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The readers held to each format's own examples, through the crate's one
+//! The readers held to each format's own examples, through the readers' one
 //! entry, as the test daemon hands it a person's report: TAP 14's
 //! examples of a whole document and of its escapes, CTRF 0.4's example
 //! reports, and JUnit documents in the shapes Ant's schema, pytest,
@@ -9,10 +9,11 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_suite_report::{Case, Format, Outcome, Report};
+use atomos_test_record::Status;
+use atomos_test_record::suite::{Case, Format, Report};
 
 /// A case of `name`, `outcome`, `message` and `duration`.
-fn case(name: &str, outcome: Outcome, message: &str, duration: Option<Duration>) -> Case {
+fn case(name: &str, outcome: Status, message: &str, duration: Option<Duration>) -> Case {
     Case {
         name: name.to_owned(),
         outcome,
@@ -23,7 +24,7 @@ fn case(name: &str, outcome: Outcome, message: &str, duration: Option<Duration>)
 
 /// `document` read, in `format`.
 fn read(document: &[u8], format: Format) -> Report {
-    let report = atomos_suite_report::read(document).expect("a report");
+    let report = atomos_test_record::suite::read(document).expect("a report");
     assert_eq!(report.format, format);
     report
 }
@@ -48,17 +49,17 @@ fn tap_14_s_example_of_a_whole_document_is_read() {
     assert_eq!(
         report.cases,
         [
-            case("Input file opened", Outcome::Passed, "", None),
+            case("Input file opened", Status::Passed, "", None),
             case(
                 "First line of the input valid",
-                Outcome::Failed,
+                Status::Failed,
                 "First line invalid",
                 None
             ),
-            case("Read the rest of the file", Outcome::Passed, "", None),
+            case("Read the rest of the file", Status::Passed, "", None),
             case(
                 "Summarized correctly",
-                Outcome::Skipped,
+                Status::Skipped,
                 "todo: Not written yet",
                 None
             ),
@@ -80,12 +81,12 @@ fn tap_14_s_example_of_escaping_is_read() {
         [
             case(
                 "hello # \\ world",
-                Outcome::Passed,
+                Status::Passed,
                 "todo: escape # characters with \\",
                 None
             ),
-            case("must not be skipped test # SKIP", Outcome::Passed, "", None),
-            case("hello \\# todo", Outcome::Passed, "", None),
+            case("must not be skipped test # SKIP", Status::Passed, "", None),
+            case("hello \\# todo", Status::Passed, "", None),
         ]
     );
     assert_eq!(report.incomplete, None);
@@ -110,13 +111,13 @@ fn node_test_s_report_is_read_with_its_durations() {
         [
             case(
                 "login",
-                Outcome::Passed,
+                Status::Passed,
                 "",
                 Some(Duration::from_micros(1250))
             ),
             case(
                 "refuses nobody",
-                Outcome::Failed,
+                Status::Failed,
                 "Expected values to be strictly equal:\n\n1 !== 2",
                 Some(Duration::from_millis(2))
             ),
@@ -135,7 +136,10 @@ fn ctrf_s_examples_are_the_files_ctrf_published() {
         let (sum, name) = line.split_once("  ").expect("a sum and a name");
         let bytes = std::fs::read(examples().join(name)).expect("vendored");
         assert_eq!(
-            hex::encode(atomos_cryptography::digest::content(&bytes)),
+            atomos_cryptography::digest::content(&bytes)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
             sum,
             "{name}"
         );
@@ -159,7 +163,7 @@ fn ctrf_s_example_reports_are_read() {
         example("minimal.json"),
         [case(
             "should pass",
-            Outcome::Passed,
+            Status::Passed,
             "",
             Some(Duration::from_millis(100))
         )]
@@ -168,7 +172,7 @@ fn ctrf_s_example_reports_are_read() {
         example("with-diagnostics.json"),
         [case(
             "should render homepage",
-            Outcome::Failed,
+            Status::Failed,
             "Expected element to be visible",
             Some(Duration::from_secs(5))
         )]
@@ -178,19 +182,19 @@ fn ctrf_s_example_reports_are_read() {
         [
             case(
                 "user can login",
-                Outcome::Passed,
+                Status::Passed,
                 "",
                 Some(Duration::from_millis(3500))
             ),
             case(
                 "user can checkout",
-                Outcome::Passed,
+                Status::Passed,
                 "",
                 Some(Duration::from_millis(5200))
             ),
             case(
                 "admin dashboard loads",
-                Outcome::Failed,
+                Status::Failed,
                 "Two dashboard assertions failed",
                 Some(Duration::from_secs(8))
             ),
@@ -232,19 +236,19 @@ fn a_junit_report_of_ant_s_schema_is_read() {
         [
             case(
                 "org.example.CalculatorTest.adds",
-                Outcome::Passed,
+                Status::Passed,
                 "",
                 Some(Duration::from_millis(1))
             ),
             case(
                 "org.example.CalculatorTest.divides",
-                Outcome::Failed,
+                Status::Failed,
                 "expected:<2> but was:<3>",
                 Some(Duration::from_millis(20))
             ),
             case(
                 "org.example.CalculatorTest.overflows",
-                Outcome::Failed,
+                Status::Failed,
                 "error: java.lang.ArithmeticException: / by zero",
                 Some(Duration::from_millis(21))
             ),
@@ -268,19 +272,19 @@ tests/test_api.py:12: AssertionError</failure></testcase><testcase classname="te
         [
             case(
                 "tests.test_api.test_health",
-                Outcome::Passed,
+                Status::Passed,
                 "",
                 Some(Duration::from_millis(103))
             ),
             case(
                 "tests.test_api.test_login[admin]",
-                Outcome::Failed,
+                Status::Failed,
                 "AssertionError: assert 401 == 200\n +  where 401 = <Response [401]>.status_code",
                 Some(Duration::from_millis(201))
             ),
             case(
                 "tests.test_api.test_export",
-                Outcome::Skipped,
+                Status::Skipped,
                 "needs S3",
                 Some(Duration::ZERO)
             ),
@@ -317,13 +321,13 @@ fn playwright_s_junit_report_is_read() {
         [
             case(
                 "login.spec.ts.login \u{203a} shows the form",
-                Outcome::Passed,
+                Status::Passed,
                 "",
                 Some(Duration::from_millis(1100))
             ),
             case(
                 "login.spec.ts.login \u{203a} signs in",
-                Outcome::Failed,
+                Status::Failed,
                 "login.spec.ts:12:5 signs in",
                 Some(Duration::from_millis(2800))
             ),
@@ -352,13 +356,13 @@ fn surefire_s_and_go_junit_report_s_reports_are_read() {
         [
             case(
                 "a.FlakyTest.sometimes",
-                Outcome::Passed,
+                Status::Passed,
                 "",
                 Some(Duration::from_millis(500))
             ),
             case(
                 "a.FlakyTest.always",
-                Outcome::Failed,
+                Status::Failed,
                 "broken",
                 Some(Duration::from_secs(1))
             ),
@@ -377,13 +381,13 @@ fn surefire_s_and_go_junit_report_s_reports_are_read() {
         [
             case(
                 "example.org/service.TestServe",
-                Outcome::Passed,
+                Status::Passed,
                 "",
                 Some(Duration::ZERO)
             ),
             case(
                 "example.org/service.TestRefuse",
-                Outcome::Failed,
+                Status::Failed,
                 "Failed",
                 Some(Duration::from_millis(10))
             ),

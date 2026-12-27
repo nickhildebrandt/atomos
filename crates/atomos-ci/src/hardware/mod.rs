@@ -71,8 +71,9 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_output::Output;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
-use self::record::{Measure, Record, Row, Unit, Verdict};
+use self::record::Row;
 use self::remote::{CONNECT, HOST_KEY_REFUSED, Identity, Remote, UNREACHED};
 use crate::continuous::tables::Second;
 use crate::process::{self, Said};
@@ -1424,7 +1425,7 @@ fn kept(row: Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
     }
     output.note(&format!("kept in {}", path.display()));
     match row.status {
-        Some(status) if status != i32::from(written.harness_status()) => {
+        Some(status) if status != i32::from(atomos_test_record::exit_status(&[written])) => {
             output.error(&format!(
                 "the harness ended with status {status}, which a record {} does not end with",
                 written.word()
@@ -1432,7 +1433,7 @@ fn kept(row: Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
             1
         }
         _ => runs.map_or_else(
-            || record.verdict.status(),
+            || record::status(record.verdict),
             |runs| combined_status(&runs, output),
         ),
     }
@@ -1507,8 +1508,8 @@ fn rebooted_record(
     verdict: Verdict,
     back: Option<Duration>,
     evidence: Vec<String>,
-) -> Record {
-    Record {
+) -> Conclusion {
+    Conclusion {
         claim: if reboot.rollback.is_some() {
             ROLLBACK
         } else {
@@ -1535,7 +1536,7 @@ fn rebooted_record(
 
 /// The harness's `claim` asked of the machine of `reboot` with `program`:
 /// its record.
-fn harnessed(reboot: &Reboot, program: &Path, claim: &'static str) -> Result<Record, Fault> {
+fn harnessed(reboot: &Reboot, program: &Path, claim: &'static str) -> Result<Conclusion, Fault> {
     asked(&Run {
         remote: reboot.remote.clone(),
         program: program.to_path_buf(),
@@ -1644,7 +1645,7 @@ fn restored(reboot: &Reboot, kept: &[(String, Vec<u8>)]) -> Result<Vec<String>, 
 /// trial perhaps armed: the harness's `program` asked to judge it, which
 /// takes it away, so that no later restart starts it unasked. Invalid,
 /// to be made again, with what became of the trial.
-fn withdrawn(reboot: &Reboot, program: &Path, fault: &Fault) -> Record {
+fn withdrawn(reboot: &Reboot, program: &Path, fault: &Fault) -> Conclusion {
     let mut evidence = vec![format!(
         "the rollback stopped before the restart: {}",
         atomos_error::said(fault)
@@ -1691,7 +1692,7 @@ fn rebooting(reboot: &Reboot) -> Result<Row, Fault> {
             step(remote, CONNECT, &["cat", path], None, STEP)?,
         ));
     }
-    let row = |record: Record, boot: String, image: Option<String>| Row {
+    let row = |record: Conclusion, boot: String, image: Option<String>| Row {
         time: now(),
         machine: remote.destination.clone(),
         renderer: renderer_of(remote, &boot),
@@ -1778,7 +1779,7 @@ fn not_back(
     kept: &[(String, Vec<u8>)],
     fault: &Fault,
     mut evidence: Vec<String>,
-) -> Record {
+) -> Conclusion {
     if let Some(program) = &reboot.rollback
         && identity(&reboot.remote, CONNECT, STEP).is_ok_and(|now| now.boot == before.boot)
     {
@@ -1919,7 +1920,7 @@ mod tests {
     /// A row of a latency claim on `image`, undecided, keeping the
     /// evidence `against_within` and `against_above`.
     fn latency_row(image: &str, against_within: i64, against_above: i64) -> super::Row {
-        use super::record::{Measure, Record, Unit, Verdict};
+        use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
         let measure = |name: &str, value| Measure {
             name: name.to_owned(),
             value,
@@ -1933,7 +1934,7 @@ mod tests {
             harness: Some("atomos-hardware-harness 0.1.0".to_owned()),
             status: Some(75),
             renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU".to_owned(),
-            record: Record {
+            record: Conclusion {
                 claim: "pointer-latency".to_owned(),
                 requirements: Vec::new(),
                 verdict: Verdict::Undecided,
@@ -2490,8 +2491,9 @@ mod tests {
 
     #[test]
     fn a_rollback_holds_only_where_the_machine_came_back_and_its_trial_was_judged_held() {
+        use atomos_test_record::Verdict;
+
         use super::joined;
-        use super::record::Verdict;
         assert_eq!(joined(Verdict::Held, Verdict::Held), Verdict::Held);
         assert_eq!(joined(Verdict::Failed, Verdict::Held), Verdict::Failed);
         assert_eq!(joined(Verdict::Held, Verdict::Failed), Verdict::Failed);

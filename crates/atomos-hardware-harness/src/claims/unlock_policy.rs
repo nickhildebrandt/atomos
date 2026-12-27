@@ -62,10 +62,10 @@ use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
 use atomos_image::pcr::{Pcr, approval, policy_authorised, policy_pcrs, selection};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::tpm::commands::Created;
 use crate::tpm::commands::{
     self, LOCKOUT_COUNTER, NULL_HIERARCHY, OWNER, create, create_primary, flushed, load,
@@ -787,7 +787,7 @@ fn outcome_said(attempt: &Attempt, outcome: &Outcome) -> (String, bool) {
 
 /// The record of what the claim found.
 #[must_use]
-pub fn judged(found: &Found) -> Record {
+pub fn judged(found: &Found) -> Conclusion {
     let mut evidence = Vec::new();
     let mut failed = false;
     let mut unbound = false;
@@ -842,7 +842,7 @@ pub fn judged(found: &Found) -> Record {
             .find(|(attempt, _)| attempt.opens() && attempt.seal == opening)
             .map_or(0, |(_, tried)| milliseconds(tried.took))
     };
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -877,7 +877,7 @@ pub fn asked(
     device: &mut (impl Read + Write + ?Sized),
     values: &BTreeMap<Pcr, [u8; 32]>,
     sealing: &Sealing,
-) -> Record {
+) -> Conclusion {
     let mut lab = Lab {
         device,
         loaded: Vec::new(),
@@ -900,8 +900,8 @@ pub fn asked(
 }
 
 /// A record of no attempt, with `verdict` and why.
-fn unanswered(verdict: Verdict, why: String) -> Record {
-    Record {
+fn unanswered(verdict: Verdict, why: String) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -911,7 +911,7 @@ fn unanswered(verdict: Verdict, why: String) -> Record {
 }
 
 /// The PCRs of [`BOUND`] as the kernel reads them on `machine`.
-fn bound(machine: &Machine) -> Result<BTreeMap<Pcr, [u8; 32]>, Record> {
+fn bound(machine: &Machine) -> Result<BTreeMap<Pcr, [u8; 32]>, Conclusion> {
     BOUND
         .iter()
         .map(|&pcr| {
@@ -939,7 +939,7 @@ fn bound(machine: &Machine) -> Result<BTreeMap<Pcr, [u8; 32]>, Record> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let values = match bound(machine) {
         Ok(values) => values,
         Err(record) => return record,
@@ -962,6 +962,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_image::pcr::Pcr;
+    use atomos_test_record::{Conclusion, Verdict};
 
     use super::{
         Attempt, BOUND, CLAIM, Found, Outcome, Sealing, Signer, Tried, asked, attempts, judged,
@@ -969,7 +970,6 @@ mod tests {
     };
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::{Record, Verdict};
     use crate::tpm::tests::simulated::{self, Misbehaviour, Simulated};
 
     /// PCR 7 and PCR 11 as the simulated TPM and the kernel hold them.
@@ -981,7 +981,7 @@ mod tests {
             .collect()
     }
 
-    fn measure(record: &Record, name: &str) -> i64 {
+    fn measure(record: &Conclusion, name: &str) -> i64 {
         record
             .measures
             .iter()
@@ -993,7 +993,7 @@ mod tests {
     }
 
     /// Whether a line of the evidence holds every one of `words`.
-    fn said(record: &Record, words: &[&str]) -> bool {
+    fn said(record: &Conclusion, words: &[&str]) -> bool {
         record
             .evidence
             .iter()

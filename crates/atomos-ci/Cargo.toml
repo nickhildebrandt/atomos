@@ -150,6 +150,10 @@ atomos-syscall-process = { workspace = true }
 # value on a line -- the one form of another's text (§6b) -- and read back:
 # a pure leaf, so that the driver still builds while the product does not.
 atomos-terminal-text = { workspace = true }
+# The one record of a claim's verdict, which the hardware harness's line
+# is read as and the judging's classes of a red are words of: a leaf the
+# driver links without the product (decision 0263).
+atomos-test-record = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
 # definition: the claims a run's machine tests kept in their records,
 # counted and held to their consoles (`cargo xtask claims`, roadmap

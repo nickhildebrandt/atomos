@@ -1,0 +1,59 @@
+[package]
+name = "atomos-test-record"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one record of a claim's verdict for every runner -- `atomos test`, the hardware harness and the CI's driver -- its one vocabulary of verdicts and of a red's classes, numbers in named units, and every form it is written in: CTRF, JUnit's XML, TAP 14, CTRF Stream and the hardware harness's JSON line"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# CTRF, CTRF Stream and the harness's line are JSON, read and written by
+# the workspace's one JSON, atomos-json (roadmap M3.104).
+atomos-json = { workspace = true }
+# The key of atomos's own fields in a CTRF document, under atomos's
+# reverse domain.
+atomos-namespace = { workspace = true }
+# The one vocabulary a person reads a verdict in (docs/cli/standard.md,
+# "Outcomes"), each verdict mapped onto it once.
+atomos-output = { workspace = true }
+# A text of another's on a TAP test point's line -- a reason, a bail-out's
+# message -- as one quoted value (CONTRIBUTING.md §6b): a pure leaf.
+atomos-terminal-text = { workspace = true }
+# A person's suite's JUnit report, read by atomos's one XML reader under
+# the bounds a document from anyone is held to.
+atomos-xml = { workspace = true }
+# A TAP test point's YAML block, read by atomos's one YAML reader.
+atomos-yaml = { workspace = true }
+# A run's moments written as RFC 3339 dates by the tree's one calendar.
+jiff = { workspace = true }
+# The record's own form and the harness's line, named once for the one JSON.
+serde = { features = ["derive"], workspace = true }
+# A suite's report's refusals, derived as every library's error is (§5d
+# rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The SHA-256 CTRF's vendored examples are pinned by (decision 0074).
+atomos-cryptography = { workspace = true }
+# A refusal said whole, as a failed test says it.
+atomos-error = { workspace = true }
+# The strict readers of CTRF 0.4, CTRF Stream and TAP 14, which every
+# document written here is held to (the oracles).
+atomos-report-oracles = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and libxml2's `xmllint` asked as the
+# oracle of JUnit's XML.
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
