@@ -25,7 +25,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::pairwise::{self, Pair};
+use crate::pairwise::{self, Pair, Unfitted};
 
 /// The project file's name, as `atomos_config::project::FILE` says it: the
 /// harness depends on no crate whose tests it serves.
@@ -87,10 +87,18 @@ pub struct Refusal {
 /// row, no network served and its identity written -- the one kind of
 /// machine whose `sleep` is a choice (Q-465), which no pair of levels
 /// alone makes.
+///
+/// # Panics
+///
+/// Where the table's pairs apart leave a factor no level beside the levels
+/// of a row -- most often two pairs apart that imply a third the table's
+/// list of pairs apart does not name -- said by the factors' and levels'
+/// names.
 #[must_use]
 pub fn rows() -> Vec<Variant> {
     let levels: Vec<usize> = FACTORS.iter().map(|factor| factor.levels.len()).collect();
-    let mut rows = pairwise::rows(&levels, &apart_by_index);
+    let made = pairwise::rows(&levels, &apart_by_index);
+    let mut rows = made.unwrap_or_else(|error| panic!("{}", unfitted(&error)));
     let mut idle = vec![0; FACTORS.len()];
     for (factor, level) in [("networks:served", "none"), ("identity", "written")] {
         let (index, at) = level_of(factor, level);
@@ -924,10 +932,26 @@ fn level_of(factor: &str, level: &str) -> (usize, usize) {
 /// Whether two levels are apart.
 fn apart_by_index(pair: Pair) -> bool {
     APART.iter().any(|each| {
-        let [a, b] = each.pair.map(|(factor, level)| level_of(factor, level));
-        let ((fa, la), (fb, lb)) = if a.0 < b.0 { (a, b) } else { (b, a) };
-        (fa, la, fb, lb) == pair
+        let [a, b] = each.pair.map(|(factor, level)| {
+            let (factor, level) = level_of(factor, level);
+            pairwise::Level { factor, level }
+        });
+        Pair::of(a, b) == Some(pair)
     })
+}
+
+/// What the table leaves unfitted, by the names of its factors and levels:
+/// `the table's pairs apart leave <factor> no level beside <factor>=<level> ...`.
+fn unfitted(error: &Unfitted) -> String {
+    let named = |level: &pairwise::Level| {
+        let factor = &FACTORS[level.factor];
+        format!("{}={}", factor.name, factor.levels[level.level].0)
+    };
+    format!(
+        "the table's pairs apart leave {} no level beside {}: name the pair they imply in APART",
+        FACTORS[error.factor].name,
+        error.beside.iter().map(named).collect::<Vec<_>>().join(" ")
+    )
 }
 
 /// A row's levels, named, and the configuration they write.
@@ -956,8 +980,8 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{
-        Draft, FACTORS, LAN, NOT_VARIED, PROJECT_FILE, Variant, apart_by_index, level_of, pairwise,
-        rows,
+        Draft, FACTORS, LAN, NOT_VARIED, PROJECT_FILE, Pair, Unfitted, Variant, apart_by_index,
+        level_of, pairwise, rows, unfitted,
     };
 
     #[test]
@@ -971,6 +995,47 @@ mod tests {
         assert!(idle.machine.contains("sleep: never\n"), "{}", idle.machine);
         assert!(!idle.machine.contains("role: provider"), "{}", idle.machine);
         assert!(!idle.project.contains("domain:"), "{}", idle.project);
+    }
+
+    /// Requirement: a table whose pairs apart imply one it does not name is
+    /// said in the table's own words -- the factor left no level, and each
+    /// level beside it by its factor's and its own name. Technique:
+    /// partition (one level beside, several). Oracle: the table's names of
+    /// the indices, read from FACTORS.
+    #[test]
+    fn levels_left_unfitted_are_said_by_their_names() {
+        let (target, vm) = level_of("target", "vm");
+        let (vault, hypervisor) = level_of("vault", "hypervisor");
+        let (pools, _) = level_of("pools", "two disks");
+        let said = unfitted(&Unfitted {
+            factor: pools,
+            beside: vec![
+                pairwise::Level {
+                    factor: target,
+                    level: vm,
+                },
+                pairwise::Level {
+                    factor: vault,
+                    level: hypervisor,
+                },
+            ],
+        });
+        assert_eq!(
+            said,
+            "the table's pairs apart leave pools no level beside target=vm \
+             vault=hypervisor: name the pair they imply in APART"
+        );
+        let alone = unfitted(&Unfitted {
+            factor: vault,
+            beside: vec![pairwise::Level {
+                factor: target,
+                level: vm,
+            }],
+        });
+        assert!(
+            alone.contains("leave vault no level beside target=vm:"),
+            "{alone}"
+        );
     }
 
     #[test]
@@ -1123,14 +1188,27 @@ mod tests {
     #[test]
     fn every_pair_of_levels_not_apart_is_in_a_row_and_none_apart_is() {
         let levels: Vec<usize> = FACTORS.iter().map(|factor| factor.levels.len()).collect();
-        let rows = pairwise::rows(&levels, &apart_by_index);
+        let rows = pairwise::rows(&levels, &apart_by_index)
+            .expect("the table's pairs apart imply no other");
         for (a, first) in FACTORS.iter().enumerate() {
             for (b, second) in FACTORS.iter().enumerate().skip(a + 1) {
                 for (x, one) in first.levels.iter().enumerate() {
                     for (y, other) in second.levels.iter().enumerate() {
                         assert_eq!(
                             rows.iter().any(|row| row[a] == x && row[b] == y),
-                            !apart_by_index((a, x, b, y)),
+                            !apart_by_index(
+                                Pair::of(
+                                    pairwise::Level {
+                                        factor: a,
+                                        level: x
+                                    },
+                                    pairwise::Level {
+                                        factor: b,
+                                        level: y
+                                    }
+                                )
+                                .expect("two factors")
+                            ),
                             "{}={} beside {}={}",
                             first.name,
                             one.0,

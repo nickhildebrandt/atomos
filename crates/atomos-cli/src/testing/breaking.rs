@@ -13,7 +13,7 @@ use atomos_test_world::answer::Speaker;
 
 use super::booting::{refusals, starting_the_prober};
 use super::record::Listening;
-use super::report::{Answer, Broken, BrokenClaim};
+use super::report::{Broken, BrokenClaim, Given};
 use super::telling::{
     Asking, Counting, Telling, asked_once, broken_told, last_said, operators_step,
 };
@@ -358,14 +358,9 @@ fn asked_until(
     let started = std::time::Instant::now();
     loop {
         let line = asked_once_more(prober, "ask", id)?;
-        let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.answer) {
-            Some(Answer::Held) => None,
-            Some(
-                Answer::Failed(why)
-                | Answer::Unasked(why)
-                | Answer::Unbuilt(why)
-                | Answer::Unjudged(why),
-            ) => Some(why),
+        let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.given) {
+            Some(Given::Held) => None,
+            Some(Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why)) => Some(why),
             None => Some(format!("the prober said {line:?}")),
         };
         if why.is_none() == holding || started.elapsed() >= patience {
@@ -409,19 +404,14 @@ fn horizons(claims: &str) -> BTreeSet<String> {
 /// wrong: one that held, or failed for another reason, which shows nothing
 /// of the horizon.
 fn beyond(said: &str) -> Option<Broken> {
-    match report::answered(said, Speaker::Prober).map(|claim| claim.answer) {
-        Some(Answer::Failed(why)) if why.contains("within its horizon of") => None,
-        Some(Answer::Held) => Some(Broken::Held(
+    match report::answered(said, Speaker::Prober).map(|claim| claim.given) {
+        Some(Given::Failed(why)) if why.contains("within its horizon of") => None,
+        Some(Given::Held) => Some(Broken::Held(
             "its horizon held one second past the last instant its certificate lasts".to_owned(),
         )),
-        Some(
-            Answer::Failed(why)
-            | Answer::Unasked(why)
-            | Answer::Unbuilt(why)
-            | Answer::Unjudged(why),
-        ) => Some(Broken::Unmended(format!(
-            "its horizon could not be asked beyond it: {why}"
-        ))),
+        Some(Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why)) => Some(
+            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}")),
+        ),
         None => Some(Broken::Unmended(format!("the prober said {said:?}"))),
     }
 }
@@ -624,6 +614,188 @@ mod tests {
             Err(anyhow::anyhow!("the prober is gone"))
         });
         assert!(refused.is_err());
+    }
+
+    /// The claims the image's stand-in broke and has not mended, which the
+    /// prober's stand-in finds failing.
+    type BrokenNow = std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>;
+
+    /// The image's daemon as the breaking scenario has it answer: `c:none`
+    /// has no breaker, `d:wrong` a breaker that would not run, `e:unmended`
+    /// a mender that fails, and every other claim is broken and mended.
+    fn image_s_daemon(broken: BrokenNow) -> impl FnMut(&str) -> String + Send + 'static {
+        move |line| {
+            let (word, id) = line.split_once(' ').expect("a word and a claim");
+            let mut broken = broken.lock().expect("unpoisoned");
+            match (word, id) {
+                ("break", "c:none") => format!("TESTD broke {id}\tthe claim has no breaker"),
+                ("break", "d:wrong") => {
+                    format!("TESTD broke {id}\tit could not be broken: no such unit")
+                }
+                ("break", _) => {
+                    broken.insert(id.to_owned());
+                    format!("TESTD broke {id}")
+                }
+                ("mend", "e:unmended") => format!("TESTD mended {id}\tthe unit would not start"),
+                _ => {
+                    broken.remove(id);
+                    format!("TESTD mended {id}")
+                }
+            }
+        }
+    }
+
+    /// The prober's daemon as the breaking scenario has it answer: a claim
+    /// fails while the image has it broken and holds otherwise -- but
+    /// `f:late`, whose breaking shows only from the second time it is
+    /// asked; asked beyond its horizon, `tests:h1` fails as a horizon must
+    /// and any other holds.
+    fn prober_s_daemon(broken: BrokenNow) -> impl FnMut(&str) -> String + Send + 'static {
+        let mut late = 0;
+        move |line| {
+            let (word, id) = line.split_once(' ').expect("a word and a claim");
+            if id == "f:late" {
+                late += 1;
+            }
+            match (word, id) {
+                ("ask", "f:late") if late == 1 => format!("TESTD probed ok {id} [{id}:1]"),
+                ("beyond", "tests:h1") => format!(
+                    "TESTD probed failed {id} [tests.tls:9]\tnot within its horizon of 86400 s"
+                ),
+                ("beyond", _) => format!("TESTD probed ok {id} [tests.tls:9]"),
+                _ if broken.lock().expect("unpoisoned").contains(id) => {
+                    format!("TESTD probed failed {id} [{id}:1]\tit is broken")
+                }
+                _ => format!("TESTD probed ok {id} [{id}:1]"),
+            }
+        }
+    }
+
+    /// How each claim of the breaking scenario comes out, as Q-239 says.
+    fn as_q239_says() -> Vec<(String, Broken)> {
+        let said = |id: &str, broken| (id.to_owned(), broken);
+        [
+            said("a:fails", Broken::Failed("it is broken".to_owned())),
+            said(
+                "b:unbroken",
+                Broken::None("answered, and not broken in this run: --unbroken b:".to_owned()),
+            ),
+            said(
+                "c:none",
+                Broken::None("the claim has no breaker".to_owned()),
+            ),
+            said(
+                "d:wrong",
+                Broken::Unmended("it could not be broken: no such unit".to_owned()),
+            ),
+            said(
+                "e:unmended",
+                Broken::Unmended("it could not be mended: the unit would not start".to_owned()),
+            ),
+            said("f:late", Broken::Failed("it is broken".to_owned())),
+            said("tests:h1", Broken::Failed("it is broken".to_owned())),
+            said(
+                "tests:h2",
+                Broken::Held(
+                    "its horizon held one second past the last instant its certificate \
+                         lasts"
+                        .to_owned(),
+                ),
+            ),
+        ]
+        .into()
+    }
+
+    /// Requirement: Q-230 and Q-239 -- each claim the prober saw hold is
+    /// broken by the image, asked by the prober (it must fail), mended and
+    /// asked again (it must hold); a claim the run leaves unbroken is not
+    /// broken, a breaker that would not run is wrong where the daemon says
+    /// it could not break the claim and none where the claim has no
+    /// breaker, a mender that fails leaves the claim unmended, a claim that
+    /// holds while broken is asked again within its patience, and a
+    /// certificate held to a horizon is asked beyond it first (M3.150).
+    /// Technique: scenario over a decision table of the daemon's answers,
+    /// an image and a prober standing in on their lines, the prober's
+    /// answer following what the image broke. Oracle: Q-239's outcomes and
+    /// the order docs/boot/testd.md gives the words `break`, `ask`, `mend`
+    /// and `beyond`.
+    #[test]
+    fn each_claim_is_broken_asked_mended_and_asked_again_as_the_daemons_answer() {
+        use std::collections::BTreeSet;
+        use std::sync::{Arc, Mutex};
+
+        use crate::testing::qemu::tests::answering_on_a_stand_in;
+
+        let (image_at, prober_at) = (
+            tempfile::tempdir().expect("the image's directory"),
+            tempfile::tempdir().expect("the prober's directory"),
+        );
+        let broken = Arc::new(Mutex::new(BTreeSet::new()));
+        let (mut image, image_heard) =
+            answering_on_a_stand_in(image_at.path(), image_s_daemon(Arc::clone(&broken)));
+        let (mut prober, prober_heard) =
+            answering_on_a_stand_in(prober_at.path(), prober_s_daemon(broken));
+        let asked: BTreeMap<String, String> = [
+            "a:fails",
+            "b:unbroken",
+            "c:none",
+            "d:wrong",
+            "e:unmended",
+            "f:late",
+            "tests:h1",
+            "tests:h2",
+        ]
+        .into_iter()
+        .map(|id| (id.to_owned(), format!("{id}:1")))
+        .collect();
+        let unbroken = BTreeMap::from([("b:unbroken".to_owned(), "b:".to_owned())]);
+        let horizons = BTreeSet::from(["tests:h1".to_owned(), "tests:h2".to_owned()]);
+        let output = Output::new(false);
+        let counting = super::Counting::saying(&output, asked.len(), "broken");
+        let lines = super::each_from_a_network(
+            (&output, &counting),
+            (&asked, &unbroken, &horizons),
+            &mut image,
+            &mut prober,
+        )
+        .expect("each broken");
+        let came: Vec<(String, Broken)> = crate::testing::report::every_broken(&lines)
+            .into_iter()
+            .map(|claim| (claim.id, claim.broken))
+            .collect();
+        assert_eq!(came, as_q239_says());
+        assert_eq!(lines.lines().count(), asked.len(), "a line each");
+        drop((image, prober));
+        assert_eq!(
+            image_heard.join().expect("the image's daemon"),
+            [
+                "break a:fails",
+                "mend a:fails",
+                "break c:none",
+                "break d:wrong",
+                "break e:unmended",
+                "mend e:unmended",
+                "break f:late",
+                "mend f:late",
+                "break tests:h1",
+                "mend tests:h1",
+            ]
+        );
+        assert_eq!(
+            prober_heard.join().expect("the prober's daemon"),
+            [
+                "ask a:fails",
+                "ask a:fails",
+                "ask e:unmended",
+                "ask f:late",
+                "ask f:late",
+                "ask f:late",
+                "beyond tests:h1",
+                "ask tests:h1",
+                "ask tests:h1",
+                "beyond tests:h2",
+            ]
+        );
     }
 
     #[test]

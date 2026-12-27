@@ -473,13 +473,18 @@ pub fn reference(file: &Path, remedy: &'static str) -> Result<Picture, Error> {
 ///
 /// # Errors
 ///
-/// [`Error`] when QEMU cannot be asked, or does not know a key.
+/// [`Error`] when QEMU cannot be asked, or does not know a key -- each key
+/// named before any is pressed, so that none is pressed where one is no
+/// key's name.
 pub fn press(socket: &Path, keys: &[&str]) -> Result<(), Error> {
+    let pressed = keys
+        .iter()
+        .map(|key| qcode(key))
+        .collect::<Result<Vec<String>, Error>>()?;
     let mut qmp = Qmp::connect(socket)?;
-    for key in keys {
+    for key in pressed {
         qmp.execute(&format!(
-            r#"{{"execute":"send-key","arguments":{{"keys":[{}]}}}}"#,
-            qcode(key)?
+            r#"{{"execute":"send-key","arguments":{{"keys":[{key}]}}}}"#
         ))?;
     }
     Ok(())
@@ -1255,6 +1260,17 @@ mod tests {
         assert!(qcode("ctrl_r").is_ok());
         for refused in ["", "a\"", "a,b", "alt left", "\u{e4}"] {
             assert!(qcode(refused).is_err(), "{refused:?}");
+        }
+        // Pressed keys named first: a name that is none refused before
+        // QEMU is asked -- here, a socket nothing serves, never connected.
+        let nowhere = std::path::Path::new("/nonexistent/qmp.sock");
+        for keys in [&["y", "alt left"][..], &["alt left"]] {
+            let refused = super::press(nowhere, keys).expect_err("no key's name");
+            assert!(
+                matches!(&refused, super::Error::Unnamed { key } if key == "alt left"),
+                "{}",
+                atomos_error::said(&refused)
+            );
         }
     }
 

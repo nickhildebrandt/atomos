@@ -14,7 +14,7 @@ use atomos_test_world::answer::Speaker;
 use super::breaking::A_TEST;
 use super::connections::Windows;
 use super::record::Listening;
-use super::report::{Answer, Broken};
+use super::report::{Broken, Given};
 use super::running::WIRES;
 use super::{Carried, OPERATOR_TESTS, Told, qemu, report};
 
@@ -251,13 +251,12 @@ pub(super) fn answers_of<'a>(
 /// by whoever asks it.
 pub(super) fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
     let claim = report::answered(line, speaker)?;
-    let (outcome, why) = match claim.answer {
-        Answer::Held => (Outcome::Held, String::new()),
-        Answer::Failed(why) => (Outcome::Failed, why),
+    let (outcome, why) = match claim.given {
+        Given::Held => (Outcome::Held, String::new()),
+        Given::Failed(why) => (Outcome::Failed, why),
         // Not judged is no pass: told as what did not hold, and why.
-        Answer::Unjudged(why) => (Outcome::Failed, format!("not judged: {why}")),
-        Answer::Unbuilt(why) => (Outcome::Unbuilt, why),
-        Answer::Unasked(_) => return None,
+        Given::Unjudged(why) => (Outcome::Failed, format!("not judged: {why}")),
+        Given::Unbuilt(why) => (Outcome::Unbuilt, why),
     };
     Some(Told {
         what: format!("{} [{}]", claim.id, claim.origin),
@@ -452,5 +451,205 @@ mod tests {
             super::answered_by_the_machines(&carried, &BTreeMap::new()),
             2
         );
+    }
+
+    /// Requirement: Q-186 -- the operator's tests the image leaves to the
+    /// prober are a step of their own, where a prober runs and the image
+    /// carries any. Technique: partition over the two conditions. Oracle:
+    /// the step planned, or none.
+    #[test]
+    fn the_operator_s_tests_are_a_step_where_a_prober_runs_and_the_image_carries_one() {
+        let output = atomos_output::Output::new(false);
+        let route = output.route("Test gw.efi");
+        let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
+        let prober = super::super::qemu::tests::gateway(&firmware);
+        let with = super::super::tests::wired(
+            "",
+            "tests:page\t4\ttests.page:15\thttp\tlan\tlan\thttp://x/\t200\t10\tGET\t-\t-\t-\n",
+            Vec::new(),
+        );
+        let without = super::super::tests::wired(
+            "",
+            "system:hostname/live\t4\thostname:4\tcommand-contains\tgw\thostname\n",
+            Vec::new(),
+        );
+        assert!(super::operators_step(&route, &with, Some(&prober)).is_some());
+        assert_eq!(super::operators_step(&route, &with, None), None);
+        assert_eq!(super::operators_step(&route, &without, Some(&prober)), None);
+    }
+
+    /// Requirement: Q-186 -- each of the operator's tests the image's daemon
+    /// left to the prober is asked on the prober's line once, in the order
+    /// the image said them, and its answer told, counted and heard by the
+    /// run's record as it comes. Technique: scenario against a prober
+    /// standing in on its line, a test said twice by the image. Oracle: the
+    /// daemon's protocol (docs/boot/testd.md, "Asked on its line"), round
+    /// 15's 3.2 (each counted once) and decision 0277 section 6 (each
+    /// streamed before the next is asked).
+    #[test]
+    fn each_test_left_to_the_prober_is_asked_once_and_told_as_it_comes() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let file = at.path().join("events.jsonl");
+        // What the run's record held when the second test was asked.
+        let streamed_before = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let (mut prober, heard) = {
+            let (file, streamed_before) = (file.clone(), streamed_before.clone());
+            super::super::qemu::tests::answering_on_a_stand_in(at.path(), move |line| {
+                if line == "ask tests:page" {
+                    return "TESTD probed ok tests:page [tests.page:15]".to_owned();
+                }
+                *streamed_before.lock().expect("unpoisoned") =
+                    std::fs::read_to_string(&file).expect("written");
+                format!(
+                    "TESTD probed failed {} [tests.scan:20]\tport 22 is open",
+                    line.trim_start_matches("ask ")
+                )
+            })
+        };
+        let image_said = "TESTD elsewhere tests:page [tests.page:15]\tthe prober asks it\n\
+                          TESTD ok system:hostname/live [hostname:4]\n\
+                          TESTD elsewhere tests:scan [tests.scan:20]\tthe prober asks it\n\
+                          TESTD elsewhere tests:page [tests.page:15]\tthe prober asks it\n";
+        let output = atomos_output::Output::new(false);
+        let recording = crate::testing::record::Recording::new(
+            &[crate::command_line::arguments::Report {
+                format: crate::command_line::arguments::ReportFormat::Events,
+                file: file.clone(),
+            }],
+            std::time::SystemTime::now(),
+        )
+        .expect("begun");
+        let subject = crate::testing::record::Subject::new(
+            "gw",
+            (std::path::Path::new("gw.efi"), None, None),
+            at.path(),
+        );
+        let kinds = BTreeMap::new();
+        let listening = Some(crate::testing::record::Listening {
+            recording: &recording,
+            subject: &subject,
+            phase: crate::testing::record::Phase::First,
+            kinds: &kinds,
+        });
+        let counting = super::Counting::said(&output, 3);
+        let mut windows = super::Windows::default();
+        let said = super::asked_once(
+            &output,
+            &mut prober,
+            image_said,
+            super::Asking::first(&counting, listening, &mut windows),
+        )
+        .expect("each asked");
+        assert_eq!(
+            said,
+            "TESTD probed ok tests:page [tests.page:15]\n\
+             TESTD probed failed tests:scan [tests.scan:20]\tport 22 is open\n"
+        );
+        assert_eq!(counting.told.get(), 2);
+        let stream = std::fs::read_to_string(&file).expect("written");
+        assert!(
+            stream.contains("tests:page") && stream.contains("port 22 is open"),
+            "{stream}"
+        );
+        let before = streamed_before.lock().expect("unpoisoned").clone();
+        assert!(
+            before.contains("tests:page") && !before.contains("tests:scan"),
+            "{before}"
+        );
+        drop(prober);
+        assert_eq!(
+            heard.join().expect("the prober's daemon"),
+            ["ask tests:page", "ask tests:scan"]
+        );
+    }
+
+    /// Requirement: a machine's daemon is waited for until it says what the
+    /// step waits for, or that it can ask nothing (docs/boot/testd.md,
+    /// `TESTD nothing` and `TESTD probed nothing`), which ends the wait as
+    /// an error naming the machine. Technique: partition over the daemon's
+    /// last words. Oracle: the protocol's two endings.
+    #[test]
+    fn a_daemon_is_waited_for_until_it_says_enough_or_that_it_can_ask_nothing() {
+        use super::super::qemu::tests::{BOOTED, running_on_a_stand_in};
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        let summed = tempfile::tempdir().expect("a directory of the test's own");
+        let serial = summed.path().join("serial.log");
+        std::fs::write(&serial, format!("{BOOTED}TESTD summary 1 answered\n")).expect("written");
+        let mut running = running_on_a_stand_in(summed.path(), serial);
+        let said = super::last_said(
+            &mut running,
+            "gw",
+            "the summary of its answers",
+            patience,
+            "TESTD ",
+            |said| said.contains("TESTD summary"),
+        )
+        .expect("summed up");
+        assert!(said.ends_with("TESTD summary 1 answered\n"), "{said}");
+        let unable = tempfile::tempdir().expect("a directory of the test's own");
+        let serial = unable.path().join("serial.log");
+        std::fs::write(
+            &serial,
+            format!("{BOOTED}TESTD probed nothing\tno wire answers\n"),
+        )
+        .expect("written");
+        let mut running = running_on_a_stand_in(unable.path(), serial);
+        let refused = super::last_said(
+            &mut running,
+            "the prober",
+            "standing on its wires",
+            patience,
+            "TESTD probed ",
+            |_| false,
+        )
+        .expect_err("it can ask nothing");
+        assert_eq!(
+            refused.to_string(),
+            "the prober could ask nothing: no wire answers"
+        );
+    }
+
+    /// Requirement: round 14's telling -- what is built and asked is told,
+    /// a claim left to another is told by whoever asks it, not here, and a
+    /// line that is no answer tells nothing. Technique: partition of a line's verdicts,
+    /// and of the breaking run's outcomes. Oracle: docs/boot/testd.md's
+    /// verdict words and Q-230's outcomes.
+    #[test]
+    fn a_claim_not_built_is_told_and_one_not_asked_and_any_other_line_is_not() {
+        use atomos_output::Outcome;
+        let told = super::answer_told(
+            "TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits for the installer",
+            Speaker::Machine,
+        )
+        .expect("told");
+        assert_eq!(
+            (told.outcome, told.why.as_str()),
+            (Outcome::Unbuilt, "the TPM's seal waits for the installer")
+        );
+        assert!(
+            super::answer_told(
+                "TESTD elsewhere tests:page [tests.page:15]\tthe prober asks it",
+                Speaker::Machine
+            )
+            .is_none()
+        );
+        assert!(
+            super::answer_told(
+                "TESTD skipped mounts:mounted/srv [mounts:3]\tno disk",
+                Speaker::Machine
+            )
+            .is_none()
+        );
+        let none = super::broken_told("TESTD broken none d:four [d:4]\tno breaker")
+            .expect("a line of the breaking run");
+        assert_eq!(
+            (none.outcome, none.why.as_str()),
+            (Outcome::Unbuilt, "no breaker")
+        );
+        let output = atomos_output::Output::new(false);
+        let counting = super::Counting::said(&output, 1);
+        let mut telling = super::answers_of(&output, Speaker::Machine, (&counting, None));
+        telling.heard("[ 1.0] booted\nTESTD summary 0 answered\nTESTD ok a:one [a:1]\n");
+        assert_eq!(counting.told.get(), 1, "the answer alone told");
     }
 }

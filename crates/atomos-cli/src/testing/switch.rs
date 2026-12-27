@@ -529,9 +529,50 @@ mod tests {
         assert_eq!(cards[0].heard().as_deref(), Some(tagged.as_slice()));
         assert_eq!(cards[2].heard().as_deref(), Some(tagged.as_slice()));
 
+        // To B from B's own port, where B was learned: back nowhere, as a
+        // switch filters a frame for the segment it came from. A port's
+        // frames go on in the order they came, so the broadcast B sends
+        // next is the first frame either other port hears.
+        cards[1].send(&frame(B, [0x02, 0, 0, 0, 0, 0x0d], b"\x08\x00local"));
+        let after = frame(BROADCAST, B, b"\x08\x00after");
+        cards[1].send(&after);
+        assert_eq!(
+            cards[0].heard().as_deref(),
+            Some(after.as_slice()),
+            "filtered"
+        );
+        assert_eq!(
+            cards[2].heard().as_deref(),
+            Some(after.as_slice()),
+            "filtered"
+        );
+
+        // A group address as the source is no card's: the frame is sent on
+        // as its destination says, its source never learned, so a frame to
+        // the group is flooded as one to any group is.
+        let group = [0x01, 0x00, 0x5e, 0x00, 0x00, 0x01];
+        let from_a_group = frame(BROADCAST, group, b"\x08\x00odd");
+        cards[2].send(&from_a_group);
+        assert_eq!(cards[0].heard().as_deref(), Some(from_a_group.as_slice()));
+        assert_eq!(cards[1].heard().as_deref(), Some(from_a_group.as_slice()));
+        assert!(
+            !switch
+                .shared
+                .learned
+                .lock()
+                .expect("unpoisoned")
+                .contains_key(&group),
+            "a group source is never learned"
+        );
+        let to_the_group = frame(group, A, b"\x08\x00to the group");
+        cards[0].send(&to_the_group);
+        assert_eq!(cards[1].heard().as_deref(), Some(to_the_group.as_slice()));
+        assert_eq!(cards[2].heard().as_deref(), Some(to_the_group.as_slice()));
+
         // A runt is nobody's frame.
         cards[0].send(b"short");
         assert!(cards[1].silent());
+        assert_eq!(format!("{switch:?}"), "Switch { ports: 3, .. }");
         drop(switch);
         assert!(
             !at.join(format!("{name}-0.switch.sock")).exists(),
