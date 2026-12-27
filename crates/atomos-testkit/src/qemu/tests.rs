@@ -926,8 +926,8 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
 
 /// Example, oracle the serial log written beforehand and a QMP of the
 /// test's own that writes the picture it is asked for: a machine watched
-/// reads what it said, the picture its screen shows and QEMU's process,
-/// the same as the machine itself.
+/// reads what it said, and waits for it, the picture its screen shows and
+/// QEMU's process, the same as the machine itself.
 /// Verifies: M0.455
 #[test]
 fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
@@ -961,6 +961,13 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
     });
     let watched = machine.watched();
     assert_eq!(watched.said(), said);
+    assert_eq!(
+        watched.until(
+            &["serving wayland-1"],
+            crate::timeout::Timeout::Answer.duration()
+        ),
+        said
+    );
     assert_eq!(watched.pid(), machine.pid());
     let picture = watched.screen().expect("the screen");
     assert_eq!((picture.width, picture.height), (2, 1));
