@@ -244,9 +244,8 @@ fn reached(workspace: &workspace::Workspace, rows: &Rows<'_>) -> Vec<Finding> {
                     continue;
                 }
                 from.insert(linked, member.name.as_str());
-                if let Some(next) = workspace.member(linked) {
-                    queue.push_back(next);
-                }
+                // Every edge's crate is a member ([`workspace::Workspace::edges`]).
+                queue.extend(workspace.member(linked));
             }
         }
         for never in unreached {
@@ -520,6 +519,26 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "a row of a crate that is no member, saying what its builds never reach",
+            files: &[
+                LOADER_ROOT,
+                PROGRAM,
+                DEFINITION,
+                LOADER,
+                (
+                    "crates/atomos-config/Cargo.toml",
+                    "[package]\nname = \"atomos-config\"\n",
+                ),
+                (
+                    TABLE,
+                    "atomos-config\twhy\natomos-gone\tunreached: atomos-ingress\twhy\n\
+                     atomos-lease-names\tlinks: atomos-ingress\twhy\n\
+                     atomos-lease-names-definition\twhy\natomos-ingress\twhy\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[
         Case {
@@ -669,7 +688,8 @@ mod tests {
     /// Verifies: REQ-CI-38 and decision 0086 (the configuration, the build
     /// and the engine link no program's loader). Technique: partition -- a
     /// chain through a crate between, a crate never reached that is no
-    /// member. Oracle: specification (CONTRIBUTING §5's `unreached:`).
+    /// member, a row of no member that says what it never reaches. Oracle:
+    /// specification (CONTRIBUTING §5's `unreached:`).
     /// A crate a row says its builds never reach is reached through no chain
     /// of build edges, the chain said where one is; the development
     /// dependencies are in no chain (the passer).
@@ -698,6 +718,17 @@ mod tests {
                  atomos-ingres, which is no member of the workspace: name a member, or no row \
                  holds anything (C-CRATES-2, §5 direction)"
             ]
+        );
+        // A row of no member is said as such, once, and no chain is looked
+        // for from a crate that is not there.
+        let gone = said(10);
+        assert_eq!(gone.len(), 1, "{gone:?}");
+        assert!(
+            gone[0].starts_with(
+                "ci/dependency-direction.tsv:2:0: names atomos-gone, which is no member of the \
+                 workspace"
+            ),
+            "{gone:?}"
         );
     }
 
