@@ -2,7 +2,10 @@
 
 **Superseded ([round 16](round-16.md), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md)):** k3s replaces Podman
 entirely, and container images go onto a pool made for them rather than into
-the image. This plan says what is built until then.
+the image. This plan says what is built until then. *(Since 2026-12-27,
+[decision 0371](../decisions/0371-the-image-store.md): the Management
+Plane's container images are in the system slot, a person's come through
+the site's image store, and the pool keeps virtual machines' disk images.)*
 
 What is decided: **a container's image is fetched at build time and baked
 into the image**, into a read-only store Podman reads beside its own
