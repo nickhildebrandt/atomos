@@ -4,9 +4,12 @@
 //! through it: the chains of the prerouting hook in the order of their
 //! priorities, the routing decision, then the input hook's chains for what
 //! is addressed to the machine, or the forward and postrouting hooks' for
-//! what crosses it. In each chain the rules are taken in order and the
-//! first that decides, decides; what no rule decides meets the chain's
-//! policy; an `accept` ends the chain and the packet goes on to the next.
+//! what crosses it ([`Evaluation::arriving`]); and for what the machine
+//! sends itself, the routing decision first, then the output hook's chains
+//! and the postrouting hook's ([`Evaluation::sending`]). In each chain the
+//! rules are taken in order and the first that decides, decides; what no
+//! rule decides meets the chain's policy; an `accept` ends the chain and the
+//! packet goes on to the next.
 //!
 //! Every rule splits the class it meets into what its tests hold for and
 //! what they do not, so that what comes out is a set of classes, each with
@@ -33,7 +36,7 @@ use crate::rules::{
     Rule, Ruleset, Statement, Table, Term, Values, Verdict, families, protocols, states,
 };
 use crate::space::{
-    Atoms, Boundaries, Class, Dimension, NO_INTERFACE, Space, destination, reverse_path,
+    Atoms, Boundaries, Class, Dimension, NO_INTERFACE, NO_SOCKET, Space, destination, reverse_path,
 };
 
 /// The priority of the connection tracker on the prerouting hook: a chain
@@ -213,6 +216,7 @@ pub struct Evaluation {
     prerouting: Vec<(usize, usize)>,
     input: Vec<(usize, usize)>,
     forward: Vec<(usize, usize)>,
+    output: Vec<(usize, usize)>,
     postrouting: Vec<(usize, usize)>,
 }
 
@@ -291,6 +295,7 @@ impl Evaluation {
             prerouting: Vec::new(),
             input: Vec::new(),
             forward: Vec::new(),
+            output: Vec::new(),
             postrouting: Vec::new(),
             tables,
         };
@@ -329,7 +334,11 @@ impl Evaluation {
         for (table, declared) in self.tables.iter().enumerate() {
             for (index, chain) in declared.chains.iter().enumerate() {
                 let Some(base) = chain.base else { continue };
-                if base.kind == ChainKind::Nat && base.hook == Hook::Prerouting {
+                // On the output hook, what the machine sends is translated
+                // to another destination, and routed again.
+                if base.kind == ChainKind::Nat
+                    && matches!(base.hook, Hook::Prerouting | Hook::Output)
+                {
                     return Err(Unmodelled::Construct {
                         line: chain.line,
                         what: "a translation of destinations".to_owned(),
@@ -344,8 +353,8 @@ impl Evaluation {
                 Hook::Prerouting => self.prerouting.push((table, chain)),
                 Hook::Input => self.input.push((table, chain)),
                 Hook::Forward => self.forward.push((table, chain)),
+                Hook::Output => self.output.push((table, chain)),
                 Hook::Postrouting => self.postrouting.push((table, chain)),
-                Hook::Output => {}
             }
         }
         Ok(())
@@ -367,6 +376,19 @@ impl Evaluation {
                     _ => None,
                 })
                 .collect();
+            // What the output hook's rules write: a set the machine's own
+            // packet may be put in on its way, and asked of again after.
+            let written_sending: BTreeSet<&str> = declared
+                .chains
+                .iter()
+                .filter(|chain| chain.base.is_some_and(|base| base.hook == Hook::Output))
+                .flat_map(|chain| &chain.rules)
+                .flat_map(|rule| &rule.terms)
+                .filter_map(|term| match term {
+                    Term::Match(Match::Update { set, .. }) => Some(set.as_str()),
+                    _ => None,
+                })
+                .collect();
             for chain in &declared.chains {
                 if let Some(base) = chain.base
                     && base.policy == Policy::Drop
@@ -379,7 +401,13 @@ impl Evaluation {
                 }
                 for rule in &chain.rules {
                     for term in &rule.terms {
-                        checked_term(declared, &written, rule.line, term, chain.base)?;
+                        checked_term(
+                            declared,
+                            (&written, &written_sending),
+                            rule.line,
+                            term,
+                            chain.base,
+                        )?;
                     }
                 }
             }
@@ -504,6 +532,101 @@ impl Evaluation {
         let forwarded = self.through(&self.forward, crossing, load, &mut outcomes);
         let left = self.through(&self.postrouting, forwarded, load, &mut outcomes);
         for (class, trail) in accepted.into_iter().chain(left) {
+            outcomes.push(Outcome {
+                class,
+                fate: Fate::Accepted,
+                trail,
+            });
+        }
+        outcomes
+    }
+
+    /// What becomes of the packets of `class` that the machine sends
+    /// itself, from a socket of a process's or one of the kernel's own:
+    /// every fate each of them may meet, with `load`.
+    ///
+    /// The kernel routes such a packet before its first chain, so that each
+    /// chain of the output hook reads the interface it leaves by; it came in
+    /// on none. A chain of type `route` that changes what the packet is
+    /// routed by -- its mark, the one thing a rule atomos writes changes --
+    /// has the kernel route it again: what a chain that sets a mark lets
+    /// through may leave by any interface after it, which the evaluation
+    /// says rather than guess the routing table. Then the postrouting hook's chains, as for what crosses the
+    /// machine. What the destination is to the machine is asked by the
+    /// destination alone there (`fib daddr type`; the kernel refuses the
+    /// interface a packet came in on in the question): one of the
+    /// machine's own addresses is [`destination::ARRIVAL`]'s atom.
+    #[must_use]
+    pub fn sending(&self, class: &Class, load: Load) -> Vec<Outcome> {
+        let mut outcomes = Vec::new();
+        let space = &self.space;
+        let interfaces =
+            Atoms::only(space.size(Dimension::OutputInterface), NO_INTERFACE).complement();
+        let initial = class
+            .clone()
+            .narrowed(
+                Dimension::State,
+                &space.covering(
+                    Dimension::State,
+                    &[
+                        Interval::of(states::NEW),
+                        Interval::of(states::ESTABLISHED),
+                        Interval::of(states::RELATED),
+                        Interval::of(states::INVALID),
+                    ],
+                ),
+            )
+            .narrowed(
+                Dimension::InputInterface,
+                &Atoms::only(space.size(Dimension::InputInterface), NO_INTERFACE),
+            )
+            .narrowed(Dimension::OutputInterface, &interfaces)
+            .narrowed(
+                Dimension::Destination,
+                &space.covering(
+                    Dimension::Destination,
+                    &[
+                        Interval::of(destination::ARRIVAL),
+                        Interval::of(destination::BROADCAST),
+                        Interval::of(destination::MULTICAST),
+                        Interval::of(destination::REMOTE),
+                    ],
+                ),
+            );
+        if initial.is_empty() {
+            return outcomes;
+        }
+        let mut paths = vec![(initial, Trail::default())];
+        for (table, chain) in &self.output {
+            paths = self.chain_of(*table, *chain, paths, load, &mut outcomes);
+            let routed = &self.tables[*table].chains[*chain];
+            let routed_again = routed
+                .base
+                .is_some_and(|base| base.kind == ChainKind::Route)
+                && routed
+                    .rules
+                    .iter()
+                    .flat_map(|rule| &rule.terms)
+                    .any(|term| {
+                        matches!(
+                            term,
+                            Term::Statement(Statement::Mark(_) | Statement::MarkByInterface(_))
+                        )
+                    });
+            if routed_again {
+                paths = paths
+                    .into_iter()
+                    .map(|(class, trail)| {
+                        (
+                            class.set(Dimension::OutputInterface, interfaces.clone()),
+                            trail,
+                        )
+                    })
+                    .collect();
+            }
+        }
+        let left = self.through(&self.postrouting, paths, load, &mut outcomes);
+        for (class, trail) in left {
             outcomes.push(Outcome {
                 class,
                 fate: Fate::Accepted,
@@ -881,6 +1004,13 @@ impl Evaluation {
     /// The atoms of `dimension` that `values` name.
     fn atoms(&self, dimension: Dimension, values: &Values) -> Atoms {
         match values {
+            Values::Names(names) if dimension == Dimension::SocketUser => {
+                let mut atoms = Atoms::none(self.space.size(dimension));
+                for name in names {
+                    atoms.insert(self.space.account(name));
+                }
+                atoms
+            }
             Values::Names(names) => {
                 let mut atoms = Atoms::none(self.space.size(dimension));
                 for name in names {
@@ -1014,6 +1144,9 @@ fn cut_at(field: Field, values: &Values, cut: &mut Boundaries) {
             .extend(intervals.iter().map(|interval| (dimension, *interval)));
     }
     match values {
+        Values::Names(names) if dimension == Dimension::SocketUser => {
+            cut.accounts.extend(names.iter().cloned());
+        }
         Values::Names(names) => cut.names.extend(names.iter().cloned()),
         Values::Intervals(intervals) => cut
             .intervals
@@ -1072,28 +1205,29 @@ fn is_inert(rule: &Rule) -> bool {
     })
 }
 
-/// A drop the evaluation would not follow, as refused: it follows what the
-/// machine sends no further than the input hook's acceptance, and runs a
+/// A drop the evaluation would not follow, as refused: it runs a
 /// translation chain for every packet where the kernel runs it for a
 /// connection's first alone.
-const DROP_UNFOLLOWED: &str = "a drop on the output or postrouting hook or in a chain of type nat";
+const DROP_UNFOLLOWED: &str = "a drop in a chain of type nat";
 
 /// A drop policy there, as refused.
-const DROP_POLICY_UNFOLLOWED: &str =
-    "a drop policy on the output or postrouting hook or in a chain of type nat";
+const DROP_POLICY_UNFOLLOWED: &str = "a drop policy in a chain of type nat";
 
-/// Whether a chain hung at `base` may drop what it meets.
+/// Whether a chain hung at `base` may drop what it meets: every chain the
+/// evaluation follows each packet through, on every hook -- what arrives,
+/// what crosses and what the machine sends -- but one of type `nat`.
 fn may_drop(base: Base) -> bool {
-    base.kind != ChainKind::Nat && !matches!(base.hook, Hook::Output | Hook::Postrouting)
+    base.kind != ChainKind::Nat
 }
 
-/// One term checked against `table`, whose rules write the sets `written`,
-/// and where its chain hangs, `base` ([`staged`]): the sets and limits it
-/// names declared, a set looked up none of its rules writes, a source's
-/// kind the evaluation models.
+/// One term checked against `table`, whose rules write the sets `written`
+/// -- `written_sending` those of the output hook's -- and where its chain
+/// hangs, `base` ([`staged`]): the sets and limits it names declared, a set
+/// looked up none of the rules on its packets' way writes, a source's kind
+/// the evaluation models.
 fn checked_term(
     table: &Table,
-    written: &BTreeSet<&str>,
+    (written, written_sending): (&BTreeSet<&str>, &BTreeSet<&str>),
     line: usize,
     term: &Term,
     base: Option<Base>,
@@ -1125,11 +1259,18 @@ fn checked_term(
             if !fits {
                 return Err(construct("a set asked about a field its elements are not"));
             }
-            // An arriving packet's path, the one the evaluation follows,
-            // never meets the output hook: a lookup there, of what the
-            // input chain learnt, changes no fate it gives.
-            if written.contains(set.as_str()) && base.is_some_and(|base| base.hook != Hook::Output)
-            {
+            // An arriving packet's path never meets the output hook, and
+            // what the machine sends meets no chain but the output and
+            // postrouting hooks': a lookup on the output hook, of what the
+            // input chain learnt, is asked of a set no rule on its way
+            // writes -- unless a rule of the output hook writes it.
+            let sending = base.is_some_and(|base| base.hook == Hook::Output);
+            if sending && written_sending.contains(set.as_str()) {
+                return Err(construct(
+                    "a set looked up on the output hook that a rule of the output hook writes",
+                ));
+            }
+            if !sending && written.contains(set.as_str()) {
                 return Err(construct(
                     "a set looked up on an arriving packet's way that a rule of its table writes",
                 ));
@@ -1159,11 +1300,13 @@ fn checked_term(
 
 /// Whether `term` may stand in a chain hung at `base`, and why not: what it
 /// reads there to read -- a connection's field only after the connection
-/// tracker, a fragment's offset only before the kernel reassembles
-/// fragments and a transport header only after, the outgoing interface only
-/// after the routing decision -- `notrack` only before the tracker, a drop
-/// only where the evaluation follows every packet, and the SYN proxy only
-/// on the input hook.
+/// tracker, on the prerouting hook as on the output hook, a fragment's
+/// offset only before the kernel reassembles fragments and a transport
+/// header only after, the outgoing interface only after the routing
+/// decision, the routing table asked of the interface a packet came in on
+/// or of the way back to its source only where a packet comes in --
+/// `notrack` only before the tracker, a drop only where the evaluation
+/// follows every packet, and the SYN proxy only on the input hook.
 fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled> {
     let refused = |what: &str| {
         Err(Unmodelled::Construct {
@@ -1174,7 +1317,11 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
     let prerouting_below = |priority: i32| {
         base.is_some_and(|base| base.hook == Hook::Prerouting && base.priority < priority)
     };
-    let before_the_tracker = prerouting_below(TRACKER);
+    // The tracker hangs at the same priority on the output hook, for what
+    // the machine sends.
+    let before_the_tracker = prerouting_below(TRACKER)
+        || base.is_some_and(|base| base.hook == Hook::Output && base.priority < TRACKER);
+    let leaving = base.is_some_and(|base| matches!(base.hook, Hook::Output | Hook::Postrouting));
     let fields: &[Field] = match term {
         Term::Match(Match::Field { field, .. } | Match::Update { key: field, .. }) => {
             std::slice::from_ref(field)
@@ -1204,11 +1351,19 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
         Term::Match(Match::Fragment) if !prerouting_below(REASSEMBLY) => {
             refused("a fragment's offset read where the kernel has reassembled fragments")
         }
-        Term::Statement(Statement::Notrack)
-            if base.is_some_and(|base| base.hook != Hook::Output) && !before_the_tracker =>
-        {
+        Term::Statement(Statement::Notrack) if !before_the_tracker => {
             refused("`notrack` after the connection tracker")
         }
+        // The kernel loads neither on a hook a packet leaves by.
+        Term::Match(
+            Match::Destination {
+                per_interface: true,
+                ..
+            }
+            | Match::ReversePathMissing { .. },
+        ) if leaving => refused(
+            "the routing table asked of the interface a packet came in on, on a hook it leaves by",
+        ),
         Term::Verdict(Verdict::Drop) if base.is_some_and(|base| !may_drop(base)) => {
             refused(DROP_UNFOLLOWED)
         }
@@ -1280,5 +1435,16 @@ fn dimension_of(field: Field) -> (Dimension, Vec<(Dimension, Vec<Interval>)>) {
         Field::ConnectionState => (Dimension::State, Vec::new()),
         Field::ConnectionDirection => (Dimension::Direction, Vec::new()),
         Field::OriginalDestinationPort => (Dimension::OriginalDestinationPort, Vec::new()),
+        // A socket a process opened: of none, the kernel ends the rule.
+        Field::SocketUser => (
+            Dimension::SocketUser,
+            vec![(
+                Dimension::SocketUser,
+                vec![Interval {
+                    first: NO_SOCKET as u128 + 1,
+                    last: u128::MAX,
+                }],
+            )],
+        ),
     }
 }
