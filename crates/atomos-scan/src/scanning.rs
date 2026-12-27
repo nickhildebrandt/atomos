@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A scan, from the bills of materials to its report, in the steps a
-//! command shows: the bills read ([`Scanned::read`]), the feeds taken of
+//! command shows: the bills read ([`Scanned::read`]) -- each as atomos's
+//! where the record of the build that wrote it names its digest, and else
+//! as a third party's -- with what the suppliers of their copies declare
+//! and state joined ([`Scanned::supplied`]), the feeds taken of
 //! the source packages and the crates they hold ([`packages`], [`crates`],
 //! [`crate::fetch::Keeper::feeds`]), what affects each image matched
 //! ([`matched`]), NVD's assessments of what was found taken
@@ -11,13 +14,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_security_documents::cyclonedx::{self, Document};
-use atomos_security_documents::evidence::Writer;
+use atomos_security_documents::evidence::{Digest, Writer};
 
 use crate::feeds::nvd::Assessment;
 use crate::fetch::{Feeds, Taken};
 use crate::finding::{Findings, Vulnerability};
 use crate::matching::{self, Subjects};
 use crate::report::{Assessed, Counts, Described, Image, Report};
+use crate::supplied::{self, Found, Joined, Subject};
 
 /// OSV's ecosystem of the Debian atomos builds on: whose records a scan
 /// takes where no bill names a release, there being nothing of Debian's in
@@ -31,8 +35,12 @@ pub struct Scanned {
     pub named: String,
     /// The bill.
     pub bill: Document,
-    /// What it gives a scan to match.
+    /// What it gives a scan to match: what atomos measured, and the crates
+    /// the suppliers of its copies declare.
     pub subjects: Subjects,
+    /// What the suppliers of its copies declare and state, joined
+    /// ([`Self::supplied`]).
+    pub supplied: Joined,
 }
 
 /// Why a bill of materials cannot be scanned.
@@ -59,17 +67,28 @@ pub enum Error {
 }
 
 impl Scanned {
-    /// The bill `input`, named `named`, read and its subjects found: an
-    /// image's bill as `atomos build` wrote it, which whoever hands it to
-    /// the scan says it is ([`Writer::Atomos`]).
+    /// The bill `input`, named `named`, read and its subjects found: as
+    /// atomos's where its digest is among `written`, the bills the record
+    /// of the build beside it names as written by that build, and else as a
+    /// third party's, atomos's namespace stripped from it -- no longer on
+    /// the word of whoever hands it over (decision 0281, R2; roadmap
+    /// M4.105). The pair a build left is checked as a pair; who wrote it is
+    /// a signature's to prove (roadmap M4.111).
     ///
     /// # Errors
     ///
     /// [`Error`], for a document that is no bill of materials, or one of
     /// packages that cannot be matched.
-    pub fn read(named: &str, input: &[u8]) -> Result<Self, Error> {
+    pub fn read(named: &str, input: &[u8], written: &BTreeSet<Digest>) -> Result<Self, Error> {
         let bill = cyclonedx::read(input)
-            .and_then(|read| read.attributed(Writer::Atomos))
+            .and_then(|read| {
+                let writer = if written.contains(&read.sha256()) {
+                    Writer::Atomos
+                } else {
+                    Writer::ThirdParty
+                };
+                read.attributed(writer)
+            })
             .map_err(|error| Error::Bill {
                 named: named.to_owned(),
                 error,
@@ -82,7 +101,40 @@ impl Scanned {
             named: named.to_owned(),
             bill,
             subjects,
+            supplied: Joined::default(),
         })
+    }
+
+    /// The copies its bill refers to documents from ([`Subject::of`]).
+    #[must_use]
+    pub fn copies(&self) -> Vec<Subject> {
+        Subject::of(&self.bill)
+    }
+
+    /// The same, with what the suppliers of its copies declare and state
+    /// joined, each document as `found` holds it by its digest: the crates
+    /// they declare among those it matches, each declared by its copy's
+    /// document -- one the image's programs are built from too is one crate,
+    /// measured and declared, each origin named apart.
+    #[must_use]
+    pub fn supplied(mut self, found: &BTreeMap<Digest, Found>) -> Self {
+        let joined = supplied::joined(&self.copies(), found);
+        for declared in &joined.crates {
+            match self
+                .subjects
+                .crates
+                .iter_mut()
+                .find(|held| (&held.name, &held.version) == (&declared.name, &declared.version))
+            {
+                // One crate, measured and declared: both origins named,
+                // each apart.
+                Some(held) => held.declared_by.extend(declared.declared_by.clone()),
+                None => self.subjects.crates.push(declared.clone()),
+            }
+        }
+        self.subjects.crates.sort();
+        self.supplied = joined;
+        self
     }
 }
 
@@ -187,6 +239,7 @@ pub fn reported(
                 &feeds.catalogue,
                 &feeds.scores,
             );
+            supplied::stated(&mut vulnerabilities, &one.supplied.statements);
             Image {
                 bill_of_materials: one.named.clone(),
                 image: one.bill.subject.as_ref().map(|subject| Described {
@@ -206,6 +259,7 @@ pub fn reported(
                 vulnerabilities,
                 maintenance,
                 unassessed: one.subjects.unassessed.clone(),
+                supplied: one.supplied.unassessed.clone(),
             }
         })
         .collect();

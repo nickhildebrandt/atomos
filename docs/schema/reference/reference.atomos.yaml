@@ -74,6 +74,12 @@ files:
     # Whether a tree's dot files are copied too. Required with recursive;
     # no default.
     dot_files: false
+    # What the supplier of what the copy brings in says of it: its bill of
+    # materials and its statements on vulnerabilities, each a path relative
+    # to this file read by its content -- CycloneDX's JSON or OpenVEX --
+    # and held to the bytes copied. Default: none.
+    security_documents:
+      - ./site.cdx.json
   - from: ./intranet.conf
     to: /etc/intranet/nginx.conf
   # A quarter of the memory as compressed swap rather than atomos's half,
