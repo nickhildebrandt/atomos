@@ -726,11 +726,13 @@ fn a_program_the_run_never_started_is_carried_beside_its_failed_job() {
                 krate: Some("atomos-etcd".to_owned()),
                 program: "model".to_owned(),
                 test: None,
+                unrepeated: None,
             },
             Failed {
                 krate: None,
                 program: "/w/deps/oracle-04".to_owned(),
                 test: None,
+                unrepeated: None,
             },
         ],
     };
