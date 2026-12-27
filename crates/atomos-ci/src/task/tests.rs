@@ -89,6 +89,7 @@ fn done(outcome: Outcome) -> Done {
         outcome,
         ran: Some((SystemTime::now(), Duration::from_mins(3))),
         processor: Some(Duration::from_secs(10)),
+        work: None,
     }
 }
 
@@ -131,6 +132,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         outcome: Outcome::NotRun,
         ran: None,
         processor: None,
+        work: None,
     };
     ended[3] = done(Outcome::Failed("it ended with status 1".to_owned()));
     assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
@@ -368,7 +370,8 @@ fn a_driver_that_cannot_find_its_own_program_fails_naming_it() {
 fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
     let output = Output::new(false);
     let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
-    let status = |outcome: Outcome| format!("{:?}", outcome_said(&output, &outcome, None));
+    let status =
+        |outcome: Outcome| format!("{:?}", outcome_said(&output, &outcome, None, (None, None)));
     assert_eq!(status(Outcome::Passed), code(0));
     assert_eq!(
         status(Outcome::Failed(
@@ -385,7 +388,10 @@ fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
     let skips = directory.path().join("rules.skips");
     let skipped = Outcome::Skipped(vec!["a page due again".to_owned(), "another".to_owned()]);
     assert_eq!(
-        format!("{:?}", outcome_said(&output, &skipped, Some(&skips))),
+        format!(
+            "{:?}",
+            outcome_said(&output, &skipped, Some(&skips), (None, None))
+        ),
         code(2)
     );
     assert_eq!(
@@ -399,7 +405,8 @@ fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
             outcome_said(
                 &output,
                 &skipped,
-                Some(&directory.path().join("none/skips"))
+                Some(&directory.path().join("none/skips")),
+                (None, None)
             )
         ),
         code(1)
@@ -461,15 +468,69 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
     let within = run("commit", Some("0")).expect("within a run");
     assert_eq!(
         super::ran(&plan::Work::Format, directory.path(), log, &within),
-        Outcome::Failed("Format is no job of the driver's own".to_owned())
+        (
+            Outcome::Failed("Format is no job of the driver's own".to_owned()),
+            None
+        )
     );
     // The budgets' job is the stage's own: in a directory of no list it
-    // fails at once, naming the list.
+    // fails at once, naming the list, and counts no work.
     let log = std::fs::File::create(directory.path().join("budgets")).expect("made");
-    let budgets = super::ran(&plan::Work::Budgets, directory.path(), log, &within);
+    let (budgets, counted) = super::ran(&plan::Work::Budgets, directory.path(), log, &within);
     assert!(
         matches!(&budgets, Outcome::Failed(why) if why.starts_with("budgets: ci/absolute-budgets.tsv could not be read")),
         "{budgets:?}"
+    );
+    assert_eq!(counted, None);
+}
+
+// Requirement: a job of the driver's own whose stage counts its work says
+// how much it did where its run asks (roadmap M0.440), and fails where it
+// cannot, as one whose skips cannot be said does. Technique: partition (a
+// count and a place, a count and no place, no count, a place that cannot
+// be written). Oracle: the form the run reads it in (crate::run's
+// `worked`): a whole number and a line end; the status every job of the
+// run is read by.
+#[test]
+fn a_job_says_how_much_work_it_did_where_its_run_asks() {
+    let output = Output::new(false);
+    let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let file = directory.path().join("commit-messages.work");
+    let status = |did: Option<u64>, file: Option<&std::path::Path>| {
+        format!(
+            "{:?}",
+            outcome_said(&output, &Outcome::Passed, None, (did, file))
+        )
+    };
+    assert_eq!(status(Some(40), Some(&file)), code(0));
+    assert_eq!(std::fs::read_to_string(&file).expect("said"), "40\n");
+    assert_eq!(status(Some(0), Some(&file)), code(0));
+    assert_eq!(std::fs::read_to_string(&file).expect("said"), "0\n");
+    // Nothing to say, or nowhere to say it: nothing written.
+    let unsaid = directory.path().join("format-rustfmt.work");
+    assert_eq!(status(None, Some(&unsaid)), code(0));
+    assert_eq!(status(Some(3), None), code(0));
+    assert!(!unsaid.exists());
+    // A place that cannot be written: the job fails, saying why; one that
+    // failed says its own failure, and writes nothing.
+    let nowhere = directory.path().join("none/commit-messages.work");
+    assert_eq!(status(Some(3), Some(&nowhere)), code(1));
+    let failed = Outcome::Failed("1 finding(s) of the commit messages".to_owned());
+    let unwritten = directory.path().join("lint-rules.work");
+    assert_eq!(
+        format!(
+            "{:?}",
+            outcome_said(&output, &failed, None, (Some(3), Some(&unwritten)))
+        ),
+        code(1)
+    );
+    assert!(!unwritten.exists());
+    let refused = super::work_said(Some(3), Some(&nowhere)).expect_err("no directory");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.starts_with("how much work it did, 3, could not be said in ATOMOS_CI_WORK: "),
+        "{said}"
     );
 }
 
@@ -489,7 +550,7 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     };
     let outcome = super::ran(&plan::Work::PasswordLists, directory.path(), log, &within);
     assert!(
-        matches!(&outcome, Outcome::Failed(why)
+        matches!(&outcome, (Outcome::Failed(why), None)
             if why.starts_with(&format!("{} could not be read", crate::password_lists::RECORD))),
         "{outcome:?}"
     );

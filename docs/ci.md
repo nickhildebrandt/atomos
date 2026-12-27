@@ -640,7 +640,7 @@ of acceptance tests and test steps -- saying the clock's alone.
           |                                 |
           v                                 v
   a stage: its jobs'          stages.tsv: when, tier, tree, clock,
-  together                    result, stage, processor
+  together                    result, stage, processor [, work]
           |                                 |
           v                                 v
   the judge, on the processor:      the deadline, on the clock:
@@ -714,6 +714,45 @@ five passing runs on the machine since its level was set -- a fresh
 machine, or a level just moved -- is held to none: the run is kept, said
 `new` -- a test beside its time, the stages together in one note of the
 run's summary -- and fails nothing.
+
+**A stage whose work is the change's size is held to its time for that
+work** (roadmap M0.440, decision 0358 as amended on 2026-12-26). The commit
+stage judges each commit since the base, the secrets stage reads each file
+and version the change wrote (in the release tier every file): a train of a
+hundred commits does a hundred times a lane's work. Such a stage says what its work is counted in
+(`Stage::counted`: commits; files and versions), its job says how much it
+did in a file of its slot the driver hands it (`ATOMOS_CI_WORK`), and its
+row of `stages.tsv` keeps the count in an eighth field (its seventh `-`
+where no processor time was measured). Its level at a count is what its
+runs held took for that much work: their times at each count they did,
+made never to fall as the work grows by the isotonic regression under
+absolute deviations (the pool-adjacent-violators algorithm, each pool at
+its median), and between two counts the line through them -- a fixed
+start and a time per unit, as the work on either side shows them. Each run
+before is taken as it would have been at this run's count -- its own
+distance from the level at its count, added to the level at this one --
+and the run is judged as any is: more than twice its level for its work in
+two runs of one tree fails -- twice the stage's time for that work, which
+with a fixed start is more than twice its time per unit. A run of less
+work than its level's runs did is held to the fewest's level, and one of
+more to the line through its lowest and its highest level, never below the
+highest, up to `judge::REACH` (five) spans of its held counts -- the most
+less the fewest -- above the most; beyond
+that the line is extrapolated too far, and the run is kept and said `new`,
+judged by nothing, the run kept giving the next one a level there -- and so
+is one whose job said no count. Replayed over the gates' logs of
+2026-12-22 to 26 ([measurement
+0437](measurements/0437-a-stage-s-time-for-its-work.md), its histories
+beside it, which a test of the judge replays), one level said 257 of the
+commit stage's 1,475 runs of commits slow and this judgement 7; of the
+secrets stage's 5,188, 343 and 98. The machine's own spread is pooled
+without these stages, whose spread about one median is their work's. Two
+stages that compile have work of the change's size too, `affected` and
+`flakes`, the tests of what the change touched: their time is said and
+never fails a run, so they count nothing yet -- before roadmap M0.213 lets
+it fail, they are judged for what they ran. Every other stage reads, or
+builds, the whole tree whatever the change -- `coverage` too, which runs
+every fixed test -- and its moving level follows the tree's growth.
 A tree is git's name of the working tree the run gated: the driver adds
 every file to a copy of the index, writes the tree into objects of its
 own beside the repository's, and gives the name to its stages as

@@ -314,6 +314,7 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
         // Counted with the job that built them, the processor's time of
         // the stage that asked: a row of the clock's alone.
         processor: None,
+        work: None,
     };
     history::append(history, &row).map_err(Error::Unkept)
 }

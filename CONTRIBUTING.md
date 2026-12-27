@@ -9156,7 +9156,13 @@ its level last moved, in the logarithm of its time, its spread a robust one and
 never below the machine's own. A run more than twice its level is said --
 below a second only where it is also more than its margin above it,
 three of its runs' spreads in seconds, at least three tenths and at most
-a second --
+a second; a stage whose work is the change's size (the commit stage's
+commits, the secrets stage's files and versions) against its level for
+the work it did, less work than its level's runs did against the fewest's
+level and more against the line of its levels up to five spans of its
+held counts above the most,
+a run beyond that kept and judged by nothing (roadmap M0.440,
+[measurement 0437](docs/measurements/0437-a-stage-s-time-for-its-work.md)) --
 and the test is run again at once on the same tree; that second run more
 than twice its level too fails the run
 ([decision 0358](docs/decisions/0358-what-stops-a-landing.md), the
@@ -9661,13 +9667,15 @@ says how each is run). New work goes on however many blocks wait.
   its spread -- below a second, also more than its margin above it, three
   of its runs' spreads in seconds, at least three tenths and at most a
   second, as a time kept in tenths and a job's start are no slowness
-  (decision 0358, amended 2026-12-25). One such run is run again at once,
-  on the same tree, by the gate that found it -- a stage that compiles
-  nothing by the driver, an
-  acceptance test by its stage -- and fails it where it is slow again;
-  both times are said. Levels stay per host, tier and
-  features. An absolute deadline of a security or real-time property is a
-  claim of its test, not a duration, and stays as it is.
+  (decision 0358, amended 2026-12-25); a stage whose work is the change's
+  size -- the commits it judged, the files and versions it read -- against
+  its level for that much work (amended 2026-12-26). One such run is run
+  again at once, on the same tree, by the gate that found it -- a stage
+  that compiles nothing by the driver, an acceptance test by its stage --
+  and fails it where it is slow again; both times are said. Levels stay
+  per host, tier and features. An absolute deadline of a security or
+  real-time property is a claim of its test, not a duration, and stays as
+  it is.
 - **A chance red is on one list, with an end.** `ci/quarantine.tsv`
   (below) names the test, the evidence that it is chance -- the runs, the
   cause as far as known, on a commit of the base's history, a tree without
