@@ -138,6 +138,9 @@ atomos-desktop-testkit = { workspace = true }
 # own reader of them (FL-15), which the compositor's copy of their
 # definition is held to.
 atomos-frametrace = { workspace = true }
+# A client's name read back from its quoted form, as a reader of the
+# journal reads it (roadmap M22.616).
+atomos-terminal-text = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'
