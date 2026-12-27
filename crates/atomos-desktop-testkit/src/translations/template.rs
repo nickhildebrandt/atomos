@@ -54,7 +54,7 @@ impl Template {
     }
 
     /// The template's file as the blessing writes it: the mark of a
-    /// generated file ([`super::generated_mark`]), then
+    /// generated file, a comment that names the command blessing it, then
     /// [`Template::catalogue`]'s text.
     #[must_use]
     pub fn written(&self) -> Vec<u8> {
