@@ -62,9 +62,22 @@ pub fn laying(root: &Path) -> Program {
     handed(root, &["sysroot", "lay"])
 }
 
+/// The word `atomos-sysroot` answers its components by
+/// (`atomos_sysroot::ANSWER`).
+const ANSWER: &str = "components";
+
+/// The program that answers, once the sysroot of the workspace at `root`
+/// is its pins, the sysroot and each component's release and pin --
+/// `atomos-sysroot components`, built as [`checking`] builds it -- which
+/// the generator of the bindings reads ([`crate::binding`]).
+#[must_use]
+pub fn answering(root: &Path) -> Program {
+    checking(root).args(["--", ANSWER])
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{PINS, checking, declared, laying};
+    use super::{PINS, answering, checking, declared, laying};
 
     #[test]
     fn a_workspace_has_a_sysroot_where_it_pins_a_component() {
@@ -96,6 +109,11 @@ mod tests {
         let said = checking(root).said();
         assert!(
             said.ends_with("run --quiet --package atomos-sysroot"),
+            "{said}"
+        );
+        let said = answering(root).said();
+        assert!(
+            said.ends_with("run --quiet --package atomos-sysroot -- components"),
             "{said}"
         );
     }
