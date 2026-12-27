@@ -21,15 +21,23 @@
 //! - `AddMatch` refuses `eavesdrop='true'`: watching messages to others is
 //!   `BecomeMonitor`'s, and that is whoever the bus lets monitor it
 //!   ([`super::Monitoring`]).
-//! - `StartServiceByName` and `UpdateActivationEnvironment` wait for the
-//!   bus's activation through systemd (M22.39): until then no name is
-//!   activatable, and `StartServiceByName` answers every name
-//!   `ServiceUnknown`, one owned and one that is no name among them, as
-//!   `dbus-daemon` 1.16 answers a name no service file names: it looks for
-//!   the name's activation before its owner, and reads no name's syntax
-//!   (the differential tests found the bus answering an owned name
+//! - `StartServiceByName` of an activatable name ([`super::Options::activatable`],
+//!   decision 0228, amended 2026-12-26) answers `ALREADY_RUNNING` where it
+//!   is owned, and otherwise waits for its start as a message to it waits
+//!   ([`super::activation`]): `SUCCESS` once its owner comes, the start's
+//!   error where it fails. Every other name -- one owned and one that is
+//!   no name among them -- is answered `ServiceUnknown`, as both
+//!   references answer a name no service file names: they look for the
+//!   name's activation before its owner, and read no name's syntax (the
+//!   differential tests found the bus answering an owned name
 //!   `ALREADY_RUNNING`, and one that is no name `InvalidArgs`,
-//!   2026-12-22).
+//!   2026-12-22). Its flags are read and passed over, as both references
+//!   pass them over.
+//! - `UpdateActivationEnvironment` is refused `AccessDenied` on every bus:
+//!   what a service is started with is its unit's, and a session's
+//!   environment the typed list its units are written from (01-sessionunits
+//!   item 4), which no caller changes -- where `dbus-daemon` lets the
+//!   bus's own user and root set it for every service it starts.
 //! - `ReloadConfig` asks whoever drives the broker -- its launcher, over
 //!   the controller -- to compile the bus's policy again, and is answered
 //!   once the new policy is handed in ([`Broker::configure`]), as
@@ -43,6 +51,7 @@
 //!   ([`super::Limits`]), refused with `LimitsExceeded`, as both references
 //!   refuse a name or a rule too many.
 
+use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
@@ -52,6 +61,7 @@ use atomos_dbus::names::BusName;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 
+use super::activation::Waiting;
 use super::outbox::{Charge, Frame};
 use super::peer::{Peer, State};
 use super::{BUS_NAME, Broker, LONGEST_MATCH_RULE, Monitoring, PeerId};
@@ -103,6 +113,10 @@ impl Refusal {
     }
 }
 
+/// What `StartServiceByName` answers for an activatable name that has an
+/// owner: the specification's `DBUS_START_REPLY_ALREADY_RUNNING`.
+const ALREADY_RUNNING: u32 = 2;
+
 /// What a method answers: its reply's values and the descriptors they
 /// index, or its refusal.
 type Answer = Result<(Vec<Value>, Vec<Rc<OwnedFd>>), Refusal>;
@@ -129,9 +143,10 @@ impl Broker {
     /// The method call `call` of `peer` to the bus, answered.
     pub(super) fn driver(&mut self, peer: PeerId, call: &Message) {
         if call.kind() != Kind::MethodCall {
-            // A signal or a reply to the bus: the bus calls nobody and
-            // waits for no signal yet (systemd's `ActivationFailure` comes
-            // with activation).
+            // A signal or a reply to the bus: the bus calls nobody, and
+            // hears how a start failed from whoever drives it
+            // (`Broker::activation_failed`); systemd's `ActivationFailure`
+            // on the system bus is 07-busimages1's.
             return;
         }
         let member = call.member().map_or("", |member| &**member);
@@ -155,6 +170,10 @@ impl Broker {
                     "the bus takes no descriptors",
                 )),
             );
+            return;
+        }
+        if member == "StartServiceByName" && interface == BUS_NAME {
+            self.start_service(peer, call);
             return;
         }
         let answer = match interface {
@@ -281,6 +300,42 @@ impl Broker {
         self.answer(peer, call, Err(refusal));
     }
 
+    /// `StartServiceByName`: `ALREADY_RUNNING` for an activatable name
+    /// that has an owner; for one that has none, the call waits for its
+    /// start, as a message to it waits ([`super::activation`]), answered
+    /// `SUCCESS` once its owner comes; `ServiceUnknown` for any other name.
+    fn start_service(&mut self, peer: PeerId, call: &Message) {
+        let name = text(call, 0);
+        let refusal = match arguments(call, "su") {
+            Err(refusal) => refusal,
+            Ok(()) if !self.options.activatable.contains(&name) => Refusal::new(
+                super::SERVICE_UNKNOWN,
+                format!(
+                    "the name {name:?} is not activatable: no service file of the bus names it"
+                ),
+            ),
+            Ok(()) if self.names.owner(&name).is_some() => {
+                self.answer(peer, call, values(vec![Value::Uint32(ALREADY_RUNNING)]));
+                return;
+            }
+            Ok(()) => {
+                let waiting = Waiting::Request {
+                    sender: peer,
+                    serial: call.serial().unwrap_or(NonZeroU32::MIN),
+                    reply: super::expects_reply(call)
+                        .then(|| Message::method_return(call).ok())
+                        .flatten(),
+                };
+                let limits = self.options.limits;
+                match self.activations.wait(&name, waiting, &limits) {
+                    Ok(()) => return,
+                    Err(refused) => limits_exceeded(refused.0.text(&name)),
+                }
+            }
+        };
+        self.answer(peer, call, Err(refusal));
+    }
+
     /// `peer`, registered by its `Hello`, told its unique name.
     fn welcome(&mut self, peer: PeerId, call: &Message) {
         let unique = peer.unique_name();
@@ -313,21 +368,13 @@ impl Broker {
                 }
                 values(vec![Value::Uint32(released.code())])
             }
-            "StartServiceByName" => {
-                arguments(call, "su")?;
-                Err(Refusal::new(
-                    "org.freedesktop.DBus.Error.ServiceUnknown",
-                    format!(
-                        "the name {:?} is not activatable: the bus starts no service",
-                        text(call, 0)
-                    ),
-                ))
-            }
             "UpdateActivationEnvironment" => {
                 arguments(call, "a{ss}")?;
                 Err(Refusal::new(
-                    "org.freedesktop.DBus.Error.NotSupported",
-                    "the bus activates no service yet",
+                    "org.freedesktop.DBus.Error.AccessDenied",
+                    "the bus's activation environment is no caller's to change: a service is \
+                     started with what its unit says, a session's environment from the typed \
+                     list its units are written by (decision 0228, amended 2026-12-26)",
                 ))
             }
             "NameHasOwner" => {
@@ -349,7 +396,9 @@ impl Broker {
             }
             "ListActivatableNames" => {
                 arguments(call, "")?;
-                values(vec![strings(vec![BUS_NAME.to_owned()])])
+                let mut names = vec![BUS_NAME.to_owned()];
+                names.extend(self.options.activatable.iter().cloned());
+                values(vec![strings(names)])
             }
             "GetNameOwner" => {
                 arguments(call, "s")?;

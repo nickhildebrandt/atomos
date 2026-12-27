@@ -658,6 +658,17 @@ fn the_manager_came_where_the_bus_says_its_name_is_held() {
             .expect("a call")
             .message()
     ));
+    // Who holds the name now: the new owner, nobody, or no word of it.
+    assert_eq!(manager::owner_now(&held).as_deref(), Some(":1.7"));
+    assert_eq!(
+        manager::owner_now(&owner_changed("org.freedesktop.DBus", SYSTEMD, "")).as_deref(),
+        Some("")
+    );
+    assert_eq!(manager::owner_now(&other), None);
+    assert_eq!(
+        manager::owner_now(&owner_changed(":1.9", SYSTEMD, ":1.7")),
+        None
+    );
 }
 
 #[test]

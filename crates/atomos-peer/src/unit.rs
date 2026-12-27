@@ -35,7 +35,10 @@
 //! (`\x2d`). One function names an app's unit ([`app_unit`]): the image
 //! writes each app's unit by it, and its D-Bus activation names it so
 //! (decision 0239); one names a person's instance of it ([`app_unit_for`],
-//! `app-<AppID>@<uid>.service`, D-20261223-0822). One function reads a unit's name back to the app it
+//! `app-<AppID>@<uid>.service`, D-20261223-0822); and one maps the unit a
+//! session's D-Bus service file names to the person's instance of it, the
+//! unit the person's bus activates the name by ([`person_instance`]:
+//! `dconf.service` gives `dconf@<uid>.service`). One function reads a unit's name back to the app it
 //! names ([`app_named`]): systemd v263's own reading (`unit_name_to_app_id`,
 //! by which its user manager slices an app's units), every name it takes
 //! and refuses alike.
@@ -204,7 +207,51 @@ pub fn app_unit(id: &str) -> String {
 /// it). [`app_named`] reads it back to `id` as it reads [`app_unit`]'s.
 #[must_use]
 pub fn app_unit_for(id: &str, uid: u32) -> String {
-    format!("{APP}{}@{uid}.service", escaped(id))
+    instance(&format!("{APP}{}", escaped(id)), uid)
+}
+
+/// The unit of the system's manager that runs the service a session's
+/// D-Bus service file names (`SystemdService=<name>.service`) for the
+/// person of user ID `uid`: the instance of its template the person's user
+/// ID names, `<name>@<uid>.service` -- `dconf.service` gives
+/// `dconf@1000.service`, an app's own unit ([`app_unit`]) the person's
+/// instance of it ([`app_unit_for`]). The one mapping of a
+/// session's activatable names to the units that run them (the owner,
+/// 2026-12-23 08:02 and 08:22, D-20261223-0802, D-20261223-0822: no
+/// manager of the person's own, the system's manager starts a person's
+/// programs): the person's bus starts a name's unit by it, the image's
+/// check holds every session service file to it, and the image's units of
+/// a person's session services are templates named by it. Never a
+/// transient unit, and never one of a person's own manager. Debian's own
+/// files map alike, so that a package's service runs as the person in the
+/// system's manager by a template the image lays beside it.
+///
+/// # Errors
+///
+/// [`Error::NoSessionService`] where `service` is no name of a service
+/// unit (`.service`, of a unit name's bytes), names a template or an
+/// instance already (`@`) -- an instance is the person's bus's to name --,
+/// or its person's instance would be longer than a unit's name may be.
+pub fn person_instance(service: &str, uid: u32) -> Result<String, Error> {
+    let refused = || Error::NoSessionService(service.to_owned());
+    let stem = service.strip_suffix(".service").ok_or_else(refused)?;
+    if stem.is_empty()
+        || !stem
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b":-_.\\".contains(&byte))
+    {
+        return Err(refused());
+    }
+    Some(instance(stem, uid))
+        .filter(|unit| unit.len() <= UNIT_NAME)
+        .ok_or_else(refused)
+}
+
+/// The instance of the service template `<stem>@.service` for user ID
+/// `uid`: the one writer of a person's instance's name, which
+/// [`app_unit_for`] and [`person_instance`] both name by.
+fn instance(stem: &str, uid: u32) -> String {
+    format!("{stem}@{uid}.service")
 }
 
 /// `part` escaped as systemd escapes a part of a unit's name
@@ -379,6 +426,14 @@ pub enum Error {
          unit 255 bytes at most"
     )]
     NoAppId(String),
+    /// A session service's unit no person's instance can be made of
+    /// ([`person_instance`]).
+    #[error(
+        "{0:?} is no unit a person's instance can be made of: a session's service names \
+         `<name>.service`, its name of ASCII letters, digits and `:-_.\\` with no `@`, and \
+         its person's instance `<name>@<uid>.service` 255 bytes at most"
+    )]
+    NoSessionService(String),
 }
 
 /// Where a process runs in a service manager -- a person's own or the
@@ -1601,5 +1656,108 @@ mod tests {
                 prop_assert!(placement.slices.iter().all(|slice| slice.rsplit_once('.').is_some_and(|(_, kind)| kind == "slice")));
             }
         }
+
+        /// Requirement: the person's bus activates an app by the app's own
+        /// unit, as a person's instance of it (decision 0239,
+        /// D-20261223-0822): the one mapping and the app's name function
+        /// agree. Technique: property, metamorphic -- the mapping of the
+        /// app's own unit against the app's instance written directly.
+        /// Oracle: [`app_unit_for`].
+        #[test]
+        fn an_app_s_own_unit_maps_to_the_person_s_instance_of_it(
+            elements in proptest::collection::vec("[A-Za-z_][A-Za-z0-9_-]{0,12}", 2..5),
+            uid in any::<u32>(),
+        ) {
+            let app = elements.join(".");
+            prop_assert_eq!(super::person_instance(&app_unit(&app), uid), Ok(app_unit_for(&app, uid)));
+        }
+
+        /// Requirement: whatever a service file names is mapped to a
+        /// unit's name of the person's, or refused (decision 0228's
+        /// amendment of 2026-12-26). Technique: property over arbitrary
+        /// text. Oracle: the instance's form and systemd's bound of a
+        /// unit's name.
+        #[test]
+        fn any_text_maps_to_a_person_s_instance_or_is_refused(service in "\\PC{0,80}", uid in any::<u32>()) {
+            match super::person_instance(&service, uid) {
+                Ok(unit) => {
+                    prop_assert!(unit.len() <= 255);
+                    prop_assert_eq!(unit.strip_suffix(&format!("@{uid}.service")), service.strip_suffix(".service"));
+                    prop_assert!(!service.trim_end_matches(".service").contains('@'));
+                }
+                Err(error) => prop_assert_eq!(error, Error::NoSessionService(service)),
+            }
+        }
+    }
+
+    /// Requirement: a session's activatable name is started as the
+    /// person's instance of the unit its service file names, Debian's own
+    /// files alike (decision 0228's amendment of 2026-12-26; the brief
+    /// sessionactivation, item 1). Technique: equivalence partitioning --
+    /// Debian's files on the desktop image, an app's own unit, and each
+    /// class of a name that is none: another kind of unit, a template, an
+    /// instance, a byte no unit's name has, an empty name -- and boundary
+    /// analysis on the longest name. Oracle: the files' `SystemdService=`
+    /// (dconf-service 0.40, xdg-desktop-portal 1.20) and
+    /// systemd's `UNIT_NAME_MAX`.
+    #[test]
+    fn a_session_service_s_unit_maps_to_the_person_s_instance_of_its_template() {
+        for (service, unit) in [
+            ("dconf.service", "dconf@1000.service"),
+            (
+                "xdg-desktop-portal.service",
+                "xdg-desktop-portal@1000.service",
+            ),
+            ("glib-pacrunner.service", "glib-pacrunner@1000.service"),
+            (
+                "app-de.ts13.atomos.Clocks.service",
+                "app-de.ts13.atomos.Clocks@1000.service",
+            ),
+            (
+                "dbus-org.example.Escaped\\x2dName.service",
+                "dbus-org.example.Escaped\\x2dName@1000.service",
+            ),
+        ] {
+            assert_eq!(
+                super::person_instance(service, 1000).as_deref(),
+                Ok(unit),
+                "{service}"
+            );
+        }
+        for refused in [
+            "dconf",
+            "dconf.socket",
+            "dconf@.service",
+            "dconf@1000.service",
+            ".service",
+            "dconf service.service",
+            "dconf/x.service",
+            "",
+        ] {
+            assert_eq!(
+                super::person_instance(refused, 1000),
+                Err(Error::NoSessionService(refused.to_owned())),
+                "{refused}"
+            );
+        }
+        // The longest name whose instance of the longest user ID is a
+        // unit's name, and one byte more.
+        let longest = 255 - "@4294967295.service".len();
+        let fits = format!("{}.service", "a".repeat(longest));
+        assert_eq!(
+            super::person_instance(&fits, u32::MAX).map(|unit| unit.len()),
+            Ok(255)
+        );
+        let over = format!("{}.service", "a".repeat(longest + 1));
+        assert!(super::person_instance(&over, u32::MAX).is_err());
+        assert!(
+            super::person_instance(&over, 0).is_ok(),
+            "a shorter user ID fits"
+        );
+        assert!(
+            Error::NoSessionService("x".to_owned())
+                .to_string()
+                .starts_with("\"x\" is no unit a person's instance can be made of")
+        );
     }
 }

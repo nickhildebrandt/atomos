@@ -956,6 +956,7 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
         monitoring: Monitoring::Refused,
         ownership: Ownership::default(),
         limits: Limits::default(),
+        activatable: std::collections::BTreeSet::new(),
         own_uid: own_uid(),
         own_pid: std::process::id(),
     };

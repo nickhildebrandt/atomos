@@ -317,16 +317,24 @@ pub fn owner_changed() -> Result<MatchRule, Error> {
 /// name now: [`owner_changed`]'s signal, a new owner in it.
 #[must_use]
 pub fn came(message: &Message) -> bool {
-    message.kind() == Kind::Signal
+    owner_now(message).is_some_and(|owner| !owner.is_empty())
+}
+
+/// Who holds the manager's name now, where `message` is the bus's word
+/// that it changed owner ([`owner_changed`]'s signal): the new owner's
+/// unique name -- the manager executed anew, which keeps its jobs and its
+/// subscribers --, or `""` where nobody holds it, the manager gone.
+#[must_use]
+pub fn owner_now(message: &Message) -> Option<String> {
+    let changed = message.kind() == Kind::Signal
         && message.sender().is_some_and(|sender| *sender == BUS)
         && message
             .member()
-            .is_some_and(|member| *member == "NameOwnerChanged")
-        && matches!(
-            message.body(),
-            Ok([name, _, owner]) if name.string() == Some(NAME)
-                && owner.string().is_some_and(|owner| !owner.is_empty())
-        )
+            .is_some_and(|member| *member == "NameOwnerChanged");
+    match message.body().ok().filter(|_| changed)? {
+        [name, _, owner] if name.string() == Some(NAME) => owner.string().map(str::to_owned),
+        _ => None,
+    }
 }
 
 /// The manager's `Virtualization`: the hypervisor or container it runs in,

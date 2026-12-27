@@ -105,7 +105,7 @@ impl Cost {
     }
 
     /// This and `other`.
-    const fn add(self, other: Self) -> Self {
+    pub(super) const fn add(self, other: Self) -> Self {
         Self {
             bytes: self.bytes + other.bytes,
             fds: self.fds + other.fds,
@@ -113,7 +113,7 @@ impl Cost {
     }
 
     /// This without `other`, of which it holds all.
-    const fn sub(self, other: Self) -> Self {
+    pub(super) const fn sub(self, other: Self) -> Self {
         Self {
             bytes: self.bytes - other.bytes,
             fds: self.fds - other.fds,
@@ -121,24 +121,32 @@ impl Cost {
     }
 
     /// Whether this is within `limits`' budget.
-    const fn within(self, limits: &Limits) -> bool {
+    pub(super) const fn within(self, limits: &Limits) -> bool {
         self.bytes <= limits.outbox_bytes && self.fds <= limits.outbox_fds
     }
 
     /// Whether it is nothing.
-    const fn is_empty(self) -> bool {
+    pub(super) const fn is_empty(self) -> bool {
         self.bytes == 0 && self.fds == 0
     }
 }
 
-/// Whether a sender holding `held` of a budget of which `left` is left
-/// may add `added` where `users` senders, it among them, hold frames:
-/// `(users + 1) * (held + added) - held <= left` (`dbus-broker`'s
-/// `user_charge_check`), an overflow refused.
-fn fair(held: usize, added: usize, users: usize, left: usize) -> bool {
-    held.checked_add(added)
-        .and_then(|sum| sum.checked_mul(users + 1))
-        .is_some_and(|limit| limit - held <= left)
+/// The most a sender may hold once its claim is added: of `room`, what
+/// the `others` leave, shared among the `members` -- the asker counted in
+/// -- and one to come. `dbus-broker`'s `user_charge_check`,
+/// `(n + 1) * (h + c) - h <= left` (decision 0240), solved for `h + c`: a
+/// lone member gets half, each further one a share of what is left, and
+/// no number of members takes it all. The one rule by which the bus shares
+/// out what senders hold: a receiver's outbox, and a name's queue
+/// ([`super::activation`]).
+pub(super) const fn share(room: usize, others: usize, members: usize) -> usize {
+    room.saturating_sub(others) / members.saturating_add(1)
+}
+
+/// Whether `held` and `added` together fit within `most`, an overflow
+/// refused.
+fn fits(held: usize, added: usize, most: usize) -> bool {
+    held.checked_add(added).is_some_and(|sum| sum <= most)
 }
 
 /// What waits to be written to a connection, in order, and who it is
@@ -248,17 +256,16 @@ impl Outbox {
                     return true;
                 }
                 let held = self.by_sender.get(&sender).copied().unwrap_or_default();
-                let users = self.by_sender.len() + usize::from(held.is_empty());
-                fair(
+                let members = self.by_sender.len() + usize::from(held.is_empty());
+                let others = self.senders.sub(held);
+                fits(
                     held.bytes,
                     cost.bytes,
-                    users,
-                    limits.outbox_bytes.saturating_sub(self.senders.bytes),
-                ) && fair(
+                    share(limits.outbox_bytes, others.bytes, members),
+                ) && fits(
                     held.fds,
                     cost.fds,
-                    users,
-                    limits.outbox_fds.saturating_sub(self.senders.fds),
+                    share(limits.outbox_fds, others.fds, members),
                 )
             }
             Charge::Asked => self.asked.is_empty() || self.asked.add(cost).within(limits),
@@ -325,7 +332,7 @@ impl Outbox {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{Charge, Cost, FRAME_COST, Frame, Outbox, Progress, fair};
+    use super::{Charge, Cost, FRAME_COST, Frame, Outbox, Progress, fits, share};
     use crate::broker::{Limits, PeerId};
 
     /// A budget of 1 000 bytes and four descriptors, waiting 10 s.
@@ -350,14 +357,28 @@ mod tests {
 
     #[test]
     fn the_fair_share_is_dbus_broker_s() {
-        // A lone sender: half of what is left.
-        assert!(fair(0, 500, 1, 1000));
-        assert!(!fair(0, 501, 1, 1000));
+        // A lone sender: half of the room.
+        assert_eq!(share(1000, 0, 1), 500);
         // A second, the first holding 400: a third of what the first left.
-        assert!(fair(0, 200, 2, 600));
-        assert!(!fair(0, 201, 2, 600));
+        assert_eq!(share(1000, 400, 2), 200);
+        // Whatever the budget: the most `h + c` for which `dbus-broker`'s
+        // `(n + 1) * (h + c) - h <= left` holds, `left` what all senders
+        // left of `room`, found by trying each.
+        for room in 0..40_usize {
+            for others in 0..=room {
+                for members in 1..5_usize {
+                    let most = (0..=room)
+                        .filter(|total| (members + 1) * total <= room - others)
+                        .max();
+                    assert_eq!(Some(share(room, others, members)), most);
+                }
+            }
+        }
+        // Others holding more than the room leave nothing.
+        assert_eq!(share(1000, 1001, 1), 0);
         // An overflow is refused.
-        assert!(!fair(usize::MAX, 1, 1, usize::MAX));
+        assert!(fits(0, 500, 500) && !fits(0, 501, 500));
+        assert!(!fits(usize::MAX, 1, usize::MAX));
     }
 
     #[test]

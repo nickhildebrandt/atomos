@@ -4,7 +4,9 @@
 row B2, assigned as M22.36, is built here. The process, its launcher and its
 policy come with B3 (amended 2026-12-23: the program, its launcher, the
 controller, identity at connect and the broker's confinement built,
-"The program and its launcher" below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
+"The program and its launcher" below; amended 2026-12-26: a person's
+bus starts its names, the session half of B5, "A person's bus starts its
+names" below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
 0150](0150-atomos-dbus.md) · [measurement
 0162](../measurements/0162-the-broker-s-in-place-body-check.md) · Q-590 ·
 **Amended by:**
@@ -214,15 +216,20 @@ A call to the bus that names no interface -- the spec makes a call's
 interface optional -- is answered by the one of the bus's interfaces that
 has its member, as both references look for it in each.
 
-Two methods wait for B5's activation:
+Two methods waited for B5's activation (amended 2026-12-26: a person's
+bus starts its names, "A person's bus starts its names" below; the system
+bus's half stays M22.39's, 07-busimages1):
 
-- `StartServiceByName` answers `ServiceUnknown`, because nothing is
-  activatable yet -- for every name, an owned one and one that is no name
-  among them, as `dbus-daemon` looks for a name's activation before its
-  owner and reads no name's syntax (amended 2026-12-22: the code answered
-  an owned name `ALREADY_RUNNING`, and one that is no name `InvalidArgs`,
-  until `atomos-bus`'s differential tests held it to `dbus-daemon`);
-- `UpdateActivationEnvironment` is refused with `NotSupported`.
+- `StartServiceByName` answers `ServiceUnknown` for a name the bus may not
+  start -- an owned one and one that is no name among them, as
+  `dbus-daemon` looks for a name's activation before its owner and reads
+  no name's syntax (amended 2026-12-22: the code answered an owned name
+  `ALREADY_RUNNING`, and one that is no name `InvalidArgs`, until
+  `atomos-bus`'s differential tests held it to `dbus-daemon`); an
+  activatable one it answers `ALREADY_RUNNING` where it is owned, and
+  otherwise once its start ends (amended 2026-12-26);
+- `UpdateActivationEnvironment` was refused with `NotSupported`, and is
+  refused `AccessDenied` on every bus (amended 2026-12-26, below).
 
 `ReloadConfig` succeeds, because there is nothing to reload until the
 launcher's policy exists (amended 2026-12-23: it is answered once the
@@ -333,7 +340,7 @@ socket takes it.
 |---|---|
 | The policy compiler, visibility, the app's profile and names bound to units (the program, its launcher and controller, identity at connect and the broker's confinement are built, amended 2026-12-23) | M22.37, B3 |
 | Quotas per principal: an outbox that grows without bound for a reader that never reads, match rules and names per connection | M22.38, B4 |
-| Activation through systemd, `StartServiceByName` and `UpdateActivationEnvironment`, the units, the images' switch | M22.39, B5 |
+| Activation through systemd, `StartServiceByName` and `UpdateActivationEnvironment`, the units, the images' switch (a person's bus's activation is built, amended 2026-12-26; the system bus's, `ActivationRequest` and `ActivationFailure`, the units and the images' switch wait) | M22.39, B5 |
 | More transcripts, the driver cases of `dbus-daemon`'s and `dbus-broker`'s suites, breakers, a performance gate, QEMU claims | M22.40, B6 |
 | A monitor's rule `destination=':1.N'` held to the connection a well-known destination resolves to, as `dbus-daemon` holds it; the bus compares the name the message carries | M22.40, B6 |
 | The wait on `epoll(7)` | M22.36's amendment, after decision 0149 lands |
@@ -358,7 +365,9 @@ app's profile and the names bound to units (part 3) are still M22.37's.
   `sd_listen_fds(3)` reads `LISTEN_PID`, `LISTEN_FDS` and
   `LISTEN_FDNAMES`; exactly one socket), draws the GUID, reads the
   machine's ID (`/etc/machine-id`), and compiles the bus's options for its
-  scope (`atomos-bus-launch system|session [--monitored]`) with the one
+  scope (`atomos-bus-launch system|session [--monitored]`; amended
+  2026-12-26: `system [--monitored]` or `session <user ID> [--monitored]`,
+  the person whose names the bus starts) with the one
   constructor, `Options::of(Scope, Instance)`: P2's monitoring, decision
   0240's `Unlisted` by scope and `Limits::system()`/`session()`;
   `--monitored` is a test image's bus. A bus a test runs in its own
@@ -476,6 +485,134 @@ of systemd (block systemdclient) and the one name of an app's unit (block
 appunitname) -- and the images' units (M22.39). The broker reads the
 launcher's verdict and keeps it; nothing judges a message by it before
 part 2.
+
+## A person's bus starts its names (amended 2026-12-26, M22.39's session half)
+
+Block sessionactivation built the session half of B5, ahead of the
+images' switch (archreview-r31 R31-2): the owner's design of 2026-12-23
+(D-20261223-0802, D-20261223-0822: no manager of the person's own; the
+system's manager starts a person's programs) needs the person's bus to
+start a name as a unit of the system's manager. `dbus-daemon` cannot: its
+`SystemdService=` names a unit of the per-person manager, asked by an
+`ActivationRequest` on the same bus (dbus-daemon(1), "INTEGRATING SESSION
+SERVICES"). 01-sessionunits makes the person's bus the own broker with
+this, in the same landing as the person's system units; 07-busimages1
+builds the system bus's half on the same reader and queue.
+
+- **One reader of a service file** (`atomos_dbus::service`): the D-Bus
+  Specification's file, as `dbus-daemon` reads it, its `[D-BUS Service]`
+  group's `Name` and `SystemdService` alone; a key given twice, a file not
+  named `<Name>.service`, one longer than 64 KiB, and one that names no
+  unit -- but systemd's own, which the bus waits for -- are refused. The
+  image's check of decision 0325 reads every service file of both buses
+  by it, as UTF-8 text as the launcher reads it, and refuses a person's
+  bus's file whose unit no person's instance can be made of and a
+  directory of more names than a person's bus starts: one check, extended
+  to `dbus-1/services/`, so that the launcher leaves nothing of a release
+  image's out.
+- **One mapping of a name to the person's unit**
+  (`atomos_peer::unit::person_instance`): `SystemdService=<name>.service`
+  of a session's file starts `<name>@<uid>.service` of the system's
+  manager, the instance of the template 01-sessionunits' writer names by
+  the same function -- `ca.desrt.dconf` starts `dconf@<uid>.service`, an
+  app's own unit (decision 0239) the person's instance of it
+  (`app_unit_for`, which names by the same writer). Never a transient
+  unit and never a unit of a person's own manager. Nothing starts the
+  accessibility bus (the owner, 2026-12-26, relayed by the coordinator:
+  atomos's own interface library comes without accessibility services,
+  and GTK leaves): no image carries `org.a11y.Bus`'s service file, so a
+  GTK program's ask for it is answered `ServiceUnknown` at once, waits
+  for nothing and is said nowhere, as for every name no file names.
+- **Compiled by the launcher** with the policy, on its start, `SIGHUP`
+  and `ReloadConfig`: the files of `/usr/share/dbus-1/services` alone,
+  the image's -- not, as `dbus-daemon` reads them, the person's own
+  directories and `$XDG_DATA_DIRS`: what a person's own file names, the
+  person could start directly, and the bus would start it as a unit of
+  the system's manager. What a file's refusal leaves out is said in the
+  journal with its path and why, once each time it changes. At most 32
+  names (`atomos_dbus::service::MOST`), twice the sixteen a desktop image
+  has. The broker is told the names (the policy's `as`), the launcher
+  keeps their units.
+- **The broker's queue per name** (`broker::activation`): a message to an
+  activatable name nobody owns, and a `StartServiceByName` of it, wait;
+  the name is asked of the launcher once a queue (`ActivationAsked`), and
+  never while an earlier start of it is unanswered: the launcher answers
+  every start, `ActivationStarted` or `ActivationFailed`. Its owner is
+  handed what waited in order, before its `RequestName` is answered, and
+  each request answered `DBUS_START_REPLY_SUCCESS`, as `dbus-broker` 37
+  hands it -- whoever takes the name first, on a person's bus where a
+  name nobody listed is anyone's, as both references hand it, until names
+  are bound to their units (M22.37 part 3); a start that failed answers
+  every call and request with its one error, a signal with nothing, and a
+  monitor sees each as it sees one refused at once; a sender that leaves
+  drops what it had waiting. A start that does not end within 120 s, `dbus-daemon` 1.16's
+  `service_start_timeout` of its session bus, is refused `TimedOut`, so
+  that a unit that ran and never took its name holds no queue for as long
+  as the bus runs (`dbus-broker` has no bound). A message flagged
+  `NO_AUTO_START` to a name nobody owns is refused `NameHasNoOwner`, as
+  both references refuse it.
+- **Bounded per name and per sender**: a name's queue of 1 024 messages
+  and requests, as many as one connection may wait for replies to, is
+  shared among the senders waiting in it by the one rule a receiver's
+  outbox is shared by (`outbox::share`, decision 0240's
+  `(n + 1) * (h + c) - h`): a lone sender holds half, each further one a
+  share of what the others left, so that no app takes a name's whole
+  queue and keeps another app's call from its start (the coordinator's
+  ruling of 2026-12-26 on the review's finding 2). What one sender has
+  waiting, over every name, is held to its outbox's budget of bytes and
+  descriptors, as it would be held in its callee's outbox the moment the
+  callee came. Past either, `LimitsExceeded`, as `dbus-broker` refuses a
+  sender over its quota. A sender is its connection until 07-busquotas'
+  principals key both bounds (M22.38: one rule, never two).
+- **Started by the launcher's `StartUnit`** on the system's manager over
+  the system bus, mode `replace`, through `atomos-systemd-client`, the one
+  client of systemd (D-20261223-0653), under the authority entry
+  01-sessionunits writes. The launcher subscribes to the manager's signals
+  and reads each job's end in its one loop: `done` or `skipped` leave the
+  name to be taken, as `dbus-broker` counts both; `timeout` fails it
+  `TimedOut`, every other end `Spawn.Failed`, the end named; a refusal of
+  `StartUnit` is passed on as systemd said it (`NoSuchUnit`,
+  `UnitMasked`, `AccessDenied`), and so is a refusal by the system bus
+  itself, as `dbus-daemon` passes on systemd's `ActivationFailure`; two
+  names of one unit wait for its one job. A manager executed anew
+  (`daemon-reexec`) leaves the bus before it comes back under a new name,
+  its jobs and subscribers kept -- the bus says its name's owner gone, and
+  then the new one, never a move from one to the other: the starts under
+  way wait for it for 10 s, the launcher's loop woken at that end, and it
+  is followed to its new name (the review's finding 1, 2026-12-26). A
+  manager gone for longer, and a system bus that cannot be reached or
+  closes, fail every start under way. Reaching the system bus holds the launcher's loop at most
+  2 s, and after a failure every start fails at once for 10 s, so that a
+  hung system bus keeps no connection from its verdict. At most one ask
+  and one answer a name are in flight, of at most 1 376 bytes each, which
+  the kernel charges some 2.3 KiB of a socket's buffer: 32 names take at
+  most half of the default 208 KiB either way, and the broker's reports
+  in flight, with every connection awaiting its verdict, stay below the
+  whole, so that neither end of the controller waits on the other (the
+  controller's test computes the charge).
+- **`UpdateActivationEnvironment` is refused `AccessDenied` on every
+  bus**, the system bus's half decided with it ahead of 07-busimages1: the
+  broker has one driver for both buses, and the system bus's services are
+  started with what their units say too -- where `dbus-broker` lets a
+  privileged caller set it. A departure from the research's invariant 2
+  (§4.3, SE-14: a
+  session bus's update limited to the session target's units, which
+  07-busimages1's item 2 carried): what a service is started with is its
+  unit's, and a person's session's environment is the typed list its
+  units are written from (01-sessionunits item 4), which no caller of the
+  bus changes -- there is no session target whose units the update could
+  reach, the person's manager being gone. Of the programs on an image,
+  `dbus-update-activation-environment` (Debian's `dbus-bin`) calls it, and
+  nothing on an image runs that program: atomos starts no X session
+  (`/etc/X11/Xsession.d`), and no program of atomos's calls the method.
+- **What waits:** the system bus's half (`ActivationRequest` to systemd's
+  owner, `ActivationFailure` accepted from it alone, the system bus's
+  unit), 07-busimages1; the person's bus as the own broker in the image,
+  its unit, the templates and their authority entries, 01-sessionunits,
+  whose claims prove activation end to end; a unit's failure after its job
+  ended `done` is told by the 120 s bound, not by watching the unit's
+  state as `dbus-broker` does (a later block's, should a measurement ask
+  for it).
 
 ## The alternatives
 

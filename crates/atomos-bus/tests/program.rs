@@ -74,6 +74,35 @@ const QUICK: ReverseDomainName = name!("Quick");
 /// The variable that makes this binary play a part.
 const ROLE: &str = "ATOMOS_BUS_TEST_ROLE";
 
+/// The variable that tells the launcher played where its person's bus's
+/// service files are.
+const SERVICES: &str = "ATOMOS_BUS_TEST_SERVICES";
+
+/// The variable that tells the launcher played the system bus's address,
+/// where it asks the system's manager to start a name's unit.
+const SYSTEM_BUS: &str = "ATOMOS_BUS_TEST_SYSTEM_BUS";
+
+/// The person whose session bus the launched session buses are.
+const PERSON: &str = "1000";
+
+/// The name the fixture service takes once its unit is started.
+const FIXTURE: ReverseDomainName = name!("Fixture");
+
+/// A name whose unit's start job fails.
+const FAILING: ReverseDomainName = name!("Failing");
+
+/// A name whose unit the system's manager does not have.
+const MISSING: ReverseDomainName = name!("Missing");
+
+/// A name whose service file names no unit.
+const UNSTARTABLE: ReverseDomainName = name!("Unstartable");
+
+/// systemd's names on the bus, as `org.freedesktop.systemd1(5)` gives
+/// them: the test's own, held against the client's.
+const SYSTEMD: &str = "org.freedesktop.systemd1";
+const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
+const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
+
 /// The list's file, which a blessed run writes.
 const LIST_FILE: &str = "data/system-calls";
 
@@ -166,6 +195,10 @@ fn main() -> ExitCode {
             "the_broker_drops_every_capability_it_was_started_with",
             the_broker_drops_every_capability_it_was_started_with,
         ),
+        Trial::test(
+            "a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager",
+            a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager,
+        ),
     ];
     libtest_mimic::run(&Arguments::from_args(), tests).exit_code()
 }
@@ -174,6 +207,22 @@ fn main() -> ExitCode {
 // The parts this binary plays.
 // ---------------------------------------------------------------------------
 
+/// The launcher, its service files and system bus the test's: those its
+/// variables name, an empty directory and a closed address where none.
+fn launcher() -> ExitCode {
+    let services = std::env::var_os(SERVICES).map_or_else(PathBuf::new, PathBuf::from);
+    let system_bus =
+        std::env::var(SYSTEM_BUS).unwrap_or_else(|_| atomos_testkit::bus::CLOSED.to_owned());
+    atomos_bus::launcher::main(
+        Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
+        atomos_bus::launcher::Places {
+            services: &services,
+            system_bus: &system_bus,
+            ..atomos_bus::launcher::Places::machine()
+        },
+    )
+}
+
 /// The part `role` names, played to its end.
 #[expect(
     clippy::disallowed_methods,
@@ -181,7 +230,7 @@ fn main() -> ExitCode {
 )]
 fn played(role: &OsStr) -> ExitCode {
     match role.to_str() {
-        Some("launcher") => atomos_bus::launcher::main(Path::new(env!("CARGO_BIN_EXE_atomos-bus"))),
+        Some("launcher") => launcher(),
         Some("traced") => {
             let Ok(mut handed) = atomos_syscall::io::take_inherited(1) else {
                 return ExitCode::from(90);
@@ -320,12 +369,12 @@ fn hidden() -> ExitCode {
     let (listener, _) = UnixStream::pair().expect("a pair");
     ExitCode::from(atomos_bus::launcher::run(
         atomos_bus::launcher::Launch {
-            scope: atomos_bus::broker::Scope::System,
+            bus: atomos_bus::launcher::Bus::System,
             monitored: false,
         },
         OwnedFd::from(listener),
         Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
-        Path::new(atomos_bus::launcher::PROCESSES),
+        atomos_bus::launcher::Places::machine(),
         &mut std::io::stderr(),
     ))
 }
@@ -376,9 +425,23 @@ struct Launched {
 
 impl Launched {
     /// A bus of `arguments` -- the launcher's -- listening; nothing started
-    /// yet but the socket.
+    /// yet but the socket. A person's bus has no service files, and no
+    /// system bus to ask.
     fn start(arguments: &[&str]) -> Self {
         let directory = atomos_testkit::shallow::directory("launched").expect("a directory");
+        let services = directory.path().join("services");
+        std::fs::create_dir(&services).expect("an empty directory of service files");
+        Self::starting(directory, arguments, &services, atomos_testkit::bus::CLOSED)
+    }
+
+    /// A bus of `arguments` listening in `directory`, a person's bus's
+    /// service files in `services` and its system bus at `system_bus`.
+    fn starting(
+        directory: tempfile::TempDir,
+        arguments: &[&str],
+        services: &Path,
+        system_bus: &str,
+    ) -> Self {
         let mut command = atomos_testkit::run::orphanless("systemd-socket-activate");
         command
             .arg(format!(
@@ -389,6 +452,9 @@ impl Launched {
         for variable in environment("launcher") {
             command.arg(format!("--setenv={}", variable.to_string_lossy()));
         }
+        command
+            .arg(format!("--setenv={SERVICES}={}", services.display()))
+            .arg(format!("--setenv={SYSTEM_BUS}={system_bus}"));
         command
             .arg("--")
             .arg(std::env::current_exe().expect("this binary"))
@@ -533,7 +599,7 @@ fn every_client_s_transcript_is_answered_by_the_launched_bus_byte_for_byte() -> 
             hex::encode(recorded.uid.to_string()).as_bytes(),
             hex::encode(own.to_string()).as_bytes(),
         );
-        let launched = Launched::start(&["session"]);
+        let launched = Launched::start(&["session", PERSON]);
         let mut socket = Uninterrupted::new(
             UnixStream::connect(launched.path()).expect("connected"),
             PATIENCE,
@@ -584,7 +650,7 @@ fn replaced(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
 /// M22.37). Technique: state transition. Oracle: the kernel's word on the
 /// broker's process (its pidfd readable once it ended).
 fn the_launcher_s_end_ends_the_broker() -> Result<(), Failed> {
-    let mut launched = Launched::start(&["session"]);
+    let mut launched = Launched::start(&["session", PERSON]);
     let mut connection = launched.connect();
     let broker = pidfd(broker_pid(&mut connection));
     launched.child.kill().expect("the launcher killed");
@@ -602,7 +668,7 @@ fn the_launcher_s_end_ends_the_broker() -> Result<(), Failed> {
 /// so and ends for its unit to start the bus again. Technique: state
 /// transition. Oracle: the launcher's status, sysexits(3)'s `EX_SOFTWARE`.
 fn the_broker_s_end_ends_the_launcher_and_is_said() -> Result<(), Failed> {
-    let mut launched = Launched::start(&["session"]);
+    let mut launched = Launched::start(&["session", PERSON]);
     let mut connection = launched.connect();
     let broker = broker_pid(&mut connection);
     atomos_syscall_process::process::kill_process(
@@ -665,7 +731,7 @@ fn a_sighup_and_a_reload_config_compile_the_policy_again() -> Result<(), Failed>
 /// before the bus could judge it. Oracle: the bus's journal names the
 /// refusal; the next connection is greeted.
 fn a_client_whose_process_ends_before_hello_is_refused_alone() -> Result<(), Failed> {
-    let mut launched = Launched::start(&["session"]);
+    let mut launched = Launched::start(&["session", PERSON]);
     // The first connection starts the launcher, and is greeted.
     let mut first = launched.connect();
     // A client that says Hello and exits, its socket held on by its child,
@@ -710,7 +776,7 @@ fn a_client_whose_process_ends_before_hello_is_refused_alone() -> Result<(), Fai
 /// inspection of the running process. Oracle: the kernel's
 /// `/proc/<pid>/status` (proc(5): `Seccomp: 2` is filter mode).
 fn the_launched_broker_runs_confined() -> Result<(), Failed> {
-    let launched = Launched::start(&["session"]);
+    let launched = Launched::start(&["session", PERSON]);
     let mut connection = launched.connect();
     let pid = broker_pid(&mut connection);
     let status = std::fs::read_to_string(format!("/proc/{pid}/status")).expect("its status");
@@ -904,6 +970,7 @@ fn session() -> Policy {
             grants: std::collections::BTreeMap::new(),
         },
         limits: Limits::session(),
+        activatable: BTreeSet::new(),
     }
 }
 
@@ -1624,12 +1691,15 @@ fn a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start() ->
     let mut journal = Vec::new();
     let status = atomos_bus::launcher::run(
         atomos_bus::launcher::Launch {
-            scope: atomos_bus::broker::Scope::Session,
+            bus: atomos_bus::launcher::Bus::Session { person: 1000 },
             monitored: false,
         },
         OwnedFd::from(UnixStream::pair().expect("a pair").0),
         Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
-        empty.path(),
+        atomos_bus::launcher::Places {
+            processes: empty.path(),
+            ..atomos_bus::launcher::Places::machine()
+        },
         &mut journal,
     );
     let text = String::from_utf8_lossy(&journal);
@@ -1725,9 +1795,12 @@ fn a_launcher_started_wrongly_ends_and_says_why() -> Result<(), Failed> {
     for (arguments, said) in [
         (
             &["user"][..],
-            "usage: atomos-bus-launch system|session [--monitored]",
+            "usage: atomos-bus-launch system [--monitored] | session <user ID> [--monitored]",
         ),
-        (&["session"][..], "LISTEN_PID or LISTEN_FDS is not set"),
+        (
+            &["session", "1000"][..],
+            "LISTEN_PID or LISTEN_FDS is not set",
+        ),
     ] {
         let (code, text) = run(arguments, "launcher");
         if code != Some(i32::from(atomos_bus::launcher::USAGE)) || !text.contains(said) {
@@ -1740,17 +1813,344 @@ fn a_launcher_started_wrongly_ends_and_says_why() -> Result<(), Failed> {
     let mut journal = Vec::new();
     let status = atomos_bus::launcher::run(
         atomos_bus::launcher::Launch {
-            scope: atomos_bus::broker::Scope::Session,
+            bus: atomos_bus::launcher::Bus::Session { person: 1000 },
             monitored: false,
         },
         OwnedFd::from(listener),
         Path::new("/nonexistent/atomos-bus"),
-        Path::new(atomos_bus::launcher::PROCESSES),
+        atomos_bus::launcher::Places::machine(),
         &mut journal,
     );
     let text = String::from_utf8_lossy(&journal);
     if status != atomos_bus::launcher::UNSTARTED || !text.contains("the bus could not be started") {
         return Err(format!("{status}: {text}").into());
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// A person's names started: the system's manager played on a test's bus.
+// ---------------------------------------------------------------------------
+
+/// The units the played manager was asked to start, each with its mode.
+type Asked = Vec<(String, String)>;
+
+/// The system's manager played on the system bus at `system_bus`, on a
+/// thread of the test's own: it holds systemd's name, answers `Subscribe`,
+/// and answers each `StartUnit` as systemd does -- the job's object, then
+/// its end (`JobRemoved`) -- for the units of [`FIXTURE`] and [`FAILING`],
+/// the first done and its service started once `released` says so, the
+/// second failed; and `org.freedesktop.systemd1.NoSuchUnit`, as systemd
+/// refuses a unit it does not have, for any other. The fixture service
+/// connects to the person's bus at `person_bus`, takes [`FIXTURE`] and
+/// answers one call `Answer` with `answered`. It ends once `starts` units
+/// were asked of it, with the units it was asked, each once in the order
+/// asked.
+fn manager(
+    system_bus: &str,
+    person_bus: String,
+    starts: usize,
+    released: mpsc::Receiver<()>,
+) -> std::thread::JoinHandle<Asked> {
+    let mut connection = Connection::open(system_bus, PATIENCE).expect("the system bus");
+    connection
+        .request_name(
+            const { ReverseDomainName::standard(atomos_namespace::Standard::FreeDesktop, SYSTEMD) },
+            0,
+            PATIENCE,
+        )
+        .expect("systemd's name");
+    std::thread::spawn(move || {
+        let mut asked = Asked::new();
+        let mut services = Vec::new();
+        let mut released = Some(released);
+        while asked.len() < starts {
+            let call = connection
+                .receive(PATIENCE)
+                .expect("the system bus")
+                .expect("asked within the test's patience");
+            // The bus's own signals, `NameAcquired` among them, ask nothing.
+            if call.kind() == atomos_dbus::message::Kind::Signal {
+                continue;
+            }
+            let member = call.member().map_or_else(String::new, ToString::to_string);
+            let reply = match member.as_str() {
+                "Subscribe" => Message::method_return(&call).expect("a reply"),
+                "StartUnit" => {
+                    let [Value::String(unit), Value::String(mode)] = call.body().expect("a body")
+                    else {
+                        panic!("StartUnit of another shape: {call:?}");
+                    };
+                    let (unit, mode) = (unit.clone(), mode.clone());
+                    asked.push((unit.clone(), mode));
+                    let number = u32::try_from(asked.len()).expect("a job's number");
+                    let job = format!("{SYSTEMD_PATH}/job/{number}");
+                    let result = match unit.strip_suffix(&format!("@{PERSON}.service")) {
+                        Some("fixture") => {
+                            let released = released.take().expect("the fixture started once");
+                            services.push(fixture_service(person_bus.clone(), released));
+                            "done"
+                        }
+                        Some("failing") => "failed",
+                        _ => {
+                            let refusal = Message::error_to(
+                                call.sender().expect("its sender").as_ref(),
+                                call.serial().expect("a serial"),
+                                "org.freedesktop.systemd1.NoSuchUnit",
+                                &format!("Unit {unit} not found."),
+                            )
+                            .expect("an error");
+                            connection.send(&refusal, PATIENCE).expect("refused");
+                            continue;
+                        }
+                    };
+                    let path = atomos_dbus::names::ObjectPath::read(&job).expect("a path");
+                    let queued = Message::method_return(&call)
+                        .and_then(|reply| reply.with_body(vec![Value::ObjectPath(path.clone())]))
+                        .expect("a reply");
+                    connection.send(&queued, PATIENCE).expect("answered");
+                    Message::signal(SYSTEMD_PATH, SYSTEMD_MANAGER, "JobRemoved")
+                        .and_then(|signal| {
+                            signal.with_body(vec![
+                                Value::Uint32(number),
+                                Value::ObjectPath(path),
+                                unit.as_str().into(),
+                                result.into(),
+                            ])
+                        })
+                        .expect("a signal")
+                }
+                other => panic!("the played manager was asked {other}: {call:?}"),
+            };
+            connection.send(&reply, PATIENCE).expect("sent");
+        }
+        // The fixture keeps its name until the manager is asked no more.
+        for service in services {
+            drop(service.join().expect("the fixture service"));
+        }
+        asked
+    })
+}
+
+/// The fixture service, as its unit runs it once `released` says so:
+/// connected to the person's bus at `address`, [`FIXTURE`] taken, one call
+/// answered; its connection, and so the name, kept by whoever joins it.
+fn fixture_service(
+    address: String,
+    released: mpsc::Receiver<()>,
+) -> std::thread::JoinHandle<Connection> {
+    std::thread::spawn(move || {
+        released
+            .recv_timeout(PATIENCE)
+            .expect("released within the test's patience");
+        let mut connection = Connection::open(&address, PATIENCE).expect("the person's bus");
+        connection
+            .request_name(FIXTURE, 0, PATIENCE)
+            .expect("the fixture's name");
+        loop {
+            let call = connection
+                .receive(PATIENCE)
+                .expect("the person's bus")
+                .expect("called within the test's patience");
+            if call.member().is_some_and(|member| **member == *"Answer") {
+                let answer = Message::method_return(&call)
+                    .and_then(|reply| reply.with_body(vec!["answered".into()]))
+                    .expect("a reply");
+                connection.send(&answer, PATIENCE).expect("answered");
+                return connection;
+            }
+        }
+    })
+}
+
+/// A call `Answer` to `name`.
+fn answer_call(name: &str) -> Message {
+    Message::method_call("/", "Answer")
+        .and_then(|call| call.with_destination(name))
+        .expect("a call")
+}
+
+/// The next message `connection` is sent that is no signal -- the bus's
+/// `NameAcquired` of the connection's own name comes first -- or, failed,
+/// `missed` once none comes within the test's patience.
+fn answer(connection: &mut Connection, missed: &str) -> Result<Message, Failed> {
+    loop {
+        let message = connection
+            .receive(PATIENCE)
+            .map_err(|error| atomos_error::said(&error))?
+            .ok_or(missed)?;
+        if message.kind() != atomos_dbus::message::Kind::Signal {
+            return Ok(message);
+        }
+    }
+}
+
+/// What `connection` is told the bus may start: the bus's own name and
+/// `names`, in order.
+fn listed_as_activatable(
+    connection: &mut Connection,
+    names: &[ReverseDomainName],
+) -> Result<(), Failed> {
+    let listed = connection
+        .call(&bus_call("ListActivatableNames", Vec::new()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    let expected = std::iter::once(Value::from("org.freedesktop.DBus"))
+        .chain(names.iter().map(|name| Value::from(name.word())))
+        .collect();
+    let expected = Value::from(
+        atomos_dbus::value::Array::new(atomos_dbus::signature::Type::String, expected)
+            .expect("names"),
+    );
+    if listed.body().map_err(|error| atomos_error::said(&error))? != [expected] {
+        return Err(format!("activatable: {listed:?}").into());
+    }
+    Ok(())
+}
+
+/// A start whose job failed, asked by `asking`, and one the manager
+/// refused, of a call by `caller`, each answer what waited with why.
+fn failed_starts_answer_why(
+    asking: &mut Connection,
+    caller: &mut Connection,
+) -> Result<(), Failed> {
+    let refusal = |result: Result<Message, ConnectionError>| match result {
+        Err(ConnectionError::Refused { name, text }) => Ok((name, text)),
+        other => Err(format!("not refused: {other:?}")),
+    };
+    let (name, text) = refusal(asking.call(
+        &bus_call(
+            "StartServiceByName",
+            vec![FAILING.word().into(), Value::Uint32(0)],
+        ),
+        PATIENCE,
+    ))?;
+    if name != "org.freedesktop.DBus.Error.Spawn.Failed"
+        || !text.contains(&format!("failing@{PERSON}.service"))
+        || !text.ends_with("ended failed")
+    {
+        return Err(format!("the failed start: {name}: {text}").into());
+    }
+    let (name, text) = refusal(caller.call(&answer_call(MISSING.word()), PATIENCE))?;
+    if name != "org.freedesktop.systemd1.NoSuchUnit"
+        || text != format!("Unit missing@{PERSON}.service not found.")
+    {
+        return Err(format!("the refused start: {name}: {text}").into());
+    }
+    Ok(())
+}
+
+/// Requirement: a person's bus starts a name its image's service files make
+/// activatable as the person's instance of the unit the file names, a unit
+/// of the system's manager, once for everything that waits for it; hands
+/// the name's owner what waited; and answers what waited with the error
+/// the start failed with (decision 0228, amended 2026-12-26; the brief
+/// sessionactivation, items 1 and 2). Technique: integration -- the
+/// launched bus, its launcher asking a system's manager played on a test's
+/// own system bus; state transition, unowned to starting to owned, and to
+/// failed by the job's end and by the manager's refusal. Oracle: the D-Bus
+/// Specification's activation (`StartServiceByName`'s
+/// `DBUS_START_REPLY_SUCCESS` and `ALREADY_RUNNING`), systemd's
+/// `StartUnit` and `JobRemoved` (`org.freedesktop.systemd1(5)`), and the
+/// one mapping (`atomos_peer::unit::person_instance`).
+fn a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager() -> Result<(), Failed> {
+    let directory = atomos_testkit::shallow::directory("activated").expect("a directory");
+    let services = directory.path().join("services");
+    std::fs::create_dir(&services).expect("a directory of service files");
+    for (name, unit) in [
+        (FIXTURE, Some("fixture.service")),
+        (FAILING, Some("failing.service")),
+        (MISSING, Some("missing.service")),
+        (UNSTARTABLE, None),
+    ] {
+        let unit = unit.map_or_else(String::new, |unit| format!("SystemdService={unit}\n"));
+        std::fs::write(
+            services.join(format!("{}.service", name.word())),
+            format!(
+                "[D-BUS Service]\nName={}\nExec=/usr/libexec/fixture\n{unit}",
+                name.word()
+            ),
+        )
+        .expect("a service file");
+    }
+    let system_bus = atomos_testkit::bus::Bus::start("activated-system");
+    let person_bus = format!("unix:path={}", directory.path().join("bus").display());
+    let (release, released) = mpsc::channel();
+    let manager = manager(system_bus.address(), person_bus, 3, released);
+    let mut launched = Launched::starting(
+        directory,
+        &["session", PERSON],
+        &services,
+        system_bus.address(),
+    );
+    let mut asking = launched.connect();
+    let mut caller = launched.connect();
+    launched.heard_line("is left out: it names no unit (SystemdService=)");
+    listed_as_activatable(&mut asking, &[FAILING, FIXTURE, MISSING])?;
+    // A request for the fixture's start, and a call to its name, wait for
+    // it -- each seen by the bus, its connection's next call answered,
+    // before the service is let start: one start of its unit, the request
+    // answered and the call delivered once the name is owned.
+    let asked_serial = asking
+        .send(
+            &bus_call(
+                "StartServiceByName",
+                vec![FIXTURE.word().into(), Value::Uint32(0)],
+            ),
+            PATIENCE,
+        )
+        .map_err(|error| atomos_error::said(&error))?;
+    let serial = caller
+        .send(&answer_call(FIXTURE.word()), PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    for connection in [&mut asking, &mut caller] {
+        connection
+            .call(&bus_call("GetId", Vec::new()), PATIENCE)
+            .map_err(|error| atomos_error::said(&error))?;
+    }
+    release.send(()).map_err(|_| "the played manager is gone")?;
+    let started = answer(
+        &mut asking,
+        "the request for the fixture's start was not answered",
+    )?;
+    if started.reply_serial() != Some(asked_serial)
+        || started.body().map_err(|error| atomos_error::said(&error))? != [Value::Uint32(1)]
+    {
+        return Err(format!("StartServiceByName: {started:?}").into());
+    }
+    let answered = answer(
+        &mut caller,
+        "the call waited for the fixture was not answered",
+    )?;
+    if answered.reply_serial() != Some(serial)
+        || answered
+            .body()
+            .map_err(|error| atomos_error::said(&error))?
+            != [Value::from("answered")]
+    {
+        return Err(format!("the fixture's answer: {answered:?}").into());
+    }
+    let running = asking
+        .call(
+            &bus_call(
+                "StartServiceByName",
+                vec![FIXTURE.word().into(), Value::Uint32(0)],
+            ),
+            PATIENCE,
+        )
+        .map_err(|error| atomos_error::said(&error))?;
+    if running.body().map_err(|error| atomos_error::said(&error))? != [Value::Uint32(2)] {
+        return Err(format!("StartServiceByName of an owned name: {running:?}").into());
+    }
+    failed_starts_answer_why(&mut asking, &mut caller)?;
+    let asked = manager.join().map_err(|_| "the played manager failed")?;
+    let replace = |unit: &str| (format!("{unit}@{PERSON}.service"), "replace".to_owned());
+    if asked != [replace("fixture"), replace("failing"), replace("missing")] {
+        return Err(format!("the manager was asked {asked:?}").into());
+    }
+    launched.heard_line(&format!(
+        "the name {} is started by its unit fixture@{PERSON}.service",
+        FIXTURE.word()
+    ));
+    launched.heard_line(&format!("the name {} could not be started", MISSING.word()));
     Ok(())
 }

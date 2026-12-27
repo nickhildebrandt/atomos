@@ -27,15 +27,31 @@
 //! | `Configure(POLICY)` | launcher | the policy compiled again ([`Broker::configure`](crate::broker::Broker::configure)) |
 //! | `Identified(t, a(ass))` | launcher | a connection's identity: its unit's slices and name, or none |
 //! | `Unidentified(t, s)` | launcher | a connection that has none, and why |
+//! | `ActivationStarted(s)` | launcher | an activatable name's start ran to its end: the name is its unit's to take |
+//! | `ActivationFailed(s, s, s)` | launcher | an activatable name's start failed: the name, the error what waited for it is answered with, and its text |
 //! | `Connected(t, u, h)` | broker | a connection accepted: its number, its user and its process's pidfd, to be judged |
 //! | `ReloadAsked()` | broker | a `ReloadConfig` asked for the policy to be compiled again |
+//! | `ActivationAsked(s)` | broker | an activatable name nobody owns is waited for: to be started |
 //!
-//! `POLICY` is `(sb a{sau} (tttttt))`: who may monitor the bus
+//! `POLICY` is `(sb a{sau} (tttttt) as)`: who may monitor the bus
 //! (`refused`, `superuser`, `permitted`), whether a name the policy does
 //! not list is permitted, the names listed with the users that may own
-//! each, and each connection's budget -- its outbox's bytes and
-//! descriptors, its match rules, its pending replies, its names and how
-//! many milliseconds it may stall.
+//! each, each connection's budget -- its outbox's bytes and descriptors,
+//! its match rules, its pending replies, its names and how many
+//! milliseconds it may stall --, and the names the bus may start.
+//!
+//! **Nothing in flight fills a socket.** The broker asks a name's start
+//! only while no earlier start of it is unanswered, and the launcher
+//! answers every start it is asked, started or failed: at most one ask and
+//! one answer a name are in flight, of at most `atomos_dbus::service::MOST`
+//! names. What the kernel charges a socket's buffer for each message
+//! ([`charged`]) -- the data rounded up by the allocator and the kernel's
+//! own heads, some 2.3 KiB for the longest of them ([`LONGEST_REPORT`]) --
+//! keeps every start in flight within half the 208 KiB a socket's buffer
+//! holds by default (`net.core.wmem_default`); the broker's reports in
+//! flight, every connection awaiting its verdict among them
+//! (`crate::event_loop::AWAITING`), stay below the whole of it, so that
+//! neither end waits to write while the other does.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
@@ -44,6 +60,8 @@ use std::time::Duration;
 
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::ErrorName;
+use atomos_dbus::service;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::Placement;
@@ -57,6 +75,34 @@ pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller1";
 /// The object every controller message is a signal of.
 pub const PATH: &str = "/de/ts13/atomos/Bus/Controller";
 
+/// The longest `ActivationAsked`, `ActivationStarted` or
+/// `ActivationFailed`, with its header, in bytes: a name of at most 255
+/// bytes, an error's name of as many and a text the launcher cuts to
+/// [`LONGEST_TEXT`] bytes.
+pub const LONGEST_REPORT: usize = 1376;
+
+/// The longest text of an `ActivationFailed`, in bytes: what the launcher
+/// says beyond is cut at a character's end.
+pub const LONGEST_TEXT: usize = 640;
+
+/// The default buffer of a socket, `net.core.wmem_default`: 212 992 bytes.
+const SOCKET_BUFFER: usize = 212_992;
+
+/// What the kernel charges a socket's buffer for a message of `length`
+/// bytes sent on a stream socket of the local family: the data and the
+/// shared information beside it, which the allocator rounds up to a power
+/// of two, and the buffer's head -- `SKB_TRUESIZE` of Linux 6.12 on
+/// x86-64, `struct skb_shared_info` 320 bytes and `struct sk_buff` 256 as
+/// aligned.
+#[must_use]
+pub const fn charged(length: usize) -> usize {
+    (length + 320).next_power_of_two() + 256
+}
+
+// Every name's start asked, and every one answered, at once takes at most
+// half a socket's buffer either way.
+const _: () = assert!(service::MOST * charged(LONGEST_REPORT) <= SOCKET_BUFFER / 2);
+
 /// What the launcher compiles and the broker is held to: who may monitor
 /// the bus, who may own which name, and each connection's budget.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +113,8 @@ pub struct Policy {
     pub ownership: Ownership,
     /// What each connection may hold of the bus.
     pub limits: Limits,
+    /// The names the bus may start, `atomos_dbus::service::MOST` at most.
+    pub activatable: BTreeSet<String>,
 }
 
 impl Policy {
@@ -77,6 +125,7 @@ impl Policy {
             monitoring: options.monitoring,
             ownership: options.ownership.clone(),
             limits: options.limits,
+            activatable: options.activatable.clone(),
         }
     }
 
@@ -89,6 +138,7 @@ impl Policy {
             monitoring: self.monitoring,
             ownership: self.ownership,
             limits: self.limits,
+            activatable: self.activatable,
             own_uid: instance.own_uid,
             own_pid: instance.own_pid,
         }
@@ -101,6 +151,7 @@ impl Policy {
             monitoring: self.monitoring,
             ownership: self.ownership,
             limits: self.limits,
+            activatable: self.activatable,
             ..options
         }
     }
@@ -136,6 +187,22 @@ pub enum Command {
         /// Why, as the launcher's judgment said it.
         why: String,
     },
+    /// An activatable name's start ran to its end: what waits for it
+    /// waits on for its owner.
+    ActivationStarted {
+        /// The name.
+        name: String,
+    },
+    /// An activatable name's start failed: what waited for it answered
+    /// with the error `error` saying `text`.
+    ActivationFailed {
+        /// The name.
+        name: String,
+        /// The error's name, of D-Bus's grammar of one.
+        error: String,
+        /// What it says.
+        text: String,
+    },
 }
 
 /// What the broker tells the launcher.
@@ -155,6 +222,11 @@ pub enum Report {
     },
     /// A `ReloadConfig` asked for the policy to be compiled again.
     ReloadAsked,
+    /// An activatable name nobody owns is waited for: to be started.
+    ActivationAsked {
+        /// The name.
+        name: String,
+    },
 }
 
 /// A controller message that is none of the set.
@@ -213,6 +285,14 @@ impl Command {
                 vec![peer.get().into(), why.into()],
                 Vec::new(),
             ),
+            Self::ActivationStarted { name } => {
+                ("ActivationStarted", vec![name.into()], Vec::new())
+            }
+            Self::ActivationFailed { name, error, text } => (
+                "ActivationFailed",
+                vec![name.into(), error.into(), text.into()],
+                Vec::new(),
+            ),
         };
         signal(member, body, fds)
     }
@@ -261,10 +341,27 @@ impl Command {
                     why: why.clone(),
                 })
             }
+            ("ActivationStarted", [Value::String(name)]) if fds.is_empty() => {
+                Ok(Self::ActivationStarted { name: name.clone() })
+            }
+            (
+                "ActivationFailed",
+                [
+                    Value::String(name),
+                    Value::String(error),
+                    Value::String(text),
+                ],
+            ) if fds.is_empty() && ErrorName::read(error).is_ok() => Ok(Self::ActivationFailed {
+                name: name.clone(),
+                error: error.clone(),
+                text: text.clone(),
+            }),
             ("Start", _) => Err(Error::Arguments("Start")),
             ("Configure", _) => Err(Error::Arguments("Configure")),
             ("Identified", _) => Err(Error::Arguments("Identified")),
             ("Unidentified", _) => Err(Error::Arguments("Unidentified")),
+            ("ActivationStarted", _) => Err(Error::Arguments("ActivationStarted")),
+            ("ActivationFailed", _) => Err(Error::Arguments("ActivationFailed")),
             _ => Err(Error::Member(member)),
         }
     }
@@ -286,6 +383,9 @@ impl Report {
             )
             .map(|signal| signal.lending(1)),
             Self::ReloadAsked => signal("ReloadAsked", Vec::new(), Vec::new()),
+            Self::ActivationAsked { name } => {
+                signal("ActivationAsked", vec![name.as_str().into()], Vec::new())
+            }
         }
     }
 
@@ -296,7 +396,7 @@ impl Report {
     pub fn fds(&self) -> Vec<BorrowedFd<'_>> {
         match self {
             Self::Connected { pidfd, .. } => vec![pidfd.as_fd()],
-            Self::ReloadAsked => Vec::new(),
+            Self::ReloadAsked | Self::ActivationAsked { .. } => Vec::new(),
         }
     }
 
@@ -320,8 +420,12 @@ impl Report {
                 })
             }
             ("ReloadAsked", []) if fds.is_empty() => Ok(Self::ReloadAsked),
+            ("ActivationAsked", [Value::String(name)]) if fds.is_empty() => {
+                Ok(Self::ActivationAsked { name: name.clone() })
+            }
             ("Connected", _) => Err(Error::Arguments("Connected")),
             ("ReloadAsked", _) => Err(Error::Arguments("ReloadAsked")),
+            ("ActivationAsked", _) => Err(Error::Arguments("ActivationAsked")),
             _ => Err(Error::Member(member)),
         }
     }
@@ -389,19 +493,34 @@ fn policy_value(policy: &Policy) -> Result<Value, Error> {
     );
     let grants = Array::dictionary(Type::String, Type::Array(Box::new(Type::Uint32)), grants)
         .map_err(Error::Value)?;
+    let names = policy
+        .activatable
+        .iter()
+        .map(|name| Value::from(name.as_str()))
+        .collect();
+    let activatable = Array::new(Type::String, names).map_err(Error::Value)?;
     Ok(Value::Struct(vec![
         monitoring.into(),
         (policy.ownership.unlisted == Unlisted::Permitted).into(),
         grants.into(),
         budget,
+        activatable.into(),
     ]))
 }
 
 /// A value of `POLICY` read: `None` for any other.
 fn read_policy(value: &Value) -> Option<Policy> {
-    let [monitoring, unlisted, grants, budget] = value.fields()? else {
+    let [monitoring, unlisted, grants, budget, activatable] = value.fields()? else {
         return None;
     };
+    let activatable: BTreeSet<String> = array(activatable)?
+        .items()
+        .iter()
+        .map(|name| name.string().map(ToOwned::to_owned))
+        .collect::<Option<_>>()?;
+    if activatable.len() > service::MOST {
+        return None;
+    }
     let monitoring = MONITORING
         .iter()
         .find(|(_, word)| Some(*word) == monitoring.string())
@@ -447,6 +566,7 @@ fn read_policy(value: &Value) -> Option<Policy> {
             names: size(names)?,
             stall: Duration::from_millis(stall),
         },
+        activatable,
     })
 }
 
@@ -532,6 +652,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::num::NonZeroU32;
     use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
     use std::rc::Rc;
     use std::time::Duration;
 
@@ -581,6 +702,10 @@ mod tests {
                 outbox_fds: 3,
                 ..Limits::session()
             },
+            activatable: BTreeSet::from([
+                "ca.desrt.dconf".to_owned(),
+                "org.gtk.GLib.PACRunner".to_owned(),
+            ]),
         }
     }
 
@@ -666,6 +791,38 @@ mod tests {
         ));
     }
 
+    /// Requirement: the launcher's answers to a start are read as written
+    /// (decision 0228, amended 2026-12-26). Technique: round trip, each
+    /// member. Oracle: the command written.
+    #[test]
+    fn every_answer_to_a_start_is_read_as_it_was_written() {
+        assert!(matches!(
+            Command::read(carried(
+                Command::ActivationStarted {
+                    name: "ca.desrt.dconf".to_owned(),
+                }
+                .message()
+                .expect("ActivationStarted")
+            )),
+            Ok(Command::ActivationStarted { name }) if name == "ca.desrt.dconf"
+        ));
+        assert!(matches!(
+            Command::read(carried(
+                Command::ActivationFailed {
+                    name: "ca.desrt.dconf".to_owned(),
+                    error: "org.freedesktop.systemd1.NoSuchUnit".to_owned(),
+                    text: "Unit dconf@1000.service not found.".to_owned(),
+                }
+                .message()
+                .expect("ActivationFailed")
+            )),
+            Ok(Command::ActivationFailed { name, error, text })
+                if name == "ca.desrt.dconf"
+                    && error == "org.freedesktop.systemd1.NoSuchUnit"
+                    && text == "Unit dconf@1000.service not found."
+        ));
+    }
+
     /// Requirement: the broker's reports are read as written, descriptor
     /// and all (roadmap M22.37). Technique: partition, each member.
     /// Oracle: the writer's own message.
@@ -691,6 +848,14 @@ mod tests {
         assert!(matches!(
             Report::read(carried(Report::ReloadAsked.message().expect("ReloadAsked"))),
             Ok(Report::ReloadAsked)
+        ));
+        let asked = Report::ActivationAsked {
+            name: "ca.desrt.dconf".to_owned(),
+        };
+        assert!(asked.fds().is_empty());
+        assert!(matches!(
+            Report::read(carried(asked.message().expect("ActivationAsked"))),
+            Ok(Report::ActivationAsked { name }) if name == "ca.desrt.dconf"
         ));
     }
 
@@ -731,29 +896,49 @@ mod tests {
             Err(Error::Member("Start".to_owned())),
             "the launcher's member from the broker"
         );
-        for member in ["Start", "Configure", "Identified", "Unidentified"] {
+        for member in [
+            "Start",
+            "Configure",
+            "Identified",
+            "Unidentified",
+            "ActivationStarted",
+            "ActivationFailed",
+        ] {
             assert_eq!(
                 Command::read(ours(member, vec![Value::Uint32(1)], 0)).map(|_| ()),
                 Err(Error::Arguments(match member {
                     "Start" => "Start",
                     "Configure" => "Configure",
                     "Identified" => "Identified",
-                    _ => "Unidentified",
+                    "Unidentified" => "Unidentified",
+                    "ActivationStarted" => "ActivationStarted",
+                    _ => "ActivationFailed",
                 })),
                 "{member}"
             );
         }
-        for member in ["Connected", "ReloadAsked"] {
+        for member in ["Connected", "ReloadAsked", "ActivationAsked"] {
             assert_eq!(
                 Report::read(ours(member, vec![Value::Uint32(1)], 1)).map(|_| ()),
-                Err(Error::Arguments(if member == "Connected" {
-                    "Connected"
-                } else {
-                    "ReloadAsked"
+                Err(Error::Arguments(match member {
+                    "Connected" => "Connected",
+                    "ReloadAsked" => "ReloadAsked",
+                    _ => "ActivationAsked",
                 })),
                 "{member}"
             );
         }
+        // A failure whose error is no error's name: the broker could not
+        // answer by it.
+        assert_eq!(
+            Command::read(ours(
+                "ActivationFailed",
+                vec!["o.A".into(), "no error".into(), "why".into()],
+                0
+            ))
+            .map(|_| ()),
+            Err(Error::Arguments("ActivationFailed"))
+        );
         // A GUID that is none, and a policy of another shape.
         let start = |guid: &str, policy: Value| {
             Command::read(ours(
@@ -831,6 +1016,17 @@ mod tests {
             with(3, 1_u32.into()),
             with(3, Value::Struct(vec![Value::Uint64(1); 5])),
             with(3, Value::Struct(vec!["x".into(); 6])),
+            with(4, 1_u32.into()),
+            with(4, array(Type::Uint32, vec![1_u32.into()])),
+            with(
+                4,
+                array(
+                    Type::String,
+                    (0..=atomos_dbus::service::MOST)
+                        .map(|index| format!("o.N{index}").into())
+                        .collect(),
+                ),
+            ),
         ] {
             assert_eq!(
                 Command::read(ours("Configure", vec![wrong.clone()], 0)).map(|_| ()),
@@ -875,6 +1071,70 @@ mod tests {
                 "{units:?}"
             );
         }
+    }
+
+    /// Requirement: what is in flight between the bus's two processes
+    /// never fills the controller's socket (the module's documentation;
+    /// decision 0228's amendment of 2026-12-26). Technique: boundary value
+    /// analysis, the longest name, error and text, every start and every
+    /// connection awaiting its verdict in flight at once. Oracle: the
+    /// kernel's charge of a message ([`super::charged`]) against the
+    /// default buffer of a socket, 212 992 bytes.
+    #[test]
+    fn what_is_in_flight_stays_below_a_socket_s_buffer() {
+        let written = |message: Result<Message, super::Error>| {
+            message
+                .and_then(|message| {
+                    message
+                        .encode(NonZeroU32::MAX)
+                        .map_err(super::Error::Message)
+                })
+                .expect("written")
+                .len()
+        };
+        let element = |letter: char| format!("{letter}{}", "a".repeat(62));
+        let longest_name = [element('a'), element('b'), element('c'), element('d')].join(".");
+        assert_eq!(longest_name.len(), 255);
+        let failed = written(
+            Command::ActivationFailed {
+                name: longest_name.clone(),
+                error: longest_name.clone(),
+                text: "x".repeat(super::LONGEST_TEXT),
+            }
+            .message(),
+        );
+        let started = written(
+            Command::ActivationStarted {
+                name: longest_name.clone(),
+            }
+            .message(),
+        );
+        let asked = written(Report::ActivationAsked { name: longest_name }.message());
+        for length in [failed, started, asked] {
+            assert!(length <= super::LONGEST_REPORT, "{length}");
+        }
+        // The kernel's charge, at the allocator's steps.
+        assert_eq!(super::charged(1), 512 + 256);
+        assert_eq!(super::charged(super::LONGEST_REPORT), 2048 + 256);
+        // From the broker: every connection's report awaiting its verdict,
+        // every name's start asked and one reload, at once.
+        let (pidfd, _) = UnixStream::pair().expect("a pair");
+        let connected = written(
+            Report::Connected {
+                peer: PeerId::new(u64::MAX),
+                uid: u32::MAX,
+                pidfd: Rc::new(OwnedFd::from(pidfd)),
+            }
+            .message(),
+        );
+        let reload = written(Report::ReloadAsked.message());
+        let from_broker = crate::event_loop::AWAITING * super::charged(connected)
+            + atomos_dbus::service::MOST * super::charged(asked)
+            + super::charged(reload);
+        assert!(from_broker < super::SOCKET_BUFFER, "{from_broker}");
+        // From the launcher: every start answered at once within half.
+        let answered = atomos_dbus::service::MOST * super::charged(failed.max(started));
+        assert!(answered <= super::SOCKET_BUFFER / 2, "{answered}");
     }
 
     /// Requirement: every refusal says its cause (§5d rule 22). Technique:
@@ -950,6 +1210,7 @@ mod tests {
             ),
             counts in proptest::array::uniform5(any::<u32>()),
             stall in any::<u32>(),
+            activatable in proptest::collection::btree_set("[a-z]{1,8}\\.[A-Z][a-z]{0,8}", 0..atomos_dbus::service::MOST),
         ) {
             let policy = Policy {
                 monitoring,
@@ -965,6 +1226,7 @@ mod tests {
                     names: counts[4] as usize,
                     stall: Duration::from_millis(u64::from(stall)),
                 },
+                activatable,
             };
             let read = Command::read(carried(Command::Configure(policy.clone()).message().expect("written")));
             prop_assert!(matches!(read, Ok(Command::Configure(read)) if read == policy));

@@ -15,12 +15,13 @@
 //! | who may monitor it (the coordinator's P2) | the superuser alone | nobody |
 //! | a name its policy does not list (decision 0240) | refused | permitted |
 //! | each connection's budget | [`Limits::system`] | [`Limits::session`] |
+//! | the names it may start (activation) | none, until 07-busimages1 | none; the launcher's compiled from the image's service files |
 //!
 //! A test image's buses let anybody monitor them, for `dbus-monitor`
 //! (P2): [`Options::monitored`], which the launcher's `--monitored` and the
 //! testkit's monitored bus both ask for.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_dbus::authentication::Guid;
 
@@ -58,6 +59,12 @@ pub struct Options {
     pub ownership: Ownership,
     /// What each connection may hold of the bus.
     pub limits: Limits,
+    /// The well-known names the bus may start ("Message Bus Starting
+    /// Services (Activation)" of the D-Bus Specification): those whose
+    /// service file the launcher compiled. A message to one nobody owns
+    /// waits for its owner, and whoever drives the broker starts it
+    /// ([`super::Broker::activations_asked`]).
+    pub activatable: BTreeSet<String>,
     /// The bus's own user and process, which its credentials say.
     pub own_uid: u32,
     /// The bus's own process.
@@ -124,6 +131,7 @@ impl Options {
                 grants: BTreeMap::new(),
             },
             limits,
+            activatable: BTreeSet::new(),
             own_uid: instance.own_uid,
             own_pid: instance.own_pid,
         }
@@ -168,6 +176,8 @@ mod tests {
         assert_eq!(session.monitoring, Monitoring::Refused);
         assert_eq!(session.ownership.unlisted, Unlisted::Permitted);
         assert_eq!(session.limits, Limits::session());
+        // Neither starts a name of itself: the launcher compiles them.
+        assert!(system.activatable.is_empty() && session.activatable.is_empty());
         // What tells the instance is kept whole.
         assert_eq!(session.guid, Guid::new([7; 16]));
         assert_eq!(

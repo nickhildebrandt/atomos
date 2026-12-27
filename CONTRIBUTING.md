@@ -1648,11 +1648,11 @@ can test.
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
-| `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
+| `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL, bus addresses and the service files that make a name activatable, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-bluetooth` | Bluetooth as the atomos Desktop asks BlueZ for it: adapters and devices read from BlueZ's objects on the system bus and kept current, a radio switched, a machine made discoverable for a bounded time, devices found, paired only with the person's consent, connected and forgotten, over atomos-dbus, and served to Settings and the shell over Varlink |
 | `atomos-systemd-client` | systemd's service manager as atomos asks it over D-Bus: each method of org.freedesktop.systemd1 atomos calls, as a message and the typed reading of its answer for any transport, its units' properties and signals typed, a unit's object path escaped once, and its refusals as errors |
-| `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
-| `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller and judges each connection by its unit before its `Hello` is answered; its work is `atomos-bus`'s `launcher` |
+| `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); who may own which name, and each connection's budget (decision 0240) |
+| `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers and of the Network Manager's engines: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
@@ -1872,13 +1872,18 @@ inherited from the workspace, each by the crate it is:
   and whose error number they fail with, on `atomos-error`, which says a
   refusal's causes, on `atomos-journal`, whose priorities its programs say
   lines at, on `atomos-peer`, the one reader of a process's unit, by which
-  each connection is judged (decision 0216), and on `atomos-confinement`,
-  by which the launcher starts the broker and the broker confines itself
-  (decision 0139). It holds no `unsafe`. Its program, the broker, reads no
-  file and starts no process: what it needs its launcher hands it over the
-  controller (decision 0228); the launcher's work, `launcher`, is the one
-  part that reads -- the socket from systemd, the machine's ID, each
-  connection's control group -- and starts the broker.
+  each connection is judged (decision 0216) and whose one mapping names
+  the person's unit that starts an activatable name, on
+  `atomos-systemd-client`, the one client of systemd's manager, which the
+  launcher asks to start that unit (D-20261223-0653), and on
+  `atomos-confinement`, by which the launcher starts the broker and the
+  broker confines itself (decision 0139). It holds no `unsafe`. Its
+  program, the broker, reads no file and starts no process: what it needs
+  its launcher hands it over the controller (decision 0228); the
+  launcher's work, `launcher`, is the one part that reads -- the socket
+  from systemd, the machine's ID, each connection's control group, a
+  person's bus's service files -- and starts the broker, and a person's
+  activatable names by the system's manager.
 - `atomos-bus-launch` depends on `atomos-bus` alone: its program is the
   launcher's work, `atomos_bus::launcher`, run.
 - `atomos-pgwire` depends on nothing of this project; of the libraries, on
