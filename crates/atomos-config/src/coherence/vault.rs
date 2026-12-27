@@ -24,7 +24,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 fn need(config: &Config) -> Option<(&'static str, crate::error::Location, String)> {
     if let Some(first) = config.references().into_iter().next() {
         return Some((
-            first.field,
+            first.field.path(),
             first.at,
             format!("vault:{} is read from the vault at boot", first.entry),
         ));

@@ -31,7 +31,7 @@ the network — and its end is the network's provider: that machine's build is
 given the access as if its own file had a `wireguard` block naming the
 network, and a machine's file may not declare one. Every line of it is the
 project file's, and a refusal or a claim says so
-(`atomos.project.yaml: networks.wireguard.peers.address:14`). The server's key
+(`atomos.project.yaml: networks.wireguard.peers.address:14:20`). The server's key
 is the project's secret, `wireguard_<network>`, which the provider's build
 makes into the project's vault where it lacks it, and whose public half it
 writes beside the project, `atomos.project.keys/wireguard-<network>.pub`
