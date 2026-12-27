@@ -122,9 +122,9 @@ fn a_unit_whose_ceiling_is_below_its_start_is_refused() {
             .undergo(
                 &[],
                 vec![(
-                    "usr/lib/systemd/system/bluetooth.service".to_owned(),
+                    "etc/systemd/system/atomos-scand.service".to_owned(),
                     atomos_modulekit::rootfs::Entry::file(
-                        format!("[Service]\nStateDirectory=bluetooth\nTasksMax={ceiling}\n"),
+                        format!("[Service]\nStateDirectory=atomos-scand\nTasksMax={ceiling}\n"),
                         0o644,
                     ),
                 )],
@@ -138,7 +138,7 @@ fn a_unit_whose_ceiling_is_below_its_start_is_refused() {
     let said = atomos_error::said(&refused);
     assert!(
         said.contains("A unit's task ceiling is below what its start holds")
-            && said.contains("bluetooth.service holds 1 at most and its start 2"),
+            && said.contains("atomos-scand.service holds 1 at most and its start 2"),
         "{said}"
     );
 }

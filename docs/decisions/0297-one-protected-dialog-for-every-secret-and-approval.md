@@ -23,7 +23,12 @@ a start PIN);
 [0456](0456-who-may-do-what-on-a-device-as-one-model.md), 2026-12-31
 (D-20261229-2236, D-20261229-2312): question 6's "no sixth right"
 replaced by `administer`, and the certificate's right of question 7 the
-one that makes root there
+one that makes root there; [0406](0406-bluetooth-leaves-atomos-1-0.md),
+2026-12-27: the Bluetooth agent no asker
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the Bluetooth agent is no asker of the
+> dialog's: Bluetooth is gone.
 
 **Paragraphs:** CONTRIBUTING sections 3, 5, 12 and 14; rulebook R1.5,
 R18.6, R22.34, R22.36, R22.38; roadmap, claimed for the blocks that build
@@ -183,9 +188,9 @@ What the study found against these decisions:
      fonts and the sockets it reaches), no network, `@system-service`
      without `@privileged`, no capabilities, `MemoryDenyWriteExecute` with cairo
      rendering, no devices, non-dumpable, no core dump, no swap.
-   - Asked only by six askers -- the authority, the keyring, the permission
-     service, the Network Manager, the Bluetooth agent
-     (`atomos-bluetooth-agent`, BlueZ's one agent) and the login daemon --
+   - Asked only by five askers -- the authority, the keyring, the permission
+     service, the Network Manager and the login daemon (a sixth, the
+     Bluetooth agent, went with Bluetooth, decision 0406) --
      through one interface, the Varlink interface `io.atomos.Prompt`, in
      fixed forms per asker. Strings from outside are shown as data, never as
      markup. Only identities the person's programs cannot forge are shown.

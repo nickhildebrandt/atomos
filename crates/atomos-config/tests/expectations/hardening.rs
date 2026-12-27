@@ -126,12 +126,15 @@ fn every_category_of_the_blocklist_is_asked_of_the_running_machine_s_tree_once()
             Some((category, module.to_owned()))
         })
         .collect();
-    for (why, modules) in blocklist::BLOCKED {
+    for category in blocklist::BLOCKED {
         let of_it: Vec<&(&str, String)> = asked
             .iter()
-            .filter(|(_, module)| modules.contains(&module.as_str()))
+            .filter(|(_, module)| {
+                let module = module.as_str();
+                category.refused.contains(&module) || category.needing.contains(&module)
+            })
             .collect();
-        assert_eq!(of_it.len(), 1, "{why}: {asked:?}");
+        assert_eq!(of_it.len(), 1, "{}: {asked:?}", category.why);
     }
     assert_eq!(asked.len(), blocklist::BLOCKED.len(), "{asked:?}");
     assert!(

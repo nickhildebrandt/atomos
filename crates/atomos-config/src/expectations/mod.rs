@@ -92,22 +92,23 @@ pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
-    AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
-    CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
-    CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
-    DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
-    GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
-    HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN, NAMING,
-    NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
-    REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED,
-    Researched, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT,
-    STOPPED_DROP_IN, STOPPED_SAYS, STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind,
-    UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
-    UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
-    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
-    holding, kernel_command_line, parser_on, pattern_matches, profiles_loader_unit, researched,
-    resolver_unit_file, stopped_with_the_machine, udisks_declared, udisks_mount_options,
-    under_its_ceiling, undriven_graphics_rules, unprofiled_on,
+    AS_SHIPPED, AbsentImporter, BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY, CEILING,
+    CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND,
+    CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN,
+    Console, ConsoleSession, CredentialImport, DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED,
+    Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
+    GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS,
+    MASKED_UNITS, MESSAGE_DROP_IN, NAMING, NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE,
+    PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED,
+    RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED, Researched, SERIAL_PASSWORD_AGENT,
+    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, STOPPED_DROP_IN, STOPPED_SAYS,
+    STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
+    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES,
+    UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session,
+    enforced_on, graphics_device_rules, holding, kernel_command_line, parser_on, pattern_matches,
+    profiles_loader_unit, researched, resolver_unit_file, stopped_with_the_machine,
+    udisks_declared, udisks_mount_options, under_its_ceiling, undriven_graphics_rules,
+    unprofiled_on,
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
@@ -124,6 +125,7 @@ pub use networks::{
     NAMES_RELOADED, NEVER_GIVEN, PUBLISHED, RELOADED, kea_configuration, kea_interfaces,
     kea_subnet_file, kea_unit, lease_names_file,
 };
+pub use operator_tests::{Body, Holding, PageFrom, media_type};
 pub use origin::{Origin, Unsaid};
 pub use power::POWER_SOCKET;
 pub use reflect::{Announced, Discovery};
@@ -269,6 +271,29 @@ pub enum Check {
         path: String,
         /// What it has to be.
         kind: PathKind,
+    },
+    /// The path is not there at all: nothing of any kind at it, asked of
+    /// the filesystem itself, a link not followed.
+    ///
+    /// For what the kernel shows only of what it has -- a class of devices
+    /// that a module registers as it loads -- whose absence is the claim.
+    /// Any other answer than "no such file or directory" fails it: a path
+    /// that could not be looked at was not seen to be absent.
+    PathAbsent {
+        /// Absolute path inside the image.
+        path: String,
+    },
+    /// The kernel has no address family numbered `family`: `socket(2)` of
+    /// it answers `EAFNOSUPPORT`, as the kernel answers it for a family no
+    /// module has registered and none it may load registers.
+    ///
+    /// Asked of the kernel as root asks it, outside every system call
+    /// filter -- a filter answers `EAFNOSUPPORT` too, so a daemon under one
+    /// is no witness, and says so. A socket made, or any other refusal, is
+    /// a family the kernel has, and fails it.
+    AddressFamilyUnsupported {
+        /// The family's number, as `sa_family_t` holds it.
+        family: u16,
     },
     /// The path is a symlink whose target ends with this suffix.
     SymlinkTargetEndsWith {
@@ -1736,87 +1761,6 @@ pub struct NameFrom {
     /// Whether it is to resolve: answered with an address, or `address`
     /// among them -- else answered with no address, or not `address`.
     pub answered: bool,
-}
-
-/// A page, asked from a network as a browser asks it: what [`Check::Page`]
-/// asks of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PageFrom {
-    /// The network it is asked from.
-    pub network: String,
-    /// The network whose address of this machine its host is asked at.
-    pub on: String,
-    /// The page, by its URL.
-    pub url: String,
-    /// The method it is asked with (RFC 9110, section 9): `GET` where the
-    /// test names none.
-    pub method: String,
-    /// The content its request carries, where it carries any.
-    pub body: Option<Body>,
-    /// The status it is to be answered with.
-    pub status: u16,
-    /// What its answer is to hold beside the status.
-    pub holds: Holding,
-    /// How long it is given, in seconds.
-    pub seconds: u32,
-    /// Whether it is to be answered so -- else answered, but with another
-    /// status or without what it is to hold; or, asked of a node, answered
-    /// with the status and a JSON document in which no node is so.
-    pub answered: bool,
-}
-
-/// The content a page's request carries (a test's `body`): the file it is
-/// read from, as the configuration writes it, and the media type the
-/// request says it is. The bytes are no part of the claim, which an image
-/// carries wherever it goes: `atomos test`, which has the configuration's
-/// directory, reads them when it tests the machine, and hands them to the
-/// prober alone (Q-146).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Body {
-    /// The file, as the configuration writes it.
-    pub from: String,
-    /// The media type its request says, from the file's name ([`media_type`]).
-    pub media_type: &'static str,
-}
-
-/// The media type a request's content is said to be in, from the name of
-/// the file it is read from: the registered type of the few formats an
-/// application is sent -- JSON (RFC 8259), XML (RFC 7303), YAML (RFC 9512),
-/// HTML, CSV (RFC 4180), text -- and `application/octet-stream` for any
-/// other, the type of bytes nothing is said of (RFC 2046, section 4.5.1).
-#[must_use]
-pub fn media_type(from: &str) -> &'static str {
-    let name = from.rsplit('/').next().unwrap_or(from);
-    let extension = name
-        .rsplit_once('.')
-        .map(|(_, extension)| extension.to_ascii_lowercase());
-    match extension.as_deref() {
-        Some("json") => "application/json",
-        Some("xml") => "application/xml",
-        Some("yaml" | "yml") => "application/yaml",
-        Some("html" | "htm") => "text/html; charset=utf-8",
-        Some("csv") => "text/csv; charset=utf-8",
-        Some("txt") => "text/plain; charset=utf-8",
-        _ => "application/octet-stream",
-    }
-}
-
-/// What a page's answer is to hold beside its status.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Holding {
-    /// Nothing more: the status alone.
-    Status,
-    /// A text, somewhere in its content.
-    Text(String),
-    /// A node a JSONPath query (RFC 9535) selects in its content, read as
-    /// JSON -- with `value`, a node that is that value: a string by its
-    /// text, a number by its value, `true`, `false` or `null` by that word.
-    Node {
-        /// The query.
-        path: String,
-        /// The value a selected node is to be.
-        value: Option<String>,
-    },
 }
 
 /// A site, asked from a network on its port as a client asks: what

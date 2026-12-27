@@ -428,7 +428,7 @@ cargo xtask machine restart  beyond  exits 0 1 2 3 75
     --harness requires --rollback
 
 cargo xtask machine show  exits 0 1 2 3 75
-    TOPIC (firmware|display|frames|input|power|kms|suspend|gestures|tpm|variables|sound|camera|wifi|bluetooth|devices|kdf)
+    TOPIC (firmware|display|frames|input|power|kms|suspend|gestures|tpm|variables|sound|camera|wifi|devices|kdf)
     --host=DESTINATION
     --harness=FILE (path)
     --known-hosts=FILE (path)

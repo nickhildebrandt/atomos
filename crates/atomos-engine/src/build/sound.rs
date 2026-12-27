@@ -299,7 +299,13 @@ mod tests {
             row("pipewire-pulse", "", "pipewire"),
             row("pipewire-alsa", "", "pipewire"),
             row("pipewire-jack", "", "pipewire"),
-            row("libspa-0.2-bluetooth", "", "pipewire"),
+            // As Debian's trixie writes it: the metapackage that lays
+            // PipeWire's Bluetooth plugin without naming it.
+            row(
+                "pipewire-audio",
+                "",
+                "pipewire-pulse, pipewire-alsa, libspa-0.2-bluetooth",
+            ),
             row("libpulse0", "", ""),
             row("pulseaudio-utils", "", "libpulse0"),
             row(
@@ -386,7 +392,6 @@ mod tests {
             "pipewire-pulse",
             "pipewire-alsa",
             "pipewire-jack",
-            "libspa-0.2-bluetooth",
             "libpulse0",
             "pulseaudio-utils",
             "libjack-jackd2-0",
@@ -431,6 +436,26 @@ mod tests {
         assert_eq!(
             said(&refusal),
             [("pulseaudio", "asked for by its own name")]
+        );
+        // PipeWire's Bluetooth plugin, which Debian's `pipewire-audio`
+        // brings without naming it, is refused with what needs it and
+        // decision 0406's reason.
+        let tree = [
+            package("pipewire"),
+            package("pipewire-pulse"),
+            package("pipewire-alsa"),
+            package("pipewire-audio"),
+            package("libspa-0.2-bluetooth"),
+        ];
+        let refusal = held(&catalogue(), &tree).expect_err("the plugin refused");
+        assert_eq!(
+            said(&refusal),
+            [("libspa-0.2-bluetooth", "needed by pipewire-audio")]
+        );
+        assert!(
+            refusal.refused[0].server.instead.contains("decision 0406"),
+            "{:?}",
+            refusal.refused[0].server
         );
     }
 
@@ -528,7 +553,6 @@ mod tests {
                 "pipewire-pulse",
                 "pipewire-alsa",
                 "pipewire-jack",
-                "libspa-0.2-bluetooth",
                 "pulseaudio-utils",
             ],
         )

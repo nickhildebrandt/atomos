@@ -131,8 +131,13 @@ const JACK_INSTEAD: &str = "pipewire-jack, PipeWire's JACK interface, serves the
 /// the order of their packages' names: a daemon other programs hand their
 /// sound to, or a package that brings one, or -- `osspd` -- a sound device
 /// of its own for programs, which PipeWire's layers alone are to give
-/// (Q-593: "nothing more is provided"). Read from the release's index and
-/// held to it by the oracle `every_other_sound_server_is_one_debian_has`:
+/// (Q-593: "nothing more is provided"), or -- `libspa-0.2-bluetooth` --
+/// PipeWire's own plugin that serves Bluetooth's audio devices, which
+/// atomos 1.0 leaves out with Bluetooth (decision 0406, point 1): a plugin
+/// rather than a server, refused by the same two paths, as Debian's
+/// `pipewire-audio` brings it without naming it. Read from the release's
+/// index and held to it by the oracle
+/// `every_other_sound_server_is_one_debian_has`:
 /// each a package of the release, and every package of its `sound` section
 /// that calls itself a server or a daemon either one of these or judged no
 /// sound server there, with why.
@@ -152,9 +157,8 @@ pub const OTHER_SERVERS: &[OtherServer] = &[
     OtherServer {
         package: "bluez-alsa-utils",
         is: "BlueALSA's daemon, a Bluetooth audio server of its own beside PipeWire's",
-        instead: "PipeWire's own Bluetooth audio, libspa-0.2-bluetooth, serves Bluetooth \
-                  headsets: name `bluetooth` beside `audio` in the machine's `hardware`, and \
-                  atomos lays it",
+        instead: "nothing: atomos 1.0 has no Bluetooth (decision 0406), so no image carries a \
+                  Bluetooth audio server, PipeWire's own Bluetooth plugin included",
         layer: None,
     },
     OtherServer {
@@ -174,6 +178,14 @@ pub const OTHER_SERVERS: &[OtherServer] = &[
         is: "JACK's server",
         instead: JACK_INSTEAD,
         layer: Some("pipewire-jack"),
+    },
+    OtherServer {
+        package: "libspa-0.2-bluetooth",
+        is: "PipeWire's own Bluetooth plugin, which serves Bluetooth's audio devices through \
+             PipeWire",
+        instead: "nothing: atomos 1.0 has no Bluetooth (decision 0406), so no image carries a \
+                  Bluetooth audio server, PipeWire's own Bluetooth plugin included",
+        layer: None,
     },
     OtherServer {
         package: "nas",

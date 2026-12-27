@@ -5,13 +5,11 @@
 //! its sound stack -- PipeWire, its server of PulseAudio's protocol and
 //! WirePlumber -- whose session manager is told what the image has
 //! (decision 0220): no portal's permission store (decision 0274), and no
-//! Bluetooth where the image lays no Bluetooth plugin of PipeWire's.
+//! Bluetooth, which no image has (decision 0406).
 //!
 //! The kernel's own lines are read and printed, not judged: what a guest's
 //! kernel says at `err` is its virtual hardware's or its host's -- a stall
 //! a loaded build machine causes -- and none of the image's programs'.
-//! Where the image lays Bluetooth's plugin, WirePlumber's Bluetooth runs as
-//! upstream ships it, which the Bluetooth tests hold.
 //!
 //! The whole boot at `warning` and worse, and every line of the sound
 //! stack's, are printed under a line that starts with [`READ`].
