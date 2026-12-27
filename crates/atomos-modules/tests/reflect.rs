@@ -247,6 +247,10 @@ fn a_step_that_carries_no_table_is_refused() {
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_reflector_s_units_under_their_ceilings() {
     // Technique: an independent oracle -- systemd's own scoring of the
     // units as the build writes them. Oracle: the ceilings the booted
