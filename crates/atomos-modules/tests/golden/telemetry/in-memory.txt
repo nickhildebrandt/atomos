@@ -21,6 +21,7 @@ nogroup:x:65534:
 atomos-time:x:823:
 atomos-time-steer:x:469:
 atomos-node:x:294:
+atomos-authority:x:322:
 atomos-ingress:x:487:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -34,6 +35,7 @@ nogroup:*::
 atomos-time:!::
 atomos-time-steer:!::
 atomos-node:!::
+atomos-authority:!::
 atomos-ingress:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -43,6 +45,7 @@ nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-node:x:294:294:atomos-node:/nonexistent:/usr/sbin/nologin
+atomos-authority:x:322:322:atomos-authority:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -52,6 +55,7 @@ nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
 atomos-time-steer:!:::::::
 atomos-node:!:::::::
+atomos-authority:!:::::::
 atomos-ingress:!:::::::
 == /etc/systemd/system/atomos-node-journal.service  file, 0644, 0:0
 # Written by atomos: the atomos-node-journal service.
