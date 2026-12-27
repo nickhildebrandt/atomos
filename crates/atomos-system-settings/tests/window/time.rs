@@ -3,10 +3,12 @@
 //! The Date & Time page's synchronisation, as the time service says it over
 //! its interface, `de.ts13.atomos.Time` (decision 0207, D-20261224-1329-4):
 //! followed by `Watch` and heard as it changes -- every standing of the
-//! clock the interface says, the service stopped and started again --
-//! against the one server the time service serves it by; a watch the
-//! service cuts off, watched again with nothing said meanwhile; and a
-//! service that refuses the account, or says what cannot be read.
+//! clock the interface says, the service stopped and started again behind
+//! its socket, and gone with it -- against the one server the time service
+//! serves it by; a watch the service cuts off, watched again with nothing
+//! said meanwhile; a service that refuses the account; and one that says
+//! what cannot be read. The page follows as decision 0217 as amended
+//! 2026-12-24 has every page follow a service: with no timer.
 
 use std::cell::{Cell, RefCell};
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
@@ -50,8 +52,12 @@ pub(crate) fn time_tests() -> Vec<Test> {
             watched_again,
         ),
         Test::new(
-            "a_time_service_that_refuses_the_account_or_answers_nothing_readable_is_shown_so",
-            refused_and_unreadable,
+            "a_time_service_that_refuses_the_account_is_shown_so_and_asked_no_more",
+            refused,
+        ),
+        Test::new(
+            "a_time_service_that_answers_nothing_readable_is_shown_not_to_answer",
+            unreadable,
         ),
     ]
 }
@@ -102,10 +108,13 @@ fn shown_in_turn(page: &Page) -> Rc<RefCell<Vec<Option<Synchronisation>>>> {
 ///
 /// The page follows the time service's word as it changes, published by
 /// the server the time service serves by: the clock not yet set,
-/// synchronised, in holdover, with nothing that can set it, the service
-/// stopped, and started again -- each shown in turn, and nothing else
-/// between. The page's only writer of what its row says is the watch
-/// (`feeds::time_fed`); its minute's timer draws again what it holds.
+/// synchronised, in holdover, with nothing that can set it; the service
+/// stopped and started again behind its socket, which systemd holds -- the
+/// watch called again at once, its call waiting in the socket's queue, and
+/// nothing shown between -- and the service gone with its socket, said not
+/// to answer. Each is shown in turn, and nothing else between. The page's
+/// only writer of what its row says is the watch (`feeds::time_fed`); its
+/// minute's timer draws again what it holds.
 fn heard() {
     let mut time = TimeService::start(standing(Standing::Unset));
     let directory = scratch("sources-");
@@ -143,14 +152,16 @@ fn heard() {
         texts(&page)
     );
     time.stop();
-    until("a stopped service is said not to answer", || {
-        synchronisation(&page) == Some(Synchronisation::Unreachable)
-    });
     time.started(standing(Standing::Synchronised));
     until_telling(
         "the service started again is followed",
         || synchronisation(&page) == Some(Synchronisation::Synchronised),
         &told,
+    );
+    drop(time);
+    until(
+        "a service gone with its socket is said not to answer",
+        || synchronisation(&page) == Some(Synchronisation::Unreachable),
     );
     assert_eq!(
         *shown.borrow(),
@@ -159,8 +170,8 @@ fn heard() {
             Synchronisation::Synchronised,
             Synchronisation::Unsynchronised,
             Synchronisation::Unsettable,
-            Synchronisation::Unreachable,
             Synchronisation::Synchronised,
+            Synchronisation::Unreachable,
         ]
         .map(Some)
     );
@@ -376,28 +387,15 @@ fn watched_again() {
 /// Verifies: R22.4. Technique: fault-injection. Oracle: specification.
 ///
 /// A time service that refuses this account (Varlink's `PermissionDenied`)
-/// is said so on the row, and one that then says what is no
-/// synchronisation is said not to answer; the zone stands meanwhile, and
-/// the page asked nothing but `Watch`. The time service's own server
-/// refuses no call -- a connection over its account's share it ends
-/// unanswered, which the row says as no answer -- so a scripted service
-/// says the refusal: it is the Settings' rule for every service it
-/// follows.
-fn refused_and_unreadable() {
-    let refusing = Arc::new(AtomicBool::new(true));
-    let service = {
-        let refusing = Arc::clone(&refusing);
-        Service::start(move |_| {
-            if refusing.load(Ordering::SeqCst) {
-                vec![Reply::failed(PERMISSION_DENIED, serde_json::Map::new())]
-            } else {
-                vec![reply(
-                    r#"{"synchronisation": {"standing": "drifting"}}"#,
-                    true,
-                )]
-            }
-        })
-    };
+/// is said so on the row, the zone standing meanwhile, and asked no more:
+/// an answer that refuses the call ends the follow (decision 0217 as
+/// amended 2026-12-24), so the page asked `Watch` once. The time service's
+/// own server refuses no call -- a connection over its account's share it
+/// ends unanswered -- so a scripted service says the refusal: it is the
+/// Settings' rule for every service it follows.
+fn refused() {
+    let service =
+        Service::start(|_| vec![Reply::failed(PERMISSION_DENIED, serde_json::Map::new())]);
     let directory = scratch("sources-");
     let mut sources = nowhere(directory.path());
     sources.time = service.address();
@@ -410,10 +408,36 @@ fn refused_and_unreadable() {
         |text| text == "The service that owns this setting does not let this account read it."
     ));
     assert!(texts(&page).iter().any(|text| text == "Europe/Berlin"));
-    refusing.store(false, Ordering::SeqCst);
+    // The follow ended with the refusal it handed on: nothing is asked
+    // after it.
+    assert_eq!(
+        service.asked(),
+        [(String::from(WATCH), serde_json::json!({}))]
+    );
+    window.destroy();
+}
+
+/// Verifies: R22.4. Technique: fault-injection. Oracle: specification.
+///
+/// A time service whose watch says what is no synchronisation is said not
+/// to answer, the zone standing meanwhile, and the page asked nothing but
+/// `Watch`.
+fn unreadable() {
+    let service = Service::start(|_| {
+        vec![reply(
+            r#"{"synchronisation": {"standing": "drifting"}}"#,
+            true,
+        )]
+    });
+    let directory = scratch("sources-");
+    let mut sources = nowhere(directory.path());
+    sources.time = service.address();
+    let window = window_on(sources);
+    let page = fed(&window, Panel::DateTime);
     until("what cannot be read is said as no answer", || {
         synchronisation(&page) == Some(Synchronisation::Unreachable)
     });
+    assert!(texts(&page).iter().any(|text| text == "Europe/Berlin"));
     assert!(
         service
             .asked()
@@ -422,6 +446,5 @@ fn refused_and_unreadable() {
         "{:?}",
         service.asked()
     );
-    assert!(service.asked().len() >= 2, "{:?}", service.asked());
     window.destroy();
 }

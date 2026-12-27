@@ -583,10 +583,10 @@ impl TimeWatch {
     /// again ([`atomos_time_interface::client::wait`], which does so each
     /// time until its deadline; one rule that both drive is roadmap
     /// M5.232, decision 0207 as amended 2026-12-25); once in a row, until a
-    /// change comes on the new watch, so that a service that answers and
-    /// ends each watch is followed with [`varlink::follow`]'s first wait,
-    /// said: no page calls such a service again at once, and its row says
-    /// in turn the answer and that it does not answer.
+    /// change comes on the new watch, so that the row of a service that
+    /// answers and ends each watch says in turn the answer and that it does
+    /// not answer. [`varlink::follow`] calls such a service again at once,
+    /// with no timer (decision 0217 as amended 2026-12-24).
     /// A watch that ended with its final reply, refused, or said what
     /// cannot be read is said, as is a service that does not answer.
     fn heard(&mut self, reply: Result<Reply, varlink::Error>) -> Heard {

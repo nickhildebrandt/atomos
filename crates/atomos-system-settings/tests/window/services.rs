@@ -233,10 +233,15 @@ pub(crate) fn reply(parameters: &str, continues: bool) -> Reply {
 /// served at a place of the test's by the one server the time service
 /// serves it by (`atomos_time_interface::serving`), saying what the test
 /// publishes; and what that server said of the connections it held, which
-/// a wait that missed tells.
+/// a wait that missed tells. Its socket is held as systemd holds a
+/// service's (decision 0217 as amended 2026-12-24): from its start to its
+/// end, the service stopped or not, so that a connection made while it is
+/// stopped waits in the socket's queue until it is started again.
 pub(crate) struct TimeService {
     /// Where it listens.
     place: Place,
+    /// Its socket, held whether the service runs or not.
+    listener: UnixListener,
     /// The server, while the service runs.
     serving: Option<Serving>,
     /// What the server said: a connection refused or ended, and why.
@@ -246,8 +251,12 @@ pub(crate) struct TimeService {
 impl TimeService {
     /// The service started, saying `now` until a test publishes another.
     pub(crate) fn start(now: Synchronisation) -> Self {
+        let place = Place::new();
+        let listener =
+            UnixListener::bind(place.address()).unwrap_or_else(|error| panic!("{}", said(&error)));
         let mut service = Self {
-            place: Place::new(),
+            place,
+            listener,
             serving: None,
             notes: Arc::default(),
         };
@@ -270,23 +279,19 @@ impl TimeService {
     }
 
     /// The service stopped: its server's thread ended with every
-    /// connection, its socket left where it was with nobody listening, as a
-    /// service stopped leaves it.
+    /// connection, its socket still held, as systemd holds a stopped
+    /// service's.
     pub(crate) fn stop(&mut self) {
         self.serving = None;
     }
 
-    /// The service started again where it listened, saying `now`.
+    /// The service started on its socket, saying `now`: a connection that
+    /// waits in the socket's queue is its first.
     pub(crate) fn started(&mut self, now: Synchronisation) {
-        let address = self.address();
-        match std::fs::remove_file(&address) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                panic!("{}", said(&error));
-            }
-            _ => {}
-        }
-        let listener =
-            UnixListener::bind(&address).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let listener = self
+            .listener
+            .try_clone()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
         let notes = Arc::clone(&self.notes);
         self.serving = Some(
             Serving::started(

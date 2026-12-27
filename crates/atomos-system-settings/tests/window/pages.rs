@@ -746,8 +746,7 @@ fn keyboard_translated() {
 /// Without a bus: the Keyboard page says localed does not answer; the
 /// Date & Time page, which needs no bus -- its zone the C library's, the
 /// clock's synchronisation the time service's, over its socket -- shows
-/// both, and says timedated does not answer. The journal notes both
-/// services that do not answer.
+/// both. The journal notes localed, which does not answer.
 fn busless() {
     let time = TimeService::start(standing(Standing::Synchronised));
     let directory = scratch("sources-");
@@ -780,8 +779,6 @@ fn busless() {
                 datetime::messages::SYNCHRONISED,
             ))))
     });
-    let timedated = journal::awaited(Sought::Failure("timedated could not be asked"));
-    assert_eq!(timedated.priority(), Priority::Notice);
     window.destroy();
 }
 
