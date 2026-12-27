@@ -95,12 +95,20 @@ impl Limit {
 
 impl fmt::Display for Limit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (hours, minutes, seconds) = (
-            self.seconds / 3600,
-            self.seconds % 3600 / 60,
-            self.seconds % 60,
-        );
-        match (hours, minutes, seconds) {
+        Spoken(self.duration()).fmt(f)
+    }
+}
+
+/// A span of time said as a limit is: hours and minutes, minutes and
+/// seconds, or seconds -- whole seconds, the nearest -- so that a report
+/// that names a limit names every other time beside it alike.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Spoken(pub Duration);
+
+impl fmt::Display for Spoken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let all = self.0.as_secs() + u64::from(self.0.subsec_millis() >= 500);
+        match (all / 3600, all % 3600 / 60, all % 60) {
             (0, 0, s) => write!(f, "{s} s"),
             (0, m, 0) => write!(f, "{m} min"),
             (0, m, s) => write!(f, "{m} min {s} s"),
@@ -113,7 +121,7 @@ impl fmt::Display for Limit {
 mod tests {
     use std::time::Duration;
 
-    use super::Limit;
+    use super::{Limit, Spoken};
 
     #[test]
     fn a_limit_says_how_long_and_why_only_when_long() {
@@ -127,6 +135,20 @@ mod tests {
         let long = Limit::long(2 * 3600, "a toolchain built from source");
         assert_eq!(long.why(), Some("a toolchain built from source"));
         assert_eq!(long.to_string(), "2 h 0 min");
+    }
+
+    /// Any span of time is said as a limit is, to the nearest second, so a
+    /// report puts it beside one alike.
+    #[test]
+    fn a_span_of_time_is_said_as_a_limit_is() {
+        let said = |millis| Spoken(Duration::from_millis(millis)).to_string();
+        assert_eq!(said(2_280_000), "38 min");
+        assert_eq!(said(2_550_000), "42 min 30 s");
+        assert_eq!(said(2_599_600), "43 min 20 s", "the nearest second");
+        assert_eq!(said(499), "0 s");
+        assert_eq!(said(500), "1 s");
+        assert_eq!(said(7_380_000), "2 h 3 min");
+        assert_eq!(said(90_000), Limit::seconds(90).to_string());
     }
 
     #[test]

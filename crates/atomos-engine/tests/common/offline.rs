@@ -59,15 +59,6 @@ pub(crate) struct Package {
     pub(crate) file: &'static str,
 }
 
-impl Package {
-    /// How large its file is.
-    pub(crate) fn size(&self) -> u64 {
-        std::fs::metadata(fixtures().join(self.file))
-            .expect("a package of the test archive")
-            .len()
-    }
-}
-
 /// What a step installs: a file, and a maintainer script that writes another
 /// and asks `invoke-rc.d` to start its service.
 pub(crate) const GREETING: Package = Package {
@@ -113,7 +104,13 @@ pub(crate) struct Installs {
     /// How much each step's programs may write (Q-308): [`ROOM`], or a
     /// test's own.
     pub(crate) room: atomos_modulekit::room::Room,
+    /// The limit each of its steps is held to ([`LIMIT`], but where a test
+    /// holds them to less).
+    pub(crate) limit: Limit,
 }
+
+/// The limit a step of [`Installs`] is held to, where a test sets none.
+pub(crate) const LIMIT: Limit = Limit::minutes(1);
 
 /// The tree as a build's installing step left it, every path's entry.
 pub(crate) type Seen = std::sync::Arc<
@@ -278,7 +275,7 @@ impl Module for Installs {
 impl Legacy for Installs {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![
-            Step::new(INSTALLS, LAYING, Limit::minutes(1))
+            Step::new(INSTALLS, LAYING, self.limit)
                 .with("root", "the test archive's")
                 .reads_nothing()
                 .writes_anything()
@@ -286,7 +283,7 @@ impl Legacy for Installs {
                 .installs(std::iter::empty::<String>()),
             // What it installs is an input, as a package module's is: a
             // step that installs other packages is another step.
-            Step::new(INSTALLS, INSTALLING, Limit::minutes(1))
+            Step::new(INSTALLS, INSTALLING, self.limit)
                 .with("packages", self.names.join(" "))
                 .installs(self.names.iter().copied())
                 .reads_nothing()

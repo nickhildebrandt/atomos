@@ -544,6 +544,15 @@ impl Prepared {
         }
     }
 
+    /// The build's waits for its files, which no stage's clock counts
+    /// ([`crate::watchdog`]): of its fetcher, made now where none was
+    /// given.
+    fn waits(&mut self) -> atomos_oci::fetch::Waits {
+        self.fetcher
+            .get_or_insert_with(atomos_oci::fetch::Fetcher::default)
+            .waits()
+    }
+
     /// Every stage a build of this goes through, in order: what [`build`]
     /// says to its [`Progress`] as it goes.
     #[must_use]
@@ -604,14 +613,15 @@ pub fn build(
     (config, registry, sources): (&Config, &Registry, &Sources),
     sandbox: &dyn Sandbox,
     cache: &Cache,
-    prepared: Prepared,
+    mut prepared: Prepared,
     delivery: Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
     let stages = prepared.stages(config);
+    let waits = prepared.waits();
     let (built, overran) = crate::watchdog::within(
         stages.bounds(),
-        (delivery.progress, sandbox),
+        (delivery.progress, sandbox, &waits),
         delivery.ends,
         |watching| {
             let delivery = Delivery {
@@ -1475,10 +1485,14 @@ pub fn assemble(
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
     let material = Material::produced(&Material::wanted(config), given)?;
-    let prepared = prepare(config, registry, sources, material)?;
+    let mut prepared = prepare(config, registry, sources, material)?;
     let stages = prepared.stages(config);
-    let (assembled, overran) =
-        crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
+    let waits = prepared.waits();
+    let (assembled, overran) = crate::watchdog::within(
+        stages.bounds(),
+        (progress, sandbox, &waits),
+        None,
+        |watching| {
             assembled(
                 (config, registry, sources),
                 (sandbox, signer),
@@ -1487,7 +1501,8 @@ pub fn assemble(
                 stages.at(),
                 watching,
             )
-        });
+        },
+    );
     overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))
 }
 
@@ -1518,8 +1533,12 @@ pub fn recipes(
     };
     prepared.plan.steps.truncate(last + 1);
     let stages = prepared.stages(config);
-    let (assembled, overran) =
-        crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
+    let waits = prepared.waits();
+    let (assembled, overran) = crate::watchdog::within(
+        stages.bounds(),
+        (progress, sandbox, &waits),
+        None,
+        |watching| {
             assembled(
                 (config, registry, sources),
                 (sandbox, signer),
@@ -1528,7 +1547,8 @@ pub fn recipes(
                 stages.at(),
                 watching,
             )
-        });
+        },
+    );
     let assembled = overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))?;
     let kept = (assembled.plan.steps.iter())
         .zip(&assembled.report.outcomes)
@@ -1571,11 +1591,10 @@ fn allowed(
         if weight.packages > 0 {
             let more = crate::watchdog::allowance(weight);
             tracing::debug!(
-                "step {}: {} package(s), {} bytes fetched and {} KiB unpacked at most, may take \
-                 {more:.0?} besides its {}",
+                "step {}: {} package(s), {} KiB unpacked at most, may take {more:.0?} besides \
+                 its {} and its waits for them",
                 index + 1,
                 weight.packages,
-                weight.fetched,
                 weight.installed,
                 planned.step.limit
             );
@@ -2380,11 +2399,11 @@ mod tests {
         #[test]
         fn the_root_s_packages_are_allowed_on_the_first_step_that_installs() {
             // The root's zlib1g and base-files, and vim: 3 MiB, 2 MiB and 1
-            // MiB to fetch.
+            // MiB unpacked.
             let catalogue = Catalogue::of(
-                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t3145728\t0\t\t\t\tno\t\t\t\t\n\
-                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t2097152\t0\t\t\t\tno\t\t\t\t\n\
-                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1048576\t0\t\t\t\tno\t\t\t\t\n",
+                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t1000\t3072\t\t\t\tno\t\t\t\t\n\
+                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t1000\t2048\t\t\t\tno\t\t\t\t\n\
+                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1000\t1024\t\t\t\tno\t\t\t\t\n",
                 "http://archive/debian",
                 Some(crate::index::Component::Main),
             )
@@ -2400,17 +2419,16 @@ mod tests {
             };
             let progress = Allowing::default();
             super::super::allowed(&plan, (&catalogue, &root), &progress, 10);
-            let fetching = |bytes| {
+            let unpacking = |installed| {
                 crate::watchdog::allowance(crate::index::Weight {
                     packages: 1,
-                    fetched: bytes,
-                    installed: 0,
+                    installed,
                 })
             };
             assert_eq!(
                 progress.0.into_inner().expect("held by nobody else"),
-                [(11, fetching(5 << 20)), (12, fetching(1 << 20))],
-                "the root what it fetches, and the install its own; nothing for a step that \
+                [(11, unpacking(5 << 10)), (12, unpacking(1 << 10))],
+                "the root what it unpacks, and the install its own; nothing for a step that \
                  installs nothing"
             );
         }

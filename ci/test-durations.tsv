@@ -87,9 +87,15 @@ crates/atomos-engine/src/variables.rs	Duration::from_secs(10)	until: 2027-01-31	
 crates/atomos-engine/src/variables.rs	Duration::from_secs(30)	a limit handed to the code under test
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(100)	a grace handed to the code under test, and the claim that it was waited
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(1500)	until: 2027-01-31	row: M0.162	the claim: the watchdog waited at least this
-crates/atomos-engine/src/watchdog.rs	Duration::from_millis(259_000 + 657_600)	a value the code under test answers
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(657_600)	a value the code under test answers: the desktop's allowance, its unpacking at 600 ms a MiB
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(1)	a limit handed to the code under test, and the claim that it was waited
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(20)	until: 2027-01-31	row: M0.162	the claim: an overrun is stopped within it
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(2550)	the fetcher's silence a wait holds, handed to the report under test and named in its words
+crates/atomos-engine/src/watchdog.rs	Duration::from_mins(38)	what the waits were credited, handed to the report under test and named in its words
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(2)	twice a limit handed to the code under test -- the time a slow file takes at the rate handed to the stand-in archive -- and the claim that it was waited: a least time, which no load can break
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(7)	what the stand-in waits say they were credited, handed to the code under test
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(300)	the fetcher's setting under test: how long a body may stand still
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(10)	the fetcher's setting under test: the pause before a part is asked again
 crates/atomos-engine/tests/facility.rs	Duration::from_hours(498_984)	a time computed with: a day after the release whose signature is read was signed
 crates/atomos-engine/tests/index.rs	Duration::from_hours(48)	an index's age, set as its modification time
 crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
@@ -184,6 +190,7 @@ crates/atomos-testd/src/probe/crossing.rs	Duration::from_millis(200)	a look's le
 crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	a window: a listener that does not answer within it is none
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a page that does not answer is given up on within it
+crates/atomos-testkit/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
 crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
 crates/atomos-update/src/push.rs	Duration::from_millis(50)	the writer's idle bound under test, which an administrator's command that holds its connection and says nothing outlasts
 crates/atomos-testkit/tests/openzfs_defects.rs	Duration::from_secs(2)	a load's length where ATOMOS_OPENZFS_DEFECTS_FOR says nothing, the control's; the verdict is the content read back, never the clock
@@ -293,6 +300,12 @@ crates/atomos-oci/src/fetch/controller.rs	Duration::from_secs(1)	a second of a h
 crates/atomos-oci/src/fetch/controller.rs	Duration::from_millis(20)	the gap between a burst's refusals on a host's clock: the subject, a burst of 80 ms that takes a host to one connection
 crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(3)	the pause before a lost request is asked again, the setting under test: the subject, what a request nobody answers waits in all
 crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(71)	a value the code under test answers: how long a request nobody answers is waited for by default, measurement 0082
+crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(1)	a value the code under test answers: the default pause before the second attempt
+crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(4)	a value the code under test answers: the default pause before the fourth attempt
+crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(600)	a pause a host asks for, handed to the code under test, which follows at most a minute of it
+crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(5 * 510)	a value the code under test answers: the longest a fetch of one place goes without a byte
+crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(9 * 510)	a value the code under test answers: the longest a fetch of two places goes without a byte
+crates/atomos-oci/src/fetch/transfer.rs	Duration::from_secs(1)	a second over which a body's bytes are held to the floor: the subject
 crates/atomos-oci/src/fetch/files.rs	Duration::from_hours(48)	how long ago a build left a partial file: the subject, older than the day after which a collection takes it
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(72)	how long ago a killed build left a lock and a partial file: the subject, older than the day after which a collection takes them
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(24)	the day after which a collection takes an arriving file: the subject, what a lock and a partial file a build holds stay younger than
