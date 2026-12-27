@@ -1867,14 +1867,21 @@ mod tests {
     fn a_workload_whose_units_declare_more_tasks_than_its_bound_is_refused() {
         // A machine of the recommended configuration, its image's least
         // memory what an empty boot image needs: its workload's own units
-        // within the bound build, one task past it is refused, naming the
-        // unit and the finding; a unit with no ceiling is never counted.
+        // within the bound that machine's `MemTotal` gets build, one task
+        // past it is refused, naming the unit and the finding -- as is the
+        // higher bound of the installed memory, which the machine never
+        // gets; a unit with no ceiling is never counted.
         use atomos_config::requirements::Tasking;
         let config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let least = crate::manifest::needed(&config, b"").minimum.memory;
         let kept = atomos_config::memory::Shares::of(&config).kept();
-        let bound = atomos_config::layers::workload_tasks(least, kept);
+        let bound = atomos_config::layers::workload_tasks(
+            atomos_config::requirements::mem_total(least),
+            kept,
+        );
+        let installed = atomos_config::layers::workload_tasks(least, kept);
+        assert!(installed > bound, "{installed} against {bound}");
         let units = |most: u64| {
             [
                 Tasking {
@@ -1889,6 +1896,8 @@ mod tests {
         };
         super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(bound), b"")
             .expect("within its bound");
+        super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(installed), b"")
+            .expect_err("beyond the bound the machine gets");
         let refused =
             super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(bound + 1), b"")
                 .expect_err("beyond its bound");
