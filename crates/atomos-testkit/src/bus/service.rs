@@ -165,7 +165,7 @@ impl Outbox {
         if !self.hand(word(done)) {
             return false;
         }
-        let said = finished.recv_timeout(PATIENCE);
+        let said = crate::waited::received(&finished, Timeout::Answer);
         // A thread that ended with the word untaken let it go with it.
         let ended = said == Err(mpsc::RecvTimeoutError::Disconnected);
         !ended && said.expect("the service's thread came to the word within an answer's time")

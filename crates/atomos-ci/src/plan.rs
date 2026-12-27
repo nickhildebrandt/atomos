@@ -495,6 +495,16 @@ pub const PASSWORD_LISTS: Need = Need {
     alone: false,
 };
 
+/// What the job of every crate's doc tests needs: a core, the memory
+/// rustdoc's builds of the doc tests take, and the test programs' turn.
+pub const DOC_TESTS_NEED: Need = Need {
+    cores: 1,
+    memory: 8 * GIB,
+    tests: true,
+    build: Some(TARGET),
+    alone: false,
+};
+
 /// What a job of the driver's own needs: one core, and half a gibibyte --
 /// the index read whole and a file's syntax tree at a time; rustfmt and
 /// Vale, which read the sources a file at a time.
@@ -600,13 +610,7 @@ fn jobs_of(
                 Work::Cargo {
                     arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
                 },
-                Need {
-                    cores: 1,
-                    memory: 8 * GIB,
-                    tests: true,
-                    build: Some(TARGET),
-                    alone: false,
-                },
+                DOC_TESTS_NEED,
             ),
         ],
         // The driver's alone: every target built and every corpus

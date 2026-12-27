@@ -114,6 +114,8 @@ hardening:blocked/not_squashfs
 hardening:confined/{unit}
 hardening:confined_helpers/{layer}
 hardening:confinement/{layer}
+hardening:consoles/logind
+hardening:consoles/logind-file
 hardening:credentials_refused/{}
 hardening:exposure/every_unit_held
 hardening:filesystems/udf_read_only

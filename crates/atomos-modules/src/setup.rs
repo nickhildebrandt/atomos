@@ -185,7 +185,7 @@ fn service() -> Service {
         .wanted_by(SETUP_TARGET);
     service.early = true;
     service.after = vec!["sysinit.target".to_owned()];
-    service.then_starts = Some(RESTART.to_owned());
+    service.then_starts = Some(format!("{RESTART}.service"));
     service
 }
 

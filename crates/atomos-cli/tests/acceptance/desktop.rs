@@ -51,7 +51,7 @@ use crate::common::fixtures::edited;
 /// pictures: QEMU answers one as rarely as every 280 ms on a loaded
 /// machine, and the picture after the black can come that much after the
 /// black ended. A GPU that keeps a buffer through a mode set shows none:
-/// `desktop_mode_set::black_allowed`.
+/// `desktop_mode_set::black_bound`.
 pub(crate) const BLACK_AT_THE_MODE_SET: Duration = Duration::from_millis(600);
 
 /// How far a channel of a pixel may be from the reference's and the pixel

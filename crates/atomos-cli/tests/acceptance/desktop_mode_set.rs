@@ -2,10 +2,10 @@
 
 //! The black at a mode set: its bound ([`BLACK_AT_THE_MODE_SET`]), the
 //! compositor's word of its first frame since ([`MODE_SET_SHOWN`]), and the
-//! judge ([`black_at_the_mode_set`]), held to recorded timelines: the black
-//! QEMU's own trace times, from its clear of the screen to the flip of the
-//! compositor's first frame since, decides against the bound, and the black
-//! the pictures prove must fit within it.
+//! judge ([`traced_black_at_the_mode_set`]), held to recorded timelines:
+//! the black QEMU's own trace times, from its clear of the screen to the
+//! flip of the compositor's first frame since, decides against the bound,
+//! and the black the pictures prove must fit within it.
 
 use std::time::Duration;
 
@@ -46,7 +46,7 @@ pub(crate) fn shown_after_the_mode_set(said: &str) -> Option<(Duration, Duration
 /// `display`: [`BLACK_AT_THE_MODE_SET`] on QEMU's standard VGA, which
 /// clears its video memory there; nothing on a virtio GPU, which scans out
 /// the buffer the compositor drew and clears none.
-pub(crate) fn black_allowed(display: machine::Display) -> Duration {
+pub(crate) fn black_bound(display: machine::Display) -> Duration {
     if display == machine::Display::Vga {
         BLACK_AT_THE_MODE_SET
     } else {
@@ -55,7 +55,7 @@ pub(crate) fn black_allowed(display: machine::Display) -> Duration {
 }
 
 /// The pictures that were black where the compositor set the mode, for no
-/// longer than `allowed` ([`black_allowed`]): the first black ones in a row
+/// longer than `allowed` ([`black_bound`]): the first black ones in a row
 /// after it said it serves, a picture not black after them, where QEMU's
 /// trace timed the black of the last mode set, `black`, within the bound
 /// -- from its clear of the screen to the flip of the compositor's first
@@ -69,7 +69,7 @@ pub(crate) fn black_allowed(display: machine::Display) -> Duration {
 /// the black the trace timed, or the pictures saw a black that is no mode
 /// set's. A reveal from the first frame is under way by then, and no frame
 /// of it is black. Any other black picture is a black frame.
-pub(crate) fn black_at_the_mode_set(
+pub(crate) fn traced_black_at_the_mode_set(
     taken: &[Taken],
     allowed: Duration,
     black: Option<Duration>,
@@ -96,7 +96,7 @@ pub(crate) fn black_at_the_mode_set(
 
 /// That no picture `watched` took after the firmware's logo was black but
 /// at the compositor's mode set, within what `display` allows by QEMU's
-/// trace of its card's registers ([`black_at_the_mode_set`]):
+/// trace of its card's registers ([`traced_black_at_the_mode_set`]):
 /// the bound of [`BLACK_AT_THE_MODE_SET`], held beside the pictures' order
 /// (`desktop::black_at_the_mode_set`).
 #[expect(
@@ -105,8 +105,8 @@ pub(crate) fn black_at_the_mode_set(
 )]
 pub(crate) fn black_only_at_the_mode_set(watched: &FromPowerOn, display: machine::Display) {
     let said = &watched.said;
-    let allowed = black_allowed(display);
-    let cleared = black_at_the_mode_set(&watched.taken, allowed, watched.black);
+    let allowed = black_bound(display);
+    let cleared = traced_black_at_the_mode_set(&watched.taken, allowed, watched.black);
     let timed = watched.black;
     let shown_after = shown_after_the_mode_set(said);
     let black: Vec<_> = watched
@@ -155,7 +155,7 @@ fn the_black_at_the_mode_set_is_judged_by_qemu_s_own_events() {
     ];
     let blacks = [20_707, 20_895, 21_048].map(Duration::from_millis).to_vec();
     let judged = |taken: &[Taken], allowed: Duration, black: Option<u64>| {
-        black_at_the_mode_set(taken, allowed, black.and_then(traced))
+        traced_black_at_the_mode_set(taken, allowed, black.and_then(traced))
     };
     assert_eq!(judged(&recorded, BLACK_AT_THE_MODE_SET, Some(412)), blacks);
     assert_eq!(
@@ -219,12 +219,12 @@ fn the_black_at_the_mode_set_is_held_to_its_bound_by_what_the_pictures_prove_too
         recorded_picture(10_800, 10_900, false),
     ];
     assert_eq!(
-        black_at_the_mode_set(&seven, BLACK_AT_THE_MODE_SET, traced(810)),
+        traced_black_at_the_mode_set(&seven, BLACK_AT_THE_MODE_SET, traced(810)),
         Vec::<Duration>::new(),
         "the whole black, from the clear"
     );
     assert_eq!(
-        black_at_the_mode_set(&seven, BLACK_AT_THE_MODE_SET, traced(560)),
+        traced_black_at_the_mode_set(&seven, BLACK_AT_THE_MODE_SET, traced(560)),
         Vec::<Duration>::new(),
         "the pictures prove past the bound"
     );
@@ -243,13 +243,13 @@ fn the_black_at_the_mode_set_is_held_to_its_bound_by_what_the_pictures_prove_too
     .map(|pair| recorded_picture(pair[0].0 + 41, pair[1].0, pair[1].1))
     .collect();
     assert_eq!(
-        black_at_the_mode_set(&eleven, BLACK_AT_THE_MODE_SET, traced(400)),
+        traced_black_at_the_mode_set(&eleven, BLACK_AT_THE_MODE_SET, traced(400)),
         [23_142, 23_223, 23_302, 23_382, 23_459, 23_538]
             .map(Duration::from_millis)
             .to_vec()
     );
     assert_eq!(
-        black_at_the_mode_set(&eleven, BLACK_AT_THE_MODE_SET, traced(357)),
+        traced_black_at_the_mode_set(&eleven, BLACK_AT_THE_MODE_SET, traced(357)),
         Vec::<Duration>::new(),
         "a black the pictures prove longer than the trace's"
     );

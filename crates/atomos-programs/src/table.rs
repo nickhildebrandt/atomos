@@ -1430,6 +1430,15 @@ pub const LINKAGE: &[Linkage] = &[
         ],
     },
     Linkage {
+        program: "atomos-setup",
+        libraries: &[
+            "libc.so.6",
+            "libcrypto.so.3",
+            "libgcc_s.so.1",
+            "libssl.so.3",
+        ],
+    },
+    Linkage {
         program: "atomos-shell",
         libraries: &[
             "libadwaita-1.so.0",
