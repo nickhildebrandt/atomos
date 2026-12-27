@@ -150,8 +150,10 @@ pub fn group_limit(root: &Path, cgroup: &str) -> Option<u64> {
 /// of several equal ones; none where none is set.
 #[must_use]
 pub fn bounding_group(root: &Path, cgroup: &str) -> Option<(PathBuf, u64)> {
-    bounded_groups(root, cgroup)
+    let listed = atomos_syscall_process::control_group::listed_group(cgroup)?;
+    atomos_syscall_process::control_group::bounded(root, listed)
         .into_iter()
+        .map(|(group, bound)| (group.path().to_path_buf(), bound))
         .reduce(|tightest, group| {
             if group.1 < tightest.1 {
                 group
@@ -159,36 +161,6 @@ pub fn bounding_group(root: &Path, cgroup: &str) -> Option<(PathBuf, u64)> {
                 tightest
             }
         })
-}
-
-/// Every control group of `cgroup`'s and those above it whose
-/// `memory.max` is a figure, as [`group_limit`] reads them, the nearest
-/// first, each with its limit: every bound the kernel holds `cgroup`'s
-/// processes to.
-#[must_use]
-pub fn bounded_groups(root: &Path, cgroup: &str) -> Vec<(PathBuf, u64)> {
-    let Some(own) = cgroup
-        .lines()
-        .find_map(|line| line.strip_prefix("0::"))
-        .map(|own| own.trim_start_matches('/'))
-    else {
-        return Vec::new();
-    };
-    if own.split('/').any(|part| part == ".." || part == ".") {
-        return Vec::new();
-    }
-    let mut group = root.join(own);
-    let mut bounded = Vec::new();
-    loop {
-        if let Ok(text) = std::fs::read_to_string(group.join("memory.max"))
-            && let Ok(limit) = text.trim().parse::<u64>()
-        {
-            bounded.push((group.clone(), limit));
-        }
-        if group == root || !group.pop() || !group.starts_with(root) {
-            return bounded;
-        }
-    }
 }
 
 /// The memory `/proc/meminfo`'s text says is available, in bytes: what the
