@@ -207,6 +207,7 @@ Each held entry's own impact:
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | low |
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
+| [`state-set-again-at-start`](state-set-again-at-start.md) | low |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | high |
@@ -396,6 +397,7 @@ space of the identifiers here.
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | reliability | A workload may keep more series than the standard | held until acknowledged | workload |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
+| [`state-set-again-at-start`](state-set-again-at-start.md) | reliability | A person's own file or service sets a persistent place's state at every start | held until acknowledged | file |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
 | [`schema-mismatch`](schema-mismatch.md) | configuration sense | A file does not fit the configuration's schema | refused | -- |
 | [`value-refused`](value-refused.md) | configuration sense | A value is refused on its own terms | refused | -- |

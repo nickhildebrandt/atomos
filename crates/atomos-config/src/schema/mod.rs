@@ -67,7 +67,9 @@ use mounts::Mount;
 use networks::{Network, Role};
 
 pub use delivery::{SETUP_TARGET, Target};
-pub use files::{FileCopy, SET_ID, UNIT_DIRECTORIES, parse_mode};
+pub use files::{
+    FileCopy, SET_ID, TMPFILES_DIRECTORIES, UNIT_DIRECTORIES, USER_TMPFILES_DIRECTORIES, parse_mode,
+};
 pub use ssh::{GENERATE, KEYGEN, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;

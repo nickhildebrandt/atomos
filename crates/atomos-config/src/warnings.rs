@@ -416,6 +416,13 @@ entries! {
     /// machine that keeps its files on a pool.
     ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, Held(Medium), Tree, Some("account"),
         "An account's id is held by one the image already had";
+    /// A person's own file of `tmpfiles.d`, or a service of theirs, that
+    /// sets the state of a place that outlives a start again at every start
+    /// (D-20261226-1659, D-20261226-1701): atomos refuses it of everything
+    /// but a person's own (`atomos_engine::audit`), and says it of theirs,
+    /// once for each file or unit.
+    STATE_SET_AGAIN_AT_START = "state-set-again-at-start", Reliability, Held(Low), Tree, Some("file"),
+        "A person's own file or service sets a persistent place's state at every start";
     /// An acknowledgement that answers no finding: a reason that answers
     /// nothing would silence the finding unread the day it is raised again.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, Refused, Configuration, None,

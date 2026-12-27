@@ -801,41 +801,6 @@ fn only_the_users_module_makes_an_account_of_a_name_no_list_gives() {
 }
 
 #[test]
-fn only_the_storage_module_writes_a_tmpfiles_rule() {
-    // CONTRIBUTING §12b: a directory a service keeps is systemd's to make;
-    // the `tmpfiles.d` rules are the storage module's, each derived from
-    // data: the state model's places' owners (decision 0094), and the places
-    // of a person's home the session's programs see, from the list the
-    // units bind them from (the coordinator's ruling (b) of 2026-12-23). A third is a decision, and
-    // this test with it.
-    let mut found = Vec::new();
-    every_source(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut found,
-    );
-    let writing: Vec<String> = found
-        .iter()
-        .flat_map(|(path, text)| {
-            text.lines()
-                // What a comment says of Debian's own rules is no rule.
-                .filter(|line| line.contains("tmpfiles.d/") && !line.trim().starts_with("//"))
-                .map(move |line| format!("{}: {}", path.display(), line.trim()))
-        })
-        .collect();
-    let rules = [
-        "pub const OWNERS: &str = \"/etc/tmpfiles.d/atomos-state.conf\";",
-        "pub const SESSION_PLACES: &str = \"/etc/tmpfiles.d/atomos-session.conf\";",
-    ];
-    assert_eq!(writing.len(), rules.len(), "{writing:#?}");
-    for (written, rule) in writing.iter().zip(rules) {
-        assert!(
-            written.contains("storage.rs") && written.contains(rule),
-            "{writing:#?}"
-        );
-    }
-}
-
-#[test]
 fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
     let registry = atomos_modules::registry().expect("the registry");
     let modules: Vec<&str> = registry

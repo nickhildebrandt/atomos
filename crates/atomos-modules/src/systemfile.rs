@@ -34,7 +34,7 @@
 
 use atomos_composition::resource::{Content, File, Mode, Owner};
 use atomos_composition::{Name, NormalPath, Resource};
-use atomos_config::schema::UNIT_DIRECTORIES;
+use atomos_config::schema::{TMPFILES_DIRECTORIES, UNIT_DIRECTORIES, USER_TMPFILES_DIRECTORIES};
 use atomos_modulekit::declare::{Base, Declarations, Framing};
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
@@ -141,14 +141,30 @@ pub struct SystemFile {
 ///
 /// A file in a directory systemd reads units from is not one of these: it is
 /// a unit or a unit's drop-in, which only the unit builder renders and writes
-/// (`install_unit`).
+/// (`install_unit`). Nor is a file in a directory `systemd-tmpfiles` reads:
+/// its lines are written by [`crate::tmpfiles`] alone, for a place in
+/// memory.
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a path in a unit directory, and [`Error::Tree`]
-/// naming the path.
+/// [`Error::Unsupported`] for a path in a unit directory or a `tmpfiles.d`
+/// directory, and [`Error::Tree`] naming the path.
 pub fn install(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
-    not_a_unit(&file.path, &file.because)?;
+    not_reserved(&file.path, &file.because)?;
+    put(rootfs, file, headed(file))
+}
+
+/// Write a `tmpfiles.d` file: [`install`] for the one writer of their
+/// lines, whose [`crate::tmpfiles::Writer`] only it makes.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the path.
+pub(crate) fn install_tmpfiles(
+    rootfs: &mut Rootfs,
+    file: &SystemFile,
+    _: crate::tmpfiles::Writer,
+) -> Result<(), Error> {
     put(rootfs, file, headed(file))
 }
 
@@ -185,8 +201,11 @@ fn headed(file: &SystemFile) -> String {
 
 /// Refuse `path` in a directory systemd reads units from, `because` the
 /// caller's reason: a file there is a unit or a drop-in, and a link there
-/// enables or masks one -- systemd loads what it points at as a unit.
-fn not_a_unit(path: &str, because: &str) -> Result<(), Error> {
+/// enables or masks one -- systemd loads what it points at as a unit. And
+/// in a directory `systemd-tmpfiles` reads, for the system or for a person,
+/// whose every line it applies at every start: a line is written by the
+/// one writer, for a place in memory.
+fn not_reserved(path: &str, because: &str) -> Result<(), Error> {
     if in_a_unit_directory(path) {
         return Err(Error::Unsupported {
             module: ID,
@@ -197,13 +216,28 @@ fn not_a_unit(path: &str, because: &str) -> Result<(), Error> {
             ),
         });
     }
+    if within(TMPFILES_DIRECTORIES, path) || within(USER_TMPFILES_DIRECTORIES, path) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{path} is in a directory systemd-tmpfiles reads, which applies every line there \
+                 at every start, and its lines are written by the one writer of them alone \
+                 (atomos_modules::tmpfiles), for a place in memory: {because}"
+            ),
+        });
+    }
     Ok(())
 }
 
 /// Whether `path` is in, or is, a directory systemd reads units from.
 pub(crate) fn in_a_unit_directory(path: &str) -> bool {
+    within(UNIT_DIRECTORIES, path)
+}
+
+/// Whether `path` is in, or is, one of `directories`.
+fn within(directories: &[&str], path: &str) -> bool {
     let path = path.trim_start_matches('/');
-    UNIT_DIRECTORIES.iter().any(|directory| {
+    directories.iter().any(|directory| {
         path.strip_prefix(directory.trim_start_matches('/'))
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     })
@@ -227,7 +261,7 @@ pub(crate) fn in_a_unit_directory(path: &str) -> bool {
 /// [`Error::Unsupported`] for a path in a unit directory, as [`install`]
 /// refuses it, and [`Error::Tree`] naming the path.
 pub fn install_value(rootfs: &mut Rootfs, file: &SystemFile) -> Result<(), Error> {
-    not_a_unit(&file.path, &file.because)?;
+    not_reserved(&file.path, &file.because)?;
     put(rootfs, file, file.contents.clone())
 }
 
@@ -268,7 +302,7 @@ pub struct SystemLink {
 /// [`Error::Unsupported`] for a link in a unit directory, as [`install`]
 /// refuses a file there, and [`Error::Tree`] naming the path.
 pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
-    not_a_unit(&link.path, &link.because)?;
+    not_reserved(&link.path, &link.because)?;
     rootfs
         .link(&link.path, &link.target)
         .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
@@ -283,7 +317,7 @@ pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
 /// refuses it, and [`Error::Tree`] naming the path, if the tree refuses
 /// taking away what is there or putting the link in its place.
 pub fn replace(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
-    not_a_unit(&link.path, &link.because)?;
+    not_reserved(&link.path, &link.because)?;
     rootfs
         .remove(&link.path)
         .and_then(|_| rootfs.link(&link.path, &link.target))

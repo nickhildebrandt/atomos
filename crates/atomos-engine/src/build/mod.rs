@@ -743,7 +743,8 @@ fn held(
     // makes the caches of what is left, each builder held to the paths it
     // declares, and what that lays asked the rules a path answers by itself
     // (roadmap M15.102, CONTRIBUTING §15.18).
-    progress::stage(watching, at.audit, || fit_to_ship(config, &assembled))?;
+    let own = progress::stage(watching, at.audit, || fit_to_ship(config, &assembled))?;
+    assembled.warnings.extend(own);
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
@@ -1338,18 +1339,44 @@ fn starts_within_their_tasks(config: &Config, file: &str, rootfs: &Rootfs) -> Re
     atomos_config::warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))
 }
 
-/// The finished tree audited (`audit::fit_to_ship`), and what it holds held
-/// to what its composition derives: its accounts and groups, by the modules
-/// that ran (roadmap M15.108).
-fn fit_to_ship(config: &Config, assembled: &Assembled) -> Result<(), Error> {
-    audit::fit_to_ship(&assembled.rootfs)?;
+/// The finished tree audited (`audit::fit_to_ship`), nothing in it setting
+/// a persistent place of the machine again at every start
+/// (`audit::nothing_set_again_at_start`), and what it holds held to what
+/// its composition derives: its accounts and groups, by the modules that
+/// ran (roadmap M15.108). What a person's own file or service sets again is
+/// theirs: a warning each, held until acknowledged.
+fn fit_to_ship(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error> {
+    let image = &assembled.rootfs;
+    audit::fit_to_ship(image)?;
+    let places = crate::tmpfiles::reach::persistent(config, image);
+    let own = audit::nothing_set_again_at_start(image, &places, &audit::Own::of(config))?;
     let modules: BTreeSet<&str> = assembled
         .plan
         .steps
         .iter()
         .map(|step| step.module.word())
         .collect();
-    crate::derived::accounts(config, &modules, &assembled.rootfs).map_err(Error::from)
+    crate::derived::accounts(config, &modules, image).map_err(Error::from)?;
+    Ok(own.into_iter().map(set_again).collect())
+}
+
+/// The warning of a person's own `found`, which sets a persistent place
+/// again at every start: about its file or unit.
+fn set_again(found: audit::SetAgain) -> Warning {
+    let at = found
+        .line
+        .map_or_default(|line| format!(", at line {line},"));
+    Warning::held(
+        &warnings::STATE_SET_AGAIN_AT_START,
+        format!("{}{at} {}: {}", found.file, found.said, found.place),
+        format!(
+            "{}{at} sets the state of {}, {}, again at every start: {}. A place that outlives a \
+             start is given its state once, by what makes it, and a departure from it is said, \
+             never put right",
+            found.file, found.place, found.what, found.said
+        ),
+    )
+    .of(found.file)
 }
 
 /// The Debian the image's packages are, out of what `base-files` says in
