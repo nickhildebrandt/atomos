@@ -11,7 +11,7 @@
 //! library takes the hand-over to the first instance (uiapplication1);
 //! until then GLib reads the command line.
 
-use atomos_arguments::{Command, FAILURE, Program, SUCCESS, USAGE};
+use atomos_arguments::{APP_SERVICE, Command, FAILURE, Program, SUCCESS, USAGE};
 
 /// The Clocks' command line.
 pub static COMMAND_LINE: Program = Program {
@@ -28,6 +28,7 @@ static EXITS: [&atomos_arguments::Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 static ROOT: Command = Command {
     description: "Shows the world's clocks, the alarms, the stopwatch and the timers. A second \
                   start shows the window of the first.",
+    flags: &[&APP_SERVICE],
     exits: &EXITS,
     ..Command::named(
         "atomos-clocks",
