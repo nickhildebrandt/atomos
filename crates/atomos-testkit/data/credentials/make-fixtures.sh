@@ -26,9 +26,6 @@
 #   host.cred           sealed with a host secret alone
 #   tpm2.cred           sealed to the TPM by PCR 7+12 alone
 #   host-tpm2-pk.cred   sealed as sealed.cred is, beside a host secret
-#   staged.cred         sealed as atomos Setup stages the vault's passphrase
-#                       (decision 0258): tpm2-with-public-key,
-#                       policy-key.pem for PCR 11, PCR 7 alone by value
 set -euo pipefail
 out=$(realpath "$(dirname "$0")")
 work=$(mktemp -d)
@@ -60,5 +57,4 @@ seal host "$host_key" --with-key=host
 seal tpm2 "$host_key" --with-key=tpm2 --tpm2-device="$tpm" --tpm2-pcrs=7+12
 seal host-tpm2-pk "$host_key" --with-key=host+tpm2-with-public-key "${signed[@]}" \
     --tpm2-pcrs=7+12
-seal staged atomos-vault --with-key=tpm2-with-public-key "${signed[@]}" --tpm2-pcrs=7
 chmod 0644 "$out"/*.cred "$out/policy-key.pem"
