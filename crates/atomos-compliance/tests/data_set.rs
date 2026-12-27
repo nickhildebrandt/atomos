@@ -214,7 +214,6 @@ static ASKED: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
                 project: project.name.value.clone(),
                 at: atomos_config::error::Location { line: 1, column: 1 },
                 administrators: Vec::new(),
-                recovery: None,
                 brake: atomos_brake::limits::Limits::default(),
                 entries: atomos_brake::kept::Kept::default(),
             });
@@ -312,12 +311,12 @@ fn fixtures() -> Vec<atomos_config::schema::Config> {
         project: "gw".to_owned(),
         at: atomos_config::error::Location { line: 1, column: 1 },
         administrators: Vec::new(),
-        recovery: Some(atomos_config::schema::update::RecoveryKey {
-            key: key(AUTHORITY),
-            at: atomos_config::error::Location { line: 1, column: 1 },
-        }),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+    });
+    published.recovery = Some(atomos_config::schema::update::RecoveryKey {
+        key: key(AUTHORITY),
+        at: atomos_config::error::Location { line: 1, column: 1 },
     });
     let tunnelled = on(
         "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: headquarters\n    vlan: 10\n    range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: branch-office\n          address: 192.168.10.201\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
