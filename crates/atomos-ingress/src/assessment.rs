@@ -25,6 +25,13 @@
 //! - **Unprotected**, a fault of the version: its interface is there, and
 //!   the program does not protect it -- the loader refused, an attach that
 //!   failed, a port made again that nothing attached to.
+//! - **A card of a bond missing**, a fault of the hardware: the bond a
+//!   network is on is there, and a card the machine's binding names for it
+//!   is not. Said once for each such card, whatever number of networks
+//!   the bond carries, at the journal's critical level, and no fault of the
+//!   version: the bond's networks are served on its other cards, and the
+//!   card's own unit judges the card once it is here (decision 0086, *A
+//!   card of a bond*). Nothing waits for it: this is the boot's one look.
 //! - **Unserved**, a fault of the version: the program protects a network
 //!   Kea serves, and within [`PATIENCE`] its Kea holds no packet socket on
 //!   its interface -- a configuration Kea refuses, a Kea that fails at every
@@ -38,6 +45,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
@@ -152,6 +160,30 @@ pub fn assessed(attachment: &Attachment, context: &Context, tables: &Tables) -> 
         }
     }
     Assessed::Protected(port)
+}
+
+/// Each card the machine's binding gives a bond that a network of
+/// `attachments` is on -- its interface there, its port a bond -- and that
+/// is not here, as the kernel lists interfaces under `interfaces`: its
+/// socket and the bond's name, each card once.
+fn cardless(attachments: &[Attachment], interfaces: &Path) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for attachment in attachments {
+        let Ok((port, _)) = arrivals::<std::io::Error>(attachment, interfaces) else {
+            continue;
+        };
+        let Some(bond) = ports::bond(interfaces, port) else {
+            continue;
+        };
+        for socket in &attachment.sockets {
+            if ports::card(interfaces, socket).is_none()
+                && !out.iter().any(|(said, _)| said == socket)
+            {
+                out.push((socket.clone(), bond.clone()));
+            }
+        }
+    }
+    out
 }
 
 /// Whether the Kea of the network on `interface` holds a packet socket on
@@ -290,6 +322,19 @@ pub fn run<K: Kernel>(
             faulted.push(interface.as_str());
         }
     }
+    for (socket, bond) in cardless(&attachments, &context.interfaces) {
+        say(
+            journal,
+            Priority::Critical,
+            format!(
+                "the card {socket}, which the machine's binding gives the bond {bond}, is not \
+                 here: a fault of the machine's hardware or its wiring, which no restart mends \
+                 and no other version would -- the version is not faulted for it, the bond's \
+                 networks are served on its other cards, and the card is judged by its own unit \
+                 once it is here"
+            ),
+        );
+    }
     if faulted.is_empty() {
         return 0;
     }
@@ -398,10 +443,9 @@ mod tests {
             pins: root.join("bpf"),
             interfaces: root.join("net"),
             protected: root.join("protected"),
+            cards: root.join("cards"),
             kea: root.join("kea"),
             packets: root.join("packet"),
-            settling: std::time::Duration::ZERO,
-            links: Context::of_the_machine().links,
         };
         std::fs::create_dir(&context.kea).expect("Kea's state");
         for (name, ifindex, iflink) in [
@@ -555,6 +599,65 @@ mod tests {
         assert!(!Assessed::Absent(Vec::new()).faults_the_version());
         assert!(!Assessed::Protected(3).faults_the_version());
         assert!(Assessed::Unmade(Vec::new()).faults_the_version());
+    }
+
+    /// Verifies: REQ-FIREWALL-220. Technique: decision-table, partition. Oracle: specification.
+    ///
+    /// The classes of a bond's cards -- one here, one by its address and
+    /// one by its slot not -- with two networks on the bond, and networks
+    /// on no bond or on a bond not here: decision 0086, *A card of a bond*,
+    /// and Q-499, a card missing a fault of the hardware, said once and no
+    /// failed boot.
+    #[test]
+    fn a_card_of_a_bond_that_is_not_here_is_said_once_as_the_hardware_s_fault() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        // `guests`, a VLAN on the bond, at 8: judged on the bond's card.
+        let guests = context.interfaces.join("guests");
+        std::fs::create_dir(&guests).expect("an interface");
+        std::fs::write(guests.join("ifindex"), "8\n").expect("its index");
+        std::fs::write(guests.join("iflink"), "4\n").expect("its link");
+        std::fs::create_dir_all(context.protected.join("guests")).expect("a directory");
+        statement::state(&context.protected, "guests", 4).expect("stated");
+        let mut kernel = protecting();
+        kernel.entries.insert([5, 20], [1, 8]);
+        let (code, journal) = ran(
+            &[
+                "3:trunk+52:54:00:00:00:01+52:54:00:00:00:02+pci-0000:00:06.0=early",
+                "8:guests/20+52:54:00:00:00:01+52:54:00:00:00:02+pci-0000:00:06.0=early",
+            ],
+            &context,
+            &mut kernel,
+        );
+        // No fault of the version: the bond's networks are protected on the
+        // card that is here.
+        assert_eq!(code, 0, "{journal}");
+        assert!(
+            journal
+                .contains("<6>atomos-ingress: the ingress program protects guests on the port 4\n"),
+            "{journal}"
+        );
+        // Each card that is not here said once, critically, for the two
+        // networks on the bond; the card that is here, never.
+        for socket in ["52:54:00:00:00:02", "pci-0000:00:06.0"] {
+            let said = format!(
+                "<2>atomos-ingress: the card {socket}, which the machine's binding gives the \
+                 bond trunk, is not here: a fault of the machine's hardware or its wiring"
+            );
+            assert_eq!(journal.matches(&said).count(), 1, "{socket}: {journal}");
+        }
+        assert!(!journal.contains("the card 52:54:00:00:00:01"), "{journal}");
+        // A network on no bond, or on a bond that is not here, says no card.
+        let (code, journal) = ran(
+            &[
+                "1:lan+pci-0000:00:03.0=early",
+                "6:wan+52:54:00:00:00:06=early",
+            ],
+            &context,
+            &mut protecting(),
+        );
+        assert_eq!(code, 0, "{journal}");
+        assert!(!journal.contains("the card "), "{journal}");
     }
 
     #[test]

@@ -79,21 +79,20 @@ pub use hardening::{
     CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console,
     CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt,
     ENGINE_EXPOSURE, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN,
-    INGRESS_ATTACH_EXPOSURE, INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
-    K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS,
-    MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE,
-    POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE,
-    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT,
-    Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
-    SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE,
-    SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE,
-    TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE,
-    TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE,
-    TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
-    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding,
-    VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, ZED_EXPOSURE, ceilings,
-    graphics_device_rules, holding, pattern_matches, researched, udisks_declared,
-    udisks_mount_options, unprofiled_on,
+    INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE,
+    KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS, MASKED_UNITS, NAMING,
+    NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE, POWER_EXPOSURE, POWER_UNIT,
+    REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED,
+    RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE,
+    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE,
+    SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT,
+    TELEMETRY_EXPOSURE, TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
+    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
+    TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
+    UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED,
+    UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
+    ZED_EXPOSURE, ceilings, graphics_device_rules, holding, pattern_matches, researched,
+    udisks_declared, udisks_mount_options, unprofiled_on,
 };
 pub use health::CRASH_STORE;
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -662,6 +661,23 @@ pub enum Check {
         /// Every network Kea serves that arrives on the card, `interface`'s
         /// own among them.
         networks: Vec<String>,
+    },
+    /// The card `socket` of the bond `interface`'s network is on taken off
+    /// its bus and found again, as a card plugged in while the machine runs:
+    /// the bond stays, and every network's Kea runs on in the start it ran
+    /// in throughout -- the bond's networks' too; once the card is back, at
+    /// a new index, its own unit has judged it -- the image's program runs
+    /// on it, and a DHCP discovery tagged `vlan` arriving on it is judged as
+    /// the network's, numbered `number` (decision 0086).
+    IngressCardReturned {
+        /// The interface, a network's that Kea serves on a bond.
+        interface: String,
+        /// The network's number, as its attachment carries it.
+        number: u32,
+        /// The VLAN it arrives tagged with, 0 for none.
+        vlan: u16,
+        /// The card, by the socket the machine's binding names it by.
+        socket: String,
     },
     /// The VLAN `interface` taken down and made again by NetworkManager, its
     /// port staying: another interface, at another index. The network's
