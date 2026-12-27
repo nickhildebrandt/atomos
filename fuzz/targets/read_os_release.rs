@@ -24,7 +24,7 @@ fn exercise(data: &[u8]) {
     let stated = Stated::read(text);
     let mut written = String::new();
     if let Some(version) = &stated.version {
-        assert!(atomos_update::manifest::is_version(version), "{version:?}");
+        assert!(atomos_update_interface::is_version(version), "{version:?}");
         written.push_str(&format!("{VERSION}={version}\n"));
     }
     if let Some(declaration) = &stated.declaration {
