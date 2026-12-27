@@ -352,9 +352,10 @@ and the reasons are on [their own page](migrations.md).
 A module somebody adds to their own clone of atomos declares its state the
 same way, through the same types and checked by the same rules: atomos has
 no plugin interface beside the module kit (the owner, 2026-12-23).
-`Module::migrations` is where a module declares its state for now; when the
-module kit gathers a module's declarations into one `Declarations` value
-(roadmap M16.1), its migrations move there.
+`Module::migrations` is where a module declares its state. One
+`Declarations` value of a module, gathered by the module kit, is not built
+until the block modulekit (roadmap M3.137) lands; its migrations move there
+then.
 
 ## Related
 
