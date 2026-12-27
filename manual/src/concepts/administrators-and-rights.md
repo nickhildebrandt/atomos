@@ -259,17 +259,13 @@ says by itself:
   and ask for root's password, which no account has: no shell opens there,
   and pressing Enter starts the machine's own start again.
 
-One shell can still open on a console, and only when someone asks for it
-before the machine starts: the **rescue shell** (decision 0102). It is a
-root shell with no login, which the machine opens on its console when a
-start fails -- in the initramfs when the image itself would not mount, or
-in the image when only its init failed -- if, and only if, the kernel's
-command line says `atomos.rescue`. A machine that starts under Secure Boot
-takes its command line from its signed image alone, so there the shell opens
-only where the image's own line says so. Without Secure Boot, whoever stands at the machine
-can add `atomos.rescue` to the boot loader's line for one start, and is
-given that shell when the start fails; a machine others can reach in person
-is kept under Secure Boot for that reason as well.
+No shell opens on a console at all, before a start or after one fails:
+the machine's boot image carries none, and a word added to the boot
+loader's line to ask for one stops the start rather than opening anything.
+A start that fails says why on the console instead, in one sentence: what
+was being attempted, the cause, and what comes next. A new version that
+does not start gives way to the version before by itself
+([Troubleshoot a boot](../guides/installing/troubleshoot-a-boot.md)).
 
 A machine whose network does not come up is therefore not reached at its
 console. Read what its console says, then:
