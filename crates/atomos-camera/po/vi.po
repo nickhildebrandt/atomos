@@ -91,18 +91,6 @@ msgstr "Không thể phát luồng máy ảnh"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr ""
-
-msgid "Contents"
-msgstr ""
-
-msgid "Copy to Clipboard"
-msgstr ""
-
-msgid "Open Link"
-msgstr ""
-
 msgid "Picture Mode"
 msgstr "Chế độ ảnh"
 
@@ -127,6 +115,18 @@ msgstr "Đổi máy ảnh"
 
 msgid "Select Camera"
 msgstr "Chọn máy ảnh"
+
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
