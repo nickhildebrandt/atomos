@@ -156,6 +156,7 @@ proptest! {
 
     #[test]
     fn every_timer_written_reads_back_equal(
+        id in "[0-9a-f]{32}",
         duration in 1..=MAXIMUM,
         name in "\\PC{0,40}",
         state in 0..timer::State::ALL.len(),
@@ -163,7 +164,7 @@ proptest! {
         ran in any::<u64>(),
         colour in colour(),
     ) {
-        let mut written = Timer::new(duration, name);
+        let mut written = Timer::new(id, duration, name);
         written.colour = colour;
         let started = Duration::from_nanos(started);
         match timer::State::ALL[state] {

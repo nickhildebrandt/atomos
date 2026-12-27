@@ -23,7 +23,6 @@ use atomos_syscall::net::{
     self, AddressFamily, SocketAddrLink, SocketAddrPppoe, SocketType, Waiting, eth,
 };
 use atomos_syscall::ppp::{self, NetworkProtocol, NetworkProtocolMode};
-use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
 use atomos_syscall_process::Errno;
 
 use super::heard_within;
@@ -255,12 +254,7 @@ fn received(channel: &ppp::Channel, wire: &OwnedFd) {
 /// The calls that need `CAP_NET_ADMIN`, without it: the process's
 /// capabilities given up, for good.
 fn without_capabilities(index: u32) {
-    let none = CapabilitySet::empty();
-    let dropped = atomos_syscall::thread::set_capabilities(CapabilitySets {
-        effective: none,
-        permitted: none,
-        inheritable: none,
-    });
+    let dropped = atomos_syscall::thread::give_up_capabilities();
     if told("drop-capabilities", dropped, nothing).is_some() {
         told("unit-unprivileged", ppp::new_unit(Waiting::Blocks), nothing);
         told(

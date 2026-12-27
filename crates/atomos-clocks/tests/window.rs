@@ -31,6 +31,7 @@ use atomos_clocks_alarms::clocks::Clocks;
 use atomos_clocks_alarms::engine::Engine;
 use atomos_clocks_alarms::service::{Service, Setup};
 use atomos_clocks_interface::interface::{self, Call};
+use atomos_clocks_model::alarm::Identifiers;
 use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::layout as widths;
@@ -110,6 +111,18 @@ pub(crate) const SECOND: Duration = Duration::from_secs(1);
 /// system clock's tests.
 pub(crate) const TENTH: Duration = Duration::from_millis(100);
 
+/// Identifiers of a key drawn from the kernel's randomness, as the
+/// system's clock draws its own.
+pub(crate) fn identifiers() -> Identifiers {
+    Identifiers::drawn().unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// A new identifier of the tests' own, never given before.
+pub(crate) fn new_id() -> String {
+    static IDENTIFIERS: std::sync::LazyLock<Identifiers> = std::sync::LazyLock::new(identifiers);
+    IDENTIFIERS.new_id()
+}
+
 /// A fixed clock at [`START`] in Berlin, its words English.
 pub(crate) fn clock() -> Clock {
     clock_in("Europe/Berlin")
@@ -119,7 +132,7 @@ pub(crate) fn clock() -> Clock {
 pub(crate) fn clock_in(zone: &str) -> Clock {
     let zone = TimeZone::get(zone).unwrap_or_else(|error| panic!("{zone}: {}", said(&error)));
     let wall = Timestamp::from_second(START).unwrap_or_else(|error| panic!("{}", said(&error)));
-    Clock::fixed(wall, zone, BOOT, Words::english())
+    Clock::fixed(wall, zone, BOOT, Words::english(), identifiers())
 }
 
 /// A fixture directory of this target's.
