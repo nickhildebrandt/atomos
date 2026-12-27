@@ -1188,8 +1188,8 @@ pub const UNHELD: &[Debt] = &[
     },
     Debt {
         unit: "atomos-early-key.service",
-        reason: "the storage module's unit that keeps a pool's early key sealed: root, under the \
-             baseline, never measured",
+        reason: "the storage module's unit that loads a pool's early key into its early \
+             datasets, or makes them with it: root, under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-01-15",
