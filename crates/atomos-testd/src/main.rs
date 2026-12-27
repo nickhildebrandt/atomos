@@ -52,8 +52,11 @@
 //! root, it traces a rest of the desktop's through the kernel, its wakeups
 //! and its frames, as `trace-rest` ([`rest_trace`]). A breaker that sets a
 //! zone in a network's view of the resolver, and takes it away again, runs
-//! it as `view-local-zone` and `view-local-zone-remove`, over Unbound's
-//! control socket by atomos's own client ([`resolver`], decision 0313).
+//! it as `view-local-zone` and `view-local-zone-remove`, and the claim that
+//! nothing leaves in the clear has the resolver forget the servers it found
+//! out of reach and list its authority zones as `flush-infra` and
+//! `list-auth-zones` -- each over Unbound's control socket by atomos's own
+//! client ([`resolver`], decision 0313).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -601,29 +604,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // The device the breaker of `sockets-attributed` makes, whose
         // socket no process holds, and takes away (roadmap M3.170).
         Some(verb @ ("vxlan" | "unlink")) => exited(verb, sockets::unowned::verb(verb, rest)),
-        // A SYN from a source of the prober's choosing, what answers one,
-        // and a flood of them while a client connects beside it.
-        Some("send-syn") => probe::forged::send_syn(rest, probe::forged::raw_sender),
-        Some("watch-segments") => probe::forged::watch_segments(
-            rest,
-            probe::forged::packet_receiver,
-            probe::forged::ANSWERED_WITHIN,
-        ),
-        // A flood of DHCP discoveries for made-up hardware addresses, sent in
-        // the manner its argument says, while a client asks beside it
-        // (decision 0086).
-        Some("flood-discoveries") => probe::starvation::flood_discoveries(
-            rest,
-            probe::starvation::packet_socket,
-            (
-                &probe::starvation::STARVATION,
-                probe::clock::counting(std::path::Path::new(probe::clock::PORT)),
-            ),
-        ),
-        // A DHCP discovery and request sent tagged with a VLAN's id, as a
-        // host on the VLAN sends them, from the card that carries the
-        // port's untagged network, and what answers them (roadmap M5.270).
-        Some("ask-from-vlan") => probe::alone::asked_from_vlan(rest),
         // A device's announcements by multicast DNS or SSDP, what the
         // machine's reflector sends a client on another network, and a
         // flood of one device's announcements (roadmap M5.68).
@@ -653,22 +633,73 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // A desktop's rest traced by the kernel, its wakeups and frames
         // (roadmap M22.456).
         Some("trace-rest") => rest_trace::trace_rest(rest, &mut std::io::stdout()),
-        // A zone of a view of the machine's resolver set and taken away, as
-        // a breaker of a name a network's view answers asks (decision 0313).
-        Some("view-local-zone") => exited(
-            "view-local-zone",
-            resolver::view_local_zone(rest, std::path::Path::new(atomos_unbound_control::SOCKET)),
-        ),
-        Some("view-local-zone-remove") => exited(
-            "view-local-zone-remove",
-            resolver::view_local_zone_remove(
+        // The machine's resolver told over its control socket by atomos's
+        // own client: a breaker's zone of a network's view set and taken
+        // away, and what the claim that nothing leaves in the clear asks of
+        // it (`dns:nothing_in_the_clear`, decision 0313).
+        Some(
+            verb @ ("view-local-zone"
+            | "view-local-zone-remove"
+            | "flush-infra"
+            | "list-auth-zones"),
+        ) => exited(
+            verb,
+            resolver::verb(
+                verb,
                 rest,
                 std::path::Path::new(atomos_unbound_control::SOCKET),
+                &mut std::io::stdout(),
             ),
         ),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
+        // A program the daemon starts, at the weight it is given before it
+        // becomes the program: what the daemon starts through itself
+        // (`answer::weighing`).
+        Some(answer::WEIGHED) => exited(
+            answer::WEIGHED,
+            answer::weighed_run(rest).map(|never| match never {}),
+        ),
+        Some(other) => return attacking(other, rest),
+        None => return None,
+    })
+}
+
+/// What the prober runs inside a network namespace to attack a machine:
+/// forged SYNs and their floods, a flood of DHCP discoveries, and threads
+/// and memory held above its base -- how it ended, or none where `command`
+/// is no such attack.
+fn attacking(command: &str, rest: &[String]) -> Option<ExitCode> {
+    Some(match Some(command) {
+        // A SYN from a source of the prober's choosing, what answers one,
+        // and a flood of them while a client connects beside it.
+        Some("send-syn") => probe::forged::send_syn(rest, probe::forged::raw_sender),
+        Some("watch-segments") => probe::forged::watch_segments(
+            rest,
+            probe::forged::packet_receiver,
+            probe::forged::ANSWERED_WITHIN,
+        ),
+        Some("flood-syns") => probe::forged::flood_syns(
+            rest,
+            (probe::forged::raw_sender, probe::forged::packet_receiver),
+            &probe::forged::FLOOD,
+        ),
+        // A flood of DHCP discoveries for made-up hardware addresses, sent in
+        // the manner its argument says, while a client asks beside it
+        // (decision 0086).
+        Some("flood-discoveries") => probe::starvation::flood_discoveries(
+            rest,
+            probe::starvation::packet_socket,
+            (
+                &probe::starvation::STARVATION,
+                probe::clock::counting(std::path::Path::new(probe::clock::PORT)),
+            ),
+        ),
+        // A DHCP discovery and request sent tagged with a VLAN's id, as a
+        // host on the VLAN sends them, from the card that carries the
+        // port's untagged network, and what answers them (roadmap M5.270).
+        Some("ask-from-vlan") => probe::alone::asked_from_vlan(rest),
         // Threads held above a machine's base, up to a most, until stopped:
         // the attack of `exhaustion:thread_bomb` (decision 0152).
         Some("hold-threads") => threads::hold_threads(rest),
@@ -677,18 +708,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // the attack of `exhaustion:memory_bomb` and `memory_files`
         // (decision 0152).
         Some("fill-memory") => fill::fill_memory(rest),
-        // A program the daemon starts, at the weight it is given before it
-        // becomes the program: what the daemon starts through itself
-        // (`answer::weighing`).
-        Some(answer::WEIGHED) => exited(
-            answer::WEIGHED,
-            answer::weighed_run(rest).map(|never| match never {}),
-        ),
-        Some("flood-syns") => probe::forged::flood_syns(
-            rest,
-            (probe::forged::raw_sender, probe::forged::packet_receiver),
-            &probe::forged::FLOOD,
-        ),
         _ => return None,
     })
 }
@@ -1969,6 +1988,7 @@ mod tests {
             "grant-device",
             "view-local-zone",
             "view-local-zone-remove",
+            "flush-infra",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
@@ -1980,6 +2000,11 @@ mod tests {
         // called, and ended as a failure.
         assert_eq!(
             super::subcommand(&arguments(&["atomos-testd", "manager-out-of-reach", "x"])).map(exit),
+            Some(exit(std::process::ExitCode::FAILURE))
+        );
+        // And one that takes nothing, given something.
+        assert_eq!(
+            super::subcommand(&arguments(&["atomos-testd", "list-auth-zones", "all"])).map(exit),
             Some(exit(std::process::ExitCode::FAILURE))
         );
         // Told what it needs, but unable to do it: said why, and ended as a
