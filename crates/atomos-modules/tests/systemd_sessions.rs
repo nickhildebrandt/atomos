@@ -10,11 +10,11 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
     Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, Pids, ProgramManifest,
-    Recovery, Restart, Root, Screen, Session, Slice, User,
+    Recovery, Restart, Root, SESSION_TYPE, Screen, Session, Slice, User,
 };
 use atomos_programs::{HomeBase, HomePlace};
 
-use common::units::{directives, plain, unit_of};
+use common::units::{directives, plain, unit_of, variable};
 
 /// A program that draws on the screen, as the kiosk's does.
 fn on_the_screen() -> ProgramManifest {
@@ -329,7 +329,7 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
                 console: 1,
                 screen,
             }),
-            environment: [("XDG_SESSION_TYPE".to_owned(), "wayland".to_owned())].into(),
+            environment: [(SESSION_TYPE, "wayland".to_owned())].into(),
             ..on_the_screen()
         }));
         let said: Vec<String> = unit
@@ -461,9 +461,9 @@ fn a_session_that_cannot_be_said_is_refused() {
         // would take away again: each of the two refused by its name.
         (
             ProgramManifest {
-                environment: [("XDG_RUNTIME_DIR", "/run/atomos-kiosk")]
+                environment: [(variable("XDG_RUNTIME_DIR"), "/run/atomos-kiosk")]
                     .into_iter()
-                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .map(|(name, value)| (name, value.to_owned()))
                     .collect(),
                 ..on_the_screen()
             },
@@ -471,9 +471,9 @@ fn a_session_that_cannot_be_said_is_refused() {
         ),
         (
             ProgramManifest {
-                environment: [("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/bus")]
+                environment: [(variable("DBUS_SESSION_BUS_ADDRESS"), "unix:path=/run/bus")]
                     .into_iter()
-                    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                    .map(|(name, value)| (name, value.to_owned()))
                     .collect(),
                 ..on_the_screen()
             },
@@ -502,11 +502,11 @@ fn a_compositor_s_unit_that_says_how_mesa_draws_again_is_refused() {
             &mut Rootfs::new(),
             atomos_modules::systemd::ID,
             &Service::declared(ProgramManifest {
-                environment: [(name.to_owned(), value.to_owned())].into(),
+                environment: [(name, value.to_owned())].into(),
                 ..on_the_screen()
             }),
         )
-        .expect_err(name)
+        .expect_err(name.word())
         .to_string();
         assert!(
             said.ends_with(&format!(
@@ -827,7 +827,7 @@ fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() 
     two.directories.runtime.push("other".to_owned());
     let mut set = of_the_person_s_session();
     set.environment
-        .insert("XDG_CONFIG_HOME".to_owned(), "/x".to_owned());
+        .insert(variable("XDG_CONFIG_HOME"), "/x".to_owned());
     for (service, said) in [
         (
             dynamic,
