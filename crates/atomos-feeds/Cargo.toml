@@ -102,7 +102,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # A database packed with gzip, as DB-IP packs it, by the one encoder
-# (C-FORMATS-1).
+# (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
 # dev-dependency's alone).

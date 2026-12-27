@@ -348,6 +348,10 @@ const BATCHES: usize = 100;
     coverage,
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_batch_is_made_a_request_and_coded_within_its_budget() {
     use atomos_testkit::budget::held::{self, Count};
     use atomos_testkit::budget::{Absolute, Statistic};
