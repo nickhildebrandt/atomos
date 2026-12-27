@@ -4,8 +4,8 @@
 //! sealed to its TPM on the first boot, opened at every boot after, a new
 //! one sealed on another TPM -- said by its claim -- one of each boot's own
 //! without a TPM, the sealed one opened again once the TPM is back, and a
-//! credential planted on the ESP in its place refused by PID 1 and never
-//! opened.
+//! credential planted on the ESP in its place -- another image's among
+//! them -- refused by PID 1 and never opened.
 
 #![expect(
     clippy::print_stderr,
@@ -37,8 +37,9 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     // until the machine stops, the console and the claim say why, and the
     // key the TPM keeps survives it -- the TPM back, the machine answers
     // with it again. Then a credential planted on the ESP in the key's
-    // place, sealed some weaker way: refused by PID 1 before anything opens
-    // it, and a new key sealed in its place.
+    // place, sealed to another image's policy key, or some weaker way:
+    // refused by PID 1 before anything opens it, and a new key sealed in its
+    // place.
     let at = workspace();
     let configuration =
         changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
@@ -169,12 +170,20 @@ fn unkept_without_a_tpm(at: &Path, kept: &str) {
 /// keeps `key`, started with a credential planted on its ESP in the key's
 /// place -- the ESP is not signed -- sealed with systemd's null key, and
 /// with a host secret, both of which `systemd-creds decrypt` would open
-/// however it is told: PID 1 refuses each, saying why, nothing opens it,
+/// however it is told; and one sealed as atomos seals it, but on another TPM
+/// to another image's PCR public key, as an image signed with another
+/// machine's policy key, or one made anew, seals its own when it is started
+/// from the same ESP: PID 1 refuses each, saying why, nothing opens it,
 /// and the machine answers with a new key, sealed in its place, which the
 /// claim says.
 fn refused_where_planted(at: &Path, tpm: &Path, key: String) {
     let mut answered = vec![key];
     for (name, credential, why) in [
+        (
+            "planted-other-image",
+            atomos_testkit::credentials::SEALED,
+            "it is sealed to another public key than the image's",
+        ),
         (
             "planted-null",
             atomos_testkit::credentials::NULL,

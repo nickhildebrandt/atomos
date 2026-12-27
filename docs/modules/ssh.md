@@ -379,6 +379,21 @@ again and again keep the machine's first identity there. Where the change
 was real -- a board replaced -- the administrator deletes `ssh/host.old`, so
 that the next replacement is set aside in its turn.
 
+**Two images that take turns on one ESP.** A machine's images sign their PCR
+policy with the machine's own key (`pcr-policy.key` in its keys directory,
+[decision 0065](../decisions/0065-the-signed-pcr-policy.md)), and
+`atomos-init` hands a sealed key on only where it is sealed to the image's.
+Take a second system on the same disk, started by a one-shot boot, whose
+image is signed with another policy key -- another machine's, of this
+project or another, or one made anew. It is refused the key the first
+sealed, as sealed to another public key, and makes one and seals it in its
+place; the first, started again, does the same to the second's. Each then
+answers with a new key at every turn. The first key refused is set aside as
+`ssh/host.old` and never written over, so the first system's key survives
+the turns: moved back over `ssh/host.tpm` before that system starts, it
+opens again. One reason more that a disk holds one installation
+([the laptop's desktop](../planning/the-laptop-desktop.md#the-desktop-and-the-release-runner-on-one-machine)).
+
 **A change of db or dbx is a new host key, today.** PCR 7 measures the
 Secure Boot databases, and the key is sealed to its value: an update that
 appends to dbx (M4.32), or a new db key, makes the next boot open nothing and
@@ -859,15 +874,18 @@ the agent holding the key `sshd` names and `sshd` given none -- and
 `ssh-keyscan` from outside is shown the same Ed25519 key both times and no
 key of another kind. And
 `a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots`
-boots a machine with no pool eight times from one disk: on one TPM twice --
+boots a machine with no pool nine times from one disk: on one TPM twice --
 the first boot makes the key and seals it, the second opens it and makes
 none, and `ssh-keyscan` is shown the same key; on another TPM, the breaker,
 which opens nothing, says so on the console and seals a new key in its place,
 `ssh:host_key_sealed` failing on that boot;
 with no TPM twice, a key of each boot's own, the console saying why and
 `ssh:host_key_sealed` failing; on that TPM again, which opens the key it
-sealed; and twice more with a credential planted on its ESP in the key's
-place, sealed with systemd's null key and with a host secret: `atomos-init`
+sealed; and three times more with a credential planted on its ESP in the
+key's place, sealed as the sealing unit seals it but on another TPM to
+another image's PCR public key, as an image signed with another policy key
+started from the same ESP seals its own, and sealed with systemd's null key
+and with a host secret: `atomos-init`
 refuses each, saying why, nothing opens it, the machine answers with a new
 key, sealed in its place, and `ssh:host_key_sealed` fails saying why. Test images carry a signed PCR policy of a key of the run's own --
 the test's, never the machine's -- so that this is the path a machine takes

@@ -77,6 +77,35 @@ image**, because the alternatives are not open:
 - **A second disk: no.** The firmware starts the one USB disk it keeps an
   entry for; another needs the owner at the boot menu at every start.
 
+**A runner image built anew would cost the desktop its host key.** The
+runner's image of 2026-12-20 predates the sealed host key and makes a key at
+every start, so the desktop round learns it by a scan. An image built since
+seals its key to the TPM on the ESP, as `EFI/atomos/ssh/host.tpm`, and
+`atomos-init` opens only a key sealed to its own image's PCR policy key
+([ssh](../modules/ssh.md#the-host-keys-lifecycle)). The
+runner's images sign with the key its build made on 2026-12-20, the
+desktop's with one made anew for it on 2026-12-22 (then `atomos build
+--new-pcr-policy-key`, today `atomos key create pcr-policy`):
+each would be refused the key the other sealed and seal its own in its
+place, so every start of either would answer with a new host key
+(`a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots`
+plants such a key, and it is refused). A runner built with the desktop's
+keys directory (`--keys`) would open the desktop's key instead, and with it
+everything the desktop seals to that policy. The desktop's first key would
+not be lost: the first key refused is set aside as `ssh/host.old` and never
+written over.
+
+So the runner is not built anew (the coordinator, 2026-12-27): it keeps its
+image of 2026-12-20 and makes a new key at every start. The desktop round
+takes that key by a scan from the home network and an HMAC over a secret on
+`/srv/work`, held outside this repository. That proves a system of this
+laptop answered -- every system started on it mounts `/srv/work` -- not
+that the runner's image did: a known gap, which stays until the runner
+ends. The runner ends when the disk is laid anew with pools (the owner,
+2026-12-26 21:18; the brief laptopzfs), which also keeps the journal across
+restarts; that relaying takes step 8's place below, unless step 8 comes
+first and ends the runner then.
+
 And the runner has little left to carry. Since 2026-12-18 stage 3 runs on
 `atomos-build4` ([M2.14](roadmap.md)); the laptop keeps the release key,
 sealed to its TPM, for the step that compares two builds' sums and signs
@@ -227,6 +256,8 @@ undone; none is taken before the one before it has been read back.
    writer needs to take updates. The 16.5 GiB they free stays free: it is
    not beside `atomos-work`. *Undone:* only by installing the runner's image
    again, kept with its build record on the coordinator's machine.
+   Laying the disk anew with pools (the owner, 2026-12-26 21:18) ends the
+   runner too, and takes this step's place where it comes first.
 
 ## Afterwards, every change is an update
 
