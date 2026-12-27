@@ -32,16 +32,11 @@ mod world;
 pub fn write(claims: &[Expectation]) -> String {
     let mut out = String::with_capacity(claims.len() * 96);
     for claim in claims {
-        let origin = match (claim.origin.line, claim.origin.column) {
-            (Some(line), Some(column)) => format!(
-                "{}{}:{line}:{column}",
-                claim.origin.file(),
-                claim.origin.field
-            ),
-            (Some(line), None) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
-            (None, _) => format!("{}:-", claim.origin.field),
-        };
-        let mut fields = vec![claim.id.clone(), level(claim.level).to_owned(), origin];
+        let mut fields = vec![
+            claim.id.clone(),
+            level(claim.level).to_owned(),
+            claim.origin.to_string(),
+        ];
         fields.extend(check(&claim.check));
 
         out.push_str(
@@ -313,6 +308,17 @@ pub enum Error {
         line: usize,
         /// What it says.
         word: String,
+    },
+    /// A place that is no origin as the claims say one (docs/boot/testd.md,
+    /// "origin"): what a refusal of the line would name.
+    #[error("line {line}: {said:?} is no place a configuration names, {why}")]
+    Unplaced {
+        /// The line.
+        line: usize,
+        /// What it says.
+        said: String,
+        /// Why `Origin`'s reader refuses it.
+        why: super::Unsaid,
     },
     /// A vault that opens in no way a test can hand it.
     #[error("line {line}: a vault that opens by {way:?}, which no test hands it")]

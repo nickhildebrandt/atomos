@@ -217,7 +217,7 @@ fn kept_for(config: &Config) -> Expectation {
         level: Level::Three,
         origin: Origin::in_the_project(
             "retention.security_evidence",
-            Some(config.retention.security_evidence.at.line),
+            Some(config.retention.security_evidence.at),
         ),
         check: in_effect("MaxRetentionSec", &held),
     }
@@ -255,7 +255,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
         return out;
     };
 
-    let on_the_pool = Origin::declared("pools.name", pool.name.defined.line());
+    let on_the_pool = Origin::placed("pools.name", &pool.name);
     out.push(boot_kept(on_the_pool.clone()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),

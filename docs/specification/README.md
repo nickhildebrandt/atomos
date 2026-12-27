@@ -3403,6 +3403,7 @@ at the rates that measurement assumes.
 | crates/atomos-yaml/src/excerpt.rs | critical | REQ-CONFIG-708 | the refused line with every value masked; a fault shows a secret or its length beside a refusal |
 | crates/atomos-yaml/src/lib.rs | major | [0126](../decisions/0126-atomos-yaml.md) | the crate's surface |
 | crates/atomos-yaml/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in an error, cosmetic |
+| crates/atomos-yaml/src/refused.rs | major | [0126](../decisions/0126-atomos-yaml.md); [0018](../decisions/0018-what-a-template-error-says.md) | a type's refusal at reading handed whole -- what is wrong, what is taken, what was there, what to do -- to the reader that places it; a fault says it as one line of text, at its place |
 | crates/atomos-yaml/src/resolution.rs | major | [0126](../decisions/0126-atomos-yaml.md) | what a plain scalar is; a fault reads a word as another kind, refused at the build |
 | crates/atomos-yaml/src/spanned.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a value with its place; a fault names another place |
 | crates/atomos-yaml/src/tree.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a text's nodes with their places; a fault refuses or misreads a text, visibly |
