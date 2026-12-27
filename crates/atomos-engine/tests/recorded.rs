@@ -5,9 +5,12 @@
 //!
 //! The archive is Debian's, as the verifier's fixtures hold it: trixie's own
 //! release file and trixie-security's, signed by Debian. A first build asks
-//! the archive; the build from its record asks snapshot.debian.org alone --
-//! a fixture of it here, and nothing that reaches the network -- and every
-//! address of the archive as it is now is a failed test.
+//! the archive; the build from its record asks it too, and takes the state
+//! the record names from snapshot.debian.org where the archive has none of
+//! it -- a fixture of each here, and nothing that reaches the network. Where
+//! the archive is still in that state, and how either way waits for an
+//! import, is tested with the lock list's, which takes it alike
+//! (`tests/lock.rs`).
 
 mod common;
 
@@ -19,32 +22,25 @@ use atomos_engine::recorded::{self, Origin, Recorded, Refusal};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, ReleaseFile};
 
-use common::archive::{SECURITY, TRIXIE, answered, import, not_found, snapshot, with_debian};
-
-/// The record of a build that heard `asked`, installing `packages`.
-fn record_of(asked: &Asked, packages: Vec<Package>) -> Recorded {
-    Recorded {
-        atomos: env!("CARGO_PKG_VERSION").to_owned(),
-        commit: None,
-        toolchain: None,
-        configuration: "gw".to_owned(),
-        archive: Archive::of(asked),
-        variables: Vec::new(),
-        steps: Vec::new(),
-        packages,
-        expected: atomos_engine::actions::Expectations::default(),
-    }
-}
+use common::archive::{
+    SECURITY, TRIXIE, answered, import, mirror_and_snapshot, not_found, record_of, snapshot,
+    with_debian,
+};
 
 /// What a build from `recorded` hears, installing packages: long after the
-/// release files stopped being valid, which a file taken as it was is
-/// verified as of the moment it was taken.
-fn heard(recorded: &Recorded, trixie: &'static str) -> Result<(upstream::Heard, Origin), Refusal> {
+/// release files stopped being valid -- the archive's answer then is none,
+/// and a file taken as it was is verified as of the moment it was taken --
+/// from the archive as the fixture `trixie` and snapshot.debian.org as the
+/// fixture `then`.
+fn heard(
+    recorded: &Recorded,
+    (trixie, then): (&'static str, &'static str),
+) -> Result<(upstream::Heard, Origin), Refusal> {
     recorded::heard(
         Some(recorded),
         (&with_debian(), &Cache::none()),
         (true, &Mirrors::network()),
-        &snapshot(trixie),
+        &mirror_and_snapshot(trixie, then),
         common::moment(1_900_000_000),
         &common::patience(Duration::ZERO),
     )
@@ -54,7 +50,8 @@ fn heard(recorded: &Recorded, trixie: &'static str) -> Result<(upstream::Heard, 
 fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() {
     let asked = answered("trixie.InRelease");
     let recorded = record_of(&asked, Vec::new());
-    let (heard, origin) = heard(&recorded, "trixie.InRelease").expect("as recorded");
+    let moved_on = ("trixie-updates.InRelease", "trixie.InRelease");
+    let (heard, origin) = heard(&recorded, moved_on).expect("as recorded");
     let Asked::Recorded {
         source,
         state,
@@ -101,18 +98,19 @@ fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() 
     assert_eq!(written.state, recorded.archive.as_ref().expect("one").state);
     assert!(written.answered);
 
-    // Every other file of the archive from the imports too.
+    // Every other file of the archive from the imports too, where the
+    // archive no longer has it.
     assert_eq!(
         origin
             .fetch(
                 "debian/pool/main/v/vim/vim.deb",
-                &snapshot("trixie.InRelease"),
+                &mirror_and_snapshot(moved_on.0, moved_on.1),
                 None
             )
             .ok(),
         Some((b"vim".to_vec(), Vec::new()))
     );
-    assert!(matches!(origin, Origin::Snapshot(_)));
+    assert!(matches!(origin, Origin::Pinned(..)), "{origin:?}");
 }
 
 #[test]
@@ -120,7 +118,7 @@ fn a_record_a_snapshot_says_otherwise_of_is_refused_naming_the_line() {
     // Recorded from trixie as it was in July, its index changed since: the
     // import the record's date leads to holds another index under that name.
     let recorded = record_of(&answered("trixie-2026-07-11.InRelease"), Vec::new());
-    let refused = heard(&recorded, "trixie.InRelease")
+    let refused = heard(&recorded, ("trixie.InRelease", "trixie.InRelease"))
         .expect_err("another state")
         .0;
     assert_eq!(
@@ -194,9 +192,12 @@ fn a_release_file_asked_for_and_not_recorded_or_recorded_and_not_asked_for_is_re
 #[test]
 fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
     let recorded = record_of(&answered("trixie.InRelease"), Vec::new());
-    let refused = heard(&recorded, "trixie-updates.Release")
-        .expect_err("not signed")
-        .0;
+    let refused = heard(
+        &recorded,
+        ("trixie-updates.InRelease", "trixie-updates.Release"),
+    )
+    .expect_err("not signed")
+    .0;
     assert!(refused.starts_with(&format!("{TRIXIE}: ")), "{refused}");
     let offline = recorded::heard(
         Some(&recorded),
@@ -294,8 +295,10 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
             static_built_using: Vec::new(),
         }],
     );
-    let (_, origin) = heard(&recorded, "trixie.InRelease").expect("as recorded");
-    let download = |url: &str, _: u64| snapshot("trixie.InRelease")(url);
+    let moved_on = ("trixie-updates.InRelease", "trixie.InRelease");
+    let (_, origin) = heard(&recorded, moved_on).expect("as recorded");
+    let fetch = mirror_and_snapshot(moved_on.0, moved_on.1);
+    let download = |url: &str, _: u64| fetch(url);
     let given = recorded::Taken::new(Some(&recorded), &origin, &download);
     let directory = common::directory("nowhere");
     let wanted = atomos_oci::fetch::Wanted {
@@ -308,11 +311,13 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
     let refused = atomos_error::said(
         &atomos_engine::pool::Fetcher::have(&given, &wanted).expect_err("in no import"),
     );
-    // The import the record's state is in, named with its answer.
+    // The archive, and the import the record's state is in, each named
+    // with its answer.
     assert_eq!(
         refused,
         format!(
-            "{}/pool/main/e/emacs/emacs.deb answered 404",
+            "no place it is at gave it: http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb \
+             answered 404; {}/pool/main/e/emacs/emacs.deb answered 404",
             import("debian", "20260912T093000Z")
         )
     );
