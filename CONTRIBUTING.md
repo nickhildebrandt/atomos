@@ -10159,12 +10159,14 @@ its reason: data, outside `ci/`.
 A register of the product's own Rust that admits breaches -- what the
 code does not yet do of the cryptography standard,
 `atomos_cryptography::policy::Status::Planned`, and what a configuration
-says that nothing builds, `atomos_config::unbuilt::PARTS` -- gives each
+says that nothing builds, `atomos_config::unbuilt::PARTS`, and what a
+finished image still sets again at every start,
+`atomos_config::repairs::RepairDebt` -- gives each
 row its debt, and the owner's grant where one widened it, as typed fields
 of the register's own type (`until`, `row`, `granted`), and its crate's
 test writes the register into a list of `ci/` --
 `ci/cryptography-planned.tsv`, `ci/configuration-unbuilt.tsv`,
-`@generated` and written again by `cargo xtask bless` -- and fails where
+`ci/repair-debts.tsv`, `@generated` and written again by `cargo xtask bless` -- and fails where
 the two differ. These rules then hold the register as a list of
 exceptions kept by hand, not as data a program wrote, against the base
 read from Git's objects as every list is: the Rust is never read a second
@@ -11350,8 +11352,44 @@ module's as well, never a right more for a unit of the person's session --
 save a dataset of an encrypted pool, mounted after those rules once the pool
 has its key, whose home stays root's until roadmap M6.39's open item: the
 held finding `unbuilt-encrypted-home`.
-No module writes another `tmpfiles.d` rule (held by the modules' contract
-test `only_the_storage_module_writes_a_tmpfiles_rule`).
+Both, and the storage module's owners of the homes on a filesystem of
+`mounts` (`/etc/tmpfiles.d/atomos-homes.conf`), are repairs of a persistent
+place at every start, which the owner refuses (D-20261226-1659,
+D-20261226-1701): they stand on the closed list
+`atomos_config::repairs::RepairDebt` until their carriers --
+05-datasetsonce, encryptedhomes and 01-homesonmounts -- set the state once,
+where it arises.
+
+**A `tmpfiles.d` line is written for a place in memory alone**
+(D-20261226-1701). `systemd-tmpfiles` applies every line at every start: on
+`/run`, `/tmp`, `/dev`, `/proc` or `/sys` that is how a place comes to be;
+on a place that outlives the start -- a dataset, a filesystem of `mounts`,
+the ESP, a home one of them holds -- it puts back an owner or a mode
+somebody changed, and makes a deleted place again, empty and without a
+word. A line is built by the one writer, `atomos_modules::tmpfiles`, for a
+`Place` its constructor proved below one of those five -- a persistent
+place has no constructor but a member of `RepairDebt`, the closed list
+that only shrinks, each member with its carrier; its last day and roadmap
+row are no field of it but belong in a debt's row of the list of repairs
+of `ci/` that the block repairaudit brings (the coordinator, Q-D1, D-3),
+written nowhere until then, and a test pins the list to its four members
+meanwhile -- and the system-file writer refuses every path in a directory
+`systemd-tmpfiles` reads, the system's or a person's. What packages bring
+is held by the image's audit, a security invariant of class S
+(`atomos_engine::audit`): every `tmpfiles.d` file the finished image has,
+the system's and a person's, read by its grammar (`atomos_engine::tmpfiles`),
+and the commands whose program directly changes a place's state of each
+service a package brings that runs -- named by a link of a `.wants` or
+`.requires` directory, the machine's or the packages' own static ones, or
+started by a timer, socket or path unit so named, with the drop-ins the
+packages ship over it -- and of a person's `services:`, refuse the image
+where they reach a persistent place of the machine and no member names
+them. A line reaches below its path, across the mounts there, only by `C`
+or a recursive `Z`, `A`, `T`, `H` or `K`; an age, `D`, `e` and `R` clean
+or remove at their path's own mount, as systemd does. atomos's own units
+are not read: what a module writes is its decision, held by its tests. A
+person's own `files:` or `services:` raise `state-set-again-at-start`,
+held until acknowledged.
 
 Where a service of atomos's own owns nothing that outlasts it, it runs as a
 **user of the moment** (`DynamicUser=yes`), and such a user **leaves nothing

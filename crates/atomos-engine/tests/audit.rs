@@ -10,6 +10,11 @@
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
 
+/// What sets a persistent place again at every start: a package's, systemd's
+/// or a person's line of tmpfiles.d and a service's command (REQ-PERM-279).
+#[path = "audit/tmpfiles.rs"]
+mod tmpfiles;
+
 /// A tree with one file in it.
 fn holding(path: &str, contents: &str) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
