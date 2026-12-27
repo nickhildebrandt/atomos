@@ -61,7 +61,7 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::effective::{self, Named, Requested, Unheld};
-use super::profile::Language;
+use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Release};
 use super::reason::Reason;
 use super::source::Source;
 use super::value::{Citations, Sha256, Word};
@@ -413,13 +413,120 @@ pub enum Unbuildable {
          a define with the value it records"
     )]
     ValuedSymbol(String),
-    /// A meson switch on `auto_features`, which every meson plan sets
-    /// itself.
+    /// A switch on an option the plan sets and holds itself.
     #[error(
-        "{0}: every meson build is configured with -Dauto_features=disabled, which its plan \
-         sets and holds; a feature the build takes is a switch of its own"
+        "{name}: every {kind} build is configured with {passed}, which its plan sets and holds; \
+         {instead}"
     )]
-    PlanOwned(String),
+    PlanOwned {
+        /// What the switch switches.
+        name: String,
+        /// The kind of build.
+        kind: &'static str,
+        /// What the plan passes.
+        passed: &'static str,
+        /// What a recipe does instead.
+        instead: &'static str,
+    },
+    /// A switch on a setting of the build system's own, not its project's.
+    #[error(
+        "{0}: a setting of the build system's own, not its project's -- the compiler, the \
+         compile and link flags, instrumentation, what the build system includes -- which the \
+         plan and the build profile decide: a recipe switches its project's options, and changes \
+         the flags in its profile, by a departure or a constraint"
+    )]
+    BuildSystemOwned(String),
+    /// A switch on an option of the build's release configuration whose
+    /// reason is no measurement.
+    #[error(
+        "{0}: an option of the build's release configuration -- its optimisation level, LTO, \
+         PGO or assertions -- departs from its project's release only by a measurement: the \
+         switch's reason is the measurement"
+    )]
+    ReleaseUnmeasured(String),
+}
+
+/// Who decides a build system's option, where no recipe's switch decides it
+/// freely.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    /// The plan, which passes the option and holds it: no switch sets it.
+    Plan {
+        /// What the plan passes.
+        passed: &'static str,
+        /// What a recipe does instead.
+        instead: &'static str,
+    },
+    /// The build system itself, not its project: the compiler, the compile
+    /// and link flags, instrumentation, what it includes -- which the plan
+    /// and the build profile decide. No switch sets it.
+    BuildSystem,
+    /// The project's release configuration, which a switch departs from
+    /// only by a measurement (M24.55).
+    Release,
+}
+
+/// Who decides the option `option` of `build`: none for an option that is
+/// its project's own. By name where a build system marks its own --
+/// `CMake`'s variables begin `CMAKE_`, meson's base options `b_`, its
+/// compiler arguments end `_args`, its build machine's begin `build.` --
+/// so that one the list does not name is refused, not passed; the few a
+/// switch may change with a measurement are named.
+fn owner(build: &Build, option: &str) -> Option<Owner> {
+    const RELEASE: &str = "the release configuration is the project's, and a departure from it \
+                           is a switch of its level, LTO or PGO whose reason is the measurement";
+    match build {
+        Build::Meson(_) => match option {
+            "auto_features" => Some(Owner::Plan {
+                passed: "-Dauto_features=disabled",
+                instead: "a feature the build takes is a switch of its own",
+            }),
+            "buildtype" => Some(Owner::Plan {
+                passed: MESON_RELEASE,
+                instead: RELEASE,
+            }),
+            "optimization" | "debug" | "b_lto" | "b_lto_mode" | "b_lto_threads" | "b_ndebug"
+            | "b_pgo" => Some(Owner::Release),
+            _ if option.starts_with("b_")
+                || option.starts_with("build.")
+                || option.ends_with("_args") =>
+            {
+                Some(Owner::BuildSystem)
+            }
+            _ => None,
+        },
+        Build::Cmake(_) => match option {
+            "CMAKE_BUILD_TYPE" => Some(Owner::Plan {
+                passed: CMAKE_RELEASE,
+                instead: RELEASE,
+            }),
+            "CMAKE_C_FLAGS_RELEASE"
+            | "CMAKE_CXX_FLAGS_RELEASE"
+            | "CMAKE_EXE_LINKER_FLAGS_RELEASE"
+            | "CMAKE_SHARED_LINKER_FLAGS_RELEASE"
+            | "CMAKE_MODULE_LINKER_FLAGS_RELEASE"
+            | "CMAKE_STATIC_LINKER_FLAGS_RELEASE"
+            | "CMAKE_INTERPROCEDURAL_OPTIMIZATION"
+            | "CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE" => Some(Owner::Release),
+            _ if option.starts_with("CMAKE_") => Some(Owner::BuildSystem),
+            _ => None,
+        },
+        // Autoconf's precious variables of the compiler and its flags, which
+        // configure's command line would set over the environment's.
+        Build::Autotools(_) => matches!(
+            option,
+            "CC" | "CXX"
+                | "CPP"
+                | "CXXCPP"
+                | "CFLAGS"
+                | "CXXFLAGS"
+                | "CPPFLAGS"
+                | "LDFLAGS"
+                | "LIBS"
+        )
+        .then_some(Owner::BuildSystem),
+        Build::Make(_) | Build::Cargo(_) | Build::Kernel(_) | Build::Headers(_) => None,
+    }
 }
 
 impl TryFrom<RawSwitch> for Written {
@@ -997,6 +1104,27 @@ impl Build {
         }
     }
 
+    /// How it asks for its project's own release configuration.
+    #[must_use]
+    pub fn release(&self) -> Release {
+        match self {
+            Self::Autotools(_) | Self::Make(_) => Release::Flags,
+            // Meson passes its `optimization` before the environment's
+            // flags, where a CFLAGS level would take effect: a second way to
+            // the one choice.
+            Self::Meson(_) => Release::Option {
+                level: "its optimization option, the one way to that choice, which a CFLAGS \
+                        level would take a second way",
+            },
+            Self::Cmake(_) => Release::Option {
+                level: "CMake passes its build type's flags after the environment's, so a \
+                        CFLAGS level changes nothing",
+            },
+            Self::Cargo(_) => Release::Profile,
+            Self::Kernel(_) | Self::Headers(_) => Release::Own,
+        }
+    }
+
     /// The language whose half of the profile it builds with.
     #[must_use]
     pub fn language(&self) -> Language {
@@ -1037,6 +1165,21 @@ impl Build {
     pub(crate) fn planned(&self, written: Written) -> Result<Switch, Unbuildable> {
         let spelled = self.spelled(&written.toggle)?;
         let name = || written.toggle.name().to_string();
+        match owner(self, written.toggle.name().as_str()) {
+            Some(Owner::Plan { passed, instead }) => {
+                return Err(Unbuildable::PlanOwned {
+                    name: name(),
+                    kind: self.kind(),
+                    passed,
+                    instead,
+                });
+            }
+            Some(Owner::BuildSystem) => return Err(Unbuildable::BuildSystemOwned(name())),
+            Some(Owner::Release) if !matches!(written.reason, Reason::Measurement(_)) => {
+                return Err(Unbuildable::ReleaseUnmeasured(name()));
+            }
+            Some(Owner::Release) | None => {}
+        }
         let named = match self {
             Self::Autotools(autotools) if autotools.unread.is_some() => {
                 // A record nothing reads: no switch of it names a symbol,
@@ -1059,9 +1202,6 @@ impl Build {
             Self::Cargo(_) => Some(Named::Cargo),
             Self::Kernel(_) => Some(Named::Kernel),
         };
-        if named == Some(Named::Meson) && written.toggle.name().as_str() == "auto_features" {
-            return Err(Unbuildable::PlanOwned(name()));
-        }
         let held = match (named, written.symbol) {
             (None, Some(symbol)) => Ok(effective::autotools(
                 &spelled,
@@ -1716,6 +1856,112 @@ mod tests {
             "cmake:\n  switches:\n    - enable: auto_features\n{reason}"
         ))
         .expect("a cmake option of that name");
+    }
+
+    /// Requirement: no switch sets the build type the plan passes and
+    /// holds, nor a setting of the build system's own -- the compiler, the
+    /// flags, which are the profile's, instrumentation, what the build
+    /// system includes; a switch of the release's level, LTO, PGO or
+    /// assertions stands only with a measurement for its reason -- else
+    /// pcre2 with `set: CMAKE_BUILD_TYPE, value: MinSizeRel`, systemd with
+    /// `set: b_lto` or an autotools recipe with `variable: CFLAGS` departed
+    /// with no measurement (M24.55; review of fix round 1, finding 2).
+    /// Technique: decision table over the options of each kind and each
+    /// kind of reason. Oracle: meson's built-in options (`b_`, `_args`,
+    /// `build.`), `CMake`'s variables (`CMAKE_`) and Autoconf's precious
+    /// variables of the compiler.
+    #[test]
+    fn the_build_type_and_the_flags_are_no_switch_s_and_the_release_s_options_are_measured() {
+        let reason = |reason: &str| format!("      verified_in: [a:1]\n      reason: {reason}\n");
+        let said = |kind: &str, toggle: &str, reason: &str| {
+            build(&format!("{kind}:\n  switches:\n    - {toggle}\n{reason}"))
+                .map(|_| ())
+                .map_err(|refused| atomos_error::said(&refused))
+        };
+        let row = reason("{row: M24.18}");
+        let measured = reason("{measurement: 449}");
+        for (kind, toggle, says) in [
+            (
+                "meson",
+                "set: buildtype\n      value: minsize",
+                "buildtype: every meson build is configured with --buildtype=release",
+            ),
+            (
+                "cmake",
+                "set: CMAKE_BUILD_TYPE\n      value: MinSizeRel",
+                "CMAKE_BUILD_TYPE: every cmake build is configured with \
+                 -DCMAKE_BUILD_TYPE=Release",
+            ),
+        ] {
+            for reason in [&row, &measured] {
+                let why = said(kind, toggle, reason).expect_err(toggle);
+                assert!(why.contains(says), "{toggle}: {why}");
+            }
+        }
+        // The build system's own settings, by the mark of its names: none
+        // stands, with any reason (the review of fix round 1's own review,
+        // items 1 and 3).
+        for (kind, toggle) in [
+            ("meson", "set: c_args\n      value: -O0"),
+            ("meson", "set: objc_args\n      value: -O0"),
+            ("meson", "set: build.c_args\n      value: -O0"),
+            ("meson", "set: b_sanitize\n      value: address"),
+            ("meson", "enable: b_coverage"),
+            ("cmake", "set: CMAKE_C_FLAGS\n      value: -O0"),
+            ("cmake", "set: CMAKE_ASM_FLAGS\n      value: -O0"),
+            (
+                "cmake",
+                "set: CMAKE_C_COMPILER_LAUNCHER\n      value: ccache",
+            ),
+            (
+                "cmake",
+                "set: CMAKE_PROJECT_INCLUDE\n      value: /tmp/x.cmake",
+            ),
+            ("autotools", "variable: CFLAGS\n      value: -O0"),
+            ("autotools", "variable: LDFLAGS\n      value: -Wl,-z,lazy"),
+            ("autotools", "variable: CC\n      value: tcc"),
+        ] {
+            for reason in [&row, &measured] {
+                let why = said(kind, toggle, reason).expect_err(toggle);
+                assert!(
+                    why.contains(": a setting of the build system's own, not its project's"),
+                    "{toggle}: {why}"
+                );
+            }
+        }
+        for (kind, toggle) in [
+            ("meson", "set: optimization\n      value: s"),
+            ("meson", "enable: debug"),
+            ("meson", "set: b_lto\n      value: \"true\""),
+            ("meson", "set: b_pgo\n      value: use"),
+            ("meson", "set: b_ndebug\n      value: \"true\""),
+            ("cmake", "enable: CMAKE_INTERPROCEDURAL_OPTIMIZATION"),
+            ("cmake", "set: CMAKE_C_FLAGS_RELEASE\n      value: -Os"),
+            (
+                "cmake",
+                "set: CMAKE_EXE_LINKER_FLAGS_RELEASE\n      value: -s",
+            ),
+        ] {
+            let why =
+                said(kind, toggle, &reason("{decision: D-20261210-0000-2}")).expect_err(toggle);
+            assert!(
+                why.contains("departs from its project's release only by a measurement"),
+                "{toggle}: {why}"
+            );
+            said(kind, toggle, &measured).unwrap_or_else(|why| panic!("{toggle}, measured: {why}"));
+        }
+        // An option of the project's own stands with any reason: meson's,
+        // `CMake`'s, and a cache variable of configure's (glibc's).
+        for (kind, toggle) in [
+            ("meson", "set: mode\n      value: release"),
+            ("cmake", "enable: BUILD_SHARED_LIBS"),
+            (
+                "autotools",
+                "variable: libc_cv_slibdir\n      value: /usr/lib\n      output: libc_cv_slibdir",
+            ),
+        ] {
+            said(kind, toggle, &row).unwrap_or_else(|why| panic!("{toggle}: {why}"));
+        }
     }
 
     /// Requirement: an autotools build of the toolchain says how its

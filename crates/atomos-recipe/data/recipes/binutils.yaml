@@ -80,6 +80,18 @@ build:
       - disable: jansson
         verified_in: [ld/configure.ac:384]
         reason: {decision: D-20261223-0556-4}
+profile:
+  # Tuning row (M24.55): a build tool of the line's toolchain, whose
+  # processor time is the release build's alone; basebuildplan section 5.2
+  # names no measurement for it.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for a build tool of the toolchain"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace. The
+  # toolchain builds it in its tools pass alone, which takes no CFLAGS of
+  # the line, so configure's own -g -O2 applies there.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:5013,5019"]
 check:
   none: "built only as the toolchain's tools for the build machine, never shipped; its suite needs DejaGnu and expect, which the environment is not laid with"
 outputs:

@@ -75,6 +75,17 @@ build:
         define: MPFR_WANT_FLOAT128
 compiler:
   gcc: {open: D-20261224-0016}
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it. Where CFLAGS is unset its configure takes GMP's flags
+  # (configure.ac:368-421), which choose a processor -- the line's baseline
+  # alone does that -- and else Autoconf's level, which it is given.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: [configure.ac:368-421, "configure:5518,5524"]
 check:
   command: [make, check]
 outputs:

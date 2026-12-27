@@ -72,6 +72,15 @@ build:
         verified_in: [configure.ac:93-111, src/Makefile.am:48-50]
         reason: {upstream: ["configure.ac:29-30"]}
         conditional: SYMVERS
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4420,4426"]
 check:
   none: "the release has no test suite: no Makefile.am of 1.3.8 names TESTS or check_PROGRAMS, and make check runs nothing (the evidence build, 2026-12-24)"
 outputs:

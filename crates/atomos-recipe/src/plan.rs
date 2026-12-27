@@ -27,9 +27,16 @@
 //! does not have fails rather than being ignored; `CMake` with
 //! `--warn-uninitialized`.
 //!
+//! The release is the project's own release configuration (decision 0300,
+//! point 10): meson is set up with `--buildtype=release` and `CMake` with
+//! `CMAKE_BUILD_TYPE=Release`, each build system's own; an autotools or a
+//! make build is given the flags its project's configuration sets for its
+//! release, which the environment's `CFLAGS` would otherwise replace
+//! ([`super::profile::ReleaseFlags`]); cargo builds by the release profile.
 //! The compile line is the line's: the processor's level (`-march=` for C,
-//! `-C target-cpu=` for Rust), then the build profile with the recipe's
-//! departures and constraints applied ([`super::profile::BuildProfile::applied`]).
+//! `-C target-cpu=` for Rust), then the project's release flags and the
+//! build profile with the recipe's departures and constraints applied
+//! ([`super::profile::BuildProfile::applied`]).
 //! The kernel takes neither: it is built by its own configuration, its
 //! hardening a matter of its Kconfig switches, and Linux 7.3 compiles
 //! x86-64 for the psABI's first level whatever is asked
@@ -42,7 +49,7 @@ use std::fmt;
 use super::checks::Log;
 use super::effective::{Format, Requested};
 use super::outputs::Kind;
-use super::profile::{Language, Phase};
+use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Phase};
 use super::system::{Autotools, Build, Check, Switch, Targets, Toggle};
 use super::value::Word;
 use super::{Line, Recipe};
@@ -785,9 +792,12 @@ fn made_by(
     }
 }
 
-/// Meson's setup into the build directory -- every `auto` feature
-/// disabled, so that only a switch enables one -- its record held, its
-/// compile, the check there, and its install.
+/// Meson's setup into the build directory -- its release configuration
+/// (`buildtype=release`: no debug information of its own, `optimization`
+/// 3, and the release behaviour a project switches on it, such as
+/// `b_ndebug=if-release`), every `auto` feature disabled, so that only a
+/// switch enables one -- its record held, its compile, the check there, and
+/// its install.
 fn meson(given: &Given<'_>) -> Vec<Step> {
     let layout = &given.line.layout;
     let mut steps = vec![given.configured(&[
@@ -798,7 +808,7 @@ fn meson(given: &Given<'_>) -> Vec<Step> {
         format!("--libdir={}", layout.libraries),
         format!("--sysconfdir={}", layout.configuration),
         format!("--localstatedir={}", layout.state),
-        "--buildtype=plain".to_owned(),
+        MESON_RELEASE.to_owned(),
         "--wrap-mode=nodownload".to_owned(),
         "-Dauto_features=disabled".to_owned(),
     ])];
@@ -820,8 +830,10 @@ fn meson(given: &Given<'_>) -> Vec<Step> {
     steps
 }
 
-/// `CMake`'s configuration into the build directory, its record held, its
-/// build, the check there, and its install (`DESTDIR` in the environment).
+/// `CMake`'s configuration into the build directory -- its release
+/// configuration (`CMAKE_BUILD_TYPE=Release`: `-O3 -DNDEBUG` after the
+/// environment's flags) -- its record held, its build, the check there, and
+/// its install (`DESTDIR` in the environment).
 fn cmake(given: &Given<'_>) -> Vec<Step> {
     let layout = &given.line.layout;
     let mut steps = vec![given.configured(&[
@@ -835,7 +847,7 @@ fn cmake(given: &Given<'_>) -> Vec<Step> {
         format!("-DCMAKE_INSTALL_LIBDIR={}", layout.libraries),
         format!("-DCMAKE_INSTALL_SYSCONFDIR={}", layout.configuration),
         format!("-DCMAKE_INSTALL_LOCALSTATEDIR={}", layout.state),
-        "-DCMAKE_BUILD_TYPE=None".to_owned(),
+        CMAKE_RELEASE.to_owned(),
     ])];
     steps.extend(given.hold());
     steps.push(run(SOURCE, &["cmake", "--build", BUILD]));

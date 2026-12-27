@@ -130,6 +130,15 @@ build:
         verified_in: [configure.ac:606-612, configure.ac:3649-3652]
         reason: {row: M24.18}
         define: ENABLE_JENT_SUPPORT
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4952,4958,6136,6142"]
 check:
   command: [make, check]
 outputs:

@@ -280,14 +280,20 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
 /// `/etc` (brief systemdrecipe, item 1;
 /// archreview-r30 and r38 addenda). Technique: integration over the
 /// records the plan's own `meson setup` wrote, systemd v263 on a build VM
-/// (atomos-build11, 2026-12-24, Clang 19, meson 1.7.0); error guessing --
-/// the record of a build that dropped polkit. Oracle: the upstream records
+/// (atomos-build11, 2026-12-24, Clang 19, meson 1.7.0), under the plan's
+/// former `--buildtype=plain`: the hold, which now holds the plan's
+/// `--buildtype=release` as well (M24.55; review of fix round 1, finding
+/// 1), refuses that record for its build type alone, and a record of the
+/// release comes with the recipe's next build; error guessing -- the
+/// record of a build that dropped polkit. Oracle: the upstream records
 /// themselves, and meson's documented `auto_features`.
 #[test]
 fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     let build = line_build("systemd");
     let text = record("systemd/intro-buildoptions.json");
-    let effective = held(&build, &text).expect("taken as asked");
+    let plain = "--buildtype=release: requested release, effective plain";
+    assert_eq!(differences(held(&build, &text)), [plain]);
+    let effective = Format::Meson.read(&text).expect("the record");
     for (option, value) in [
         ("auto_features", "disabled"),
         ("polkit", "enabled"),
@@ -336,7 +342,10 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     assert_ne!(dropped, text, "the record names polkit as meson writes it");
     assert_eq!(
         differences(held(&build, &dropped)),
-        ["-Dpolkit=enabled: requested enabled, effective disabled"]
+        [
+            plain,
+            "-Dpolkit=enabled: requested enabled, effective disabled"
+        ]
     );
     // Every run-check of its configuration ran its program.
     let log = record("systemd/meson-log.txt");
@@ -362,7 +371,10 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
 /// features"; an `enabled` feature whose dependency is missing fails at
 /// configure (the run's evidence: "Dependency "atomos-absent-library" not
 /// found", exit 1; the same project without `auto_features` looks for it
-/// and goes on, the host deciding).
+/// and goes on, the host deciding). The record was made again with the
+/// plan's `--buildtype=release` (atomos-build16, 2026-12-27, meson 1.7.0),
+/// which the hold holds: a record of another build type is refused
+/// (review of buildtuning's fix round 1, finding 1).
 #[test]
 fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
     let reason = "      verified_in: [meson.options:1]\n      reason: {row: M24.2}\n";
@@ -371,10 +383,30 @@ fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
          \"true\"\n{reason}    - set: level\n      value: high\n{reason}    - set: count\n      \
          value: \"7\"\n{reason}    - set: names\n      value: x,y\n{reason}"
     ));
-    let effective = held(&asked, &record("intro-buildoptions.json")).expect("taken as asked");
+    let text = record("intro-buildoptions.json");
+    let effective = held(&asked, &text).expect("taken as asked");
     assert_eq!(
         effective.entries.get("auto_features").map(String::as_str),
         Some("disabled")
+    );
+    assert_eq!(
+        effective.entries.get("buildtype").map(String::as_str),
+        Some("release")
+    );
+    // A record of another build type -- a project's own default_options
+    // that won over the plan's -- is refused.
+    let minsize = text.replacen(
+        "\"name\": \"buildtype\",\n    \"value\": \"release\"",
+        "\"name\": \"buildtype\",\n    \"value\": \"minsize\"",
+        1,
+    );
+    assert_ne!(
+        minsize, text,
+        "the record names buildtype as meson writes it"
+    );
+    assert_eq!(
+        differences(held(&asked, &minsize)),
+        ["--buildtype=release: requested release, effective minsize"]
     );
     assert_eq!(
         effective.entries.get("absent").map(String::as_str),
@@ -401,7 +433,12 @@ fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
 /// a value given for an option whose dependency is unmet as an `INTERNAL`
 /// entry while the build takes its forced value (the run's evidence:
 /// `EFFECTIVE_DEPENDENT:INTERNAL=ON` in the cache, "`EFFECTIVE_DEPENDENT`
-/// as built: OFF").
+/// as built: OFF"). The cache was made again with the plan's
+/// `-DCMAKE_BUILD_TYPE=Release` and C enabled, as the line's `CMake`
+/// recipes have it (atomos-build16, 2026-12-27, `CMake` 3.31.6, GCC 14.2):
+/// enabling a language declares `CMAKE_BUILD_TYPE:STRING`, which the hold
+/// holds, and a cache whose project forced another build type is refused
+/// (review of buildtuning's fix round 1, finding 1).
 #[test]
 fn a_cmake_cache_holds_the_switches_the_project_declares() {
     let reason = "      verified_in: [CMakeLists.txt:6]\n      reason: {row: M24.2}\n";
@@ -409,7 +446,28 @@ fn a_cmake_cache_holds_the_switches_the_project_declares() {
         "cmake:\n  switches:\n    - enable: EFFECTIVE_SHARED\n{reason}    - set: \
          EFFECTIVE_LEVEL\n      value: high\n{reason}"
     ));
-    held(&asked, &record("CMakeCache.txt")).expect("taken as asked");
+    let cache = record("CMakeCache.txt");
+    let effective = held(&asked, &cache).expect("taken as asked");
+    assert_eq!(
+        effective
+            .entries
+            .get("CMAKE_BUILD_TYPE")
+            .map(String::as_str),
+        Some("Release")
+    );
+    let forced = cache.replacen(
+        "CMAKE_BUILD_TYPE:STRING=Release",
+        "CMAKE_BUILD_TYPE:STRING=MinSizeRel",
+        1,
+    );
+    assert_ne!(
+        forced, cache,
+        "the cache names the build type as CMake writes it"
+    );
+    assert_eq!(
+        differences(held(&asked, &forced)),
+        ["-DCMAKE_BUILD_TYPE=Release: requested Release, effective MinSizeRel"]
+    );
     let undeclared = build(&format!(
         "cmake:\n  switches:\n    - enable: EFFECTIVE_UNDECLARED\n{reason}"
     ));

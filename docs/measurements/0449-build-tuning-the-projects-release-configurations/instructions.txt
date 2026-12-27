@@ -1,0 +1,11 @@
+pcre2 whole a 588378060
+pcre2 library a 588379674
+pcre2 library-short a 249163679
+expat a 640086246
+pcre2 whole b 584762455
+pcre2 library b 584963137
+pcre2 library-short b 245897615
+expat b 639488054
+pcre2 library a-again 588379674
+validate-office Ir a 182954317
+validate-office Ir b 183530397

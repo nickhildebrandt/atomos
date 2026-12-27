@@ -460,6 +460,11 @@ build:
         value: "127"
         verified_in: ["meson_options.txt:426-427", "meson.build:1039-1072"]
         reason: {decision: Q-125}
+profile:
+  # Tuning row (M24.55): meson's release configuration with its own
+  # -Dmode=release. The first measurement basebuildplan section 5.2 names
+  # (row 12: -Db_lto=true, as upstream's CI builds) is not taken yet.
+  kept: "its project's release: meson's buildtype release and its mode release; its first measurement (row 12, LTO) is not taken, and nothing departs without one"
 check:
   command: [meson, test]
 outputs:

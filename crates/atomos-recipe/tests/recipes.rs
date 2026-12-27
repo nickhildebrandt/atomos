@@ -13,7 +13,7 @@ use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Step, plan};
-use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
+use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::value::{Moment, Version};
 use atomos_recipe::{Inputs, Line, Recipe, read};
@@ -88,6 +88,7 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
             recipe.build.kind(),
             recipe.check
         );
+        text.push_str(&tuning(&recipe));
         let format = Format::of(&recipe.build).expect("every image recipe's record is read");
         for switch in recipe.build.switches() {
             let cited: Vec<String> = switch
@@ -109,10 +110,79 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
         }
         text.push_str(&plan(&recipe, &BASE).to_string());
     }
+    // The toolchain's recipes are planned by their passes (the toolchain's
+    // golden); their tuning rows are read here.
+    for recipe in line::toolchain_recipes().expect("the toolchain's recipes") {
+        let _ = writeln!(
+            text,
+            "== {} {} ({}, the toolchain's)",
+            recipe.name, recipe.version, recipe.tag
+        );
+        text.push_str(&tuning(&recipe));
+    }
     blessed(
         &std::path::Path::new(HERE).join("tests/fixtures/plans/plans.txt"),
         &text,
     );
+}
+
+/// A recipe's tuning row (M24.55), and the flags of its project's release
+/// where its build system has no option for them, as the golden of the
+/// line's plans prints them.
+fn tuning(recipe: &Recipe) -> String {
+    let mut text = String::new();
+    if let Some(kept) = &recipe.profile.kept {
+        let _ = writeln!(text, "tuning: kept -- {kept}");
+    } else {
+        let departures: Vec<String> = recipe
+            .profile
+            .departures
+            .iter()
+            .map(|departure| {
+                let removed = departure
+                    .remove
+                    .as_ref()
+                    .map_or(String::new(), |setting| format!("remove {setting} "));
+                let added = departure
+                    .add
+                    .as_ref()
+                    .map_or(String::new(), |setting| format!("add {setting} "));
+                format!("{removed}{added}by measurement {}", departure.measurement)
+            })
+            .chain(measured_switches(recipe).map(|(switch, measurement)| {
+                format!("switch {switch} by measurement {measurement}")
+            }))
+            .collect();
+        let _ = writeln!(text, "tuning: departs -- {}", departures.join("; "));
+    }
+    if let Some(release) = &recipe.profile.release {
+        let flags: Vec<&str> = release.flags.iter().map(Setting::as_str).collect();
+        let cited: Vec<String> = release
+            .verified_in
+            .iter()
+            .map(|citation| citation.at(recipe.tag.as_str()))
+            .collect();
+        let _ = writeln!(
+            text,
+            "release flags {} -- {}",
+            flags.join(" "),
+            cited.join(" ")
+        );
+    }
+    text
+}
+
+/// Each switch of `recipe` a measurement chose, spelled, with its
+/// measurement.
+fn measured_switches(recipe: &Recipe) -> impl Iterator<Item = (&str, Measurement)> {
+    recipe
+        .build
+        .switches()
+        .iter()
+        .filter_map(|switch| match switch.reason() {
+            Reason::Measurement(measurement) => Some((switch.spelled(), *measurement)),
+            _ => None,
+        })
 }
 
 /// Requirement: `read_recipe`'s seeds are the line's own recipes, so that
@@ -298,39 +368,54 @@ proptest! {
         prop_assert_eq!(base, key(&reasoned, &BASE, &environment, &epoch));
     }
 
-    /// Requirement: every recipe's compile line carries the baseline and
-    /// the default profile plus exactly its declared departures (brief).
-    /// Technique: property over random departures and constraints.
-    /// Oracle: the line's baseline and profile, read apart from the plan.
+    /// Requirement: every recipe's compile line carries the baseline, its
+    /// project's release flags and the default profile plus exactly its
+    /// declared departures (brief; decision 0300, point 10). Technique:
+    /// property over random departures and constraints. Oracle: the line's
+    /// baseline and profile and the recipe's release flags, read apart from
+    /// the plan.
     #[test]
-    fn every_compile_line_is_the_baseline_and_the_profile_with_exactly_its_departures(
-        removed in proptest::collection::btree_set(0..PROFILE.compile.len() + PROFILE.link.len(), 0..4),
-        constrained in proptest::collection::btree_set(0..PROFILE.compile.len() + PROFILE.link.len(), 0..3),
+    fn every_compile_line_is_the_baseline_the_release_and_the_profile_with_exactly_its_departures(
+        removed in proptest::collection::btree_set(0..=PROFILE.compile.len() + PROFILE.link.len(), 0..4),
+        // A constraint takes away only the common part's (index 1 on), never
+        // the release's own flag.
+        constrained in proptest::collection::btree_set(1..=PROFILE.compile.len() + PROFILE.link.len(), 0..3),
         added in proptest::collection::btree_set(0..4_usize, 0..4),
     ) {
-        let defaults = PROFILE.settings(Language::C);
+        // A departure that removes the release's level puts another (`-O3`)
+        // in its place; the refusals of both are the breakers'.
+        let mut added = added;
+        if removed.contains(&0) {
+            added.insert(0);
+        }
+        // The project's release flag first, then the profile's.
+        let release = "-O2";
+        let defaults: Vec<&str> = std::iter::once(release).chain(PROFILE.settings(Language::C)).collect();
         let constrained: Vec<usize> = constrained.difference(&removed).copied().collect();
         let extra = ["-O3", "-flto=auto", "-Wl,-z,nodlopen", "-fno-strict-overflow"];
-        let mut text = include_str!("../data/recipes/util-linux-libraries.yaml").to_owned();
-        text.push_str("profile:\n  departures:\n");
+        let mut profile = format!("  release:\n    flags: [{release}]\n    verified_in: [configure:1]\n");
+        if removed.is_empty() && added.is_empty() {
+            profile.push_str("  kept: none measured\n  departures: []\n");
+        } else {
+            profile.push_str("  departures:\n");
+        }
         for at in &removed {
-            let _ = writeln!(text, "    - remove: \"{}\"\n      measurement: 1", defaults[*at]);
+            let _ = writeln!(profile, "    - remove: \"{}\"\n      measurement: 1", defaults[*at]);
         }
         for at in &added {
-            let _ = writeln!(text, "    - add: \"{}\"\n      measurement: 2", extra[*at]);
+            let _ = writeln!(profile, "    - add: \"{}\"\n      measurement: 2", extra[*at]);
         }
-        if removed.is_empty() && added.is_empty() {
-            text = text.replace("  departures:\n", "  departures: []\n");
+        if constrained.is_empty() {
+            profile.push_str("  constraints: []\n");
+        } else {
+            profile.push_str("  constraints:\n");
         }
-        text.push_str("  constraints:\n");
         for at in &constrained {
-            let _ = writeln!(text, "    - remove: \"{}\"\n      verified_in: [configure.ac:1]",
+            let _ = writeln!(profile, "    - remove: \"{}\"\n      verified_in: [configure.ac:1]",
                 defaults[*at]
             );
         }
-        if constrained.is_empty() {
-            text = text.replace("  constraints:\n", "  constraints: []\n");
-        }
+        let text = reprofiled(include_str!("../data/recipes/util-linux-libraries.yaml"), &profile);
         let recipe = read("util-linux-libraries", &text).expect("a recipe");
         let line = BASE;
         let planned = plan(&recipe, &line);
@@ -342,18 +427,15 @@ proptest! {
                 .map(|(_, value)| value.split(' ').map(str::to_owned).collect::<Vec<_>>())
                 .expect("the variable")
         };
-        let gone = |setting: &str| {
-            let at = defaults.iter().position(|default| *default == setting).expect("a default");
-            !removed.contains(&at) && !constrained.contains(&at)
-        };
+        let stays = |at: usize| !removed.contains(&at) && !constrained.contains(&at);
         let adds: Vec<&str> = added.iter().map(|at| extra[*at]).collect();
         let link_flag = |setting: &&str| setting.starts_with("-Wl,") || *setting == "-pie";
         let mut compile = vec![format!("-march={}", BASE.baseline.word())];
-        compile.extend(PROFILE.compile.iter().filter(|flag| gone(flag)).map(|flag| (*flag).to_owned()));
+        compile.extend(defaults.iter().enumerate().filter(|(at, flag)| stays(*at) && !link_flag(flag)).map(|(_, flag)| (*flag).to_owned()));
         compile.extend(adds.iter().filter(|flag| !link_flag(flag)).map(|flag| (*flag).to_owned()));
         prop_assert_eq!(variable("CFLAGS"), compile.clone());
         prop_assert_eq!(variable("CXXFLAGS"), compile);
-        let mut link: Vec<String> = PROFILE.link.iter().filter(|flag| gone(flag)).map(|flag| (*flag).to_owned()).collect();
+        let mut link: Vec<String> = defaults.iter().enumerate().filter(|(at, flag)| stays(*at) && link_flag(flag)).map(|(_, flag)| (*flag).to_owned()).collect();
         link.extend(adds.iter().filter(|flag| link_flag(flag)).map(|flag| (*flag).to_owned()));
         if link.is_empty() {
             prop_assert_eq!(variable("LDFLAGS"), vec![String::new()]);
@@ -630,9 +712,38 @@ fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
     );
 }
 
+/// `text` without the block that opens at the line `key` (`profile:`,
+/// `  release:`): that line and every line after it indented deeper.
+fn without_block(text: &str, key: &str) -> String {
+    let depth = key.len() - key.trim_start().len();
+    let mut kept = String::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let indent = line.len() - line.trim_start().len();
+        if line == key {
+            inside = true;
+            continue;
+        }
+        if inside && (line.trim().is_empty() || indent > depth) {
+            continue;
+        }
+        inside = false;
+        kept.push_str(line);
+        kept.push('\n');
+    }
+    kept
+}
+
+/// `text`, a recipe, with `profile` -- the lines under `profile:` -- in
+/// the place of its own profile.
+fn reprofiled(text: &str, profile: &str) -> String {
+    format!("{}profile:\n{profile}", without_block(text, "profile:"))
+}
+
 /// The line's util-linux recipe as a recipe of `kind`: its `without`
 /// switches, which only autotools spells, and the symbols of `config.log`,
-/// which only an autotools switch names, taken out.
+/// which only an autotools switch names, taken out; and its release flags,
+/// which only an autotools or a make build names.
 fn util_linux_as(kind: &str) -> String {
     let mut text = String::new();
     let mut without = false;
@@ -648,7 +759,12 @@ fn util_linux_as(kind: &str) -> String {
             text.push('\n');
         }
     }
-    text.replace("  autotools:\n", &format!("  {kind}:\n"))
+    let text = text.replace("  autotools:\n", &format!("  {kind}:\n"));
+    if matches!(kind, "autotools" | "make") {
+        text
+    } else {
+        without_block(&text, "  release:")
+    }
 }
 
 /// Requirement: the kernel is built by its own configuration: no compile
@@ -721,8 +837,10 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
         "{planned}"
     );
     // Its profile is its configuration: a departure would reach nothing.
-    let departed =
-        format!("{text}profile:\n  departures:\n    - remove: -g\n      measurement: 1\n");
+    let departed = reprofiled(
+        &text,
+        "  departures:\n    - remove: -g\n      measurement: 1\n",
+    );
     let refused = read("linux", &departed).expect_err("a kernel's departure");
     assert!(atomos_error::said(&refused).contains("its own configuration"));
 }
@@ -751,7 +869,7 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     assert!(
         said[0].starts_with(
             "run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
-             --localstatedir=/var --buildtype=plain --wrap-mode=nodownload \
+             --localstatedir=/var --buildtype=release --wrap-mode=nodownload \
              -Dauto_features=disabled -Dall-programs=disabled"
         ),
         "{}",
@@ -769,7 +887,7 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
             "run in /source: cmake -S /source -B /build --warn-uninitialized \
              -DCMAKE_INSTALL_PREFIX=/usr \
              -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc \
-             -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -Dall-programs=OFF"
+             -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -Dall-programs=OFF"
         ),
         "{}",
         said[0]
@@ -782,6 +900,16 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     );
     for each in [&meson, &cmake] {
         assert_eq!(each.steps.last(), Some(&Step::SeparateDebug));
+        // The build system's option is the release's level: the compile
+        // line is the baseline and the common part, no release flag.
+        let mut compile = vec![format!("-march={}", BASE.baseline.word())];
+        compile.extend(PROFILE.compile.iter().map(|flag| (*flag).to_owned()));
+        assert!(
+            each.environment
+                .contains(&("CFLAGS".to_owned(), compile.join(" "))),
+            "{:?}",
+            each.environment
+        );
     }
     // Each holds its record once configured, before it compiles.
     // Meson's run-checks held to having run their program, from its log;
@@ -809,12 +937,10 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
 }
 
 /// Requirement: a recipe is refused where it contradicts itself: a claim
-/// about its release with no citation, a departure that does not fit its
-/// language or sets a key twice or chooses the processor's features, a
-/// `from` outside cargo or missing in it or leaving the release's
-/// directory, a directory of cargo's, a mode that is not four octal
-/// digits, nothing made. Technique: breakers of
-/// the line's own recipe. Oracle: the module's rules.
+/// about its release with no citation, a `from` outside cargo or missing
+/// in it or leaving the release's directory, a directory of cargo's, a mode
+/// that is not four octal digits, nothing made. Technique: breakers of the
+/// line's own recipe. Oracle: the module's rules.
 #[test]
 fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     let openssl = include_str!("../data/recipes/openssl.yaml");
@@ -827,12 +953,6 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         (
             openssl.replacen("        reason: {decision: D-20261210-0000-2}\n", "", 1),
             "line 45, column 9: missing field `reason`",
-        ),
-        (
-            format!(
-                "{openssl}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"
-            ),
-            "not a setting this recipe can add",
         ),
         (
             openssl.replace(
@@ -868,22 +988,6 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         (
             zlib.replace("[libz-rs-sys-cdylib/README.md:152-174]", "[]"),
             "says nowhere",
-        ),
-        (
-            format!("{openssl}profile:\n  constraints:\n    - remove: -g\n      verified_in: []\n"),
-            "says nowhere",
-        ),
-        // A Rust key set twice, the second value deciding by its order.
-        (
-            format!("{zlib}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"),
-            "not a setting this recipe can add",
-        ),
-        // A feature of the processor, which only the baseline chooses.
-        (
-            format!(
-                "{openssl}profile:\n  departures:\n    - add: -mavx512f\n      measurement: 1\n"
-            ),
-            "chooses a processor or its features",
         ),
         // A directory of a build that installs nothing itself.
         (
@@ -928,6 +1032,175 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         misnamed.to_string(),
         "a: the recipe names itself b, and its file is a.yaml"
     );
+}
+
+/// Requirement: a recipe's profile fits it -- a departure of its language
+/// that sets no key twice and chooses no processor's features, a
+/// constraint with its citation -- every recipe has its tuning row (why its
+/// project's release stands, or its departures, never neither and never
+/// both), and names release flags exactly where its build system's
+/// configuration sets them only for an empty environment (M24.55; decision
+/// 0300, point 10). Technique: breakers of the line's own recipes, one per
+/// refusal. Oracle: the crate's rules.
+#[test]
+fn a_recipe_s_profile_that_does_not_fit_or_lacks_its_tuning_row_is_refused() {
+    let openssl = include_str!("../data/recipes/openssl.yaml");
+    let zlib = include_str!("../data/recipes/zlib-rs.yaml");
+    for (text, says) in [
+        // A departure that does not fit its language, a constraint
+        // without its citation.
+        (
+            reprofiled(
+                openssl,
+                "  departures:\n    - add: lto=thin\n      measurement: 1\n",
+            ),
+            "not a setting this recipe can add",
+        ),
+        (
+            reprofiled(
+                openssl,
+                "  constraints:\n    - remove: -g\n      verified_in: []\n",
+            ),
+            "says nowhere",
+        ),
+        // A Rust key set twice, the second value deciding by its order.
+        (
+            reprofiled(
+                zlib,
+                "  departures:\n    - add: lto=thin\n      measurement: 1\n",
+            ),
+            "not a setting this recipe can add",
+        ),
+        // A feature of the processor, which only the baseline chooses.
+        (
+            reprofiled(
+                openssl,
+                "  departures:\n    - add: -mavx512f\n      measurement: 1\n",
+            ),
+            "chooses a processor or its features",
+        ),
+        // Every recipe has its tuning row (M24.55): why its release
+        // stands, or its departures -- never neither, never both.
+        (
+            without_block(openssl, "profile:"),
+            "every recipe has its tuning row",
+        ),
+        (
+            reprofiled(
+                openssl,
+                "  kept: none measured\n  release:\n    flags: [-O3]\n    verified_in: [Configure:1]\n  \
+                 departures:\n    - add: -fno-plt\n      measurement: 1\n",
+            ),
+            "its departures are its tuning row",
+        ),
+        (
+            openssl.replace(
+                "        reason: {decision: D-20261210-0000-2}\n",
+                "        reason: {measurement: 449}\n",
+            ),
+            "its departures are its tuning row",
+        ),
+        // Release flags where the build system's configuration sets them
+        // only for an empty environment, and only there.
+        (
+            without_block(openssl, "  release:"),
+            "a make build names the flags its project's configuration sets",
+        ),
+        (
+            reprofiled(
+                zlib,
+                "  kept: none measured\n  release:\n    flags: [-O3]\n    verified_in: [Cargo.toml:1]\n",
+            ),
+            "a cargo build names no release flags",
+        ),
+    ] {
+        let refused = read("openssl", &text).expect_err(says);
+        let said = atomos_error::said(&refused);
+        assert!(said.contains(says), "{says}: {said}");
+    }
+}
+
+/// Requirement: a recipe departs from its project's release only by a
+/// measured way: a meson or `CMake` build's level by its build system's
+/// option, said why for each kind; no switch sets the build type the plan
+/// passes; a switch of the release's LTO stands only with a measurement;
+/// no constraint, which needs a citation alone, removes the release's own
+/// flags; and a departure that removes the level puts another in its place
+/// (M24.55; review of fix round 1, findings 2 to 4). Technique: breakers of
+/// the line's own recipes, one per refusal. Oracle: the rule of the tuning
+/// row; meson passes `optimization` before the environment's flags,
+/// `CMake` its build type's after them.
+#[test]
+fn a_recipe_departs_from_its_release_only_by_a_measured_way() {
+    let brotli = include_str!("../data/recipes/brotli.yaml");
+    let systemd = include_str!("../data/recipes/systemd.yaml");
+    let pcre2 = include_str!("../data/recipes/pcre2.yaml");
+    let xz = include_str!("../data/recipes/xz.yaml");
+    let release = "  release:\n    flags: [-O2]\n    verified_in: [configure:1]\n";
+    let switched = |text: &str, first: &str, switch: &str| {
+        let added = text.replacen(first, &format!("{switch}{first}"), 1);
+        assert_ne!(added, text, "{first}");
+        added
+    };
+    for (text, says) in [
+        (
+            reprofiled(
+                brotli,
+                "  departures:\n    - add: -Os\n      measurement: 1\n",
+            ),
+            "-Os: a cmake build's optimisation is its build system's option -- CMake passes its \
+             build type's flags after the environment's",
+        ),
+        (
+            reprofiled(
+                systemd,
+                "  departures:\n    - add: -O3\n      measurement: 1\n",
+            ),
+            "-O3: a meson build's optimisation is its build system's option -- its optimization \
+             option, the one way",
+        ),
+        (
+            switched(
+                pcre2,
+                "      - enable: BUILD_SHARED_LIBS\n",
+                "      - set: CMAKE_BUILD_TYPE\n        value: MinSizeRel\n        \
+                 verified_in: [CMakeLists.txt:1]\n        reason: {row: M24.18}\n",
+            ),
+            "CMAKE_BUILD_TYPE: every cmake build is configured with -DCMAKE_BUILD_TYPE=Release",
+        ),
+        (
+            switched(
+                systemd,
+                "      - set: mode\n",
+                "      - set: b_lto\n        value: \"true\"\n        verified_in: \
+                 [meson.build:1]\n        reason: {decision: D-20261210-0000-2}\n",
+            ),
+            "b_lto: an option of the build's release configuration",
+        ),
+        (
+            reprofiled(
+                xz,
+                &format!(
+                    "{release}  departures:\n    - add: -fno-plt\n      measurement: 1\n  \
+                     constraints:\n    - remove: -O2\n      verified_in: [configure:2]\n"
+                ),
+            ),
+            "-O2 is its project's own release flag or the build's optimisation level, which no \
+             constraint removes",
+        ),
+        (
+            reprofiled(
+                xz,
+                &format!("{release}  departures:\n    - remove: -O2\n      measurement: 1\n"),
+            ),
+            "-O2 is the build's optimisation level, which a departure removes only to put \
+             another in its place",
+        ),
+    ] {
+        let refused = read("xz", &text).expect_err(says);
+        let said = atomos_error::said(&refused);
+        assert!(said.contains(says), "{says}: {said}");
+    }
 }
 
 /// Requirement: a file taken from within the release's directory is taken
@@ -998,6 +1271,56 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         let loaded = atomos_image::elf::read(&bytes).expect("an ELF file");
         assert_eq!(loaded.interpreter.is_some(), program, "{file}");
     }
+}
+
+/// Requirement: each departure's measurement resolves to a measurement
+/// document (brief M24.55: "each departure's measurement id resolves to a
+/// measurement document"). Technique: every departure of the profile and
+/// every switch a measurement chose, of the line's recipes and its
+/// toolchain's. Oracle:
+/// `docs/measurements/`, whose records are named by their four digits.
+#[test]
+fn every_departure_s_measurement_is_a_record_of_the_measurements() {
+    let records: Vec<String> =
+        std::fs::read_dir(std::path::Path::new(HERE).join("../../docs/measurements"))
+            .expect("the measurements")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .filter(|name| {
+                std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|extension| extension == "md")
+            })
+            .collect();
+    let mut cited = Vec::new();
+    let mut recipes = line::recipes().expect("the line's recipes");
+    recipes.extend(line::toolchain_recipes().expect("the toolchain's recipes"));
+    for recipe in recipes {
+        let measured = recipe
+            .profile
+            .departures
+            .iter()
+            .map(|departure| departure.measurement)
+            .chain(measured_switches(&recipe).map(|(_, measurement)| measurement))
+            .collect::<Vec<_>>();
+        for measurement in measured {
+            assert!(
+                records
+                    .iter()
+                    .any(|name| name.starts_with(&format!("{measurement}-"))),
+                "{}: measurement {measurement} is no record of docs/measurements",
+                recipe.name
+            );
+            cited.push(format!("{} {measurement}", recipe.name));
+        }
+    }
+    // The line departs somewhere: glibc, for its tunables' test.
+    assert!(cited.contains(&"glibc 0355".to_owned()), "{cited:?}");
 }
 
 /// Requirement: every program of a recipe's build is given the moment its

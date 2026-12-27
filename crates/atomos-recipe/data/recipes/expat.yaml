@@ -95,6 +95,17 @@ build:
         verified_in: [configure.ac:431-442]
         reason: {row: M24.18}
         define: XML_DEV_URANDOM
+profile:
+  # Tuning row (M24.55): -O3 against its release's -O2 changed xmlwf's
+  # processor time on a 112 MB document by a factor 1.008, 99 % interval
+  # [0.969, 1.050] (measurement 0449): short of the 3 % a speed departure
+  # needs (basebuildplan section 5.2, row 15).
+  kept: "its project's release: Autoconf's -O2; -O3 measured no gain (measurement 0449)"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:5294,5300"]
 check:
   command: [make, check]
 outputs:
