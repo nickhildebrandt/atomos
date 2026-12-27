@@ -105,4 +105,22 @@ messages! {
                  see the helper's own entries.",
         finding: None,
     };
+
+    /// The random numbers of a calculation could not be drawn: it was not
+    /// started.
+    CALCULATOR_RANDOMNESS_NOT_DRAWN = Message {
+        id: 0x894a_be55_debd_4e4a_a8b1_a943_f5f5_b530,
+        name: "calculator-randomness-not-drawn",
+        subject: "The Calculator could not draw a calculation's random numbers",
+        explanation: "Each calculation the Calculator starts draws the seed \
+                      of its random numbers -- what rand gives -- from the \
+                      kernel's randomness. The kernel gave none, for the \
+                      reason the entry says, and the calculation was not \
+                      started: the Calculator said that it failed, and the \
+                      equation stays as it was written.",
+        remedy: "Calculate again. Where it stays, the kernel gives the \
+                 session no randomness: report the entry as a defect of \
+                 atomos.",
+        finding: None,
+    };
 }

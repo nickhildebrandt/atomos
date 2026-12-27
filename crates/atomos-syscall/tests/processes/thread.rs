@@ -9,14 +9,14 @@
 use atomos_error::said;
 use atomos_syscall::process::{getegid, geteuid, getpid};
 use atomos_syscall::thread::{
-    CapabilitySet, CapabilitySets, capabilities, gettid, no_new_privs,
+    CapabilitySet, CapabilitySets, capabilities, gettid, give_up_capabilities, no_new_privs,
     remove_capability_from_bounding_set, set_capabilities, set_name, set_no_new_privs, setgroups,
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_test_harness::Failed;
 
-use crate::{Part, Start, Test, check, ran};
+use crate::{Part, Start, Test, check, ran, wire};
 
 /// The topic's tests.
 pub(crate) const TESTS: &[Test] = &[
@@ -31,6 +31,14 @@ pub(crate) const TESTS: &[Test] = &[
     Test {
         name: "the_bounding_set_loses_one_capability_at_a_time",
         body: the_bounding_set_loses_one_capability_at_a_time,
+    },
+    Test {
+        name: "capabilities_given_up_leave_every_set_and_the_bounding_set_empty",
+        body: capabilities_given_up_leave_every_set_and_the_bounding_set_empty,
+    },
+    Test {
+        name: "capabilities_given_up_without_setpcap_leave_the_bounding_set",
+        body: capabilities_given_up_without_setpcap_leave_the_bounding_set,
     },
     Test {
         name: "no_new_privileges_once_set_stays_set",
@@ -63,6 +71,14 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "bounding_set_lowered",
         run: bounding_set_lowered,
+    },
+    Part {
+        name: "capabilities_given_up",
+        run: capabilities_given_up,
+    },
+    Part {
+        name: "given_up_without_setpcap",
+        run: given_up_without_setpcap,
     },
     Part {
         name: "no_new_privs_set",
@@ -107,25 +123,40 @@ pub(crate) fn in_namespaces() -> Result<(), String> {
     Ok(())
 }
 
-/// A test's process without a capability left: every set emptied; why
-/// not, where it was not.
+/// A test's process without a capability left: every one given up by the
+/// one way, [`give_up_capabilities`]; why not, where they were not.
 ///
 /// # Errors
 ///
 /// What the kernel answered.
 pub(crate) fn without_capabilities() -> Result<(), String> {
-    let none = CapabilitySet::empty();
-    set_capabilities(CapabilitySets {
-        effective: none,
-        permitted: none,
-        inheritable: none,
-    })
-    .map_err(|error| format!("every capability dropped: {}", said(&error)))
+    give_up_capabilities().map_err(|error| format!("every capability given up: {}", said(&error)))
 }
 
 /// The capabilities held, or why not.
 fn capabilities_held() -> Result<CapabilitySets, String> {
     capabilities().map_err(|error| format!("the capabilities: {}", said(&error)))
+}
+
+/// The thread's bounding set, as `/proc/self/status` says it (its `CapBnd`
+/// line, proc(5)); why not, where it says none.
+fn bounding() -> Result<CapabilitySet, String> {
+    let status = std::fs::read_to_string("/proc/self/status")
+        .map_err(|error| format!("/proc/self/status: {}", said(&error)))?;
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("CapBnd:"))
+        .and_then(|bits| u64::from_str_radix(bits.trim(), 16).ok())
+        .map(CapabilitySet::from_bits_retain)
+        .ok_or_else(|| format!("no bounding set: {status}"))
+}
+
+/// The loopback of the thread's network namespace brought up, which takes
+/// `CAP_NET_ADMIN` there (rtnetlink(7)): in a namespace of its own, the
+/// loopback is the first card. Why not, where it was not.
+fn loopback_brought_up() -> Result<(), String> {
+    let up = libc::IFF_UP.cast_unsigned();
+    wire::new_link(0, &wire::link_message(1, up, up))
 }
 
 /// Technique: state transition (a process entering a user namespace of
@@ -190,15 +221,9 @@ fn bounding_set_lowered() -> Result<(), String> {
     in_namespaces()?;
     remove_capability_from_bounding_set(CapabilitySet::SYS_MODULE)
         .map_err(|error| format!("CAP_SYS_MODULE dropped: {}", said(&error)))?;
-    let status = std::fs::read_to_string("/proc/self/status")
-        .map_err(|error| format!("/proc/self/status: {}", said(&error)))?;
-    let bounding = status
-        .lines()
-        .find_map(|line| line.strip_prefix("CapBnd:"))
-        .and_then(|bits| u64::from_str_radix(bits.trim(), 16).ok())
-        .ok_or_else(|| format!("no bounding set: {status}"))?;
-    check(bounding & CapabilitySet::SYS_MODULE.bits() == 0, || {
-        format!("CAP_SYS_MODULE still bounds: {bounding:#x}")
+    let bounds = bounding()?;
+    check(!bounds.contains(CapabilitySet::SYS_MODULE), || {
+        format!("CAP_SYS_MODULE still bounds: {bounds:?}")
     })?;
     for refused in [
         CapabilitySet::SYS_ADMIN | CapabilitySet::BPF,
@@ -213,6 +238,63 @@ fn bounding_set_lowered() -> Result<(), String> {
     let answered = remove_capability_from_bounding_set(CapabilitySet::SYS_TIME);
     check(answered == Err(Errno::PERM), || {
         format!("without CAP_SETPCAP: {answered:?}")
+    })
+}
+
+/// Technique: state transition (every capability held in a user namespace
+/// of its own, then given up); oracle: capabilities(7) -- the three sets
+/// and the bounding set empty after, and a call that takes `CAP_NET_ADMIN`,
+/// made before, refused after.
+fn capabilities_given_up_leave_every_set_and_the_bounding_set_empty() -> Result<(), Failed> {
+    ran("capabilities_given_up", Start::bare())?.passed()
+}
+
+fn capabilities_given_up() -> Result<(), String> {
+    in_namespaces()?;
+    unshare(UnshareFlags::NEWNET)
+        .map_err(|error| format!("a network of its own: {}", said(&error)))?;
+    loopback_brought_up().map_err(|why| format!("before: {why}"))?;
+    without_capabilities()?;
+    let now = capabilities_held()?;
+    check(
+        now.effective.is_empty() && now.permitted.is_empty() && now.inheritable.is_empty(),
+        || format!("still held: {now:?}"),
+    )?;
+    let bounds = bounding()?;
+    check(bounds.is_empty(), || format!("still bounds: {bounds:?}"))?;
+    check(loopback_brought_up().is_err(), || {
+        "the loopback brought up after every capability was given up".to_owned()
+    })
+}
+
+/// Technique: state transition (`CAP_SETPCAP` taken out of the effective
+/// set, then every capability given up); oracle: prctl(2)'s
+/// `PR_CAPBSET_DROP` -- the bounding set changes only with `CAP_SETPCAP`
+/// -- so every set is emptied and the bounding set is left as it was.
+fn capabilities_given_up_without_setpcap_leave_the_bounding_set() -> Result<(), Failed> {
+    ran("given_up_without_setpcap", Start::bare())?.passed()
+}
+
+fn given_up_without_setpcap() -> Result<(), String> {
+    in_namespaces()?;
+    let held = capabilities_held()?;
+    let before = bounding()?;
+    check(before.contains(CapabilitySet::SYS_ADMIN), || {
+        format!("bounds before: {before:?}")
+    })?;
+    set_capabilities(CapabilitySets {
+        effective: held.effective - CapabilitySet::SETPCAP,
+        ..held
+    })
+    .map_err(|error| format!("CAP_SETPCAP taken out: {}", said(&error)))?;
+    without_capabilities()?;
+    let now = capabilities_held()?;
+    check(now.effective.is_empty() && now.permitted.is_empty(), || {
+        format!("still held: {now:?}")
+    })?;
+    let after = bounding()?;
+    check(after == before, || {
+        format!("bounds {after:?}, not {before:?}")
     })
 }
 
