@@ -58,7 +58,8 @@ use atomos_qemu::machine;
 use atomos_qemu::monitor::Qmp;
 use atomos_testkit::qemu::{beside, workspace};
 use atomos_testkit::timeout::Timeout;
-use serde_json::Value;
+use atomos_json::Value;
+use serde::Deserialize;
 
 use super::alarms::{Desktop, a_desktop_with};
 use super::bluetooth::{
@@ -153,11 +154,15 @@ impl<'a> Graph<'a> {
         );
         let (sent, listings) = mpsc::channel();
         std::thread::spawn(move || {
-            let read =
-                serde_json::Deserializer::from_reader(BufReader::new(output)).into_iter::<Value>();
-            for listing in read {
-                // A listing not read is said where the wait it ends fails.
-                let listing = listing.map_err(|error| atomos_error::said(&error));
+            let mut read = atomos_json::Deserializer::from_reader(BufReader::new(output));
+            loop {
+                // The follower's end ends the listings, a listing it cut off
+                // with them; a listing not read is said where the wait it
+                // ends fails.
+                let listing = match Value::deserialize(&mut read) {
+                    Err(error) if error.classify() == atomos_json::Category::Eof => return,
+                    listing => listing.map_err(|error| atomos_error::said(&error)),
+                };
                 let unread = listing.is_err();
                 if sent.send(listing).is_err() || unread {
                     return;
@@ -1830,7 +1835,7 @@ fn the_bluetooth_enumerator_hosted_by_the_daemon(port: u16, ada: &Path, root: &P
         "export XDG_RUNTIME_DIR=/run/user/$(id -u); pw-dump --no-colors",
     );
     assert!(dumped, "pw-dump failed: {dump}");
-    let objects: Vec<Value> = serde_json::from_str(&dump).unwrap_or_else(|error| {
+    let objects: Vec<Value> = atomos_json::from_str(&dump).unwrap_or_else(|error| {
         panic!(
             "pw-dump's listing unread ({}): {dump}",
             atomos_error::said(&error)
