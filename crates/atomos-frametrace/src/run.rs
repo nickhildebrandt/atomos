@@ -13,7 +13,8 @@
 //! trigger, or -- a compositor whose passage starts at the presentation of
 //! its first frame, which shows the start and changes nothing, as
 //! atomos's does (Clutter's rule) -- at the blank before its first new
-//! frame, so that it ends at the first blank at or after the duration past
+//! frame, a refresh before that frame's where an idle display's trace has
+//! none, so that it ends at the first blank at or after the duration past
 //! that: the passage's last changed frame, which a window from the trigger
 //! leaves out when the first frame came a refresh or two after it. A stall
 //! of any length counts, at the animation's end as in its middle; the
@@ -86,7 +87,8 @@ pub enum Start {
     /// the duration.
     Trigger,
     /// The presentation of its first frame, which shows the start and
-    /// changes nothing: the blank before its first new frame. Its frames
+    /// changes nothing: the blank before its first new frame, a refresh
+    /// before that frame's where the trace holds none. Its frames
     /// are those latched up to the first blank at or after the duration
     /// past that blank, the last at which it changes; its first new frame
     /// still within the duration of the trigger.
@@ -531,12 +533,32 @@ fn end_ns(
     };
     match (settings.start, first) {
         (Start::FirstFrame, Some(first)) if blank_of(first) <= by_trigger_ns => {
-            // The blank before the first new frame's -- where it is not in
-            // the trace, the first new frame's own, which judges no blank
-            // fewer.
+            // The blank before the first new frame's. From an idle display
+            // the trace may hold none: on the test laptop the blanks began
+            // with that frame's in 71 to 85 of 100 openings, the vblank
+            // interrupt off at rest -- `drm.vblankoffdelay=0`, decision
+            // 0225's precondition, was set by nothing, and the harness now
+            // sets it only for an animation's recording, which does not
+            // turn an interrupt already off on (M22.614). That blank came
+            // a refresh before the first new frame's, as the blanks keep
+            // the refresh to the microsecond (FL-20). Taken for the first
+            // new frame's own, the window ended a refresh past the
+            // passage and judged a blank after its last changed frame,
+            // which shows nothing of it, a frame dropped: 179 of the 230
+            // drops the overview claim counted in 399 openings on the
+            // test laptop that the compositor's frame records hold whole
+            // (2026-12-26, M22.614). Only a trace with no two blanks a
+            // refresh apart, which says no refresh, has the first new
+            // frame's own blank.
             let started_ns = output
                 .vblank(first.sequence.wrapping_sub(1))
-                .map_or_else(|| blank_of(first), |vblank| vblank.time_ns);
+                .map(|vblank| vblank.time_ns)
+                .or_else(|| {
+                    output
+                        .refresh_ns()
+                        .map(|refresh_ns| blank_of(first).saturating_sub(refresh_ns))
+                })
+                .unwrap_or_else(|| blank_of(first));
             let due_ns = started_ns.saturating_add(duration_ns);
             output
                 .vblanks

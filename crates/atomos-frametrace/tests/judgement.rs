@@ -96,6 +96,96 @@ fn a_frame_dropped_at_the_passage_s_last_blank_is_caught_from_its_first_frame() 
     assert_eq!(from_each_start(&[15]), [(11, 11, 0), (11, 12, 1)]);
 }
 
+/// A passage of twelve refreshes from its first frame, which changed
+/// nothing, shown at the blank after its trigger: its twelve new frames at
+/// the blanks after it but those `missing` names, by blank, none after
+/// them; judged from its first frame on a display whose trace holds every
+/// blank and on an idle one whose trace holds none before the first new
+/// frame's ([`Scene::animation_from_idle`]): its frames, blanks and
+/// dropped frames by each.
+fn from_each_display(missing: &[u32]) -> [(u32, u32, u32); 2] {
+    let frames: Vec<bool> = (3..17)
+        .map(|blank| (4..16).contains(&blank) && !missing.contains(&blank))
+        .collect();
+    [
+        Scene::animation(&frames, 4_000, 30),
+        Scene::animation_from_idle(&frames, 4_000, 30),
+    ]
+    .map(|scene| {
+        let run = run::judged(
+            &scene.read(),
+            &Settings {
+                start: Start::FirstFrame,
+                ..Settings::lasting(Scene::duration_ns(12))
+            },
+        );
+        let animation = animation(&run);
+        (animation.frames, animation.blanks, animation.dropped)
+    })
+}
+
+/// Verifies: FL-3, M22.614. Technique: partition -- the blank before the
+/// first new frame traced, or not, as on an idle display whose vblank
+/// interrupt is not running. Oracle: the blanks the scene gave a frame.
+/// Escape: ESC-6.
+///
+/// The window ends at the passage's last changed frame on either display:
+/// on the idle one it ended a refresh later, and judged the blank after
+/// the passage, which shows nothing of it, a frame dropped.
+#[test]
+fn a_passage_from_an_idle_display_is_judged_to_its_last_changed_blank() {
+    assert_eq!(from_each_display(&[]), [(12, 12, 0), (12, 12, 0)]);
+}
+
+/// Verifies: FL-3, M22.614. Technique: boundary -- the blank after the
+/// first new frame's, and the passage's last. Oracle: the blanks the
+/// scene gave a frame. Escape: ESC-6.
+///
+/// A frame dropped at either end of the passage is counted on an idle
+/// display as on one whose every blank is traced.
+#[test]
+fn a_frame_dropped_at_either_end_is_caught_on_an_idle_display() {
+    assert_eq!(from_each_display(&[15]), [(11, 12, 1), (11, 12, 1)]);
+    assert_eq!(from_each_display(&[5]), [(11, 12, 1), (11, 12, 1)]);
+}
+
+/// Verifies: FL-3, M22.614. Technique: boundary -- a trace with no two
+/// blanks a refresh apart, which says no refresh. Oracle: specification.
+///
+/// Without a refresh, the blank before an untraced one is not known: the
+/// window starts at the first new frame's own blank and ends twelve
+/// refreshes after it, and the blanks it lacks inside make the run
+/// invalid, counted to that end.
+#[test]
+fn without_a_refresh_the_window_starts_at_the_first_new_frame_s_own_blank() {
+    let mut scene = Scene::new();
+    scene
+        .mark(Scene::blank_us(0) - 500, "frametrace start")
+        .mark(
+            Scene::blank_us(2) + 100,
+            "frametrace trigger workspace-switch",
+        );
+    for blank in (4..=30).step_by(2) {
+        scene
+            .blank(blank, 30)
+            .frame(Scene::blank_us(blank) - 4_000)
+            .flip(blank, 40);
+    }
+    scene.mark(Scene::blank_us(31), "frametrace stop");
+    let run = run::judged(
+        &scene.read(),
+        &Settings {
+            start: Start::FirstFrame,
+            ..Settings::lasting(Scene::duration_ns(12))
+        },
+    );
+    assert_eq!(run.refresh_ns, None);
+    assert_eq!(
+        run.verdict,
+        Verdict::Invalid(vec![Invalidity::BlanksMissing(6)])
+    );
+}
+
 /// Verifies: FL-3, M22.401. Technique: boundary -- no new frame within
 /// the duration of the trigger. Oracle: specification.
 ///

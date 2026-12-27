@@ -14,6 +14,23 @@
 //! reach the screen. The harness looks for the node among the descriptors
 //! of every process that runs the compositor (`/proc/<pid>/fd`), every
 //! [`POLL`], for at most [`ATTACHING`].
+//!
+//! A recording counts every blank only with the vblank interrupt kept on
+//! (decision 0225: `drm.vblankoffdelay=0`). No image's command line sets
+//! it -- kept on at rest, it would cost power on every machine --, and
+//! with the kernel's default i915 turns the interrupt off as soon as
+//! nothing waits for a blank: on the test laptop the trace held no blank
+//! before the overview's first new frame in 71 to 85 of 100 openings
+//! (2026-12-26, roadmap M22.614). So the harness keeps it on for the span
+//! of each recording that counts blanks, the animation claims'
+//! ([`Blanks::Every`]: [`VBLANK_OFF_DELAY`] written 0, the value found
+//! written back after), refuses to record, the claim unmet, where the
+//! parameter cannot be read or written ([`Error::NotKeptOn`]), and fails
+//! the run, loudly, where the value found cannot be written back
+//! ([`Error::LeftOn`]). The latency claims record the blanks as the
+//! machine delivers them ([`Blanks::Found`]): they count none, and what
+//! they measure is what a person gets, the interrupt turned on again by
+//! the first frame after a rest included.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -36,6 +53,10 @@ pub const POLL: Duration = Duration::from_millis(20);
 /// The trace's buffer a CPU, in KiB: 8 MiB, room for a minute of the
 /// display's events -- a run of the latency claims takes seconds.
 pub const BUFFER_KIB: u32 = 8_192;
+
+/// DRM's delay before an unused vblank interrupt goes off, in ms: 0
+/// keeps it on, a negative one takes it off at once.
+pub const VBLANK_OFF_DELAY: &str = "/sys/module/drm/parameters/vblankoffdelay";
 
 /// A pointer's step, in its units: four counts, as a slow hand moves.
 pub const POINTER_STEP: i32 = 4;
@@ -73,6 +94,22 @@ pub enum Error {
     /// The frame recorder failed.
     #[error("the kernel's frame recorder failed")]
     Recorder(#[from] tracefs::Error),
+    /// The vblank interrupt could not be kept on for the recording: its
+    /// delay could not be read or written.
+    #[error("the vblank interrupt could not be kept on for the recording")]
+    NotKeptOn(#[from] crate::machine::Error),
+    /// The vblank interrupt's delay, kept 0 for a recording, could not be
+    /// written back: the machine is left with the interrupt on until it is.
+    #[error(
+        "the vblank interrupt's delay could not be written back to {found} ({}): it stays on",
+        VBLANK_OFF_DELAY
+    )]
+    LeftOn {
+        /// The delay the recording found.
+        found: i64,
+        /// Why it could not be written.
+        source: crate::machine::Error,
+    },
     /// The injector failed.
     #[error("the injector failed")]
     Injector(#[from] input::Error),
@@ -98,7 +135,7 @@ impl Error {
     pub const fn absent(&self) -> bool {
         matches!(
             self,
-            Self::Injector(input::Error::Opened { .. }) | Self::Unread { .. }
+            Self::Injector(input::Error::Opened { .. }) | Self::Unread { .. } | Self::NotKeptOn(_)
         )
     }
 }
@@ -198,14 +235,27 @@ pub trait Typing: Drive {
     fn press(&mut self, code: u16, pressed: bool) -> Result<(), Error>;
 }
 
+/// Which blanks a recording holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blanks {
+    /// Those the machine's vblank interrupt delivers as it is set: what a
+    /// person's machine does, for a measure of what they get.
+    Found,
+    /// Every one: the interrupt kept on for the recording's span, decision
+    /// 0225's precondition for counting dropped frames.
+    Every,
+}
+
 /// What a claim that injects and records the frames does to the machine.
 pub trait Recording: Drive {
-    /// The frame recorder started.
+    /// The frame recorder started, holding `blanks`.
     ///
     /// # Errors
     ///
-    /// [`Error::Recorder`].
-    fn record(&mut self) -> Result<(), Error>;
+    /// [`Error::Recorder`]; for [`Blanks::Every`] [`Error::NotKeptOn`],
+    /// or [`Error::LeftOn`] where the recorder failed and the delay
+    /// could not be written back either.
+    fn record(&mut self, blanks: Blanks) -> Result<(), Error>;
 
     /// `marker` written into the recording.
     ///
@@ -218,7 +268,8 @@ pub trait Recording: Drive {
     ///
     /// # Errors
     ///
-    /// [`Error::Recorder`] where the trace was not read.
+    /// [`Error::Recorder`] where the trace was not read, [`Error::LeftOn`]
+    /// where the vblank interrupt's delay was not written back.
     fn recorded(&mut self) -> Result<String, Error>;
 }
 
@@ -272,6 +323,9 @@ pub struct Hardware<'a, M: Maker, P: Pace> {
     pace: P,
     attached: Option<(Device, M::Made)>,
     keyboard: Option<M::Made>,
+    /// The vblank interrupt's delay found before a recording that set it
+    /// to 0, to be written back after it.
+    off_delay: Option<i64>,
 }
 
 impl<'a, M: Maker, P: Pace> Hardware<'a, M, P> {
@@ -284,6 +338,29 @@ impl<'a, M: Maker, P: Pace> Hardware<'a, M, P> {
             pace,
             attached: None,
             keyboard: None,
+            off_delay: None,
+        }
+    }
+
+    /// The vblank interrupt kept on for a recording: its delay written 0
+    /// where it is not, the value found kept to be written back.
+    fn blanks_kept(&mut self) -> Result<(), Error> {
+        let found = self.machine.integer(VBLANK_OFF_DELAY)?;
+        if found != 0 {
+            self.machine.write(VBLANK_OFF_DELAY, "0")?;
+            self.off_delay = Some(found);
+        }
+        Ok(())
+    }
+
+    /// The vblank interrupt's delay written back as a recording found it.
+    fn blanks_let_go(&mut self) -> Result<(), Error> {
+        match self.off_delay.take() {
+            Some(found) => self
+                .machine
+                .write(VBLANK_OFF_DELAY, &found.to_string())
+                .map_err(|source| Error::LeftOn { found, source }),
+            None => Ok(()),
         }
     }
 
@@ -375,8 +452,15 @@ impl<M: Maker, P: Pace> Typing for Hardware<'_, M, P> {
 }
 
 impl<M: Maker, P: Pace> Recording for Hardware<'_, M, P> {
-    fn record(&mut self) -> Result<(), Error> {
-        Ok(self.tracefs.start(BUFFER_KIB)?)
+    fn record(&mut self, blanks: Blanks) -> Result<(), Error> {
+        let kept = match blanks {
+            Blanks::Found => Ok(()),
+            Blanks::Every => self.blanks_kept(),
+        };
+        let started = kept.and_then(|()| self.tracefs.start(BUFFER_KIB).map_err(Error::from));
+        // The failure answered is the first, unless the delay could not be
+        // written back after it: a machine left changed is the graver.
+        started.map_err(|failed| self.blanks_let_go().err().unwrap_or(failed))
     }
 
     fn mark(&mut self, marker: &Marker) -> Result<(), Error> {
@@ -386,8 +470,20 @@ impl<M: Maker, P: Pace> Recording for Hardware<'_, M, P> {
     fn recorded(&mut self) -> Result<String, Error> {
         // A teardown that failed leaves the trace without its stop mark,
         // which makes it invalid where it is judged; the next start takes
-        // away what it left.
-        Ok(self.tracefs.stop().trace?)
+        // away what it left. The vblank interrupt's delay is written back
+        // whatever the trace, and a failure to is the run's.
+        let trace = self.tracefs.stop().trace;
+        self.blanks_let_go()?;
+        Ok(trace?)
+    }
+}
+
+impl<M: Maker, P: Pace> Drop for Hardware<'_, M, P> {
+    /// A recording left without its end -- a claim that panicked inside
+    /// it -- writes the delay back all the same; there is no one left to
+    /// answer a failure to.
+    fn drop(&mut self) {
+        let _ = self.blanks_let_go();
     }
 }
 
@@ -404,8 +500,8 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        ATTACHING, Device, Drive, Error, Hardware, POINTER_STEP, Pointing, Recording, Typing,
-        compositor_reads, event_node, motion, offset,
+        ATTACHING, Blanks, Device, Drive, Error, Hardware, POINTER_STEP, Pointing, Recording,
+        Typing, VBLANK_OFF_DELAY, compositor_reads, event_node, motion, offset,
     };
     use crate::input::{self, Emitter, Maker};
     use crate::machine::Machine;
@@ -675,9 +771,14 @@ mod tests {
             },
         );
         let root = hardware.tracefs_root();
-        // No tracefs: the first file is said.
-        let refused = hardware.record().expect_err("no tracefs");
+        // The kernel's default delay: the interrupt goes off.
+        let delay = machine.path(VBLANK_OFF_DELAY);
+        std::fs::create_dir_all(delay.parent().expect("a directory")).expect("laid out");
+        std::fs::write(&delay, "5000\n").expect("written");
+        // No tracefs: the first file is said, and the delay written back.
+        let refused = hardware.record(Blanks::Every).expect_err("no tracefs");
         assert!(matches!(refused, Error::Recorder(_)));
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "5000");
         assert!(matches!(
             hardware.mark(&Marker::Input(Input::Motion)),
             Err(Error::Recorder(_))
@@ -704,7 +805,9 @@ mod tests {
         for event in atomos_frametrace::tracefs::EVENTS {
             std::fs::write(root.join("events").join(event).join("enable"), "").expect("written");
         }
-        hardware.record().expect("started");
+        hardware.record(Blanks::Every).expect("started");
+        // The interrupt kept on while it records.
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "0");
         hardware
             .mark(&Marker::Input(Input::Motion))
             .expect("marked");
@@ -714,6 +817,15 @@ mod tests {
         );
         std::fs::write(root.join("trace"), "the trace").expect("written");
         assert_eq!(hardware.recorded().expect("read"), "the trace");
+        // And as it was found once it is done.
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "5000");
+        // A recording of the blanks as found leaves the delay alone.
+        std::fs::write(&delay, "5000\n").expect("written");
+        hardware.record(Blanks::Found).expect("started");
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "5000\n");
+        std::fs::write(root.join("trace"), "the trace").expect("written");
+        assert_eq!(hardware.recorded().expect("read"), "the trace");
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "5000\n");
         assert_eq!(
             Error::Recorder(
                 atomos_frametrace::tracefs::Tracefs::new(root.join("none"))
@@ -724,5 +836,124 @@ mod tests {
             "the kernel's frame recorder failed"
         );
         assert_eq!(Error::Detached.to_string(), "no device is attached");
+    }
+
+    /// Verifies: M22.614 (decision 0225's precondition). Technique:
+    /// partition -- the vblank interrupt's delay absent, no number, 0, and
+    /// not readable (the kernel's default is the recorder's own test).
+    /// Oracle: the module documentation: kept on for the recording,
+    /// written back after, a recording refused, the claim unmet, where it
+    /// cannot be. Escape: ESC-6.
+    #[test]
+    fn a_recording_keeps_the_vblank_interrupt_on_and_lets_it_go_after() {
+        let (_directory, machine) = machine();
+        let mut hardware = Hardware::new(
+            &machine,
+            Keeping::default(),
+            Counting {
+                pauses: 0,
+                open: 0,
+                machine: machine.clone(),
+            },
+        );
+        // No DRM: nothing to keep on, the claim unmet.
+        let refused = hardware.record(Blanks::Every).expect_err("no delay");
+        assert!(refused.absent(), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "the vblank interrupt could not be kept on for the recording"
+        );
+        // A delay that holds no number.
+        let delay = machine.path(VBLANK_OFF_DELAY);
+        std::fs::create_dir_all(delay.parent().expect("a directory")).expect("laid out");
+        std::fs::write(&delay, "off\n").expect("written");
+        assert!(matches!(
+            hardware.record(Blanks::Every),
+            Err(Error::NotKeptOn(_))
+        ));
+        // Kept on already: left as it is, the recording's own failure
+        // answered (no tracefs here).
+        std::fs::write(&delay, "0\n").expect("written");
+        assert!(matches!(
+            hardware.record(Blanks::Every),
+            Err(Error::Recorder(_))
+        ));
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "0\n");
+        assert!(matches!(hardware.recorded(), Err(Error::Recorder(_))));
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "0\n");
+        // A delay that cannot be read: refused, nothing recorded.
+        std::fs::remove_file(&delay).expect("removed");
+        std::fs::create_dir(&delay).expect("laid out");
+        assert!(matches!(
+            hardware.record(Blanks::Every),
+            Err(Error::NotKeptOn(_))
+        ));
+        // Recorded as found, the delay is not even read.
+        assert!(matches!(
+            hardware.record(Blanks::Found),
+            Err(Error::Recorder(_))
+        ));
+    }
+
+    /// Verifies: M22.614. Technique: error guessing -- the delay that
+    /// cannot be written back after a recording, and a recording left
+    /// without its end. Oracle: the module documentation: the run fails,
+    /// not as the claim unmet, saying what is left; a drive dropped writes
+    /// the delay back. Escape: ESC-6.
+    #[test]
+    fn a_delay_not_written_back_fails_the_run_and_a_drive_dropped_writes_it_back() {
+        let (_directory, machine) = machine();
+        let root = machine.path(atomos_frametrace::tracefs::ROOT);
+        std::fs::create_dir_all(&root).expect("laid out");
+        for event in atomos_frametrace::tracefs::EVENTS {
+            std::fs::create_dir_all(root.join("events").join(event)).expect("laid out");
+            std::fs::write(root.join("events").join(event).join("enable"), "").expect("written");
+        }
+        for file in [
+            "tracing_on",
+            "current_tracer",
+            "trace_clock",
+            "buffer_size_kb",
+            "kprobe_events",
+            "trace",
+            "trace_marker",
+            "free_buffer",
+        ] {
+            std::fs::write(root.join(file), "").expect("written");
+        }
+        let delay = machine.path(VBLANK_OFF_DELAY);
+        std::fs::create_dir_all(delay.parent().expect("a directory")).expect("laid out");
+        std::fs::write(&delay, "5000\n").expect("written");
+        let pace = || Counting {
+            pauses: 0,
+            open: 0,
+            machine: machine.clone(),
+        };
+        let mut hardware = Hardware::new(&machine, Keeping::default(), pace());
+        hardware.record(Blanks::Every).expect("started");
+        // The delay taken away under the recording: it cannot be written
+        // back, and the run says so.
+        std::fs::remove_file(&delay).expect("removed");
+        std::fs::create_dir(&delay).expect("laid out");
+        let left = hardware.recorded().expect_err("not written back");
+        assert!(
+            matches!(left, Error::LeftOn { found: 5000, .. }),
+            "{left:?}"
+        );
+        assert!(!left.absent());
+        assert_eq!(
+            left.to_string(),
+            "the vblank interrupt's delay could not be written back to 5000 \
+             (/sys/module/drm/parameters/vblankoffdelay): it stays on"
+        );
+        // Said once: the next end has nothing to write back.
+        hardware.recorded().expect("read");
+        std::fs::remove_dir(&delay).expect("removed");
+        std::fs::write(&delay, "5000\n").expect("written");
+        // A drive dropped inside a recording writes the delay back.
+        hardware.record(Blanks::Every).expect("started");
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "0");
+        drop(hardware);
+        assert_eq!(std::fs::read_to_string(&delay).expect("read"), "5000");
     }
 }
