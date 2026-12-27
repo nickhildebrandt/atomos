@@ -36,9 +36,7 @@ use atomos_modulekit::sources::Sources;
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
-use common::offline::{
-    GREETING, INSTALLING, Installs, LAYING, ROOM, ROOT, SECOND, Seen, fixtures,
-};
+use common::offline::{GREETING, INSTALLING, Installs, LAYING, ROOM, ROOT, SECOND, Seen, fixtures};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
