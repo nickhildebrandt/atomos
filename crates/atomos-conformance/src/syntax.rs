@@ -22,7 +22,10 @@ pub const DEEPEST: usize = 64;
 /// loop's `in`. After such a group the parser is back at the group's items,
 /// statements or arms, which it reads in a loop, so the items of a file
 /// each start a run anew; an `else if` chain, a cast before an assignment's
-/// `=` and a struct's pattern before `in` recurse on, and run on.
+/// `=` and a struct's pattern before `in` recurse on, and run on. So does
+/// each attribute after another's `[..]` -- a module's documentation is one
+/// attribute a line --, since the parser reads a run of attributes in a
+/// loop too.
 pub const LONGEST: usize = 512;
 
 /// The stack a check runs on. syn's parser recurses about a frame for each
@@ -240,18 +243,24 @@ impl Past {
 /// [`LONGEST`]; none where they never do.
 fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
     // Each open group: its tokens still to read, how many in a row, and
-    // whether the last was a `{..}` group.
-    let mut open: Vec<(proc_macro2::token_stream::IntoIter, usize, bool)> =
-        vec![(tokens.into_iter(), 0, false)];
-    while let Some((tokens, run, braced)) = open.last_mut() {
+    // the delimiter of the last where it was a group.
+    let mut open: Vec<(
+        proc_macro2::token_stream::IntoIter,
+        usize,
+        Option<proc_macro2::Delimiter>,
+    )> = vec![(tokens.into_iter(), 0, None)];
+    while let Some((tokens, run, ended)) = open.last_mut() {
         let Some(token) = tokens.next() else {
             open.pop();
             continue;
         };
-        if *braced && starts_anew(&token) {
+        if starts_anew(*ended, &token) {
             *run = 0;
         }
-        *braced = matches!(&token, proc_macro2::TokenTree::Group(group) if group.delimiter() == proc_macro2::Delimiter::Brace);
+        *ended = match &token {
+            proc_macro2::TokenTree::Group(group) => Some(group.delimiter()),
+            _ => None,
+        };
         *run += 1;
         let (line, column) = place(token.span());
         if *run > LONGEST {
@@ -273,7 +282,7 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
                         deep: true,
                     });
                 }
-                open.push((group.stream().into_iter(), 0, false));
+                open.push((group.stream().into_iter(), 0, None));
             }
             _ => {}
         }
@@ -281,15 +290,20 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
     None
 }
 
-/// Whether `token`, after a `{..}` group, starts an item, a statement or
-/// an arm anew ([`LONGEST`]): an attribute's `#`, or a word but `else`,
-/// `as` and `in`.
-fn starts_anew(token: &proc_macro2::TokenTree) -> bool {
-    match token {
-        proc_macro2::TokenTree::Ident(word) => {
-            !["else", "as", "in"].iter().any(|going_on| word == going_on)
+/// Whether `token`, after a group of the delimiter `ended`, starts an
+/// item, a statement, an arm or an attribute anew ([`LONGEST`]): after a
+/// `{..}` group an attribute's `#` or a word but `else`, `as` and `in`;
+/// after a `[..]` group an attribute's `#`, the next of a run of
+/// attributes.
+fn starts_anew(ended: Option<proc_macro2::Delimiter>, token: &proc_macro2::TokenTree) -> bool {
+    let attribute = matches!(token, proc_macro2::TokenTree::Punct(punct) if punct.as_char() == '#');
+    match ended {
+        Some(proc_macro2::Delimiter::Brace) => {
+            attribute
+                || matches!(token, proc_macro2::TokenTree::Ident(word)
+                    if !["else", "as", "in"].iter().any(|going_on| word == going_on))
         }
-        proc_macro2::TokenTree::Punct(punct) => punct.as_char() == '#',
+        Some(proc_macro2::Delimiter::Bracket) => attribute,
         _ => false,
     }
 }
@@ -703,6 +717,14 @@ mod tests {
         // each after an attribute or a word that ends the one before.
         let items = "/// An item.\npub fn f(&self) -> bool { true }\n".repeat(LONGEST / 4);
         assert!(read("a.rs", items.as_bytes(), "§0").is_ok());
+        // Attributes, each after another's `[..]`: a module's documentation
+        // of more lines than a run holds tokens, and an item's.
+        let documented = format!(
+            "{}#![allow(dead_code)]\nuse std::fs;\n{}fn f() {{}}\n",
+            "//! A line of the module's documentation.\n".repeat(LONGEST),
+            "/// A line of the item's.\n".repeat(LONGEST)
+        );
+        assert!(read("d.rs", documented.as_bytes(), "§0").is_ok());
         let arms = format!(
             "fn f() {{ match x {{ {} }} }}",
             "S {} => {} ".repeat(LONGEST)

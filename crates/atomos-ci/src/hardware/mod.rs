@@ -57,6 +57,7 @@
 //! machine could not be reached or the measure was invalid: run it again.
 
 pub mod capture;
+pub mod headless;
 pub mod record;
 pub mod remote;
 
@@ -97,6 +98,11 @@ commands:
                      pulled into the private archive (--archive, or the machine's state:
                      a directory of yours alone, never inside a Git repository) as a file
                      of mode 0600, and taken away on the machine
+  headless --machine <user@host> [--known-hosts <file>] [--trend <file>]
+                     the compositor started headless on the machine, a unit of root's
+                     until it serves: held where it names the GPU's render node it draws
+                     on and serves DMA-BUF buffers at version 5 on that node; then stopped,
+                     and its record kept in the trend
   help               this
 
 claims: suspend, power, thermal, gpu, pointer-latency, touchpad-latency, overview,
@@ -299,13 +305,15 @@ pub enum Task {
     Reboot(Reboot),
     /// A topic captured.
     Capture(capture::Capture),
+    /// The compositor started headless names the render node it draws on.
+    Headless(headless::Headless),
 }
 
 /// Why a command line does not read: a usage error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// No command.
-    #[error("hardware names no command (run, reboot, capture or help)")]
+    #[error("hardware names no command (run, reboot, capture, headless or help)")]
     NoCommand,
     /// A command that is none.
     #[error("unknown hardware command: {0}")]
@@ -462,6 +470,7 @@ pub fn read(arguments: &[String]) -> Result<Task, Error> {
         "run" => read_run(rest).map(Task::Run),
         "reboot" => read_reboot(rest).map(Task::Reboot),
         "capture" => capture::read(rest).map(Task::Capture),
+        "headless" => headless::read(rest).map(Task::Headless),
         other => Err(Error::Command(other.to_owned())),
     }
 }
@@ -1416,6 +1425,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
         Ok(Task::Run(run)) => ran(&run, &output),
         Ok(Task::Reboot(reboot)) => rebooted(&reboot, &output),
         Ok(Task::Capture(capture)) => capture::made(&capture, &output),
+        Ok(Task::Headless(headless)) => headless::made(&headless, &output),
         Err(error) => {
             output.error(&atomos_error::said(&error));
             output.relayed(USAGE);
