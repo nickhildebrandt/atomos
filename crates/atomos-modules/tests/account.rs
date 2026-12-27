@@ -133,6 +133,20 @@ fn an_account_numbered_by_its_name_has_that_number_or_no_image_and_no_other_take
         ),
         "{said}"
     );
+    // Nor is it given another number than its name leads to, though asked
+    // to be ([`Account::wanting`]): one beside it is refused too.
+    let Err(error) = account::install(&mut common::image(), &steerer.wanting(470)) else {
+        panic!("the steerer's account made at another number");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains(
+            "atomos-time-steer is to have the number its name leads to, 469, and was to be given \
+             470: a reader judges its lines in older boots' journals by that number (decision \
+             0295)"
+        ),
+        "{said}"
+    );
 }
 
 #[test]
