@@ -306,6 +306,16 @@ const ROWS: &[Row] = &[
         faults: Tests(BROKEN),
     },
     Row {
+        id: "openssl",
+        claims: Claimed::Ids(&["system:openssl-policy"]),
+        oracle: Tests(&[
+            "unbound_asks_over_tls_as_the_build_says_or_not_at_all",
+            "whose_openssl_configuration",
+        ]),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not("it runs nothing a running machine could lose: one file and a link"),
+    },
+    Row {
         id: "trust",
         claims: Claimed::Ids(&["trust:", "cryptography:"]),
         oracle: Tests(&[

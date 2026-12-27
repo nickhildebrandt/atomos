@@ -442,6 +442,13 @@ path-exclude /usr/share/man/*/ssh-keysign.8.gz
 path-exclude /usr/lib/dbus-1.0/dbus-daemon-launch-helper
 path-exclude /usr/lib/*/gstreamer1.0/gstreamer-1.0/gst-ptp-helper
 
+# OpenSSL's configuration file, and Debian's link to it where its libssl
+# reads it, are atomos's: one policy every program on the machine starts
+# its TLS from, written from the cryptography standard (its section 3.5).
+# The openssl package's own would take the policy back.
+path-exclude /etc/ssl/openssl.cnf
+path-exclude /usr/lib/ssl/openssl.cnf
+
 # A package's units, its System V script, and the helpers only they run,
 # where atomos runs the service under a unit of its own: one description per
 # program, and one unit of it in an image (the owner, 2026-12-23 07:20).
