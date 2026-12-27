@@ -212,7 +212,8 @@ impl Number {
     }
 
     /// `sin\u{207b}\u{b9} x`.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, in radians and
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC -- on the unit
+    /// hyperbola by atomos-multiprecision's closed form, where MPC's loop never ends -- in radians and
     /// for a complex result; a real one in degrees or gradians within 4.1 ulp from 6 bits of
     /// precision, as [`Number::argument`] turns it.
     ///
@@ -230,7 +231,8 @@ impl Number {
     }
 
     /// `cos\u{207b}\u{b9} x`.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, in radians and
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC -- on the unit
+    /// hyperbola by atomos-multiprecision's closed form, where MPC's loop never ends -- in radians and
     /// for a complex result; a real one in degrees or gradians within 4.1 ulp from 6 bits of
     /// precision, as [`Number::argument`] turns it.
     ///
@@ -312,14 +314,16 @@ impl Number {
     }
 
     /// `sinh\u{207b}\u{b9} x`.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, or on the unit
+    /// hyperbola by atomos-multiprecision's closed form, where MPC's loop never ends.
     #[must_use]
     pub(crate) fn inverse_hyperbolic_sine(&self) -> Self {
         Self::of_complex(self.value().inverse_hyperbolic_sine(self.precision()))
     }
 
     /// `cosh\u{207b}\u{b9} x`.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, or on the unit
+    /// hyperbola by atomos-multiprecision's closed form, where MPC's loop never ends.
     ///
     /// # Errors
     ///
