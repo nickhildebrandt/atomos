@@ -1293,15 +1293,15 @@ mod tests {
                 )]
             );
             let unknown = refused(
-                &renderer(verdict, "on nouveau"),
-                &Gpu::Unknown(vec!["nouveau".to_owned()]),
+                &renderer(verdict, "on vmwgfx"),
+                &Gpu::Unknown(vec!["vmwgfx".to_owned()]),
             )
             .expect("refused");
             assert_eq!(unknown.verdict, Verdict::Unmet);
             assert_eq!(
                 unknown.evidence,
                 [
-                    "the machine's GPU is driven by nouveau, whose render engine's work the gpu \
+                    "the machine's GPU is driven by vmwgfx, whose render engine's work the gpu \
                   claim's reader does not know: whether an app draws on it is not judged, and the \
                   claim is answered on a machine whose GPU it knows"
                 ]
@@ -1374,18 +1374,19 @@ mod tests {
         );
         let directory = tempfile::tempdir().expect("a directory");
         assert_eq!(
-            gpu_of(&laid_out(directory.path(), "nouveau")),
-            Gpu::Unknown(vec!["nouveau".to_owned()])
+            gpu_of(&laid_out(directory.path(), "vmwgfx")),
+            Gpu::Unknown(vec!["vmwgfx".to_owned()])
         );
-        // A hybrid machine: the session may draw on the GPU the reader does
-        // not know, so the machine is not one whose drawing is judged.
+        // A machine with a second GPU, of a driver the reader does not
+        // know: the session may draw on it, so the machine is not one whose
+        // drawing is judged.
         let directory = tempfile::tempdir().expect("a directory");
         let hybrid = laid_out(directory.path(), "i915");
         let node = hybrid.path("/sys/class/drm/renderD129/device");
         std::fs::create_dir_all(&node).expect("laid out");
-        std::os::unix::fs::symlink("/sys/bus/pci/drivers/nouveau", node.join("driver"))
+        std::os::unix::fs::symlink("/sys/bus/pci/drivers/vmwgfx", node.join("driver"))
             .expect("linked");
-        assert_eq!(gpu_of(&hybrid), Gpu::Unknown(vec!["nouveau".to_owned()]));
+        assert_eq!(gpu_of(&hybrid), Gpu::Unknown(vec!["vmwgfx".to_owned()]));
         assert_eq!(
             person("/user.slice/user-1000.slice/session-2.scope"),
             Some(1000)
