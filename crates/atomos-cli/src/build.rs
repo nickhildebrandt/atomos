@@ -278,7 +278,7 @@ fn own_vault(
         theirs.display(),
         place.home().display()
     );
-    crate::vault::asked_for_opening(place.home(), asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let own = route.step(
         format!(
             "Bring the machine's vault in {} up to date",

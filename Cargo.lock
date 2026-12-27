@@ -2258,6 +2258,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
  "atomos-error",
+ "atomos-secret",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
@@ -3581,9 +3582,13 @@ dependencies = [
 name = "atomos-tui"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-testkit",
+ "libtest-mimic",
+ "tempfile",
  "thiserror",
 ]
 

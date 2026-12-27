@@ -25,16 +25,25 @@ pub(crate) fn sigset(numbers: impl Iterator<Item = i32>) -> Result<libc::sigset_
     Ok(set)
 }
 
-/// `pthread_sigmask(3)`, the mask before not asked for. It returns its
-/// error number rather than setting `errno`.
-pub(crate) fn pthread_sigmask(how: i32, set: &libc::sigset_t) -> Result<(), Errno> {
-    // SAFETY: SC-4 -- the borrowed set the call reads; the old mask's
-    // pointer is null, which the call takes as "not asked for".
-    let answered = unsafe { libc::pthread_sigmask(how, set, std::ptr::null_mut()) };
+/// `pthread_sigmask(3)`: the mask changed, and the mask before answered. It
+/// returns its error number rather than setting `errno`.
+pub(crate) fn pthread_sigmask(how: i32, set: &libc::sigset_t) -> Result<libc::sigset_t, Errno> {
+    let mut before: libc::sigset_t = zeroed();
+    // SAFETY: SC-4 -- the borrowed set the call reads, and the mask before,
+    // owned here, which it writes and which is read only after it succeeded.
+    let answered = unsafe { libc::pthread_sigmask(how, set, &raw mut before) };
     if answered != 0 {
         return Err(Errno::from_raw_os_error(answered));
     }
-    Ok(())
+    Ok(before)
+}
+
+/// `sigismember(3)`: whether `set` holds the signal `number`, a number the
+/// C library takes.
+pub(crate) fn sigismember(set: &libc::sigset_t, number: i32) -> Result<bool, Errno> {
+    // SAFETY: SC-4 -- the borrowed set the call only reads; a number it does
+    // not know it refuses with EINVAL.
+    checked(unsafe { libc::sigismember(set, number) }).map(|member| member == 1)
 }
 
 /// `signalfd(2)` of a new descriptor (`-1`).
@@ -76,6 +85,8 @@ mod tests {
         let set = super::sigset(std::iter::empty()).expect("an empty set");
         // A way of masking the call does not know, which `signal` never
         // hands it, answered by its return value.
-        assert_eq!(super::pthread_sigmask(-1, &set), Err(Errno::INVAL));
+        assert_eq!(super::pthread_sigmask(-1, &set).err(), Some(Errno::INVAL));
+        // A number that is no signal.
+        assert_eq!(super::sigismember(&set, 0), Err(Errno::INVAL));
     }
 }

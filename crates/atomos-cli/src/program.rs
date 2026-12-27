@@ -55,6 +55,28 @@ pub fn refused_unread(first: Option<&std::ffi::OsStr>) -> Option<ExitCode> {
     ))
 }
 
+/// The command `cli` names, run on the display `made` apart from the
+/// terminal's signals (`atomos_tui::apart`) -- or, where it could not be,
+/// refused before anything is done: the status `atomos` exits with.
+pub fn started(cli: &Cli, made: Result<Output, atomos_tui::Error>) -> ExitCode {
+    match made {
+        Ok(output) => run(cli, &output),
+        Err(error) => refused_to_start(&error),
+    }
+}
+
+/// The status atomos exits with where its display could not be made apart
+/// from the terminal's signals: `error` said, as every program says its
+/// last word (§5d rule 39), on a display without the indicator, and nothing
+/// done.
+fn refused_to_start(error: &atomos_tui::Error) -> ExitCode {
+    reading::failed(
+        &Output::new(false),
+        &anyhow::anyhow!(atomos_error::said(error)).context("atomos could not start"),
+    );
+    ExitCode::FAILURE
+}
+
 /// `refused`, where it is a refusal, said as every program says its last
 /// word (§5d rule 39), and the status that ends the program.
 fn said_refused(refused: Result<(), atomos_engine::sandbox::Error>) -> Option<ExitCode> {
@@ -234,22 +256,53 @@ fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<(), Error> {
     }
 }
 
+/// `atomos admin add`: the administrator `name` of the project at `project`,
+/// whose key is `key` or the one they asked with, vouched for by
+/// `fingerprints`, admitted to what `appointing` names -- by the recovery
+/// key where `recovery`, its words read as `asking` says, and otherwise by
+/// the key `asking` opens.
+fn added(
+    (project, name, (key, fingerprints)): (&Path, &str, (Option<&str>, &[String])),
+    appointing: &crate::command_line::arguments::AppointingArguments,
+    recovery: bool,
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<(), Error> {
+    let granting = admin::Granting::from(appointing);
+    if recovery {
+        return admin::recovery::admitted(
+            project,
+            name,
+            (key, fingerprints),
+            granting,
+            asking,
+            output,
+        );
+    }
+    admin::add(project, name, (key, fingerprints), granting, asking, output)
+}
+
 /// `atomos admin <verb>`: each verb, with the project it names or the one in
 /// the working directory.
+#[expect(
+    clippy::too_many_lines,
+    reason = "a dispatch table: one arm per verb of `atomos admin`, each handing its flags on"
+)]
 fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(), Error> {
-    let asking = vault::Asking::new(yes);
+    let asking = |unlocking| vault::Asking::new(yes, unlocking);
     match what {
         Administrators::Init {
             words,
             mail,
             sign_commits,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             admin::init(
                 &config,
                 (&words[0], mail.as_deref()),
                 *sign_commits,
-                &asking,
+                &asking(unlocking),
                 output,
             )
         }
@@ -259,80 +312,82 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             key,
             fingerprint,
             recovery,
-            recovery_key_file,
+            recovery_key,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
-            let granting = admin::Granting::from(appointing);
-            if *recovery {
-                return admin::recovery::admitted(
-                    &config,
-                    &words[0],
-                    (key.as_deref(), fingerprint),
-                    (granting, recovery_key_file.as_deref()),
-                    &asking,
-                    output,
-                );
-            }
-            admin::add(
-                &config,
-                &words[0],
-                (key.as_deref(), fingerprint),
-                granting,
-                &asking,
-                output,
-            )
+            let admitting = (
+                config.as_path(),
+                words[0].as_str(),
+                (key.as_deref(), &fingerprint[..]),
+            );
+            // clap gives --recovery-key-file only beside --recovery.
+            let asking = asking(unlocking).reading(recovery_key);
+            added(admitting, appointing, *recovery, &asking, output)
         }
         Administrators::Rights {
             words,
             right,
             external,
             staff,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             let external = (*external || *staff).then_some(*external);
-            admin::appointment::rights(&config, &words[0], (right, external), &asking, output)
+            admin::appointment::rights(
+                &config,
+                &words[0],
+                (right, external),
+                &asking(unlocking),
+                output,
+            )
         }
         Administrators::RecoveryKey {
             config,
             rotate,
-            recovery_key_file,
+            written,
+            typed_back,
             blank_sheet,
             acknowledge,
             because,
+            unlocking,
         } => {
             let config = reading::found(config.as_deref())?;
+            let asking = asking(unlocking).reading(typed_back);
+            let file = written.recovery_key_output.as_deref();
             match (acknowledge, because, blank_sheet) {
                 (Some(name), Some(because), _) => {
                     admin::recovery::acknowledged(&config, (name, because), &asking, output)
                 }
                 (.., Some(sheet)) => admin::recovery::blank_sheet(&config, sheet, output),
-                _ if *rotate => {
-                    admin::recovery::rotated(&config, recovery_key_file.as_deref(), &asking, output)
-                }
-                _ => admin::recovery::made(&config, recovery_key_file.as_deref(), &asking, output),
+                _ if *rotate => admin::recovery::rotated(&config, file, &asking, output),
+                _ => admin::recovery::made(&config, file, &asking, output),
             }
         }
         Administrators::Remove {
             words,
             rotate_recovery,
-            recovery_key_file,
+            written,
+            typed_back,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             admin::remove(
                 &config,
                 &words[0],
-                (*rotate_recovery, recovery_key_file.as_deref()),
-                &asking,
+                (*rotate_recovery, written.recovery_key_output.as_deref()),
+                &asking(unlocking).reading(typed_back),
                 output,
             )
         }
         Administrators::Renew {
             config,
             forget_previous,
+            unlocking,
         } => admin::renew::renew(
             &reading::found(config.as_deref())?,
             *forget_previous,
-            &asking,
+            &asking(unlocking),
             output,
         ),
         Administrators::List { config } => admin::list(&reading::found(config.as_deref())?, output),
@@ -343,38 +398,63 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
 /// file, its directory or one of its machines' -- or the one in the working
 /// directory.
 fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<(), Error> {
-    let asking = vault::Asking::new(yes);
+    let asking = |unlocking| vault::Asking::new(yes, unlocking);
     let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
     match what {
         Secrets::Init {
             config,
             fingerprint,
-        } => vault::create(&found(config)?, fingerprint, &asking, output),
-        Secrets::Set { words, file } => {
+            unlocking,
+        } => vault::create(&found(config)?, fingerprint, &asking(unlocking), output),
+        Secrets::Set {
+            words,
+            file,
+            unlocking,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::set(&config, &words[0], file.as_deref(), &asking, output)
+            vault::set(
+                &config,
+                &words[0],
+                file.as_deref(),
+                &asking(unlocking),
+                output,
+            )
         }
-        Secrets::Generate { words, length } => {
+        Secrets::Generate {
+            words,
+            length,
+            unlocking,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::generate(&config, &words[0], *length, &asking, output)
+            vault::generate(&config, &words[0], *length, &asking(unlocking), output)
         }
-        Secrets::Rename { words } => {
+        Secrets::Rename { words, unlocking } => {
             let (config, words) = reading::with_words(words, 2)?;
-            vault::rename(&config, (&words[0], &words[1]), &asking, output)
+            vault::rename(&config, (&words[0], &words[1]), &asking(unlocking), output)
         }
-        Secrets::Check { config } => vault::check(&found(config)?, &asking, output),
-        Secrets::Show { words, reveal } => {
-            let (config, words) = reading::with_words(words, 1)?;
-            vault::show(&config, &words[0], *reveal, &asking, output)
+        Secrets::Check { config, unlocking } => {
+            vault::check(&found(config)?, &asking(unlocking), output)
         }
-        Secrets::Remove { words } => {
+        Secrets::Show {
+            words,
+            reveal,
+            unlocking,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::remove(&config, &words[0], &asking, output)
+            vault::show(&config, &words[0], *reveal, &asking(unlocking), output)
+        }
+        Secrets::Remove { words, unlocking } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::remove(&config, &words[0], &asking(unlocking), output)
         }
         Secrets::List { config } => vault::list(&found(config)?, output),
-        Secrets::Rotate { words, at_once } => {
+        Secrets::Rotate {
+            words,
+            at_once,
+            unlocking,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::rotate(&config, (&words[0], *at_once), &asking, output)
+            vault::rotate(&config, (&words[0], *at_once), &asking(unlocking), output)
         }
     }
 }
@@ -459,8 +539,14 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
         ..
     } = arguments;
     // One asker for the command: the project's vault's passphrase, asked
-    // once for every machine it builds.
-    let asking = vault::Asking::new(yes);
+    // once for every machine it builds; and, for an image whose vault opens
+    // at boot, that vault's, whose source is checked before anything is
+    // built.
+    let asking = vault::Asking::new(yes, &arguments.unlocking)
+        .opening_a_vault(arguments.vault_passphrase_file.as_deref());
+    if arguments.vault.is_some() {
+        asking.ready(&[&asking.vault_passphrase()])?;
+    }
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     if !breaking && !unbroken.is_empty() {
         anyhow::bail!(
@@ -725,10 +811,10 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
         (
             arguments.administrator.as_deref(),
             arguments.mail.as_deref(),
-            arguments.recovery_key_file.as_deref(),
+            arguments.written.recovery_key_output.as_deref(),
         ),
         (arguments.proprietary, arguments.people),
-        yes,
+        &vault::Asking::new(yes, &arguments.unlocking).reading(&arguments.typed_back),
         output,
     )
 }
@@ -770,6 +856,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         locked,
         new_pcr_policy_key,
         recipes_only,
+        unlocking,
     } = asked
     else {
         anyhow::bail!("atomos build was not asked for");
@@ -796,7 +883,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
     )?;
     // One asker for the command: the project's vault's passphrase,
     // asked once for every machine it builds.
-    let asking = vault::Asking::new(yes);
+    let asking = vault::Asking::new(yes, unlocking);
     // What the project derives, made before the first machine is
     // built: none is built before the root it trusts is there.
     if places.len() > 1 {
@@ -1168,6 +1255,24 @@ mod tests {
                 why: "atomos runs under the AppArmor profile atomos//sandbox".to_owned(),
             }))
             .is_some()
+        );
+    }
+
+    /// Requirement: 15-clisecrets -- where the display cannot be made apart
+    /// from the terminal's signals, atomos says why and fails, doing nothing.
+    /// Technique: the one refusal. Oracle: the status it ends with.
+    #[test]
+    fn a_display_not_made_apart_from_the_terminal_s_signals_fails_the_program() {
+        use clap::Parser as _;
+
+        let cli = crate::command_line::arguments::Cli::try_parse_from(["atomos", "validate"])
+            .expect("parsed");
+        assert_eq!(
+            super::started(
+                &cli,
+                Err(atomos_tui::Error::NotText("the test's secret".to_owned()))
+            ),
+            std::process::ExitCode::FAILURE
         );
     }
 

@@ -468,12 +468,13 @@ fn raise(
         desktop,
         cache,
         cache_size,
+        unlocking,
     } = what;
     let project = crate::reading::found(config.as_deref())?;
     let places = crate::reading::places(Some(&project))?;
     let path = kept_beside(&project);
     let before = read_from(&path, Whose::Project)?.unwrap_or_default();
-    let asking = crate::vault::Asking::new(yes);
+    let asking = crate::vault::Asking::new(yes, unlocking);
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
     }
@@ -1200,6 +1201,7 @@ mod tests {
             desktop: None,
             cache: Some(at.join(cache)),
             cache_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         }
     }
 

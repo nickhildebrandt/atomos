@@ -617,7 +617,7 @@ fn made(
     if lacking.is_empty() {
         return Ok(Vec::new());
     }
-    crate::vault::asked_for_opening(project, asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let entries = lacking
         .iter()
         .map(|key| key.entry.as_str())
@@ -865,7 +865,7 @@ mod tests {
         let image = crate::reading::Place::File("gw.img".into());
         super::for_the_project(
             &[image],
-            &crate::vault::Asking::new(true),
+            &crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
             &atomos_output::Output::new(false),
         )
         .expect("nothing to make");
@@ -1368,7 +1368,7 @@ mod tests {
                 name: "gw-a".to_owned(),
                 file,
             }],
-            &crate::vault::Asking::new(true),
+            &crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
             &atomos_output::Output::new(false),
         )
         .expect_err("refused");

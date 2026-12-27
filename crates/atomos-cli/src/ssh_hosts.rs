@@ -283,7 +283,7 @@ pub(crate) fn issued(
         return Ok(unrenewed(config, kept.as_ref(), at));
     }
     let project = place.home();
-    crate::vault::asked_for_opening(project, asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let line = route.step(
         format!(
             "Certify {}'s SSH host key {}",

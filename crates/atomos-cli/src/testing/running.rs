@@ -470,7 +470,8 @@ mod tests {
     fn an_image_made_for_a_test_already_is_never_broken_and_one_that_ships_is_as_asked() {
         // Q-239: the breaking run as asked -- but for an image a test was
         // made from already, which cannot be made into one that breaks.
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let output = atomos_output::Output::new(false);
         let shipped = wired("", "", Vec::new());
         let fitted = super::super::Carried {
@@ -831,7 +832,8 @@ mod tests {
         // Q-187 and measurement 0073: an id leaves out the one claim, a
         // family every claim it begins; both handed on as a line each.
         use crate::command_line::arguments::{LeftOut, Unbroken};
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let left_out = [LeftOut::Claims("base:hostname".to_owned())];
         let unbroken = [Unbroken("time:".to_owned())];
         let asked = super::super::Asked {
@@ -869,7 +871,8 @@ mod tests {
         // A mistyped id would leave out nothing and ask what was meant to
         // be left: refused, with the image's name before the reason.
         use crate::command_line::arguments::{LeftOut, Unbroken};
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let carried = wired("", "base:hostname\tgw\n", Vec::new());
         let mistyped = [LeftOut::Claims("base:hostnme".to_owned())];
         let leaving = super::super::Asked {

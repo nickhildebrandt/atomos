@@ -26,7 +26,8 @@ use common::{PHRASE, Workspace, opened, run, run_as, says_whole};
 
 /// A project made by `atomos init` in a directory of this test's own,
 /// administered by `ada`, whose key is the test's, with its recovery key in
-/// `recovery.txt` beside it: the directory, and the project's name -- its
+/// `recovery.txt` beside it -- written there and read back from it, as a
+/// script makes one: the directory, and the project's name -- its
 /// machine's too.
 fn project_of_ada(name: &str) -> (Workspace, String) {
     let at = Workspace::new(&format!("brake-{name}"));
@@ -42,10 +43,12 @@ fn project_of_ada(name: &str) -> (Workspace, String) {
             "ada",
             "--mail",
             "ada@example.org",
+            "--recovery-key-output",
+            &recovery,
             "--recovery-key-file",
             &recovery,
         ],
-        &[PHRASE, PHRASE],
+        &[PHRASE],
     );
     assert!(ok, "{said}");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
@@ -301,6 +304,7 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
         .split_whitespace()
         .filter(|token| !token.bytes().all(|byte| byte.is_ascii_digit()))
         .collect();
+    let right = words[13].to_owned();
     words[13] = if words[13] == "zoo" { "zone" } else { "zoo" };
     std::fs::write(&file, words.join(" ")).expect("miscopied");
     let (ok, said) = run(
@@ -316,10 +320,14 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
         &[],
     );
     assert!(ok, "{said}");
+    // Down a pipe, the word corrected is no word of it: its place alone
+    // (CLI-044); a terminal shows it (`admin.rs`'s recovery test).
     assert!(
-        said.contains("Recovery key read") && says_whole(&said, "word 14 is probably"),
+        said.contains("Recovery key read") && says_whole(&said, "word 14 is miscopied"),
         "{said}"
     );
+    assert!(!said.contains(&format!("'{right}'")), "{said}");
+    assert!(!said.contains("is probably"), "{said}");
     assert!(says_whole(&said, "Approved"), "{said}");
     assert_eq!(approval_beside(&directory, statement).signatures.len(), 2);
     let (ok, shown) = run(&at, &["brake", "show"], &[]);
@@ -577,7 +585,7 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
         assert!(!ok && said.contains(why), "{arguments:?}: {said}");
     };
     // Nobody at a terminal to read the acts, and no --yes: nothing signed.
-    let (ok, said) = run(&at, &["approve", &hex, "--because", "r"], &[PHRASE]);
+    let (ok, said) = run(&at, &["approve", &hex, "--because", "r"], &[]);
     assert!(
         !ok && said.contains("an approval is signed only once a person read its acts"),
         "{said}"

@@ -316,7 +316,13 @@ fn the_project_s_consent_is_asked_and_never_given_for_anybody() {
         !ok && said.contains("was answered with none of true, false"),
         "{said}"
     );
-    assert!(!said.contains(PHRASE), "the answer is not said: {said}");
+    // Only the terminal's echo of what was typed shows it: atomos does not
+    // say it again.
+    assert_eq!(
+        said.matches(PHRASE).count(),
+        1,
+        "the answer is not said: {said}"
+    );
     assert!(
         std::fs::read_dir(&at).expect("readable").next().is_none(),
         "nothing made: {said}"

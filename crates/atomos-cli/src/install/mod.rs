@@ -93,10 +93,14 @@ pub(crate) fn command(
         for_another_machine,
         image: given,
         sector_size,
+        unlocking,
     } = asked
     else {
         anyhow::bail!("atomos install was not asked for");
     };
+    // One asker for the command: the passphrase of the administrator's key,
+    // asked once.
+    let asking = vault::Asking::new(yes, unlocking);
     // Root writes disks and never builds: building and writing are two
     // privileges, and the project's keys are their owner's.
     finished::not_built_by_root(
@@ -141,7 +145,7 @@ pub(crate) fn command(
                 self::beside::prepared(place, &asked, (disk, *sector_size), (yes, &machine))?;
             let built = match given {
                 Some(uki) => uki,
-                None => image(place, &asked, yes, output)?,
+                None => image(place, &asked, &asking, output)?,
             };
             let spools = written_beside(cache.as_ref())?;
             self::beside::finished(prepared, &built, (yes, &spools), output)
@@ -149,7 +153,7 @@ pub(crate) fn command(
         None => install(
             place,
             &asked,
-            (disks, yes, *for_another_machine, *sector_size),
+            (disks, &asking, *for_another_machine, *sector_size),
             given.as_deref(),
             output,
         ),
@@ -196,7 +200,7 @@ pub(crate) fn sealed_by_setup_alone(
 pub(crate) fn image(
     place: &reading::Place,
     asked: &Where<'_>,
-    yes: bool,
+    asking: &vault::Asking,
     output: &Output,
 ) -> Result<PathBuf, Error> {
     // The command's one build: its hold on the cache, and the collection
@@ -211,7 +215,7 @@ pub(crate) fn image(
                 (asked, command),
                 crate::program::Inputs::NOW,
                 Wanted::WhatShips,
-                (output, &vault::Asking::new(yes)),
+                (output, asking),
                 build::Afterwards::Told,
             )
         },
@@ -233,10 +237,16 @@ pub(crate) fn image(
 pub(crate) fn install(
     place: &reading::Place,
     asked: &Where<'_>,
-    (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
+    (named, asking, another, files): (
+        &[String],
+        &vault::Asking,
+        bool,
+        Option<atomos_image::sector::Size>,
+    ),
     given: Option<&Path>,
     output: &Output,
 ) -> Result<(), Error> {
+    let yes = asking.yes();
     let reading::Place::Machine { project, name, .. } = place else {
         anyhow::bail!(
             "{} is no machine of a project: an installation is of a project's machine",
@@ -278,7 +288,7 @@ pub(crate) fn install(
     }
     let built = match given {
         Some(uki) => uki.to_path_buf(),
-        None => image(place, asked, yes, output)?,
+        None => image(place, asked, asking, output)?,
     };
     // And the system for every disk's slot A, which the build wrote beside
     // the UKI and its command line names (decision 0061).
@@ -1844,6 +1854,7 @@ mod tests {
             for_another_machine: false,
             image: None,
             sector_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         };
         let refused = super::command(&asked, true, &atomos_output::Output::new(false))
             .expect_err("no machine");
@@ -1996,6 +2007,7 @@ mod tests {
             for_another_machine: false,
             image: None,
             sector_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         };
         let refused =
             super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no disk");
@@ -2074,6 +2086,7 @@ mod tests {
                     for_another_machine: false,
                     image: Some(image),
                     sector_size: None,
+                    unlocking: crate::command_line::arguments::Unlocking::default(),
                 }
             };
         let output = atomos_output::Output::new(false);
@@ -2200,6 +2213,7 @@ mod tests {
             for_another_machine: false,
             image: Some(gw.to_path_buf()),
             sector_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         };
         super::command(&asked, true, &atomos_output::Output::new(false))
             .map_err(|error| atomos_error::said(error.as_ref()))

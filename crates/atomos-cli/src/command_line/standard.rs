@@ -293,6 +293,7 @@ pub const WORDS: &[&str] = &[
     "only",
     "out",
     "output",
+    "passphrase",
     "peer",
     "people",
     "plan",

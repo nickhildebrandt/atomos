@@ -32,7 +32,7 @@ crates/atomos-cli/src/testing/running.rs	151
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	47
 crates/atomos-cli/src/validate.rs	5
-crates/atomos-cli/src/vault.rs	20
+crates/atomos-cli/src/vault.rs	16
 crates/atomos-config/src/expectations/wire/mod.rs	4
 crates/atomos-config/src/project/links.rs	4
 crates/atomos-config/src/project/mod.rs	4
@@ -91,7 +91,7 @@ crates/atomos-modules/src/ssh.rs	2
 crates/atomos-modules/src/storage.rs	5
 crates/atomos-modules/src/trust/mod.rs	1
 crates/atomos-output/src/board.rs	7
-crates/atomos-output/src/lib.rs	10
+crates/atomos-output/src/lib.rs	5
 crates/atomos-output/src/route.rs	11
 crates/atomos-output/src/summary.rs	2
 crates/atomos-provider-simulator/src/lib.rs	1
@@ -127,7 +127,7 @@ crates/atomos-testd/src/tls.rs	12
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu/mod.rs	66
 crates/atomos-testkit/src/screen.rs	1
-crates/atomos-tui/src/lib.rs	29
+crates/atomos-tui/src/lib.rs	16
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered
 crates/atomos-vault/src/format.rs	3
 crates/atomos-vault/src/lib.rs	2

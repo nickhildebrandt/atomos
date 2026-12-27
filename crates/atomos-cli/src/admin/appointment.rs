@@ -187,8 +187,7 @@ pub(crate) fn rights(
         .into_iter()
         .next()
         .unwrap_or_else(|| record.clone());
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
     let signature = first.admitted_by(&own, &appointment)?.to_string();

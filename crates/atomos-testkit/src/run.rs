@@ -22,6 +22,13 @@
 //! - **Both streams as one** ([`Run::stderr_to_stdout`]): one pipe given as
 //!   both, so that what the program writes to either comes out in the order
 //!   it was written, as on a terminal, all of it in `stdout`.
+//! - **Or a terminal** ([`Run::on_a_terminal`]): a pseudo-terminal of the
+//!   run's own as its standard input, output and error, as a person's shell
+//!   gives a program -- what it writes, and what the terminal echoes of what
+//!   is typed, all in `stdout`, its lines ended as a terminal ends them
+//!   (`\r\n`); its input typed there and answered as it reads it, and ended
+//!   by the terminal's end-of-file, `Ctrl-D`. A secret is typed only where
+//!   standard input is a terminal (CLI-026), so a test of a prompt runs so.
 //! - **A deadline over the whole run, of the program's own time.** The
 //!   program is started in a process group of its own, and the run ends
 //!   when the program has ended *and* every process holding its output has
@@ -90,7 +97,7 @@
 //! theirs to an output nobody reads ends them with `SIGPIPE`.
 
 use std::ffi::{OsStr, OsString};
-use std::io::{PipeReader, PipeWriter, Write};
+use std::io::{PipeReader, Write};
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -101,6 +108,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, WaitId, WaitIdOptions};
 
 use crate::bus;
@@ -120,6 +128,8 @@ pub struct Run {
     merged: bool,
     /// What answers what it says, where something does.
     answerer: Option<Answerer>,
+    /// Whether its three streams are a pseudo-terminal's.
+    terminal: bool,
     /// The group of the test's builds its program moves itself into before
     /// it runs, where the test's run of acceptance tests names one
     /// ([`crate::contention`]): the program is then started through
@@ -272,6 +282,7 @@ impl Run {
             within: Timeout::default(),
             merged: false,
             answerer: None,
+            terminal: false,
             builds,
         }
     }
@@ -341,6 +352,19 @@ impl Run {
     #[must_use]
     pub fn stderr_to_stdout(mut self) -> Self {
         self.merged = true;
+        self
+    }
+
+    /// With a pseudo-terminal of the run's own as standard input, output
+    /// and error, as a person's shell gives a program: everything it says,
+    /// and the terminal's echo of what is typed, in `stdout`. What
+    /// [`Run::stdin`] gives is typed at once -- before the program asks,
+    /// where a prompt that turns the echo off throws it away -- so a test
+    /// types on a terminal by [`Run::answering`], once the program asked;
+    /// after the [`Answer::Last`] the terminal's end-of-file is typed.
+    #[must_use]
+    pub fn on_a_terminal(mut self) -> Self {
+        self.terminal = true;
         self
     }
 
@@ -428,8 +452,12 @@ impl Run {
             input,
             merged,
             answerer,
+            terminal,
             ..
         } = self;
+        if terminal {
+            return started_on_a_terminal(command, input, answerer, to);
+        }
         let (reading, typing) = std::io::pipe()?;
         let (output, writing) = std::io::pipe()?;
         let errors = if merged {
@@ -451,7 +479,7 @@ impl Run {
             forwarded(Stream::StandardError, errors, to.clone())?;
         }
         let (answers, more) = mpsc::channel();
-        typed(typing, input, more)?;
+        typed(typing, (input, more), &[])?;
         // Without an answerer, nothing follows the input: its sender
         // dropped, the typing thread closes standard input after it.
         let answering = answerer.map(|answerer| Answering { answerer, answers });
@@ -563,17 +591,82 @@ impl Following {
 /// instead its status and its output say, so it is no failure here, and
 /// nothing is written after it.
 fn typed(
-    mut typing: PipeWriter,
-    input: Vec<u8>,
-    more: Receiver<Vec<u8>>,
+    mut typing: impl Write + Send + 'static,
+    (input, more): (Vec<u8>, Receiver<Vec<u8>>),
+    end: &'static [u8],
 ) -> Result<(), std::io::Error> {
     std::thread::Builder::new()
         .spawn(move || {
             let _ = std::iter::once(input)
                 .chain(more)
+                .chain(std::iter::once(end.to_vec()))
                 .try_for_each(|bytes| typing.write_all(&bytes));
         })
         .map(drop)
+}
+
+/// The end of input a terminal's line discipline takes, typed at the start
+/// of a line: `Ctrl-D`, the `VEOF` character every terminal has unless it is
+/// set otherwise.
+const END_OF_FILE: &[u8] = b"\x04";
+
+/// [`Run::started`], on a pseudo-terminal of the run's own: its terminal side
+/// the program's three streams, its controlling side read by one thread --
+/// to its end, when no process holds the terminal side any more -- and
+/// typed on by another.
+fn started_on_a_terminal(
+    mut command: Command,
+    input: Vec<u8>,
+    answerer: Option<Answerer>,
+    to: &Sender<Heard>,
+) -> Result<(Child, usize, Option<Answering>), std::io::Error> {
+    let opened = atomos_syscall::pseudo_terminal::open()?;
+    let side = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(opened.path())?;
+    command
+        .stdin(side.try_clone()?)
+        .stdout(side.try_clone()?)
+        .stderr(side)
+        .process_group(0);
+    let controller = std::fs::File::from(opened.controller);
+    let reading = controller.try_clone()?;
+    std::thread::spawn({
+        let to = to.clone();
+        move || {
+            let mut forwarding = Forwarding {
+                stream: Stream::StandardOutput,
+                to,
+            };
+            let copied = std::io::copy(&mut Controlling(reading), &mut forwarding).map(drop);
+            let _ = forwarding.to.send(Heard::Closed(copied));
+        }
+    });
+    let (answers, more) = mpsc::channel();
+    typed(controller, (input, more), END_OF_FILE)?;
+    let answering = answerer.map(|answerer| Answering { answerer, answers });
+    let (started, pid) = mpsc::channel();
+    waited(pid, to.clone())?;
+    let child = command.spawn()?;
+    // The terminal side is the program's alone from here: once it and its
+    // children close it, the controlling side reads its end.
+    drop(command);
+    let _ = started.send(Pid::from_child(child.id()));
+    Ok((child, 1, answering))
+}
+
+/// A pseudo-terminal's controlling side, read to its end: `EIO`, as Linux
+/// answers a read there once no process holds the terminal side.
+struct Controlling(std::fs::File);
+
+impl std::io::Read for Controlling {
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, std::io::Error> {
+        match std::io::Read::read(&mut self.0, buffer) {
+            Err(error) if error.raw_os_error() == Some(Errno::IO.raw_os_error()) => Ok(0),
+            read => read,
+        }
+    }
 }
 
 /// `answering`'s answerer asked what to type, now that the program said
@@ -1622,6 +1715,39 @@ mod tests {
             String::from_utf8_lossy(&said.stderr),
             "",
             "merged into standard output"
+        );
+    }
+
+    #[test]
+    fn a_program_on_a_terminal_is_answered_once_it_asks_and_ends_at_the_end_of_input() {
+        // Requirement: `Run::on_a_terminal` -- the three streams a
+        // terminal's, what is typed typed once the program asked, and the
+        // terminal's end of input after the last. Technique: a shell that
+        // asks with the echo off, and reads to its end. Oracle: what it
+        // said and read, on the terminal.
+        let mut asked = false;
+        let said = ran(shell(
+            "test -t 0 && test -t 1 && test -t 2 || exit 9; stty -echo; printf 'word: '; \
+             read -r word; stty echo; echo; echo \"read $word\"; cat; echo ended",
+        )
+        .on_a_terminal()
+        .answering(move |said| {
+            if said.ends_with("word: ") && !asked {
+                asked = true;
+                return Answer::Typed("hidden\n".to_owned());
+            }
+            if said.contains("read hidden") {
+                return Answer::Last(String::new());
+            }
+            Answer::Waiting
+        }));
+        let text = String::from_utf8_lossy(&said.stdout).replace("\r\n", "\n");
+        assert_eq!(said.status.code(), Some(0), "{text}");
+        assert_eq!(text, "word: \nread hidden\nended\n");
+        assert_eq!(
+            String::from_utf8_lossy(&said.stderr),
+            "",
+            "all on the terminal"
         );
     }
 

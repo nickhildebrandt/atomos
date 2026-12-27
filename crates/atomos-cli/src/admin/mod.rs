@@ -37,6 +37,7 @@ use atomos_config::edit::{
     self, Document, Operation, Path as At, Placement, Replacement, Scalar, Value,
 };
 use atomos_output::{Output, Summary};
+use atomos_secret::SecretBox;
 use atomos_vault::administrator::rights::Grants;
 use atomos_vault::administrator::{self, Administrator, Appointment, Day, PrivateKey, PublicKey};
 use atomos_vault::project;
@@ -162,16 +163,23 @@ fn today() -> Day {
 }
 
 /// The administrator's key, made where there is none yet -- under a
-/// passphrase asked twice -- and opened where there is one: one key for the
-/// person, whatever project they administer. Answers whether it was made.
+/// passphrase typed twice, or read once from the file that holds it -- and
+/// opened where there is one: one key for the person, whatever project they
+/// administer. Answers whether it was made.
 fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool), Error> {
     let file = vault::key_file()?;
     if file.exists() {
         return Ok((vault::administrator_key(asking)?, file, false));
     }
-    let passphrase = Asking::secret("a passphrase for your new administrator key")?;
+    let passphrase = asking.kept(NEW_PASSPHRASE)?;
     vault::strong(&passphrase)?;
-    let again = Asking::secret("the same passphrase again")?;
+    // Typed, it is typed again, to see that it was typed as meant; a file
+    // holds what was meant.
+    let again = if asking.passphrase(NEW_PASSPHRASE).typed() {
+        vault::asked(&asking.passphrase(NEW_PASSPHRASE).again(AGAIN))?
+    } else {
+        SecretBox::new(Box::from(passphrase.expose_secret()))
+    };
     anyhow::ensure!(
         atomos_cryptography::secret::equal(
             passphrase.expose_secret().as_bytes(),
@@ -236,13 +244,19 @@ pub(crate) fn public_file(file: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// What `atomos admin init` asks, in order, of a person whose key is at
-/// `key` -- made where it is not there.
-fn init_asks(key: &Path) -> Vec<&'static str> {
+/// The question a new administrator key's passphrase is asked with.
+const NEW_PASSPHRASE: &str = "a passphrase for your new administrator key";
+
+/// The question a new passphrase typed is asked again with.
+const AGAIN: &str = "the same passphrase again";
+
+/// The passphrase `atomos admin init` asks of a person whose key is at
+/// `key`: a new one, where it is not there.
+pub(crate) fn passphrase_asked(key: &Path, asking: &Asking) -> atomos_tui::Secret {
     if key.exists() {
-        vec!["the passphrase of your administrator key"]
+        asking.passphrase(vault::KEY_PASSPHRASE)
     } else {
-        vec!["a new passphrase", "the same passphrase again"]
+        asking.passphrase(NEW_PASSPHRASE)
     }
 }
 
@@ -312,7 +326,7 @@ pub(crate) fn init(
     } else {
         None
     };
-    asking.ready(&init_asks(&vault::key_file()?))?;
+    asking.ready(&[&passphrase_asked(&vault::key_file()?, asking)])?;
     let (key, file, made) = own_key(asking)?;
     let created = today();
     let entry = Administrator {
@@ -597,8 +611,7 @@ pub(crate) fn add(
     )?;
     let appointment = granting.appointment(&mail, rights);
     let owner = appointment.rights.is_full();
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     let admitter = acting(project, &own)?;
     let signature = entry.admitted_by(&own, &appointment)?.to_string();
@@ -856,6 +869,29 @@ pub(crate) fn acting(project: &Path, own: &PrivateKey) -> Result<Administrator, 
 /// what their admission appoints them to.
 type Listing = (String, Administrator, Option<String>, Option<Appointment>);
 
+/// Before the first step of `remove`: where the new recovery key's words go
+/// where `rotate_recovery` replaces it (CLI-044), and none where it does not
+/// -- where clap gives neither a file for them nor one to read them back
+/// from.
+///
+/// # Errors
+///
+/// As [`recovery::ready_to_make`]; a project whose key cannot be replaced.
+fn replacing(
+    project: &Path,
+    (rotate_recovery, recovery_key_output): (bool, Option<&Path>),
+    asking: &Asking,
+    output: &Output,
+) -> Result<Option<recovery::Destination>, Error> {
+    if rotate_recovery {
+        recovery::replaceable(project)?;
+        let passphrase = asking.passphrase(vault::KEY_PASSPHRASE);
+        return recovery::ready_to_make(recovery_key_output, &[&passphrase], (asking, output))
+            .map(Some);
+    }
+    Ok(None)
+}
+
 /// `atomos admin remove <name>`: the administrator `name` taken out of the
 /// list by an owner, who admits again those they admitted -- or by
 /// themselves, where they admitted nobody: revoking one's own key is never
@@ -873,7 +909,7 @@ type Listing = (String, Administrator, Option<String>, Option<Appointment>);
 pub(crate) fn remove(
     project: &Path,
     name: &str,
-    (rotate_recovery, recovery_key_file): (bool, Option<&Path>),
+    (rotate_recovery, recovery_key_output): (bool, Option<&Path>),
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
@@ -905,15 +941,17 @@ pub(crate) fn remove(
         "{name} vouched for the recovery key, and may hold its paper: `--rotate-recovery` \
          replaces it as they leave"
     );
-    if rotate_recovery {
-        recovery::replaceable(project, recovery_key_file)?;
-    }
+    let destination = replacing(
+        project,
+        (rotate_recovery, recovery_key_output),
+        asking,
+        output,
+    )?;
     let held_the_vault = read_before
         .administrators
         .iter()
         .any(|entry| entry.name.value == name && entry_held_the_vault(entry));
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     if own.public()? == leaving.key {
         themselves_alone(&entries, name, read_before.recovery.as_ref())?;
@@ -933,8 +971,8 @@ pub(crate) fn remove(
         "{name} admitted you, and an administrator admitted otherwise removes them: your \
          admission would be nobody's"
     );
-    if rotate_recovery {
-        recovery::rotated_with(project, &own, recovery_key_file, (asking, output))?;
+    if let Some(destination) = &destination {
+        recovery::rotated_with(project, &own, destination, (asking, output))?;
     }
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;

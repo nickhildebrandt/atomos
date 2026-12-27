@@ -147,7 +147,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         "atomos admin recovery-key",
         &[Example {
             does: "Make the project's recovery key anew and write it to a file.",
-            line: "atomos admin recovery-key --rotate --recovery-key-file ../recovery.txt",
+            line: "atomos admin recovery-key --rotate --recovery-key-output ../recovery.txt",
             runs: Runs::InOrder,
         }],
     ),

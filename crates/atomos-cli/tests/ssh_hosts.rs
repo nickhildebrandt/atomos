@@ -726,7 +726,7 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
         &[
             "admin",
             "recovery-key",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &first.display().to_string(),
         ],
         &[PHRASE],
@@ -738,7 +738,7 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
             "admin",
             "recovery-key",
             "--rotate",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &second.display().to_string(),
         ],
         &[PHRASE],

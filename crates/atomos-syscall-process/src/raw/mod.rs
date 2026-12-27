@@ -393,6 +393,11 @@ mod tests {
             "recvmmsg",
             "sendmmsg",
             "attach_reuseport_filter",
+            // a secret's prompt that puts the terminal back on a signal
+            // (15-clisecrets, roadmap M3.45): a signal's disposition asked,
+            // and whether a mask held a signal before it was blocked.
+            "sigaction asked",
+            "sigismember",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the

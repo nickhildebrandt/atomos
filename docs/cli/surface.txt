@@ -24,12 +24,14 @@ atomos admin add
     --key <KEY>
     --fingerprint <FINGERPRINT>...
     --recovery
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --passphrase-file <PATH>
+    --recovery-key-file <PATH>
 
 atomos admin init
     <CONFIG> [NAME]  hidden
     --mail <MAIL>
     --sign-commits
+    --passphrase-file <PATH>
 
 atomos admin list
     [CONFIG]
@@ -37,25 +39,31 @@ atomos admin list
 atomos admin recovery-key
     [CONFIG]
     --rotate
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --recovery-key-output <PATH>
+    --recovery-key-file <PATH>
     --blank-sheet <FILE>
     --acknowledge <NAME>
     --because <BECAUSE>
+    --passphrase-file <PATH>
 
 atomos admin remove
     <CONFIG> [NAME]  hidden
     --rotate-recovery
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --passphrase-file <PATH>
+    --recovery-key-output <PATH>
+    --recovery-key-file <PATH>
 
 atomos admin renew
     [CONFIG]
     --forget-previous
+    --passphrase-file <PATH>
 
 atomos admin rights
     <CONFIG> [NAME]  hidden
     --right <RIGHT>...
     --external
     --staff
+    --passphrase-file <PATH>
 
 atomos approve
     [STATEMENT]...
@@ -65,7 +73,8 @@ atomos approve
     --against <MANIFEST>
     --because <BECAUSE>
     --recovery
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --passphrase-file <PATH>
+    --recovery-key-file <PATH>
 
 atomos brake
 
@@ -90,6 +99,7 @@ atomos build
     --locked
     --new-pcr-policy-key
     --recipes-only
+    --passphrase-file <PATH>
 
 atomos cache
 
@@ -131,7 +141,9 @@ atomos init
     [DIRECTORY]
     --administrator <ADMINISTRATOR>
     --mail <MAIL>
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --recovery-key-output <PATH>
+    --recovery-key-file <PATH>
+    --passphrase-file <PATH>
     --proprietary <TRUE_OR_FALSE>  one of true|false
     --people <COUNT>
 
@@ -148,6 +160,7 @@ atomos install
     --for-another-machine
     --image <UKI>
     --sector-size <BYTES>
+    --passphrase-file <PATH>
 
 atomos installer
 
@@ -173,6 +186,7 @@ atomos lock update
     --desktop <DESKTOP>
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
+    --passphrase-file <PATH>
 
 atomos module
 
@@ -193,6 +207,7 @@ atomos publish
     --cache <CACHE>
     --keys <KEYS>
     --planned
+    --passphrase-file <PATH>
 
 atomos restore
     [CONFIG]
@@ -240,11 +255,13 @@ atomos test
     --leave-out <WHAT>...
     --unbroken <CLAIMS>...
     --vault <VAULT>
+    --vault-passphrase-file <PATH>
     --manual <MANUAL>
     --desktop <DESKTOP>
     --keys <KEYS>
     --settings <SETTINGS>
     --peer <NETWORK/NAME=FILE>...
+    --passphrase-file <PATH>
 
 atomos validate
     [CONFIG]
@@ -255,32 +272,40 @@ atomos vault
 
 atomos vault check
     [CONFIG]
+    --passphrase-file <PATH>
 
 atomos vault generate
     <CONFIG> [ENTRY]  hidden
     --length <LENGTH>  default 32
+    --passphrase-file <PATH>
 
 atomos vault init
     [CONFIG]
     --fingerprint <FINGERPRINT>...
+    --passphrase-file <PATH>
 
 atomos vault list
     [CONFIG]
 
 atomos vault remove
     <CONFIG> [ENTRY]  hidden
+    --passphrase-file <PATH>
 
 atomos vault rename
     <CONFIG> <FROM> [TO]  hidden
+    --passphrase-file <PATH>
 
 atomos vault rotate
     <CONFIG> [ENTRY]  hidden
     --at-once
+    --passphrase-file <PATH>
 
 atomos vault set
     <CONFIG> [ENTRY]  hidden
-    --file <FILE>
+    --file <PATH>
+    --passphrase-file <PATH>
 
 atomos vault show
     <CONFIG> [ENTRY]  hidden
     --reveal
+    --passphrase-file <PATH>

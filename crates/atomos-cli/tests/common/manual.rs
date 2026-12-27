@@ -322,16 +322,18 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
     let project = at.join(name);
     std::fs::create_dir_all(&project).expect("the project's directory");
     let arguments = ["init", "--mail", "you@example.org", "--people", "1"];
-    let ran = reader(super::released::alone(), &project, home)
-        .args(arguments)
-        .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
-        .answering(
+    let ran = super::given(
+        reader(super::released::alone(), &project, home),
+        &arguments.map(std::ffi::OsStr::new),
+        &["true", PASSPHRASE, PASSPHRASE],
+        Some(
             super::recovery::typing_back(&project, &arguments)
                 .expect("init makes the project's recovery key"),
-        )
-        .timeout(Timeout::Start)
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        ),
+    )
+    .timeout(Timeout::Start)
+    .output()
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         ran.status.success(),
         "atomos init, as a reader runs it:\n{}",

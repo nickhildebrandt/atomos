@@ -261,9 +261,9 @@ fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
 }
 
 fn an_empty_passphrase_makes_no_key() {
-    // A script with nothing on its standard input, or Enter pressed twice.
+    // Enter pressed twice on the terminal.
     let at = project_of_gw("empty");
-    let (ok, said) = run(&at, &ADA, &[]);
+    let (ok, said) = run(&at, &ADA, &["", ""]);
     assert!(!ok, "{said}");
     assert!(said.contains("empty passphrase"), "{said}");
     assert!(!at.join("atomos.project.vault").exists());
@@ -1030,6 +1030,7 @@ fn revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
     let output = common::atomos()
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(at))
         .args(["vault", "show", "gw.atomos.yaml", entry, "--reveal"])
+        .args(["--passphrase-file", "-"])
         .current_dir(at)
         .stdin(format!("{phrase}\n"))
         .timeout(Timeout::Start)
@@ -1096,9 +1097,162 @@ fn a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64
     let (ok, said) = run(
         &at,
         &["vault", "set", "gw.atomos.yaml", "x", "--file", "nowhere"],
-        &[],
+        &[PHRASE],
     );
     assert!(!ok && said.contains("nowhere"), "{said}");
+    assert!(
+        !said.contains("the passphrase of your administrator key: "),
+        "nothing asked: {said}"
+    );
+}
+
+/// `atomos <arguments>` in `at`, its standard input `input`, on no
+/// terminal: whether it succeeded, and what it said.
+fn piped(at: &Path, arguments: &[&str], input: &str) -> (bool, String) {
+    let produced = common::atomos()
+        .env("ATOMOS_ADMIN_KEY", common::administrator_key(at))
+        .args(arguments)
+        .current_dir(at)
+        .stdin(input)
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (produced.status.success(), common::said(&produced))
+}
+
+/// Verifies: CLI-026, CLI-030, REQ-VAULT-240, REQ-VAULT-241 -- a secret
+/// comes from the terminal, from the file its `--<secret>-file` flag
+/// names, or from standard input where that says `-`, and from no flag's
+/// value; `-` once in a run; and under `--yes`, from a named source alone. Technique: equivalence partition of
+/// a secret's source -- {terminal, file, `-`, two `-`, neither under
+/// `--yes`} -- for the two secrets of `vault set`. Oracle: the entry the
+/// vault holds afterward, revealed; each refusal naming the flags, with
+/// the vault as it was.
+fn a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once() {
+    let at = filled("sources");
+    // The terminal: both typed (the person's run of `filled`), and the
+    // passphrase typed for a secret from a file.
+    std::fs::write(at.join("secret"), "from a file").expect("written");
+    let (ok, said) = run(
+        &at,
+        &[
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "typed-for",
+            "--file",
+            "secret",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    // A file: the passphrase's one line, its line's end not part of it.
+    std::fs::write(at.join("passphrase"), format!("{PHRASE}\n")).expect("written");
+    let from_files = [
+        "--yes",
+        "vault",
+        "set",
+        "gw.atomos.yaml",
+        "from-files",
+        "--file",
+        "secret",
+        "--passphrase-file",
+        "passphrase",
+    ];
+    let (ok, said) = piped(&at, &from_files, "");
+    assert!(ok, "{said}");
+    // `-`: standard input, to its end, for the one secret that names it.
+    let (ok, said) = piped(
+        &at,
+        &[
+            "--yes",
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "from-input",
+            "--file",
+            "-",
+            "--passphrase-file",
+            "passphrase",
+        ],
+        "from standard input\n",
+    );
+    assert!(ok, "{said}");
+    for (entry, held) in [
+        ("typed-for", "from a file"),
+        ("from-files", "from a file"),
+        ("from-input", "from standard input\n"),
+    ] {
+        assert_eq!(revealed(&at, entry, PHRASE), (true, held.to_owned()));
+    }
+    each_source_not_named_is_refused(&at);
+}
+
+/// [`a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once`]'s
+/// refusals: two `-`, and a secret neither typed nor named, under `--yes`
+/// or with no terminal, `test --vault`'s too -- each with the vault in `at`
+/// as it was.
+fn each_source_not_named_is_refused(at: &Path) {
+    let vault = || std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    // Two `-`: refused before anything is read, naming both.
+    let before = vault();
+    let (ok, said) = piped(
+        at,
+        &[
+            "--yes",
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "twice",
+            "--file",
+            "-",
+            "--passphrase-file",
+            "-",
+        ],
+        &format!("{PHRASE}\nsecret\n"),
+    );
+    assert!(
+        !ok && said.contains("--passphrase-file - and --file - both name standard input"),
+        "{said}"
+    );
+    // Neither, under `--yes`: no terminal is asked, and the flag is named.
+    let (ok, said) = piped(
+        at,
+        &[
+            "--yes",
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "unnamed",
+            "--file",
+            "secret",
+        ],
+        &format!("{PHRASE}\n"),
+    );
+    assert!(!ok && said.contains("--passphrase-file"), "{said}");
+    // Nor a person's run with no terminal to type on.
+    let (ok, said) = piped(
+        at,
+        &[
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "untyped",
+            "--file",
+            "secret",
+        ],
+        &format!("{PHRASE}\n"),
+    );
+    assert!(!ok && said.contains("--passphrase-file"), "{said}");
+    // A test's copy of a vault, under `--yes`, its passphrase not named:
+    // refused before anything is built.
+    let (ok, said) = piped(
+        at,
+        &["--yes", "test", "--vault", "atomos.project.vault"],
+        "",
+    );
+    assert!(!ok && said.contains("--vault-passphrase-file"), "{said}");
+    assert_eq!(vault(), before, "the vault as it was");
 }
 
 fn a_generated_secret_is_letters_and_digits_nobody_typed() {
@@ -1367,11 +1521,12 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     atomos_config::recommended::write(&at).expect("its choices written");
     pushed_on(&at, "gw", "wan");
     as_its_bench(&at);
+    std::fs::write(at.join("secret"), "a secret").expect("written");
     for entry in ["isp", "stale"] {
         let (ok, said) = run(
             &at,
-            &["--yes", "vault", "set", entry],
-            &[PHRASE, "a secret"],
+            &["--yes", "vault", "set", entry, "--file", "secret"],
+            &[PHRASE],
         );
         assert!(ok, "{said}");
     }
@@ -1801,7 +1956,7 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
     let asked = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
 
     // Nobody there to ask, with or without --yes, and no fingerprint.
-    let (ok, said) = run(&at, &["admin", "add", "anna", "--right", "full"], &[PHRASE]);
+    let (ok, said) = run(&at, &["admin", "add", "anna", "--right", "full"], &[]);
     assert!(!ok && said.contains("--fingerprint"), "{said}");
     let (ok, said) = run(
         &at,
@@ -1985,6 +2140,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_vault_is_made_filled_and_listed",
         body: a_vault_is_made_filled_and_listed,
+    },
+    Test {
+        name: "a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once",
+        body: a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once,
     },
     Test {
         name: "a_vault_file_is_readable_by_nobody_else",
