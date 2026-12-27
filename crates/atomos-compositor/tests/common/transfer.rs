@@ -9,6 +9,7 @@
 use std::io::{PipeReader, Read as _, Write as _};
 use std::os::fd::OwnedFd;
 
+use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard_history_v1;
 use atomos_wayland_protocols::ext_data_control::client::{
     ext_data_control_device_v1, ext_data_control_manager_v1, ext_data_control_offer_v1,
     ext_data_control_source_v1,
@@ -275,6 +276,20 @@ impl Dispatch<ext_data_control_source_v1::ExtDataControlSourceV1, ()> for Told {
             ext_data_control_source_v1::Event::Cancelled => "control cancelled".to_owned(),
         };
         told.heard.push(line);
+    }
+}
+
+impl Dispatch<atomos_clipboard_history_v1::AtomosClipboardHistoryV1, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _history: &atomos_clipboard_history_v1::AtomosClipboardHistoryV1,
+        event: atomos_clipboard_history_v1::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let atomos_clipboard_history_v1::Event::Kept { .. } = event;
+        told.heard.push("control kept".to_owned());
     }
 }
 
