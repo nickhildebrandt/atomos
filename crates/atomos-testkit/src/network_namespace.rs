@@ -97,9 +97,6 @@ use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
 use crate::timeout::Timeout;
 
-/// The port a resolver is asked on (RFC 1035, 4.2).
-pub const PORT: u16 = 53;
-
 /// How long an answering stand-in keeps a connection nobody asks on, as a
 /// resolver closes one it keeps no longer (RFC 7766, 6.2.3).
 const IDLE: Duration = Duration::from_secs(10);
@@ -248,7 +245,7 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
     }
     let mut listening = Vec::with_capacity(resolvers.len());
     for &resolver in resolvers {
-        let at = SocketAddr::new(resolver.address(), PORT);
+        let at = SocketAddr::new(resolver.address(), atomos_dns::PORT);
         let listener = TcpListener::bind(at).map_err(failed(format!("{at} bound")))?;
         listening.push((listener, resolver));
     }
