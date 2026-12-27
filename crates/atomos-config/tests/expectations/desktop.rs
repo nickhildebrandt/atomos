@@ -752,17 +752,19 @@ fn a_message_is_expected_from_the_language_the_c_library_finds_it_in_first() {
 }
 
 /// Verifies: STD-SEC-32 (CONTRIBUTING §12b). Requirement: the unit that
-/// makes the places of a desktop person's home, as the person
-/// (D-20261226-1659), is held by its exposure's ceiling on a machine whose
-/// desktop that person uses, and by nothing where the person is no
-/// desktop's -- an account of the machine's beside it, or a machine with no
-/// desktop. Technique: equivalence partitioning of the machine's
-/// desktop's people. Oracle: the ceiling its score was measured under
+/// makes the places of a person's home, as the person (D-20261226-1659),
+/// is held by its exposure's ceiling on a machine whose desktop that person
+/// uses, and on one whose sound stack runs for that person -- a desktop
+/// brings it for every person of the machine, the desktop's or not, whose
+/// WirePlumber sees its state in the home -- and by nothing on a machine
+/// with neither. Technique: equivalence partitioning of the machine's
+/// people. Oracle: the ceiling its score was measured under
 /// (`PLACES_EXPOSURE`, the modules' oracle).
 #[test]
 fn a_desktop_person_s_places_unit_is_held_by_its_ceiling() {
     use atomos_config::expectations::{PLACES_EXPOSURE, UnitHolding, holding};
-    // Eve has an account and a home, and is no person of the desktop's.
+    // Eve has an account and a home, and is no person of the desktop's:
+    // the sound stack, which the desktop brings, runs for her all the same.
     let desktop = super::common::projects::alone(
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n  - name: eve\n    \
          service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n",
@@ -774,7 +776,7 @@ fn a_desktop_person_s_places_unit_is_held_by_its_ceiling() {
     );
     assert_eq!(
         holding(&desktop, "atomos-session-places-eve.service"),
-        UnitHolding::Nothing
+        UnitHolding::Ceiling(PLACES_EXPOSURE)
     );
     let bare = super::common::projects::alone(
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n",

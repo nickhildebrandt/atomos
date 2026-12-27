@@ -34,6 +34,15 @@ system unit of the person's would be as strong as a socket pair (no such unit
 ran here). Both are open measurements for the trusteddialog study, listed at
 the end.
 
+**Note 2026-12-27 (block sessionunits, roadmap M22.238):** the owner's
+decisions that a person's session runs in units of the system's manager in
+root-owned slices of the person's own slice, and that the person's own
+manager goes (D-20261223-0720-3, D-20261223-0802, D-20261223-0822), rest on
+this measurement: way (1) is refused by a group of root's, as measured here,
+and ways (2) and (3) need the person's manager, which runs none of those
+units. The shell's parts, the session manager and the sound stack run so;
+the apps follow with their activation (sessionunits2).
+
 ---
 
 ## Input

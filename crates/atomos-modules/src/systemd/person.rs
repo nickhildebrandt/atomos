@@ -61,7 +61,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_peer::unit::APP_SERVICE_OPTION;
-use atomos_program_manifest::OPENS_BENEATH;
+use atomos_program_manifest::{OPENS_BENEATH, SessionEnvironment};
 use atomos_programs::Program;
 
 use crate::systemfile::SystemFile;
@@ -282,8 +282,9 @@ impl Unit {
         }
     }
 
-    /// The unit file, of `person`'s service manager alone.
-    pub(crate) fn render(&self, person: &str) -> String {
+    /// The unit file, of `person`'s service manager alone, a program of
+    /// it told the session's `environment`.
+    pub(crate) fn render(&self, person: &str, environment: &SessionEnvironment) -> String {
         let mut out = String::from("[Unit]\n");
         match self {
             Self::App {
@@ -296,10 +297,10 @@ impl Unit {
                 let _ = writeln!(out, "\n[Service]");
                 let _ = writeln!(out, "Type=dbus");
                 let _ = writeln!(out, "BusName={identifier}");
-                let _ = writeln!(
-                    out,
-                    "ExecStart={}",
-                    super::command_line(&[program.path.to_owned(), APP_SERVICE_OPTION.to_owned()])
+                started(
+                    &mut out,
+                    &[program.path.to_owned(), APP_SERVICE_OPTION.to_owned()],
+                    environment,
                 );
                 let _ = writeln!(out, "Slice=app.slice");
                 for line in APP_ENDS {
@@ -329,7 +330,7 @@ impl Unit {
                 let argv: Vec<String> = std::iter::once(program.path.to_owned())
                     .chain(arguments.iter().cloned())
                     .collect();
-                let _ = writeln!(out, "ExecStart={}", super::command_line(&argv));
+                started(&mut out, &argv, environment);
                 for line in because {
                     let _ = writeln!(out, "# {line}");
                 }
@@ -362,11 +363,7 @@ impl Unit {
                 let _ = writeln!(out, "\n[Service]");
                 let _ = writeln!(out, "Type=dbus");
                 let _ = writeln!(out, "BusName={bus_name}");
-                let _ = writeln!(
-                    out,
-                    "ExecStart={}",
-                    super::command_line(&[program.path.to_owned()])
-                );
+                started(&mut out, &[program.path.to_owned()], environment);
                 for line in baseline_of(program) {
                     let _ = writeln!(out, "{line}");
                 }
@@ -443,6 +440,25 @@ fn described(out: &mut String, description: &str, person: &str) {
     let _ = writeln!(out, "ConditionUser={person}");
 }
 
+/// The program `argv` it starts (`ExecStart=`), told the session's
+/// `environment`.
+fn started(out: &mut String, argv: &[String], environment: &SessionEnvironment) {
+    let _ = writeln!(out, "ExecStart={}", super::command_line(argv));
+    told(out, environment);
+}
+
+/// The session's `environment`, a line of `Environment=` each, written
+/// so that systemd hands each variable its value as it stands.
+fn told(out: &mut String, environment: &SessionEnvironment) {
+    for (name, value) in environment.variables() {
+        let _ = writeln!(
+            out,
+            "Environment={}",
+            super::quoted(&format!("{name}={value}"), false)
+        );
+    }
+}
+
 /// Where the link is that starts `unit` with `target`.
 fn link(target: &str, unit: &Unit) -> String {
     format!("{DIRECTORY}/{target}.wants/{}", unit.file())
@@ -460,14 +476,19 @@ pub fn written_by(unit: &Unit) -> Vec<Place> {
         .collect()
 }
 
-/// Writes `unit` for `person`'s service manager, and links it where a
-/// target starts it -- relatively, as systemctl links a unit beside its
-/// target's directory.
+/// Writes `unit` for `person`'s service manager, a program of it told the
+/// session's `environment`, and links it where a target starts it --
+/// relatively, as systemctl links a unit beside its target's directory.
 ///
 /// # Errors
 ///
 /// Where the file or the link cannot be written in the image.
-pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Error> {
+pub fn install(
+    rootfs: &mut Rootfs,
+    person: &str,
+    unit: &Unit,
+    environment: &SessionEnvironment,
+) -> Result<(), Error> {
     let file = unit.file();
     if let Some(problem) = unit_unstarted(unit) {
         return Err(Error::Unsupported {
@@ -492,7 +513,7 @@ pub fn install(rootfs: &mut Rootfs, person: &str, unit: &Unit) -> Result<(), Err
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{file}"),
-            contents: unit.render(person),
+            contents: unit.render(person, environment),
             because: format!("{file}, a unit of {person}'s service manager"),
         },
     )?;
@@ -511,9 +532,27 @@ mod tests {
 
     use atomos_modulekit::effects::Place;
     use atomos_modulekit::rootfs::Rootfs;
+    use atomos_program_manifest::SessionEnvironment;
     use atomos_programs::Program;
 
     use super::{Unit, install, written_by};
+
+    /// A session's environment of the tests' own: a display whose path
+    /// holds a space and a percent sign, which systemd reads quoted and
+    /// doubled.
+    fn told() -> SessionEnvironment {
+        SessionEnvironment {
+            display: "/run/the desk/wayland-1".to_owned(),
+            schemas: "/usr/share/100%".to_owned(),
+            decoder_ranks: "vp8dec:NONE".to_owned(),
+        }
+    }
+
+    /// What [`told`] renders into every program's unit.
+    const TOLD: &str = "Environment=\"WAYLAND_DISPLAY=/run/the desk/wayland-1\"\n\
+                        Environment=XDG_SESSION_TYPE=wayland\n\
+                        Environment=GSETTINGS_SCHEMA_DIR=/usr/share/100%%\n\
+                        Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE\n";
 
     /// The unprivileged baseline's lines as a unit of a program that opens
     /// nothing beneath a directory says them.
@@ -539,12 +578,13 @@ mod tests {
         };
         assert_eq!(app.file(), "app-de.ts13.atomos.Clocks.service");
         assert_eq!(
-            app.render("ada"),
+            app.render("ada", &told()),
             format!(
                 "[Unit]\nDescription=Clocks, 100%%\nConditionUser=ada\n\
                  PartOf=graphical-session.target\n\n\
                  [Service]\nType=dbus\nBusName=de.ts13.atomos.Clocks\n\
-                 ExecStart=/usr/bin/atomos-clocks --gapplication-service\nSlice=app.slice\n\
+                 ExecStart=/usr/bin/atomos-clocks --gapplication-service\n{TOLD}\
+                 Slice=app.slice\n\
                  # Never started again once it ended: an app the person closed stays\n\
                  # closed, and an end by a fault is said in the journal by its manager.\n\
                  Restart=no\n{WHOLE}"
@@ -569,12 +609,12 @@ mod tests {
         };
         assert_eq!(infrastructure.file(), "alarms.service");
         assert_eq!(
-            infrastructure.render("ada"),
+            infrastructure.render("ada", &told()),
             format!(
                 "[Unit]\nDescription=Alarms, 100%%\nConditionUser=ada\n\
                  PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
                  [Service]\nType=dbus\nBusName=de.ts13.Alarms\n\
-                 ExecStart=/usr/lib/atomos/atomos-clocks-alarms\n\
+                 ExecStart=/usr/lib/atomos/atomos-clocks-alarms\n{TOLD}\
                  # Where the broker looks.\nSlice=session.slice\nRestart=on-failure\n\
                  {WHOLE}\n[Install]\nWantedBy=graphical-session.target\n\
                  X-AtomosStartedBecause=Where the broker looks.\n"
@@ -599,31 +639,38 @@ mod tests {
         };
         assert_eq!(spawn.file(), "spawn.service");
         assert_eq!(
-            spawn.render("ada"),
-            "[Unit]\nDescription=Shells, 100%%\nConditionUser=ada\n\n\
+            spawn.render("ada", &told()),
+            format!(
+                "[Unit]\nDescription=Shells, 100%%\nConditionUser=ada\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.Spawn\n\
              ExecStart=/usr/lib/atomos/atomos-console-host\n\
-             NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+             {TOLD}NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
              RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
              UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
              RestrictAddressFamilies=AF_UNIX\nMemoryDenyWriteExecute=yes\n\
              SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=~@privileged @resources\n\
              SystemCallErrorNumber=EPERM\nRestrictNamespaces=yes\nUMask=0077\n\
              KeyringMode=private\n"
+            )
         );
         // Started by its name alone: nothing links it to a target.
         assert_eq!(
             written_by(&spawn),
             [Place::path("/usr/lib/systemd/user/spawn.service")]
         );
-        // The session's target: the graphical session bound, and no unit
-        // of its own wanted.
+    }
+
+    /// Requirement: the session's target binds the graphical session and
+    /// wants no unit of its own (decisions 0138, 0239). Technique: one
+    /// case. Oracle: systemd.special(7)'s `graphical-session.target`.
+    #[test]
+    fn the_session_s_target_binds_the_graphical_session_and_wants_nothing() {
         let session = Unit::Session {
             name: "desk".to_owned(),
             description: "a desk".to_owned(),
         };
         assert_eq!(
-            session.render("ada"),
+            session.render("ada", &told()),
             "[Unit]\nDescription=a desk\nConditionUser=ada\nBindsTo=graphical-session.target\n"
         );
         assert_eq!(session.file(), "desk.target");
@@ -666,12 +713,12 @@ mod tests {
             program: &atomos_programs::ARCHIVE_MANAGER,
         };
         assert_eq!(
-            archives.render("ada"),
+            archives.render("ada", &told()),
             format!(
                 "[Unit]\nDescription=Archives\nConditionUser=ada\n\
                  PartOf=graphical-session.target\n\n\
                  [Service]\nType=dbus\nBusName=de.ts13.atomos.ArchiveManager\n\
-                 ExecStart=/usr/bin/atomos-archive-manager --gapplication-service\n\
+                 ExecStart=/usr/bin/atomos-archive-manager --gapplication-service\n{TOLD}\
                  Slice=app.slice\n\
                  # Never started again once it ended: an app the person closed stays\n\
                  # closed, and an end by a fault is said in the journal by its manager.\n\
@@ -700,12 +747,12 @@ mod tests {
             ],
         };
         assert_eq!(
-            search.render("ada"),
+            search.render("ada", &told()),
             format!(
                 "[Unit]\nDescription=Search\nConditionUser=ada\n\
                  PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
                  [Service]\nType=dbus\nBusName=de.ts13.Search\n\
-                 ExecStart=/usr/lib/atomos/atomos-search serve \"a b\" 100%%$$\n\
+                 ExecStart=/usr/lib/atomos/atomos-search serve \"a b\" 100%%$$\n{TOLD}\
                  # The person's index of names,\n#   kept up.\n\
                  Slice=session.slice\nRestart=on-failure\n\
                  NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n{}\
@@ -735,17 +782,19 @@ mod tests {
             because: Vec::new(),
         };
         assert_eq!(
-            kept.render("ada"),
-            "[Unit]\nDescription=Search\nConditionUser=ada\n\
+            kept.render("ada", &told()),
+            format!(
+                "[Unit]\nDescription=Search\nConditionUser=ada\n\
              PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.Search\n\
-             ExecStart=/usr/lib/atomos/atomos-search\n\
+             ExecStart=/usr/lib/atomos/atomos-search\n{TOLD}\
              Slice=session.slice\nRestart=on-failure\n\
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
              RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
              UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
              RestrictAddressFamilies=AF_UNIX\n\n\
              [Install]\nWantedBy=graphical-session.target\n"
+            )
         );
     }
 
@@ -778,7 +827,7 @@ mod tests {
         ] {
             let mut rootfs = Rootfs::new();
             let why = atomos_error::said(
-                &install(&mut rootfs, "ada", &unit(because)).expect_err("refused"),
+                &install(&mut rootfs, "ada", &unit(because), &told()).expect_err("refused"),
             );
             assert!(why.contains(said), "{because:?}: {why}");
             assert!(
@@ -788,14 +837,20 @@ mod tests {
             );
         }
         let mut rootfs = Rootfs::new();
-        install(&mut rootfs, "ada", &unit(&["The broker's", "place."])).expect("written");
+        install(
+            &mut rootfs,
+            "ada",
+            &unit(&["The broker's", "place."]),
+            &told(),
+        )
+        .expect("written");
         let app = Unit::App {
             identifier: "de.ts13.atomos.Clocks".to_owned(),
             description: "Clocks".to_owned(),
             program: &atomos_programs::CLOCKS,
         };
         assert_eq!(app.started_because(), None);
-        install(&mut rootfs, "ada", &app).expect("written");
+        install(&mut rootfs, "ada", &app, &told()).expect("written");
     }
 
     /// Technique: equivalence partitioning of the program's word: a name
@@ -819,7 +874,7 @@ mod tests {
         };
         for program in ["atomos-clocks", "+/usr/bin/atomos-clocks", ""] {
             let mut rootfs = Rootfs::new();
-            let refused = install(&mut rootfs, "ada", &app(program)).expect_err(program);
+            let refused = install(&mut rootfs, "ada", &app(program), &told()).expect_err(program);
             let refused = atomos_error::said(&refused);
             assert!(
                 refused.contains("does not name its program by its path")
@@ -851,7 +906,7 @@ mod tests {
             ),
         ] {
             let mut rootfs = Rootfs::new();
-            install(&mut rootfs, "ada", &app(program)).expect(program);
+            install(&mut rootfs, "ada", &app(program), &told()).expect(program);
             let written = rootfs
                 .read(&format!(
                     "{}/app-de.ts13.atomos.Test.service",

@@ -21,7 +21,8 @@
 //!   kind -- its class and the PAM service that opened it -- as the
 //!   session's leader alone or as any of its processes ([`Role`]).
 //! - [`Rule::SessionUnit`] judges a process of a system unit run directly
-//!   in its own user's session slice ([`unit::session_group`]): listed by
+//!   in its own user's session slice ([`unit::session_group`]) -- one of
+//!   its own, or the person's instance of a session service: listed by
 //!   that unit's own group, a system unit's group that delegates nothing
 //!   being root's, so that no process moves itself into it and only root
 //!   makes or changes a system unit. The user is the kernel's word, and
@@ -84,7 +85,7 @@ use std::path::Path;
 
 use crate::session::{self, Record};
 use crate::unit::{self, Group};
-use crate::{Refusal, Role, Roots, Rule, SessionKind, UserUnit};
+use crate::{Refusal, Role, Roots, Rule, SessionKind, SessionUnit, UserUnit};
 
 /// The groups below a person's slice read at most to find a process's
 /// session, slices and units together: far more than a desktop runs, and a
@@ -103,7 +104,7 @@ pub(crate) fn named(rules: &[Rule<'_>]) -> Result<(), Refusal> {
         .iter()
         .flat_map(|rule| match rule {
             Rule::PersonUnit(unit) => vec![unit.slice, unit.name],
-            Rule::SessionUnit(unit) => vec![*unit],
+            Rule::SessionUnit(SessionUnit::Own(unit)) => vec![*unit],
             _ => Vec::new(),
         })
         .find(|word| !one_component(word));
@@ -152,7 +153,7 @@ pub(crate) fn judge(
                 in_session(uid, number(&mut pid, &mut process)?, roots, kind, role)?
             }
             Rule::SessionUnit(unit) => {
-                in_session_unit(uid, number(&mut pid, &mut process)?, roots, unit)?
+                in_session_unit(uid, number(&mut pid, &mut process)?, roots, &unit)?
             }
             Rule::ActiveLocalSession => in_front(uid, number(&mut pid, &mut process)?, roots)?,
             Rule::ActiveLocalUser => Answer::by(fronted(uid, roots)?, || unfronted(uid)),
@@ -275,13 +276,42 @@ fn fronted(uid: u32, roots: &Roots) -> Result<bool, Refusal> {
         .iter()
         .filter_map(|name| name.strip_prefix("session-")?.strip_suffix(".scope"))
         .map(str::to_owned)
-        .chain(crate::logind::display_of(&roots.users, uid));
+        .chain(display_session(&roots.users, uid)?);
     for id in sessions {
         if recorded(roots, &id)?.is_some_and(|record| record.uid == uid && record.in_front()) {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// The display session of person `uid`, as logind's record of them under
+/// `users` names it (`sd_uid_get_display(3)`): none where the record names
+/// none or is not there -- never was, or went between two reads, the
+/// person signing out --, and the record's read failure said, never taken
+/// for none: who is in front is told, or not told.
+///
+/// # Errors
+///
+/// [`Refusal::Unreadable`] for a record that is there and does not read.
+fn display_session(users: &Path, uid: u32) -> Result<Option<String>, Refusal> {
+    Ok(crate::present(crate::read(&users.join(uid.to_string())))?
+        .as_deref()
+        .and_then(crate::logind::display)
+        .map(str::to_owned))
+}
+
+/// Why [`placed_session`] places a process in no session it can name.
+#[derive(Debug, thiserror::Error)]
+pub enum Unplaced {
+    /// A group of the person's manager that is no unit's: a slice, or the
+    /// manager itself.
+    #[error(transparent)]
+    Unit(#[from] unit::Error),
+    /// logind's record of the person, which names their display session,
+    /// is there and does not read.
+    #[error(transparent)]
+    Record(Box<Refusal>),
 }
 
 /// Whether process `pid` is in the group of `unit` of user `uid`'s own
@@ -318,12 +348,16 @@ fn in_person_unit(
 /// Whether process `pid` of user `uid` is of the system unit `unit`,
 /// directly in that user's session slice, as the unit's own group lists
 /// its processes: a unit that does not run has no group, and lists nobody.
-fn in_session_unit(uid: u32, pid: u32, roots: &Roots, unit: &str) -> Result<Answer, Refusal> {
-    let group = roots
-        .groups
-        .join(unit::session_group(uid, unit).trim_start_matches('/'));
-    Ok(Answer::by(listed_in(&group, uid, unit, pid)?, || {
-        format!("not in {unit} of user {uid}'s session slice")
+fn in_session_unit(
+    uid: u32,
+    pid: u32,
+    roots: &Roots,
+    unit: &SessionUnit<'_>,
+) -> Result<Answer, Refusal> {
+    let group = roots.groups.join(unit.group(uid).trim_start_matches('/'));
+    let name = unit.name();
+    Ok(Answer::by(listed_in(&group, uid, name, pid)?, || {
+        format!("not in {name} of user {uid}'s session slice")
     }))
 }
 
@@ -377,8 +411,12 @@ pub(crate) fn session_of(uid: u32, pid: u32, roots: &Roots) -> Result<Option<Str
         return Ok(None);
     };
     let group = unit::at(&path).map_err(Refusal::Unplaced)?;
-    // A group of the manager that is no unit's is no session's.
-    Ok(placed_session(&group, uid, &roots.users).ok().flatten())
+    match placed_session(&group, uid, &roots.users) {
+        Ok(session) => Ok(session),
+        // A group of the manager that is no unit's is no session's.
+        Err(Unplaced::Unit(_)) => Ok(None),
+        Err(Unplaced::Record(refusal)) => Err(*refusal),
+    }
 }
 
 /// The logind session polkitd places a process of user `uid` in whose
@@ -393,20 +431,21 @@ pub(crate) fn session_of(uid: u32, pid: u32, roots: &Roots) -> Result<Option<Str
 ///
 /// # Errors
 ///
-/// [`unit::Error::NoUnit`] for a group of the person's manager that is no
-/// unit's: a slice, or the manager itself.
+/// [`Unplaced::Unit`] for a group of the person's manager that is no
+/// unit's: a slice, or the manager itself; [`Unplaced::Record`] for a
+/// record of the person that is there and does not read.
 pub fn placed_session(
     group: &Group<'_>,
     uid: u32,
     users: &Path,
-) -> Result<Option<String>, unit::Error> {
+) -> Result<Option<String>, Unplaced> {
     if let Some(id) = group.session(uid) {
         return Ok(Some(id.to_owned()));
     }
     if group.manager(uid)?.is_none() {
         return Ok(None);
     }
-    Ok(crate::logind::display_of(users, uid))
+    display_session(users, uid).map_err(|refusal| Unplaced::Record(Box::new(refusal)))
 }
 
 /// The path, from the hierarchy's root, of the group at or below `top`
@@ -472,7 +511,7 @@ mod tests {
     use atomos_error::said;
     use proptest::prelude::*;
 
-    use super::{MOST_GROUPS, Role, Rule, judge, session_of};
+    use super::{MOST_GROUPS, Role, Rule, fronted, judge, session_of};
     use crate::{Refusal, Roots, SessionKind, UserUnit};
 
     /// The person the tests judge.
@@ -587,6 +626,43 @@ mod tests {
         remote: false,
         leader: 7,
     };
+
+    /// Verifies: REQ-PERM-170. Technique: partition of logind's record of
+    /// the person, which names their display session -- not there, there
+    /// and unreadable (a directory in its place), naming a session in front,
+    /// naming one behind -- the session's own scope left out, so that the
+    /// record alone names it. Oracle: specification -- the coordinator,
+    /// 2026-12-28: a record that does not read is said, never taken for
+    /// none; one not there is none.
+    #[test]
+    fn the_person_in_front_is_read_of_their_record_and_one_unreadable_is_said() {
+        let at = tempfile::tempdir().expect("a directory");
+        let missing = roots(&at.path().join("missing"));
+        assert!(!fronted(PERSON, &missing).expect("told"));
+        let unreadable = roots(&at.path().join("unreadable"));
+        std::fs::create_dir(unreadable.users.join(PERSON.to_string()))
+            .expect("a directory in its place");
+        assert!(
+            matches!(
+                fronted(PERSON, &unreadable),
+                Err(Refusal::Unreadable { ref path, .. }) if path.ends_with("1000")
+            ),
+            "{:?}",
+            fronted(PERSON, &unreadable)
+        );
+        for (name, state, in_front) in [("front", "active", true), ("behind", "online", false)] {
+            let roots = roots(&at.path().join(name));
+            person(&roots, PERSON, "active", Some("c1"));
+            session(&roots, "c1", &Session { state, ..IN_FRONT }, &[7]);
+            std::fs::remove_dir_all(
+                roots
+                    .groups
+                    .join(format!("user.slice/user-{PERSON}.slice/session-c1.scope")),
+            )
+            .expect("its scope left out");
+            assert_eq!(fronted(PERSON, &roots).expect("told"), in_front, "{name}");
+        }
+    }
 
     /// The verdict of `rules` on process [`PID`] of `uid`.
     fn verdict(uid: u32, roots: &Roots, rules: &[Rule<'_>]) -> Result<usize, Refusal> {

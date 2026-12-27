@@ -41,14 +41,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::media::{
-    ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_QUANTUM, GRAPH_RATE, SOUND_UNITS, SUSPENDED_AFTER,
+    ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_QUANTUM, GRAPH_RATE, SUSPENDED_AFTER,
 };
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::Desktop;
 use super::media::{
-    PLAYBACK, READERS, SECONDS, a_stream_ran, bounded, counted_by_pipewire, pw_top_ended,
-    pw_top_reading, sampled, the_sound_stack_s_account, tone_samples_at, until_running, wave_at,
+    PLAYBACK, READERS, SECONDS, a_stream_ran, ada_s_sound_units, bounded, counted_by_pipewire,
+    pw_top_ended, pw_top_reading, sampled, the_sound_stack_s_account, tone_samples_at,
+    until_running, wave_at,
 };
 
 /// What starts every line of a measurement.
@@ -95,13 +96,14 @@ const WOKEN: &str = "woken() { read -r up _ < /proc/uptime; echo \"== woken $1 u
                      n=$(sed -n 's/^nonvoluntary_ctxt_switches:[[:space:]]*//p' \"$t/status\"); \
                      echo \"thread ${t##*/} ${name// /_} $v $n\"; done; }\n";
 
-/// The shell line that says each sound service's main process ID as
-/// `<unit> <pid>` words on one line, `$services`.
-fn sound_service_processes() -> String {
+/// The shell line that says each of `units`' main process ID as `<unit>
+/// <pid>` words on one line, `$services`: the person's instances of the
+/// sound services, asked of the system's manager, which runs them.
+fn sound_service_processes(units: &[String]) -> String {
     format!(
         "services=$(for unit in {}; do printf '%s %s ' \"$unit\" \
-         \"$(systemctl --user show -P MainPID \"$unit\")\"; done)\n",
-        SOUND_UNITS.join(" ")
+         \"$(systemctl show -P MainPID \"$unit\")\"; done)\n",
+        units.join(" ")
     )
 }
 
@@ -226,6 +228,7 @@ const PLAYERS: [Asked; 3] = [Asked::Frames(256), Asked::Frames(1024), Asked::Its
 /// [`COUNTED_FOR`] seconds of it, and the card's xruns, are said beside its
 /// quantum.
 pub(crate) fn tones_play_at_the_quantum_their_player_asks(desktop: &Desktop) {
+    let pipewire = ada_s_sound_units(desktop).remove(0);
     let tone = "clock.wav";
     desktop.write_as_ada(
         tone,
@@ -241,7 +244,7 @@ pub(crate) fn tones_play_at_the_quantum_their_player_asks(desktop: &Desktop) {
     for asked in PLAYERS {
         let said = desktop.as_ada(&format!(
             "{READERS}{WOKEN}\
-             pipewire=$(systemctl --user show -P MainPID pipewire.service)\n\
+             pipewire=$(systemctl show -P MainPID {pipewire})\n\
              {}\n\
              reading before\n\
              {}\n\
@@ -750,6 +753,7 @@ fn played_back_to_back(desktop: &Desktop) -> Switch {
 /// of the reading wakes one. Then a tone played from the suspended graph
 /// runs on the card, the time it took said: the card's resume.
 pub(crate) fn silence_wakes_nothing_of_the_sound_stack(desktop: &Desktop) {
+    let units = ada_s_sound_units(desktop);
     let tone = "short.wav";
     desktop.write_as_ada(
         tone,
@@ -778,7 +782,7 @@ pub(crate) fn silence_wakes_nothing_of_the_sound_stack(desktop: &Desktop) {
          echo \"after the window: $status\"\n\
          echo \"resumed: $resumed\" | head -2\n\
          cat quiet.before quiet.after",
-        sound_service_processes(),
+        sound_service_processes(&units),
         bounded(),
         bounded(),
         until_running(PLAYBACK, tenths),
@@ -808,7 +812,7 @@ pub(crate) fn silence_wakes_nothing_of_the_sound_stack(desktop: &Desktop) {
         said.contains("after the window: closed"),
         "the card's stream did not stay closed over the window:\n{said}"
     );
-    for unit in SOUND_UNITS {
+    for unit in &units {
         let name = unit.trim_end_matches(".service");
         let woken = Woken::over(&said, name);
         println!("{MEASURED} silence: {name} woken {woken}");

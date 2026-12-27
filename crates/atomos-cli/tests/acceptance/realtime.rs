@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_config::media::sound_units;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
 use atomos_journal::message::realtime::{
@@ -191,14 +192,15 @@ pub(crate) fn threads(readout: &str) -> Vec<Thread> {
         .collect()
 }
 
-/// The threads of `unit`, a unit of ada's manager, as root reads them.
+/// The threads of `unit`, a unit of the system's manager, as root reads
+/// them.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
     let pid: u32 = seated
-        .as_ada(&format!("systemctl --user show -p MainPID --value {unit}"))
+        .as_root(&format!("systemctl show -p MainPID --value {unit}"))
         .trim()
         .parse()
         .expect("a process");
@@ -382,10 +384,11 @@ pub(crate) fn the_grant_holds_one_capability(seated: &Seated) {
 )]
 pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
     let uid = seated.as_ada("id -u").trim().to_owned();
-    for unit in ["pipewire.service", "pipewire-pulse.service"] {
-        seated.as_ada(&format!("systemctl --user restart {unit}"));
+    let units = sound_units(uid.parse().expect("ada's user ID"));
+    for unit in [&units[0], &units[2]] {
+        seated.as_root(&format!("systemctl restart {unit}"));
         let pid: u32 = seated
-            .as_ada(&format!("systemctl --user show -p MainPID --value {unit}"))
+            .as_root(&format!("systemctl show -p MainPID --value {unit}"))
             .trim()
             .parse()
             .expect("a process");
@@ -434,7 +437,7 @@ pub(crate) fn the_sound_server_s_data_thread_runs_realtime(seated: &Seated) {
         assert!(shown.contains("SCHED_RR|SCHED_RESET_ON_FORK"), "{shown}");
     }
     let wireplumber: u32 = seated
-        .as_ada("systemctl --user show -p MainPID --value wireplumber.service")
+        .as_root(&format!("systemctl show -p MainPID --value {}", units[1]))
         .trim()
         .parse()
         .expect("a process");
@@ -552,11 +555,12 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
-    seated.as_ada("systemctl --user restart pipewire.service");
+    let pipewire = &sound_units(uid.parse().expect("ada's user ID"))[0];
+    seated.as_root(&format!("systemctl restart {pipewire}"));
     // Its data thread, once it has started it.
     let until = Instant::now() + Timeout::Start.duration();
     let (data, threads, readout) = loop {
-        let (_, threads, readout) = threads_of(seated, "pipewire.service");
+        let (_, threads, readout) = threads_of(seated, pipewire);
         if let Some(data) = threads
             .iter()
             .find(|thread| thread.name.starts_with("data-loop"))
