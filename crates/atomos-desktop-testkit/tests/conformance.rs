@@ -55,7 +55,7 @@ fn main() -> ExitCode {
             "a_sidebar_without_the_menu_or_uncollapsed_is_said",
             sidebars,
         ),
-        Test::new("a_split_view_of_the_app_s_own_is_said", split_views),
+        Test::new("a_split_view_of_the_app_s_own_is_found", split_views),
         Test::new("a_path_bar_beside_a_search_of_its_own_is_said", path_bars),
         Test::new(
             "stacks_the_kit_moves_pass_and_every_other_motion_is_said",
@@ -96,7 +96,7 @@ fn main() -> ExitCode {
             unreachable,
         ),
         Test::new(
-            "an_app_whose_desktop_entry_the_specification_does_not_allow_is_said",
+            "an_app_whose_desktop_entry_the_specification_does_not_allow_is_found",
             invalid_entry,
         ),
         Test::new(
@@ -158,7 +158,7 @@ fn label_tests() -> Vec<Test> {
             labels_declared,
         ),
         Test::new(
-            "interface_definitions_that_cannot_be_read_are_said",
+            "interface_definitions_that_cannot_be_read_are_found",
             labels_unread,
         ),
     ]

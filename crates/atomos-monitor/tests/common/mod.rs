@@ -124,20 +124,13 @@ pub(crate) fn place_of(recognised: &Recognised, plugged: &[Plugged], connector: 
         .expect("a monitor plugged on the connector")
 }
 
-/// Holds `written` to the golden file `tests/golden/<name>`, which
-/// `ATOMOS_BLESS=1` writes anew instead (section 5d rule 32).
+/// Holds `written` to the golden file `tests/golden/<name>`, by the one
+/// compare-or-bless (section 5d rule 32).
 pub(crate) fn held_to_golden(written: &[u8], name: &str) {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
         .join(name);
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1") {
-        std::fs::write(&path, written).expect("blessed");
-    }
-    let golden = std::fs::read(&path).expect("the golden file: bless it with ATOMOS_BLESS=1");
-    assert_eq!(
-        String::from_utf8_lossy(written),
-        String::from_utf8_lossy(&golden)
-    );
+    atomos_testkit::golden::held(path, written);
 }
 
 /// The scale of `hundred_twentieths`, one the crate allows.

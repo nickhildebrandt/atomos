@@ -239,7 +239,7 @@ fn main() -> ExitCode {
 fn launch_tests() -> Vec<Test> {
     vec![
         Test::new(
-            "the_version_is_said_in_the_line_of_every_atomos_program",
+            "the_version_is_printed_as_the_line_of_every_atomos_program",
             launch_version,
         ),
         Test::new(
