@@ -115,6 +115,24 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
             ))
         );
     }
+    let make = "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    \
+                verified_in: [a:1]\n  install:\n    targets: [install_sw]\n    \
+                verified_in: [a:2]\n";
+    let make = build(make).expect("make");
+    assert_eq!(make.spelled(&toggles[0]), Ok("enable-a".to_owned()));
+    assert_eq!(make.spelled(&toggles[1]), Ok("no-a".to_owned()));
+    assert_eq!(make.spelled(&toggles[4]), Ok("--a=v".to_owned()));
+    assert!(make.spelled(&toggles[2]).is_err());
+    assert!(make.spelled(&toggles[5]).is_err());
+}
+
+/// Requirement: cargo's and Go's builds spell their own switches as their
+/// tools take them -- cargo's default features turned off, Go's cgo
+/// turned on and off -- and a Go build turns off cgo alone (the module's
+/// table). Technique: one case per spelling and the refusal. Oracle:
+/// cargo's `--no-default-features` and Go's `CGO_ENABLED`.
+#[test]
+fn cargo_and_go_spell_their_own_switches_as_their_tools_take_them() {
     let cargo = build("cargo:\n  directory: x\n").expect("cargo");
     // Every kind but the headers and an unread autotools build is read.
     assert!(cargo.read());
@@ -139,15 +157,6 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
         "{}",
         atomos_error::said(&refused)
     );
-    let make = "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    \
-                verified_in: [a:1]\n  install:\n    targets: [install_sw]\n    \
-                verified_in: [a:2]\n";
-    let make = build(make).expect("make");
-    assert_eq!(make.spelled(&toggles[0]), Ok("enable-a".to_owned()));
-    assert_eq!(make.spelled(&toggles[1]), Ok("no-a".to_owned()));
-    assert_eq!(make.spelled(&toggles[4]), Ok("--a=v".to_owned()));
-    assert!(make.spelled(&toggles[2]).is_err());
-    assert!(make.spelled(&toggles[5]).is_err());
 }
 
 /// Requirement: a string option is set to nothing by a switch of its
@@ -696,7 +705,8 @@ fn a_go_build_says_its_cgo_once_and_each_of_its_parts_once() {
             GO_PROGRAM,
             "",
             &["disable: cgo", "set: .b\n      value: c"][..],
-            ".b: a string",
+            // Refused as any switch's name before the link's string is read.
+            ".b: a switch's name is",
         ),
         (
             GO_PROGRAM,

@@ -694,7 +694,7 @@ impl Logged {
             identifier: identifier.as_deref(),
             text: &text,
         });
-        let identified = self
+        let of_the_message = self
             .message_id
             .as_ref()
             .is_none_or(|asked| match catalogued(asked) {
@@ -706,7 +706,7 @@ impl Logged {
             .contains
             .as_ref()
             .is_none_or(|asked| said.contains(asked.as_str()));
-        at && identified && holding
+        at && of_the_message && holding
     }
 }
 

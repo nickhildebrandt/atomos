@@ -584,6 +584,20 @@ pub enum Drawn<'a> {
 }
 
 impl Desktop {
+    /// The globals every client sees, made on `display`: surfaces, shared
+    /// memory, the clipboard and drag and drop -- the clipboard offered to
+    /// the client with the keyboard's focus alone (`transfer`, D-10) --, and
+    /// a surface's crop and scale, its preferred fractional scale and the
+    /// times frames are shown at, which GTK 4 uses where they are served.
+    fn public_globals(display: &DisplayHandle) {
+        let _compositor = CompositorState::new::<Self>(display).compositor_global();
+        let _shm = ShmState::new::<Self>(display).global();
+        let _data_device = DataDeviceState::new::<Self>(display).global();
+        let _viewporter = ViewporterState::new::<Self>(display).global();
+        let _fractional_scale = FractionalScaleState::new::<Self>(display).global();
+        let _presentation = PresentationState::new::<Self>(display).global();
+    }
+
     /// The globals made on `display`, `outputs` shown to clients, the
     /// primary first, and a seat whose keyboard has `keymap`. The pointer
     /// starts in the middle of the primary output and shows `cursor`, the
@@ -607,17 +621,7 @@ impl Desktop {
                 output,
             })
             .collect();
-        let _compositor = CompositorState::new::<Self>(display).compositor_global();
-        let _shm = ShmState::new::<Self>(display).global();
-        // The clipboard and drag and drop: public, the clipboard offered to
-        // the client with the keyboard's focus alone (`transfer`, D-10).
-        let _data_device = DataDeviceState::new::<Self>(display).global();
-        // A surface's crop and scale, its preferred fractional scale and the
-        // times frames are shown at: public globals GTK 4 uses where they
-        // are served.
-        let _viewporter = ViewporterState::new::<Self>(display).global();
-        let _fractional_scale = FractionalScaleState::new::<Self>(display).global();
-        let _presentation = PresentationState::new::<Self>(display).global();
+        Self::public_globals(display);
         let mut said = Vec::new();
         let image = cursor
             .map_err(|error| {

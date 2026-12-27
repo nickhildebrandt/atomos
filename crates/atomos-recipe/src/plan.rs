@@ -370,25 +370,13 @@ impl fmt::Display for Step {
                 log,
                 symbols,
                 asked,
-            } => {
-                write!(formatter, "hold {record}, {format}, to the switches asked")?;
-                if let Some(Logged { path, log }) = log {
-                    let checks = "every run-check having run its program";
-                    write!(formatter, ", and {path}, {log}, to {checks}")?;
-                }
-                if !symbols.is_empty() {
-                    let named = format!(
-                        ", and {}, the symbols, to every string the link sets naming a variable",
-                        symbols.join(", ")
-                    );
-                    formatter.write_str(&named)?;
-                }
-                write!(formatter, ", and keep what it took as {SWITCHES}:")?;
-                for entry in asked {
-                    write!(formatter, "\n    {entry}")?;
-                }
-                Ok(())
-            }
+            } => held(
+                formatter,
+                (record.as_str(), format),
+                log.as_ref(),
+                symbols,
+                asked,
+            ),
             Self::Guest {
                 directory,
                 command,
@@ -454,6 +442,35 @@ impl fmt::Display for Step {
             ),
         }
     }
+}
+
+/// A [`Step::Hold`], printed: the record of `held` -- its path and
+/// format --, the configuration's `log`, the programs' `symbols`, and each
+/// entry `asked`.
+fn held(
+    formatter: &mut fmt::Formatter<'_>,
+    (record, format): (&str, &Format),
+    log: Option<&Logged>,
+    symbols: &[String],
+    asked: &[String],
+) -> fmt::Result {
+    write!(formatter, "hold {record}, {format}, to the switches asked")?;
+    if let Some(Logged { path, log }) = log {
+        let checks = "every run-check having run its program";
+        write!(formatter, ", and {path}, {log}, to {checks}")?;
+    }
+    if !symbols.is_empty() {
+        let named = format!(
+            ", and {}, the symbols, to every string the link sets naming a variable",
+            symbols.join(", ")
+        );
+        formatter.write_str(&named)?;
+    }
+    write!(formatter, ", and keep what it took as {SWITCHES}:")?;
+    for entry in asked {
+        write!(formatter, "\n    {entry}")?;
+    }
+    Ok(())
 }
 
 impl Plan {
