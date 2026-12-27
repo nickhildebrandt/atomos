@@ -1131,7 +1131,7 @@ fn a_catalogue_is_written_in_its_order_with_each_provenance() {
             provenance: inner.clone(),
         },
     ]);
-    let text = "atomos-catalogue 1\ndeclarations 3\n\
+    let text = "atomos-catalogue\ndeclarations 3\n\
         (group render allocated)\t(desktop/desktop account/render)\n\
         (sysctl net.ipv4.ip_forward 1)\t(desktop/desktop account/render)\n\
         (sysctl net.ipv4.ip_forward 1)\t(hardening/hardening)\n";
@@ -1144,7 +1144,7 @@ fn a_catalogue_is_written_in_its_order_with_each_provenance() {
     );
     assert_eq!(
         Catalogue::default().canonical(),
-        "atomos-catalogue 1\ndeclarations 0\n"
+        "atomos-catalogue\ndeclarations 0\n"
     );
     assert_eq!(frame("account", "render").to_string(), "account/render");
 }
@@ -1154,28 +1154,28 @@ fn a_catalogue_is_written_in_its_order_with_each_provenance() {
 #[test]
 fn a_text_that_is_no_catalogue_is_refused_naming_its_line() {
     let line = "(sysctl net.ipv4.ip_forward 1)\t(hardening/hardening)\n";
-    let head = "atomos-catalogue 1\ndeclarations 1\n";
+    let head = "atomos-catalogue\ndeclarations 1\n";
     let two =
-        |first: &str, second: &str| format!("atomos-catalogue 1\ndeclarations 2\n{first}{second}");
+        |first: &str, second: &str| format!("atomos-catalogue\ndeclarations 2\n{first}{second}");
     let cases = [
-        (String::new(), 1, "it is not \"atomos-catalogue 1\""),
+        (String::new(), 1, "it is not \"atomos-catalogue\""),
         (
             "atomos-catalogue 2\n".to_owned(),
             1,
-            "it is not \"atomos-catalogue 1\"",
+            "it is not \"atomos-catalogue\"",
         ),
         (
-            "atomos-catalogue 1\n".to_owned(),
+            "atomos-catalogue\n".to_owned(),
             2,
             "it is not \"declarations <n>\"",
         ),
         (
-            "atomos-catalogue 1\ndeclarations 01\n".to_owned(),
+            "atomos-catalogue\ndeclarations 01\n".to_owned(),
             2,
             "it is not \"declarations <n>\"",
         ),
         (
-            "atomos-catalogue 1\ndeclarations 1".to_owned(),
+            "atomos-catalogue\ndeclarations 1".to_owned(),
             2,
             "it is not \"declarations <n>\"",
         ),
@@ -1249,7 +1249,7 @@ fn a_text_that_is_no_catalogue_is_refused_naming_its_line() {
     }
     assert_eq!(
         Catalogue::read("").map_err(|error| error.to_string()),
-        Err("line 1 of the catalogue cannot be read: it is not \"atomos-catalogue 1\"".to_owned())
+        Err("line 1 of the catalogue cannot be read: it is not \"atomos-catalogue\"".to_owned())
     );
 }
 

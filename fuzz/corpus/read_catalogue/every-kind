@@ -1,4 +1,4 @@
-atomos-catalogue 1
+atomos-catalogue
 declarations 37
 (account a person allocated () /usr/bin/bash ())	(m/i2 account/a)
 (account kea system (fixed 100) (video) /usr/sbin/nologin (/var/lib/kea))	(m/i0 account/a)

@@ -416,8 +416,8 @@ pub enum Set {
     /// desktop's apps and its settings within GNOME's bound, a float drawn in
     /// a property test the one way, a window test's waits through the kit, a
     /// program that ends read by the identifier it says its lines under, the
-    /// accuracy statement, and every property test's failing cases kept
-    /// beside it.
+    /// accuracy statement, every property test's failing cases kept beside
+    /// it, and a format of ours naming itself with no number.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -619,6 +619,7 @@ pub const RULES: &[Rule] = &[
     generated::RULE,
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
+    formats::versions::RULE,
     rule_ids::RULE,
 ];
 
@@ -925,6 +926,7 @@ mod tests {
         "C-TEST-44",
         "C-CODE-44",
         "C-GENERATED-1",
+        "C-FORMATS-3",
         "C-RULES-1",
     ];
 
