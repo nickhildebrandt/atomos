@@ -291,7 +291,7 @@ image was built with -- the one beside the configuration, or the one
 `--vault` names for an image -- with its passphrase, asked for once, or
 read from standard input under `--yes`. It seals the copy again under a
 passphrase of the run's own. The master key stays the same, so the copy
-holds the same entries and the same key the machine's runtime vault is
+holds the same entries and the same key the device vault is
 wrapped with, under another wrapping.
 
 The copy is laid over the vault the image carries, in the test's archive.
@@ -404,6 +404,11 @@ the declaration it came from: the field and the line of the
 configuration. The command then exits with 1, and says where what both machines
 printed on their serial consoles is kept: under `test/` in the cache. When
 nothing fails, that is removed.
+
+A claim the machine could not judge -- an attack not made, because the one
+before it left units that outlived their kill -- adds a **Not judged** row,
+and the summary lists each with why. It is never a pass: the test fails
+with it as with a claim that failed.
 
 With `--report`, the whole of the run is written for a continuous
 integration service or an agent to read, whether the test passed or not:
