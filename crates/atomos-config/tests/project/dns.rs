@@ -107,8 +107,8 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
     assert_eq!(
         (
             claim.origin.file(),
-            claim.origin.field.as_str(),
-            claim.origin.line
+            claim.origin.field(),
+            claim.origin.line()
         ),
         (
             "atomos.project.yaml: ".to_owned(),
@@ -284,7 +284,7 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
     // From the network's pool, and the desk's entry in the project.
     let origins: Vec<(&str, Option<u64>)> = claims
         .iter()
-        .map(|claim| (claim.origin.field.as_str(), claim.origin.line))
+        .map(|claim| (claim.origin.field(), claim.origin.line()))
         .collect();
     assert_eq!(origins[0].0, "networks.dhcp");
     assert_eq!(origins[1].0, "networks.dhcp");
