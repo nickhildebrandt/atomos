@@ -1,6 +1,6 @@
 # 0269 -- The start flow: a compositor per session, joined by one handover frame
 
-**Date:** 2026-12-22 · **Status:** accepted (the owner's order of
+**Date:** 2026-12-22 · **Status:** amended; accepted (the owner's order of
 2026-12-22, about 07:10 to 07:20, by voice: the whole flow from power-on
 to the desktop and back without one glitch or black frame, every
 transition animated, nothing initialised twice; the system compositor to
@@ -10,7 +10,10 @@ corrections of the examination he ordered, and the hand-over between two
 compositors made exact in
 [decision 0294](0294-the-hand-over-between-sessions-compositors.md)) ·
 **Measurement:**
-[0187](../measurements/0187-the-firmware-s-logo-through-debian-s-kernel.md)
+[0187](../measurements/0187-the-firmware-s-logo-through-debian-s-kernel.md) ·
+**Amended by:** the owner's decision D-20261226-1715 (2026-12-26 17:15: no
+text login on any console, so no getty after the greeter's failures
+either)
 
 ## Context
 
@@ -362,11 +365,16 @@ the session's compositor exists, and keeps the greeter alive 10 s after
   failure maps the consoles to the framebuffer again (decision point 3):
   a boot that ends in the initramfs, emergency and rescue mode, a session
   that cannot start, and with them a kernel panic's text. In normal
-  operation no getty runs (DQ-18), so nothing is lost; the getty after
+  operation no getty runs (DQ-18), so nothing is lost; ~~the getty after
   three greeter failures, when M22.16 builds it, starts
   `atomos-consoles.service` before it as emergency mode does -- and
   switching to a text console (DQ-9) shows it once mapped. Both are
-  named in M22.16 and M22.166 as waiting.
+  named in M22.16 and M22.166 as waiting.~~ **Amended 2026-12-27**
+  (nologinserial; the owner's D-20261226-1715, no text login on any
+  console): no getty starts after the greeter's failures either; a failed
+  session starts `atomos-consoles.service`, which shows the consoles'
+  messages, and the machine is administered by SSH. The old reason was the
+  recovery console of DQ-18.
 - **The greeter's and the session's units change order**: the login's
   wiring (M22.16, M22.17) builds decision point 5, not the
   greeter-first `Conflicts=` order.

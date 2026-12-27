@@ -24,7 +24,7 @@ pub struct Session {
     /// The PAM service the session is opened through, a file under
     /// `/etc/pam.d` the caller writes.
     pub pam: String,
-    /// The virtual console, by number: `1` is `/dev/tty1`. Its getty makes way.
+    /// The virtual console, by number: `1` is `/dev/tty1`.
     pub console: u8,
     /// What draws on the screen, and so what of the seat's devices its
     /// `/dev` holds.

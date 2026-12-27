@@ -32,20 +32,6 @@ MemoryMin=8M
 # what it held at most, a quarter more, to a power of two (measurement 0193).
 [Service]
 MemoryMin=8M
-== /etc/systemd/system/getty@.service.d/20-atomos-survives.conf  file, 0644, 0:0
-# Written by atomos: what of the memory is kept for everything in getty@.service.
-# Changes here are replaced on the next build; change the configuration instead.
-# The console is guaranteed 4 MiB, a service the machine must not lose:
-# what it held at most, a quarter more, to a power of two (measurement 0193).
-[Service]
-MemoryMin=4M
-== /etc/systemd/system/serial-getty@.service.d/20-atomos-survives.conf  file, 0644, 0:0
-# Written by atomos: what of the memory is kept for everything in serial-getty@.service.
-# Changes here are replaced on the next build; change the configuration instead.
-# The serial console is guaranteed 4 MiB, a service the machine must not lose:
-# what it held at most, a quarter more, to a power of two (measurement 0193).
-[Service]
-MemoryMin=4M
 == /etc/systemd/system/session-.scope.d/20-atomos-login.conf  file, 0644, 0:0
 # Written by atomos: what everything in session-.scope holds of the memory.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -54,21 +40,6 @@ MemoryMin=4M
 [Scope]
 MemoryMax=20%
 MemorySwapMax=0
-== /etc/systemd/system/system-getty.slice.d/20-atomos-survives.conf  file, 0644, 0:0
-# Written by atomos: what of the memory is kept for everything in system-getty.slice.
-# Changes here are replaced on the next build; change the configuration instead.
-# The console is guaranteed 24 MiB, 4 MiB for each of 6 at once, a service
-# the machine must not lose: for each, what it held at most, a quarter more,
-# to a power of two (measurement 0193).
-[Slice]
-MemoryMin=24M
-== /etc/systemd/system/system-serial\x2dgetty.slice.d/20-atomos-survives.conf  file, 0644, 0:0
-# Written by atomos: what of the memory is kept for everything in system-serial\x2dgetty.slice.
-# Changes here are replaced on the next build; change the configuration instead.
-# The serial console is guaranteed 4 MiB, a service the machine must not lose:
-# what it held at most, a quarter more, to a power of two (measurement 0193).
-[Slice]
-MemoryMin=4M
 == /etc/systemd/system/system.slice.d/20-atomos-services.conf  file, 0644, 0:0
 # Written by atomos: what of the memory is kept for everything in system.slice.
 # Changes here are replaced on the next build; change the configuration instead.

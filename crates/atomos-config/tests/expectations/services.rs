@@ -413,7 +413,6 @@ fn every_unit_is_held_by_its_ceiling_as_shipped_or_by_a_debt_row() {
         running: &[
             "ssh.service",
             "systemd-journald.service",
-            "getty@tty1.service",
             "unbound.service",
             "atomos-keyring.service",
             "atomos-testd.service",
@@ -578,11 +577,11 @@ fn a_unit_s_holding_is_its_ceiling_first_then_its_reason_then_its_debt_row() {
     );
     let shipped = AS_SHIPPED
         .iter()
-        .find(|(pattern, _)| *pattern == "getty@*.service")
+        .find(|(pattern, _)| *pattern == "ssh.service")
         .map(|(_, why)| *why)
-        .expect("the console's login is run as shipped");
+        .expect("sshd is run as shipped");
     assert_eq!(
-        holding(&config, "getty@tty1.service"),
+        holding(&config, "ssh.service"),
         UnitHolding::AsShipped(shipped)
     );
     assert_eq!(holding(&config, "lighttpd.service"), UnitHolding::Nothing);

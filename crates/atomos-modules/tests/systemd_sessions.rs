@@ -19,6 +19,7 @@ use common::units::{directives, plain, unit_of};
 /// A program that draws on the screen, as the kiosk's does.
 fn on_the_screen() -> ProgramManifest {
     ProgramManifest {
+        name: "atomos-kiosk".to_owned(),
         user: User::Fixed("kiosk".to_owned()),
         session: Some(Session {
             pam: "atomos-kiosk".to_owned(),
@@ -70,7 +71,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         // The console named to PAM, which makes the session the console's
         // for logind -- and no more: the console is its holder's.
         ("TTYPath", "/dev/tty1"),
-        ("BindsTo", "thing-console.service"),
+        ("BindsTo", "atomos-kiosk-console.service"),
         ("StandardOutput", "journal"),
         ("StandardError", "journal"),
         ("UtmpIdentifier", "tty1"),
@@ -83,7 +84,6 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             "XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS",
         ),
         ("RuntimeDirectoryMode", "0700"),
-        ("Conflicts", "getty@tty1.service"),
     ] {
         assert_eq!(
             rendered.get(directive).map(String::as_str),
@@ -92,10 +92,13 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         );
     }
     assert!(
-        unit.contains("After=getty@tty1.service systemd-user-sessions.service"),
+        unit.contains("\nAfter=systemd-user-sessions.service\n"),
         "{unit}"
     );
-    assert!(unit.contains("\nAfter=thing-console.service\n"), "{unit}");
+    assert!(
+        unit.contains("\nAfter=atomos-kiosk-console.service\n"),
+        "{unit}"
+    );
     // A compositor's unit holds no terminal and resets none, and its /dev
     // has no console in it: neither its end nor its giving the console up
     // can let the console go (decision 0293, rule 2).
@@ -187,7 +190,7 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, &session).expect("installed");
     let holder = String::from_utf8(
         rootfs
-            .read("/etc/systemd/system/thing-console.service")
+            .read("/etc/systemd/system/atomos-kiosk-console.service")
             .expect("the holder's unit")
             .to_vec(),
     )
@@ -214,8 +217,7 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
         ("ProtectProc", "invisible"),
         ("CapabilityBoundingSet", ""),
         ("RestrictAddressFamilies", "none"),
-        ("Conflicts", "getty@tty1.service"),
-        ("PartOf", "thing.service"),
+        ("PartOf", "atomos-kiosk.service"),
         // In the agent's layer: a workload killed whole leaves it.
         ("Slice", "base-agent.slice"),
         // The session failed for good, or its console's holder gone: the
@@ -237,6 +239,18 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
     for absent in ["/dev/dri", "/dev/input", "PAMName=", "[Install]"] {
         assert!(!holder.contains(absent), "{absent:?} in {holder}");
     }
+    // No getty makes way for it: no image has one (D-20261226-1715).
+    assert!(!holder.contains("getty"), "{holder}");
+    // What it runs is what the image's audit declares it to run.
+    assert_eq!(
+        rendered.get("ExecStart").map(String::as_str),
+        Some(
+            atomos_config::expectations::CONSOLE_HOLDER_RUNS
+                .join(" ")
+                .as_str()
+        ),
+        "{holder}"
+    );
     // A program that draws in text holds its console itself.
     let mut rootfs = Rootfs::new();
     let text = Service::declared(ProgramManifest {
@@ -248,7 +262,7 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
         ..on_the_screen()
     });
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, &text).expect("installed");
-    assert!(!rootfs.exists("/etc/systemd/system/thing-console.service"));
+    assert!(!rootfs.exists("/etc/systemd/system/atomos-kiosk-console.service"));
 }
 
 /// Requirement: decision 0293, rule 2 -- a console is held by its holder
@@ -340,6 +354,47 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
     );
     let (text, said) = environment_of(Screen::Text);
     assert_eq!(said, ["Environment=XDG_SESSION_TYPE=wayland"], "{text}");
+}
+
+/// Requirement: REQ-LOGIN-169 -- a login session on a console is opened
+/// only by the units the image's audit lets hold one (D-20261226-1715).
+/// Technique: equivalence partitioning of a session's unit by its name --
+/// each of the set's, the kiosk's and the desktop's as their modules name
+/// them, and one of another name. Oracle:
+/// `atomos_config::expectations::CONSOLE_SESSIONS`.
+#[test]
+fn a_session_is_written_only_for_the_units_the_audit_lets_hold_a_console() {
+    let kiosk = format!("{}.service", atomos_config::schema::kiosk::UNIT);
+    let desktop = format!("{}.service", atomos_modules::desktop::SESSION);
+    assert_eq!(
+        atomos_config::expectations::CONSOLE_SESSIONS,
+        [kiosk.as_str(), desktop.as_str()]
+    );
+    for name in [
+        atomos_config::schema::kiosk::UNIT,
+        atomos_modules::desktop::SESSION,
+    ] {
+        let unit = unit_of(&Service::declared(ProgramManifest {
+            name: name.to_owned(),
+            ..on_the_screen()
+        }));
+        assert!(unit.contains("\nPAMName=atomos-kiosk\n"), "{unit}");
+    }
+    let said = systemd::install(
+        &mut Rootfs::new(),
+        atomos_modules::systemd::ID,
+        &Service::declared(ProgramManifest {
+            name: "atomos-shell".to_owned(),
+            ..on_the_screen()
+        }),
+    )
+    .expect_err("a session of another unit")
+    .to_string();
+    assert!(
+        said.contains("atomos-shell.service would open a login session on a console")
+            && said.contains("CONSOLE_SESSIONS"),
+        "{said}"
+    );
 }
 
 #[test]

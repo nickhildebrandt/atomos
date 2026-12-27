@@ -10559,8 +10559,8 @@ properly, because a hardening that breaks the daemon is one somebody removes.
 
 The exceptions are written down with their reason, in one list the running
 machine is held to (`AS_SHIPPED`, [the hardening module](docs/modules/hardening.md#hardening)):
-`sshd` and the console logins, which start every session and would confine
-every shell a user logs in to; the bus; systemd's own services, which systemd
+`sshd`, which starts every session and would confine every shell a user
+logs in to -- no console has a login of its own (D-20261226-1715); the bus; systemd's own services, which systemd
 confines itself; and the account's service manager logind starts beside a
 session on the screen. Every other service that runs is confined or fails the boot
 test until it is, or until its reason is on the list. A oneshot needs no entry:

@@ -295,53 +295,30 @@ fn bound(build: &mut Build<'_>, shares: Shares) -> Result<(), Error> {
     survive(build)
 }
 
-/// Each service that must survive kept what it runs in, and the slice its
-/// instances are in, where it has one, as much for each that runs at once:
-/// a unit's protection is bounded by its slice's. Kept before anything else of the services' share
-/// is handed out by use, so that a service's cache -- an update's, a
-/// backup's -- does not take it.
+/// Each service that must survive kept what it runs in. Kept before
+/// anything else of the services' share is handed out by use, so that a
+/// service's cache -- an update's, a backup's -- does not take it.
 fn survive(build: &mut Build<'_>) -> Result<(), Error> {
     for survivor in SURVIVORS {
-        let rule = "what it held at most, a quarter more, to a power of two (measurement 0193).";
-        let unit = [
+        let because = [
             format!(
                 "{} is guaranteed {} MiB, a service the machine must not lose:",
                 survivor.what, survivor.mebibytes
             ),
-            rule.to_owned(),
+            "what it held at most, a quarter more, to a power of two (measurement 0193)."
+                .to_owned(),
         ];
-        let total = survivor.mebibytes * survivor.instances;
-        let slice = if survivor.instances == 1 {
-            unit.to_vec()
-        } else {
-            vec![
-                format!(
-                    "{} is guaranteed {total} MiB, {} MiB for each of {} at once, a service",
-                    survivor.what, survivor.mebibytes, survivor.instances
-                ),
-                "the machine must not lose: for each, what it held at most, a quarter more,"
-                    .to_owned(),
-                "to a power of two (measurement 0193).".to_owned(),
-            ]
-        };
-        let kept = std::iter::once((survivor.unit, survivor.mebibytes, &unit[..])).chain(
-            survivor
-                .slice
-                .map(|slice_unit| (slice_unit, total, &slice[..])),
-        );
-        for (name, mebibytes, because) in kept {
-            systemd::bound(
-                build.image,
-                &Bounded {
-                    unit: name,
-                    name: "20-atomos-survives",
-                    because: &lines(because),
-                    limit: None,
-                    swap_limit: None,
-                    protection: Some(Protection::Hard(Amount::Mebibytes(mebibytes))),
-                },
-            )?;
-        }
+        systemd::bound(
+            build.image,
+            &Bounded {
+                unit: survivor.unit,
+                name: "20-atomos-survives",
+                because: &lines(&because),
+                limit: None,
+                swap_limit: None,
+                protection: Some(Protection::Hard(Amount::Mebibytes(survivor.mebibytes))),
+            },
+        )?;
     }
     Ok(())
 }
