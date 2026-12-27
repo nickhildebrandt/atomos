@@ -70,7 +70,7 @@ fn what_a_library_says_through_glib_is_an_entry_of_the_program_s_journal() {
     gtk_s_warning();
     assert_eq!(
         received(&socket),
-        ["PRIORITY=4\nSYSLOG_IDENTIFIER=atomos-test\n\
+        ["SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\n\
              CODE_FILE=../gtk/gtkwidget.c\nCODE_LINE=4021\nCODE_FUNC=gtk_widget_measure\n\
              GLIB_DOMAIN=Gtk\nMESSAGE=Trying to measure GtkBox for width of -1\n"]
     );
@@ -86,7 +86,7 @@ fn what_a_library_says_through_glib_is_an_entry_of_the_program_s_journal() {
     assert_eq!(
         received(&socket),
         [
-            "PRIORITY=4\nSYSLOG_IDENTIFIER=atomos-test\nGLIB_OLD_LOG_API=1\n\
+            "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\nGLIB_OLD_LOG_API=1\n\
              GLIB_DOMAIN=GLib-GIO\nMESSAGE=check_unclosed: assertion failed\n"
         ]
     );

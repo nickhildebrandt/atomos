@@ -230,7 +230,7 @@ mod tests {
         );
         assert_eq!(
             received(&socket),
-            ["PRIORITY=4\nSYSLOG_IDENTIFIER=atomos-test\n\
+            ["SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\n\
                  CODE_FILE=../gtk/gtkwidget.c\nCODE_LINE=4021\nCODE_FUNC=gtk_widget_measure\n\
                  GLIB_DOMAIN=Gtk\nMESSAGE=Trying to measure GtkBox for width of -1\n"]
         );
@@ -256,7 +256,7 @@ mod tests {
         assert_eq!(
             said,
             [format!(
-                "PRIORITY=4\nSYSLOG_IDENTIFIER=atomos-test\nGLIB_DOMAIN=GLib-GIO\n\
+                "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=4\nGLIB_DOMAIN=GLib-GIO\n\
                  GLIB_OLD_LOG_API=1\nMESSAGE=not {}all text\n",
                 char::REPLACEMENT_CHARACTER
             )]
@@ -265,7 +265,7 @@ mod tests {
         let _ = write(&mut journal, LogLevel::Message, &[], false);
         assert_eq!(
             received(&socket),
-            ["PRIORITY=5\nSYSLOG_IDENTIFIER=atomos-test\nMESSAGE=\n"]
+            ["SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=5\nMESSAGE=\n"]
         );
     }
 
@@ -294,7 +294,7 @@ mod tests {
         assert_eq!(
             received(&socket),
             [
-                "PRIORITY=7\nSYSLOG_IDENTIFIER=atomos-test\nGLIB_DOMAIN=Gtk\n\
+                "SYSLOG_IDENTIFIER=atomos-test\nPRIORITY=7\nGLIB_DOMAIN=Gtk\n\
               MESSAGE=a frame clock tick\n"
             ]
         );
