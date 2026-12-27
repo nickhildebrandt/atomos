@@ -25,6 +25,7 @@
 # either program; they are declared development, never shipped
 # (CONTRIBUTING 12a/12c forbid deleting them).
 name: libpsl
+project: libpsl
 version: 0.23.3
 tag: 0.23.3
 released: 2026-08-14T17:10:19Z
