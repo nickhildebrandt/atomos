@@ -330,6 +330,10 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_unit_under_its_ceiling() {
     // The ceiling the booted machine is held to
     // (`hardening:confined/atomos-dyndns.service`), asked of both shapes the

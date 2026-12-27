@@ -437,6 +437,7 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
 /// How a server the prober runs itself as for one request ended: what
 /// `what` could not do, said where socat leaves it.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -658,6 +659,7 @@ fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -696,6 +698,7 @@ fn serving(arguments: &[String]) -> ExitCode {
 
 /// `listen <address> <tcp/port or udp/port>...`.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -714,6 +717,7 @@ fn listening(arguments: &[String]) -> ExitCode {
 /// as a client asks it -- what the prober runs in a network's namespace to
 /// ask the machine's clock from there.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -738,6 +742,7 @@ fn asking_the_time(arguments: &[String]) -> ExitCode {
 /// the provider whose terms are in the directory, over DNS over TLS under
 /// the world's certificate and its key the prober wrote beside them.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -755,6 +760,7 @@ fn updating(arguments: &[String]) -> ExitCode {
 /// `serve-dns <address> <zone> [<certificate> <key>]`: over TLS too where
 /// the world's certificate and its key are named.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

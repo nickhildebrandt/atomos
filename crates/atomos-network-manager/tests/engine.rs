@@ -215,8 +215,13 @@ fn ended(mut child: Child) -> (Vec<String>, std::process::ExitStatus) {
 /// the attempt; it says how far it came on its standard error, and then
 /// waits to be ended.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "an attempt's lines on its own standard error are what the test reads of how far it came, no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's raw LLDP frame, sent with no descriptors by the system call itself (ci/raw-datagram-senders.tsv)"
 )]
 fn attempt(what: &str, confined: bool) -> ! {
     // The connection first, at the lowest free number: systemd's first.
