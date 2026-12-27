@@ -293,6 +293,7 @@ impl Legacy for Hardening {
             .into_iter()
             .chain(systemd::written_by(&opening()))
             .chain(seated.then(relay).iter().flat_map(systemd::written_by))
+            .chain(seated.then(sleep).iter().flat_map(systemd::written_by))
             .fold(step, Step::writes);
         let step = masked()
             .fold(step, |step, (link, _)| step.writes(Place::path(link)))
