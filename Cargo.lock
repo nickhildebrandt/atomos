@@ -3509,6 +3509,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-event-loop",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

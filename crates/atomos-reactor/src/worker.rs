@@ -7,7 +7,9 @@
 //! A turn of the loop waits until a socket is ready, a deadline is due or
 //! a connection that spent its budget waits to be served again, and hands
 //! out what is ready: a listener's connections accepted, up to a bound a
-//! turn; a connection's bytes read, its handler served and its answer
+//! turn, by atomos-serving's accepting (the one accept step,
+//! D-20261226-2153), its pause after a failure ended early by a close; a
+//! connection's bytes read, its handler served and its answer
 //! sent, up to its budget of bytes a turn, so that one connection that
 //! never stops sending cannot keep the thread from the others. A
 //! connection whose answer the kernel had no room for is watched for room
@@ -15,17 +17,18 @@
 //! below its bound. One that finds the pool lent out waits, reading
 //! nothing, until a block is given back.
 
+use std::io;
 use std::net::SocketAddr;
-use std::os::fd::OwnedFd;
-use std::rc::Rc;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::nonblocking::{Step, Want};
 use atomos_event_loop::{
-    Duplex, EventLoop, Generic, LoopHandle, Ping, PostAction, RegistrationToken, make_ping,
+    Duplex, EventLoop, LoopHandle, Ping, PostAction, RegistrationToken, make_ping,
 };
+use atomos_serving::accepting::{Accepted, Accepting, Closing, Listener};
 use atomos_syscall::net::{self, Shutdown, SocketAddrAny, Waiting, sockopt};
 use atomos_syscall_process::Errno;
 
@@ -40,12 +43,48 @@ use crate::{Ending, Error, Handler, Phase, Service, Settings, Verdict};
 /// accepted at the next turn, after the connections ready now are served.
 const ACCEPTS_A_TURN: usize = 64;
 
-/// How long a listener rests, the process having no descriptor to spare,
-/// before it tries to accept again -- unless a connection of its thread
-/// closes first: nginx's delay after `EMFILE` (`accept_mutex_delay`). A
-/// thread that holds no connection has none to close, and the listener's
-/// share of the group's connections waits on it.
+/// How long a listener rests after a failure to accept -- the process
+/// having no descriptor to spare, above all -- before it tries again,
+/// unless a connection of its thread closes first: nginx's delay after
+/// `EMFILE` (`accept_mutex_delay`). A thread that holds no connection has
+/// none to close, and the listener's share of the group's connections
+/// waits on it.
 const RETRY_ACCEPT: Duration = Duration::from_millis(500);
+
+/// A thread's listener, as atomos-serving's accepting takes it.
+struct Listening(OwnedFd);
+
+/// A connection a thread's listener accepted, and its peer's address.
+struct Taken {
+    socket: OwnedFd,
+    peer: SocketAddrAny,
+}
+
+impl AsFd for Listening {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
+impl AsFd for Taken {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.socket.as_fd()
+    }
+}
+
+impl Listener for Listening {
+    type Stream = Taken;
+
+    /// The listener does not wait: [`crate::sockets::listeners`] made it
+    /// so; its connection does not either.
+    fn accept_stream(&self) -> Result<Option<Taken>, io::Error> {
+        match net::accept_from(&self.0, Waiting::Returns) {
+            Ok((socket, peer)) => Ok(Some(Taken { socket, peer })),
+            Err(Errno::AGAIN) => Ok(None),
+            Err(errno) => Err(errno.into()),
+        }
+    }
+}
 
 /// The bytes a lingering connection reads at once, and lets go.
 const DRAIN: usize = 4_096;
@@ -56,7 +95,6 @@ struct Worker<S: Service> {
     settings: Arc<Settings<S>>,
     counts: Arc<Counts>,
     handle: LoopHandle<Self>,
-    listener: Rc<OwnedFd>,
     connections: Vec<Option<Connection<S::Handler>>>,
     /// The places no connection holds.
     vacant: Vec<usize>,
@@ -74,24 +112,14 @@ struct Worker<S: Service> {
     parked: Vec<usize>,
     /// The listener's place in the loop.
     listening: RegistrationToken,
-    /// The listener's rest, the process having had no descriptor to
-    /// spare: it is watched again once fewer connections are held, or at
-    /// the rest's end.
-    resting: Option<Rest>,
-    /// The process had no descriptor for a connection this turn.
-    descriptors_out: bool,
+    /// What tells the listener's accepting that a connection closed.
+    closing: Closing,
+    /// A connection closed while the listener rested: its rest ends at the
+    /// turn's end.
+    freed: bool,
     /// The events of this turn.
     events: u64,
     stopping: bool,
-}
-
-/// A listener's rest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Rest {
-    /// The connections held as it began.
-    held: usize,
-    /// When it ends, in the wheel's ticks.
-    until: u64,
 }
 
 /// One connection of a thread.
@@ -203,16 +231,23 @@ pub(crate) fn make<S: Service>(
             worker.stopping = true;
         })
         .map_err(Error::Loop)?;
-    let listener = Rc::new(listener);
+    let accepting = Accepting::new(Listening(listener), &format!("reactor thread {thread}"))
+        .at_once(ACCEPTS_A_TURN)
+        .pausing(RETRY_ACCEPT, RETRY_ACCEPT);
+    let closing = accepting.closing();
     let listening = handle
-        .insert_source(
-            Generic::<_, std::convert::Infallible>::new(Rc::clone(&listener)),
-            |_, worker: &mut Worker<S>| {
-                worker.events += 1;
-                worker.accept();
-                Ok(PostAction::Continue)
-            },
-        )
+        .insert_source(accepting, |accepted, worker: &mut Worker<S>| {
+            worker.events += 1;
+            match accepted {
+                Accepted::Connection(Taken { socket, peer }) => {
+                    worker.admit(socket, peer);
+                }
+                Accepted::Refused { .. } => worker.counts.refused_accept(),
+                // The reactor says nothing itself: its counts are what its
+                // server reads of it.
+                Accepted::Resumed(_) | Accepted::Shut(_) => {}
+            }
+        })
         .map_err(Error::Loop)?;
     let bounds = &settings.bounds;
     let pool = Pool::new(bounds.block, bounds.blocks, bounds.kept);
@@ -220,7 +255,6 @@ pub(crate) fn make<S: Service>(
         thread,
         counts,
         handle,
-        listener,
         connections: Vec::new(),
         vacant: Vec::new(),
         held: 0,
@@ -231,8 +265,8 @@ pub(crate) fn make<S: Service>(
         again: Vec::new(),
         parked: Vec::new(),
         listening,
-        resting: None,
-        descriptors_out: false,
+        closing,
+        freed: false,
         events: 0,
         stopping: false,
         settings,
@@ -259,28 +293,9 @@ impl<S: Service> Worker<S> {
         if !self.again.is_empty() || unparks {
             return Some(Duration::ZERO);
         }
-        let rest = self.resting.map(|rest| rest.until);
-        let next = self.wheel.next().into_iter().chain(rest).min();
+        // The listener's rest is a timer of the loop's own.
+        let next = self.wheel.next();
         next.map(|at| Duration::from_millis(at.saturating_sub(self.now())))
-    }
-
-    /// The listener's connections accepted, up to a turn's bound.
-    fn accept(&mut self) {
-        for _ in 0..ACCEPTS_A_TURN {
-            let accepted = net::accept_from(&*self.listener, Waiting::Returns);
-            // No descriptor to spare: the listener rests until a
-            // connection closes, rather than wake the loop at every turn
-            // for a connection it cannot take.
-            let out = [Errno::MFILE, Errno::NFILE];
-            self.descriptors_out |= accepted.as_ref().is_err_and(|errno| out.contains(errno));
-            // Nothing more queued, no descriptor, or a connection the peer
-            // reset before it was taken: the listener, level-triggered,
-            // wakes the next turn for what is left.
-            let Ok((socket, peer)) = accepted else {
-                return;
-            };
-            self.admit(socket, peer);
-        }
     }
 
     /// The connection `socket` of `peer` taken in, where its source and
@@ -621,27 +636,15 @@ impl<S: Service> Worker<S> {
         }
     }
 
-    /// The listener rested while the process has no descriptor to spare,
-    /// and watched again once a connection has closed, or after
-    /// [`RETRY_ACCEPT`].
+    /// The listener's rest ended where a connection of its thread closed
+    /// during it: a descriptor is free again. Its accepting rests it after
+    /// a failure, for [`RETRY_ACCEPT`] at most.
     fn mind_listener(&mut self) {
-        let now = self.now();
-        match self.resting {
-            None if self.descriptors_out => {
-                let rested = self.handle.disable(self.listening).is_ok();
-                let until = milliseconds(RETRY_ACCEPT).saturating_add(now);
-                self.resting = rested.then_some(Rest {
-                    held: self.held,
-                    until,
-                });
-            }
-            Some(rest) if self.held < rest.held || now >= rest.until => {
-                let watched = self.handle.enable(self.listening).is_ok();
-                self.resting = (!watched).then_some(rest);
-            }
-            None | Some(_) => {}
+        if std::mem::take(&mut self.freed) {
+            // A listener the loop no longer holds has no rest to end; one
+            // the kernel would not watch again rests on until its timer.
+            let _ = self.handle.update(self.listening);
         }
-        self.descriptors_out = false;
     }
 
     /// The connection's handler served with what it has; its phase and
@@ -791,6 +794,7 @@ impl<S: Service> Worker<S> {
         self.vacant.push(place);
         self.held -= 1;
         self.counts.closed();
+        self.freed |= self.closing.closed();
     }
 
     /// Every connection ended: the thread stops.
@@ -817,9 +821,13 @@ fn milliseconds(duration: Duration) -> u64 {
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddr};
+    use std::os::fd::OwnedFd;
     use std::sync::Arc;
+    use std::time::Duration;
 
-    use super::{Made, Rest, make};
+    use atomos_syscall::net::{self, AddressFamily, SocketType, Waiting};
+
+    use super::{Made, Worker, make};
     use crate::counts::Counts;
     use crate::sources::Sources;
     use crate::{Bounds, Handler, Io, Service, Settings, Verdict, sockets};
@@ -846,6 +854,12 @@ mod tests {
     fn worker(bounds: Bounds) -> Made<Closing> {
         let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
         let (mut listeners, _) = sockets::listeners(loopback, 1, 16, None).expect("a listener");
+        made(listeners.remove(0), bounds)
+    }
+
+    /// A thread's loop and state of [`Closing`] under `bounds`, with
+    /// `listener`.
+    fn made(listener: OwnedFd, bounds: Bounds) -> Made<Closing> {
         let settings = Arc::new(Settings {
             service: Closing,
             bounds,
@@ -853,38 +867,50 @@ mod tests {
             sources: Arc::new(Sources::new(4)),
         });
         let counts = Arc::new(Counts::default());
-        make(0, listeners.remove(0), settings, counts).expect("made")
+        make(0, listener, settings, counts).expect("made")
     }
 
+    /// Decision 0381's rest, by atomos-serving's accepting: a listener
+    /// whose `accept(2)` fails rests -- a turn asks nothing of it -- until
+    /// a connection of its thread closes, and is asked again at the next
+    /// turn.
     #[test]
-    fn the_listener_rests_while_descriptors_are_out_and_is_watched_again_once_one_closed() {
-        let mut made = worker(Bounds::default());
-        let worker = &mut made.worker;
-        worker.descriptors_out = true;
-        worker.mind_listener();
-        let rest = worker.resting.expect("rested");
-        assert_eq!(rest.held, 0);
-        // Its rest's end bounds the loop's wait.
-        assert!(
-            worker
-                .timeout()
-                .is_some_and(|timeout| timeout <= super::RETRY_ACCEPT)
-        );
-        // No connection has closed since, and the rest is not over: it
-        // rests on.
-        worker.mind_listener();
-        assert_eq!(worker.resting, Some(rest));
-        // One has.
-        worker.resting = Some(Rest { held: 1, ..rest });
-        worker.mind_listener();
-        assert_eq!(worker.resting, None);
-        // A thread that holds none tries again at the rest's end.
-        worker.descriptors_out = true;
-        worker.mind_listener();
-        let rest = worker.resting.expect("rested again");
-        worker.resting = Some(Rest { until: 0, ..rest });
-        worker.mind_listener();
-        assert_eq!(worker.resting, None);
+    fn a_listener_that_fails_rests_until_a_connection_of_its_thread_closes() {
+        // A socket that does not listen, ready at every wait as hung up:
+        // each accept fails (`EINVAL`), as one out of descriptors does.
+        let socket = net::socket_waiting(
+            AddressFamily::INET,
+            SocketType::STREAM,
+            None,
+            Waiting::Returns,
+        )
+        .expect("a socket");
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made(socket, Bounds::default());
+        let mut turn = |worker: &mut Worker<Closing>| {
+            event_loop
+                .dispatch(Some(Duration::ZERO), worker)
+                .expect("dispatched");
+            worker.mind_listener();
+            worker.counts.read().refused_accept
+        };
+        assert_eq!(turn(&mut worker), 1);
+        // It rests: the wait's bound is its own timer's, the wheel holds
+        // nothing.
+        assert_eq!(worker.timeout(), None);
+        // A connection of its thread closes before the rest's end: no turn
+        // came between, so nothing can have ended it.
+        worker.counts.accepted();
+        worker.connections.push(None);
+        worker.held = 1;
+        worker.forget(0);
+        assert!(worker.freed);
+        assert_eq!(turn(&mut worker), 1);
+        assert!(!worker.freed);
+        assert_eq!(turn(&mut worker), 2);
     }
 
     #[test]

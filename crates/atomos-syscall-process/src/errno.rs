@@ -51,6 +51,12 @@ impl Errno {
     pub const CONNRESET: Self = Self(libc::ECONNRESET);
     /// `EEXIST`: the name is taken.
     pub const EXIST: Self = Self(libc::EEXIST);
+    /// `EHOSTDOWN`: the host is down -- a connection's network failed
+    /// before it was accepted.
+    pub const HOSTDOWN: Self = Self(libc::EHOSTDOWN);
+    /// `EHOSTUNREACH`: no route to the host -- a connection's network
+    /// failed before it was accepted.
+    pub const HOSTUNREACH: Self = Self(libc::EHOSTUNREACH);
     /// `EINPROGRESS`: a connection begun on a socket that does not wait,
     /// whose end its error says once it is writable.
     pub const INPROGRESS: Self = Self(libc::EINPROGRESS);
@@ -88,6 +94,9 @@ impl Errno {
     pub const NOMEM: Self = Self(libc::ENOMEM);
     /// `ENOMSG`: no message of the kind asked for.
     pub const NOMSG: Self = Self(libc::ENOMSG);
+    /// `ENONET`: the machine is not on the network -- a connection's
+    /// network failed before it was accepted.
+    pub const NONET: Self = Self(libc::ENONET);
     /// `ENOPROTOOPT`: the protocol has no such option.
     pub const NOPROTOOPT: Self = Self(libc::ENOPROTOOPT);
     /// `ENOSPC`: no space left; for a mode set or a page flip, a
