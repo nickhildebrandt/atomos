@@ -765,6 +765,15 @@ opt-level = 3
 [profile.dev.package.atomos-resample]
 opt-level = 3
 
+# The website's pictures, written by the one owner of a PNG's pixels (decision
+# 0251 as amended 2026-12-27), each row filtered four ways byte by byte before
+# the least is kept: with it unoptimised, the site's first step, which reads
+# and writes its pictures, took a median of 3.77 s of eight runs on a loaded
+# build VM against 3.13 s through `png`; optimised, 2.80 s, the same files to
+# the byte. Its overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-png]
+opt-level = 3
+
 [profile.dev.package.fdeflate]
 opt-level = 3
 

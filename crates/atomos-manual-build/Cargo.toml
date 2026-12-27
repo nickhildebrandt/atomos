@@ -29,8 +29,8 @@ path = "src/main.rs"
 # A member's kind, as atomos's own tar names it (decision 0135).
 atomos-archive = { workspace = true }
 # A Wayland release's tarball, xz- or gzip-compressed as freedesktop.org
-# publishes it, a page's PNG's pixels and a screen's reference picture,
-# decoded by the one bounded decoder (roadmap M4.80).
+# publishes it, and a screen's reference picture, decoded by the one
+# bounded decoder (roadmap M4.80).
 atomos-archive-decoder = { workspace = true }
 # A Wayland release's tarball, its XML read out of it (roadmap M22.74).
 atomos-archive-read = { workspace = true }
@@ -72,6 +72,10 @@ atomos-output = { workspace = true }
 # The PDF engine's corpus: its tables, its survey and its store (decision
 # 0254 section 8, roadmap M22.193).
 atomos-pdf-lab = { workspace = true }
+# The website's pictures read and written as PNG -- a screenshot, the
+# preview card, the icon -- by the one owner of a PNG's framing and of the
+# pixels of atomos's own pictures (decision 0251 as amended 2026-12-27).
+atomos-png = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
@@ -114,23 +118,16 @@ jiff = { workspace = true }
 mdbook-driver = { workspace = true }
 mdbook-markdown = { workspace = true }
 mdbook-preprocessor = { workspace = true }
-# The website's pictures read and written as PNG -- a screenshot, the
-# preview card, the icon -- by the workspace's PNG codec (decision 0235).
-png = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # A Wayland project's releases, as freedesktop.org's GitLab lists them.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A PNG file's chunks framed by hand, a CRC broken on purpose, and walked
-# by the one reader of a PNG's framing (decision 0251).
-atomos-png = { workspace = true }
 # The packages laid out by the program as a person runs it, served on the
 # loopback.
 atomos-testkit = { workspace = true }
-# Every front matter, page and terminology the reader is given, and any
-# picture written as PNG, arbitrary.
+# Every front matter, page and terminology the reader is given, arbitrary.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
