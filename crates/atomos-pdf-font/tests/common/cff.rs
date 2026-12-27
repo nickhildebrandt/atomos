@@ -42,6 +42,10 @@ enum Keying {
 pub(crate) struct Program {
     name: &'static str,
     keying: Keying,
+    /// A glyph drawn by `seac` -- an accent over a base, both of the
+    /// standard encoding (Technical Note #5177, appendix C) -- in place of
+    /// its rectangle: the glyph, the base's code and the accent's.
+    accented: Option<(usize, u8, u8)>,
 }
 
 impl Program {
@@ -54,6 +58,7 @@ impl Program {
                 names: names.iter().map(|name| (*name).to_owned()).collect(),
                 codes: Vec::new(),
             },
+            accented: None,
         }
     }
 
@@ -66,12 +71,21 @@ impl Program {
         self
     }
 
+    /// This program with its glyph `glyph` drawn by `seac`: the accent of
+    /// the standard code `accent` over the base of the standard code
+    /// `base`, the accent moved up by 100 units.
+    pub(crate) fn accented(mut self, glyph: usize, base: u8, accent: u8) -> Self {
+        self.accented = Some((glyph, base, accent));
+        self
+    }
+
     /// A CID-keyed program of `name`, registry `Adobe`, ordering
     /// `Identity`, whose glyphs from 1 on have the CIDs `cids`.
     pub(crate) fn cid_keyed(name: &'static str, cids: &[u16]) -> Self {
         Self {
             name,
             keying: Keying::Cids(cids.to_vec()),
+            accented: None,
         }
     }
 
@@ -119,7 +133,10 @@ impl Program {
         let global_subrs = index(&[]);
         let charstrings = index(
             &(0..self.glyph_count())
-                .map(|glyph| charstring(u32::try_from(glyph).unwrap()))
+                .map(|glyph| match self.accented {
+                    Some((accented, base, accent)) if accented == glyph => seac(base, accent),
+                    _ => charstring(u32::try_from(glyph).unwrap()),
+                })
                 .collect::<Vec<_>>(),
         );
         let private = private_dict();
@@ -267,6 +284,18 @@ pub(crate) fn charstring(glyph: u32) -> Vec<u8> {
         charstring.extend_from_slice(&number(operand));
     }
     charstring.push(5);
+    charstring.push(14);
+    charstring
+}
+
+/// The Type 2 charstring of a glyph drawn by `seac`: its width, the
+/// accent's offset (none across, 100 up), the base's and the accent's
+/// standard codes, `endchar` (Technical Note #5177, appendix C).
+fn seac(base: u8, accent: u8) -> Vec<u8> {
+    let mut charstring = Vec::new();
+    for operand in [ADVANCE, 0, 100, i32::from(base), i32::from(accent)] {
+        charstring.extend_from_slice(&number(operand));
+    }
     charstring.push(14);
     charstring
 }
