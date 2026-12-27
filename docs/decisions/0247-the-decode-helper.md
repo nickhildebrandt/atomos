@@ -9,7 +9,9 @@ the decode helper), [0235](0235-files-decodes-thumbnails-in-rust-and-reads-gio-s
 (no C decoder reads an untrusted image) · **Amends:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md) (`clone` for a
 thread; SC-12's kinds, §9; 2026-12-23: `fcntl` with `F_GETFD` alone, §9,
-and a helper's last line, §3)
+and a helper's last line, §3) · **Amended by:**
+[0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md) (§5: the
+engine's record in its own encoding)
 
 ## Context
 
@@ -395,3 +397,11 @@ loaders, adopted and started through the confinement helper.
   of the orientation": its reading of the orientation is now this helper's
   (decision 0235 as amended 2026-12-24); its decoding moves onto this helper
   as a request of it in a later block.
+
+### 2026-12-23: the engine's record handed over (decision [0315](0315-a-file-s-metadata-is-kept-corrected-and-shown.md))
+
+§5: the metadata the helper hands over is `atomos-metadata`'s record in
+the engine's own encoding (one writer and one reader of it, fuzzed as
+`read_metadata_record`), no longer a fresh EXIF block: the record now
+holds XMP, IPTC and the blocks the engine carries without reading them.
+An unreadable block reaches the client named, never as an empty record.
