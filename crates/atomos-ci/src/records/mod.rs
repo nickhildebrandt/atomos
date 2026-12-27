@@ -222,7 +222,7 @@ pub fn found(root: &Path, notes: &mut Vec<String>) -> Result<Vec<Found>, Error> 
                 continue;
             }
             let (path, test) = (entry.path(), named(&entry.path()));
-            let timeline = std::fs::symlink_metadata(path.join(crate::task::RECORDED));
+            let timeline = std::fs::symlink_metadata(path.join(atomos_test_record::qemu::TIMELINE));
             if timeline.is_ok_and(|timeline| timeline.is_file()) && !test.ends_with(FAILED_ASIDE) {
                 let record = Found {
                     package: package_of(&path),
@@ -263,7 +263,7 @@ fn same_test(one: &Found, other: &Found) -> bool {
 /// cannot be read, which its reading then says.
 #[must_use]
 pub fn package_of(record: &Path) -> String {
-    std::fs::read_to_string(record.join(crate::task::RECORDED))
+    std::fs::read_to_string(record.join(atomos_test_record::qemu::TIMELINE))
         .ok()
         .and_then(|json| crate::bench::timeline::read_whole(&json).ok())
         .and_then(|whole| {
@@ -456,7 +456,7 @@ impl Landed {
         });
         let record = records.join(test);
         let now = record
-            .join(crate::task::RECORDED)
+            .join(atomos_test_record::qemu::TIMELINE)
             .is_file()
             .then_some(record.as_path());
         // The landed record of the same package, program and test; where

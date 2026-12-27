@@ -28,26 +28,27 @@
 //! them apart.
 //!
 //! ```
-//! use atomos_suite_report::{Format, Outcome};
+//! use atomos_test_record::Status;
+//! use atomos_test_record::suite::Format;
 //!
-//! let report = atomos_suite_report::read(
+//! let report = atomos_test_record::suite::read(
 //!     b"TAP version 14\n1..2\nok 1 - opens\nnot ok 2 - reads # TODO later\n",
 //! )?;
 //! assert_eq!(report.format, Format::Tap);
 //! assert_eq!(report.cases[0].name, "opens");
-//! assert_eq!(report.cases[1].outcome, Outcome::Skipped);
+//! assert_eq!(report.cases[1].outcome, Status::Skipped);
 //! assert_eq!(report.cases[1].message, "todo: later");
 //! assert_eq!(report.incomplete, None);
-//! # Ok::<(), atomos_suite_report::Error>(())
+//! # Ok::<(), atomos_test_record::suite::Error>(())
 //! ```
-
-#![forbid(unsafe_code)]
 
 pub mod ctrf;
 pub mod junit;
 pub mod tap;
 
 use std::time::Duration;
+
+use crate::Status;
 
 /// The most bytes a report may have: 16 MiB, far more than a suite's
 /// report of [`MOST_CASES`] cases with their messages takes.
@@ -108,37 +109,15 @@ impl Format {
     }
 }
 
-/// What became of a case: one of three, closed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
-    /// It held.
-    Passed,
-    /// It did not hold, or the suite could not say that it did.
-    Failed,
-    /// It was not run, or its failure was expected (TAP's `TODO`).
-    Skipped,
-}
-
-impl Outcome {
-    /// The word the outcome is written with: `passed`, `failed` or
-    /// `skipped`.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Passed => "passed",
-            Self::Failed => "failed",
-            Self::Skipped => "skipped",
-        }
-    }
-}
-
 /// One case of a report.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Case {
     /// Its name, as the suite says it.
     pub name: String,
-    /// What became of it.
-    pub outcome: Outcome,
+    /// What became of it, in the status every format of atomos's record
+    /// says (`atomos_test_record::Status`): CTRF's `other` its own, JUnit's
+    /// and TAP's skips and TAP's `TODO` skipped.
+    pub outcome: Status,
     /// What the suite says of it -- why it failed or was skipped -- or
     /// nothing.
     pub message: String,
@@ -374,10 +353,10 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Error, Format, LONGEST, MARK, MOST_CASES, Outcome, abridged, added, checked, milliseconds,
+        Case, Error, Format, LONGEST, MARK, MOST_CASES, abridged, added, checked, milliseconds,
         read, text,
     };
-    use crate::Case;
+    use crate::Status;
 
     /// Verifies: decision 0277 §5 (a report's format is what the document
     /// is, never its file's name). Technique: partition. Oracle:
@@ -404,18 +383,13 @@ mod tests {
         }
     }
 
-    /// Verifies: decision 0277 §5 (the formats and outcomes have one word
-    /// each). Technique: exhaustive. Oracle: specification (CTRF's
-    /// statuses and the report's option).
+    /// Verifies: decision 0277 §5 (the formats have one word each).
+    /// Technique: exhaustive. Oracle: specification (the report's option).
     #[test]
-    fn every_format_and_outcome_has_its_word() {
+    fn every_format_has_its_word() {
         assert_eq!(
             [Format::Junit, Format::Ctrf, Format::Tap].map(Format::word),
             ["junit", "ctrf", "tap"]
-        );
-        assert_eq!(
-            [Outcome::Passed, Outcome::Failed, Outcome::Skipped].map(Outcome::word),
-            ["passed", "failed", "skipped"]
         );
     }
 
@@ -457,7 +431,7 @@ mod tests {
     fn the_cases_end_at_their_bound() {
         let case = Case {
             name: "a".to_owned(),
-            outcome: Outcome::Passed,
+            outcome: Status::Passed,
             message: String::new(),
             duration: None,
         };
