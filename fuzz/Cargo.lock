@@ -1102,6 +1102,7 @@ dependencies = [
  "atomos-scan",
  "atomos-scand",
  "atomos-scanner-interface",
+ "atomos-scene",
  "atomos-search",
  "atomos-search-feed-interface",
  "atomos-secret",
@@ -2330,6 +2331,14 @@ dependencies = [
  "atomos-json",
  "atomos-namespace",
  "atomos-varlink",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-scene"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
  "thiserror",
 ]
 
