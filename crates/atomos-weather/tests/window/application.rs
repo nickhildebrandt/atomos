@@ -136,7 +136,7 @@ fn unregistered() {
         "no bundle",
     )));
     let failure = journal::awaited(Sought::Failure("the icons could not be registered"));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     application::started(Ok(()));
 }
 

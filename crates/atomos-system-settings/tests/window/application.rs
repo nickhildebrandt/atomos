@@ -106,9 +106,9 @@ fn activation_shown() {
     drained();
     assert_eq!(application.windows().len(), before);
     let unshown = journal::awaited(Sought::Failure("the Settings could not be shown"));
-    assert_eq!(unshown.priority(), Priority::Error);
+    assert_eq!(unshown.priority, Priority::Error);
     assert_eq!(
-        unshown.message(),
+        unshown.text,
         "the Settings could not be shown: the settings schema \
          de.ts13.atomos.SystemSettings.Missing is not installed"
     );

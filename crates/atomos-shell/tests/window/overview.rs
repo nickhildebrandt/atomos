@@ -1097,9 +1097,9 @@ fn a_launch_that_fails_is_said() {
     drained();
     // Said to the journal, with the reason.
     let failure = journal::awaited(Sought::Failure("the app could not be launched"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert_eq!(
-        failure.message(),
+        failure.text,
         "the app could not be launched: no desktop entry test.atomos.Gone.desktop"
     );
     // Not launched, the overview stays.

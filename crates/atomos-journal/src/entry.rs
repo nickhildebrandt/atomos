@@ -12,6 +12,20 @@
 //! `#[track_caller]` hands its own caller's on, so that `CODE_FILE` and
 //! `CODE_LINE` name the line that said it, not the function every line goes
 //! through.
+//!
+//! The list of fields an entry is said with is the datagram's alone
+//! ([`Entry::native`]): a test reads what a program said from a
+//! [`Recording`](crate::Recording), never from a list of fields of its own
+//! making, so that the list is out of reach:
+//!
+//! ```compile_fail
+//! let entry = atomos_journal::entry::Entry::new(atomos_journal::Priority::Info, "said");
+//! let fields = entry.journal_fields();
+//! ```
+//!
+//! The same text compiles within this crate -- its tests hold the two
+//! texts equal -- so the block above fails for the list's privacy and
+//! nothing else.
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
@@ -164,10 +178,9 @@ impl<'a> Entry<'a> {
     /// entry is an instance of the catalogue's message, `CODE_FILE`,
     /// `CODE_LINE`, the entry's own fields, and `MESSAGE`, cut at
     /// [`LONGEST_VALUE`]. Not `SYSLOG_IDENTIFIER`, which is the program's,
-    /// not the entry's: the one list [`Entry::native`] writes, and a test
-    /// that kept the entry reads.
+    /// not the entry's: the one list [`Entry::native`] writes.
     #[must_use]
-    pub fn journal_fields(&self) -> Vec<(&str, Cow<'_, str>)> {
+    fn journal_fields(&self) -> Vec<(&str, Cow<'_, str>)> {
         let mut fields = Vec::with_capacity(self.fields.len() + 5);
         fields.push(("PRIORITY", Cow::Owned(self.priority.level().to_string())));
         if let Some(message) = self.identity {
@@ -187,8 +200,10 @@ impl<'a> Entry<'a> {
     /// newline, `NAME`, a newline, its length as 64 bits little-endian, the
     /// value and a newline (`systemd-journald.service(8)`, "Native
     /// protocol"). `identifier` is `SYSLOG_IDENTIFIER`, the program's name,
-    /// said first and left out where it is empty; the entry's own
-    /// [fields](Entry::journal_fields) follow it.
+    /// said first and left out where it is empty; the entry's fields follow
+    /// it: `PRIORITY`, `MESSAGE_ID` where it is an instance of the
+    /// catalogue's message, `CODE_FILE`, `CODE_LINE`, its own fields and
+    /// `MESSAGE`.
     #[must_use]
     pub fn native(&self, identifier: &str) -> Vec<u8> {
         let mut datagram = Vec::with_capacity(self.message.len() + 160);
@@ -475,5 +490,48 @@ mod tests {
             proptest::prop_assert_eq!(value(&fields, "MESSAGE"), Some(message.as_bytes()));
             proptest::prop_assert_eq!(value(&fields, "UNIT"), Some(own.as_bytes()));
         }
+    }
+
+    /// The module's text of the compile-fail example, and the twin's text,
+    /// each line without its comment marks and its indentation, the
+    /// example's paths as this crate names them.
+    fn texts() -> (String, String) {
+        let source = include_str!("entry.rs");
+        let example: Vec<&str> = source
+            .lines()
+            .skip_while(|line| *line != "//! ```compile_fail")
+            .skip(1)
+            .take_while(|line| *line != "//! ```")
+            .map(|line| line.strip_prefix("//!").unwrap_or(line).trim_start())
+            .collect();
+        let twin: Vec<&str> = source
+            .lines()
+            .skip_while(|line| line.trim() != "// twin: begin")
+            .skip(1)
+            .take_while(|line| line.trim() != "// twin: end")
+            .map(str::trim_start)
+            .collect();
+        (
+            example.join("\n").replace("atomos_journal::", "crate::"),
+            twin.join("\n"),
+        )
+    }
+
+    /// Technique: syntax -- the refused example against its twin. Oracle:
+    /// the review of journalrecording, finding 4: the example the compiler
+    /// refuses outside this crate is the text that compiles inside it, the
+    /// list's privacy the one difference, so that it fails for that and
+    /// never for a slip of its own; the twin's list is the datagram's.
+    #[test]
+    fn the_list_of_fields_refused_outside_is_the_twin_that_compiles_within() {
+        // twin: begin
+        let entry = crate::entry::Entry::new(crate::Priority::Info, "said");
+        let fields = entry.journal_fields();
+        // twin: end
+        let (example, twin) = texts();
+        assert_eq!(example, twin);
+        assert_eq!(twin.lines().count(), 2);
+        let names: Vec<&str> = fields.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["PRIORITY", "CODE_FILE", "CODE_LINE", "MESSAGE"]);
     }
 }

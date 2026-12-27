@@ -815,7 +815,7 @@ fn autosave_failed() {
     );
     assert_eq!(saves.get(), 1);
     let failure = journal::awaited(Sought::Failure("saving a document by itself"));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     document.insert_at_cursor("y");
     let edited = Instant::now();
     ran_for((pause() + pause()).saturating_sub(edited.elapsed()));
