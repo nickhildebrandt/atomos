@@ -55,6 +55,7 @@ static PROGRAM: Program = Program {
     keys: &[],
     keyboard: Keyboard::Application,
     window_state: WindowState::Settings,
+    command_line: &atomos_shell::command_line::COMMAND_LINE,
 };
 
 /// Verifies: R23.7. Technique: partition. Oracle: specification.
