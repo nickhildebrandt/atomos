@@ -111,17 +111,6 @@ pub enum Kind {
         /// The name of the toggle active.
         active: String,
     },
-    /// A switch at the row's end, libadwaita's `AdwSwitchRow`: on or
-    /// off as `on` says, switching it activating `action` with
-    /// `(target, on)`.
-    Switch {
-        /// The action.
-        action: &'static str,
-        /// What it switches: an adapter's object.
-        target: String,
-        /// Whether it is on.
-        on: bool,
-    },
     /// A row that leads on: activating it activates `action` with
     /// `target`.
     Link {
@@ -235,14 +224,6 @@ impl View {
                     && mine.rows.iter().zip(&theirs.rows).all(|(row, other)| {
                         row.key == other.key
                             && match (&row.kind, &other.kind) {
-                                (
-                                    Kind::Switch { action, target, .. },
-                                    Kind::Switch {
-                                        action: others_action,
-                                        target: others_target,
-                                        ..
-                                    },
-                                ) => action == others_action && target == others_target,
                                 (Kind::Value(_), Kind::Value(_))
                                 | (Kind::Notice, Kind::Notice)
                                 | (Kind::Picture(_), Kind::Picture(_))
@@ -496,18 +477,5 @@ mod tests {
         });
         assert!(!metered.same_shape(&tested));
         assert!(tested.same_shape(&tested.clone()));
-    }
-
-    #[test]
-    fn a_switch_changes_in_place_and_keeps_its_shape_only_for_the_same_target() {
-        let switch = |target: &str, on: bool| Kind::Switch {
-            action: "bluetooth.powered",
-            target: target.to_owned(),
-            on,
-        };
-        let before = view(&["a"], &switch("p", false));
-        assert!(before.same_shape(&view(&["a"], &switch("p", true))));
-        assert!(!before.same_shape(&view(&["a"], &switch("q", false))));
-        assert!(!before.same_shape(&view(&["a"], &Kind::Notice)));
     }
 }
