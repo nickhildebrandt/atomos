@@ -359,6 +359,10 @@ fn what_a_wait_found_to_warn_of_is_said_at_warning() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test plays udev's monitor through a datagram socket connected to the manager's (ci/datagram-senders.tsv)"
+)]
 fn every_event_queued_is_read_and_only_root_s_card_is_taken() {
     let directory = tempfile::tempdir().expect("a directory");
     let reader = UnixDatagram::bind(directory.path().join("udev")).expect("bound");

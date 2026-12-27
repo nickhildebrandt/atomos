@@ -1367,6 +1367,10 @@ fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
 // --- the administrators' rights --------------------------------------------
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_declared() {
     // Decision 0096 on a running machine: tester holds `full`, dora
     // `diagnostics` on `bounded`. A right admits an administrator to what
