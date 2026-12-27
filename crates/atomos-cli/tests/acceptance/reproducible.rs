@@ -124,7 +124,7 @@ pub(crate) fn what_was_built(at: &Path) -> atomos_json::Value {
     record[HOW_LONG] = atomos_json::Value::Null;
     let steps = record["steps"].as_array_mut().expect("a list of steps");
     for step in steps {
-        let ran = step["from_cache"] == serde_json::json!(false);
+        let ran = step["from_cache"] == atomos_json::json!(false);
         assert_eq!(
             step[HOW_IT_RAN].is_object(),
             ran,

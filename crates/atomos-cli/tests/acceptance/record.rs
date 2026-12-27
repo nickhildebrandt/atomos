@@ -39,7 +39,7 @@ pub(crate) fn every_file_beside_the_record_is_the_one_it_names(stem: &Path, mach
     let at = beside("manifest.json");
     let record = std::fs::read_to_string(&at)
         .unwrap_or_else(|error| panic!("{}: {}", at.display(), atomos_error::said(&error)));
-    let manifest: serde_json::Value = serde_json::from_str(&record).expect("the record is JSON");
+    let manifest: atomos_json::Value = atomos_json::from_str(&record).expect("the record is JSON");
     assert_eq!(
         manifest["configuration"],
         machine,
@@ -53,7 +53,7 @@ pub(crate) fn every_file_beside_the_record_is_the_one_it_names(stem: &Path, mach
 /// format's file is by its ending, is the one it names, by size and by
 /// hash: answers each by its format, its file and its size.
 fn each_file_is_the_one_recorded(
-    manifest: &serde_json::Value,
+    manifest: &atomos_json::Value,
     file: impl Fn(&str) -> PathBuf,
 ) -> Vec<(String, PathBuf, u64)> {
     let outputs = manifest["outputs"].as_array().expect("a list of files");
@@ -801,20 +801,20 @@ fn each_step_took_what_its_line_said(
 /// came from the cache, which has no `cost` -- and no field but
 /// `durations` carries a time on the clock.
 fn one_clock(
-    manifest: &serde_json::Value,
-    durations: &[serde_json::Value],
-    steps: &[serde_json::Value],
+    manifest: &atomos_json::Value,
+    durations: &[atomos_json::Value],
+    steps: &[atomos_json::Value],
 ) {
     for step in steps {
         let key = &step["key"];
-        let under: Vec<&serde_json::Value> = durations
+        let under: Vec<&atomos_json::Value> = durations
             .iter()
             .filter(|timing| timing["key"] == *key)
             .collect();
         let [timing] = under.as_slice() else {
             panic!("one time under the key {key}: {under:#?}");
         };
-        let cached = step["from_cache"] == serde_json::json!(true);
+        let cached = step["from_cache"] == atomos_json::json!(true);
         assert_eq!(
             timing["outcome"],
             if cached { "cached" } else { "ran" },
@@ -847,9 +847,9 @@ fn one_clock(
 /// The fields below `value`, at `path`, that carry a time on the clock --
 /// microseconds, seconds or an elapsed time, but a processor's -- outside
 /// the record's `durations`.
-fn clocked(value: &serde_json::Value, path: &str, fields: &mut Vec<String>) {
+fn clocked(value: &atomos_json::Value, path: &str, fields: &mut Vec<String>) {
     match value {
-        serde_json::Value::Object(object) => {
+        atomos_json::Value::Object(object) => {
             for (name, inner) in object {
                 let at = format!("{path}/{name}");
                 if at == "/durations" {
@@ -864,7 +864,7 @@ fn clocked(value: &serde_json::Value, path: &str, fields: &mut Vec<String>) {
                 clocked(inner, &at, fields);
             }
         }
-        serde_json::Value::Array(items) => {
+        atomos_json::Value::Array(items) => {
             for (index, item) in items.iter().enumerate() {
                 clocked(item, &format!("{path}/{index}"), fields);
             }
