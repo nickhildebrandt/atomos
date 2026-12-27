@@ -523,14 +523,14 @@ fn wanted_once(
 
 /// A step that runs programs in the build sandbox, held to having said how
 /// much they may write (Q-308): one that installs packages -- by name, or
-/// as the root is laid, writing anything dpkg writes -- or one of a module
-/// that builds from source. Any other step that runs one without is refused
+/// as the root is laid, writing anything dpkg writes -- or one its module
+/// builds from source at. Any other step that runs one without is refused
 /// when it does, by the sandbox; these are the ones a plan knows of before
 /// anything runs.
 fn roomed(module: &dyn atomos_modulekit::module::Module, step: &Step) -> Result<(), Error> {
     let runs = !step.installs.is_empty()
         || step.writes == Some(atomos_modulekit::effects::Places::Everything)
-        || module.builds_from_source();
+        || module.builds_from_source(step);
     if runs && step.room.is_none() {
         return Err(Error::Roomless {
             module: module.id(),
