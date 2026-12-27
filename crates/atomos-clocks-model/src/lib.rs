@@ -32,7 +32,8 @@
 //!   word); [`timer`] and
 //!   [`stopwatch`] are the two state machines over the time since boot, and
 //!   [`moment`] the moment on both clocks they are kept by across a restart;
-//!   [`export`] writes a stopwatch's laps for a spreadsheet and a file.
+//!   [`export`] writes a stopwatch's laps for a spreadsheet and a file;
+//! - [`command_line`] is what the program is started with.
 //!
 //! Upstream has no tests: its `meson.build` declares none and its tree has
 //! no test directory. Every test of this crate is the port's own, its rows
@@ -44,6 +45,7 @@
 
 pub mod alarm;
 pub mod clock_face;
+pub mod command_line;
 pub mod difference;
 pub mod export;
 pub mod locale;
