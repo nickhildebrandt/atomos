@@ -183,7 +183,6 @@ fn systemd_analyze_scores_the_observer_under_its_ceiling() {
         .find(|line| line.contains("Overall exposure level"))
         .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
     assert!(out.status.success(), "over {ISOLATION_EXPOSURE}: {score}");
-    eprintln!("{score}");
 }
 
 /// Verifies: a provider's address the project names that is no IP address

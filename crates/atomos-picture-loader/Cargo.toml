@@ -40,12 +40,12 @@ name = "confined"
 # space.
 atomos-budget = { workspace = true }
 # The picture's ICC profile or code points read, and its pixels converted,
-# by the one reader of profiles (decision 0247 §7, ci/formats.tsv).
+# by the one reader of profiles (decision 0247 §7, ci/technologies.tsv).
 atomos-colour = { workspace = true }
 # The layers the helper lays before it reads a byte, and its list of
 # system calls (decision 0139).
 atomos-confinement = { workspace = true }
-# A JPEG decoded by the one JPEG decoder (ci/formats.tsv), at the scale
+# A JPEG decoded by the one JPEG decoder (ci/technologies.tsv), at the scale
 # that holds the frame (decision 0247 §6, measurement 0173).
 atomos-jpeg = { workspace = true }
 # The one metadata reader (decision 0233), run beside the decoder.
@@ -82,7 +82,7 @@ atomos-test-harness = { workspace = true }
 # How long a test waits for a helper (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The profiles a test's pictures embed, written by the ICC engine itself,
-# beside the one reader (`tests:` of ci/formats.tsv).
+# beside the one reader (`tests:` of ci/technologies.tsv).
 moxcms = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).

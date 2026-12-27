@@ -49,6 +49,10 @@ pub fn notify(socket: Option<&str>, state: &str) -> Result<(), io::Error> {
 /// sent is not a descriptor kept: systemd lets one go unsaid where the
 /// unit keeps none, or no more, or where the sender is not a process the
 /// unit lets tell it (`NotifyAccess=`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the notify module's own send, a datagram with descriptors to the service manager (ci/owners.tsv)"
+)]
 pub fn notify_with(
     socket: Option<&str>,
     state: &str,
