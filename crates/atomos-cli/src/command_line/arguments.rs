@@ -662,7 +662,8 @@ pub enum Coverages {
     /// one only you know left open -- `<page>`, `<file>` -- which `atomos
     /// validate` refuses until it is written. A test that asks exactly what
     /// a derived claim asks is said beside the claim, as information. Reads
-    /// the configuration and the record, and writes nothing.
+    /// the configuration, bound as `atomos validate` binds it, and the
+    /// record, and writes nothing.
     Show(CoverageShowArguments),
 }
 
@@ -696,8 +697,10 @@ pub enum Protections {
     /// running machine; absent by design, with why; another machine's; known
     /// only at run time, or not built yet, with the roadmap row; or a gap a
     /// weakening the configuration writes opens, with the finding that says
-    /// it. Reads the configuration, binds it on the sockets it names as a
-    /// build with no settings file does, and writes nothing.
+    /// it. Reads the configuration, binds it as `atomos validate` does --
+    /// the root it trusts, its SSH host certificate, the sockets it names --
+    /// so that each claim named is one `validate --expectations` lists, and
+    /// writes nothing.
     Show(ProtectionShowArguments),
 }
 

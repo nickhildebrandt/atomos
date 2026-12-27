@@ -8,11 +8,12 @@
 //! for one thing in full that changes nothing (CLI-001, CLI-010), as
 //! `atomos coverage show` stands beside it. The project is scope, `-p`
 //! (CLI-022), and so are its machines, `-m` (CLI-023). It reads the
-//! configuration as every command does -- which computes the matrix, and
-//! refuses a cell nothing accounts for -- binds it on the sockets it names
-//! as a build with no settings file does, and writes nothing: the steps on
-//! standard error, the matrix of each machine on standard output, the
-//! command's answer.
+//! configuration as every command does, binds it by the one binding
+//! `validate` and a build given no `--keys` or settings file make
+//! ([`crate::claiming::bound`]) -- which computes the matrix, and refuses a
+//! cell nothing accounts for -- and writes nothing: the steps on standard
+//! error, the matrix of each machine on standard output, the command's
+//! answer.
 
 use anyhow::Error;
 use atomos_output::Output;
@@ -43,10 +44,15 @@ fn show(arguments: &ProtectionShowArguments, output: &Output) -> Result<(), Erro
         ));
         let reading = Reading::on(&route);
         let (display, mut read) = reading::checked(place, &route, &reading)?;
-        // Bound as a build with no settings file binds it, on the sockets
-        // it names: the matrix of the image that build makes (Q-052).
-        crate::build::bound_where_asked(&route, &display, &mut read, None)?;
-        let claimed = reading::derived(&display, &read.config)?;
+        // Bound as `validate` binds it, by the build's one function: the
+        // matrix of the image a build given no `--keys` or settings file
+        // makes (Q-052), read off the claims `validate` lists.
+        let (claimed, ()) = crate::claiming::bound(
+            &display,
+            &mut read,
+            &crate::claiming::Binding::beside(place, None),
+            |_| Ok(()),
+        )?;
         route.plan();
         answer.push_str(&said(&display, &claimed.protection));
     }

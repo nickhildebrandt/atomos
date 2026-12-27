@@ -283,8 +283,9 @@ pub(crate) fn every_network_is_bound(
 /// The configuration `config` bound to the machine it is built for
 /// (Q-052, Q-119): by the sockets it names itself, by the settings file at
 /// `file`, or both -- and, for a stateless image, every network or none.
-/// The one binding `atomos build` and `atomos validate` both make, so that
-/// what a build of the files would refuse, validating them refuses too.
+/// The last part of the one binding every command that derives claims
+/// makes ([`crate::claiming::bound`]), so that what a build of the files
+/// would refuse, validating them refuses too.
 ///
 /// # Errors
 ///
