@@ -50,8 +50,6 @@ pub struct Session {
     running: Option<(u64, Arc<AtomicBool>)>,
     /// The last job's number.
     jobs: u64,
-    /// Where each job's random numbers are seeded from.
-    random: RandomStream,
 }
 
 /// A solve or a factorisation to run on the program's thread: what it
@@ -126,12 +124,14 @@ enum Finding {
         evaluation: Result<Box<Evaluation>, Error>,
     },
     /// The operation `=` repeats, where the equation ends in one, and the
-    /// names the next job uses.
+    /// names and the stream of random numbers the next job goes on with.
     Repeated {
         /// The operation.
         operation: Option<LastOperation>,
         /// The names.
         names: Names,
+        /// The stream `rand` drew from, which the next job draws on from.
+        random: RandomStream,
     },
     /// The factors written, `\u{d7}` between them; none where the job was
     /// cancelled, whose outcome no session waits for, or where a factor is
@@ -151,15 +151,13 @@ pub struct Finished {
 }
 
 impl Session {
-    /// A session on a display, each job's random numbers seeded from
-    /// `random`.
+    /// A session on a display.
     #[must_use]
-    pub fn new(editor: Editor, random: RandomStream) -> Self {
+    pub fn new(editor: Editor) -> Self {
         Self {
             editor,
             running: None,
             jobs: 0,
-            random,
         }
     }
 
@@ -183,14 +181,26 @@ impl Session {
     /// Solves the display (`solve`): nothing while a job runs or for an
     /// empty display; on a shown answer, its equation back where a solve
     /// made it, and the job that finds the operation to repeat on it; else
-    /// the job that evaluates the equation.
-    pub fn solve(
+    /// the job that evaluates the equation, its `rand` drawing from the
+    /// stream `random` gives -- asked only where a job starts -- and so
+    /// does the job of `=` repeated after it.
+    ///
+    /// # Errors
+    ///
+    /// What `random` answered where it gave no stream: no job starts, and
+    /// the display is as it was.
+    pub fn solve<E>(
         &mut self,
         variables: &Variables,
         functions: &Functions,
         units: &Units,
         keywords: &[&str],
-    ) -> Option<Job> {
+        random: impl FnOnce() -> Result<RandomStream, E>,
+    ) -> Result<Option<Job>, E> {
+        if self.running.is_some() || self.editor.is_empty() {
+            return Ok(None);
+        }
+        let random = random()?;
         let names = Names {
             variables: variables.clone(),
             functions: functions.clone(),
@@ -200,7 +210,7 @@ impl Session {
                 .map(|keyword| (*keyword).to_owned())
                 .collect(),
         };
-        self.solve_with(names)
+        Ok(Some(self.solve_with(names, random)))
     }
 
     /// Factorises the display's integer (`factorize`): nothing while a job
@@ -279,12 +289,13 @@ impl Session {
             Finding::Repeated {
                 operation: Some(operation),
                 names,
+                random,
             } => {
                 let operand = self.editor.write(&operation.operand);
                 self.editor
                     .repeat_operation(&format!("{}{operand}", operation.operator));
                 Finished {
-                    job: self.solve_with(names),
+                    job: Some(self.solve_with(names, random)),
                     ..Finished::default()
                 }
             }
@@ -300,11 +311,9 @@ impl Session {
         }
     }
 
-    /// Solve's body, with the names owned.
-    fn solve_with(&mut self, names: Names) -> Option<Job> {
-        if self.running.is_some() || self.editor.is_empty() {
-            return None;
-        }
+    /// Solve's body, with the names owned, on a display that is not
+    /// empty and no job running.
+    fn solve_with(&mut self, names: Names, random: RandomStream) -> Job {
         let repeat = self.editor.is_result();
         if repeat && self.editor.is_real_answer() {
             self.editor.undo();
@@ -312,7 +321,6 @@ impl Session {
         if !repeat {
             self.editor.set_number_mode(NumberMode::Normal);
         }
-        let random = RandomStream::seeded(self.random.next_unit().to_bits());
         let task = Task::Evaluate {
             repeat,
             equation: self.editor.equation(),
@@ -321,7 +329,7 @@ impl Session {
             answer: self.editor.answer().clone(),
             random,
         };
-        Some(self.start(task))
+        self.start(task)
     }
 
     /// Starts a job: the session solves until its outcome comes.
@@ -384,7 +392,11 @@ impl Job {
                     let operation = evaluation
                         .ok()
                         .and_then(|evaluation| evaluation.last_operation);
-                    Finding::Repeated { operation, names }
+                    Finding::Repeated {
+                        operation,
+                        names,
+                        random,
+                    }
                 } else {
                     Finding::Solved {
                         equation,
