@@ -19,6 +19,7 @@ atomos-init	atomos-init	beside	release	-	usr/lib/atomos
 atomos-keyring	atomos-keyring	beside	release	-	usr/lib/atomos
 atomos-node	atomos-node	beside	release	-	usr/lib/atomos
 atomos-pools	atomos-pools	beside	release	-	usr/lib/atomos
+atomos-power	atomos-power	beside	release	-	usr/lib/atomos
 atomos-reflect	atomos-reflect	beside	release	-	usr/lib/atomos
 atomos-setup	atomos-setup	beside	release	-	usr/lib/atomos
 atomos-testd	atomos-testd	beside	release	-	usr/lib/atomos
@@ -31,6 +32,7 @@ atomos-archive-reader	atomos-archive-reader	desktop	release	-	usr/libexec/atomos
 atomos-calculator	atomos-calculator	desktop	release	schema	usr/bin
 atomos-calculator-answers	atomos-calculator-answers	desktop	release	-	usr/libexec/atomos
 atomos-camera	atomos-camera	desktop	release	schema	usr/bin
+atomos-clipboard-history	atomos-clipboard-history	desktop	release	-	usr/lib/atomos
 atomos-clocks	atomos-clocks	desktop	release	schema	usr/bin
 atomos-clocks-alarms	atomos-clocks-alarms	desktop	release	-	usr/lib/atomos
 atomos-compositor	atomos-compositor	desktop	release-compositor	-	usr/lib/atomos
@@ -38,8 +40,9 @@ atomos-console	atomos-console	desktop	release	schema	usr/bin
 atomos-console-host	atomos-console-host	desktop	release	-	usr/lib/atomos
 atomos-files	atomos-files	desktop	release	schema	usr/bin
 atomos-files-thumbnailer	atomos-files-thumbnailer	desktop	release	-	usr/libexec/atomos
+atomos-greeter	atomos-greeter	desktop	release	-	usr/lib/atomos
+atomos-login	atomos-login	desktop	release	-	usr/lib/atomos
 atomos-picture-loader	atomos-picture-loader	desktop	release	-	usr/libexec/atomos
-atomos-power	atomos-power	desktop	release	-	usr/lib/atomos
 atomos-realtime	atomos-realtime	desktop	release	-	usr/lib/atomos
 atomos-search	atomos-search	desktop	release	-	usr/lib/atomos
 atomos-search-feed	atomos-search-feed	desktop	release	-	usr/lib/atomos
