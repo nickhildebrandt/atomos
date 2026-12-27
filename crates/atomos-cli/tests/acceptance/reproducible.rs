@@ -103,9 +103,10 @@ const HOW_LONG: &str = "durations";
 ///   [`HOW_LONG`].
 const HOW_IT_RAN: &str = "cost";
 
-/// The record of the build at `at`, without [`WHEN_IT_RAN`], [`HOW_LONG`]
-/// and each step's [`HOW_IT_RAN`]: what two builds of one configuration
-/// must record alike.
+/// The record of the build at `at`, without [`WHEN_IT_RAN`], [`HOW_LONG`],
+/// each step's [`HOW_IT_RAN`] and the digest of its bill of materials, which
+/// says `built` again: what two builds of one configuration must record
+/// alike.
 pub(crate) fn what_was_built(at: &Path) -> atomos_json::Value {
     let mut record = record_of(at);
     for field in WHEN_IT_RAN {
@@ -122,6 +123,27 @@ pub(crate) fn what_was_built(at: &Path) -> atomos_json::Value {
         "the record says how long each step took: {record}"
     );
     record[HOW_LONG] = atomos_json::Value::Null;
+    // The bill of materials' digest: of a document that says `built` again
+    // (its `metadata.timestamp`), so that it is when the build ran as well.
+    // Held to the bill the build wrote beside its record, whose content but
+    // that moment [`what_was_listed`] compares.
+    let written = atomos_engine::manifest::digest_of(
+        &mut std::fs::File::open(at.join("image.cdx.json")).expect("an SBOM"),
+    )
+    .expect("the SBOM read");
+    let documents = record["documents"]
+        .as_array_mut()
+        .expect("the record names its documents");
+    for document in documents {
+        if document["document"] == "bill-of-materials" {
+            assert_eq!(
+                document["sha256"].as_str(),
+                Some(written.as_str()),
+                "the record names the bill the build wrote"
+            );
+            document["sha256"] = atomos_json::Value::Null;
+        }
+    }
     let steps = record["steps"].as_array_mut().expect("a list of steps");
     for step in steps {
         let ran = step["from_cache"] == atomos_json::json!(false);
