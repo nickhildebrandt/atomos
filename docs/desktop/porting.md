@@ -253,7 +253,7 @@ The specification each port starts with (step 0), one a port:
 | [`ports/notifications.md`](ports/notifications.md) | the notification daemon |
 | [`ports/polkit-agent.md`](ports/polkit-agent.md) | GNOME Shell's polkit agent |
 | [`ports/settings.md`](ports/settings.md) | GNOME Settings 52.alpha, its first slice |
-| [`ports/shell.md`](ports/shell.md) | the shell's top bar, overview and switcher |
+| [`ports/shell.md`](ports/shell.md) | the desktop shell's top bar, overview and switcher |
 | [`ports/sound-recorder.md`](ports/sound-recorder.md) | GNOME Sound Recorder (Vocalis) |
 | [`ports/system-monitor.md`](ports/system-monitor.md) | GNOME System Monitor |
 | [`ports/text-editor.md`](ports/text-editor.md) | GNOME Text Editor 51.0 |

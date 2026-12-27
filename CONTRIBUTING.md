@@ -685,10 +685,10 @@ shell's components are (Q-652, answered 2026-12-25); there `Command` and
 the `exec` family stay refused -- inside the very function whose `#[expect]` lifts Clippy's
 refusal of `pidfd_spawn` as everywhere else, for the `lint` stage's rule
 of §7a rule 17 holds what a lift names to the rows that grant its file.
-The compositor's `shell::supervisor`, which started the shell's
+The compositor's `shell::supervisor`, which started the desktop shell's
 components under §15.16 and was to start the input method's front end,
 `/usr/bin/fcitx5`, as well, ended on 2026-12-24 (D-20261222-2030), when
-the shell's components became units of the person's session. It is
+the desktop shell's components became units of the person's session. It is
 not a way to run a program of the machine's, a shell or another's binary,
 and a second caller is a change to this paragraph and to the check that
 holds it. Which crates may start a
@@ -1420,7 +1420,7 @@ which made the portal front end atomos's own, `atomos-portal`: one program
 on the person's bus that tells each caller by the unit it runs in, and
 serves the person's settings without GLib;
 and the owner's shell layout of 2026-12-20 with Q-641 of 2026-12-21, which
-made the shell's top bar, overview and window switcher processes of their
+made the desktop shell's top bar, overview and window switcher processes of their
 own the compositor starts -- a model and a program, as every app of the
 desktop is -- and the notifications a daemon of their own beside them,
 linking no GTK and on the bus alone, so that a shell restarted loses none
@@ -1491,7 +1491,7 @@ talks to the network --
 and [decision 0226](docs/decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md),
 which made Bluetooth as the desktop asks BlueZ for it -- the model of its
 objects, the pairing agent that answers the person's consent alone, and the
-client Settings and the shell share -- a crate of its own over
+client Settings and the desktop shell share -- a crate of its own over
 `atomos-dbus`, which neither a program nor the protocol's crate owns;
 and [decision 0254](docs/decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md),
 which made atomos-budget, atomos-pdf-syntax and atomos-pdf-font: atomos's
@@ -1697,7 +1697,7 @@ can test.
 | `atomos-authority-model` | atomos's own polkit, its decisions without a bus (decision 0297): the image's polkit actions and its packages' declarative rules compiled at build into one table, the rules decided elsewhere and the signed list's administrators beside them, polkit's subjects and details read bounded, who may check for whom, temporary authorisations, and every check decided fail closed |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as de.ts13.atomos.Power |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
-| `atomos-session-manager` | The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib |
+| `atomos-session-manager` | The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the desktop shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -1769,7 +1769,7 @@ can test.
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
-| `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the shell's models keep them by, and the tests look for |
+| `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the desktop shell's models keep them by, and the tests look for |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for, and a name Kubernetes qualifies by the domain (decision 0386); a leaf on nothing |
 | `atomos-monitor` | The monitors of a machine without a device (decision 0341): a monitor's EDID read, its mode and scale chosen, a set of monitors recognised by who they are, each set's arrangement the machine's and its scales and primary each person's, remembered and read back, arrivals settled before anything moves, every window's place kept per set, and a change by hand taken back unless confirmed -- pure, no input or output |
 | `atomos-display-scale` | The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at |
@@ -1806,7 +1806,7 @@ can test.
 | `atomos-archive-reader` | The helper that reads an archive for the Archive Manager: its format told, its entries listed and decoded in a confinement it lays before it reads a byte, and answered over a channel of fixed messages |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL, bus addresses and the service files that make a name activatable, and a synchronous client for the programs that link no GLib (decision 0150) |
-| `atomos-bluetooth` | Bluetooth as the atomos Desktop asks BlueZ for it: adapters and devices read from BlueZ's objects on the system bus and kept current, a radio switched, a machine made discoverable for a bounded time, devices found, paired only with the person's consent, connected and forgotten, over atomos-dbus, and served to Settings and the shell over Varlink |
+| `atomos-bluetooth` | Bluetooth as the atomos Desktop asks BlueZ for it: adapters and devices read from BlueZ's objects on the system bus and kept current, a radio switched, a machine made discoverable for a bounded time, devices found, paired only with the person's consent, connected and forgotten, over atomos-dbus, and served to Settings and the desktop shell over Varlink |
 | `atomos-systemd-client` | systemd's service manager as atomos asks it over D-Bus: each method of org.freedesktop.systemd1 atomos calls, as a message and the typed reading of its answer for any transport, its units' properties and signals typed, a unit's object path escaped once, and its refusals as errors |
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring, credentials and the queue of what waits for an activatable name's start (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-bus-launch` | The launcher of atomos's own D-Bus broker (roadmap M22.37): the program that takes the bus's socket from systemd, compiles its policy, starts the broker confined with its end of the controller, judges each connection by its unit before its `Hello` is answered and starts a person's activatable names as the person's units of the system's manager (decision 0228); its work is `atomos-bus`'s `launcher` |
@@ -1829,12 +1829,12 @@ can test.
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks: each interface's table, and its server and client side behind the feature of the side's name, generated from their pinned XML and checked in; the wire's string and the desktop's roles written beside them |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
-| `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
-| `atomos-shell-interface` | What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run |
-| `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own |
+| `atomos-shell-model` | The desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
+| `atomos-shell-interface` | What the desktop shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run |
+| `atomos-shell` | The desktop shell of the atomos Desktop: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own |
 | `atomos-clipboard-history` | The atomos Desktop's clipboard history: the text a program copied kept in memory and handed to the compositor as the copy's stand-in, so that it is still pasted after the program has closed |
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
-| `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the shell, and the sound server's volumes for the shell |
+| `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the desktop shell, and the sound server's volumes for the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
 | `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
@@ -1859,7 +1859,7 @@ can test.
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, one score for a fuzzy or a contained match, the same for every source, and the ranking from what a person used and chose before |
-| `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the shell's search provider |
+| `atomos-search` | The atomos Desktop's central search: every name of a person's home and the datasets beneath it held in memory, kept current by the fanotify feed atomos-search-feed relays, and searched by the one match of atomos-matching as the desktop shell's search provider |
 | `atomos-search-feed` | The central search's one privileged step: a fanotify group marking a person's home dataset and its child datasets, granted over Varlink where the home is a home dataset atomos made and the person's, its events relayed after every capability is given up |
 | `atomos-search-feed-interface` | What the central search's feed service and the person's search speak (decision 0205): de.ts13.atomos.SearchFeed's description, its refusals and its frames written and read, and the client that asks for the feed and reads it |
 | `atomos-document-scanner-model` | The Document Scanner's model, without a screen: GNOME Document Scanner's page sets, rotation, crop and saving ported, and the records of the scans it asks of the scan service |
@@ -2110,7 +2110,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-bluetooth` depends on `atomos-dbus`, over which it asks BlueZ
   and answers as its pairing agent, on `atomos-varlink`, over which the
   settings daemon serves that one client and its one agent to Settings and
-  the shell (`de.ts13.atomos.Bluetooth`), on `atomos-syscall` for the flags of
+  the desktop shell (`de.ts13.atomos.Bluetooth`), on `atomos-syscall` for the flags of
   the descriptors the daemon waits on, on `atomos-error`, which says an
   error whole, on `atomos-journal` for the priority the journal hears
   it at, and on `atomos-peer`, by which it names who connected and the
@@ -2272,7 +2272,7 @@ inherited from the workspace, each by the crate it is:
   model keep one by its word (decision 0267), and a test that looks for
   one on the screen takes it from. An Apache leaf, so that the GPL
   compositor and the Apache crates that test it both reach it (§11), and
-  the kit, an app's model and the shell's model -- none of which may
+  the kit, an app's model and the desktop shell's model -- none of which may
   depend on another -- all reach the one palette.
 - `atomos-encoding` depends on `atomos-gettext` alone, whose message type
   names its sentences: the one catalogue of encodings, which an app's
@@ -2600,7 +2600,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-version`, as every program of atomos does
   (decision 0201). It runs on the target, a system service and no GTK
   program: none of the atomos Desktop's crates is its, and it is none of
-  theirs. The portal and the shell reach it over its socket alone, and are
+  theirs. The portal and the desktop shell reach it over its socket alone, and are
   judged by their pidfds as they connect.
 - `atomos-dns` depends on nothing of this project. It reads and writes
   DNS's wire format and does nothing else -- no socket, no clock, no
@@ -3613,7 +3613,7 @@ inherited from the workspace, each by the crate it is:
   carry, and on `atomos-error`, whose one form it says an error in (§5d
   rule 39); where it launches an app, on `atomos-activation`, the one
   launcher of D-Bus activation, on GLib and GIO alone (decision 0239);
-  where it provides the shell or offers the actions apps declare on files,
+  where it provides the desktop shell or offers the actions apps declare on files,
   on `atomos-shell-interface` and `atomos-shell-model` (decisions 0262
   and 0329);
   where it asks systemd's manager -- the Console, which asks the person's
@@ -3666,12 +3666,12 @@ inherited from the workspace, each by the crate it is:
   `atomos-syscall-process` and `atomos-error`, the error numbers and the
   failures it says, on `atomos-wayland-protocols`, ext-idle-notify-v1's
   client side, on `atomos-bluetooth`, BlueZ's one client and pairing
-  agent of the session and the service it hosts for Settings and the shell
+  agent of the session and the service it hosts for Settings and the desktop shell
   (decision 0226), and on `atomos-journal` and `atomos-version`; it speaks
   the power service's interface by its own client, depending on no crate
   of the power service's -- its tests do, to hold that client to the
   service's own replies --, and nothing depends on it.
-  What the shell and the apps that provide it share (decision 0262) -- the
+  What the desktop shell and the apps that provide it share (decision 0262) -- the
   live items' and the date menu's interfaces on the bus, their items as
   `GVariant`s and a provider's list served, what an installed entry
   declares, and the actions apps offer on files, which Files and the
@@ -3680,9 +3680,9 @@ inherited from the workspace, each by the crate it is:
   module reads and bounds an item and whose `file_action` module a file
   action, on `atomos-activation`, by which a file action is run, and on
   `atomos-error`; the model depends on `atomos-gettext` and
-  `atomos-palette`, whose accent is the colour an item may carry, alone. The shell,
+  `atomos-palette`, whose accent is the colour an item may carry, alone. The desktop shell,
   every provider and every app that offers the file actions depend on
-  both, and no provider on the shell.
+  both, and no provider on the desktop shell.
   The clipboard history, `atomos-clipboard-history`, a program of its own
   that draws nothing, depends on `atomos-wayland-protocols`, whose
   data-control and `atomos_clipboard_history_v1` clients it speaks to the
@@ -3698,7 +3698,7 @@ inherited from the workspace, each by the crate it is:
   daemon's replies read and bounded, on `atomos-gettext` alone -- on
   `atomos-desktop-kit`, `atomos-gettext`, `atomos-error`,
   `atomos-journal` and `atomos-version`, as every program of the desktop
-  does, on `atomos-shell-model`, whose clock it shows as the shell's top
+  does, on `atomos-shell-model`, whose clock it shows as the desktop shell's top
   bar does, on `atomos-login-client`, over whose connection it speaks to
   the login daemon and whose prompt it shows, and on
   `atomos-syscall-process`, which takes the signals that end it; nothing
@@ -3744,8 +3744,8 @@ inherited from the workspace, each by the crate it is:
   today -- asks it. `atomos-search` depends on `atomos-matching`, on
   `atomos-syscall` for the walk and the changes, and on
   `atomos-search-feed-interface`, the feed's protocol and its client; no
-  app depends on it -- an app is a provider the shell asks over the
-  session bus (decision 0205). `atomos-search-feed` depends on
+  app depends on it -- an app is a provider the desktop shell asks over
+  the session bus (decision 0205). `atomos-search-feed` depends on
   `atomos-syscall`, on `atomos-mounts`, whose table a home's mount and the
   datasets beneath it are judged against, on `atomos-varlink`, which it
   speaks, on `atomos-search-feed-interface`, what it speaks, on
@@ -3775,7 +3775,7 @@ inherited from the workspace, each by the crate it is:
   the desktop's rulebook §23 enforces. The check holds each app to D-Bus activation, the one way the
   desktop launches an app (decisions 0238 and 0239): its entry says
   `DBusActivatable=true`, it registers under its identifier and answers
-  there, and every launcher -- Files, the dock, the shell's search, the
+  there, and every launcher -- Files, the dock, the desktop shell's search, the
   alarm service, a test -- reaches it by `atomos-activation`, never by a
   copy of its own; a launch whose command line asks work of its own runs
   apart (`program::separate`). `atomos-activation` depends on GLib and GIO
@@ -6161,6 +6161,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
 | A Debian userland a person develops and runs foreign programs in ([decision 0298](docs/decisions/0298-development-environments.md)) | `environment` (development environment in prose); every other sense is qualified: environment variables, a test environment, a build environment | `container`, `toolbox`, `box`, `devenv` |
+| The atomos Desktop's top bar, activities overview, dock and window switcher (roadmap M22.262), and fish as atomos adopts it, `aosh` (D-20261223-0426, -0659-2) | `desktop shell` (in prose; its identifier `de.ts13.atomos.DesktopShell`, its crates named for it from the repository's move), `the atomos Shell` -- two things, two names | `the atomos shell` or `the atomos Desktop's shell` for the desktop's; its former identifiers `de.ts13.atomos.Shell` and `atomos_shell_v1` |
 
 ## §6 Error handling
 
@@ -10436,11 +10437,11 @@ conversation (§12), not a flag.
 02:51, D-20261223-0251-3; his measure at 03:09: no more customisability
 than GNOME has). One tried and tested desktop with few settings: a
 setting exists where people really differ -- their language, their
-keyboard, accessibility, their hardware -- never for taste in the
+keyboard, accessibility, their hardware -- never for taste in the desktop
 shell's form, and of the look only the background picture can be set
 (07:42, D-20261223-0742). What GNOME offers, in its Settings and in its
 apps' own preferences, is the upper bound, never a list to fill. There
-are no replaceable parts of the shell, no themes and no extension
+are no replaceable parts of the desktop shell, no themes and no extension
 points for it. Where the atomos Desktop differs from GNOME on purpose,
 it does so by a decision, never by a setting: the dock holds every app
 (07:42). The desktop's rulebook applies the bound to each change
@@ -13008,10 +13009,10 @@ and the fifth narrowed to dpkg when apt left:
     (roadmap M0.85), the rule of `atomos-conformance` that read the four
     tooling crates' syntax for the same paths beside the `contract` stage's
     scan of the rest: one construction holds every crate.
-16. **The compositor may start the shell's components** ([Q-641](docs/QUESTIONS.md),
+16. **The compositor may start the desktop shell's components** ([Q-641](docs/QUESTIONS.md),
     granted by the owner on 2026-12-21; the desktop rulebook's R22.34 and
     R22.38). **Ended 2026-12-24** (D-20261222-2030, D-20261223-0720-3,
-    D-20261223-0822; block 00-shellinimage): the shell's components are
+    D-20261223-0822; block 00-shellinimage): the desktop shell's components are
     system units of the person's session, started by the system's service
     manager and granted their roles by the compositor by their units, and
     `shell::supervisor` is gone, with its restart budget of at most five

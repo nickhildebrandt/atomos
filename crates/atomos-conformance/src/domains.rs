@@ -241,7 +241,7 @@ pub const DOMAINS: &[Domain] = &[
             },
             Group {
                 name: "session",
-                holds: "what runs a person's session and the login screen: the compositor, the shell and the session's services, each a component",
+                holds: "what runs a person's session and the login screen: the compositor, the desktop shell and the session's services, each a component",
                 components: true,
                 reaches: Some(&["foundation", "desktop/libraries"]),
                 copyleft: true,
