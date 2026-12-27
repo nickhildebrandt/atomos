@@ -884,8 +884,8 @@ mod tests {
     use atomos_brake::kept::NAME;
 
     use super::{
-        Counted, Distance, Duration, Limit, MAIL, Malformed, NETWORK_NAME, Per, Program, Rate, Share, Size,
-        Speed, TimeOfDay, is_mail, is_name,
+        Counted, Distance, Duration, Limit, MAIL, Malformed, NETWORK_NAME, Per, Program, Rate,
+        Share, Size, Speed, TimeOfDay, is_mail, is_name,
     };
 
     #[test]

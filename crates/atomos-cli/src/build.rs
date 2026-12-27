@@ -1560,10 +1560,17 @@ mod tests {
             directory.path().join("atomos.project.yaml"),
         )
         .expect("the project");
+        // The `updates` block is left out whole: its key's line and the lines
+        // indented under it, as the canonical form writes a block.
+        let mut within_updates = false;
         let machine: String = std::fs::read_to_string(fixture.join("gateway.atomos.yaml"))
             .expect("the machine")
             .lines()
-            .filter(|line| !line.starts_with("updates:"))
+            .filter(|line| {
+                within_updates =
+                    line.starts_with("updates:") || (within_updates && line.starts_with(' '));
+                !within_updates
+            })
             .flat_map(|line| [line, "\n"])
             .collect();
         std::fs::write(directory.path().join("gateway.atomos.yaml"), machine)
