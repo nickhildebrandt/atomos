@@ -1198,6 +1198,7 @@ atomos-cli	atomos-mdns 0.1.0	-
 atomos-cli	atomos-metrics 0.1.0	-
 atomos-cli	atomos-modulekit 0.1.0	-
 atomos-cli	atomos-modules 0.1.0	-
+atomos-cli	atomos-motion 0.1.0	-
 atomos-cli	atomos-mounts 0.1.0	-
 atomos-cli	atomos-namespace 0.1.0	-
 atomos-cli	atomos-netlink 0.1.0	-
@@ -1393,6 +1394,7 @@ atomos-manual-build	atomos-metadata 0.1.0	-
 atomos-manual-build	atomos-metrics 0.1.0	-
 atomos-manual-build	atomos-modulekit 0.1.0	-
 atomos-manual-build	atomos-modules 0.1.0	-
+atomos-manual-build	atomos-motion 0.1.0	-
 atomos-manual-build	atomos-mounts 0.1.0	-
 atomos-manual-build	atomos-namespace 0.1.0	-
 atomos-manual-build	atomos-netlink 0.1.0	-

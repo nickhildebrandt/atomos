@@ -37,6 +37,7 @@ use crate::compositor::{CompositorHandler, CompositorState};
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
 use crate::descriptors::{DescriptorHandler, Descriptors};
 use crate::geometry::{Point, Size, Transform};
+use crate::motion::{MotionHandler, MotionState, Running};
 use crate::output::{Identity, Mode, Output, State};
 use crate::primary_selection::PrimarySelectionState;
 use crate::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
@@ -133,6 +134,10 @@ pub struct Harness {
     /// How often a drag was moved over a surface: where the next
     /// [`Act::DragOver`] puts it.
     pub drag_moves: u32,
+    /// `atomos_motion_manager_v1`.
+    pub motion: MotionState,
+    /// Each motion a commit applied that has not ended, a surface's last.
+    pub motions: Vec<(WlSurface, Running)>,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -170,6 +175,8 @@ impl Harness {
         let _ = crate::presentation::PresentationState::new::<Self>(handle);
         let _ = crate::viewporter::ViewporterState::new::<Self>(handle);
         let _ = crate::fractional_scale::FractionalScaleState::new::<Self>(handle);
+        let _ = crate::single_pixel_buffer::SinglePixelBufferState::new::<Self>(handle);
+        let _ = crate::alpha_modifier::AlphaModifierState::new::<Self>(handle);
         Ok(Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
@@ -198,6 +205,8 @@ impl Harness {
             activation: ActivationState::new::<Self>(handle),
             now_us: 0,
             drag_moves: 0,
+            motion: MotionState::new::<Self>(handle),
+            motions: Vec::new(),
         })
     }
 
@@ -270,9 +279,18 @@ impl Harness {
         }
     }
 
-    /// A frame shown: each live surface's callbacks answered.
+    /// A frame shown: each live surface's callbacks answered, and each
+    /// motion that ends told it ended, as though its end had come.
     fn present(&mut self) {
         self.now_us = self.now_us.saturating_add(16_667);
+        let now_us = self.now_us;
+        self.motions.retain(|(_, running)| {
+            if running.request.motion.ends_us().is_none() {
+                return running.object.is_alive();
+            }
+            crate::motion::done(&running.object, now_us);
+            false
+        });
         self.surfaces.retain(Resource::is_alive);
         for surface in &self.surfaces {
             let (callbacks, feedback) = crate::compositor::with_state(surface, |state| {
@@ -318,6 +336,23 @@ impl CompositorHandler for Harness {
         if let Some((Some(crate::compositor::BufferAssignment::New(held)), releases)) = taken {
             crate::compositor::Attached::new(held, releases).release();
         }
+        // A motion applied runs instead of the surface's last, where its
+        // object still lives.
+        let applied = crate::compositor::with_state(surface, |state| state.motion.take()).flatten();
+        if let Some(running) = applied.filter(|running| running.object.is_alive()) {
+            self.motions.retain(|(of, _)| of != surface);
+            self.motions.push((surface.clone(), running));
+        }
+    }
+}
+
+impl MotionHandler for Harness {
+    fn motion_state(&mut self) -> &mut MotionState {
+        &mut self.motion
+    }
+
+    fn motion_stopped(&mut self, surface: &WlSurface) {
+        self.motions.retain(|(of, _)| of != surface);
     }
 }
 
@@ -400,6 +435,9 @@ crate::delegate_activation!(Harness);
 crate::delegate_presentation!(Harness);
 crate::delegate_viewporter!(Harness);
 crate::delegate_fractional_scale!(Harness);
+crate::delegate_single_pixel_buffer!(Harness);
+crate::delegate_alpha_modifier!(Harness);
+crate::delegate_motion!(Harness);
 
 impl ActivationHandler for Harness {
     fn activation_state(&mut self) -> &mut ActivationState {
