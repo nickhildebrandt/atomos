@@ -70,11 +70,13 @@ them, and how the machine's vault is opened.
 
 ### Variables
 
-The project's variables and the machine's are listed, each with its value
-and where the value came from: a literal, a file or a command, by its
-program and arguments. A command's
-output is an input of the build, and sooner or later somebody asks where
-a version number came from.
+The project's variables and the machine's are listed, each with where it
+came from and how: written as a literal, read from a file, or printed by a
+command, named by its program and arguments. A command's output is an
+input of the build, and sooner or later somebody asks where a version
+number came from. A value is never listed: it may be anything, and no line
+says it. The build's record names a literal's and a command's value, and a
+file's by its SHA-256.
 
 ### Decisions
 
@@ -88,6 +90,27 @@ it was derived from: the field, and the line and file it is written in.
 The decisions are always in the summary, of `atomos validate` and of
 `atomos build` alike, and never behind an option. A derived decision that
 only somebody who asked for it can see is a silent one for everybody else.
+
+### Protection
+
+The **Protection** section counts the cells of the machine's protection
+matrix, layer by layer: for each layer, how many of its cells a claim
+holds, how many are known only at run time, how many are not built yet,
+each with the roadmap row that builds it, how many are absent by design or
+held by another machine, and how many are gaps that a weakening the
+configuration writes opens, each with the finding that says it. [How atomos protects each
+network](how-atomos-protects-each-network.md) explains the layers, the
+classes of flow and what each state of a cell means.
+
+The section's last row names `atomos protection show`, which says each cell
+in full: for every machine of the project, or each one that `-m` names, the
+table of flows and layers first, then every cell under its flow, with the
+claim that holds it or why nothing does. The matrix is the one of the
+machine as the command bound it to its sockets, so a VLAN that its socket
+carries untagged is said as the image has it. A cell that a class requires
+and that nothing accounts for is atomos's own fault, and `atomos validate`,
+`atomos protection show` and every build refuse the configuration for it,
+naming the cell.
 
 ### Risk
 
@@ -191,6 +214,36 @@ declare. A step that installs packages adds to its limit when it is built,
 from the archive's index, which `atomos validate` does not read. The
 build's own phases each have a limit under an hour.
 
+## With a machine's settings
+
+`atomos validate --settings <file>` reads a machine's settings file with
+the one reader that `atomos build` and `atomos install` read it with,
+refuses a file that contradicts itself, and says what the file binds.
+Named alone, also in a project's directory, the file is all that is
+checked, and the answer says so in one line. `--expectations` and
+`--plan` are refused with it, as a settings file alone has neither.
+
+Named with a machine's file, as in `atomos validate gw01.atomos.yaml
+--settings gw01.settings.yaml`, the machine is bound to its sockets as
+`atomos build --settings` binds it, by the same function: what the
+machine's file names itself, and what the settings name. Whatever that
+build refuses of the two files is refused here, at the line and in the same
+words: a settings file that names another machine, a network the machine's
+file does not declare, or a network of a stateless image that neither file
+binds to a socket, such as `the network staff is bound to no socket, and
+this image is stateless`. A stateless image has no pool and is installed by
+nobody, so nothing else binds its networks later. The expectations and the
+plan listed are then those of the machine as bound.
+
+A class binds its networks in its file by the PCI slot its network cards
+are in, as udev names the slot, such as `pci-0000:00:10.0`, which every
+device of the class has alike. It never binds one by a card's hardware
+address, which belongs to one device alone. A machine that is installed
+leaves what its file does not bind to its settings file, which the
+installer writes.
+[Projects, machines and settings](projects-machines-and-settings.md#decided-when-the-image-is-built-and-when-the-machine-is-installed)
+explains what a settings file holds.
+
 ## A project read whole
 
 Given a project, `atomos validate` reads every machine of it together, and
@@ -220,7 +273,8 @@ is then never found only by reading every machine's summary.
 
 A project with workloads says them once more, after its machines, as none
 of them is a machine's, under the heading **Workloads and the entries
-that keep their data**. For each workload it says how many copies run and where, its
+that keep their data**. For each workload it says how many copies run and
+where, the cluster that runs it and the objects it is given there, its
 identity, and for each of its references the instance and the objects it
 needs, the credential, the network path that opens, what appears in its
 container, what is measured and what is backed up; for each entry its
@@ -230,6 +284,15 @@ follows from. What their lines raise is held as a machine's findings are,
 until the project's file acknowledges it naming its subject. A workload's
 image is read as a registry names one, and refused unless it is pinned by
 its digest.
+
+Where the project names a domain, every workload's observation follows,
+**Observation of the workloads**: each native service and each workload of
+the cluster, whether it writes `metrics` and `dashboards` or nothing. It
+says its folder in Grafana, its data sources and the routes that hold them
+to its own series, the scrape where it serves metrics, each section of its
+dashboard and whether it is there, the people's dashboards it names, and
+its row on the Service page, each with the line it follows from.
+[Observing a workload](../guides/services/observe-a-workload.md) shows how.
 
 ## What a build adds
 
