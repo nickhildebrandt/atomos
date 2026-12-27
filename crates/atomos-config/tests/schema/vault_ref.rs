@@ -3,9 +3,11 @@
 //! A secret: a vault reference, and a passphrase written out refused.
 
 use atomos_config::error::Error;
+use atomos_config::project;
 use indoc::indoc;
 
-use crate::common::projects::{alone, on};
+use crate::common::projects::{FILE, alone, on};
+use crate::common::refusals::expect_secret_refused;
 
 /// A project whose wireless network, `office`, somebody else runs, its
 /// passphrase written as `passphrase`.
@@ -19,45 +21,99 @@ fn wireless_office(passphrase: &str) -> String {
 /// The machine's file that joins it, with the radio it joins it on.
 const JOINS: &str = "networks:\n  - network: office\nhardware: [wifi]\n";
 
+/// A secret written out: its field, the project's blocks, the machine's
+/// file, and the file, line and column it is refused at.
+type Case = (&'static str, String, String, (&'static str, u64, u64));
+
 #[test]
-fn a_passphrase_written_out_is_said_before_any_other_mistake() {
-    // Behind another error it would stay in the file -- and in whatever the
-    // file is committed to -- while the other one is fixed.
-    let invalid = match on(
-        &wireless_office("hunter2"),
-        &format!("{JOINS}keyboard: DE\n"),
-    ) {
-        Err(Error::Invalid(invalid)) => invalid,
-        other => panic!("refused as invalid: {other:?}"),
-    };
-    assert_eq!(
-        invalid.field, "networks.wifi.passphrase",
-        "not the keyboard, first"
-    );
+fn every_secret_written_out_is_refused_as_it_is_read_before_any_other_mistake() {
+    // Partition by field, one of each the file holds as a reference; the
+    // oracle is the rulebook's "Secrets": a secret written out is refused by
+    // the type, as the file is read, so before any check of the machine's
+    // file -- the keyboard written wrongly beside each -- at the value's line
+    // and column, and never repeated. Behind another error it would stay in
+    // the file, and in whatever the file is committed to, while the other one
+    // is fixed.
+    const SECRET: &str = "hunter2secret";
+    let wrong = "keyboard: DE\n";
+    let uplink = "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: \
+                  exposed\n";
+    let cases: [Case; 6] = [
+        (
+            "networks.wifi.passphrase",
+            wireless_office(SECRET),
+            format!("{JOINS}{wrong}"),
+            (project::FILE, 6, 19),
+        ),
+        (
+            "networks.pppoe.password",
+            "networks:\n  - name: wan\n    internet: none\n".to_owned(),
+            format!(
+                "networks:\n  - network: wan\n    pppoe:\n      username: isp\n      \
+                 password: {SECRET}\n{wrong}"
+            ),
+            (FILE, 5, 17),
+        ),
+        (
+            "dyndns.password",
+            uplink.to_owned(),
+            format!(
+                "networks:\n  - network: uplink\ndyndns:\n  dyndns2: \
+                 https://dyndns.example.net/nic/update\n  username: office\n  password: \
+                 {SECRET}\n{wrong}"
+            ),
+            (FILE, 6, 13),
+        ),
+        (
+            "dyndns.key",
+            uplink.to_owned(),
+            format!(
+                "networks:\n  - network: uplink\ndyndns:\n  rfc2136: ns1.example.net\n  \
+                 key_name: office-update.example.net\n  key: {SECRET}\n{wrong}"
+            ),
+            (FILE, 6, 8),
+        ),
+        (
+            "threats.key",
+            format!("threats:\n  - feed: urlhaus\n    key: {SECRET}\n"),
+            format!("dns:\n  upstream: [9.9.9.9]\n{wrong}"),
+            (project::FILE, 3, 10),
+        ),
+        (
+            "location.key",
+            format!("location:\n  lookup: google\n  key: {SECRET}\n"),
+            wrong.to_owned(),
+            (project::FILE, 3, 8),
+        ),
+    ];
+    for (field, blocks, machine, (file, line, column)) in cases {
+        let (path, at) = expect_secret_refused(on(&blocks, &machine), SECRET);
+        assert_eq!(
+            (path.as_str(), at.line, at.column),
+            (file, line, column),
+            "{field}"
+        );
+        // Written as a reference, the same files read, and a check refuses
+        // them -- the keyboard, or what a check says before it: a mistake
+        // the secret was said before.
+        let referred = on(
+            &blocks.replace(SECRET, "vault:entry"),
+            &machine.replace(SECRET, "vault:entry"),
+        )
+        .expect_err("the keyboard");
+        assert!(
+            matches!(
+                referred,
+                Error::Invalid(_) | Error::Contradiction(_) | Error::Unwritten(_)
+            ),
+            "{field}: {}",
+            atomos_error::said(&referred)
+        );
+    }
 }
 
 #[test]
-fn a_passphrase_written_out_is_refused_and_never_repeated() {
-    // Refused at the field, which names the line -- and the error does not
-    // quote it, because what is on that line is the secret. Nor does a
-    // configuration printed for debugging.
-    let Error::Invalid(invalid) = on(&wireless_office("hunter2"), JOINS).expect_err("rejected")
-    else {
-        panic!("expected a validation error, which quotes no source line");
-    };
-    assert_eq!(invalid.field, "networks.wifi.passphrase");
-    // The project file's line.
-    assert_eq!(
-        (invalid.path.as_str(), invalid.location.line),
-        ("atomos.project.yaml", 6)
-    );
-    let rendered = invalid.to_string();
-    assert!(
-        !rendered.contains("hunter2"),
-        "the secret was repeated: {rendered}"
-    );
-    assert!(rendered.contains("atomos vault set"), "{rendered}");
-
+fn a_reference_is_read_and_printed_as_the_reference_it_is() {
     let config = on(
         &wireless_office("vault:office-wifi"),
         &format!("{JOINS}vault:\n  unlock: passphrase\n"),
@@ -87,7 +143,19 @@ fn a_mistake_beside_a_passphrase_does_not_show_the_passphrase() {
         let project = format!("networks:\n  - name: office\n    internet: none\n{wifi}");
         let error = on(&project, JOINS).expect_err("a mistake beside the secret");
         let rendered = error.to_string();
-        assert!(matches!(error, Error::Parse { .. }), "{rendered}");
+        // Refused as the file is read: one refusal, or every one the
+        // reading said (D-20261225-0413-6) -- the secret where its
+        // reference belongs among them.
+        assert!(
+            match &error {
+                Error::Parse { .. } | Error::Invalid(_) => true,
+                Error::Refusals(every) => every
+                    .iter()
+                    .all(|refused| matches!(refused, Error::Parse { .. } | Error::Invalid(_))),
+                _ => false,
+            },
+            "{rendered}"
+        );
         assert!(
             !rendered.contains("hunter2secret"),
             "the secret was shown: {rendered}"
@@ -103,22 +171,27 @@ fn a_mistake_beside_a_passphrase_does_not_show_the_passphrase() {
 fn a_vault_reference_names_what_the_vault_can_keep() {
     // The vault's own rule for a name, hyphen included, so that what
     // `atomos vault set` keeps can be named here.
-    for bad in [
-        "vault:",
-        "vault:Wifi",
-        "vault:wifi psk",
-        &format!("vault:{}", "a".repeat(65)),
-    ] {
-        let Error::Invalid(invalid) = on(&wireless_office(&format!("{bad:?}")), JOINS)
-            .expect_err(&format!("{bad:?} should be rejected"))
-        else {
-            panic!("a validation error for {bad:?}");
+    // Refused as read, at the value -- a quoted one's quote -- and never
+    // repeated.
+    let refused = |bad: &str| {
+        let Err(Error::Invalid(refused)) = on(&wireless_office(&format!("{bad:?}")), JOINS) else {
+            panic!("{bad:?} should be refused as it is read");
         };
-        assert!(
-            invalid.problem.contains("entry name"),
-            "{bad}: {}",
-            invalid.problem
+        assert_eq!(
+            (
+                refused.path.as_str(),
+                (refused.location.line, refused.location.column)
+            ),
+            (project::FILE, (6, 19)),
+            "{bad}"
         );
+        assert_eq!(refused.problem, "not a usable entry name", "{bad}");
+        Error::Invalid(refused).to_string()
+    };
+    refused("vault:");
+    for entry in ["Wifi", "wifi psk", &"a".repeat(64)] {
+        let message = refused(&format!("vault:{entry}"));
+        assert!(!message.contains(entry), "{message}");
     }
     for good in ["vault:wifi-psk", "vault:wifi-psk2"] {
         on(
@@ -164,7 +237,7 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
     let references = config.references();
     let named: Vec<(&str, &str)> = references
         .iter()
-        .map(|reference| (reference.field, &*reference.entry))
+        .map(|reference| (reference.field.path(), &*reference.entry))
         .collect();
     assert_eq!(
         named,
@@ -189,4 +262,68 @@ fn a_configuration_that_names_no_secret_names_none() {
         config.references(),
         Vec::<atomos_config::schema::Reference<'_>>::new()
     );
+}
+
+#[test]
+fn a_field_of_a_new_type_refuses_a_secret_with_no_call_of_its_own() {
+    // A fixture type that holds a reference and calls nothing: the reader
+    // places the refusal at the value, by line and column, and says neither
+    // the value nor its length. A type of its own here, outside the schema,
+    // so that no file a user writes reaches it.
+    #[derive(Debug, serde::Deserialize)]
+    struct Holder {
+        #[expect(dead_code, reason = "read to be refused")]
+        secret: atomos_yaml::Spanned<atomos_config::schema::VaultRef>,
+    }
+    let secret = "hunter2secret";
+    let refused =
+        atomos_yaml::read::<Holder>(&format!("\nsecret: {secret}\n")).expect_err("refused");
+    assert_eq!(
+        (refused.location().line(), refused.location().column()),
+        (2, 9)
+    );
+    let said = refused.to_string();
+    assert!(!said.contains("hunter2"), "{said}");
+    assert!(!said.contains(&secret.len().to_string()), "{said}");
+    assert!(
+        said.starts_with("line 2, column 9: a value where a vault reference belongs"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_secret_s_place_is_the_project_s_by_the_one_answer_claims_and_findings_take() {
+    // Partition of the matches against one value the project's file wrote,
+    // `threats` at 4:3: the field itself, a field within it a dot apart
+    // (a secret recorded under its block), a field it is within, a field
+    // that only begins with its name, and another place.
+    use atomos_config::error::Location;
+    use atomos_config::project::FromTheProject;
+    use atomos_config::schema::secret_floor::SecretField;
+
+    let mut config = alone("").expect("it parses");
+    let at = Location { line: 4, column: 3 };
+    config.from_the_project.push(FromTheProject {
+        at,
+        field: "threats",
+        written: "threats",
+    });
+    let written = |field: &str, at| config.written_in_the_project(field, at);
+    assert_eq!(written("threats", at).as_deref(), Some("threats"));
+    assert_eq!(written("threats.key", at).as_deref(), Some("threats.key"));
+    assert_eq!(
+        written("threatsx", at),
+        None,
+        "a name that only begins alike"
+    );
+    assert_eq!(written("threats", Location { line: 4, column: 4 }), None);
+    // A secret is said by the same answer: the project's file, its field.
+    let place = config.place_of(SecretField::ThreatsKey, at);
+    assert!(place.in_project(), "{place}");
+    assert_eq!(
+        place.to_string(),
+        format!("{}: threats.key:4:3", project::FILE)
+    );
+    let own = config.place_of(SecretField::ThreatsKey, Location { line: 9, column: 8 });
+    assert_eq!(own.to_string(), "threats.key:9:8");
 }

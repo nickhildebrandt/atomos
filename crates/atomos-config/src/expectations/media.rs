@@ -40,7 +40,7 @@ use crate::media::{
     Brought, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SOUND_EXPOSURE, SOUND_SOCKETS, SOUND_UNITS,
     consented_codecs, framework, sound,
 };
-use crate::schema::Config;
+use crate::schema::{Config, at};
 
 /// Where a package's maintainer script enables its user units for every
 /// person (`deb-systemd-helper --user enable`, PipeWire's).
@@ -161,7 +161,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }));
     // The free plugins at the desktop session's line; the consented ones at
     // the consent's, which brings them.
-    let consent = Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));
+    let consent = Origin::in_the_project("proprietary", Some(at(&config.proprietary)));
     let free: &[(&str, &str)] = if framework(config) { FREE_PLUGINS } else { &[] };
     let consented: &[(&str, &str)] = if consented_codecs(config) {
         CONSENTED_PLUGINS
