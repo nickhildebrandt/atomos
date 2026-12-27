@@ -93,6 +93,13 @@
 //! console's lines, the serial line's, without the escape sequences a boot
 //! colours them with ([`console`]).
 //!
+//! ## What each copy was copied from
+//!
+//! The record of each file a machine copies -- its source's SHA-256 and the
+//! mode its source gives it, a link's target, a tree's every entry -- that
+//! `atomos test` lays in the test's layer for the daemon to hold the copies'
+//! claims to, never a source's bytes ([`sources`]).
+//!
 //! ## The test's own slice
 //!
 //! What a test lays over the machine it boots runs apart from what the
@@ -114,6 +121,7 @@ pub mod handed;
 pub mod patience;
 pub mod refusal;
 pub mod selection;
+pub mod sources;
 pub mod steps;
 pub mod transcript;
 
@@ -531,6 +539,12 @@ pub const SETUP_NV_FOREIGN: &str = "foreign";
 /// [`SETUP_NV_FOREIGN`] set away and defines atomos's there again, as it
 /// held: `<program> nv own <kept>`.
 pub const SETUP_NV_OWN: &str = "own";
+
+/// Where a test's layer carries the record of what each file the machine
+/// copies was copied from (roadmap M3.227, [`sources`]), for the daemon to
+/// hold the copies' claims to: laid by `atomos test` where it tests the
+/// project, root's alone, and never in what ships.
+pub const SOURCES: &str = "/usr/lib/atomos/sources";
 
 #[cfg(test)]
 mod tests {
