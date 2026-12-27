@@ -43,33 +43,23 @@ pub(crate) enum CoerceResult<'a> {
     Str(&'a str, &'a str),
 }
 
-/// A number as a float: the nearest one where `lossy`, and otherwise only one
-/// that is the number exactly.
-pub(crate) fn as_f64(value: &Value, lossy: bool) -> Option<f64> {
-    let signed = |n: i128| {
-        if lossy {
-            Some(numeric::float(n))
-        } else {
-            numeric::exact_float(n)
-        }
-    };
+/// A number as a float: the nearest one, as Python's `float()` makes it.
+pub(crate) fn as_f64(value: &Value) -> Option<f64> {
     match value.0 {
         ValueRepr::Bool(x) => Some(f64::from(u8::from(x))),
-        ValueRepr::U64(x) => signed(i128::from(x)),
-        ValueRepr::I64(x) => signed(i128::from(x)),
-        ValueRepr::I128(x) => signed(x.0),
-        ValueRepr::U128(x) if lossy => Some(numeric::float_of_u128(x.0)),
-        ValueRepr::U128(x) => numeric::exact_float_of_u128(x.0),
+        ValueRepr::U64(x) => Some(numeric::float(i128::from(x))),
+        ValueRepr::I64(x) => Some(numeric::float(i128::from(x))),
+        ValueRepr::I128(x) => Some(numeric::float(x.0)),
+        ValueRepr::U128(x) => Some(numeric::float_of_u128(x.0)),
         ValueRepr::F64(x) => Some(x),
         _ => None,
     }
 }
 
 /// `a` and `b` as one kind, as Python's arithmetic takes them: an integer
-/// and a float both floats -- the nearest where `lossy`, and otherwise only
-/// where the integer is one exactly -- and text only beside text. None where
-/// the two have no kind in common.
-pub(crate) fn coerce<'x>(a: &'x Value, b: &'x Value, lossy: bool) -> Option<CoerceResult<'x>> {
+/// and a float both floats, the integer the nearest one, and text only
+/// beside text. None where the two have no kind in common.
+pub(crate) fn coerce<'x>(a: &'x Value, b: &'x Value) -> Option<CoerceResult<'x>> {
     match (&a.0, &b.0) {
         // equal mappings are trivial
         (ValueRepr::U64(a), ValueRepr::U64(b)) => {
@@ -88,8 +78,8 @@ pub(crate) fn coerce<'x>(a: &'x Value, b: &'x Value, lossy: bool) -> Option<Coer
         (ValueRepr::F64(a), ValueRepr::F64(b)) => Some(CoerceResult::F64(*a, *b)),
 
         // are floats involved?
-        (ValueRepr::F64(a), _) => Some(CoerceResult::F64(*a, some!(as_f64(b, lossy)))),
-        (_, ValueRepr::F64(b)) => Some(CoerceResult::F64(some!(as_f64(a, lossy)), *b)),
+        (ValueRepr::F64(a), _) => Some(CoerceResult::F64(*a, some!(as_f64(b)))),
+        (_, ValueRepr::F64(b)) => Some(CoerceResult::F64(some!(as_f64(a)), *b)),
 
         // everything else goes up to i128, or does not go: an integer past it
         // is not calculated with, rather than taken as the one it wraps to
@@ -405,7 +395,7 @@ pub(crate) fn add(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
 
         return Ok(Value::from_object(MergeSeq::new_iterable(values)));
     }
-    match coerce(lhs, rhs, true) {
+    match coerce(lhs, rhs) {
         Some(CoerceResult::I128(a, b)) => a
             .checked_add(b)
             .ok_or_else(|| too_large("+"))
@@ -422,7 +412,7 @@ pub(crate) fn add(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
 
 /// `lhs - rhs`, exact to 128 bits.
 pub(crate) fn sub(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
-    match coerce(lhs, rhs, true) {
+    match coerce(lhs, rhs) {
         Some(CoerceResult::I128(a, b)) => a
             .checked_sub(b)
             .ok_or_else(|| too_large("-"))
@@ -435,7 +425,7 @@ pub(crate) fn sub(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
 /// `lhs % rhs`, as Python has it: the remainder takes the sign of `rhs`, and
 /// by nought is refused.
 pub(crate) fn rem(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
-    match coerce(lhs, rhs, true) {
+    match coerce(lhs, rhs) {
         Some(CoerceResult::I128(a, b)) => floor_mod(a, b)
             .ok_or_else(|| failed_division("%", b))
             .map(int_as_value),
@@ -467,7 +457,7 @@ pub(crate) fn mul(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
         return repeat_iterable(n, seq);
     }
 
-    match coerce(lhs, rhs, true) {
+    match coerce(lhs, rhs) {
         Some(CoerceResult::I128(a, b)) => a
             .checked_mul(b)
             .ok_or_else(|| too_large("*"))
@@ -534,7 +524,7 @@ fn repeat_iterable(n: &Value, seq: &DynObject) -> Result<Value, Error> {
 
 /// `lhs / rhs`, always a float, as Python 3 divides; by nought is refused.
 pub(crate) fn div(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
-    match (as_f64(lhs, true), as_f64(rhs, true)) {
+    match (as_f64(lhs), as_f64(rhs)) {
         (Some(_), Some(0.0)) => Err(by_zero("/")),
         (Some(a), Some(b)) => Ok((a / b).into()),
         _ => Err(impossible_op("/", lhs, rhs)),
@@ -544,7 +534,7 @@ pub(crate) fn div(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
 /// `lhs // rhs`, as Python has it: rounded toward negative infinity, and by
 /// nought refused.
 pub(crate) fn int_div(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
-    match coerce(lhs, rhs, true) {
+    match coerce(lhs, rhs) {
         Some(CoerceResult::I128(a, b)) => floor_div(a, b)
             .ok_or_else(|| failed_division("//", b))
             .map(int_as_value),
@@ -556,7 +546,7 @@ pub(crate) fn int_div(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
 
 /// Implements a binary `pow` operation on values.
 pub(crate) fn pow(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
-    match coerce(lhs, rhs, true) {
+    match coerce(lhs, rhs) {
         Some(CoerceResult::I128(a, b)) => match u32::try_from(b) {
             Ok(b) => a
                 .checked_pow(b)
@@ -668,8 +658,54 @@ pub(crate) fn contains(container: &Value, value: &Value) -> Result<Value, Error>
 
 #[cfg(test)]
 mod tests {
-    use super::{add, div, int_div, mul, neg, slice, sub};
+    use super::{add, as_f64, div, int_div, mul, neg, rem, slice, sub};
     use crate::value::{Value, ValueKind};
+
+    /// Every kind of number is taken as the float nearest to it, as Python's
+    /// `float()` takes it -- `2**127 + 1`, which no float holds, as 2**127 --
+    /// and what is not a number as none.
+    ///
+    /// Technique: partition. Oracle: reference (Python's `float(n)`).
+    #[test]
+    fn every_kind_of_number_is_taken_as_the_float_nearest_to_it() {
+        let past_i128 = 2f64.powi(127);
+        assert_eq!(as_f64(&Value::from(true)), Some(1.0));
+        assert_eq!(as_f64(&Value::from(u64::MAX)), Some(2f64.powi(64)));
+        assert_eq!(as_f64(&Value::from(-3_i64)), Some(-3.0));
+        assert_eq!(as_f64(&Value::from(i128::MIN)), Some(-past_i128));
+        assert_eq!(as_f64(&Value::from((1_u128 << 127) + 1)), Some(past_i128));
+        assert_eq!(as_f64(&Value::from(0.5)), Some(0.5));
+        assert_eq!(as_f64(&Value::from("1")), None);
+    }
+
+    /// An integer past every `i128` divides as the float nearest to it:
+    /// `2**127 / 2` is Jinja2's `8.507059173023462e+37`.
+    ///
+    /// Verifies: REQ-TEMPLATE-8. Technique: boundary. Oracle: reference
+    /// (Jinja2 3.1.6 renders `{{ 170141183460469231731687303715884105728 / 2 }}`
+    /// as `8.507059173023462e+37`).
+    #[test]
+    fn an_integer_past_every_i128_divides_as_its_nearest_float() {
+        let half = div(&Value::from(1_u128 << 127), &Value::from(2)).expect("divides");
+        assert_eq!(half.to_string(), "8.507059173023462e+37");
+    }
+
+    /// A float quotient that division leaves a hair under a whole number is
+    /// rounded back to it, as Python's `float_divmod` rounds it: `2.1 // 0.7`
+    /// is `3.0`, its remainder `2.220446049250313e-16`, where the floor of the
+    /// quotient worked out, `2.9999999999999996`, would be `2.0`.
+    ///
+    /// Verifies: REQ-TEMPLATE-8. Technique: boundary. Oracle: reference
+    /// (Jinja2 3.1.6 renders `{{ 2.1 // 0.7 }} {{ 2.1 % 0.7 }}` as
+    /// `3.0 2.220446049250313e-16`).
+    #[test]
+    fn a_float_quotient_a_hair_under_a_whole_number_is_rounded_back_to_it() {
+        let (a, b) = (Value::from(2.1), Value::from(0.7));
+        let quotient = int_div(&a, &b).expect("divides");
+        assert_eq!(quotient.to_string(), "3.0");
+        let remainder = rem(&a, &b).expect("divides");
+        assert_eq!(remainder.to_string(), "2.220446049250313e-16");
+    }
 
     #[test]
     fn negating_the_smallest_integer_is_refused_as_out_of_range() {
