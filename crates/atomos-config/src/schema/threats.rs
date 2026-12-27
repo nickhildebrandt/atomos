@@ -275,28 +275,24 @@ fn key(path: &str, threat: &Threat, feed: Feed, location: Location) -> Result<()
         .at())
     };
     if feed == Feed::Collection {
-        match &threat.key {
-            Some(key) => super::vault_ref::validate(path, "threats.key", key)?,
-            None => {
-                return refuse(
-                    location,
-                    "the collection is fetched with an account's credentials, and none are \
-                     named"
-                        .to_owned(),
-                    "key: vault:<entry>, the entry its credentials are kept in, \
-                     `<user>:<password>`",
-                    "a collection without a key".to_owned(),
-                    "TAXII 2.1 servers ask HTTP Basic credentials of every client (TAXII \
-                     2.1, section 1.6.8.1): an account of the server's for the project's \
-                     machines, its user and password in one vault entry"
-                        .to_owned(),
-                );
-            }
+        if threat.key.is_none() {
+            return refuse(
+                location,
+                "the collection is fetched with an account's credentials, and none are named"
+                    .to_owned(),
+                "key: vault:<entry>, the entry its credentials are kept in, \
+                 `<user>:<password>`",
+                "a collection without a key".to_owned(),
+                "TAXII 2.1 servers ask HTTP Basic credentials of every client (TAXII 2.1, \
+                 section 1.6.8.1): an account of the server's for the project's machines, its \
+                 user and password in one vault entry"
+                    .to_owned(),
+            );
         }
         return Ok(());
     }
     match (&threat.key, feed.keyed()) {
-        (Some(key), true) => super::vault_ref::validate(path, "threats.key", key)?,
+        (Some(_), true) | (None, false) => {}
         (None, true) => {
             return refuse(
                 location,
@@ -321,7 +317,6 @@ fn key(path: &str, threat: &Threat, feed: Feed, location: Location) -> Result<()
                 "take it out: the feed is published for anybody to fetch".to_owned(),
             );
         }
-        (None, false) => {}
     }
     Ok(())
 }

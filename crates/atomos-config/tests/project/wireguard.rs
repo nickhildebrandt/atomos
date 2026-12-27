@@ -4,7 +4,7 @@
 
 use atomos_config::error::Error;
 
-use super::{TUNNEL_END, TUNNELLED, assembled, origin, project_file};
+use super::{TUNNEL_END, TUNNELLED, assembled, origin, project_file, said_as_a_default};
 
 #[test]
 fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
@@ -30,13 +30,13 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
     let claims = atomos_config::expectations::derive(&machines[0]);
     let peer = claims
         .iter()
-        .find(|claim| claim.origin.field.contains("peers"))
+        .find(|claim| claim.origin.field().contains("peers"))
         .expect("a claim about the peer");
     assert_eq!(peer.origin.file(), "atomos.project.yaml: ");
     assert!(
-        peer.origin.field.starts_with("networks.wireguard.peers"),
+        peer.origin.field().starts_with("networks.wireguard.peers"),
         "{}",
-        peer.origin.field
+        peer.origin.field()
     );
     // Each claim of the tunnel, of the field the project file writes and
     // its line there: the port, each peer's key and address, the network the
@@ -60,10 +60,13 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
             "networks.wireguard.peers.key",
             Some(16),
         ),
-        ("firewall:reverse_path/vpn", "networks.wireguard", None),
     ] {
         assert_eq!(origin(&claims, id), project_file(field, line), "{id}");
     }
+    assert_eq!(
+        origin(&claims, "firewall:reverse_path/vpn"),
+        said_as_a_default("networks.wireguard")
+    );
     // A port nobody writes is WireGuard's own, said of the field it is not
     // written in; a peer that sends everything, of its `tunnel`.
     let whole = source.replace("      port: 51821\n", "").replace(
@@ -75,7 +78,7 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
     let claims = atomos_config::expectations::derive(&machines[0]);
     assert_eq!(
         origin(&claims, "wireguard:listens/vpn"),
-        project_file("networks.wireguard.port", None)
+        said_as_a_default("networks.wireguard.port")
     );
     assert_eq!(
         origin(&claims, "wireguard:out/vpn/sensor-hall"),

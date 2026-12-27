@@ -256,9 +256,9 @@ pub struct Cluster {
     pub name: String,
     /// The network its members speak on.
     pub network: String,
-    /// Whether the network is written in the block, rather than the one
-    /// network every member shares at a fixed address.
-    pub network_written: bool,
+    /// Where the network is written in the block, where it is, rather than
+    /// the one network every member shares at a fixed address.
+    pub network_at: Option<Location>,
     /// Every member, in the order the block names them: the first the
     /// founder.
     pub members: Vec<Member>,
@@ -267,6 +267,9 @@ pub struct Cluster {
     /// Where the block is in the project file: what everything of the
     /// cluster is derived from.
     pub entered: Location,
+    /// Where the block names its first member: what the members are said
+    /// of.
+    pub members_at: Option<Location>,
     /// The objects of the workloads it runs, as the one file k3s is given
     /// ([`crate::workload::objects::file`]): what the image ships for
     /// `atomos-node cluster-join` to lay among the manifests k3s applies,
@@ -309,7 +312,7 @@ pub(super) fn provisional(project: &Project, entry: &Entry) -> Option<Cluster> {
     Some(Cluster {
         name: site.name.value.clone(),
         network: String::new(),
-        network_written: false,
+        network_at: None,
         members: block
             .value
             .machines
@@ -321,6 +324,7 @@ pub(super) fn provisional(project: &Project, entry: &Entry) -> Option<Cluster> {
             .collect(),
         address: String::new(),
         entered: at(block),
+        members_at: block.value.machines.first().map(at),
         objects: String::new(),
     })
 }
@@ -538,7 +542,7 @@ pub(super) fn clustered(
             kept(path, named, config)?;
             members.push((named, config));
         }
-        let (network, written) = network(path, block, &members)?;
+        let (network, network_at) = network(path, block, &members)?;
         outside_the_pods(project, path, block)?;
         let addresses: Vec<Member> = members
             .iter()
@@ -559,10 +563,11 @@ pub(super) fn clustered(
             config.cluster = Some(Cluster {
                 name: site.name.value.clone(),
                 network: network.clone(),
-                network_written: written,
+                network_at,
                 members: addresses.clone(),
                 address: own.address.clone(),
                 entered: at(block),
+                members_at: block.value.machines.first().map(at),
                 objects: objects.clone(),
             });
             if let Some(published) = &mut config.published {
@@ -636,7 +641,7 @@ fn network<'c>(
     path: &str,
     block: &Spanned<Block>,
     members: &[(&Spanned<String>, &'c Config)],
-) -> Result<(&'c str, bool), Error> {
+) -> Result<(&'c str, Option<Location>), Error> {
     let shared = shared(members);
     let listed = || {
         shared
@@ -659,7 +664,7 @@ fn network<'c>(
              lease could move: put every member on one network, each at an address written \
              or derived from its name",
         )),
-        (None, [one]) => Ok((one, false)),
+        (None, [one]) => Ok((one, None)),
         (None, _) => Err(refused(
             path,
             at(block),
@@ -687,7 +692,7 @@ fn network<'c>(
         (Some(written), several) => several
             .iter()
             .find(|network| **network == written.value)
-            .map(|network| (*network, true))
+            .map(|network| (*network, Some(at(written))))
             .ok_or_else(|| {
                 refused(
                     path,

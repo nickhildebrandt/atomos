@@ -210,14 +210,7 @@ fn sensors() -> [Expectation; 2] {
             id: "health:sensors_watched".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("health"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "is-active".to_owned(),
-                    "--quiet".to_owned(),
-                    SENSORS.to_owned(),
-                ],
-            },
+            check: Check::unit_active(SENSORS),
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::Hardware,
@@ -296,14 +289,7 @@ fn memory() -> [Expectation; 2] {
             id: "health:memory_errors_watched".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("health"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "is-active".to_owned(),
-                    "--quiet".to_owned(),
-                    timer,
-                ],
-            },
+            check: Check::unit_active(&timer),
         },
         Expectation {
             breaker: Breaker::Unbreakable(

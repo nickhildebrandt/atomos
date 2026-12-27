@@ -139,7 +139,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
         },
         id: format!("storage:reserved/{name}"),
         level: Level::Three,
-        origin: Origin::declared("pools.name", first.name.defined.line()),
+        origin: Origin::placed("pools.name", &first.name),
         check: Check::CommandSucceeds {
             argv: vec!["sh".to_owned(), "-c".to_owned(), check],
         },
@@ -151,11 +151,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
 fn integrity(pool: &Pool) -> Expectation {
     let name = &pool.name.value;
     // Integrity, from whichever side was asked for.
-    let origin = if pool.mirrored.defined.line() > 0 {
-        Origin::declared("pools.mirrored", pool.mirrored.defined.line())
-    } else {
-        Origin::defaulted("pools.mirrored")
-    };
+    let origin = Origin::placed("pools.mirrored", &pool.mirrored);
     // A mirror's line in the pool's layout, `mirror-0`, whole at the start
     // of its line: not "anything but one disk", which a stripe of two --
     // each block once -- would have passed.
@@ -204,7 +200,7 @@ fn carried(pool: &Pool) -> Expectation {
         level: Level::Three,
         origin: Origin::written(
             "pools.external",
-            pool.external.as_ref().map(|written| written.defined.line()),
+            pool.external.as_ref().map(crate::schema::at),
         ),
         check: Check::CommandSucceeds {
             argv: vec![
@@ -245,7 +241,7 @@ fn imported(name: &str) -> Check {
 /// them, each with whether it is encrypted.
 fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
     let name = &pool.name.value;
-    let origin = Origin::declared("pools.name", pool.name.defined.line());
+    let origin = Origin::placed("pools.name", &pool.name);
 
     let mut out = vec![
         Expectation {
@@ -259,7 +255,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             breaker: Breaker::Unbreakable(Why::Elsewhere, SPANNED),
             id: format!("storage:disks/{name}"),
             level: Level::Three,
-            origin: Origin::declared("pools.disks", pool.disks.defined.line()),
+            origin: Origin::placed("pools.disks", &pool.disks),
             // At least as many as declared: the number is what the pool
             // needs, and an installer may give it more. Each disk is a line
             // of the pool's layout naming its device by its path; read as a
@@ -285,9 +281,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
     }
     let origin_of_encryption = Origin::written(
         "pools.encrypted",
-        pool.encrypted
-            .as_ref()
-            .map(|written| written.defined.line()),
+        pool.encrypted.as_ref().map(crate::schema::at),
     );
     let listed = |encrypted: bool| {
         datasets
@@ -362,9 +356,7 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::written(
         "pools.encrypted",
-        pool.encrypted
-            .as_ref()
-            .map(|written| written.defined.line()),
+        pool.encrypted.as_ref().map(crate::schema::at),
     );
     let early = config.early_datasets();
     let listed = early
@@ -511,7 +503,7 @@ fn early_order(config: &Config) -> String {
 /// room under nine tenths.
 fn health_claims(pool: &Pool) -> Vec<Expectation> {
     let name = &pool.name.value;
-    let origin = Origin::declared("pools.name", pool.name.defined.line());
+    let origin = Origin::placed("pools.name", &pool.name);
     let mut out = Vec::new();
     for (what, every, runs, broken) in [
         (
@@ -569,7 +561,7 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             id: format!("storage:mounted{mount}"),
             level: Level::Three,
             // Where the configuration says where it goes: its own mount.
-            origin: Origin::declared("pools.datasets.path", one.said.line),
+            origin: Origin::at("pools.datasets.path", one.said),
             // What is mounted there last, which is what everything that
             // looks there sees: another filesystem laid over the pool hides it.
             check: answers(&visible(mount, "FSTYPE"), "zfs"),
@@ -578,7 +570,7 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             breaker: covered(mount),
             id: format!("storage:dataset{mount}"),
             level: Level::Three,
-            origin: Origin::declared("pools.datasets.name", declared.name.defined.line()),
+            origin: Origin::placed("pools.datasets.name", &declared.name),
             // The dataset's whole name: `data/www` is not `data/www_old`.
             check: answers(
                 &visible(mount, "SOURCE"),
@@ -610,7 +602,7 @@ fn owned(made: &Made<'_>) -> Expectation {
         },
         id: format!("storage:owned{}", made.path),
         level: Level::Three,
-        origin: Origin::declared("pools.name", made.pool.name.defined.line()),
+        origin: Origin::placed("pools.name", &made.pool.name),
         // The dataset's own root: what is seen there is the dataset, or the
         // directory under it would answer for it.
         check: Check::CommandSucceeds {
@@ -642,7 +634,7 @@ fn visible(mount: &str, field: &str) -> String {
 /// the memory, what `file_cache` says -- block cloning off, and `zed`
 /// saying what the pools went through.
 fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation> {
-    let origin = Origin::declared("pools.name", first.name.defined.line());
+    let origin = Origin::placed("pools.name", &first.name);
     let console = shipped(&origin);
     let share = file_cache.value.percent();
     let arc = "/sys/module/zfs/parameters/zfs_arc_max";
@@ -688,7 +680,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             },
             id: "storage:arc".to_owned(),
             level: Level::Three,
-            origin: Origin::declared("file_cache", file_cache.defined.line()),
+            origin: Origin::placed("file_cache", file_cache),
             // What the cache took, from its own statistics: the share of
             // what the kernel says the machine has, worked out as the ARC's
             // unit works it out at every start, and the least OpenZFS
@@ -898,14 +890,7 @@ const STATUS_SCRIPTS: &str = "file=/run/atomos-status-scripts.img && pool=atomos
 
 /// A pool's timer of atomos's, `atomos-<what>-<pool>.timer`, active.
 fn timer_active(name: &str, what: &str) -> Check {
-    Check::CommandSucceeds {
-        argv: vec![
-            "systemctl".to_owned(),
-            "is-active".to_owned(),
-            "--quiet".to_owned(),
-            format!("atomos-{what}-{name}.timer"),
-        ],
-    }
+    Check::unit_active(&format!("atomos-{what}-{name}.timer"))
 }
 
 /// A pool's service of atomos's started, and run to its end -- where the

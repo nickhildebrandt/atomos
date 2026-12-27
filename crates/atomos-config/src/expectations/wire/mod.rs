@@ -19,6 +19,7 @@ use super::{Breaker, Check, Expectation, Level, Takes};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
+use crate::schema::secret_floor::SecretField;
 
 pub use world::{
     Fed, Fixture, Floor, Keeper, Members, Page, Partition, Provider, Pulling, Radio, Resolver,
@@ -32,16 +33,11 @@ mod world;
 pub fn write(claims: &[Expectation]) -> String {
     let mut out = String::with_capacity(claims.len() * 96);
     for claim in claims {
-        let origin = match (claim.origin.line, claim.origin.column) {
-            (Some(line), Some(column)) => format!(
-                "{}{}:{line}:{column}",
-                claim.origin.file(),
-                claim.origin.field
-            ),
-            (Some(line), None) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
-            (None, _) => format!("{}:-", claim.origin.field),
-        };
-        let mut fields = vec![claim.id.clone(), level(claim.level).to_owned(), origin];
+        let mut fields = vec![
+            claim.id.clone(),
+            level(claim.level).to_owned(),
+            claim.origin.to_string(),
+        ];
         fields.extend(check(&claim.check));
 
         out.push_str(
@@ -219,6 +215,17 @@ pub enum Error {
         /// What it says.
         word: String,
     },
+    /// A place that is no origin as the claims say one (docs/boot/testd.md,
+    /// "origin"): what a refusal of the line would name.
+    #[error("line {line}: {said:?} is no place a configuration names, {why}")]
+    Unplaced {
+        /// The line.
+        line: usize,
+        /// What it says.
+        said: String,
+        /// Why `Origin`'s reader refuses it.
+        why: super::Unsaid,
+    },
     /// A vault that opens in no way a test can hand it.
     #[error("line {line}: a vault that opens by {way:?}, which no test hands it")]
     Vault {
@@ -378,7 +385,7 @@ pub fn world(config: &Config) -> String {
         }
     }
     for network in &config.networks {
-        in_front(&mut out, network);
+        in_front(&mut out, config, network);
     }
     for server in crate::schema::time::reached(config).unwrap_or_default() {
         world_line(&mut out, Kind::Clock, &[server]);
@@ -653,7 +660,7 @@ fn fed_read(line: usize, word: &str, entry: &str, collection: &str) -> Result<Fe
 /// address leaves through, the provider it dials, or the access point of the
 /// WLAN it joins -- each with the vault entry the secret is in, never the
 /// secret.
-fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
+fn in_front(out: &mut String, config: &Config, network: &crate::schema::networks::Network) {
     let name = network.name.value.as_str();
     // The provider's router beside a fixed public address (Q-275), which the
     // world stands as on the network.
@@ -668,10 +675,19 @@ fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
         );
     }
     if let Some(wifi) = &network.wifi {
+        let place = config.place_of(
+            SecretField::WifiPassphrase,
+            crate::schema::at(&wifi.passphrase),
+        );
         world_line(
             out,
             Kind::Radio,
-            &[name, &wifi.ssid.value, wifi.passphrase.value.entry()],
+            &[
+                name,
+                &wifi.ssid.value,
+                wifi.passphrase.value.entry(),
+                &place.to_string(),
+            ],
         );
     }
 }

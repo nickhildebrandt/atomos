@@ -925,8 +925,8 @@ fn files_do_not_fight_a_generated_file(path: &str, config: &Config) -> Result<()
                 note: format!("copied from {}", file.from.value),
             },
             related: match owner_line {
-                Some(line) => vec![Anchor {
-                    location: Location { line, column: 1 },
+                Some(location) => vec![Anchor {
+                    location,
                     field: owner_field.to_owned(),
                     note: "generates the same path".to_owned(),
                 }],
@@ -975,7 +975,7 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
     for file in replacing {
         let to = file.to.value.as_str();
         let Some(claim) = claims.iter().find(|claim| {
-            !claim.origin.field.starts_with("files") && claim.check.file() == Some(to)
+            !claim.origin.field().starts_with("files") && claim.check.file() == Some(to)
         }) else {
             continue;
         };
@@ -983,7 +983,7 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
             path: path.to_owned(),
             problem: format!(
                 "{to} is replaced by a copy and described by {}",
-                claim.origin.field
+                claim.origin.field()
             ),
             primary: Anchor {
                 location: location(&file.to),
@@ -992,10 +992,10 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
             },
             related: claim
                 .origin
-                .line
-                .map(|line| Anchor {
-                    location: Location { line, column: 1 },
-                    field: claim.origin.field.clone(),
+                .place()
+                .map(|location| Anchor {
+                    location,
+                    field: claim.origin.field().to_owned(),
                     note: format!("says what is in it, which {} checks", claim.id),
                 })
                 .into_iter()
@@ -1003,7 +1003,7 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
             remedy: format!(
                 "`replaces_atomos` is for a file atomos writes of its own accord, and this one \
                  is what {} says: two answers in one file. Remove the copy, or say it there",
-                claim.origin.field
+                claim.origin.field()
             ),
         }
         .at());
@@ -1011,24 +1011,31 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
     Ok(())
 }
 
-/// Which block, if any, already writes this path.
-pub(super) fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64>)> {
-    let line = |s: Option<&atomos_yaml::Spanned<String>>| s.map(|v| v.defined.line());
+/// Where `value` was read, where it was read at all: a value atomos made
+/// rather than read is at line nought, no place.
+fn known<T>(value: Option<&atomos_yaml::Spanned<T>>) -> Option<Location> {
+    value.filter(|value| value.defined.is_known()).map(location)
+}
 
+/// Which block, if any, already writes this path.
+pub(super) fn generated_by(
+    config: &Config,
+    path: &str,
+) -> Option<(&'static str, Option<Location>)> {
     match path {
-        "/etc/hostname" | "/etc/hosts" => Some(("hostname", line(config.hostname.as_ref()))),
-        "/etc/localtime" => Some(("timezone", line(Some(&config.timezone)))),
+        "/etc/hostname" | "/etc/hosts" => Some(("hostname", known(config.hostname.as_ref()))),
+        "/etc/localtime" => Some(("timezone", known(Some(&config.timezone)))),
         "/etc/default/keyboard" | "/etc/vconsole.conf" => {
-            Some(("keyboard", line(Some(&config.keyboard))))
+            Some(("keyboard", known(Some(&config.keyboard))))
         }
-        "/etc/locale.conf" => Some(("locale", line(Some(&config.locale)))),
+        "/etc/locale.conf" => Some(("locale", known(Some(&config.locale)))),
         "/usr/lib/os-release" | "/etc/os-release" | "/etc/machine-id" => {
-            Some(("name", Some(config.name.defined.line())))
+            Some(("name", known(Some(&config.name))))
         }
         "/etc/machine-info" => config
             .description
             .as_ref()
-            .map(|description| ("description", Some(description.defined.line()))),
+            .map(|description| ("description", known(Some(description)))),
         // What every image has whatever the configuration says. The build
         // refuses any other path two steps both write; these are the ones worth
         // refusing before anything is built. What lives where the hardening

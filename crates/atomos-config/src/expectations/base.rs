@@ -24,13 +24,13 @@
 //! the delivery step's own test finds both files at the start of the initrd.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
-use crate::schema::Config;
+use crate::schema::{Config, at};
 
 /// The revision on every machine -- and the microcode and the firmware on a
 /// real machine of a project that consents.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // Said at the project's consent, which is what takes them.
-    let consent = Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));
+    let consent = Origin::in_the_project("proprietary", Some(at(&config.proprietary)));
     let installed = |facet: &str, package: &str| Expectation {
         breaker: super::off_the_list(package),
         id: format!("base:{facet}"),

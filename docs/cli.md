@@ -872,15 +872,15 @@ fail.
 $ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:47          │
-│ identity:named                  level Two    from atomos.project.yaml: machines.name:47          │
-│ identity:hostnamectl            level Three  from atomos.project.yaml: machines.name:47          │
-│ identity:issue                  level Two    from atomos.project.yaml: machines.name:47          │
-│ identity:pretty_hostname        level One    from description:12                                 │
-│ identity:os_release             level One    from atomos.project.yaml: machines.name:47          │
-│ system:hostname/file            level One    from atomos.project.yaml: machines.name:47          │
-│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:47          │
-│ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:47:11       │
+│ identity:named                  level Two    from atomos.project.yaml: machines.name:47:11       │
+│ identity:hostnamectl            level Three  from atomos.project.yaml: machines.name:47:11       │
+│ identity:issue                  level Two    from atomos.project.yaml: machines.name:47:11       │
+│ identity:pretty_hostname        level One    from description:12:14                              │
+│ identity:os_release             level One    from atomos.project.yaml: machines.name:47:11       │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:47:11       │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:47:11       │
+│ system:fqdn                     level Three  from atomos.project.yaml: domain:9:9                │
 ...
 ```
 
@@ -2654,7 +2654,7 @@ it, as its summary says. Each entry holds:
 | `id` | The claim's id, the same from one run to the next: `tests:<name>` for the project's own tests, a derived claim's otherwise |
 | `machine`, `whose` | The machine it is about; `project` for one of the project's own tests, `atomos` for one atomos derived |
 | `kind` | The kind of check, as the claims file names it (`port-open`, `file-equals`) |
-| `place` | Where it was declared: the file, the field, the line and -- for the project's own tests -- the column; no line for a default nobody wrote |
+| `place` | Where it was declared, as its origin says it ([the claims file's origin](boot/testd.md#the-file-it-reads)): the file -- the machine's own, or the project's for what it takes from there -- the field, the line and the column; no file, line or column for a default nobody wrote; and `unread: true`, with the origin's text whole as the field and no file, where the claims file said no origin `atomos` reads -- never taken for a default |
 | `phase`, `outcome` | When it was asked, and how it came out: one of the six below |
 | `reason` | Why, as the daemon said it |
 | `expected`, `found` | The value the claim expects and the one found, where its kind has them and the claim did not hold -- a latency's always: a file's contents, a page's status, a name's addresses, a latency, the room on a disk or in memory -- never a file's text a `contains` test looked for, which may hold a secret beside it ([the daemon's line](boot/testd.md#what-it-says)) |
@@ -2685,7 +2685,10 @@ it, as its summary says. Each entry holds:
 - **`junit=<file>`**: JUnit's XML in the flat form CIs read: a `testsuite`
   per machine, a `testcase` per entry -- its `classname` the machine and the
   claim's family, its `name` the claim's id and the phase after the first
-  round, `file` and `line` its place -- the evidence as
+  round, `file` and `line` its place, and a failure's text beginning
+  `declared at` and the place whole -- `<file>: <field>:<line>:<column>`,
+  `<field> (default)` for a default, `<field> (no origin)` where the claims
+  file said none -- the evidence as
   `[[ATTACHMENT|<path>]]` in its `system-out`; what stopped a machine's
   test is a case named after the machine with an `error`, counted among
   the suite's `errors`, so that a CI reading this report alone does not
