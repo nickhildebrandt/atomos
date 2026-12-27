@@ -4,7 +4,10 @@ How atomos builds the base of its images from its projects' own releases,
 instead of taking Debian's packages (decision 0300, roadmap M24). Each
 library or program of the base is a **recipe**: one file of atomos's
 configuration language ([decision 0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)),
-under `crates/atomos-recipe/data/recipes/`, read by the crate
+under `crates/atomos-base-line/data/recipes/` -- the base line's
+definition, the crate `atomos-base-line`, which the code that carries a
+plan out does not link, so that a recipe added or changed moves no other
+recipe's key (roadmap M24.4) -- read by the crate
 `atomos-recipe`, which owns the format; `atomos_engine::release` is the one
 verifier of a release. The three that proved the format are OpenSSL 3.5.10,
 util-linux 2.42.4's libraries and zlib-rs 0.6.10's C library; the core
@@ -65,12 +68,12 @@ distribution's kernel is configured for the hardware people plug in --
 thousands of drivers as modules -- which no list of switches written by
 hand covers (Q-064). So a `kernel` build names one such configuration,
 `configuration: {file, sha256, from}`, taken once as data into
-`crates/atomos-recipe/data/configurations/` and pinned by its SHA-256;
+`crates/atomos-base-line/data/configurations/` and pinned by its SHA-256;
 `from` says which distribution's package it was taken from. Unlike the
 recipes, keys and tag objects it is not compiled into atomos: it is
 another project's file under its own licence (the crate's
 `ATTRIBUTION.md`), read from the line's data when the kernel is built
-(`atomos_recipe::line::configuration`), which refuses a file that is not
+(`atomos_base_line::configuration`), which refuses a file that is not
 there or has another digest than the recipe pins. Its
 switches are what atomos changes of it: the plan writes the configuration
 first and every switch after it, which Kconfig reads last and so takes
@@ -299,7 +302,7 @@ and its effective value -- the form of the kernel's
 requested and effective switches differ -- CONFIG_DEBUG_INFO_BTF=y: requested CONFIG_DEBUG_INFO_BTF=y, effective # CONFIG_DEBUG_INFO_BTF is not set
 ```
 
-Until then the check is held by the tests of `atomos-recipe` over records
+Until then the check is held by the tests of `atomos-base-line` over records
 real builds wrote ("What was read back", below).
 
 | Kind | The record the plan holds and keeps | What a switch is held to | What the plan adds so that the record holds every choice |
@@ -400,7 +403,7 @@ build, never by the host or an image:
 **What was read back.** On a build VM (atomos-build10, 2026-12-23; GCC
 14.2, meson 1.7.0, CMake 3.31.6, Rust 1.100.1), each record was made by the
 command the plan runs, and is kept in
-`crates/atomos-recipe/tests/fixtures/effective/`, where a test holds the
+`crates/atomos-base-line/tests/fixtures/effective/`, where a test holds the
 recipes to it:
 
 - OpenSSL 3.5.10: `Configure` with the recipe's switches, then
@@ -462,7 +465,7 @@ recipes to it:
 fetched it: the build facility, the watch (M24.9), the security supplier's
 intake, the bump of a pin (M24.12). It holds the file to its pinned SHA-256
 and size first, then reads the project's key -- carried in
-`crates/atomos-recipe/data/keys/`, and trusted only as the key whose key packet's SHA-256
+`crates/atomos-base-line/data/keys/`, and trusted only as the key whose key packet's SHA-256
 the recipe pins, never by its fingerprint, which is SHA-1 and names a key
 without vouching for it -- and then checks the one kind of evidence the
 recipe names:
@@ -477,7 +480,7 @@ recipe names:
   (OpenZFS); `release::listed` checks it without the release, so a
   list that does not hold costs no download;
 - **`tag`**: a signed git tag (zlib-rs). The tag object is carried in
-  `crates/atomos-recipe/data/tags/` and pinned by its SHA-256; it must name the pinned
+  `crates/atomos-base-line/data/tags/` and pinned by its SHA-256; it must name the pinned
   commit, `type commit` and the recipe's tag, and its signature is checked
   over its payload as a detached one;
 - **`unsigned`**: a project that publishes nothing to check, with the
@@ -630,7 +633,7 @@ variable its build sees, every command in order, run in the fixed places
 outputs, the effective switches last. Printed,
 each command is what a POSIX shell runs: a word a shell would split or
 unquote is single-quoted. The golden
-`crates/atomos-recipe/tests/fixtures/plans/plans.txt` holds every
+`crates/atomos-base-line/tests/fixtures/plans/plans.txt` holds every
 recipe's plan; `ATOMOS_BLESS=1` rewrites it.
 
 Its first variable is `SOURCE_DATE_EPOCH`, the recipe's `released`
@@ -785,8 +788,8 @@ GCC 14 and Rust standing in for M24.5's toolchain: all three build, OpenSSL's
 `make test` and util-linux's `make check` pass, and every declared output
 is there. That build came before the owner chose Clang as
 the default compiler (2026-12-24), so its plans set no `CC`; the plans now
-name Clang, and they run again on M24.5's toolchain once the facility runs
-plans (M24.4). Read back by `atomos_image::elf::hardening`, held to readelf:
+name Clang, and they run again on M24.5's toolchain by the line's run
+(`atomos_engine::line`, M24.4) once its grounds are laid. Read back by `atomos_image::elf::hardening`, held to readelf:
 
 | Output | PIE | RELRO | BIND_NOW | Stack not executable | CET (IBT, SHSTK) |
 | --- | --- | --- | --- | --- | --- |
@@ -797,7 +800,7 @@ plans (M24.4). Read back by `atomos_image::elf::hardening`, held to readelf:
 | libbz2-rs's `libbz2.so.1.0` | yes | yes | yes | yes | no |
 
 One binary of each recipe in this table is kept as a header skeleton in
-`crates/atomos-recipe/tests/fixtures/outputs/`, and a test holds it to the first four
+`crates/atomos-base-line/tests/fixtures/outputs/`, and a test holds it to the first four
 columns.
 
 **CET is not there yet, and why.** Every object the profile compiles
@@ -859,7 +862,7 @@ rustc --lib --crate-type staticlib`, whatever crate types its manifest
 declares: libbz2-rs's declares a `cdylib` alone -- with its soname, and
 with its symbols' version script where the project has one (zlib's
 versions its symbols, bzip2's does not). The **interface gate**
-(`crates/atomos-recipe/tests/interfaces.rs`) holds each to the library it
+(`crates/atomos-base-line/tests/interfaces.rs`) holds each to the library it
 replaces, built from that project's signed release with the profile's
 flags as far as its build takes them (bzip2's makefile takes no link
 flags) and read by the one ELF reader: every symbol zlib 1.4 exports,

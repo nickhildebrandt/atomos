@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The base line's recipes across the crate's modules: the line's own data
+//! The base line's recipes across atomos-recipe's modules: the line's own data
 //! files, the golden of their plans, the key's and the compile line's
 //! properties, the plans of each build system's kind, a recipe that
 //! contradicts itself, and what the recipes' plans made, read back.
 
 use std::fmt::Write as _;
 
+use atomos_base_line::BASE;
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
 use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
-use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
 use atomos_recipe::reason::Reason;
@@ -30,7 +30,7 @@ const TEST_CERTIFICATE: ModuleCertificate = ModuleCertificate {
 };
 
 fn recipe(name: &str) -> Recipe {
-    line::recipes()
+    atomos_base_line::recipes()
         .expect("the line's recipes")
         .into_iter()
         .find(|recipe| recipe.name.as_str() == name)
@@ -64,7 +64,7 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         listed.sort();
         listed
     };
-    let [recipes, keys, tags] = line::files();
+    let [recipes, keys, tags] = atomos_base_line::files();
     let compiled_recipes = recipes.len();
     for (place, compiled) in [("recipes", recipes), ("keys", keys), ("tags", tags)] {
         assert_eq!(compiled, listed(place), "data/{place}");
@@ -72,21 +72,29 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
     let mut configurations = Vec::new();
     // Every recipe of the line, an image's and the toolchain's, read by the
     // one reader in the one form of the recipe format.
-    let mut recipes = line::recipes().expect("the line's recipes");
-    recipes.extend(line::toolchain_recipes().expect("the toolchain's recipes"));
+    let mut recipes = atomos_base_line::recipes().expect("the line's recipes");
+    recipes.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
     assert_eq!(recipes.len(), compiled_recipes);
     for recipe in &recipes {
         // A project that signs nothing names no key; every key named is
         // carried.
         if let Some(key) = recipe.source.authentication.key() {
-            assert!(line::key(key.file.as_str()).is_some(), "{}", key.file);
+            assert!(
+                atomos_base_line::key(key.file.as_str()).is_some(),
+                "{}",
+                key.file
+            );
         }
         if let atomos_recipe::source::Authentication::Tag(tag) = &recipe.source.authentication {
-            assert!(line::tag(tag.file.as_str()).is_some(), "{}", tag.file);
+            assert!(
+                atomos_base_line::tag(tag.file.as_str()).is_some(),
+                "{}",
+                tag.file
+            );
         }
         // A kernel's configuration is carried with the SHA-256 it pins.
         if let atomos_recipe::system::Build::Kernel(kernel) = &recipe.build {
-            line::configuration(&data, recipe)
+            atomos_base_line::configuration(&data, recipe)
                 .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
             configurations.push(kernel.configuration().file.to_string());
         }
@@ -95,10 +103,13 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
     configurations.dedup();
     assert_eq!(
         configurations,
-        listed(line::CONFIGURATIONS),
+        listed(atomos_base_line::CONFIGURATIONS),
         "data/configurations: each named by a recipe"
     );
-    assert!(line::key("nothing.asc").is_none() && line::tag("nothing.tag").is_none());
+    assert!(
+        atomos_base_line::key("nothing.asc").is_none()
+            && atomos_base_line::tag("nothing.tag").is_none()
+    );
 }
 
 /// Requirement: a reviewer reads every command and variable a recipe's
@@ -110,7 +121,7 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
 #[test]
 fn the_plans_of_the_line_are_the_reviewed_ones() {
     let mut text = String::new();
-    for recipe in line::recipes().expect("the line's recipes") {
+    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
         let _ = writeln!(
             text,
             "== {} {} ({}, {} build, check: {})",
@@ -154,7 +165,7 @@ fn the_plans_of_the_line_are_the_reviewed_ones() {
 #[test]
 fn the_fuzz_target_s_seeds_are_the_line_s_recipes() {
     let corpus = std::path::Path::new(HERE).join("../../fuzz/corpus/read_recipe");
-    let [recipes, ..] = line::files();
+    let [recipes, ..] = atomos_base_line::files();
     for file in recipes {
         let text =
             std::fs::read_to_string(std::path::Path::new(HERE).join("data/recipes").join(&file))
@@ -259,7 +270,7 @@ const OTHER_PROFILE: BuildProfile = BuildProfile {
 /// test, which the coverage stage does not run. Oracle: equality.
 #[test]
 fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
-    let keys: Vec<[u8; 32]> = line::recipes()
+    let keys: Vec<[u8; 32]> = atomos_base_line::recipes()
         .expect("the line's recipes")
         .iter()
         .map(|recipe| {
@@ -293,7 +304,7 @@ proptest! {
         flip in 0..32_usize,
         drop_switch in 0..16_usize,
     ) {
-        let line = line::recipes().expect("the line");
+        let line = atomos_base_line::recipes().expect("the line");
         let recipe = line[which % line.len()].clone();
         let base = key(&recipe, &BASE, &environment, &protocol);
         prop_assert_eq!(base, key(&recipe, &BASE, &environment, &protocol), "a function");
@@ -2044,7 +2055,7 @@ fn kbd_s_programs_load_no_library_by_dlopen() {
 #[test]
 fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
     let mut moments = Vec::new();
-    for recipe in line::recipes().expect("the line's recipes") {
+    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
         let planned = plan(&recipe, &BASE);
         let seconds = recipe.released.seconds();
         assert_eq!(
@@ -2103,7 +2114,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
 /// one grammar.
 #[test]
 fn every_recipe_of_the_line_is_named_in_the_index_s_words() {
-    for recipe in line::recipes().expect("the line's recipes") {
+    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
         for word in [recipe.name.as_str(), recipe.version.as_str()] {
             assert!(
                 atomos_release_index::Word::new(word).is_some(),

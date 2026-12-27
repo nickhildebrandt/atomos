@@ -1065,3 +1065,161 @@ fn a_hard_link_a_module_makes_names_a_file_that_is_there() {
         .expect("written");
     rootfs.put("/usr/bin/sh", link).expect("now there is");
 }
+
+// --- a tree taken apart into its places, and put together -----------------
+
+/// A hard link to the file `target`, a key of the tree it is put in.
+fn hard_linked_to(target: &str) -> Entry {
+    Entry {
+        content: Content::HardLink(target.to_owned()),
+        ..Entry::file(Vec::new(), 0o644)
+    }
+}
+
+/// Requirement: a tree is taken apart into the places at its top, each the
+/// tree below its name with its hard links within it, and a hard link across
+/// two places is refused, naming both. Technique: equivalence partitioning --
+/// a place with a file, a link and a directory, a place of a file at the top,
+/// a link across places. Oracle: the places' entries, written out by hand.
+#[test]
+fn a_tree_is_taken_apart_into_its_places() {
+    let mut tree = Rootfs::new();
+    tree.write("/destination/usr/lib/a", b"a", 0o755)
+        .expect("a file");
+    tree.put(
+        "/destination/usr/lib/b",
+        hard_linked_to("destination/usr/lib/a"),
+    )
+    .expect("a hard link");
+    tree.link("/destination/usr/lib/c", "a").expect("a link");
+    tree.write("/switches", b"s", 0o644).expect("a file");
+    let places = tree.places().expect("no link across places");
+    assert_eq!(
+        places.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["destination", "switches"]
+    );
+    let destination = places["destination"].entries();
+    assert_eq!(
+        destination.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["usr", "usr/lib", "usr/lib/a", "usr/lib/b", "usr/lib/c"]
+    );
+    assert_eq!(
+        destination["usr/lib/b"].content,
+        Content::HardLink("usr/lib/a".to_owned())
+    );
+    assert!(
+        places["switches"].is_empty(),
+        "a file at the top holds nothing below it"
+    );
+
+    tree.write("/debug/a.debug", b"d", 0o644).expect("a file");
+    tree.put("/debug/b.debug", hard_linked_to("destination/usr/lib/a"))
+        .expect("a hard link");
+    let crossing = tree.places().expect_err("a link across places");
+    assert_eq!(
+        (crossing.path.as_str(), crossing.target.as_str()),
+        ("debug/b.debug", "destination/usr/lib/a")
+    );
+    assert_eq!(
+        crossing.to_string(),
+        "/debug/b.debug is a hard link to /destination/usr/lib/a, in another place"
+    );
+}
+
+/// Requirement: trees grafted below their names are one tree that takes
+/// apart into them again, each name a directory, the hard links within each
+/// re-targeted below it; a tree of one file holds it at its name. Technique:
+/// a round trip. Oracle: the trees given, and `Rootfs::seeded`, which takes
+/// the grafted tree's entries as a tree.
+#[test]
+fn trees_grafted_below_their_names_take_apart_into_them_again() {
+    let mut debug = Rootfs::new();
+    debug.write("/a.debug", b"d", 0o644).expect("a file");
+    debug
+        .put("/b.debug", hard_linked_to("a.debug"))
+        .expect("a hard link");
+    let switches = Rootfs::holding("switches", b"--disable-static\n".to_vec(), 0o644);
+    assert_eq!(switches.read("/switches"), Some(&b"--disable-static\n"[..]));
+    let grafted = Rootfs::grafted([("debug", &debug), ("effective", &switches)]);
+    assert_eq!(
+        grafted.entries()["debug/b.debug"].content,
+        Content::HardLink("debug/a.debug".to_owned())
+    );
+    assert_eq!(grafted.entries()["effective"].content, Content::Directory);
+    let reseeded = Rootfs::seeded(grafted.entries().clone()).expect("a tree");
+    assert_eq!(reseeded.entries(), grafted.entries());
+    let places = grafted.places().expect("its places");
+    assert_eq!(places["debug"].entries(), debug.entries());
+    assert_eq!(places["effective"].entries(), switches.entries());
+    let taken = grafted.into_places().expect("its places, taken");
+    assert_eq!(
+        taken.keys().collect::<Vec<_>>(),
+        places.keys().collect::<Vec<_>>()
+    );
+    assert_eq!(taken["debug"].entries(), debug.entries());
+}
+
+/// The names a generated tree is made of, as `Rootfs::grafted` takes them.
+const GENERATED_NAMES: [&str; 3] = ["n0", "n1", "n2"];
+
+/// Paths of a small tree: each a few of [`GENERATED_NAMES`], up to three
+/// deep, with what is made there -- a file, a directory, or a link.
+fn small_paths() -> impl proptest::strategy::Strategy<Value = Vec<(Vec<usize>, u8)>> {
+    proptest::collection::vec(
+        (
+            proptest::collection::vec(0..GENERATED_NAMES.len(), 1..4),
+            0u8..3,
+        ),
+        0..24,
+    )
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Requirement: a place of a tree is a tree -- what `places` makes
+    /// without checks is what `Rootfs::seeded` makes of the same entries,
+    /// and grafting the places back gives the tree's entries below its top.
+    /// Technique: property over generated trees of files, directories,
+    /// symbolic links and hard links within a place. Oracle:
+    /// `Rootfs::seeded`, the checked way in.
+    #[test]
+    fn every_place_of_a_tree_is_the_tree_seeded_of_its_entries(paths in small_paths()) {
+        let mut tree = Rootfs::new();
+        let mut files: Vec<String> = Vec::new();
+        for (parts, kind) in paths {
+            let names: Vec<&str> = parts.iter().map(|part| GENERATED_NAMES[*part]).collect();
+            let key = names.join("/");
+            let path = format!("/{key}");
+            let same_place = |file: &&String| file.split('/').next() == key.split('/').next();
+            // What a tree refuses -- a path below a file -- is refused here
+            // too: the tree stays a tree.
+            let _: Result<(), Error> = match kind {
+                0 => tree.write(&path, key.as_bytes(), 0o644).map(|()| files.push(key.clone())),
+                1 => tree.directory(&path, 0o755, Owner::ROOT),
+                _ => match files.iter().find(same_place) {
+                    Some(first) if *first != key => tree.put(&path, hard_linked_to(first)),
+                    _ => tree.link(&path, "n0"),
+                },
+            };
+        }
+        proptest::prop_assume!(Rootfs::seeded(tree.entries().clone()).is_ok());
+        let places = tree.places().expect("no link crosses a place");
+        for (name, place) in &places {
+            let seeded = Rootfs::seeded(place.entries().clone()).expect("a place is a tree");
+            proptest::prop_assert_eq!(seeded.entries(), place.entries(), "{}", name);
+        }
+        let named: Vec<(&'static str, &Rootfs)> = GENERATED_NAMES
+            .iter()
+            .filter_map(|name| places.get(*name).map(|place| (*name, place)))
+            .collect();
+        let grafted = Rootfs::grafted(named);
+        let below = |tree: &Rootfs| -> BTreeMap<String, Entry> {
+            (tree.entries().iter())
+                .filter(|(path, _)| path.contains('/'))
+                .map(|(path, entry)| (path.clone(), entry.clone()))
+                .collect()
+        };
+        proptest::prop_assert_eq!(below(&grafted), below(&tree));
+    }
+}

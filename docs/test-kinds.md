@@ -40,6 +40,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-arguments | yes | yes | yes | yes |
 | atomos-attestation | yes | yes | yes | yes |
 | atomos-authority-model | no -- every module held through its public interface, by the tests of `tests/`, as the build and the authority use it | yes | yes | yes |
+| atomos-base-line | yes | yes | yes | yes |
 | atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
 | atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-calculator-model |
@@ -154,6 +155,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-kernel-modules | yes | yes | yes | yes |
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-recipe | yes | yes | yes | yes |
+| atomos-recipe-runner | yes | yes | yes | no -- the tar it unpacks is read by atomos-archive's reader, fuzzed there; what it lays of any archive is held by a property test over archives of every escaping form |
 | atomos-release-index | yes | yes | yes | yes |
 | atomos-register | yes | yes | yes | yes |
 | atomos-oci | yes | yes | yes | yes |

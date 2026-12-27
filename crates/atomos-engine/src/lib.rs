@@ -31,6 +31,7 @@ pub mod images;
 pub mod index;
 pub mod keys;
 pub mod layer;
+pub mod line;
 pub mod lock;
 pub mod manifest;
 pub mod manual;

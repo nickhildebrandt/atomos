@@ -13,9 +13,9 @@ tools are built by the official LLVM release, taken finished
 compiler: what ships is glibc, `libgcc_s`, `libstdc++` and `libatomic`.
 
 The toolchain is a recipe of its own kind,
-`crates/atomos-recipe/data/toolchain.yaml`, read and held to the line's
-recipes by `atomos_recipe::toolchain::read` (`line::toolchain()` for the
-line's own):
+`crates/atomos-base-line/data/toolchain.yaml`, read and held to the line's
+recipes by `atomos_recipe::toolchain::read` (`atomos_base_line::toolchain()`
+for the line's own):
 
 | Field | What it is |
 | --- | --- |
@@ -24,11 +24,11 @@ line's own):
 | `passes` | Each pass a recipe of the line built for a place -- `tools`, `sysroot` or `destination` -- with `because`, why the line needs it, and its own switches after the recipe's, each cited at the release and with its reason; a pass may leave the recipe's own switches out (`own: false`) and name the Makefile's targets it makes and installs by. |
 
 `Toolchain::plan` prints every pass's plan, each titled with its reason,
-which the golden `crates/atomos-recipe/tests/fixtures/plans/toolchain.txt`
+which the golden `crates/atomos-base-line/tests/fixtures/plans/toolchain.txt`
 holds. `Toolchain::key` is made to be **the environment of every other
-recipe** (the `environment` of a recipe's key, [recipes.md](recipes.md#its-key))
-once the build facility runs the passes (M24.4); until then nothing takes
-it, and no recipe's key moves with it. It is made of the Debian
+recipe** (the `environment` of a recipe's key, [recipes.md](recipes.md#its-key)):
+the line's run (`atomos_engine::line`, M24.4) keeps the passes' result
+under it, and keys every other recipe by that result's output digest. It is made of the Debian
 environment's output digest and its description's, the compiler's pin,
 every pass's place, its plan's build as a recipe's key prints it (no
 output's owner or licence) and its check, and the `source` part of its
@@ -246,11 +246,13 @@ otherwise take as `gcc` from `PATH` (glibc's `configure.ac:54-56`, GCC's
   Makefile makes `all-gcc` before a target library -- and libstdc++'s
   C++ module does not compile there, as the tools' compiler searches its
   own libstdc++ headers; `libstdc++.modules.json` is installed regardless.
-- **The leak check, the minimum versions and the key have no caller
-  yet.** `atomos_engine::contamination::contaminations`,
-  `atomos_engine::requirement::unmet` and `Toolchain::key` are functions,
-  tested; the facility's run of the toolchain's plans (M24.4) is to call
-  them.
+- **The minimum versions have no caller yet.** The line's run
+  (`atomos_engine::line`, M24.4) keys the toolchain by `Toolchain::key` and
+  holds its root to the leak check
+  (`atomos_engine::contamination::contaminations`) before the store keeps
+  it; `atomos_engine::requirement::unmet` asks the environment's packages,
+  which the run's grounds are to be laid from (the line's command, its
+  second part).
 - **Clang searches its own directories first.** The official Clang puts
   `/opt/llvm/include/x86_64-unknown-linux-gnu` and
   `/opt/llvm/lib/x86_64-unknown-linux-gnu` before the sysroot; the probe

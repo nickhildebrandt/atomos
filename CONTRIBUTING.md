@@ -1611,14 +1611,16 @@ can test.
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
-| `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
+| `atomos-recipe` | The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks -- the format alone, whose line atomos-base-line holds |
+| `atomos-base-line` | The base line's definition: its recipes, its toolchain, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
+| `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the rescue shell's and the breaking run's parameters -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
-| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with |
+| `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the image programs' build read and write with |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and FNV-1a over every file they compile, each path and its bytes framed |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
@@ -2269,7 +2271,26 @@ inherited from the workspace, each by the crate it is:
   is a format of its own, read, planned and keyed, and knows nothing of
   builds: the engine runs a plan, and holds a fetched release to the
   recipe's source with the one verification of a release on its own
-  OpenPGP reader (decision 0024).
+  OpenPGP reader (decision 0024). It holds no recipe of the line.
+- `atomos-base-line` depends on nothing of this project but
+  `atomos-recipe`, whose one reader reads its files, `atomos-hardware`,
+  whose one baseline is its line's (decision 0301), and `atomos-graph`, by
+  whose engine its recipes are ordered by their inputs (decision 0159). It
+  is the line's definition, compiled in, and a crate of its own so that
+  the code that carries a recipe's plan out links no recipe of it, and a
+  recipe added or changed moves no other recipe's key (roadmap M24.4, as
+  amended on 2026-12-25).
+- `atomos-recipe-runner` depends on nothing of this project but
+  `atomos-recipe`, whose plan it carries out and whose readers hold a
+  build's records, `atomos-archive-read`, the one tar reader a release is
+  unpacked by (decision 0135), `atomos-archive`, whose member kinds it
+  reads, `atomos-archive-decoder`, the one bounded decoder a release is
+  decompressed by (roadmap M4.80), `atomos-cryptography`, whose framed digest
+  makes its epoch the key's `protocol` part, and `atomos-epoch`, a build
+  dependency, which works that epoch out. It starts no process itself:
+  the sandbox hands it its one door for a program. It links no recipe of
+  the line, so that its epoch moves with the code that carries a plan out
+  alone (roadmap M24.4, the coordinator's ruling of 2026-12-25).
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -2647,7 +2668,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-update`), the installer and the pools tell by it what carries a
   disk (`atomos-cli`, `atomos-pools`), the test daemon reads a machine with
   it to hold the updater's record to what the machine shows
-  (`atomos-testd`), the recipes compile for its baseline (`atomos-recipe`),
+  (`atomos-testd`), the recipes compile for its baseline (`atomos-recipe`,
+  `atomos-base-line`),
   the `updates` module of `atomos-modules` names where the
   updater's units record the hardware, which the writer holds a version to,
   and the updater carries none of the configuration's
@@ -11056,9 +11078,11 @@ its description, its compilers, and of each input it declares, `link` or
 laid with are worked out from the same value by the one function that keys
 it (`atomos_recipe::key`), so that what is laid is what the key holds. An
 epoch keys only what a module's or the engine's code itself decides: a
-step, a block, an index, a test image. Until the facility runs a plan by
-that key (roadmap M24.4) the store still adds the engine's epoch to a kept
-recipe's result; a new recipe is keyed by `atomos_recipe::key` alone. [The
+step, a block, an index, a test image. The line's run keys a recipe by
+that key (`atomos_engine::line`, roadmap M24.4); the store still adds the
+engine's epoch of the facility and the line's run -- the sandbox they reach
+among it -- to a kept result, the sandbox that lays a plan's places being
+the engine's code and no part of the key. [The
 recipes](docs/build/recipes.md#its-key) say why and how.
 
 **Every name a cache keeps something under is one framed digest**:
@@ -11855,11 +11879,11 @@ and the fifth narrowed to dpkg when apt left:
       what it read as the recipe's effective switches, a typed field of the
       plan (`plan::Record`): a switch taken otherwise is to fail the build,
       named with its requested and its effective value, as the kernel's
-      `merge_config.sh` does in its strict mode. The plan says the step;
-      it runs once the facility runs plans (roadmap M24.4, the one build
-      path) -- until then the check is held by the tests of `atomos-recipe`
-      over records real builds wrote, and a fuzz target for each record's
-      reader. So that the record holds every choice, none is the build
+      `merge_config.sh` does in its strict mode. The plan says the step,
+      and the runner takes it in the build sandbox (`atomos-recipe-runner`,
+      roadmap M24.4, the one build path); the tests of `atomos-base-line`
+      hold it over records real builds wrote, and a fuzz target each
+      record's reader. So that the record holds every choice, none is the build
       host's: meson runs with `-Dauto_features=disabled`, which no recipe
       sets itself, autotools with `--enable-option-checking=fatal` and its
       `auto` and `check` defaults that reach what is built written as

@@ -16,8 +16,8 @@
 //!
 //! Checksums: none.
 
+use atomos_base_line::BASE;
 use atomos_recipe::key::Environment;
-use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::Step;
 use atomos_recipe::toolchain::{self, BUILD, Place, TARGET};
 
@@ -81,7 +81,7 @@ fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
 
 /// The line's recipes every input is read against, or the end of the run.
 fn recipes() -> Vec<atomos_recipe::Recipe> {
-    line::toolchain_recipes().unwrap_or_else(|error| {
+    atomos_base_line::toolchain_recipes().unwrap_or_else(|error| {
         eprintln!("read_toolchain: the line's recipes are refused: {error}");
         std::process::exit(3);
     })

@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A recipe's plan carried out in the recipe sandbox (roadmap M24.4): the
+//! one executor, [`Sandbox::realise`], with `atomos-recipe-runner` taking
+//! the steps inside.
+
+use std::path::Path;
+
+use atomos_engine::sandbox::{self, Access, Laid, Realisation, Realised, Release};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_recipe::outputs::Outputs;
+use atomos_recipe::plan::{Plan, Step};
+
+use super::{directories, sandbox_in, with_a_shell};
+
+/// A gzip-compressed tar of `members` below the one top directory `top`,
+/// each a path and its bytes.
+fn archived(top: &str, members: &[(&str, &[u8])]) -> Vec<u8> {
+    use atomos_archive::tar::{Format, Header, Writer};
+    let mut writer = Writer::new(Vec::new(), Format::Pax);
+    let directory = format!("{top}/");
+    writer
+        .put(&Header::directory(directory.as_bytes()), &mut &[][..])
+        .expect("the top directory");
+    for (name, mut bytes) in members.iter().copied() {
+        let name = format!("{top}/{name}");
+        let header = Header {
+            mode: 0o644,
+            ..Header::file(name.as_bytes(), bytes.len() as u64)
+        };
+        writer.put(&header, &mut bytes).expect("a member");
+    }
+    let tar = writer.finish().expect("the tar");
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    std::io::Write::write_all(&mut gzip, &tar).expect("compressed");
+    gzip.finish().expect("the gzip stream")
+}
+
+fn words(words: &[&str]) -> Vec<String> {
+    words.iter().map(|word| (*word).to_owned()).collect()
+}
+
+/// A plan of `steps` and no variables.
+fn plan(steps: Vec<Step>) -> Plan {
+    Plan {
+        environment: Vec::new(),
+        steps,
+        outputs: Outputs::default(),
+        effective: None,
+        check: Vec::new(),
+    }
+}
+
+/// `plan` realised in a sandbox in `work` on the shell's root, its release
+/// `hello-1.0.tar.gz` holding `hello.txt`, the crate `itoa-1.0.15` pinned
+/// beside it, an input laid at `/inputs/zlib` for linking, a compiler at
+/// `/opt/cc` whose programs run, and `/tools` carried holding `kept`.
+fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
+    let root = with_a_shell();
+    let release = archived("hello-1.0", &[("hello.txt", b"hello\n")]);
+    let pinned = archived("itoa-1.0.15", &[("src/lib.rs", b"//! itoa\n")]);
+    let mut input = Rootfs::new();
+    input
+        .write("/lib/libz.a", b"!<arch>\n", 0o644)
+        .expect("an input's file");
+    input
+        .put(
+            "/bin/run",
+            Entry::file(std::fs::read(super::SHELL).expect("a shell"), 0o755),
+        )
+        .expect("a program in a link input");
+    let mut compiler = Rootfs::new();
+    compiler
+        .put(
+            "/bin/busybox",
+            Entry::file(std::fs::read(super::SHELL).expect("a shell"), 0o755),
+        )
+        .expect("a program in a run input");
+    let mut tools = Rootfs::new();
+    tools
+        .write("/kept", b"from the pass before\n", 0o644)
+        .expect("a carried file");
+    let laid = [
+        Laid {
+            path: "/inputs/zlib",
+            tree: &input,
+            access: Access::Linked,
+        },
+        Laid {
+            path: "/opt/cc",
+            tree: &compiler,
+            access: Access::Run,
+        },
+        Laid {
+            path: "/tools",
+            tree: &tools,
+            access: Access::Carried,
+        },
+    ];
+    sandbox_in(work).realise(&Realisation {
+        recipe: "hello",
+        root: &root,
+        plan,
+        release: Some("hello-1.0.tar.gz"),
+        releases: &[
+            Release {
+                file: "hello-1.0.tar.gz",
+                bytes: &release,
+            },
+            Release {
+                file: "itoa-1.0.15.crate",
+                bytes: &pinned,
+            },
+        ],
+        crates: &[atomos_recipe_runner::Crate {
+            directory: "itoa-1.0.15".to_owned(),
+            file: "itoa-1.0.15.crate".to_owned(),
+            sha256: "ab".repeat(32),
+        }],
+        laid: &laid,
+        jobs: 2,
+    })
+}
+
+/// Roadmap M24.4, the one executor (requirement: a plan's steps are taken
+/// in the recipe sandbox in order -- the release unpacked into the source,
+/// programs started without a shell, the runner's own steps in Rust -- and
+/// the destination and each carried place read back, nothing else;
+/// technique: the requirement's own scenario, a plan of every kind of step
+/// the sandbox can run without a compiler; oracle: the tree read back,
+/// and `user_namespaces(7)`'s map of one line). Nothing is left in `work`.
+pub(super) fn a_plan_is_carried_out(work: &Path) {
+    let plan = plan(vec![
+        Step::Run {
+            directory: "/source".to_owned(),
+            command: words(&["busybox", "cp", "hello.txt", "/destination/hello"]),
+        },
+        Step::Write {
+            path: "/destination/written".to_owned(),
+            lines: words(&["one", "two"]),
+        },
+        Step::Link {
+            path: "/destination/link".to_owned(),
+            target: "hello".to_owned(),
+        },
+        Step::Capture {
+            directory: "/build".to_owned(),
+            command: words(&["busybox", "cat", "/proc/self/uid_map"]),
+            into: "/destination/uid_map".to_owned(),
+        },
+        Step::Run {
+            directory: "/build".to_owned(),
+            command: words(&["busybox", "cp", "/inputs/zlib/lib/libz.a", "/tools/libz.a"]),
+        },
+        Step::Capture {
+            directory: "/build".to_owned(),
+            command: words(&["/opt/cc/bin/busybox", "echo", "ran"]),
+            into: "/destination/ran".to_owned(),
+        },
+        Step::Run {
+            directory: "/crates/itoa-1.0.15".to_owned(),
+            command: words(&[
+                "busybox",
+                "cp",
+                ".cargo-checksum.json",
+                "src/lib.rs",
+                "/tools",
+            ]),
+        },
+    ]);
+    let realised =
+        realised(work, &plan).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let text = |tree: &Rootfs, path: &str| {
+        String::from_utf8_lossy(tree.read(path).unwrap_or_else(|| panic!("{path}"))).into_owned()
+    };
+    let destination = &realised.destination;
+    assert_eq!(text(destination, "/hello"), "hello\n");
+    assert_eq!(text(destination, "/written"), "one\ntwo\n");
+    assert_eq!(
+        text(destination, "/ran"),
+        "ran\n",
+        "a run input's program runs"
+    );
+    assert_eq!(
+        destination.entry("/link").map(|entry| &entry.content),
+        Some(&Content::Symlink("hello".to_owned()))
+    );
+    let map: Vec<String> = text(destination, "/uid_map")
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        map,
+        vec![
+            "0".to_owned(),
+            atomos_syscall::process::geteuid().as_raw().to_string(),
+            "1".to_owned()
+        ],
+        "one id"
+    );
+    let paths: Vec<&String> = destination.entries().keys().collect();
+    assert_eq!(
+        paths,
+        ["hello", "link", "ran", "uid_map", "written"],
+        "nothing else"
+    );
+    let tools = realised.carried.get("/tools").expect("the carried place");
+    assert_eq!(text(tools, "/kept"), "from the pass before\n");
+    assert_eq!(text(tools, "/libz.a"), "!<arch>\n");
+    // The pinned crate laid in its directory below /crates, with the
+    // checksum file cargo reads a vendored crate by.
+    assert_eq!(text(tools, "/lib.rs"), "//! itoa\n");
+    assert_eq!(
+        text(tools, "/.cargo-checksum.json"),
+        format!("{{\"files\":{{}},\"package\":\"{}\"}}", "ab".repeat(32))
+    );
+    assert!(realised.effective.is_none(), "no record held");
+    assert!(directories(work).is_empty(), "nothing is left");
+}
+
+/// Roadmap M24.4 (requirement: the first step that fails ends the build,
+/// named by its place in the plan, and a `link` input's programs do not
+/// run -- it is laid `noexec`; technique: equivalence partitioning, a
+/// program that fails, a program of a link input and a step that names no
+/// program; oracle: the sandbox's refusal names the plan's step, and
+/// `mount(2)`'s `MS_NOEXEC`, `EACCES`).
+pub(super) fn a_failed_step_ends_the_plan(work: &Path) {
+    for (case, failing, cause) in [
+        (
+            "a program that fails",
+            words(&["busybox", "false"]),
+            "exit status: 1",
+        ),
+        (
+            "a link input's program",
+            words(&["/inputs/zlib/bin/run", "-c", "true"]),
+            "Permission denied",
+        ),
+        (
+            "a step that names no program",
+            Vec::new(),
+            "a step names no program",
+        ),
+    ] {
+        let plan = plan(vec![
+            Step::Write {
+                path: "/destination/first".to_owned(),
+                lines: words(&["taken"]),
+            },
+            Step::Run {
+                directory: "/build".to_owned(),
+                command: failing,
+            },
+            Step::Write {
+                path: "/destination/never".to_owned(),
+                lines: words(&["not taken"]),
+            },
+        ]);
+        match realised(work, &plan) {
+            Err(sandbox::Error::Refused { program, status }) => {
+                assert_eq!(program, "the plan", "{case}");
+                assert!(
+                    status.contains("step 2 of the plan failed") && status.contains(cause),
+                    "{case}: {status}"
+                );
+            }
+            other => panic!("{case}: {other:?}"),
+        }
+        assert!(directories(work).is_empty(), "{case}: nothing is left");
+    }
+}
+
+/// Roadmap M24.4 (requirement: every release of a build is laid under its
+/// own name, never one over another -- a release beside the recipe's own
+/// named as it is would be unpacked in its stead; technique: error
+/// guessing, the one collision of names a line can make; oracle: the
+/// sandbox's refusal names the file, and nothing is left in `work`).
+pub(super) fn two_releases_of_one_name_are_refused(work: &Path) {
+    let root = with_a_shell();
+    let release = archived("hello-1.0", &[("hello.txt", b"hello\n")]);
+    let refused = sandbox_in(work)
+        .realise(&Realisation {
+            recipe: "hello",
+            root: &root,
+            plan: &plan(Vec::new()),
+            release: Some("hello-1.0.tar.gz"),
+            releases: &[
+                Release {
+                    file: "hello-1.0.tar.gz",
+                    bytes: &release,
+                },
+                Release {
+                    file: "hello-1.0.tar.gz",
+                    bytes: b"another",
+                },
+            ],
+            crates: &[],
+            laid: &[],
+            jobs: 1,
+        })
+        .expect_err("two releases of one name");
+    let said = atomos_error::said(&refused);
+    assert!(
+        matches!(refused, sandbox::Error::Io { .. })
+            && said.contains("two releases of the build are named hello-1.0.tar.gz"),
+        "{said}"
+    );
+    assert!(directories(work).is_empty(), "nothing is left");
+}

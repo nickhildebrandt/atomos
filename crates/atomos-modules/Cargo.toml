@@ -217,6 +217,10 @@ tracing = { workspace = true }
 # A laid environment's tars read back by the one reader of them (decision
 # 0135).
 atomos-archive-read = { workspace = true }
+# The line's systemd recipe, whose build's sysusers.d(5) files layer zero
+# lays the accounts from that the account module takes over (decision 0026
+# as amended).
+atomos-base-line = { workspace = true }
 # What a file of the package pool ends with, which a test finds the file
 # the build pooled by: the one table of the cache's places.
 atomos-cache = { workspace = true }
@@ -250,9 +254,8 @@ atomos-oci = { workspace = true }
 # carries, whose own reader and parameter are what the module writes: the
 # two held together, as the dyndns module's are.
 atomos-pools = { workspace = true }
-# The line's systemd recipe, whose build's sysusers.d(5) files layer zero
-# lays the accounts from that the account module takes over (decision 0026
-# as amended).
+# What a recipe installs, by its kinds -- a file, a link, a directory --
+# as the systemd recipe's outputs are read.
 atomos-recipe = { workspace = true }
 # Where the feed of a home's changes listens, which the desktop's units
 # name: written again in the module and held equal to the program's own
