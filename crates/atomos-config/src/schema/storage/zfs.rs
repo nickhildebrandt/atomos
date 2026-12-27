@@ -50,7 +50,7 @@ pub const LARGEST_BLOCK: u64 = 16 << 20;
 pub const SMALLEST_RECORD: u64 = 512;
 
 /// A dataset's `zfs` block.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Properties {
     /// The largest block a file's data is written in: a power of two from
