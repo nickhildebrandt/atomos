@@ -103,5 +103,6 @@ pub(super) fn decode(bytes: &[u8], within: Option<(u32, u32)>) -> Result<Decoded
         stored_width: width,
         stored_height: height,
         description,
+        animated: false,
     })
 }

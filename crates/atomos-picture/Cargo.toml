@@ -26,8 +26,8 @@ version = "2.2.6"
 # The helper started with its map of descriptors, waited for and ended
 # (decision 0139).
 atomos-confinement = { workspace = true }
-# The one metadata reader (decision 0233): the record the helper hands over
-# is read again here by the reader that made it.
+# The one metadata engine (decisions 0233 and 0315): the orientation it
+# reads in the helper, which the helper hands over and the client checks.
 atomos-metadata = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).

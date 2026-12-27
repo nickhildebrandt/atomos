@@ -24,7 +24,7 @@
 //! - **Lossless** is said of a plan whose file holds every pixel the
 //!   original had: a JPEG turned, mirrored or unchanged keeps its
 //!   compressed data, only its metadata written again
-//!   ([`atomos_metadata::jpeg::with_exif`]); pixels written as PNG are
+//!   ([`atomos_metadata::allowed::jpeg::with_exif`]); pixels written as PNG are
 //!   lossless where the original's are 8-bit sRGB, all a
 //!   [`crate::picture::Picture`] holds. A JPEG's pixels written again are
 //!   not, and neither are a deeper photo's in any format, nor any save
@@ -38,7 +38,7 @@
 
 use std::str::FromStr;
 
-use atomos_metadata::{Location, Record};
+use atomos_metadata::allowed::{Location, Record};
 
 use crate::edit::Edit;
 
@@ -286,7 +286,8 @@ pub fn plan(
 
 #[cfg(test)]
 mod tests {
-    use atomos_metadata::{Orientation, Record};
+    use atomos_metadata::Orientation;
+    use atomos_metadata::allowed::Record;
 
     use super::{
         Action, Encoding, Error, Format, Location, Original, Plan, Step, Target, Unknown, plan,

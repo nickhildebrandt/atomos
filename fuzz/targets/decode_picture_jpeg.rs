@@ -14,7 +14,8 @@
 //! - a frame holds to the protocol: exactly the fit of the picture into
 //!   the box turned by its orientation, its pixels its header's length,
 //!   its header written and read back as itself, the space asked for;
-//! - its record is written as a metadata block.
+//! - its orientation is written as a metadata block that reads back as
+//!   itself.
 //!
 //! Checksums: none.
 
@@ -52,7 +53,7 @@ fn exercise(data: &[u8]) {
         Ok(made) => {
             let header = made.header;
             let size = match request.size() {
-                Size::Fitted { width, height } if made.record.file_orientation().transposes() => {
+                Size::Fitted { width, height } if made.orientation.transposes() => {
                     protocol::fitted(header.stored_width, header.stored_height, height, width)
                 }
                 Size::Fitted { width, height } => {
@@ -70,7 +71,11 @@ fn exercise(data: &[u8]) {
             if let Colour::Into(space) = colour {
                 assert_eq!(header.space, space, "the space asked for");
             }
-            assert!(made.metadata().is_ok(), "a record written");
+            assert_eq!(
+                protocol::orientation(&made.metadata()),
+                Some(made.orientation),
+                "the orientation written as a metadata block"
+            );
         }
         Err(refusal) => assert!(
             matches!(
