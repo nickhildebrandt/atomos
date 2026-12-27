@@ -319,6 +319,9 @@ fn carrying(token: Option<&str>) -> Vec<(String, String)> {
     })
 }
 
+/// A half: a case asked of the played app on a bus, and what it became.
+type Half = fn(&Bus, &Case) -> Became;
+
 /// Verifies: decision 0239's launcher asks an app the same way over both
 /// clients. Technique: equivalence classes of the request, the token, the
 /// name and the answer, one table run against both halves. Oracle: the
@@ -341,8 +344,7 @@ fn both_halves_ask_alike_and_refuse_alike() {
             }]
         },
     );
-    let halves: [(&str, fn(&Bus, &Case) -> Became); 2] =
-        [("atomos-dbus", over_atomos_dbus), ("gio", over_gio)];
+    let halves: [(&str, Half); 2] = [("atomos-dbus", over_atomos_dbus), ("gio", over_gio)];
     for case in table() {
         for (half, ask) in halves {
             let before = played.calls().len();
