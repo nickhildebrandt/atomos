@@ -26,6 +26,7 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_json::Map;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::io::retry_on_intr;
@@ -33,7 +34,6 @@ use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::Error as Carried;
 use atomos_varlink::message::Call;
-use serde_json::Map;
 
 use crate::wire::{LONGEST, Malformed};
 use crate::{STATUS, Standing, Synchronisation, WATCH};
@@ -297,7 +297,7 @@ pub fn synchronised(
     loop {
         let client = match Client::connect(path) {
             // A socket away is waited for, never a failure.
-            Err(error) if error.away() => returned(path, error, told)?,
+            Err(error) if error.away() => returned(path, error, told, &mut Client::connect)?,
             connected => connected?,
         };
         let mut watching = client.watch(sent_within)?;
@@ -404,13 +404,19 @@ const fn step(gone: Gone, seen: Seen) -> (Gone, Next) {
 /// connection failed, takes connections again: watched first, then asked
 /// again, and only then, where it is still away, told to `told` -- once --
 /// and waited for by its directory's changes, said once more as it is
-/// back ([`step`]).
-fn returned(path: &Path, away: Error, told: &mut dyn FnMut(&Presence)) -> Result<Client, Error> {
+/// back ([`step`]). Each time asked by `connect`: [`Client::connect`], or
+/// a test's answers in its place.
+fn returned(
+    path: &Path,
+    away: Error,
+    told: &mut dyn FnMut(&Presence),
+    connect: &mut dyn FnMut(&Path) -> Result<Client, Error>,
+) -> Result<Client, Error> {
     let directory = Returning::of(path).map_err(Error::Unwatched)?;
     let mut first = Some(away);
     let mut gone = Gone::default();
     loop {
-        let asked = Client::connect(path);
+        let asked = connect(path);
         let seen = match &asked {
             Ok(_) => Seen::Taken,
             Err(error) if error.away() => Seen::Away,
@@ -556,10 +562,10 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
+    use atomos_json::Map;
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::message::Reply;
-    use serde_json::Map;
 
     use super::{
         Carried, Client, Error, Gone, Next, Place, Presence, READ_AGAIN_AFTER, Returning, SETTLING,
@@ -744,12 +750,17 @@ mod tests {
     /// Requirement: a socket's directory waited for says whether anything
     /// changed in the time it was given. Technique: state transition -- a
     /// directory left alone, then a name made in it. Oracle: inotify(7).
+    /// The socket's directory below one of the test's own: its parent is
+    /// watched too, and the shared temporary directory, where other tests
+    /// make names at any moment, is no directory left alone.
     #[test]
     fn a_directory_waited_for_says_whether_it_changed() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let returning = Returning::of(&directory.path().join(INTERFACE)).expect("watched");
+        let root = tempfile::tempdir().expect("a directory");
+        let directory = root.path().join("run");
+        std::fs::create_dir(&directory).expect("the socket's directory");
+        let returning = Returning::of(&directory.join(INTERFACE)).expect("watched");
         assert_eq!(returning.changed(Duration::ZERO), Ok(false));
-        std::fs::write(directory.path().join("made"), b"").expect("made");
+        std::fs::write(directory.join("made"), b"").expect("made");
         assert_eq!(returning.changed(Timeout::Answer.duration()), Ok(true));
     }
 
@@ -764,13 +775,56 @@ mod tests {
         let _listening = UnixListener::bind(&path).expect("bound");
         let mut told = 0_u32;
         let away = || Error::Carried(Carried::Socket(Errno::NOENT));
-        let taken = returned(&path, away(), &mut |_: &Presence| told += 1);
+        let taken = returned(
+            &path,
+            away(),
+            &mut |_: &Presence| told += 1,
+            &mut Client::connect,
+        );
         assert!(taken.is_ok(), "{taken:?}");
         let file = directory.path().join("file");
         std::fs::write(&file, b"").expect("a file");
-        let failed = returned(&file.join(INTERFACE), away(), &mut |_: &Presence| told += 1);
+        let failed = returned(
+            &file.join(INTERFACE),
+            away(),
+            &mut |_: &Presence| told += 1,
+            &mut Client::connect,
+        );
         assert!(matches!(&failed, Err(error) if !error.away()), "{failed:?}");
         assert_eq!(told, 0, "nothing told");
+    }
+
+    /// Requirement: a socket still away when asked again after its
+    /// directory changed is waited for again, told away no more than once,
+    /// and told back once it takes the connection. Technique: state
+    /// transition -- away, a change, away again, a change, taken -- by
+    /// answers of the test's in place of connect(2), each made after a
+    /// change in the socket's directory, which the wait then sees at once.
+    /// Oracle: the presences told, in order.
+    #[test]
+    fn a_socket_away_again_after_a_change_is_waited_for_again_and_told_away_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join(INTERFACE);
+        let _listening = UnixListener::bind(&path).expect("bound");
+        let mut asked = 0_u32;
+        let mut connect = |at: &Path| {
+            asked += 1;
+            if asked > 2 {
+                return Client::connect(at);
+            }
+            std::fs::write(directory.path().join(asked.to_string()), b"").expect("a change");
+            Err(Error::Carried(Carried::Socket(Errno::NOENT)))
+        };
+        let mut told = Vec::new();
+        let taken = returned(
+            &path,
+            Error::Carried(Carried::Socket(Errno::NOENT)),
+            &mut |presence: &Presence| told.push(matches!(presence, Presence::Back)),
+            &mut connect,
+        );
+        assert!(taken.is_ok(), "{taken:?}");
+        assert_eq!(asked, 3, "asked until it took the connection");
+        assert_eq!(told, [false, true], "told away once, then back");
     }
 
     /// Requirement: the wait with no bound waits for a socket whose
