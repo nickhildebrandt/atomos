@@ -16,6 +16,7 @@ crates/atomos-connection-table/src/main.rs	until: 2027-01-31	row: M7.70	a progra
 crates/atomos-device-signer/src/main.rs	until: 2027-01-31	row: M7.70	a line for the journal, which systemd reads from the program's standard error (CONTRIBUTING.md §6b); it writes the journal's <N> priority prefix by hand (atomos-device-signer main.rs:24), which diagnosticdetail moves onto atomos-journal's one say
 crates/atomos-hardware-harness/src/main.rs	the harness answers the unit and the controller that started it: a JSON line on standard output, a word on standard error, never a person (decision 0263, CONTRIBUTING.md §6b)
 crates/atomos-init/src/main.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-journal/src/kernel_log.rs	a generator answers systemd, which reads its standard error where the kernel's log cannot be written, never a person (CONTRIBUTING.md §6b)
 crates/atomos-node/src/main.rs	a program inside an image answers the unit that runs it on its standard streams -- its version, its usage -- never a person (CONTRIBUTING.md §6b)
 crates/atomos-search/src/main.rs	until: 2027-01-31	row: M7.70	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b); it writes the journal's <N> priority prefix by hand (atomos-search main.rs:67), which diagnosticdetail moves onto atomos-journal's one say
 crates/atomos-testd/src/fill.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
@@ -34,4 +35,3 @@ crates/atomos-testd/src/ssh_audit.rs	a program inside an image answers the unit,
 crates/atomos-testd/src/threads.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
 crates/atomos-testd/src/tls.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
 crates/atomos-time/src/main.rs	the usage goes to standard error, which the unit that runs the program reads (CONTRIBUTING.md §6b)
-crates/atomos-trial-generator/src/main.rs	a generator answers systemd, which reads its standard error where the kernel's log cannot be written, never a person (CONTRIBUTING.md §6b)
