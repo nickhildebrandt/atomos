@@ -209,6 +209,7 @@ Each held entry's own impact:
 | [`metrics-bypasses-login`](metrics-bypasses-login.md) | high |
 | [`metrics-bearer-token`](metrics-bearer-token.md) | medium |
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | low |
+| [`unlock-key-without-escrow`](unlock-key-without-escrow.md) | high |
 | [`application-without-tests`](application-without-tests.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
@@ -256,7 +257,10 @@ acknowledge:
   (CONTRIBUTING.md §13: each part length-prefixed, after the domain
   `atomos finding facts`) -- its identifier, its subject and its facts,
   what its producer names it raised for, the ports, the setting, the
-  accounts, never its wording or its line -- as 64 lower-case hexadecimal
+  accounts, never its wording or its line; for a finding raised at a line
+  of the project's file, the project's name among them, so that an
+  acknowledgement copied with a project's file into another project
+  answers nothing there -- as 64 lower-case hexadecimal
   digits, which the refusal
   [`finding-not-acknowledged`](finding-not-acknowledged.md) prints to copy
   as `digest: <hex>`. The acknowledgement answers those facts alone, and
@@ -404,6 +408,7 @@ space of the identifiers here.
 | [`metrics-bypasses-login`](metrics-bypasses-login.md) | security | A workload's metrics are read past its login | held until acknowledged | workload |
 | [`metrics-bearer-token`](metrics-bearer-token.md) | security | A workload's metrics are read with a bearer token | held until acknowledged | workload |
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | reliability | A workload may keep more series than the standard | held until acknowledged | workload |
+| [`unlock-key-without-escrow`](unlock-key-without-escrow.md) | reliability | The machine's unlock key is escrowed nowhere: its TPM alone holds it | held until acknowledged | -- |
 | [`application-without-tests`](application-without-tests.md) | reliability | An application of the project's own has no test of its behaviour | held until acknowledged | service |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
 | [`schema-mismatch`](schema-mismatch.md) | configuration sense | A file does not fit the configuration's schema | refused | -- |

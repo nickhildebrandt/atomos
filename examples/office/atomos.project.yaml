@@ -67,3 +67,14 @@ emergency_contacts:
   - duty: IT service desk
     phone: +49 30 5550100
     mail: desk@example.org
+
+# Findings raised at this file's lines, for every machine of the project,
+# each with why it is right anyway; what a machine's own lines raise, its
+# file acknowledges. The machines the TPM opens would have their unlock key
+# escrowed to the project's recovery key, which `atomos init` makes with the
+# first administrator -- an example has none, and a project made from it
+# makes its own.
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+    because: "remove when copying: `atomos init` makes your project's recovery key"

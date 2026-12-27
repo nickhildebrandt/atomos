@@ -82,8 +82,11 @@ networks:
 # What this file's lines raise, acknowledged here.
 acknowledge:
   - warning: unbuilt-workloads
-    digest: d45c97711437e4f3cd846dcf109b969b06e786bcf6cf301dee0c3094de5c3640
+    digest: 84c18c3d99f5940d50e4c459615c3ccee9226361af1e3213881d87da57058b51
     because: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
+  - warning: unlock-key-without-escrow
+    digest: e1feb4749ffac80dc0dc3ed94d54adebe527897f45724461fe89b34ae0e6e1e5
+    because: "remove when copying: `atomos init` makes your project's recovery key"
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
