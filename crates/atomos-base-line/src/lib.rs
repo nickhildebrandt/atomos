@@ -7,7 +7,8 @@
 //! (`atomos_recipe::BASE`).
 //!
 //! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
-//! `toolchain.yaml`, `list.yaml`, `keys/<file>` and `tags/<file>` -- and
+//! `toolchain.yaml`, `list.yaml`, `finished/<name>.yaml`
+//! ([`atomos_recipe::finished`]), `keys/<file>` and `tags/<file>` -- and
 //! compiled in, so that the line a release builds is the line its atomos
 //! carries, keyed with its code. Each is read by `atomos-recipe`'s reader, the
 //! one reader of the format, and held to the name of its file and the line's
@@ -78,6 +79,7 @@
 use std::path::Path;
 
 use atomos_graph::{Builder, Relation, Strength};
+use atomos_recipe::finished::{self, Finished};
 use atomos_recipe::list::{self, ModuleRecipe, RecipeList};
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::{self, Toolchain};
@@ -196,8 +198,23 @@ const LIST: &str = include_str!("../data/list.yaml");
 /// from their pinned release.
 pub const UNBUILT: usize = 21;
 
-/// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 27] = [
+/// Every finished release's file, by its name.
+const FINISHED: [(&str, &str); 3] = [
+    (
+        "intel-microcode",
+        include_str!("../data/finished/intel-microcode.yaml"),
+    ),
+    (
+        "linux-firmware",
+        include_str!("../data/finished/linux-firmware.yaml"),
+    ),
+    ("sof-bin", include_str!("../data/finished/sof-bin.yaml")),
+];
+
+/// Every key the recipes, the finished releases and the build's other
+/// pinned sources (OpenZFS's, `atomos-modules`' `zfs`) name, by its file's
+/// name.
+const KEYS: [(&str, &[u8]); 29] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("elfutils.asc", include_bytes!("../data/keys/elfutils.asc")),
@@ -221,12 +238,17 @@ const KEYS: [(&str, &[u8]); 27] = [
         "libxcrypt.asc",
         include_bytes!("../data/keys/libxcrypt.asc"),
     ),
+    (
+        "linux-firmware.asc",
+        include_bytes!("../data/keys/linux-firmware.asc"),
+    ),
     ("linux.asc", include_bytes!("../data/keys/linux.asc")),
     ("llvm.asc", include_bytes!("../data/keys/llvm.asc")),
     ("mesa.asc", include_bytes!("../data/keys/mesa.asc")),
     ("mpfr.asc", include_bytes!("../data/keys/mpfr.asc")),
     ("ncurses.asc", include_bytes!("../data/keys/ncurses.asc")),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
+    ("openzfs.asc", include_bytes!("../data/keys/openzfs.asc")),
     ("pcre2.asc", include_bytes!("../data/keys/pcre2.asc")),
     ("systemd.asc", include_bytes!("../data/keys/systemd.asc")),
     (
@@ -326,6 +348,23 @@ pub fn toolchain_recipes() -> Result<Vec<Recipe>, Refused> {
     named(&TOOLCHAIN_RECIPES)
 }
 
+/// Every finished release of the line, in the order of their names.
+///
+/// # Errors
+///
+/// [`Refused`], for the first file that is no finished release, or one
+/// whose name is not its file's.
+pub fn finished() -> Result<Vec<Finished>, Refused> {
+    FINISHED
+        .iter()
+        .map(|(name, text)| {
+            let release = finished::read(name, text)?;
+            held_to(name, release.name.as_str())?;
+            Ok(release)
+        })
+        .collect()
+}
+
 /// The recipes `files` -- each its file's name and text -- each held to
 /// the name of its file, and their inputs to the line ([`built_in_order`]).
 fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
@@ -333,14 +372,8 @@ fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
         .iter()
         .map(|(name, text)| {
             let recipe = read(name, text)?;
-            if recipe.name.as_str() == *name {
-                Ok(recipe)
-            } else {
-                Err(Refused::Misnamed {
-                    name: (*name).to_owned(),
-                    said: recipe.name.to_string(),
-                })
-            }
+            held_to(name, recipe.name.as_str())?;
+            Ok(recipe)
         })
         .collect::<Result<Vec<Recipe>, Refused>>()?;
     built_in_order(&recipes)?;
@@ -424,6 +457,18 @@ fn built_in_order(recipes: &[Recipe]) -> Result<(), Refused> {
     })
 }
 
+/// Whether a file named `name` names itself so: what it `said`.
+fn held_to(name: &str, said: &str) -> Result<(), Refused> {
+    if said == name {
+        Ok(())
+    } else {
+        Err(Refused::Misnamed {
+            name: name.to_owned(),
+            said: said.to_owned(),
+        })
+    }
+}
+
 /// The key carried as `file`, if the line carries it.
 #[must_use]
 pub fn key(file: &str) -> Option<&'static [u8]> {
@@ -440,10 +485,11 @@ pub fn tag(file: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 
-/// The names of the files of each of the line's three compiled places:
-/// what the data directory must hold there, no more and no less.
+/// The names of the files of each of the line's four compiled places --
+/// recipes, finished releases, keys, tags --: what the data directory must
+/// hold there, no more and no less.
 #[must_use]
-pub fn files() -> [Vec<String>; 3] {
+pub fn files() -> [Vec<String>; 4] {
     [
         {
             let mut names: Vec<String> = (RECIPES.iter().chain(&TOOLCHAIN_RECIPES))
@@ -452,6 +498,10 @@ pub fn files() -> [Vec<String>; 3] {
             names.sort();
             names
         },
+        FINISHED
+            .iter()
+            .map(|(name, _)| format!("{name}.yaml"))
+            .collect(),
         KEYS.iter().map(|(name, _)| (*name).to_owned()).collect(),
         TAGS.iter().map(|(name, _)| (*name).to_owned()).collect(),
     ]
