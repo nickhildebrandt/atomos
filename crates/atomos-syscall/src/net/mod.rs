@@ -1064,7 +1064,7 @@ mod tests {
     #[test]
     fn a_raw_socket_is_refused_without_its_capability() {
         let status = crate::raw::process::forked(|| {
-            crate::thread::without_capabilities()
+            crate::thread::give_up_capabilities().is_ok()
                 && super::socket(AddressFamily::INET, SocketType::RAW, Some(ipproto::RAW)).map(drop)
                     == Err(Errno::PERM)
                 && super::socket(AddressFamily::PACKET, SocketType::DGRAM, Some(eth::IP)).map(drop)
@@ -1352,7 +1352,7 @@ mod tests {
         let link = |index| SocketAddrLink::new(eth::ALL, index, [0; 6]);
         // Without CAP_NET_RAW, none is made.
         let status = crate::raw::process::forked(|| {
-            crate::thread::without_capabilities()
+            crate::thread::give_up_capabilities().is_ok()
                 && super::packet_socket(SocketType::RAW, &link(1), &everything, Waiting::Blocks)
                     .map(drop)
                     == Err(Errno::PERM)

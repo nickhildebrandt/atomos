@@ -11,6 +11,8 @@
 
 mod common;
 
+use std::convert::Infallible;
+
 use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::editor::Editor;
 use atomos_calculator_model::equation::{self, ENGLISH_KEYWORDS, Environment, Settings};
@@ -580,18 +582,21 @@ fn empty_session() -> Session {
         Settings::default(),
         Serialiser::new(Format::Automatic, 10, 9),
     );
-    Session::new(editor, RandomStream::seeded(17))
+    Session::new(editor)
 }
 
 /// Shows `expression` and presses `=`, running every job it leads to.
 fn solved(session: &mut Session, expression: &str) {
     session.editor_mut().set(expression);
-    let mut job = session.solve(
-        &Variables::new(),
-        &Functions::new(),
-        &Units::english(),
-        ENGLISH_KEYWORDS,
-    );
+    let mut job = session
+        .solve(
+            &Variables::new(),
+            &Functions::new(),
+            &Units::english(),
+            ENGLISH_KEYWORDS,
+            || Ok::<_, Infallible>(RandomStream::seeded(17)),
+        )
+        .unwrap_or_else(|never| match never {});
     while let Some(running) = job {
         job = session.finish(running.run()).job;
     }
