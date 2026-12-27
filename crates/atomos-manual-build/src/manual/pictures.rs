@@ -21,8 +21,8 @@
 //!   read against it again and pinned: a window that changed while the
 //!   words describing it did not is the drift this rule stops.
 //! - **The same bytes from the same pixels.** Each picture is decoded to
-//!   its pixels and written as PNG by the one encoder of the site's and
-//!   the manual's pictures (`crate::pictures::encoded`): its rows
+//!   its pixels and written as PNG by the one encoder of atomos's own
+//!   pictures (`atomos_png::picture::encoded`, decision 0251): its rows
 //!   filtered six ways, each compressed by zlib at its best and the
 //!   smallest kept, no chunk but the picture's own -- so no time, no name
 //!   and no gamma of the
