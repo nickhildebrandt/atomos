@@ -36,8 +36,8 @@
 
 use std::path::Path;
 
-use atomos_hardware_harness::record::{Record, Verdict};
 use atomos_palette::BACKGROUND;
+use atomos_test_record::{Conclusion, Verdict};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::point;
 
@@ -179,10 +179,10 @@ fn the_harness_put_on(port: u16, root: &Path) {
 /// `port` by root's `root` key, its program put there first: the record
 /// it said, said again, every gesture played -- or the kernel's and
 /// libinput's words where the touchpad was refused.
-fn the_harness_played(port: u16, root: &Path) -> Record {
+fn the_harness_played(port: u16, root: &Path) -> Conclusion {
     the_harness_put_on(port, root);
     let said = as_root(port, root, &format!("{PROGRAM} gestures"));
-    let record: Record = said
+    let record: Conclusion = said
         .lines()
         .find_map(|line| atomos_json::from_str(line).ok())
         .unwrap_or_else(|| panic!("the harness said no record:\n{said}"));

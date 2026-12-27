@@ -5288,7 +5288,8 @@ stage_effect() {
     # last, so that the stage's log ends with what its tests judged, and a
     # test whose record does not keep what its machines answered fails the
     # stage, named, as does a stage that ran targets whose tests kept no
-    # record at all (crates/atomos-ci/src/claims.rs).
+    # record at all (crates/atomos-manual-build/src/claims.rs, which the
+    # driver hands the job to).
     if ! "$ATOMOS_CI_DRIVER" claims counted "$ATOMOS_CI_RECORDS" "$ran"; then
         fail "L3-L4 tests: a test's record does not keep the claims its machines answered (above)"
     fi
