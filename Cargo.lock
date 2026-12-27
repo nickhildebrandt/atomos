@@ -2179,6 +2179,7 @@ name = "atomos-journal"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-programs",
  "atomos-syscall",
  "atomos-testkit",
  "hex",
@@ -4343,6 +4344,7 @@ dependencies = [
  "atomos-error",
  "atomos-image",
  "atomos-image-names",
+ "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-program-manifest",
