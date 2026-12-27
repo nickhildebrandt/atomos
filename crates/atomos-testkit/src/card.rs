@@ -54,7 +54,8 @@ use netlink_packet_route::link::{
 };
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
-use crate::network_namespace::{self, Rtnetlink};
+use crate::netlink::Netlink;
+use crate::network_namespace;
 use crate::timeout::Timeout;
 
 /// How long a card is waited for: its link watch runs about a second after
@@ -116,7 +117,8 @@ pub fn transmitting_within(name: &str, within: std::time::Duration) -> Result<()
         .map_err(failed(name, "a socket of the kernel's announcements"))?;
     atomos_syscall::net::bind(&announced, &SocketAddrNetlink::new(0, LINK_ANNOUNCEMENTS))
         .map_err(failed(name, "the announcements of links joined"))?;
-    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let mut kernel =
+        Netlink::new(netlink::ROUTE).map_err(failed(name, "a route netlink socket"))?;
     let deadline = Instant::now() + within;
     let mut announcement = vec![0_u8; ANNOUNCEMENT];
     loop {
@@ -128,7 +130,7 @@ pub fn transmitting_within(name: &str, within: std::time::Duration) -> Result<()
                 .asked(
                     RouteNetlinkMessage::SetLink(network_namespace::up(card.index)),
                     0,
-                    drop,
+                    drop::<RouteNetlinkMessage>,
                 )
                 .map_err(failed(name, "a request under the routing lock"));
         }
@@ -157,22 +159,27 @@ pub fn transmitting_within(name: &str, within: std::time::Duration) -> Result<()
 /// [`Error`] where no card of the name is there, or the kernel cannot be
 /// asked.
 pub fn observed(name: &str) -> Result<KernelLink, Error> {
-    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let mut kernel =
+        Netlink::new(netlink::ROUTE).map_err(failed(name, "a route netlink socket"))?;
     asked(&mut kernel, name)
 }
 
 /// The card `name`, as `kernel` says it now: an answer without it is the
 /// refusal of a card not there (`ENODEV`).
-fn asked(kernel: &mut Rtnetlink, name: &str) -> Result<KernelLink, Error> {
+fn asked(kernel: &mut Netlink, name: &str) -> Result<KernelLink, Error> {
     let mut message = LinkMessage::default();
     message
         .attributes
         .push(LinkAttribute::IfName(name.to_owned()));
     let mut found = None;
     kernel
-        .asked(RouteNetlinkMessage::GetLink(message), 0, |answer| {
-            found = route::link_in(&answer).or(found.take());
-        })
+        .asked(
+            RouteNetlinkMessage::GetLink(message),
+            0,
+            |answer: RouteNetlinkMessage| {
+                found = route::link_in(&answer).or(found.take());
+            },
+        )
         .and_then(|()| found.ok_or_else(|| Errno::NODEV.into()))
         .map_err(failed(name, "its state asked"))
 }
@@ -317,7 +324,8 @@ pub fn made_over(name: &str, lower: &str, information: Vec<LinkInfo>) -> Result<
 ///
 /// [`Error`] where either card is not there, or the kernel refused.
 pub fn attached(member: &str, controller: &str) -> Result<(), Error> {
-    let mut kernel = Rtnetlink::new().map_err(failed(member, "a route netlink socket"))?;
+    let mut kernel =
+        Netlink::new(netlink::ROUTE).map_err(failed(member, "a route netlink socket"))?;
     let card = asked(&mut kernel, member)?;
     let controlling = asked(&mut kernel, controller)?;
     let mut message = LinkMessage::default();
@@ -326,7 +334,11 @@ pub fn attached(member: &str, controller: &str) -> Result<(), Error> {
         .attributes
         .push(LinkAttribute::Controller(controlling.index));
     kernel
-        .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
+        .asked(
+            RouteNetlinkMessage::SetLink(message),
+            0,
+            drop::<RouteNetlinkMessage>,
+        )
         .map_err(failed(member, &format!("made a port of {controller}")))
 }
 
@@ -338,13 +350,18 @@ pub fn attached(member: &str, controller: &str) -> Result<(), Error> {
 /// [`Error`] where no card of the name is there, or the kernel refused the
 /// MTU: one past what the card carries.
 pub fn mtu(name: &str, mtu: u32) -> Result<(), Error> {
-    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let mut kernel =
+        Netlink::new(netlink::ROUTE).map_err(failed(name, "a route netlink socket"))?;
     let card = asked(&mut kernel, name)?;
     let mut message = LinkMessage::default();
     message.header.index = card.index;
     message.attributes.push(LinkAttribute::Mtu(mtu));
     kernel
-        .asked(RouteNetlinkMessage::SetLink(message), 0, drop)
+        .asked(
+            RouteNetlinkMessage::SetLink(message),
+            0,
+            drop::<RouteNetlinkMessage>,
+        )
         .map_err(failed(name, &format!("its MTU set to {mtu}")))
 }
 
@@ -354,13 +371,14 @@ pub fn mtu(name: &str, mtu: u32) -> Result<(), Error> {
 ///
 /// [`Error`] where no card of the name is there, or the kernel refused.
 pub fn up(name: &str) -> Result<(), Error> {
-    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let mut kernel =
+        Netlink::new(netlink::ROUTE).map_err(failed(name, "a route netlink socket"))?;
     let card = asked(&mut kernel, name)?;
     kernel
         .asked(
             RouteNetlinkMessage::SetLink(network_namespace::up(card.index)),
             0,
-            drop,
+            drop::<RouteNetlinkMessage>,
         )
         .map_err(failed(name, "brought up"))
 }
@@ -374,7 +392,8 @@ pub fn up(name: &str) -> Result<(), Error> {
 /// [`Error`] where no card of the name is there, or the kernel refused the
 /// address: one there already, a length past the family's.
 pub fn addressed(name: &str, address: IpAddr, length: u8) -> Result<(), Error> {
-    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let mut kernel =
+        Netlink::new(netlink::ROUTE).map_err(failed(name, "a route netlink socket"))?;
     let card = asked(&mut kernel, name)?;
     let mut message = AddressMessage::default();
     message.header.index = card.index;
@@ -392,7 +411,7 @@ pub fn addressed(name: &str, address: IpAddr, length: u8) -> Result<(), Error> {
         .asked(
             RouteNetlinkMessage::NewAddress(message),
             NLM_F_CREATE | NLM_F_EXCL,
-            drop,
+            drop::<RouteNetlinkMessage>,
         )
         .map_err(failed(name, &format!("{address}/{length} put on it")))
 }
@@ -404,7 +423,8 @@ fn created(
     information: Vec<LinkInfo>,
     beside: Vec<LinkAttribute>,
 ) -> Result<(), Error> {
-    let mut kernel = Rtnetlink::new().map_err(failed(name, "a route netlink socket"))?;
+    let mut kernel =
+        Netlink::new(netlink::ROUTE).map_err(failed(name, "a route netlink socket"))?;
     let mut message = LinkMessage::default();
     message
         .attributes
@@ -417,7 +437,7 @@ fn created(
         .asked(
             RouteNetlinkMessage::NewLink(message),
             NLM_F_CREATE | NLM_F_EXCL,
-            drop,
+            drop::<RouteNetlinkMessage>,
         )
         .map_err(failed(name, "made"))
 }
