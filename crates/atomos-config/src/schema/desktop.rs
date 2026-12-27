@@ -100,6 +100,19 @@ pub const CONSOLES_WORD: &str = "consoles-onto-the-screen";
 /// `atomos_init::boot::CONSOLES_UNIT`, held equal to it alike.
 pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
 
+/// The session's unit, without `.service`: the person logged in on the
+/// first console, and the compositor in the session. Named here for the
+/// module that writes it and the claims that ask the machine about it.
+pub const SESSION: &str = "atomos-desktop";
+
+/// How long the atomos Desktop's compositor may go without telling systemd
+/// it is alive (`WatchdogSec=`) -- a person's session's and a graphical
+/// kiosk's alike, one program with one loop: past it, systemd takes it for
+/// hung -- stopped by a signal, or caught in a loop -- and ends it, and the
+/// unit's own `Restart=` decides what follows. Its loop tells systemd every
+/// half of it.
+pub const COMPOSITOR_WATCHDOG: &str = "10s";
+
 /// The units systemd's emergency and rescue modes run their shell in, over
 /// each of which the desktop's module lays a drop-in that starts
 /// [`CONSOLES_UNIT`] before it. `atomos_init::slot::RESCUE_UNITS`, held
