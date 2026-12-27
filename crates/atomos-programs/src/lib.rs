@@ -646,11 +646,12 @@ pub fn beside() -> Vec<&'static Program> {
 /// image (roadmap M8.29), the power service, whose module runs on every
 /// machine too: power managed by what the hardware has, never by a
 /// machine's role (Q-631, decision 0202, roadmap M12.104), the health
-/// watch, which watches every machine's hardware (roadmap M7.16), and the
+/// watch, which watches every machine's hardware (roadmap M7.16), the
 /// self-test of the disks atomos holds whole, which the health module lays
-/// into every image (roadmap M7.92).
+/// into every image (roadmap M7.92), and the generator of the layers'
+/// memory, whose module runs on every machine as well (decision 0152).
 #[must_use]
-pub fn every_image() -> [&'static Program; 7] {
+pub fn every_image() -> [&'static Program; 8] {
     [
         &INIT,
         &TIME,
@@ -659,6 +660,7 @@ pub fn every_image() -> [&'static Program; 7] {
         &POWER,
         &NODE_HEALTH,
         &DISK_SELF_TEST,
+        &LAYERS_GENERATOR,
     ]
 }
 
@@ -940,12 +942,13 @@ mod tests {
     /// Requirement: every image carries the init, the time service
     /// (decision 0207), the USB admission service (decision 0310), atomos
     /// Setup's install program (roadmap M8.29), the power service (roadmap
-    /// M12.104), the health watch (roadmap M7.16) and the self-test of the
-    /// disks atomos holds whole (roadmap M7.92), whatever its configuration,
-    /// each a program of the crate's own list that an image carries.
-    /// Technique: one case a program. Oracle: the seven programs, by name.
+    /// M12.104), the health watch (roadmap M7.16), the self-test of the
+    /// disks atomos holds whole (roadmap M7.92) and the generator of the
+    /// layers' memory (decision 0152), whatever its configuration, each a
+    /// program of the crate's own list that an image carries. Technique:
+    /// one case a program. Oracle: the eight programs, by name.
     #[test]
-    fn every_image_carries_the_init_time_admission_setup_power_and_health_of_the_list() {
+    fn every_image_carries_the_init_time_admission_setup_power_health_and_layers_of_the_list() {
         let every = every_image();
         assert_eq!(
             every.map(|carried| carried.name),
@@ -956,7 +959,8 @@ mod tests {
                 "atomos-setup",
                 "atomos-power",
                 "atomos-node-health",
-                "atomos-disk-self-test"
+                "atomos-disk-self-test",
+                "atomos-layers-generator"
             ]
         );
         for carried in every {

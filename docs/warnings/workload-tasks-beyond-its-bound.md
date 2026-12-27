@@ -7,15 +7,15 @@ error, never acknowledged.
 ## What it says
 
 Every machine bounds its workload's tasks by its memory: as many processes
-as half of the workload's throttle holds, each at 280 KiB, laid by
-`atomos-init` at every start ([decision 0152](../decisions/0152-layer-isolation.md)
+as half of the workload's throttle holds, each at 280 KiB, laid by the
+layers' generator (`atomos-layers-generator`) at every start ([decision 0152](../decisions/0152-layer-isolation.md)
 §4, [measurement 0432](../measurements/0432-the-cost-of-a-process-and-the-workload-s-task-bound.md)).
 The build reckons the same bound at the image's least memory -- what the
 image needs at the minimum, as its record says it -- out of the `MemTotal`
 a machine of that memory reads, less what the kernel keeps before it
 ([measurement 0240](../measurements/0240-the-memory-each-built-part-holds.md):
 80 MiB, 17.5 MiB a gibibyte, and 64 MiB of bounce buffers above 2 GiB), as
-`atomos-init` works it out of `MemTotal` at every start; and it sums the ceilings
+the generator works it out of `MemTotal` at every start; and it sums the ceilings
 the workload's units declare: each unit's `TasksMax=`, times the instances
 a socket of its accepts at once (`MaxConnections=`) or the image starts of
 a template. Where the sum is more than the bound, the build is refused. It
