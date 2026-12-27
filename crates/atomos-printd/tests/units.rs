@@ -80,7 +80,7 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_netw
         ("RestrictNamespaces", "yes"),
         ("LockPersonality", "yes"),
         ("SystemCallArchitectures", "native"),
-        ("SystemCallFilter", "@system-service"),
+        ("SystemCallFilter", "@system-service memfd_secret"),
         ("SystemCallErrorNumber", "EPERM"),
         ("MemoryDenyWriteExecute", "yes"),
         ("UMask", "0077"),

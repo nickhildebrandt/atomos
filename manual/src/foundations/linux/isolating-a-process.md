@@ -146,7 +146,7 @@ mechanism into a line of the unit:
 | `ProtectHome=yes`, `PrivateTmp=yes` | mount namespace | no home directories; a `/tmp` of its own |
 | `PrivateNetwork=yes` | network namespace | no network but loopback |
 | `RestrictAddressFamilies=` | seccomp | only the socket families it names |
-| `SystemCallFilter=@system-service` | seccomp | only the calls of an ordinary service |
+| `SystemCallFilter=@system-service memfd_secret` | seccomp | only the calls of an ordinary service, and the one that makes memory the kernel itself does not map, which every secret is kept in |
 | `ProtectKernelTunables=yes` and the like | mount namespace | `/proc/sys` and `/sys` read-only |
 | `DevicePolicy=closed`, `DeviceAllow=` | cgroup device filter | only the devices it names |
 | `MemoryMax=`, `TasksMax=` | control groups | a limit of its own |
@@ -180,8 +180,8 @@ from 0, confined, to 10, exposed.
 
 - Every service atomos writes runs with one hardening baseline: no new
   privileges, `ProtectSystem=strict`, a private `/tmp`, an empty capability
-  bounding set unless something is granted, `@system-service` as its system
-  call filter, a closed device policy, no write-and-execute memory and a
+  bounding set unless something is granted, `@system-service` and `memfd_secret`
+  as its system call filter, a closed device policy, no write-and-execute memory and a
   network namespace of its own when it reaches no network. A daemon a
   package ships gets a hardening drop-in of its own, and each is held to an
   exposure ceiling measured with `systemd-analyze security`.

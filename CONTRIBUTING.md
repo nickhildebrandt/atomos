@@ -263,7 +263,15 @@ PAM):
   `unlinkat`, `renameat2`, `fstatfs`, `syncfs`, `getrandom` -- moved the
   same way on 2026-12-24, so that the CI's driver replaces and moves as
   every program does (§5d rule 52); `atomos-syscall`'s own functions of
-  those names hand them on.
+  those names hand them on. It grew once, by the owner's decision
+  D-20261224-1434-23 ([decision
+  0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
+  its amendment of 2026-12-27): secret memory -- `memfd_secret(2)`, the
+  guarded region it is mapped in, its pages made, and a part's slice lent
+  to read and to write (that crate's SC-17, SC-18) -- in
+  `atomos-syscall-process`'s `raw/memory.rs`, the one crate beneath both
+  `atomos-syscall` and `atomos-secret`, which holds every secret through it
+  and stays `#![forbid(unsafe_code)]`; the page size moved there with it.
 
   It moved out a second time, and grew by no call: Linux-PAM, the login
   daemon's binding (desktop-quality DQ-12), is `atomos-pam`, its `raw`
@@ -1893,7 +1901,7 @@ can test.
 | `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
-| `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
+| `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on atomos-syscall-process's secret memory and no OpenSSL, which every crate reaches, PID 1 among them |
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
@@ -1962,7 +1970,7 @@ can test.
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
-| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
+| `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, the namespaces it leaves, a network card's index and flags, what the kernel says under `/proc` of a process group's processes and their threads, `openat2(2)`, a file opened beneath a directory through no symbolic link, and the control groups its processes are measured in, the one reader of their `cpu.stat` and `memory.peak`; secret memory, `memfd_secret(2)`'s, in guarded regions cut into parts -- the one place a secret's memory is made -- and the page size; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
 | `atomos-serving` | The serving loop of atomos's socket services (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per user by typed caps, each counted for the user the kernel names, a service's own stop signals and its readiness told to the service manager |
@@ -3051,9 +3059,9 @@ inherited from the workspace, each by the crate it is:
   and `atomos-terminal-text`, through which it escapes and measures every
   text it is handed; `atomos-tui` on the first too,
   the terminal's echo, on `atomos-syscall`, which reads a typed line a byte
-  at a time, and on `atomos-secret`, a leaf on nothing of this project,
+  at a time, and on `atomos-secret`, on `atomos-syscall-process` alone,
   whose `SecretBox` a typed secret is kept in, the one secret type of
-  atomos's own (decision 0156). Every tool shows and asks through them,
+  atomos's own, its bytes in secret memory (decision 0156). Every tool shows and asks through them,
   and they cannot reach into what they show.
 - `atomos-publicsuffix` depends on nothing of this project. It is the
   Public Suffix List's one reader, for the DHCP client, which refuses a

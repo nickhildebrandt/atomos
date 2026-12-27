@@ -21,7 +21,7 @@
 //! HPKE.
 
 use atomos_openssl::symm::Cipher;
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 
 use crate::Refused;
 use crate::key::agreement::{Agreeing, X25519};
@@ -90,11 +90,11 @@ pub fn wrap(recipient: &PublicKey, label: &[u8], plain: &[u8]) -> Result<Stanza,
 }
 
 /// The plaintext of `stanza`, with `holder`'s Ed25519 key and the `label`
-/// it was wrapped under, in a box that wipes it; nothing where it does not
+/// it was wrapped under, in secret memory; nothing where it does not
 /// open -- another key's, another label's, or one changed. Why it does not
 /// is said to nobody.
 #[must_use]
-pub fn unwrap(holder: &PrivateKey, label: &[u8], stanza: &Stanza) -> Option<SecretBox<Vec<u8>>> {
+pub fn unwrap(holder: &PrivateKey, label: &[u8], stanza: &Stanza) -> Option<Buffer> {
     let own = holder.montgomery().ok()?;
     let blob = blob(&holder.public().ok()?).ok()?;
     let (body, tag) = stanza
@@ -103,16 +103,23 @@ pub fn unwrap(holder: &PrivateKey, label: &[u8], stanza: &Stanza) -> Option<Secr
     let point = own.public().ok()?;
     let shared = own.agreed(&stanza.share).ok()?;
     let wrapping = wrapping_key(&blob, label, &shared, &stanza.share, &point).ok()?;
-    let opened = atomos_openssl::symm::decrypt_aead(
-        Cipher::chacha20_poly1305(),
+    // Opened straight into secret memory, room made first for the body and
+    // a block of the cipher's.
+    let cipher = Cipher::chacha20_poly1305();
+    let mut opened = Buffer::new();
+    opened.resize(body.len() + cipher.block_size());
+    let length = atomos_openssl::symm::decrypt_aead(
+        cipher,
         wrapping.expose_secret(),
         Some(&NONCE),
         &[],
         body,
         tag,
+        opened.expose_secret_mut(),
     )
     .ok()?;
-    Some(SecretBox::new(Box::new(opened)))
+    opened.truncate(length);
+    Some(opened)
 }
 
 /// The key's wire encoding, as SSH writes an Ed25519 key (RFC 8709, section
@@ -133,7 +140,7 @@ fn blob(key: &PublicKey) -> Result<Vec<u8>, Error> {
 fn wrapping_key(
     blob: &[u8],
     label: &[u8],
-    shared: &SecretBox<Vec<u8>>,
+    shared: &SecretBox<[u8; X25519]>,
     share: &[u8],
     point: &[u8],
 ) -> Result<SecretBox<[u8; X25519]>, Refused> {
@@ -239,7 +246,7 @@ mod tests {
         assert_eq!(stanza.share.len(), 32);
         assert_eq!(stanza.body.len(), plain.len() + TAG);
         let opened = unwrap(&holder, LABEL, &stanza).expect("it opens");
-        assert_eq!(opened.expose_secret().as_slice(), plain);
+        assert_eq!(opened.expose_secret(), plain);
         assert!(
             unwrap(&other, LABEL, &stanza).is_none(),
             "another key opens nothing"

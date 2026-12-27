@@ -153,16 +153,13 @@ impl Profiles {
     /// The profile in the file `name`.
     fn read(&self, name: &str) -> Result<Profile, Unread> {
         let path = self.directory.join(name);
-        // Read into a box wiped when it goes, with room for the longest
-        // file and one byte more, so that it never grows and leaves a copy
-        // of a secret behind.
-        let mut bytes = profile::buffer();
-        let opened = File::open(&path).and_then(|file| {
-            file.take(LONGEST_FILE + 1)
-                .read_to_end(bytes.expose_secret_mut())
-                .map(drop)
-        });
-        opened.map_err(Unread::File)?;
+        // Read into secret memory, wiped when it goes: the longest file and
+        // one byte more, so that a longer one is refused for what it is.
+        let longest =
+            usize::try_from(LONGEST_FILE).map_or(usize::MAX, |longest| longest.saturating_add(1));
+        let bytes = File::open(&path)
+            .and_then(|file| atomos_secret::whole(&mut file.take(LONGEST_FILE + 1), longest))
+            .map_err(Unread::File)?;
         profile::read(bytes.expose_secret()).map_err(Unread::Profile)
     }
 }

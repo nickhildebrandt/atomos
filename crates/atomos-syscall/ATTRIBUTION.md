@@ -109,7 +109,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/mm/` -- memory maps, their protection and advice; nothing of atomos maps memory through this crate
 - `rustix:src/msan.rs` -- MemorySanitizer's annotations of rustix's raw system calls; this crate calls the C library, which the sanitizer sees itself
 - `rustix:src/not_implemented.rs` -- rustix's documentation of what it does not implement; no code
-- `rustix:src/param/` -- `sysconf` and the auxiliary vector; the page size is a `sysconf` call of the crate's own (`raw/system.rs`)
+- `rustix:src/param/` -- `sysconf` and the auxiliary vector; the page size is a `sysconf` call of atomos's own, in atomos-syscall-process's `raw/memory.rs`
 - `rustix:src/pipe.rs` -- pipes, `splice` and `tee`; a pipe atomos needs is the standard library's `std::io::pipe`
 - `rustix:src/prctl.rs` -- rustix's `prctl` helpers; each `prctl` atomos makes is a call of its own, in `raw/thread.rs` here and `raw/process.rs` of atomos-syscall-process
 - `rustix:src/runtime_5edd8d90a46b646a.rs` -- the interface for runtimes in place of a C library, such as Origin; atomos runs on the C library

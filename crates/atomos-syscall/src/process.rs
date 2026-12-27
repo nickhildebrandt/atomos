@@ -112,6 +112,10 @@ pub enum Resource {
     /// it as the stack grows, so a limit lowered while the program runs
     /// holds, and a growth past it ends the program with `SIGSEGV`.
     Stack,
+    /// `RLIMIT_MEMLOCK`: the bytes of memory it may lock, which the secret
+    /// memory it holds counts against (decision 0156's amendment of
+    /// 2026-12-27).
+    MemoryLock,
 }
 
 impl Resource {
@@ -126,6 +130,7 @@ impl Resource {
             Self::Data => libc::RLIMIT_DATA,
             Self::Processes => libc::RLIMIT_NPROC,
             Self::Stack => libc::RLIMIT_STACK,
+            Self::MemoryLock => libc::RLIMIT_MEMLOCK,
         }
     }
 }
@@ -896,6 +901,7 @@ mod tests {
             (Resource::Stack, kernel::RLIMIT_STACK),
             (Resource::Data, kernel::RLIMIT_DATA),
             (Resource::Processes, kernel::RLIMIT_NPROC),
+            (Resource::MemoryLock, kernel::RLIMIT_MEMLOCK),
         ] {
             assert_eq!(resource.raw(), number, "{resource:?}");
         }

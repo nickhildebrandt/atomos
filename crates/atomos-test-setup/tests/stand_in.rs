@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_journal::Priority;
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_test_setup::{Failure, run};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
 use atomos_tpm::nv::Held;
@@ -69,7 +69,7 @@ impl Image {
         vault
             .put(
                 "wlan_office",
-                &SecretBox::new(Box::new(b"the wireless passphrase".to_vec())),
+                &Buffer::from(&b"the wireless passphrase"[..]),
             )
             .expect("put");
         let at = |name: &str| directory.join(name);
@@ -212,11 +212,7 @@ fn the_device_s_key_is_made_kept_beside_each_seal_and_opens_there() {
     let carried = std::fs::read_to_string(&image.vault).expect("read");
     let on_device = Vault::open_on_device(&carried, &master, key).expect("it opens");
     assert_eq!(
-        on_device
-            .get("wlan_office")
-            .expect("held")
-            .expose_secret()
-            .as_slice(),
+        on_device.get("wlan_office").expect("held").expose_secret(),
         b"the wireless passphrase"
     );
     // The image's own key opens no part the device keeps.

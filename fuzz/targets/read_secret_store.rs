@@ -30,7 +30,7 @@ fn exercise(data: &[u8]) {
             .all(|id| store.collections.contains_key(id))
     );
     assert_eq!(store.length(), data.len());
-    assert_eq!(store.bytes().expose_secret().as_slice(), data);
+    assert_eq!(store.bytes(), data);
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).

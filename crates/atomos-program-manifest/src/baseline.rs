@@ -52,8 +52,19 @@ pub const BASELINE: &[(&str, &str)] = &[
     ("RestrictNamespaces", "yes"),
     ("LockPersonality", "yes"),
     ("SystemCallArchitectures", "native"),
-    // The set a well-behaved service uses, and nothing beyond it.
-    ("SystemCallFilter", "@system-service"),
+    // The set a well-behaved service uses, and nothing beyond it but
+    // `memfd_secret(2)`, which systemd puts in no set: every secret
+    // atomos-secret's types hold is kept in the memory it makes, which the
+    // kernel itself does not map, and a program refused it ends saying so
+    // -- it never falls back to ordinary memory. In the baseline, not in
+    // each holder's own filter as archreview-r56 had it (the coordinator's
+    // ruling of 2026-12-27, decision 0156's amendment of that day, item
+    // 6): the call gives a program memory of its own alone, bounded by its
+    // memory-lock limit; nearly every program links the secret type
+    // through a shared crate, and a refused call would end it. A program
+    // that holds no secret makes no such call: the memory is made at its
+    // first secret.
+    ("SystemCallFilter", "@system-service memfd_secret"),
     ("SystemCallErrorNumber", "EPERM"),
     // No page is both writable and executable, so nothing this service was
     // talked into downloading becomes something it runs. The runtimes that

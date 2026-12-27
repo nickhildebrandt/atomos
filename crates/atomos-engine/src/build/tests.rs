@@ -642,7 +642,7 @@ mod allowances {
         let weights =
             super::super::allowed(&plan, (&catalogue, &laying), &crate::progress::Silent, 0);
         super::super::grown(&mut plan, &weights);
-        let page = u64::try_from(atomos_syscall::system::page_size().expect("a page size"))
+        let page = u64::try_from(atomos_syscall_process::memory::page_size().expect("a page size"))
             .expect("a page size");
         let rooms: Vec<Option<Room>> = plan.steps.iter().map(|planned| planned.step.room).collect();
         let (laid, vim) = (room.and((150 * page, 150)), room.and((1000 * page, 1000)));

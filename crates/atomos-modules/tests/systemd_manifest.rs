@@ -193,9 +193,12 @@ fn a_service_whose_helpers_confine_themselves_is_allowed_the_calls_that_do_it() 
     // systemd reads the lines in order (systemd.exec(5)).
     assert_eq!(
         filters(Helpers::Confined),
-        ["@system-service", "@sandbox", "~@privileged"]
+        ["@system-service memfd_secret", "@sandbox", "~@privileged"]
     );
-    assert_eq!(filters(Helpers::None), ["@system-service", "~@privileged"]);
+    assert_eq!(
+        filters(Helpers::None),
+        ["@system-service memfd_secret", "~@privileged"]
+    );
 }
 
 #[test]

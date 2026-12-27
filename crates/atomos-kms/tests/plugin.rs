@@ -60,7 +60,7 @@ proptest! {
         let opened = plugin
             .decrypt(&decrypt_request(sealed.ciphertext, sealed.key_id))
             .expect("opened");
-        prop_assert_eq!(opened.plaintext.expose_secret().as_slice(), seed.as_slice());
+        prop_assert_eq!(opened.plaintext.expose_secret(), seed.as_slice());
     }
 
     /// Two clusters, two generations or two keys never share a key ID.
@@ -251,7 +251,7 @@ fn the_calls_answer_in_the_order_an_api_server_makes_them() {
         .expect("a status answered");
     let expected = plugin.status();
     assert_eq!(expected.healthz, HEALTHY);
-    assert_eq!(status.expose_secret(), &expected.written());
+    assert_eq!(status.expose_secret(), expected.written().as_slice());
     let key_id = plugin.key_id().to_string();
     assert!(key_id.starts_with("office.3."), "{key_id}");
     // EncryptRequest { plaintext = 1: 32 bytes of 0x11, uid = 2: "u" }.
@@ -281,7 +281,7 @@ fn the_calls_answer_in_the_order_an_api_server_makes_them() {
         .answer(Method::Decrypt, &request)
         .expect("a seed opened");
     assert_eq!(
-        decrypted.expose_secret().as_slice(),
+        decrypted.expose_secret(),
         [&[0x0a, 0x20][..], &[0x11; SEED]].concat()
     );
 }
