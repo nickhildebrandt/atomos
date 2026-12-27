@@ -507,14 +507,20 @@ pub fn forwarded(
     failure: &connection::Error,
     unanswered: &str,
 ) -> Result<Message, Error> {
-    Ok(match failure {
-        connection::Error::Refused { name, text } if Word::of(name).callee_s() => {
-            Message::error(call, name, text)?
-        }
-        other => Message::error(
+    // A name the callee answered came off the wire and reads as one; it is
+    // relayed as it came, never coined anew (decision 0319).
+    let relayed = match failure {
+        connection::Error::Refused { name, text } if Word::of(name).callee_s() => names::ErrorName::read(name)
+            .ok()
+            .map(|name| (name, text)),
+        _ => None,
+    };
+    Ok(match relayed {
+        Some((name, text)) => Message::relaying_error(call, &name, text)?,
+        None => Message::error(
             call,
             GENERAL_ERROR,
-            &format!("{unanswered}: {}", atomos_error::said(other)),
+            &format!("{unanswered}: {}", atomos_error::said(failure)),
         )?,
     })
 }

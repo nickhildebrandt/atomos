@@ -256,12 +256,16 @@ pub fn availability_of(word: &str) -> Option<ActionAvailability> {
 
 #[cfg(test)]
 mod tests {
-    //! The table and logind's words, read without a bus.
+    //! The table and logind's words, read without a bus; and the
+    //! interfaces of logind's the session calls, each made at run time as
+    //! the constants are made at compile time, where no test reaches the
+    //! making.
 
     use atomos_dbus::availability::ActionAvailability as Availability;
     use atomos_dbus::value::Value;
+    use atomos_namespace::{ReverseDomainName, Standard};
 
-    use super::{Action, MANAGER, MANAGER_PATH, availability_of};
+    use super::{Action, MANAGER, MANAGER_PATH, SESSION, USER, availability_of, freedesktop};
 
     /// Verifies: R23.15. Technique: partition. Oracle: specification.
     #[test]
@@ -343,17 +347,6 @@ mod tests {
         }
         assert_eq!(Action::of_method("Shutdown"), None);
     }
-}
-
-#[cfg(test)]
-mod tests {
-    //! The interfaces of logind's the session calls, each made at run time
-    //! as the constants are made at compile time, where no test reaches
-    //! the making.
-
-    use atomos_namespace::{ReverseDomainName, Standard};
-
-    use super::{MANAGER, SESSION, USER, freedesktop};
 
     /// Verifies: REQ-NAMESPACE-11. Technique: partition (each of logind's
     /// interfaces the session names). Oracle: specification, logind's

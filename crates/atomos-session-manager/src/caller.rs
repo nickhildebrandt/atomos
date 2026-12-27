@@ -34,8 +34,9 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
+use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::Value;
 use atomos_peer::Refusal;
 use atomos_peer::unit::{self, session_part};
@@ -125,7 +126,7 @@ pub fn judged(
     };
     let mut answer = Message::method_call(BUS_PATH, "GetConnectionCredentials")
         .and_then(|question| question.with_interface(BUS))
-        .and_then(|question| question.with_destination(BUS))
+        .and_then(|question| question.with_destination(BUS.word()))
         .and_then(|question| question.with_body(vec![sender.as_str().into()]))
         .map_err(connection::Error::Message)
         .and_then(|question| connection.call(&question, within))
