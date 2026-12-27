@@ -65,6 +65,9 @@ atomos-syscall-process = { workspace = true }
 # a clock its keeper set and only there (decision 0078, as amended
 # 2026-12-26).
 atomos-time-record = { workspace = true }
+# The grammar its manifest is written in -- a name, a version and a
+# digest -- which the rollout reads by too (decisions 0067 and 0098).
+atomos-update-interface = { workspace = true }
 # An administrator's key and the OpenSSH signature it makes, checked as every
 # signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }
