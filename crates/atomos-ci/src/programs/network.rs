@@ -172,7 +172,7 @@ pub fn said(network: Network) -> &'static str {
 pub enum Unmade {
     /// The loopback's `ip` could not be run.
     #[error(transparent)]
-    Loopback(#[from] crate::process::Error),
+    Loopback(#[from] atomos_syscall_process::supervision::Error),
     /// The loopback's `ip` refused.
     #[error("{IP} link set lo up ended with status {status}: {said}")]
     LoopbackRefused {

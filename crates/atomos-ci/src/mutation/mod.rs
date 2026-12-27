@@ -88,12 +88,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_conformance::coverage::CORE;
+use atomos_syscall_process::supervision::{Deadline, Exit, Waited};
 
 use crate::continuous::mutants::{self, Mutant};
 use crate::continuous::outcomes::{self, Baseline};
 use crate::continuous::results::LISTS;
 use crate::model::Tier;
-use crate::process::{Exit, Program, Waited};
+use crate::process::Program;
 use crate::replay::Setting;
 use crate::run::Outcome;
 
@@ -394,7 +395,7 @@ pub enum Error {
         program: String,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// `df` said no room that could be read.
     #[error("df could not say the room under {}: {said}", path.display())]
@@ -938,7 +939,10 @@ pub fn removed(path: &Path) -> Result<(), std::io::Error> {
 /// # Errors
 ///
 /// It could not be run.
-fn ran(program: &Program, within: Duration) -> Result<crate::process::Said, Error> {
+fn ran(
+    program: &Program,
+    within: Duration,
+) -> Result<atomos_syscall_process::supervision::Said, Error> {
     program.output(within).map_err(|source| Error::Run {
         program: program.said(),
         source,
@@ -1307,7 +1311,12 @@ pub fn mutated(
             // The job was asked to end: the copies still running go with
             // it, ended as their values are dropped.
             (Ok(_), Some(asked)) => Ok(asked),
-            (Ok(running), None) => running.wait(within, Some(&setting.stop)),
+            // Each held to `within` of its own start, as the copies were
+            // started side by side.
+            (Ok(running), None) => running.wait(
+                &mut Deadline::since(running.began(), within),
+                Some(&setting.stop),
+            ),
         };
         if let Ok(asked @ (Waited::Interrupted(_) | Waited::Stopped)) = result {
             ending = Some(asked);
@@ -1387,6 +1396,9 @@ pub fn ended(
         Ok(Waited::Overran) => Err(failed(format!(
             "cargo-mutants ran past {} s and was ended: {named}",
             within.as_secs()
+        ))),
+        Ok(Waited::Excess) => Err(failed(format!(
+            "cargo-mutants said more than its cap and was ended: {named}"
         ))),
         Err(error) => Err(failed(format!(
             "cargo-mutants could not be run: {}",

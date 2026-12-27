@@ -90,7 +90,7 @@ fn the_replay_is_a_program_of_the_driver_s_own_that_another_job_s_failure_ends()
 /// program asked to end, with no run and no reaper around it; error
 /// guessing (a target deaf to `SIGTERM`). Oracle: decision 0200 -- the
 /// replay ends what it runs, its group of its own, and itself with 128 and
-/// the signal's number -- and `crate::process::RELAYED`: the deaf target
+/// the signal's number -- and `atomos_syscall_process::supervision::RELAYED`: the deaf target
 /// is ended well within the run's grace to the replay, never left behind.
 #[test]
 fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal() {
@@ -134,7 +134,7 @@ fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal()
     assert_eq!(status.code(), Some(128 + 15), "{status:?}: {all}");
     // Ended by the replay, a grace shorter than its own, and reaped.
     assert!(
-        took < atomos_ci::process::GRACE,
+        took < atomos_syscall_process::supervision::GRACE,
         "{took:?}: the deaf target was given the whole grace"
     );
     assert!(

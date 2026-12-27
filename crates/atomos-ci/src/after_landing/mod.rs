@@ -1143,9 +1143,12 @@ fn judged(
     if let Some(base) = base {
         program = program.env(crate::base::VARIABLE, base);
     }
-    let ended = program
-        .start(&file, None)
-        .and_then(|mut started| started.finished(places.wall, None));
+    let ended = program.start(&file, None).and_then(|mut started| {
+        started.finished(
+            &mut atomos_syscall_process::supervision::Deadline::within(places.wall),
+            None,
+        )
+    });
     output.relayed(std::fs::read(&log).unwrap_or_default());
     let run = listed_runs(&runs)
         .into_iter()
@@ -1153,7 +1156,7 @@ fn judged(
     let jobs = run.as_deref().is_some_and(any_started);
     let (status, cut) = match ended {
         Ok(exit) => (Some(exit.status()), false),
-        Err(crate::process::Error::Overran { .. }) => (None, true),
+        Err(atomos_syscall_process::supervision::Error::Overran { .. }) => (None, true),
         Err(error) => {
             output.error(&format!("the tier's run: {}", atomos_error::said(&error)));
             (None, false)

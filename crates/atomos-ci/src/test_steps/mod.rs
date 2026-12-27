@@ -192,7 +192,7 @@ pub enum Error {
         what: &'static str,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// cargo named no host.
     #[error("cargo -vV names no host")]

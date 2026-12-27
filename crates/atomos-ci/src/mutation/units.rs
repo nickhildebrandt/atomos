@@ -152,7 +152,7 @@ pub enum Error {
         program: String,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// Git refused.
     #[error("{program} failed: {said}")]
