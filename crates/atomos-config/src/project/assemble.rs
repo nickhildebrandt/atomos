@@ -6,11 +6,14 @@
 
 use atomos_yaml::Spanned;
 
-use super::check::{every_variable_used, the_internet_said_where_nobody_provides};
+use super::check::{
+    allowances_held_by_a_resolver, allowances_reach_their_clients, every_variable_used,
+    the_internet_said_where_nobody_provides,
+};
 use super::{
-    Attachment, DEVICE, Entry, FILE, Instances, ImageFile, Project, ProjectNetwork, backups,
-    cluster, host_keys, introduce, links, image_with, network_plan, one_provider_each, pair,
-    plane, read, refused,
+    Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, backups,
+    cluster, host_keys, image_with, introduce, links, network_plan, one_provider_each, pair, plane,
+    read, refused,
 };
 use crate::error::{Error, Location};
 use crate::schema::networks::{Addressing, Dhcp, Fixed, Internet, Network, Pppoe, Role};
