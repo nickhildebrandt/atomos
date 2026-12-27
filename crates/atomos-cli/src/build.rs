@@ -2391,7 +2391,7 @@ mod tests {
             super::summary(
                 &display,
                 &named,
-                &read,
+                (&read, &claimed),
                 &Built {
                     mirror: None,
                     ..built()
