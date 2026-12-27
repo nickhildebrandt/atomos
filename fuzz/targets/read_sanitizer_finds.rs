@@ -40,7 +40,8 @@ fn exercise(data: &[u8]) {
             );
         }
     } else if let Ok(mut rows) = sanitizers::read(&text) {
-        let again = sanitizers::read(&sanitizers::write(&rows)).expect("written reads");
+        let written = sanitizers::write(&rows).expect("rows read are written");
+        let again = sanitizers::read(&written).expect("written reads");
         rows.sort();
         assert_eq!(again, rows);
     }

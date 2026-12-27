@@ -754,14 +754,11 @@ impl Record {
             .iter()
             .map(|(name, value)| (name.clone(), value.as_str()))
             .collect();
-        journal.record(&Entry {
-            priority: self.priority,
-            message: &self.text,
-            identity: Some(self.message),
-            fields: &fields,
-            location: self.location,
-            audit: false,
-        });
+        journal.record(
+            &Entry::new(self.priority, self.message, &self.text)
+                .with(&fields)
+                .at(self.location),
+        );
     }
 
     /// The value of its field `name`, where it has one.

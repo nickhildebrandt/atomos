@@ -134,10 +134,11 @@ fn the_program_without_a_home_says_so_and_ends() {
         let (code, said) = ended(run);
         assert_eq!(code, Some(1));
         assert!(
-            said.ends_with(
-                "<3>atomos-portal: the person's files have no place: \
-                 neither XDG_CONFIG_HOME nor HOME names an absolute path\n"
-            ),
+            said.ends_with(&format!(
+                "<3>[{}] the person's files have no place: \
+                 neither XDG_CONFIG_HOME nor HOME names an absolute path\n",
+                PORTAL_ENDED.name
+            )),
             "{home:?}: {said}"
         );
     }

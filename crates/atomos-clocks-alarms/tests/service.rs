@@ -37,6 +37,7 @@ use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{ran_for, until, until_within};
 use atomos_journal::Priority;
+use atomos_journal::message::clocks_alarms::ALARMS_SERVICE_NOT_STARTED;
 use atomos_palette::Accent;
 use atomos_shell_interface::interface::{GET_ITEMS, ITEMS_CHANGED};
 use atomos_shell_model::provided::{Item, LIVE_ITEMS, Time};
@@ -1788,10 +1789,11 @@ fn the_program_ends_failed_where_no_state_directory_is_named() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(
-        String::from_utf8_lossy(&output.stderr).contains(
-            "<3>there is no place to keep the alarms and timers: \
-             neither XDG_STATE_HOME nor HOME names an absolute path\n"
-        ),
+        String::from_utf8_lossy(&output.stderr).contains(&format!(
+            "<3>[{}] there is no place to keep the alarms and timers: \
+             neither XDG_STATE_HOME nor HOME names an absolute path\n",
+            ALARMS_SERVICE_NOT_STARTED.name
+        )),
         "{output:?}"
     );
 }

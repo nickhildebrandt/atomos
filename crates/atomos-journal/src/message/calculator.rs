@@ -79,4 +79,30 @@ messages! {
                  copied from has ended, the clipboard may be empty.",
         finding: None,
     };
+
+    /// The search provider's helper for calculations could not be started.
+    CALCULATOR_SEARCH_NOT_ASKABLE = Message {
+        id: 0x66a5_0820_6eb3_4f70_9878_f4a2_70f4_210d,
+        name: "calculator-search-not-askable",
+        subject: "The Calculator's search answers no calculation",
+        explanation: "The Calculator's search provider could not start the confined helper that \
+                      calculates what the shell's search asks, so the search shows no result of \
+                      the Calculator's while it runs. The entry says why.",
+        remedy: "See why the helper could not be started: its program missing or its \
+                 confinement refused points to the image.",
+        finding: None,
+    };
+
+    /// A calculation the shell's search asked was not answered.
+    CALCULATOR_SEARCH_NOT_ANSWERED = Message {
+        id: 0xa45b_b40c_25a0_44ef_a946_08b0_dc6d_68f8,
+        name: "calculator-search-not-answered",
+        subject: "A search's calculation was not answered",
+        explanation: "The helper that calculates for the shell's search did not answer one \
+                      question in time or failed on it, and the search shows no result of the \
+                      Calculator's for it. The next question is asked again.",
+        remedy: "Nothing, where it happens now and then. Where every search goes unanswered, \
+                 see the helper's own entries.",
+        finding: None,
+    };
 }

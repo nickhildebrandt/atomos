@@ -1380,11 +1380,20 @@ mod tests {
                 Some(42),
                 "failure",
             ),
-            (Dropped::Overran { pid: None, judged }, None, "dispatch"),
+            (
+                Dropped::Overran {
+                    pid: None,
+                    judged,
+                    costs: Costs::default(),
+                },
+                None,
+                "dispatch",
+            ),
             (
                 Dropped::Hogged {
                     pid: Some(9),
                     judged,
+                    costs: Costs::default(),
                 },
                 Some(9),
                 "window",

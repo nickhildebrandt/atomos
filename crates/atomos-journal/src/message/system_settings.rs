@@ -94,4 +94,17 @@ messages! {
                  names.",
         finding: None,
     };
+
+    /// A page was asked for by a name Settings has no page of.
+    SYSTEM_SETTINGS_PANEL_UNKNOWN = Message {
+        id: 0xa473_bef0_34a9_4558_9182_eb94_c142_a6b4,
+        name: "system-settings-panel-unknown",
+        subject: "A page of Settings was asked for that it has not",
+        explanation: "The shell's search asked Settings to show a page by a name Settings has \
+                      no page of, and Settings shows its window as it was. The entry says the \
+                      name.",
+        remedy: "Nothing, where an older search result was activated. Where it repeats, the \
+                 shell's and Settings' builds disagree: install the image again.",
+        finding: None,
+    };
 }

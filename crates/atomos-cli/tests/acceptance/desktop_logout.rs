@@ -358,7 +358,7 @@ fn the_windows_were_kept(port: u16, key: &Path) {
     for app in atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
-        .filter_map(|app| app.identifier)
+        .filter_map(|app| app.identifier.map(|name| name.word()))
     {
         assert!(kept.contains(&app), "{app} kept no window: {said}");
     }

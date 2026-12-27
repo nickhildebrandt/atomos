@@ -22,7 +22,7 @@
 
 use jiff::civil::Date;
 
-use super::{Misread, day, regressions, revision, rows};
+use super::{Misread, day, line, regressions, revision, rows};
 use crate::sanitizers::selection::Sanitizer;
 
 /// The table's path in the repository.
@@ -110,33 +110,58 @@ impl Find {
     }
 
     /// The row as a line of the table, its end included.
-    #[must_use]
-    pub fn line(&self) -> String {
-        format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
-            self.sanitizer.word(),
-            self.kind,
-            self.place,
-            self.code.word(),
-            self.unit,
-            self.seen,
-            self.revision,
-            self.says
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a column no row may hold.
+    pub fn line(&self) -> Result<String, atomos_tsv::Unwritable> {
+        line(
+            &FINDS_FORM,
+            [
+                self.sanitizer.word(),
+                &self.kind,
+                &self.place,
+                self.code.word(),
+                &self.unit,
+                &self.seen.to_string(),
+                &self.revision,
+                &self.says,
+            ],
         )
     }
 }
 
+/// The columns of a find's row, as [`HEADER`] declares them.
+const FINDS_FORM: atomos_tsv::Form<8> = atomos_tsv::Form::new([
+    "sanitizer",
+    "kind",
+    "place",
+    "code",
+    "unit",
+    "seen",
+    "revision",
+    "says",
+]);
+
+/// The columns of a regression's row, as [`REGRESSIONS`]' header declares
+/// them.
+const REGRESSIONS_FORM: atomos_tsv::Form<6> =
+    atomos_tsv::Form::new(["sanitizer", "kind", "place", "unit", "test", "why"]);
+
 /// The table `rows` make: its header, then each row, in order of
 /// sanitizer, kind, place and unit.
-#[must_use]
-pub fn write(rows: &[Find]) -> String {
+///
+/// # Errors
+///
+/// [`atomos_tsv::Unwritable`]: a row's column no row may hold.
+pub fn write(rows: &[Find]) -> Result<String, atomos_tsv::Unwritable> {
     let mut sorted = rows.to_vec();
     sorted.sort();
     let mut text = HEADER.to_owned();
     for row in &sorted {
-        text.push_str(&row.line());
+        text.push_str(&row.line()?);
     }
-    text
+    Ok(text)
 }
 
 /// Why a row's sanitizer is refused.
@@ -192,7 +217,7 @@ impl Regression {
 /// file within the repository.
 pub fn read_regressions(text: &str) -> Result<Vec<Regression>, Misread> {
     let mut held = Vec::new();
-    for (line, [sanitizer, kind, place, unit, test, why]) in rows::<6>(text)? {
+    for (line, [sanitizer, kind, place, unit, test, why]) in rows(&REGRESSIONS_FORM, text)? {
         let wrong = |why: &str| Misread {
             line,
             why: why.to_owned(),
@@ -223,7 +248,7 @@ pub fn read_regressions(text: &str) -> Result<Vec<Regression>, Misread> {
 /// revision out of its form.
 pub fn read(text: &str) -> Result<Vec<Find>, Misread> {
     let mut finds = Vec::new();
-    for (line, [sanitizer, kind, place, code, unit, seen, run, says]) in rows::<8>(text)? {
+    for (line, [sanitizer, kind, place, code, unit, seen, run, says]) in rows(&FINDS_FORM, text)? {
         let wrong = |why: &str| Misread {
             line,
             why: why.to_owned(),
@@ -277,7 +302,7 @@ mod tests {
                 Code::Rust,
             ),
         ];
-        let text = write(&rows);
+        let text = write(&rows).expect("written");
         assert!(text.starts_with(HEADER));
         let read = read(&text).expect("read");
         assert_eq!(read, vec![rows[1].clone(), rows[0].clone()]);

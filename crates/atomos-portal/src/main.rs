@@ -40,9 +40,9 @@ fn main() -> std::process::ExitCode {
     let places = match places() {
         Ok(places) => places,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &PORTAL_ENDED,
                 format_args!("the person's files have no place: {}", said(&error)),
             );
             return std::process::ExitCode::FAILURE;
