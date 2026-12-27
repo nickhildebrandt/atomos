@@ -41,9 +41,20 @@ fn a_secret_is_kept_in_a_file_of_this_user_s_alone_and_only_its_path_handed() {
     );
     // Made new: one there already is no file it writes over.
     assert!(Credential::kept(&file, "atomos.test.setup", "another").is_err());
+    assert!(Credential::kept_binary(&file, "atomos.test.setup", "AAEC").is_err());
     assert_eq!(
         std::fs::read_to_string(&file).expect("read"),
         "io.systemd.credential:atomos.test.setup=a secret"
+    );
+    // Bytes, already in base64, as systemd reads them.
+    let binary = directory.path().join("binary.credential");
+    assert_eq!(
+        Credential::kept_binary(&binary, "atomos.test.setup", "AAEC").expect("kept"),
+        Credential::File(binary.clone())
+    );
+    assert_eq!(
+        std::fs::read_to_string(&binary).expect("read"),
+        "io.systemd.credential.binary:atomos.test.setup=AAEC"
     );
 }
 

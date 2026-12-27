@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The vault's secret as the TPM keeps it (decision 0258 as amended
-//! 2026-12-23): sealed once, at installation, on every ESP of the boot set
+//! The vault's unlock key as the TPM keeps it (decision 0258 as amended
+//! 2026-12-23): the 32 bytes the vault's and the early key's keys are
+//! derived from by HKDF, nothing derived from a passphrase on the boot
+//! path (no Argon2id); sealed once, at installation, on every ESP of the boot set
 //! (`atomos_tpm::vault`), and opened by the keyring itself -- the keyring's
 //! unit and the early unit each, in its own unit, in the moment before
 //! `sysinit.target` -- through the TPM. No other program opens it, and the
@@ -17,9 +19,9 @@
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{Device, Tpm};
-use atomos_secret::SecretString;
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
 use atomos_tpm::vault::{self, Lack};
+use atomos_vault::{UNLOCK_KEY, UnlockKey};
 
 /// Where the running machine keeps the vault's seal, on the ESP it started
 /// from: `atomos_config::schema::vault::SEALED`.
@@ -37,12 +39,12 @@ pub const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
 /// RSA-2048 key is about 450 bytes.
 const LARGEST_KEY: u64 = 16 << 10;
 
-/// The vault's passphrase as the TPM opened it, and the places of the boot
+/// The vault's unlock key as the TPM opened it, and the places of the boot
 /// set that keep no seal which reads.
 #[derive(Debug)]
 pub struct Opened {
-    /// The passphrase.
-    pub passphrase: SecretString,
+    /// The unlock key, as it was sealed.
+    pub unlock: UnlockKey,
     /// The seal's place it was opened from.
     pub from: PathBuf,
     /// The places that keep no seal which reads, each with why: what a
@@ -51,7 +53,7 @@ pub struct Opened {
     pub lacking: Vec<(PathBuf, Lack)>,
 }
 
-/// Why the TPM opened no passphrase of the vault: each the keyring's state
+/// Why the TPM opened no unlock key of the vault: each the keyring's state
 /// at this start, said as it stands.
 #[derive(Debug, thiserror::Error)]
 pub enum Unopened {
@@ -77,9 +79,9 @@ pub enum Unopened {
     /// Secure Boot state, or refused by the TPM.
     #[error("each seal of the vault was refused: {}", refused(.0))]
     Refused(Vec<(PathBuf, atomos_tpm::Error)>),
-    /// The secret the TPM opened is no text, as the passphrase is.
-    #[error("the passphrase the TPM opened is no text")]
-    NotText,
+    /// The secret the TPM opened is not an unlock key's length.
+    #[error("what the TPM opened is {0} bytes, where the vault's unlock key is {UNLOCK_KEY}")]
+    NotAKey(usize),
 }
 
 /// `lacking` said, each place with why.
@@ -126,7 +128,7 @@ impl Places {
     }
 }
 
-/// The vault's passphrase, opened by the TPM on `device` from the first seal
+/// The vault's unlock key, opened by the TPM on `device` from the first seal
 /// of `places` that opens, in the moment of this start: PCR 7 as it is,
 /// PCR 12 at noughts, PCR 11 as the image signed it.
 ///
@@ -134,7 +136,7 @@ impl Places {
 ///
 /// The [`Unopened`] that stands: no seal, the image's parts unfit, a TPM
 /// that does not answer or a start configured from outside the image, each
-/// seal refused, or a secret that is no text.
+/// seal refused, or a secret that is no unlock key.
 pub fn opened(device: Device, places: &Places) -> Result<Opened, Unopened> {
     let key = PolicyKey::read(&image_part("PCR public key", &places.key)?).map_err(|why| {
         Unopened::Image {
@@ -162,31 +164,31 @@ pub fn opened(device: Device, places: &Places) -> Result<Opened, Unopened> {
         why: why.to_string(),
     })?;
     let mut refusals = Vec::new();
-    let mut untexted = false;
+    let mut unfit = None;
     for (place, sealed) in found.sealed {
         match vault::open(&mut tpm, &parent, &sealed, &moment, &signed) {
-            // One that opens to no text is no passphrase: the next is tried.
-            Ok(secret) => match std::str::from_utf8(secret.expose_secret()) {
-                Ok(text) => {
+            // One that opens to no unlock key's length is none: the next is
+            // tried.
+            Ok(secret) => match UnlockKey::unsealed(secret.expose_secret()) {
+                Ok(unlock) => {
                     return Ok(Opened {
-                        passphrase: SecretString::from(text),
+                        unlock,
                         from: place,
                         lacking: found.lacking,
                     });
                 }
-                Err(_) => untexted = true,
+                Err(_) => unfit = Some(secret.expose_secret().len()),
             },
             Err(why) => refusals.push((place, why)),
         }
     }
-    Err(if refusals.is_empty() && untexted {
-        Unopened::NotText
-    } else {
-        Unopened::Refused(refusals)
+    Err(match unfit {
+        Some(length) if refusals.is_empty() => Unopened::NotAKey(length),
+        _ => Unopened::Refused(refusals),
     })
 }
 
-/// The vault's passphrase opened by this machine's TPM from its seal, at
+/// The vault's unlock key opened by this machine's TPM from its seal, at
 /// the places the running machine has ([`Places::running`]).
 ///
 /// # Errors
@@ -268,7 +270,7 @@ mod tests {
     /// Each state the keyring is left in names what it found, place by
     /// place.
     #[test]
-    fn each_state_without_a_passphrase_says_what_it_found() {
+    fn each_state_without_an_unlock_key_says_what_it_found() {
         let lacking = vec![
             (PathBuf::from("/a"), Lack::Absent),
             (PathBuf::from("/b"), Lack::Large),
@@ -287,8 +289,8 @@ mod tests {
             "each seal of the vault was refused: /a: the object is not the vault's seal: planted"
         );
         assert_eq!(
-            Unopened::NotText.to_string(),
-            "the passphrase the TPM opened is no text"
+            Unopened::NotAKey(64).to_string(),
+            "what the TPM opened is 64 bytes, where the vault's unlock key is 32"
         );
     }
 }
