@@ -13,7 +13,7 @@ use atomos_hotplug::program::{self, Stop, Terminated};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use libtest_mimic::{Arguments, Failed, Trial};
+use atomos_test_harness::{Failed, Threads, Trial};
 
 /// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"). Technique: state-transition -- what a
 /// run waits on made as its unit makes it, nothing asked, `SIGTERM` sent to the process, read
@@ -51,13 +51,14 @@ fn a_stop_is_read_once_it_is_sent_and_only_then() -> Result<(), String> {
     Ok(())
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
     // Blocked before libtest's threads are made, so that each inherits it
     // and the signal waits for the descriptor the test reads.
     let _blocked = Terminated::blocked().expect("SIGTERM blocked");
-    let tests = vec![Trial::test(
-        "a_stop_is_read_once_it_is_sent_and_only_then",
-        || a_stop_is_read_once_it_is_sent_and_only_then().map_err(Failed::from),
-    )];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| {
+        vec![Trial::test(
+            "a_stop_is_read_once_it_is_sent_and_only_then",
+            || a_stop_is_read_once_it_is_sent_and_only_then().map_err(Failed::from),
+        )]
+    })
 }

@@ -7694,7 +7694,7 @@ directory of its own -- Cargo's `CARGO_TARGET_TMPDIR`, a temporary
 directory, the workspace a machine is started in -- never into the source
 tree. A file a test leaves there is taken into the next commit, or changes
 what the next test reads, and no gate tells it from a file meant to be
-there ([ESC-7](docs/escapes.md)). So what a program writes beside what it
+there ([ESC-9](docs/escapes.md)). So what a program writes beside what it
 reads is given a copy to read: an example's project is built from a copy
 of it in the test's directory (`flagship_in`, atomos-cli's acceptance
 tests), since a build writes its lock list, its keys and its machine's

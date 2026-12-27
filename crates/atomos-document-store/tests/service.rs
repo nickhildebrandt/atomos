@@ -44,8 +44,8 @@ use atomos_syscall::mount::{
     MountAttributes, MountFlags, UnmountFlags, fsconfig_create, fsconfig_set_string, fsmount,
     fsopen, mount_bind, move_mount_attach, unmount,
 };
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::bus::Bus;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::{EDITOR, EDITOR_ID, HOST, running_in};
 
@@ -60,97 +60,97 @@ const NOT_FOUND: &str = "org.freedesktop.portal.Error.NotFound";
 const INVALID_ARGUMENT: &str = "org.freedesktop.portal.Error.InvalidArgument";
 
 fn main() -> ExitCode {
-    let mut arguments = Arguments::from_args();
-    arguments.test_threads = Some(1);
-    let entered = if arguments.list {
-        Ok(())
-    } else {
-        common::entered()
-    };
-    let tests: [(&str, fn()); 17] = [
-        (
-            "what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none",
-            what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none,
-        ),
-        (
-            "the_host_names_documents_in_a_directory_and_a_word_no_permission_is_refused",
-            the_host_names_documents_in_a_directory_and_a_word_no_permission_is_refused,
-        ),
-        (
-            "a_caller_of_another_user_is_refused",
-            a_caller_of_another_user_is_refused,
-        ),
-        (
-            "the_store_gives_at_most_its_views_of_all_apps",
-            the_store_gives_at_most_its_views_of_all_apps,
-        ),
-        (
-            "a_view_the_kernel_will_not_make_is_refused_as_failed_and_said",
-            a_view_the_kernel_will_not_make_is_refused_as_failed_and_said,
-        ),
-        (
-            "the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name",
-            the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name,
-        ),
-        (
-            "the_host_makes_grants_lists_finds_and_deletes_documents",
-            the_host_makes_grants_lists_finds_and_deletes_documents,
-        ),
-        (
-            "the_host_is_refused_what_breaks_the_interface_by_its_errors",
-            the_host_is_refused_what_breaks_the_interface_by_its_errors,
-        ),
-        (
-            "an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds",
-            an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds,
-        ),
-        (
-            "an_app_deletes_and_takes_back_only_what_it_holds",
-            an_app_deletes_and_takes_back_only_what_it_holds,
-        ),
-        (
-            "an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none",
-            an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none,
-        ),
-        (
-            "an_app_is_given_at_most_its_share_of_views",
-            an_app_is_given_at_most_its_share_of_views,
-        ),
-        (
-            "a_path_descriptor_on_a_read_only_mount_proves_reading_alone",
-            a_path_descriptor_on_a_read_only_mount_proves_reading_alone,
-        ),
-        (
-            "a_caller_where_apps_run_that_is_no_app_is_refused",
-            a_caller_where_apps_run_that_is_no_app_is_refused,
-        ),
-        (
-            "an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back",
-            an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back,
-        ),
-        (
-            "a_file_stacked_over_a_view_is_told_while_the_store_answers_the_view",
-            a_file_stacked_over_a_view_is_told_while_the_store_answers_the_view,
-        ),
-        (
-            "files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone",
-            files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone,
-        ),
-    ];
-    let tests = tests
-        .into_iter()
-        .map(|(name, test)| {
-            let entered = entered.clone();
-            Trial::test(name, move || {
-                entered.map_err(|why| {
-                    Failed::from(format!("no namespaces of the test's own: {why}"))
-                })?;
-                test();
-                Ok(())
+    // Every test runs on this thread: the namespaces are the process's.
+    atomos_test_harness::main(Threads::Main, |arguments| {
+        let entered = if arguments.lists() {
+            Ok(())
+        } else {
+            common::entered()
+        };
+        let tests: [(&str, fn()); 17] = [
+            (
+                "what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none",
+                what_is_not_served_is_refused_and_a_call_that_wants_no_answer_gets_none,
+            ),
+            (
+                "the_host_names_documents_in_a_directory_and_a_word_no_permission_is_refused",
+                the_host_names_documents_in_a_directory_and_a_word_no_permission_is_refused,
+            ),
+            (
+                "a_caller_of_another_user_is_refused",
+                a_caller_of_another_user_is_refused,
+            ),
+            (
+                "the_store_gives_at_most_its_views_of_all_apps",
+                the_store_gives_at_most_its_views_of_all_apps,
+            ),
+            (
+                "a_view_the_kernel_will_not_make_is_refused_as_failed_and_said",
+                a_view_the_kernel_will_not_make_is_refused_as_failed_and_said,
+            ),
+            (
+                "the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name",
+                the_store_says_exactly_what_it_serves_and_refuses_the_rest_by_name,
+            ),
+            (
+                "the_host_makes_grants_lists_finds_and_deletes_documents",
+                the_host_makes_grants_lists_finds_and_deletes_documents,
+            ),
+            (
+                "the_host_is_refused_what_breaks_the_interface_by_its_errors",
+                the_host_is_refused_what_breaks_the_interface_by_its_errors,
+            ),
+            (
+                "an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds",
+                an_app_is_granted_what_its_descriptor_proves_and_passes_on_only_what_it_holds,
+            ),
+            (
+                "an_app_deletes_and_takes_back_only_what_it_holds",
+                an_app_deletes_and_takes_back_only_what_it_holds,
+            ),
+            (
+                "an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none",
+                an_app_reusing_a_document_may_not_delete_it_and_a_call_refused_makes_none,
+            ),
+            (
+                "an_app_is_given_at_most_its_share_of_views",
+                an_app_is_given_at_most_its_share_of_views,
+            ),
+            (
+                "a_path_descriptor_on_a_read_only_mount_proves_reading_alone",
+                a_path_descriptor_on_a_read_only_mount_proves_reading_alone,
+            ),
+            (
+                "a_caller_where_apps_run_that_is_no_app_is_refused",
+                a_caller_where_apps_run_that_is_no_app_is_refused,
+            ),
+            (
+                "an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back",
+                an_app_s_view_is_handed_over_and_reads_its_document_until_it_is_taken_back,
+            ),
+            (
+                "a_file_stacked_over_a_view_is_told_while_the_store_answers_the_view",
+                a_file_stacked_over_a_view_is_told_while_the_store_answers_the_view,
+            ),
+            (
+                "files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone",
+                files_that_never_answer_are_refused_at_the_deadline_and_bound_their_caller_alone,
+            ),
+        ];
+        tests
+            .into_iter()
+            .map(|(name, test)| {
+                let entered = entered.clone();
+                Trial::test(name, move || {
+                    entered.map_err(|why| {
+                        Failed::from(format!("no namespaces of the test's own: {why}"))
+                    })?;
+                    test();
+                    Ok(())
+                })
             })
-        })
-        .collect();
-    libtest_mimic::run(&arguments, tests).exit_code()
+            .collect()
+    })
 }
 
 /// The person's places under `home`, the test's process running in

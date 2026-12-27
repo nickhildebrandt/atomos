@@ -53,11 +53,11 @@ bitflags = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests the namespaced targets list and run, with libtest's options,
+# on the one thread that entered the store's namespaces.
+atomos-test-harness = { workspace = true }
 # A bus of the test's own, atomos's own broker (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
-# The tests the namespaced targets list and run, with libtest's arguments,
-# on the one thread that entered the store's namespaces.
-libtest-mimic = { workspace = true }
 # The FUSE requests' reader and the documents' table held to any input
 # (§7); the afl target is fuzz/targets/read_document_store_input.rs.
 proptest = { workspace = true }

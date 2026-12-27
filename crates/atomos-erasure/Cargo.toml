@@ -23,12 +23,12 @@ name = "budgets"
 [dev-dependencies]
 # The CRC-32 the golden vectors keep of the widest generators.
 atomos-crc = { workspace = true }
+# The tests a `harness = false` target lists and runs.
+atomos-test-harness = { workspace = true }
 # A budget's own time on its thread, and its trial (§5d rule 45).
 atomos-testkit = { workspace = true }
 # The golden vectors' bytes written as hexadecimal (§5d rule 28).
 hex = { workspace = true }
-# The tests a `harness = false` target lists and runs.
-libtest-mimic = { workspace = true }
 # Every pattern of shards against the reference decoder (§7).
 proptest = { workspace = true }
 

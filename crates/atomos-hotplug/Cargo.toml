@@ -50,12 +50,12 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests a `harness = false` target lists and runs, with libtest's
+# options read by the one reader of command lines (decision 0104).
+atomos-test-harness = { workspace = true }
 # A test's system bus with logind played on it (§7), and every wait of a
 # test bounded by its category (§5d rule 35).
 atomos-testkit = { workspace = true }
-# The tests a `harness = false` target lists and runs, with libtest's
-# arguments and output (decision 0104).
-libtest-mimic = { workspace = true }
 # The latch held to any order of logind's signals (§7).
 proptest = { workspace = true }
 # A test's directory, a machine's sysfs laid in it, removed when the test

@@ -319,7 +319,7 @@ fn restricted_families_are_read_as_systemd_reads_them() {
 
 /// Verifies: REQ-SEC-225. Technique: partition. Oracle: specification (the
 /// families each unit may open, its drop-ins read after it, as systemd
-/// reads them). Escape: ESC-6.
+/// reads them). Escape: ESC-8.
 ///
 /// Unbound resolves the `interface:` lines of its configuration, and
 /// `unbound-control` its `control-interface:`, through getifaddrs(3) --

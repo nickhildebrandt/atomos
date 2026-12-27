@@ -48,9 +48,9 @@ use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 use tempfile::TempDir;
 
 use common::places::{directory, opened};
@@ -69,34 +69,35 @@ const STAGED: &str = "staged";
 
 const BOOT: Boot = Boot([5; 16]);
 
-fn main() {
+fn main() -> std::process::ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(PROBE) {
         probe(&arguments[2..]);
     }
-    let tests = vec![
-        Trial::test(
-            "the_list_is_the_trace_of_the_work",
-            the_list_is_the_trace_of_the_work,
-        ),
-        Trial::test(
-            "landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens",
-            landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens,
-        ),
-        Trial::test(
-            "the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs",
-            the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs,
-        ),
-        Trial::test(
-            "the_helper_maps_no_more_than_its_limit_and_without_it_more",
-            the_helper_maps_no_more_than_its_limit_and_without_it_more,
-        ),
-        Trial::test(
-            "a_helper_handed_no_request_or_no_folders_ends_its_work_at_once",
-            a_helper_handed_no_request_or_no_folders_ends_its_work_at_once,
-        ),
-    ];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit();
+    atomos_test_harness::main(Threads::Asked, |_| {
+        vec![
+            Trial::test(
+                "the_list_is_the_trace_of_the_work",
+                the_list_is_the_trace_of_the_work,
+            ),
+            Trial::test(
+                "landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens",
+                landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens,
+            ),
+            Trial::test(
+                "the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs",
+                the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs,
+            ),
+            Trial::test(
+                "the_helper_maps_no_more_than_its_limit_and_without_it_more",
+                the_helper_maps_no_more_than_its_limit_and_without_it_more,
+            ),
+            Trial::test(
+                "a_helper_handed_no_request_or_no_folders_ends_its_work_at_once",
+                a_helper_handed_no_request_or_no_folders_ends_its_work_at_once,
+            ),
+        ]
+    })
 }
 
 // ---------------------------------------------------------------------------

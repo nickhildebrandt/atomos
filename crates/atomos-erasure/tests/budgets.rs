@@ -30,9 +30,9 @@ mod common;
 use std::time::Duration;
 
 use atomos_erasure::{Code, Codec, Decoder};
+use atomos_test_harness::{Failed, Threads};
 use atomos_testkit::budget::trial;
 use atomos_testkit::own_time::own_time;
-use libtest_mimic::{Arguments, Failed};
 
 /// A budget, its work done as many times over as it is given.
 type Budget = fn(usize) -> Result<(), Failed>;
@@ -217,25 +217,26 @@ fn broken(budget: Budget) -> Result<(), Failed> {
     }
 }
 
-fn main() {
-    let arguments = Arguments::from_args();
-    let budgets: [(&str, Budget); 3] = [
-        ("encoding_keeps_its_budget", encoding_keeps_its_budget),
-        (
-            "reconstruction_keeps_its_budget",
-            reconstruction_keeps_its_budget,
-        ),
-        (
-            "a_decoder_is_made_without_a_fixed_cost",
-            a_decoder_is_made_without_a_fixed_cost,
-        ),
-    ];
-    let mut trials = Vec::new();
-    for (name, budget) in budgets {
-        trials.push(trial(name, move || budget(1)));
-        trials.push(trial(&format!("{name}_fails_its_breaker"), move || {
-            broken(budget)
-        }));
-    }
-    libtest_mimic::run(&arguments, trials).exit();
+fn main() -> std::process::ExitCode {
+    atomos_test_harness::main(Threads::Asked, |_| {
+        let budgets: [(&str, Budget); 3] = [
+            ("encoding_keeps_its_budget", encoding_keeps_its_budget),
+            (
+                "reconstruction_keeps_its_budget",
+                reconstruction_keeps_its_budget,
+            ),
+            (
+                "a_decoder_is_made_without_a_fixed_cost",
+                a_decoder_is_made_without_a_fixed_cost,
+            ),
+        ];
+        let mut trials = Vec::new();
+        for (name, budget) in budgets {
+            trials.push(trial(name, move || budget(1)));
+            trials.push(trial(&format!("{name}_fails_its_breaker"), move || {
+                broken(budget)
+            }));
+        }
+        trials
+    })
 }
