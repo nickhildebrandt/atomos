@@ -182,13 +182,16 @@ impl ImagePrograms<'_> {
     }
 }
 
-/// OpenZFS from its release, as [`Recipe::OpenZfs`] builds it: unpacked
-/// in [`BUILD_DIRECTORY`], configured for one kernel's two header trees,
-/// compiled, its programs installed stripped into [`OUTPUT_DIRECTORY`], and
-/// its kernel modules stripped of what they carry for a debugger and put
-/// beside them in [`OpenZfs::aside`] there. The build directory is the
-/// sandbox's own and gone once the build is done, so only the results come
-/// back out of it.
+/// OpenZFS from its release, as [`Recipe::OpenZfs`] builds it, one of the
+/// two halves its build system parts it in (`--with-config`): unpacked in
+/// [`BUILD_DIRECTORY`], configured for its half -- the userland, or the
+/// kernel modules for one kernel's two header trees ([`OpenZfs::headers`]),
+/// every other switch the same for both, so that the two are one build
+/// parted --, compiled, installed stripped into [`OUTPUT_DIRECTORY`], and
+/// for the modules' half its kernel modules stripped of what they carry for
+/// a debugger and put beside them in [`OpenZfs::aside`] there. The build
+/// directory is the sandbox's own and gone once the build is done, so only
+/// the results come back out of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OpenZfs<'a> {
     /// The release's file in [`BUILD_DIRECTORY`], a gzip'd tar: one of the
@@ -197,13 +200,16 @@ pub struct OpenZfs<'a> {
     /// The directory the release unpacks to in [`BUILD_DIRECTORY`].
     pub unpacked: &'a str,
     /// The directory below [`OUTPUT_DIRECTORY`] the kernel modules are put
-    /// in.
+    /// in, in the modules' half.
     pub aside: &'a str,
-    /// The kernel modules it builds, by their names: `spl`, `zfs`.
+    /// The kernel modules the modules' half builds, by their names: `spl`,
+    /// `zfs`.
     pub kernel_modules: &'a [&'a str],
-    /// The kernel's common header tree and its architecture's build
-    /// objects, as the environment holds them.
-    pub headers: (&'a str, &'a str),
+    /// The half it builds: `None` the userland (`--with-config=user`), the
+    /// same for every kernel; the kernel modules (`--with-config=kernel`)
+    /// for the kernel whose common header tree and architecture's build
+    /// objects, as the environment holds them, these are.
+    pub headers: Option<(&'a str, &'a str)>,
     /// The directory below `/run` the event daemon keeps its state in.
     pub runtime: &'a str,
     /// The release's moment, in seconds since 1970: what its programs
@@ -212,16 +218,18 @@ pub struct OpenZfs<'a> {
 }
 
 impl OpenZfs<'_> {
-    /// Its commands: unpack, configure, compile, install the programs
-    /// stripped, strip the kernel modules and put them aside.
+    /// Its commands: unpack, configure its half, compile, install it
+    /// stripped, and for the modules' half strip the kernel modules and put
+    /// them aside.
     ///
     /// # Errors
     ///
     /// [`Refusal`]: a place or a name it is given that is none.
     fn commands(&self) -> Result<Vec<Vec<String>>, Refusal> {
-        let (common, object) = self.headers;
-        for path in [common, object] {
-            place(path)?;
+        if let Some((common, object)) = self.headers {
+            for path in [common, object] {
+                place(path)?;
+            }
         }
         for file in [self.tarball, self.unpacked, self.aside, self.runtime] {
             name(file)?;
@@ -241,9 +249,6 @@ impl OpenZfs<'_> {
             "--bindir=/usr/bin",
             "--sbindir=/usr/sbin",
             "--libdir=/usr/lib/x86_64-linux-gnu",
-            "--with-config=all",
-            &format!("--with-linux={common}"),
-            &format!("--with-linux-obj={object}"),
             "--with-udevdir=/usr/lib/udev",
             "--with-mounthelperdir=/usr/sbin",
             "--with-systemdunitdir=/usr/lib/systemd/system",
@@ -254,23 +259,15 @@ impl OpenZfs<'_> {
             "--disable-sysvinit",
             "--disable-pyzfs",
         ]));
-        let modules: Vec<String> = self
-            .kernel_modules
-            .iter()
-            .map(|name| format!("{source}/module/{name}.ko"))
-            .collect();
-        let mut strip = owned_words(&["strip", "--strip-debug"]);
-        strip.extend(modules.iter().cloned());
-        let mut put = owned_words(&[
-            "install",
-            "-D",
-            "-m",
-            "0644",
-            "-t",
-            &format!("{OUTPUT_DIRECTORY}/{}", self.aside),
-        ]);
-        put.extend(modules);
-        Ok(vec![
+        match self.headers {
+            None => configure.push("--with-config=user".to_owned()),
+            Some((common, object)) => configure.extend([
+                "--with-config=kernel".to_owned(),
+                format!("--with-linux={common}"),
+                format!("--with-linux-obj={object}"),
+            ]),
+        }
+        let mut run = vec![
             owned_words(&[
                 "tar",
                 "--no-same-owner",
@@ -289,9 +286,27 @@ impl OpenZfs<'_> {
                 "install-strip",
                 &format!("DESTDIR={OUTPUT_DIRECTORY}"),
             ]),
-            strip,
-            put,
-        ])
+        ];
+        if self.headers.is_some() {
+            let modules: Vec<String> = self
+                .kernel_modules
+                .iter()
+                .map(|name| format!("{source}/module/{name}.ko"))
+                .collect();
+            let mut strip = owned_words(&["strip", "--strip-debug"]);
+            strip.extend(modules.iter().cloned());
+            let mut put = owned_words(&[
+                "install",
+                "-D",
+                "-m",
+                "0644",
+                "-t",
+                &format!("{OUTPUT_DIRECTORY}/{}", self.aside),
+            ]);
+            put.extend(modules);
+            run.extend([strip, put]);
+        }
+        Ok(run)
     }
 
     /// Its variables: fixed, whatever the builder's own, the kernel's
@@ -603,10 +618,10 @@ mod tests {
             unpacked,
             aside: "modules",
             kernel_modules,
-            headers: (
+            headers: Some((
                 "/usr/src/linux-headers-7-common",
                 "/usr/src/linux-headers-7-amd64",
-            ),
+            )),
             runtime: "zfs-zed",
             released: 1_796_256_000,
         }
@@ -775,6 +790,7 @@ mod tests {
             ["env", "-C", "/build/zfs-2.4.5", "./configure"]
         );
         for switch in [
+            "--with-config=kernel",
             "--with-linux=/usr/src/linux-headers-7-common",
             "--with-linux-obj=/usr/src/linux-headers-7-amd64",
             "--runstatedir=/run/zfs-zed",
@@ -796,6 +812,42 @@ mod tests {
         assert_eq!(variables[SOURCE_DATE_EPOCH], "1796256000");
         assert_eq!(variables["KBUILD_BUILD_HOST"], "atomos");
         assert_eq!(variables["PATH"], "/usr/sbin:/usr/bin:/sbin:/bin");
+    }
+
+    /// Verifies: OpenZFS's userland half is the same build but for its
+    /// half: configured `--with-config=user`, against no kernel, and no
+    /// module stripped or put aside. Technique: specification-based, the
+    /// two halves side by side. Oracle: OpenZFS 2.4.5's `configure --help`,
+    /// whose `--with-config` parts the build into `user` and `kernel`.
+    #[test]
+    fn open_zfs_s_userland_half_is_the_same_build_against_no_kernel() {
+        let modules = ["spl", "zfs"];
+        let kernel = Recipe::OpenZfs(open_zfs("zfs-2.4.5", &modules));
+        let user = Recipe::OpenZfs(OpenZfs {
+            headers: None,
+            ..open_zfs("zfs-2.4.5", &modules)
+        });
+        assert_eq!(programs(user), ["tar", "env", "make", "make"]);
+        let (user, kernel) = (
+            user.commands().expect("its commands"),
+            kernel.commands().expect("its commands"),
+        );
+        let switches = |run: &[Vec<String>]| -> Vec<String> {
+            run[1]
+                .iter()
+                .filter(|word| {
+                    !word.starts_with("--with-config=") && !word.starts_with("--with-linux")
+                })
+                .cloned()
+                .collect()
+        };
+        assert_eq!(switches(&user), switches(&kernel));
+        assert!(user[1].contains(&"--with-config=user".to_owned()));
+        assert!(!user[1].iter().any(|word| word.starts_with("--with-linux")));
+        assert_eq!(
+            [&user[0], &user[2], &user[3]],
+            [&kernel[0], &kernel[2], &kernel[3]]
+        );
     }
 
     /// Verifies: the XDP program is one compile, by Debian's clang, in its
@@ -1051,7 +1103,7 @@ mod tests {
             let packages = ["atomos-init"];
             for recipe in [
                 Recipe::OpenZfs(OpenZfs {
-                    headers: (refused, "/usr/src/linux-headers-7-amd64"),
+                    headers: Some((refused, "/usr/src/linux-headers-7-amd64")),
                     ..open_zfs("zfs-2.4.5", &modules)
                 }),
                 Recipe::ImagePrograms(image_programs(refused, &packages, None)),
@@ -1119,7 +1171,7 @@ mod tests {
             };
             let modules = [module.as_str()];
             let zfs = Recipe::OpenZfs(OpenZfs {
-                headers: (&work, "/usr/src/linux-headers-7-amd64"),
+                headers: Some((&work, "/usr/src/linux-headers-7-amd64")),
                 ..open_zfs(&unpacked, &modules)
             });
             given(zfs.commands().is_ok())?;

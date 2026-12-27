@@ -705,7 +705,7 @@ fn completion(shell: ShellName) {
 /// instead: a name there that every user can predict is one another user can
 /// make first, and fill with results this build would then serve.
 pub(crate) fn default_cache() -> Result<PathBuf, Error> {
-    cache_under(Directories::of_this_process().base(Base::Cache))
+    cache_under(Directories::of_this_process().atomos(Base::Cache))
 }
 
 /// Where results are kept: where `--cache` says, or [`default_cache`].
@@ -720,15 +720,12 @@ pub(crate) fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf, Error> {
     }
 }
 
-/// [`default_cache`], beneath the user's cache directory `cache_home`
-/// (`atomos_directories`), where one is known.
-fn cache_under(cache_home: Result<&Path, atomos_directories::Error>) -> Result<PathBuf, Error> {
-    let base = cache_home.context(
-        "this user's cache is nowhere atomos knows of; --cache names a directory for it",
-    )?;
-    // The root of all four -- `steps`, `blobs`, `packages`, `sandbox` -- which
-    // the cache and the sandbox name for themselves.
-    Ok(base.join("atomos"))
+/// [`default_cache`], atomos's own directory beneath the user's cache
+/// directory (`atomos_directories::Directories::atomos`), where one is
+/// known: the root of all four -- `steps`, `blobs`, `packages`, `sandbox` --
+/// which the cache and the sandbox name for themselves.
+fn cache_under(store: Result<PathBuf, atomos_directories::Error>) -> Result<PathBuf, Error> {
+    store.context("this user's cache is nowhere atomos knows of; --cache names a directory for it")
 }
 
 /// The directory the configuration lives in, which is where the files it
@@ -1081,7 +1078,7 @@ mod tests {
                 Variable::Home => home.clone(),
                 _ => None,
             });
-            cache_under(directories.base(Base::Cache))
+            cache_under(directories.atomos(Base::Cache))
         };
         assert_eq!(
             under(given("/var/cache/me"), given("/home/me")).expect("said"),

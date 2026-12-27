@@ -87,7 +87,12 @@
 //! `cargo xtask flakes enter` ([`enter`]), which sets the round's
 //! conditions on itself and becomes the test program; a starved round's
 //! programs in groups of the scope the driver starts the job in
-//! ([`groups`]).
+//! ([`groups`]). It is given what cargo gives a test program it runs and a
+//! test reads: its crate's directory and name, and what the driver hands
+//! every test program it starts itself ([`crate::admission::placed`]) --
+//! what the stage and the driver placed for every test, and the variables
+//! of cargo's configuration, the sysroot among them, which a test that
+//! lays or pins it reads as cargo's own test run hands it.
 //!
 //! **Left out, named**: the oracle groups (`ci/oracles.tsv`), which the
 //! shell's stage repeated too. Their resolution -- which programs a group
@@ -255,6 +260,9 @@ pub enum Error {
         /// Its target.
         target: String,
     },
+    /// What a test program is handed could not be said.
+    #[error("what a test program is handed")]
+    Unplaced(#[from] crate::admission::Unplaced),
     /// The kept count is out of its form.
     #[error(transparent)]
     Record(#[from] record::Unformed),
@@ -995,6 +1003,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         processors,
         kept: counts,
         left_out,
+        placed: crate::admission::placed(root, &|name| std::env::var_os(name))?,
     };
     say(&announced(&setting));
     // A spent budget is said in the line of the round it was spent in;
@@ -1778,6 +1787,7 @@ mod tests {
             processors: 1,
             kept: Vec::new(),
             left_out: Vec::new(),
+            placed: Vec::new(),
         }
     }
 
