@@ -25,7 +25,9 @@ other, and so 20 GB at least as well.
 Beyond the machine type, each image needs what its configuration asks of
 the hardware: the **memory** to boot and run, the **processors**, the
 **capabilities** of the processor and the platform -- x86-64-v3, AES-NI
-with PCLMULQDQ, VT-x or AMD-V and an IOMMU, TPM 2.0, UEFI, Secure Boot --
+with PCLMULQDQ, VT-x or AMD-V and an IOMMU, TPM 2.0, UEFI, Secure Boot,
+and for a desktop or a kiosk on a screen a graphics card other than
+NVIDIA's ([decision 0407](decisions/0407-no-nvidia-graphics-in-atomos-1-0.md)) --
 the **disks**, how many and how large, and the **network ports**. The build
 derives them, at a minimum and a recommended level, and shows both in its
 summary; they are recorded beside the image and signed into every update's
@@ -71,6 +73,7 @@ Every build derives what its image needs of a machine from the machine's configu
 | Part | What it adds, and where each number comes from | Known |
 | --- | --- | --- |
 | the system | Memory: the boot image three times at the boot's peak -- the firmware's copy, the stub's copy of its initrd, the archive the kernel unpacks -- derived (Q-289), and the rest of the machine beside the parts below -- the kernel and what it keeps for itself, systemd and every unit no part below counts -- measured in the acceptance runs as the memory given less what is available and what those parts held (measurement 0240), and what it holds of the memory -- a 39th of it, and 142 MiB more for memory above 4 GiB, counted from 2 GiB on because a machine's firmware may put memory above 4 GiB from there, not from QEMU's 2.75 GiB alone, which the kernel keeps for it (measurement 0240, amended 2026-12-25); in quarters of a gibibyte, with every part below. One processor, measured for the configurations `atomos test` boots. x86-64-v3, which everything atomos compiles assumes (CONTRIBUTING §5); AES-NI with PCLMULQDQ, as a table-driven AES -- the kernel's `aes-generic`, OpenZFS's own -- leaks its key through the cache's timing, and every x86-64-v3 processor known has both; TPM 2.0, UEFI and Secure Boot, which every device needs (Q-343, decision 0063). Nothing recommended beyond it until a measurement shows a cost | yes |
+| a session on the screen | Graphics atomos 1.0 draws on -- a card other than NVIDIA's, or the firmware's framebuffer, drawn in software, where the machine has no card at all -- on a machine with a desktop or a kiosk on a graphical display: atomos 1.0 supports no NVIDIA graphics (decision 0407), so a machine with at least one graphics card, every one of them NVIDIA's, is refused before anything is written, its cards named | yes |
 | storage | Disks, derived exactly, one rule for every target: each disk holds the partition table, the ESP and both slots, and the least of each pool's member it carries -- the journal's, the device vault's and the services' state reserved on the state pool's (Q-287) -- and never less than 20 GB (Q-405, decision 0063); without a pool, one such disk; with pools, each pool's disks; a virtual machine's one disk carrying a member of each pool, laid out by the installer at that size, sparse | yes |
 | networks | Network ports, derived exactly: each socket the configuration names, a bond's each, and one where a wired network's socket is the settings' alone | yes |
 | the services of the networks it serves | Memory: Unbound's on a machine that forwards or serves names, Kea's for each network it hands addresses out on, and what names the clients that hold a lease; each one's peak in the acceptance runs (measurement 0240) | yes |
