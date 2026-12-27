@@ -23,9 +23,9 @@
 //!   reading each one's app and reason from it; the answer is one of
 //!   `ConfirmedLogout`, `ConfirmedShutdown` and `ConfirmedReboot` -- the
 //!   person may choose another end than was asked, as GNOME's dialog lets
-//!   them -- or `Canceled` or `Closed`, which keep the session. The atomos
+//!   them -- or `Canceled` or `Closed`, which keep the session. The desktop
 //!   shell serves it under its own name ([`SHELL`]). With work held off
-//!   and no shell there to ask, the end is refused: work is never lost
+//!   and no desktop shell there to ask, the end is refused: work is never lost
 //!   unasked. A question not answered within [`ASKED_AT_MOST`] is closed
 //!   (the dialog's `Close`) and the session goes on.
 //! - **What ends**: the logout ends the person's graphical session alone,
@@ -40,9 +40,9 @@
 
 use std::time::Duration;
 
-/// The name the end-session dialog is served under: the atomos shell's,
+/// The name the end-session dialog is served under: the desktop shell's,
 /// whose process the dialog is.
-pub const SHELL: &str = atomos_namespace::reverse_domain!("Shell");
+pub const SHELL: &str = atomos_namespace::reverse_domain!("DesktopShell");
 
 /// The dialog's object, as GNOME Shell serves it.
 pub const DIALOG_PATH: &str = "/org/gnome/SessionManager/EndSessionDialog";

@@ -34,7 +34,7 @@
 //!
 //! **Departures from GNOME's.** `enable-animations` is the person's
 //! setting: GNOME's back end asks the shell whether it animates now, and
-//! the atomos Desktop's shell has no such state yet. The fontconfig serial
+//! the desktop shell has no such state yet. The fontconfig serial
 //! (`org.gnome.fontconfig`), which GNOME's back end counts up when a font
 //! directory changes, is not served: an image's fonts change with the
 //! image, and GTK then keeps its own. `event-sounds` of

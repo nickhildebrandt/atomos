@@ -44,8 +44,9 @@ use consoles::consoles;
 use helpers::{confined_helpers, helper_layers};
 
 pub use consoles::{
-    CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, ConsoleSession, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SessionKind, console_session,
-    Console, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
+    CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
+    Console, ConsoleSession, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SERIAL_PASSWORD_AGENT,
+    SERIAL_PASSWORD_AGENT_RUNS, SessionKind, console_session,
 };
 pub use media::{
     GRAPHICS_DEVICE_RULES, POLKIT_PACKAGE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
@@ -1289,9 +1290,9 @@ pub const UNHELD: &[Debt] = &[
         until: "2027-03-22",
     },
     Debt {
-        unit: "atomos-shell-*.service",
-        reason: "the desktop module's parts of the shell, one unit each in a person's session \
-             (D-20261222-2030): under the baseline, never measured",
+        unit: atomos_programs::SHELL_UNITS,
+        reason: "the desktop module's parts of the desktop shell, one unit each in a person's \
+             session (D-20261222-2030): under the baseline, never measured",
         decision: UNMEASURED,
         row: "M4.116",
         until: "2027-03-22",

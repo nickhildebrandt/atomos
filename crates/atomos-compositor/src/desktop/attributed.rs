@@ -145,7 +145,7 @@ const fn role_word(role: Option<Role>) -> &'static str {
         Some(Role::InputPopup) => "zwp_input_popup_surface_v2",
         Some(Role::LockSurface) => "ext_session_lock_surface_v1",
         Some(Role::DragIcon) => "wl_data_device_icon",
-        Some(Role::Caption) => "atomos_shell_v1_caption",
+        Some(Role::Caption) => "atomos_desktop_shell_v1_caption",
         None => "no_role",
     }
 }
@@ -182,7 +182,7 @@ mod tests {
                 "zwp_input_popup_surface_v2",
                 "ext_session_lock_surface_v1",
                 "wl_data_device_icon",
-                "atomos_shell_v1_caption",
+                "atomos_desktop_shell_v1_caption",
                 "no_role",
             ]
         );

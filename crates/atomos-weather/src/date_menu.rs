@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Weather's entry in the shell's date menu (decision 0262):
-//! `de.ts13.atomos.Shell.DateMenu1` at the application's path, beside its
+//! `de.ts13.atomos.DesktopShell.DateMenu1` at the application's path, beside its
 //! search provider, which the desktop entry declares by `Implements=`.
 //!
 //! The entry is the place the Weather shows -- its `shown` setting; with

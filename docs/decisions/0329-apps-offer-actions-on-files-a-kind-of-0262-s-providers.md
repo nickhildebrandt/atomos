@@ -67,6 +67,11 @@ person's use.
 
 ## Decision
 
+> **Amended 2026-12-27** (roadmap M22.262, block desktopshell): the
+> component this record calls "the shell" is the desktop shell, its word
+> in every current text, and its name `de.ts13.atomos.DesktopShell`, so
+> that "the atomos Shell" names the adopted fish alone (D-20261223-0426).
+
 1. **A file action is a kind of 0262's providers**, declared by the
    desktop entry's `Implements=` with `de.ts13.atomos.FileAction1`, its
    keys in the entry's group of that name. The name is a convention, not
