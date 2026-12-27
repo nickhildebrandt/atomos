@@ -1016,7 +1016,7 @@ fn a_machine_whose_announcements_cannot_be_heard_keeps_its_boot_row() {
 }
 
 #[test]
-fn a_listener_that_cannot_accept_is_said() {
+fn a_listener_that_cannot_accept_is_paused_out_of_the_wait_and_said_at_each_doubling() {
     let (stream, _peer) =
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let listener = std::os::unix::net::UnixListener::from(OwnedFd::from(stream));
@@ -1024,16 +1024,37 @@ fn a_listener_that_cannot_accept_is_said() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut policy = Policy::new(Profile::Balanced, Profile::ALL.to_vec(), Supply::MAINS);
     let state = State::of(&policy, &[], &[], false, false);
-    server.serve(&mut policy, &state, &Seat::at(Path::new("/nonexistent")));
+    let seat = Seat::at(Path::new("/nonexistent"));
+    let start = Instant::now();
+    let at = |milliseconds: u64| start + Duration::from_millis(milliseconds);
+    assert_eq!(server.watched(at(0)).len(), 1);
+    server.serve(&mut policy, &state, &seat, at(0));
     let notes = server.notes();
-    assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].0, atomos_journal::Priority::Error);
-    assert!(
-        notes[0]
-            .1
-            .starts_with("a connection could not be accepted: "),
-        "{notes:?}"
+    assert_eq!(
+        notes,
+        [(
+            atomos_journal::Priority::Warning,
+            format!(
+                "{SOCKET}: a connection could not be accepted, 1 time(s) in a row: Invalid \
+                 argument (os error 22); asked again in 10 ms"
+            )
+        )]
     );
+    // While the pause runs, the socket is out of the wait, the pause bounds
+    // it, and a round asks nothing of the socket and says nothing.
+    assert_eq!(server.watched(at(5)).len(), 0);
+    assert_eq!(server.paused(at(5)), Some(Duration::from_millis(5)));
+    server.serve(&mut policy, &state, &seat, at(5));
+    assert_eq!(server.notes(), Vec::new());
+    assert_eq!(server.paused(at(5)), Some(Duration::from_millis(5)));
+    // Asked again once it has passed: the second failure, said, and twice
+    // as long; the third, not said, twice as long again.
+    server.serve(&mut policy, &state, &seat, at(10));
+    assert_eq!(server.notes().len(), 1);
+    assert_eq!(server.paused(at(10)), Some(Duration::from_millis(20)));
+    server.serve(&mut policy, &state, &seat, at(30));
+    assert_eq!(server.notes(), Vec::new());
+    assert_eq!(server.paused(at(30)), Some(Duration::from_millis(40)));
 }
 
 #[test]
@@ -1937,5 +1958,167 @@ fn a_manager_that_cannot_be_reached_is_said_with_its_address() {
          unix:path=/nonexistent/systemd/private: the bus at \
          unix:path=/nonexistent/systemd/private could not be connected to: No such file or \
          directory (os error 2)\n",
+    );
+}
+
+/// The test that runs alone in a child, its table of descriptors held full.
+const CHILD: &str = "ATOMOS_POWER_TEST_CHILD";
+
+/// The service's waits as the test makes them, on a clock of its own that
+/// each wait moves on by the time it may last: three clients connected at
+/// the first, and the process's table of descriptors held full from then
+/// on; one descriptor freed at the fifth; systemd's word to stop at the
+/// seventh. Each wait kept: whether the socket was waited on, and how long
+/// the wait might last.
+struct Exhausting<'kept> {
+    socket: PathBuf,
+    listener: std::os::fd::RawFd,
+    clock: Instant,
+    waits: &'kept mut Vec<(bool, Option<Duration>)>,
+    clients: Vec<UnixStream>,
+    full: &'kept mut Option<atomos_testkit::descriptors::Full>,
+}
+
+impl Waiting for Exhausting<'_> {
+    fn wait(
+        &mut self,
+        watched: &[(
+            std::os::fd::BorrowedFd<'_>,
+            atomos_syscall::event::PollFlags,
+        )],
+        longest: Option<Duration>,
+    ) -> Result<Woken, Error> {
+        use std::os::fd::AsRawFd as _;
+        let listened = watched
+            .iter()
+            .any(|(descriptor, _)| descriptor.as_raw_fd() == self.listener);
+        self.waits.push((listened, longest));
+        self.clock += longest.unwrap_or_default();
+        match self.waits.len() {
+            1 => {
+                for _ in 0..3 {
+                    self.clients.push(
+                        UnixStream::connect(&self.socket)
+                            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+                    );
+                }
+                *self.full = Some(atomos_testkit::descriptors::Full::held());
+            }
+            5 => {
+                if let Some(full) = self.full.as_mut() {
+                    full.free();
+                }
+            }
+            7 => return Ok(Woken::Stop),
+            _ => {}
+        }
+        Ok(Woken::Otherwise)
+    }
+
+    fn now(&self) -> Instant {
+        self.clock
+    }
+}
+
+/// Requirement: a connection the service cannot accept for want of a
+/// descriptor pauses its socket -- out of the loop's wait, the pause the
+/// wait's bound, doubling from 10 ms -- and is said at each doubling of the
+/// run alone, at the error level; once a descriptor is free the next
+/// connection is served and the run's end said, and a failure after it
+/// begins again from the first pause (decision 0059's liveness both ways,
+/// coretech-r23 B-2). Technique: a breaker -- the process's table of
+/// descriptors held full in a child of its own -- judged by the waits the
+/// loop asks, on the test's clock. Oracle: `accept(2)`'s `EMFILE`,
+/// `atomos_journal::accepting`'s pauses.
+#[test]
+fn a_service_out_of_descriptors_waits_out_each_pause_and_serves_once_one_is_free() {
+    if std::env::var_os(CHILD).is_none() {
+        let output = atomos_testkit::run::Run::new(
+            std::env::current_exe()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        )
+        .args([
+            "--exact",
+            "a_service_out_of_descriptors_waits_out_each_pause_and_serves_once_one_is_free",
+            "--test-threads=1",
+        ])
+        .env(CHILD, "1")
+        .timeout(Timeout::Answer)
+        .stderr_to_stdout()
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        return;
+    }
+    let root = common::directory();
+    let places = places(root.path(), nowhere());
+    let run = atomos_testkit::shallow::directory("power-exhausted")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let socket = listening(run.path());
+    let (mut waits, mut full) = (Vec::new(), None);
+    let exhausting = Exhausting {
+        socket: run.path().join("de.ts13.atomos.Power"),
+        listener: std::os::fd::AsRawFd::as_raw_fd(&socket),
+        clock: Instant::now(),
+        waits: &mut waits,
+        clients: Vec::new(),
+        full: &mut full,
+    };
+    let (sender, _told) = channel();
+    let mut journal = Vec::new();
+    let code = serve(
+        &places,
+        Ok(socket),
+        &mut Told(sender, None),
+        Ok(exhausting),
+        &mut journal,
+        slow(Timeout::Answer.duration()),
+    );
+    drop(full);
+    let journal = String::from_utf8_lossy(&journal).into_owned();
+    assert_eq!(code, 0, "{journal}");
+    let millis = |milliseconds| Some(Duration::from_millis(milliseconds));
+    assert_eq!(
+        waits,
+        [
+            (true, None),
+            // Four failures, each waited out with the socket out of the
+            // wait: no accept is asked while a pause runs.
+            (false, millis(10)),
+            (false, millis(20)),
+            (false, millis(40)),
+            (false, millis(80)),
+            // A descriptor freed: one connection served, the table full
+            // again with it, and a new run from the first pause.
+            (false, millis(10)),
+            (false, millis(20)),
+        ],
+        "{journal}"
+    );
+    let failed = |count: u32, pause: u32| {
+        format!(
+            "<3>atomos-power: {SOCKET}: a connection could not be accepted, {count} time(s) in a \
+             row: Too many open files (os error 24); asked again in {pause} ms"
+        )
+    };
+    let said: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains(SOCKET))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            failed(1, 10),
+            failed(2, 20),
+            failed(4, 80),
+            format!("<6>atomos-power: {SOCKET}: accepting again, after 4 failure(s) in a row"),
+            failed(1, 10),
+            failed(2, 20),
+        ],
+        "{journal}"
     );
 }

@@ -1529,3 +1529,165 @@ fn a_link_set_down_takes_its_engine_s_neighbours_from_the_model_at_once() {
     assert_eq!(object.get("neighbour"), None, "{object}");
     assert!(hosting.engines.borrow().is_empty());
 }
+
+/// The test that runs alone in a child, its table of descriptors held full.
+const CHILD: &str = "ATOMOS_NETWORK_MANAGER_PROGRAM_CHILD";
+
+/// The loop's waits as the test makes them, on a clock of its own that
+/// each wait moves on by the time it may last, nothing announced: three
+/// clients connected at the first, and the process's table of descriptors
+/// held full from then on; one descriptor freed at the fifth. Each wait
+/// kept: how many descriptors it watched, and how long it might last.
+struct Exhausting<'kept> {
+    socket: std::path::PathBuf,
+    clock: std::time::Instant,
+    waits: &'kept mut Vec<(usize, Option<Duration>)>,
+    clients: Vec<std::os::unix::net::UnixStream>,
+    full: &'kept mut Option<atomos_testkit::descriptors::Full>,
+}
+
+impl atomos_network_manager::program::Waiting for Exhausting<'_> {
+    fn wait(
+        &mut self,
+        watched: &[atomos_syscall::event::PollFd<'_>],
+        longest: Option<Duration>,
+    ) -> Result<bool, atomos_network_manager::netlink::Error> {
+        self.waits.push((watched.len(), longest));
+        self.clock += longest.unwrap_or_default();
+        match self.waits.len() {
+            1 => {
+                for _ in 0..3 {
+                    self.clients.push(
+                        std::os::unix::net::UnixStream::connect(&self.socket).expect("connected"),
+                    );
+                }
+                *self.full = Some(atomos_testkit::descriptors::Full::held());
+            }
+            5 => {
+                if let Some(full) = self.full.as_mut() {
+                    full.free();
+                }
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+
+    fn downs(&mut self) -> std::collections::BTreeSet<u32> {
+        std::collections::BTreeSet::new()
+    }
+
+    fn now(&self) -> std::time::Instant {
+        self.clock
+    }
+
+    fn wall(&self) -> u64 {
+        common::WALL
+    }
+}
+
+/// Requirement: a connection the service cannot accept for want of a
+/// descriptor pauses its socket -- out of the loop's wait, the pause the
+/// wait's bound, doubling from 10 ms -- and is said at each doubling of the
+/// run alone, at the error level; once a descriptor is free the next
+/// connection is served and the run's end said, and a failure after it
+/// begins again from the first pause (coretech-r23 B-3). Technique: a
+/// breaker -- the process's table of descriptors held full in a child of
+/// its own -- judged by the waits the loop asks, on the test's clock.
+/// Oracle: `accept(2)`'s `EMFILE`, `atomos_journal::accepting`'s pauses.
+#[test]
+fn a_service_out_of_descriptors_waits_out_each_pause_and_serves_once_one_is_free() {
+    if std::env::var_os(CHILD).is_none() {
+        let output =
+            atomos_testkit::run::Run::new(std::env::current_exe().expect("the test binary"))
+                .args([
+                    "--exact",
+                    "a_service_out_of_descriptors_waits_out_each_pause_and_serves_once_one_is_free",
+                    "--test-threads=1",
+                ])
+                .env(CHILD, "1")
+                .timeout(Timeout::Answer)
+                .stderr_to_stdout()
+                .output()
+                .expect("the test again");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        return;
+    }
+    let mut around = Around::default();
+    let mut fake = Fake::with_cards(&CARDS);
+    let (mut waits, mut full) = (Vec::new(), None);
+    let mut exhausting = Exhausting {
+        socket: around.socket.clone(),
+        clock: std::time::Instant::now(),
+        waits: &mut waits,
+        clients: Vec::new(),
+        full: &mut full,
+    };
+    let mut journal = Vec::new();
+    let code = run(
+        &mut around.transactions,
+        &mut around.model,
+        &mut Surroundings {
+            kernel: &mut fake,
+            waiting: &mut exhausting,
+            supervisor: &mut around.told,
+            coldplug: &mut around.named,
+            server: &mut around.server,
+            keeper: &mut around.keeping,
+            profiles: None,
+            engines: &mut around.engines,
+        },
+        &mut journal,
+        Some(7),
+    );
+    drop(exhausting);
+    drop(full);
+    let journal = String::from_utf8(journal).expect("words");
+    assert_eq!(code, 0, "{journal}");
+    let millis = |milliseconds| Some(Duration::from_millis(milliseconds));
+    assert_eq!(
+        waits,
+        [
+            (1, None),
+            // Four failures, each waited out with the socket out of the
+            // wait: no accept is asked while a pause runs.
+            (0, millis(10)),
+            (0, millis(20)),
+            (0, millis(40)),
+            (0, millis(80)),
+            // A descriptor freed: one connection served, the table full
+            // again with it, and a new run from the first pause.
+            (1, millis(10)),
+        ],
+        "{journal}"
+    );
+    let socket = around.socket.display().to_string();
+    let failed = |count: u32, pause: u32| {
+        format!(
+            "<3>atomos-network-manager: {socket}: a connection could not be accepted, {count} \
+             time(s) in a row: Too many open files (os error 24); asked again in {pause} ms"
+        )
+    };
+    let said: Vec<&str> = journal
+        .lines()
+        .filter(|line| line.contains(&socket))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            failed(1, 10),
+            failed(2, 20),
+            failed(4, 80),
+            format!(
+                "<6>atomos-network-manager: {socket}: accepting again, after 4 failure(s) in a row"
+            ),
+            failed(1, 10),
+            failed(2, 20),
+        ],
+        "{journal}"
+    );
+}

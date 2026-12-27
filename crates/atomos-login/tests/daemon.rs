@@ -8,16 +8,24 @@
 //! the session started for the person authenticated and nobody else. And
 //! the program PAM runs for the console and polkit, `atomos-login verify`,
 //! against the same daemon -- started as `pam_exec` starts it, and by
-//! `pam_exec` itself in a transaction of the test's.
+//! `pam_exec` itself in a transaction of the test's. And a daemon out of
+//! descriptors, which waits out each pause of its socket and serves again
+//! once one is free.
 
 mod common;
 
-use std::time::Duration;
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
+use atomos_journal::accepting::Listening;
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
-use atomos_login::server::COMPROMISED;
+use atomos_login::server::{self, COMPROMISED, Waiting};
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
+use atomos_testkit::descriptors::Full;
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 use common::{Bed, Made};
 
@@ -970,4 +978,176 @@ fn a_program_of_the_machine_s_authenticates_through_pam_exec_and_the_daemon() {
             "Too many failed attempts: the next is taken in {FIRST_WAIT} s."
         )]
     );
+}
+
+/// The test that runs alone in a child, its table of descriptors held full.
+const CHILD: &str = "ATOMOS_LOGIN_DAEMON_CHILD";
+
+/// The serving thread's waits as the test makes them, on a clock of its own
+/// that each wait moves on by the time it may last: three clients
+/// connected at the first, and the process's table of descriptors held
+/// full from then on; one descriptor freed at the fifth; the serving ended
+/// at the seventh. Each wait kept: whether the socket was waited on, and
+/// how long the wait might last.
+struct Exhausting<'kept> {
+    socket: PathBuf,
+    clock: Instant,
+    waits: &'kept mut Vec<(bool, Option<Duration>)>,
+    clients: Vec<UnixStream>,
+    full: &'kept mut Option<Full>,
+}
+
+/// What ends the test's serving.
+const ENDED: &str = "the test's end";
+
+impl Waiting for Exhausting<'_> {
+    fn now(&self) -> Instant {
+        self.clock
+    }
+
+    fn wait(&mut self, listening: &Listening, now: Instant) -> Result<(), std::io::Error> {
+        let left = listening.left(now);
+        self.waits.push((listening.watched(now).is_some(), left));
+        self.clock = now + left.unwrap_or_default();
+        match self.waits.len() {
+            1 => {
+                for _ in 0..3 {
+                    self.clients
+                        .push(UnixStream::connect(&self.socket).expect("connected"));
+                }
+                *self.full = Some(Full::held());
+            }
+            5 => {
+                if let Some(full) = self.full.as_mut() {
+                    full.free();
+                }
+            }
+            7 => return Err(std::io::Error::other(ENDED)),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// Requirement: a connection the daemon cannot accept for want of a
+/// descriptor pauses its socket -- out of the serving thread's wait, the
+/// pause the wait's bound, doubling from 10 ms; no sleep -- and is said at
+/// each doubling of the run alone, at the error level; once a descriptor
+/// is free the connections waiting are taken and the run's end said
+/// (coretech-r23 B-4).
+/// Technique: a breaker -- the process's table of descriptors held full in
+/// a child of its own -- judged by the waits the thread asks, on the
+/// test's clock. Oracle: `accept(2)`'s `EMFILE`,
+/// `atomos_journal::accepting`'s pauses.
+#[test]
+fn a_daemon_out_of_descriptors_waits_out_each_pause_and_serves_once_one_is_free() {
+    if std::env::var_os(CHILD).is_none() {
+        let output = Run::new(std::env::current_exe().expect("the test binary"))
+            .args([
+                "--exact",
+                "a_daemon_out_of_descriptors_waits_out_each_pause_and_serves_once_one_is_free",
+                "--test-threads=1",
+            ])
+            .env(CHILD, "1")
+            .timeout(Timeout::Answer)
+            .stderr_to_stdout()
+            .output()
+            .expect("the test again");
+        let printed = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{printed}");
+        // What the daemon said of its socket: each line's priority, and its
+        // words past the socket's path -- a line may follow the harness's
+        // own words on the same line.
+        let said: Vec<(&str, &str)> = printed
+            .lines()
+            .filter_map(|line| {
+                let (head, tail) = line.split_once("atomos-login: ")?;
+                let (_, words) = tail.split_once("/socket: ")?;
+                Some((head.get(head.len().checked_sub(3)?..)?, words))
+            })
+            .collect();
+        let failed = |count: u32, pause: u32| {
+            format!(
+                "a connection could not be accepted, {count} time(s) in a row: Too many open \
+                 files (os error 24); asked again in {pause} ms"
+            )
+        };
+        let error = "<3>";
+        assert_eq!(
+            said,
+            [
+                (error, failed(1, 10).as_str()),
+                (error, failed(2, 20).as_str()),
+                (error, failed(4, 80).as_str()),
+                ("<6>", "accepting again, after 4 failure(s) in a row"),
+            ],
+            "{printed}"
+        );
+        return;
+    }
+    // What the daemon says, on the standard error the parent reads.
+    assert!(atomos_journal::keep_the_stream());
+    let (bed, mut listening) = Bed::unserved(&Made::default());
+    let (mut waits, mut full) = (Vec::new(), None);
+    let mut exhausting = Exhausting {
+        socket: bed.socket.clone(),
+        clock: Instant::now(),
+        waits: &mut waits,
+        clients: Vec::new(),
+        full: &mut full,
+    };
+    let ended = server::serve(&mut listening, &bed.daemon, &mut exhausting);
+    drop(exhausting);
+    drop(full);
+    assert_eq!(ended.to_string(), ENDED);
+    let millis = |milliseconds| Some(Duration::from_millis(milliseconds));
+    assert_eq!(
+        waits,
+        [
+            (true, None),
+            // Four failures, each waited out with the socket out of the
+            // wait: no accept is asked while a pause runs.
+            (false, millis(10)),
+            (false, millis(20)),
+            (false, millis(40)),
+            (false, millis(80)),
+            // A descriptor freed: each connection taken in turn on it --
+            // nobody's, closed at once -- and the socket waited on again.
+            (true, None),
+            (true, None),
+        ]
+    );
+}
+
+/// Requirement: a daemon whose socket can no longer be waited on ends,
+/// said, with status 1 -- never a process that runs on and serves nobody.
+/// Technique: the end called in a child of its own. Oracle: the child's
+/// status and what it said.
+#[test]
+fn a_socket_that_can_no_longer_be_waited_on_ends_the_daemon_said() {
+    if std::env::var_os(CHILD).is_none() {
+        let output = Run::new(std::env::current_exe().expect("the test binary"))
+            .args([
+                "--exact",
+                "a_socket_that_can_no_longer_be_waited_on_ends_the_daemon_said",
+                "--test-threads=1",
+            ])
+            .env(CHILD, "1")
+            .timeout(Timeout::Answer)
+            .stderr_to_stdout()
+            .output()
+            .expect("the test again");
+        let printed = String::from_utf8_lossy(&output.stdout);
+        assert_eq!(output.status.code(), Some(1), "{printed}");
+        assert!(
+            printed.contains(
+                "<2>atomos-login: the socket can no longer be waited on, and the daemon ends: \
+                 Bad file descriptor (os error 9)\n"
+            ),
+            "{printed}"
+        );
+        return;
+    }
+    assert!(atomos_journal::keep_the_stream());
+    server::unserved(&std::io::Error::from_raw_os_error(9));
 }
