@@ -19,8 +19,8 @@ use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use proptest::prelude::*;
 
 use super::{
-    BUS_NAME, BUS_PATH, Broker, Credentials, Ending, FRAME_COST, Limits, Monitoring, Options,
-    Ownership, PeerId, Unlisted, Violation,
+    BUS_NAME, BUS_PATH, Broker, Credentials, Ending, Limits, Monitoring, Options, Ownership,
+    PeerId, Unlisted, Violation,
 };
 use crate::identity::{Identity, Unidentified};
 
@@ -72,24 +72,35 @@ struct Client {
 }
 
 /// A bus and its clients.
-struct Bus {
-    broker: Broker,
+pub(in crate::broker) struct Bus {
+    pub(in crate::broker) broker: Broker,
     clients: BTreeMap<PeerId, Client>,
 }
 
 impl Bus {
     /// A bus of no connection.
-    fn new(monitoring: Monitoring) -> Self {
-        Self::limited(monitoring, Limits::default())
+    pub(in crate::broker) fn new(monitoring: Monitoring) -> Self {
+        // The spec's longest message, so that the tests of the spec's
+        // bound reach it; a bus's own, lower, is tested by itself.
+        Self::limited(
+            monitoring,
+            Limits {
+                longest_message: atomos_dbus::marshalling::LONGEST_MESSAGE,
+                ..Limits::default()
+            },
+        )
     }
 
     /// A bus of no connection, each connection held to `limits`.
-    fn limited(monitoring: Monitoring, limits: Limits) -> Self {
+    pub(in crate::broker) fn limited(monitoring: Monitoring, limits: Limits) -> Self {
         Self {
-            broker: Broker::new(Options {
-                limits,
-                ..options(monitoring, true)
-            }),
+            broker: Broker::new(
+                Options {
+                    limits,
+                    ..options(monitoring, true)
+                },
+                crate::program::DESCRIPTORS,
+            ),
             clients: BTreeMap::new(),
         }
     }
@@ -97,7 +108,7 @@ impl Bus {
     /// A connection of `uid` accepted and authenticated, who it is not
     /// yet settled: held at its first message.
     fn held(&mut self, uid: u32) -> PeerId {
-        let peer = self.broker.connect(credentials(uid));
+        let peer = self.broker.connect(credentials(uid)).expect("admitted");
         self.clients.insert(peer, Client::default());
         self.broker
             .receive(peer, GREETING, Vec::new())
@@ -109,7 +120,7 @@ impl Bus {
     /// A connection of `credentials` accepted and judged as of no
     /// unit, as a bus a test runs judges one whose process is in none.
     fn connected(&mut self, credentials: Credentials) -> PeerId {
-        let peer = self.broker.connect(credentials);
+        let peer = self.broker.connect(credentials).expect("admitted");
         self.broker.identify(peer, Ok(Identity::default()));
         peer
     }
@@ -138,8 +149,41 @@ impl Bus {
         self.open_with(uid, GREETING)
     }
 
+    /// A bus of no connection whose users share `capacity` descriptors,
+    /// as many connections a user may hold as there are descriptors.
+    fn sharing(capacity: usize) -> Self {
+        let mut bus = Self::new(Monitoring::Refused);
+        bus.broker = Broker::new(
+            Options {
+                limits: Limits {
+                    connections: capacity,
+                    ..Limits::default()
+                },
+                ..options(Monitoring::Refused, true)
+            },
+            u64::try_from(capacity + super::RESERVED_DESCRIPTORS).expect("small"),
+        );
+        bus
+    }
+
+    /// A connection of `uid` that said `Hello`, its welcome taken, where
+    /// the bus accepts it.
+    fn try_join(&mut self, uid: u32) -> Option<PeerId> {
+        let peer = self.broker.connect(credentials(uid)).ok()?;
+        self.broker.identify(peer, Ok(Identity::default()));
+        self.clients.insert(peer, Client::default());
+        self.broker
+            .receive(peer, GREETING, Vec::new())
+            .expect("a greeting");
+        self.take(peer);
+        self.send(peer, bus_call("Hello", Vec::new()))
+            .expect("Hello");
+        self.take(peer);
+        Some(peer)
+    }
+
     /// A connection of `uid` that said `Hello`, its welcome taken.
-    fn join(&mut self, uid: u32) -> PeerId {
+    pub(in crate::broker) fn join(&mut self, uid: u32) -> PeerId {
         let peer = self.open(uid);
         self.send(peer, bus_call("Hello", Vec::new()))
             .expect("Hello");
@@ -151,7 +195,11 @@ impl Bus {
     }
 
     /// `message` sent by `peer` with its next serial: the serial.
-    fn send(&mut self, peer: PeerId, mut message: Message) -> Result<NonZeroU32, Violation> {
+    pub(in crate::broker) fn send(
+        &mut self,
+        peer: PeerId,
+        mut message: Message,
+    ) -> Result<NonZeroU32, Violation> {
         let client = self.clients.entry(peer).or_default();
         client.serial += 1;
         let serial = NonZeroU32::new(client.serial).expect("not nought");
@@ -167,7 +215,7 @@ impl Bus {
     }
 
     /// What the bus wrote `peer` since last asked, read as messages.
-    fn take(&mut self, peer: PeerId) -> Vec<Message> {
+    pub(in crate::broker) fn take(&mut self, peer: PeerId) -> Vec<Message> {
         let client = self.clients.entry(peer).or_default();
         if let Some(outbox) = self.broker.outbox(peer) {
             while let Some(chunk) = outbox.chunk() {
@@ -216,7 +264,12 @@ impl Bus {
     }
 
     /// `peer`'s call of the bus's `member` with `body`: the bus's answer.
-    fn ask(&mut self, peer: PeerId, member: &str, body: Vec<Value>) -> Message {
+    pub(in crate::broker) fn ask(
+        &mut self,
+        peer: PeerId,
+        member: &str,
+        body: Vec<Value>,
+    ) -> Message {
         self.send(peer, bus_call(member, body)).expect("sent");
         let mut answers = self.take(peer);
         assert!(!answers.is_empty(), "no answer to {member}");
@@ -225,7 +278,7 @@ impl Bus {
 }
 
 /// A call of the bus's `member` with `body`.
-fn bus_call(member: &str, body: Vec<Value>) -> Message {
+pub(in crate::broker) fn bus_call(member: &str, body: Vec<Value>) -> Message {
     Message::method_call(BUS_PATH, member)
         .and_then(|call| call.with_interface(BUS_NAME))
         .and_then(|call| call.with_destination(BUS_NAME))
@@ -234,7 +287,7 @@ fn bus_call(member: &str, body: Vec<Value>) -> Message {
 }
 
 /// A call of `member` of `interface` on the bus.
-fn bus_call_of(interface: &str, member: &str, body: Vec<Value>) -> Message {
+pub(in crate::broker) fn bus_call_of(interface: &str, member: &str, body: Vec<Value>) -> Message {
     Message::method_call(BUS_PATH, member)
         .and_then(|call| call.with_interface(interface))
         .and_then(|call| call.with_destination(BUS_NAME))
@@ -243,7 +296,7 @@ fn bus_call_of(interface: &str, member: &str, body: Vec<Value>) -> Message {
 }
 
 /// A call of `member` on `/a` to `destination`.
-fn call_to(destination: &str, member: &str) -> Message {
+pub(in crate::broker) fn call_to(destination: &str, member: &str) -> Message {
     Message::method_call("/a", member)
         .and_then(|call| call.with_interface("org.example"))
         .and_then(|call| call.with_destination(destination))
@@ -251,14 +304,14 @@ fn call_to(destination: &str, member: &str) -> Message {
 }
 
 /// The signal `member` of `org.example` from `/a/b` with `body`.
-fn signal(member: &str, body: Vec<Value>) -> Message {
+pub(in crate::broker) fn signal(member: &str, body: Vec<Value>) -> Message {
     Message::signal("/a/b", "org.example", member)
         .and_then(|signal| signal.with_body(body))
         .expect("a signal")
 }
 
 /// The first text of `message`'s body.
-fn first_text(message: &Message) -> String {
+pub(in crate::broker) fn first_text(message: &Message) -> String {
     message
         .body()
         .expect("a body")
@@ -269,14 +322,14 @@ fn first_text(message: &Message) -> String {
 }
 
 /// `message`'s member.
-fn member(message: &Message) -> String {
+pub(in crate::broker) fn member(message: &Message) -> String {
     message
         .member()
         .map_or_else(String::new, ToString::to_string)
 }
 
 /// `message`'s error name.
-fn error(message: &Message) -> String {
+pub(in crate::broker) fn error(message: &Message) -> String {
     assert_eq!(message.kind(), Kind::Error, "{message:?}");
     message
         .error_name()
@@ -284,7 +337,7 @@ fn error(message: &Message) -> String {
 }
 
 /// The texts of `message`'s first argument, an array of them.
-fn texts(message: &Message) -> Vec<String> {
+pub(in crate::broker) fn texts(message: &Message) -> Vec<String> {
     message.body().expect("a body")[0]
         .array()
         .expect("an array")
@@ -295,7 +348,7 @@ fn texts(message: &Message) -> Vec<String> {
 }
 
 /// The number `message` answers.
-fn number(message: &Message) -> u32 {
+pub(in crate::broker) fn number(message: &Message) -> u32 {
     message.body().expect("a body")[0]
         .uint32()
         .expect("a number")
@@ -609,7 +662,7 @@ fn nulls(count: usize) -> Vec<OwnedFd> {
 /// A call of `member` to `destination` carrying `count` descriptors,
 /// and `padding` bytes after them, waiting for no reply: its bytes and
 /// its descriptors.
-fn call_with_fds(
+pub(in crate::broker) fn call_with_fds(
     destination: &str,
     member: &str,
     count: usize,
@@ -660,11 +713,12 @@ fn a_message_s_descriptors_are_judged_when_it_is_whole() {
     // 401 sent, and as many copies taken.
     room_for(2 * 401);
     // The taker's outbox holds both messages' descriptors at once:
-    // within their sender's share, half the budget.
+    // within their sender's share, a quarter of the budget.
     let mut bus = Bus::limited(
         Monitoring::Refused,
         Limits {
-            outbox_fds: 800,
+            outbox_fds: 1600,
+            longest_message: atomos_dbus::marshalling::LONGEST_MESSAGE,
             ..Limits::default()
         },
     );
@@ -1562,7 +1616,10 @@ fn the_bus_is_every_connection_s_peer_and_refuses_what_it_lacks() {
 #[test]
 fn a_bus_not_told_the_machine_s_id_says_so() {
     let mut blind = Bus {
-        broker: Broker::new(options(Monitoring::Refused, false)),
+        broker: Broker::new(
+            options(Monitoring::Refused, false),
+            crate::program::DESCRIPTORS,
+        ),
         clients: BTreeMap::new(),
     };
     let b = blind.join(1000);
@@ -1772,7 +1829,10 @@ fn a_unique_name_is_read_only_in_its_one_writing() {
 
 #[test]
 fn the_bus_s_serial_goes_round_past_its_last() {
-    let mut broker = Broker::new(options(Monitoring::Refused, true));
+    let mut broker = Broker::new(
+        options(Monitoring::Refused, true),
+        crate::program::DESCRIPTORS,
+    );
     broker.serial = u32::MAX;
     assert_eq!(broker.next_serial(), NonZeroU32::MIN);
     assert_eq!(broker.next_serial().get(), 2);
@@ -1890,7 +1950,7 @@ fn authentication_goes_on_while_who_it_is_is_judged() {
     // The connection authenticates beside its judgment: only its first
     // message waits.
     let mut bus = Bus::new(Monitoring::Refused);
-    let peer = bus.broker.connect(credentials(1000));
+    let peer = bus.broker.connect(credentials(1000)).expect("admitted");
     assert!(!bus.broker.is_held(peer), "authenticating, not held");
     bus.broker
         .receive(peer, b"\0AUTH EXTERNAL 31303030\r\n", Vec::new())
@@ -2016,6 +2076,343 @@ fn a_reload_with_arguments_or_over_the_budget_is_refused() {
     assert_eq!(bus.take(peer).len(), 1, "the one waiting answered");
 }
 
+/// Requirement: one user holds at most [`Limits::connections`]
+/// connections at once; one more is refused as it is accepted, naming
+/// its user, while another user still connects, and one leaving makes
+/// room (decision 0240, amended 2026-12-26: `dbus-daemon`'s
+/// `max_connections_per_user`). Technique: boundary -- n - 1, n and
+/// n + 1 connections. Oracle: the cap.
+#[test]
+fn a_user_holds_at_most_its_cap_of_connections_and_another_user_still_connects() {
+    let mut bus = Bus::limited(
+        Monitoring::Refused,
+        Limits {
+            connections: 3,
+            ..Limits::default()
+        },
+    );
+    let first = bus.join(1000);
+    // n - 1 and n: taken.
+    bus.join(1000);
+    bus.join(1000);
+    // n + 1: refused, before it says anything.
+    let refused = bus.broker.connect(credentials(1000));
+    assert_eq!(
+        refused,
+        Err(super::Unadmitted::Connections {
+            user: 1000,
+            connections: 3
+        })
+    );
+    assert_eq!(
+        refused.map(|_| ()).unwrap_err().to_string(),
+        "its user 1000 holds 3 connections, as many as one user may"
+    );
+    // Another user is not held to the first's.
+    let other = bus.join(1001);
+    assert!(bus.broker.is_connected(other));
+    // A connection gone makes room again.
+    bus.broker.hang_up(first);
+    assert!(bus.broker.connect(credentials(1000)).is_ok());
+}
+
+/// Requirement: the bus keeps [`super::RESERVED_DESCRIPTORS`] for
+/// itself and its users share the rest, so that the descriptors one
+/// user's connections take and pass -- each read only while what it holds
+/// admits a read's [`MAX_DESCRIPTORS`], and accepted only while its user's
+/// share admits one more connection and its read -- leave another user
+/// able to connect and pass a descriptor, and never take the bus past its
+/// users' part (decision 0240, amended 2026-12-26; decision 0228, "What
+/// exhaustion still costs"). The breaker of the row's "many connections of
+/// one user can still bring the bus to its descriptor limit". Technique:
+/// state transition -- one user's connections each read, until its share
+/// admits no connection, then another user. Oracle: the share's rule, and
+/// the limit.
+#[test]
+fn one_user_s_descriptors_leave_another_user_room_to_connect_and_pass_one() {
+    room_for(900);
+    let capacity = 1600;
+    let mut bus = Bus::sharing(capacity);
+    // One user's connections, each sent the descriptors of a message
+    // not yet whole, read as the event loop reads them, until its user's
+    // share admits no more.
+    let mut flooders = Vec::new();
+    while let Some(flooder) = bus.try_join(1000) {
+        assert!(bus.broker.admits_read(flooder));
+        assert_eq!(
+            bus.broker.receive(flooder, b"", nulls(MAX_DESCRIPTORS)),
+            Ok(())
+        );
+        flooders.push(flooder);
+    }
+    let held = bus.broker.descriptors_of(1000);
+    // Its share: at most half of what the users share, it alone.
+    assert!(held <= capacity / 2, "{held}");
+    assert!(held + 1 + MAX_DESCRIPTORS > capacity / 2, "{held}");
+    assert_eq!(flooders.len(), held / (MAX_DESCRIPTORS + 1));
+    // Another user connects, and passes a descriptor to itself.
+    let sender = bus.join(1001);
+    let taker = bus.join(1001);
+    assert!(bus.broker.admits_read(sender));
+    let (call, fds) = call_with_fds(&taker.unique_name(), "Passed", 1, 0);
+    assert_eq!(bus.broker.receive(sender, &call, fds), Ok(()));
+    let arrived = bus.take(taker);
+    assert_eq!(member(&arrived[0]), "Passed");
+    assert_eq!(arrived[0].fds().len(), 1);
+    // Never past the users' part: the reserve stays the bus's.
+    assert!(bus.broker.descriptors_held() <= capacity);
+    assert_eq!(
+        bus.broker.descriptors_held(),
+        bus.broker.descriptors_of(1000) + bus.broker.descriptors_of(1001)
+    );
+}
+
+/// Requirement: a connection is refused as it is accepted where its
+/// user's share of the bus's descriptors does not admit its socket and
+/// pidfd and one read of it besides -- no connection accepted that could
+/// not be read -- with its user named. Technique: boundary -- the share
+/// at its last connection, for a lone user and for a second. Oracle: the
+/// share's rule, `capacity / 2` for a lone user, a third of what it left
+/// for a second.
+#[test]
+fn a_connection_beyond_its_user_s_share_of_descriptors_is_refused() {
+    let capacity = 1600;
+    let mut bus = Bus::sharing(capacity);
+    // A connection of no pidfd takes one, and a read may bring
+    // MAX_DESCRIPTORS: the last taken where its user holds half, less
+    // them.
+    let mut first = 0;
+    while bus.broker.connect(credentials(1000)).is_ok() {
+        first += 1;
+    }
+    assert_eq!(first, capacity / 2 - MAX_DESCRIPTORS);
+    let refused = bus.broker.connect(credentials(1000));
+    assert_eq!(
+        refused,
+        Err(super::Unadmitted::Descriptors {
+            user: 1000,
+            held: first
+        })
+    );
+    assert_eq!(
+        refused.map(|_| ()).unwrap_err().to_string(),
+        format!("its user 1000 holds {first} of the bus's descriptors, its share of them")
+    );
+    // Another user's share is a third of what the first left.
+    let mut second = 0;
+    while bus.broker.connect(credentials(1001)).is_ok() {
+        second += 1;
+    }
+    assert_eq!(second, (capacity - first) / 3 - MAX_DESCRIPTORS);
+    assert_eq!(bus.broker.descriptors_shared(), capacity);
+    assert_eq!(bus.broker.descriptors_held(), first + second);
+    // A bus told less than its reserve shares nothing.
+    let mut none = Broker::new(options(Monitoring::Refused, true), 3);
+    assert_eq!(none.descriptors_shared(), 0);
+    assert!(none.connect(credentials(1000)).is_err());
+}
+
+/// Requirement: a connection is read only while what it holds of its own
+/// -- the descriptors waiting from it and those of its frames that
+/// outboxes hold -- admits one read more within
+/// [`super::CONNECTION_DESCRIPTORS`], read again once its frames are
+/// written, and no other connection of its user is held for it; and the
+/// bus reads no connection once its whole count leaves no read's room in
+/// what its users share, whoever holds it (decision 0240, amended
+/// 2026-12-26: the review of block busquotas, finding 5). Technique:
+/// boundary -- a connection at its bound; the bus at its own. Oracle: the
+/// read gate's rule.
+#[test]
+fn a_connection_is_read_within_what_it_holds_and_the_bus_within_its_share() {
+    room_for(3 * MAX_DESCRIPTORS);
+    let mut bus = Bus::new(Monitoring::Refused);
+    let sender = bus.join(1000);
+    let sibling = bus.join(1000);
+    let takers = [bus.join(1001), bus.join(1001)];
+    // Its frames, one in each taker's outbox, unwritten: a message's
+    // worth each.
+    for taker in takers {
+        assert!(bus.broker.admits_read(sender));
+        let (call, fds) = call_with_fds(&taker.unique_name(), "Held", MAX_DESCRIPTORS, 0);
+        assert_eq!(bus.broker.receive(sender, &call, fds), Ok(()));
+    }
+    assert_eq!(bus.broker.descriptors_of(1000), 2 + 2 * MAX_DESCRIPTORS);
+    assert!(!bus.broker.admits_read(sender));
+    assert!(bus.broker.admits_read(sibling));
+    // Written: read again.
+    bus.take(takers[0]);
+    assert!(bus.broker.admits_read(sender));
+    // A bus whose users hold all but less than a read of what they share
+    // reads nobody: one user's connections, each within its own bound.
+    let capacity = 1100;
+    let mut bus = Bus::sharing(capacity);
+    let other = bus.join(1001);
+    let flooders: Vec<PeerId> = (0..2).map(|_| bus.join(1000)).collect();
+    for flooder in &flooders {
+        for _ in 0..2 {
+            if bus.broker.admits_read(*flooder) {
+                assert_eq!(
+                    bus.broker.receive(*flooder, b"", nulls(MAX_DESCRIPTORS)),
+                    Ok(())
+                );
+            }
+        }
+    }
+    assert!(bus.broker.descriptors_held() + MAX_DESCRIPTORS > capacity);
+    assert!(bus.broker.descriptors_held() <= capacity);
+    assert!(!bus.broker.admits_read(other));
+    assert!(!bus.broker.admits_read(PeerId::new(999)));
+}
+
+/// Requirement: each descriptor the bus holds is counted once, to the
+/// user it is charged to: one a broadcast shares among outboxes once, a
+/// process's pidfd handed on in a reply as its own connection's, and what
+/// a sender's frames hold as its user's after it left, until written
+/// (decision 0240, amended 2026-12-26). Technique: state transition --
+/// broadcast, reply, sender gone, written. Oracle: the descriptors the
+/// test opened and the bus took.
+#[test]
+fn each_descriptor_the_bus_holds_is_counted_once_and_to_its_sender_s_user() {
+    let mut bus = Bus::new(Monitoring::Refused);
+    let sender = bus.join(1000);
+    let takers = [bus.join(1001), bus.join(1001), bus.join(1001)];
+    for taker in takers {
+        bus.ask(taker, "AddMatch", vec!["member='Fd'".into()]);
+    }
+    let own = atomos_syscall::process::pidfd_open(
+        atomos_syscall::process::getpid().expect("ours"),
+        atomos_syscall::process::PidfdFlags::empty(),
+    )
+    .expect("a pidfd");
+    let holder = bus.connected(Credentials {
+        uid: 1002,
+        gids: Vec::new(),
+        pid: None,
+        pidfd: Some(Rc::new(own)),
+    });
+    bus.clients.insert(holder, Client::default());
+    bus.send_bytes(holder, GREETING).expect("greeted");
+    bus.send(holder, bus_call("Hello", Vec::new()))
+        .expect("Hello");
+    bus.take(holder);
+    let held = |bus: &Bus| {
+        (
+            bus.broker.descriptors_of(1000),
+            bus.broker.descriptors_of(1001),
+            bus.broker.descriptors_of(1002),
+            bus.broker.descriptors_held(),
+        )
+    };
+    // Sockets, and the holder's pidfd.
+    assert_eq!(held(&bus), (1, 3, 2, 6));
+    // One descriptor broadcast to three outboxes: one more.
+    bus.send(
+        sender,
+        signal("Fd", vec![Value::UnixFd(0)])
+            .with_fds(vec![std::fs::File::open("/dev/null").expect("null").into()]),
+    )
+    .expect("sent");
+    assert_eq!(held(&bus), (2, 3, 2, 7));
+    // The holder's pidfd in a reply to another's call: still the one.
+    bus.send(
+        takers[0],
+        bus_call(
+            "GetConnectionCredentials",
+            vec![holder.unique_name().into()],
+        ),
+    )
+    .expect("sent");
+    assert_eq!(held(&bus), (2, 3, 2, 7));
+    // The sender gone: its socket closed, its frame still its user's.
+    bus.broker.hang_up(sender);
+    assert_eq!(held(&bus), (1, 3, 2, 6));
+    // Written: what is left are the sockets and the pidfd.
+    for taker in takers {
+        bus.take(taker);
+    }
+    assert_eq!(held(&bus), (0, 3, 2, 5));
+}
+
+/// The signal `Big` of `length` bytes, written, found by lengthening
+/// its text a byte at a time.
+fn of_length(length: usize) -> Vec<u8> {
+    (0..length)
+        .map(|count| {
+            signal("Big", vec!["x".repeat(count).as_str().into()])
+                .encode(NonZeroU32::MIN)
+                .expect("written")
+        })
+        .find(|bytes| bytes.len() == length)
+        .expect("a length a text reaches")
+}
+
+/// Requirement: a bus takes no message longer than its longest
+/// ([`Limits::longest_message`], `dbus-daemon`'s `max_message_size`):
+/// one of exactly the longest is taken, one a byte longer ends its
+/// sender as soon as its first bytes say its length, and one its
+/// sender's name, written in, makes longer is refused to a callee
+/// (decision 0240, amended 2026-12-26). Technique: boundary -- n and
+/// n + 1 bytes. Oracle: the longest, and the spec's 128 MiB on a
+/// session bus.
+#[test]
+fn a_bus_takes_no_message_longer_than_its_longest() {
+    let longest = 4096;
+    let mut bus = Bus::limited(
+        Monitoring::Refused,
+        Limits {
+            longest_message: longest,
+            ..Limits::default()
+        },
+    );
+    let sender = bus.join(1000);
+    // Exactly the longest, to nobody: taken.
+    let exact = of_length(longest);
+    assert_eq!(bus.broker.receive(sender, &exact, Vec::new()), Ok(()));
+    // A call of the longest to another: its sender's name makes it
+    // longer, and it is refused, owing nothing.
+    let callee = bus.join(1000);
+    let mut text = 0;
+    let bytes = loop {
+        let tried = Message::method_call("/a", "Long")
+            .and_then(|made| made.with_interface("org.example"))
+            .and_then(|made| made.with_destination(&callee.unique_name()))
+            .and_then(|made| made.with_body(vec!["x".repeat(text).as_str().into()]))
+            .and_then(|made| made.encode(NonZeroU32::MIN))
+            .expect("written");
+        if tried.len() >= longest - 7 {
+            break tried;
+        }
+        text += 1;
+    };
+    assert!(bytes.len() <= longest);
+    assert_eq!(bus.broker.receive(sender, &bytes, Vec::new()), Ok(()));
+    let answers = bus.take(sender);
+    assert_eq!(
+        error(&answers[0]),
+        "org.freedesktop.DBus.Error.LimitsExceeded"
+    );
+    assert!(bus.take(callee).is_empty());
+    // A byte longer: the sender ended at its first sixteen bytes.
+    let over = of_length(longest + 1);
+    assert_eq!(
+        bus.broker.receive(sender, &over[..16], Vec::new()),
+        Err(Violation::Longer {
+            length: longest + 1,
+            longest
+        })
+    );
+    assert_eq!(
+        Violation::Longer {
+            length: longest + 1,
+            longest
+        }
+        .to_string(),
+        "it sent a message of 4097 bytes, longer than the 4096 the bus takes"
+    );
+    assert!(!bus.broker.is_connected(sender));
+    assert_eq!(Limits::session().longest_message, 128 << 20);
+}
+
 /// What a step of the model of connections and verdicts does.
 #[derive(Debug, Clone)]
 enum Step {
@@ -2111,472 +2508,5 @@ proptest! {
             }
             bus.broker.ended();
         }
-    }
-}
-
-mod activation {
-    //! The broker's activation driven without a socket: what waits for an
-    //! activatable name nobody owns, its start answered, failed or past its
-    //! patience, and what may not start a name (decision 0228, amended
-    //! 2026-12-26).
-
-    use std::num::NonZeroU32;
-    use std::time::{Duration, Instant};
-
-    use atomos_dbus::message::{Flags, Kind};
-    use atomos_dbus::value::Value;
-
-    use super::{
-        BUS_NAME, Bus, FRAME_COST, Limits, Monitoring, bus_call, bus_call_of, call_to, error,
-        first_text, member, number, signal, texts,
-    };
-
-    /// A bus that may start `org.example.Started`, `org.example.Other`
-    /// and `org.example.Slow`.
-    fn activating() -> Bus {
-        let mut bus = Bus::new(Monitoring::Permitted);
-        let mut options = bus.broker.options().clone();
-        options.activatable = [
-            "org.example.Started",
-            "org.example.Other",
-            "org.example.Slow",
-        ]
-        .map(str::to_owned)
-        .into();
-        bus.broker.configure(options);
-        bus
-    }
-
-    /// Requirement: a message to an activatable name nobody owns waits for
-    /// its owner, the name asked to be started once, and the owner is handed
-    /// what waited in order, before its `RequestName` is answered, as
-    /// `dbus-broker` hands it (the D-Bus Specification's activation;
-    /// decision 0228, amended 2026-12-26). Technique: state transition,
-    /// unowned to starting to owned. Oracle: the specification; `StartServiceByName`'s
-    /// `DBUS_START_REPLY_SUCCESS` (1) and `ALREADY_RUNNING` (2).
-    #[test]
-    fn what_waits_for_an_activatable_name_goes_to_its_owner_in_order() {
-        let mut bus = activating();
-        let asker = bus.join(1000);
-        let starter = bus.join(1001);
-        let service = bus.join(1002);
-        assert_eq!(
-            texts(&bus.ask(asker, "ListActivatableNames", Vec::new())),
-            [
-                BUS_NAME,
-                "org.example.Other",
-                "org.example.Slow",
-                "org.example.Started"
-            ]
-        );
-        let first = bus
-            .send(asker, call_to("org.example.Started", "First"))
-            .expect("sent");
-        let second = bus
-            .send(asker, call_to("org.example.Started", "Second"))
-            .expect("sent");
-        let requested = bus
-            .send(
-                starter,
-                bus_call(
-                    "StartServiceByName",
-                    vec!["org.example.Started".into(), Value::Uint32(0)],
-                ),
-            )
-            .expect("sent");
-        // A request that asks no answer waits as well, and is answered by
-        // none.
-        bus.send(
-            starter,
-            bus_call(
-                "StartServiceByName",
-                vec!["org.example.Started".into(), Value::Uint32(0)],
-            )
-            .with_flags(Flags::NO_REPLY_EXPECTED),
-        )
-        .expect("sent");
-        assert!(
-            bus.take(asker).is_empty() && bus.take(starter).is_empty(),
-            "they wait"
-        );
-        assert_eq!(bus.broker.activations_asked(), ["org.example.Started"]);
-        assert!(bus.broker.activations_asked().is_empty(), "asked once");
-        bus.send(
-            service,
-            bus_call(
-                "RequestName",
-                vec!["org.example.Started".into(), Value::Uint32(0)],
-            ),
-        )
-        .expect("sent");
-        let arrived: Vec<(String, Option<NonZeroU32>)> = bus
-            .take(service)
-            .iter()
-            .map(|message| (member(message), message.serial()))
-            .collect();
-        assert_eq!(arrived[0].0, "NameAcquired");
-        assert_eq!(
-            arrived[1..3],
-            [
-                ("First".to_owned(), Some(first)),
-                ("Second".to_owned(), Some(second)),
-            ]
-        );
-        assert_eq!(arrived.len(), 4, "the request's answer last: {arrived:?}");
-        let answers = bus.take(starter);
-        assert_eq!(answers.len(), 1);
-        assert_eq!(answers[0].reply_serial(), Some(requested));
-        assert_eq!(number(&answers[0]), 1);
-        // Owned now: a request is answered at once, a call goes straight.
-        assert_eq!(
-            number(&bus.ask(
-                starter,
-                "StartServiceByName",
-                vec!["org.example.Started".into(), Value::Uint32(7)]
-            )),
-            2
-        );
-        // A request without its flags is no request.
-        assert_eq!(
-            error(&bus.ask(
-                starter,
-                "StartServiceByName",
-                vec!["org.example.Started".into()]
-            )),
-            "org.freedesktop.DBus.Error.InvalidArgs"
-        );
-        bus.send(asker, call_to("org.example.Started", "Third"))
-            .expect("sent");
-        assert_eq!(member(&bus.take(service)[0]), "Third");
-        assert_eq!(bus.broker.activations_asked(), Vec::<String>::new());
-    }
-
-    /// Requirement: a start that failed answers every call and request that
-    /// waited with the one error that says why, a signal answered by
-    /// nothing, each seen by a monitor; and what a sender that left had
-    /// waiting goes to nobody (decision 0228, amended 2026-12-26).
-    /// Technique: state transition, starting to failed. Oracle: the error
-    /// the launcher names.
-    #[test]
-    fn a_start_that_fails_answers_what_waited_with_why() {
-        let mut bus = activating();
-        let asker = bus.join(1000);
-        let leaver = bus.join(1001);
-        let monitor = bus.join(1000);
-        bus.send(
-            monitor,
-            bus_call_of(
-                "org.freedesktop.DBus.Monitoring",
-                "BecomeMonitor",
-                vec![
-                    Value::Array(
-                        atomos_dbus::value::Array::new(
-                            atomos_dbus::signature::Type::String,
-                            Vec::new(),
-                        )
-                        .expect("rules"),
-                    ),
-                    Value::Uint32(0),
-                ],
-            ),
-        )
-        .expect("sent");
-        bus.take(monitor);
-        let serial = bus
-            .send(asker, call_to("org.example.Other", "Get"))
-            .expect("sent");
-        let said = bus
-            .send(
-                asker,
-                signal("Said", Vec::new())
-                    .with_destination("org.example.Other")
-                    .expect("a signal"),
-            )
-            .expect("sent");
-        bus.send(
-            asker,
-            bus_call(
-                "StartServiceByName",
-                vec!["org.example.Other".into(), Value::Uint32(0)],
-            )
-            .with_flags(Flags::NO_REPLY_EXPECTED),
-        )
-        .expect("sent");
-        bus.send(leaver, call_to("org.example.Other", "Get"))
-            .expect("sent");
-        bus.broker.hang_up(leaver);
-        assert_eq!(bus.broker.activations_asked(), ["org.example.Other"]);
-        bus.take(monitor);
-        bus.broker.activation_failed(
-            "org.example.Other",
-            "org.freedesktop.systemd1.NoSuchUnit",
-            "Unit other@1000.service not found.",
-        );
-        // A monitor sees what waited -- the call, with the error it is
-        // answered with, and the signal answered by nothing -- as it sees
-        // what is refused at once.
-        let seen = bus.take(monitor);
-        assert_eq!(
-            seen.iter()
-                .map(|message| (message.kind(), message.serial(), message.reply_serial()))
-                .collect::<Vec<_>>()[..],
-            [
-                (Kind::MethodCall, Some(serial), None),
-                (Kind::Error, seen[1].serial(), Some(serial)),
-                (Kind::Signal, Some(said), None),
-            ],
-            "{seen:?}"
-        );
-        let refused = bus.take(asker);
-        assert_eq!(
-            refused.len(),
-            1,
-            "one answer, to the call alone: {refused:?}"
-        );
-        assert_eq!(refused[0].reply_serial(), Some(serial));
-        assert_eq!(error(&refused[0]), "org.freedesktop.systemd1.NoSuchUnit");
-        assert_eq!(
-            first_text(&refused[0]),
-            "Unit other@1000.service not found."
-        );
-        // A failure of a name nothing waits for is passed over.
-        bus.broker.activation_failed(
-            "org.example.Other",
-            "org.freedesktop.DBus.Error.Failed",
-            "x",
-        );
-        assert!(bus.take(asker).is_empty());
-    }
-
-    /// Requirement: a start that takes longer than its patience answers
-    /// every request that waited `TimedOut` (decision 0228, amended
-    /// 2026-12-26). Technique: boundary value analysis on the deadline.
-    /// Oracle: `dbus-daemon` 1.16's `service_start_timeout` and its
-    /// `TimedOut`.
-    #[test]
-    fn a_start_that_takes_too_long_answers_what_waited_timed_out() {
-        let mut bus = activating();
-        let asker = bus.join(1000);
-        let requested = bus
-            .send(
-                asker,
-                bus_call(
-                    "StartServiceByName",
-                    vec!["org.example.Slow".into(), Value::Uint32(0)],
-                ),
-            )
-            .expect("sent");
-        assert_eq!(bus.broker.activations_asked(), ["org.example.Slow"]);
-        let now = Instant::now();
-        assert_eq!(
-            bus.broker.expire(now),
-            Some(crate::broker::ACTIVATION_PATIENCE)
-        );
-        assert_eq!(
-            bus.broker.expire(
-                now + crate::broker::ACTIVATION_PATIENCE.saturating_sub(Duration::from_millis(1))
-            ),
-            Some(Duration::from_millis(1))
-        );
-        assert!(bus.take(asker).is_empty());
-        assert_eq!(
-            bus.broker.expire(now + crate::broker::ACTIVATION_PATIENCE),
-            None
-        );
-        let timed_out = bus.take(asker);
-        assert_eq!(timed_out[0].reply_serial(), Some(requested));
-        assert_eq!(error(&timed_out[0]), "org.freedesktop.DBus.Error.TimedOut");
-        assert_eq!(
-            first_text(&timed_out[0]),
-            "the name org.example.Slow was not taken within 120 s of its start"
-        );
-    }
-
-    /// Requirement: a message that asks that nothing be started, a name the
-    /// bus may not start, and the activation environment are answered as
-    /// both references answer them, but the environment, which no caller
-    /// changes (decision 0228, amended 2026-12-26). Technique:
-    /// equivalence partitioning. Oracle: `dbus-daemon` 1.16 and
-    /// `dbus-broker` 37 (`NameHasNoOwner` for `NO_AUTO_START`,
-    /// `ServiceUnknown` for a name no service file names).
-    #[test]
-    fn what_may_not_start_a_name_is_refused_as_the_references_refuse_it() {
-        let mut bus = activating();
-        let asker = bus.join(1000);
-        for name in ["org.example.Started", "org.example.Unlisted"] {
-            bus.send(asker, call_to(name, "Get").with_flags(Flags::NO_AUTO_START))
-                .expect("sent");
-            assert_eq!(
-                error(&bus.take(asker)[0]),
-                "org.freedesktop.DBus.Error.NameHasNoOwner",
-                "{name}"
-            );
-        }
-        assert_eq!(bus.broker.activations_asked(), Vec::<String>::new());
-        let unknown = bus.ask(
-            asker,
-            "StartServiceByName",
-            vec!["org.example.Unlisted".into(), Value::Uint32(0)],
-        );
-        assert_eq!(error(&unknown), "org.freedesktop.DBus.Error.ServiceUnknown");
-        assert_eq!(
-            first_text(&unknown),
-            "the name \"org.example.Unlisted\" is not activatable: no service file of the bus names it"
-        );
-        let environment = bus.ask(
-            asker,
-            "UpdateActivationEnvironment",
-            vec![Value::Array(
-                atomos_dbus::value::Array::dictionary(
-                    atomos_dbus::signature::Type::String,
-                    atomos_dbus::signature::Type::String,
-                    vec![("PATH".into(), "/tmp".into())],
-                )
-                .expect("a dictionary"),
-            )],
-        );
-        assert_eq!(
-            error(&environment),
-            "org.freedesktop.DBus.Error.AccessDenied"
-        );
-        assert_eq!(bus.broker.refused().len(), 1, "said in the journal");
-    }
-
-    /// Requirement: nothing starts the accessibility bus -- no image
-    /// carries `org.a11y.Bus`'s service file --, and a GTK program's ask
-    /// for its address is refused at once and quietly: answered
-    /// `ServiceUnknown` in the round it came, never waited for, no start
-    /// asked, nothing said in the journal (the owner, 2026-12-26, relayed
-    /// by the coordinator: atomos's own interface library comes without
-    /// accessibility services). Technique: scenario, GTK's ask as it makes
-    /// it (`GetAddress`, and a start of the name). Oracle: `dbus-daemon`
-    /// 1.16's `ServiceUnknown` for a name no service file names.
-    #[test]
-    fn an_ask_for_the_accessibility_bus_is_refused_at_once_and_quietly() {
-        let mut bus = activating();
-        let asker = bus.join(1000);
-        let serial = bus
-            .send(asker, call_to("org.a11y.Bus", "GetAddress"))
-            .expect("sent");
-        let answered = bus.take(asker);
-        assert_eq!(answered.len(), 1, "answered in the round it came");
-        assert_eq!(answered[0].reply_serial(), Some(serial));
-        assert_eq!(
-            error(&answered[0]),
-            "org.freedesktop.DBus.Error.ServiceUnknown"
-        );
-        let started = bus.ask(
-            asker,
-            "StartServiceByName",
-            vec!["org.a11y.Bus".into(), Value::Uint32(0)],
-        );
-        assert_eq!(error(&started), "org.freedesktop.DBus.Error.ServiceUnknown");
-        assert_eq!(bus.broker.activations_asked(), Vec::<String>::new());
-        assert_eq!(bus.broker.refused(), Vec::new(), "nothing said");
-    }
-
-    /// Requirement: what waits for names is bounded per name and per
-    /// sender, refused `LimitsExceeded` past either, and no connection
-    /// takes a name's whole queue: another's call still waits for the
-    /// name's start (CONTRIBUTING §12; the brief sessionactivation, item 2;
-    /// the review of 2026-12-26, finding 2). Technique: boundary value
-    /// analysis. Oracle: a lone sender's half of `ACTIVATION_QUEUED`, as
-    /// `dbus-broker`'s `user_charge_check` shares, and the sender's outbox
-    /// budget.
-    #[test]
-    fn what_waits_for_a_name_is_bounded_and_refused_past_its_bound() {
-        let mut bus = activating();
-        let asker = bus.join(1000);
-        let other = bus.join(1001);
-        for _ in 0..crate::broker::ACTIVATION_QUEUED / 2 {
-            bus.send(asker, call_to("org.example.Started", "Get"))
-                .expect("sent");
-        }
-        assert!(bus.take(asker).is_empty());
-        bus.send(asker, call_to("org.example.Started", "Get"))
-            .expect("sent");
-        let refused = bus.take(asker);
-        assert_eq!(
-            error(&refused[0]),
-            "org.freedesktop.DBus.Error.LimitsExceeded"
-        );
-        assert!(
-            first_text(&refused[0]).starts_with("the sender has its share of the 1024 messages")
-        );
-        let request = bus.ask(
-            asker,
-            "StartServiceByName",
-            vec!["org.example.Started".into(), Value::Uint32(0)],
-        );
-        assert_eq!(error(&request), "org.freedesktop.DBus.Error.LimitsExceeded");
-        // Another connection's call still waits for the name's start.
-        bus.send(other, call_to("org.example.Started", "Get"))
-            .expect("sent");
-        assert!(bus.take(other).is_empty(), "it waits");
-        // A sender's waiting, over every name, is held to its outbox budget:
-        // two calls fit it, and a third, half as long again, does not.
-        let long = |name: &str| {
-            call_to(name, "Get")
-                .with_body(vec!["x".repeat(150).into()])
-                .expect("a call")
-        };
-        let length = long("org.example.A")
-            .with_sender(":1.1")
-            .and_then(|call| call.encode(NonZeroU32::MIN))
-            .expect("written")
-            .len();
-        let mut bus = Bus::limited(
-            Monitoring::Refused,
-            Limits {
-                outbox_bytes: 2 * (length + FRAME_COST) + length / 2,
-                ..Limits::default()
-            },
-        );
-        let mut options = bus.broker.options().clone();
-        options.activatable = ["org.example.A", "org.example.B"].map(str::to_owned).into();
-        bus.broker.configure(options);
-        let asker = bus.join(1000);
-        assert_eq!(asker.unique_name(), ":1.1");
-        bus.send(asker, long("org.example.A")).expect("sent");
-        bus.send(asker, long("org.example.B")).expect("sent");
-        assert!(bus.take(asker).is_empty(), "two within the budget");
-        bus.send(asker, long("org.example.A")).expect("sent");
-        let refused = bus.take(asker);
-        assert_eq!(
-            error(&refused[0]),
-            "org.freedesktop.DBus.Error.LimitsExceeded"
-        );
-        assert!(first_text(&refused[0]).contains("org.example.A among them"));
-    }
-
-    /// Requirement: a start the system's manager or polkit refuses
-    /// `AccessDenied` is passed on to what waited, and is not recorded as
-    /// the bus's own refusal of the caller -- the one refused was the
-    /// launcher (decision 0228, amended 2026-12-26; the review of
-    /// 2026-12-26, finding 5). Technique: equivalence partitioning, the
-    /// error the bus records its own refusals by. Oracle: the broker's
-    /// record of what it refused (`Broker::refused`), which the program
-    /// writes to the journal as the bus's.
-    #[test]
-    fn a_start_refused_access_is_passed_on_and_not_recorded_as_the_bus_s() {
-        let mut bus = activating();
-        let asker = bus.join(1000);
-        let serial = bus
-            .send(asker, call_to("org.example.Other", "Get"))
-            .expect("sent");
-        assert_eq!(bus.broker.activations_asked(), ["org.example.Other"]);
-        bus.broker.activation_failed(
-            "org.example.Other",
-            "org.freedesktop.DBus.Error.AccessDenied",
-            "Interactive authentication required.",
-        );
-        let refused = bus.take(asker);
-        assert_eq!(refused.len(), 1, "{refused:?}");
-        assert_eq!(refused[0].reply_serial(), Some(serial));
-        assert_eq!(
-            error(&refused[0]),
-            "org.freedesktop.DBus.Error.AccessDenied"
-        );
-        assert_eq!(bus.broker.refused(), Vec::new(), "not the bus's refusal");
     }
 }

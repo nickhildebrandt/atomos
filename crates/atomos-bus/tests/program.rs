@@ -32,7 +32,7 @@ use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use atomos_bus::broker::{Limits, Monitoring, Ownership, Unlisted};
+use atomos_bus::broker::{Limits, Monitoring, Ownership, RESERVED_DESCRIPTORS, Unlisted};
 use atomos_bus::controller::{Command, Policy, Report};
 use atomos_bus::identity::Identity;
 use atomos_bus::program;
@@ -48,6 +48,8 @@ use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, name};
 use atomos_peer::unit::Placement;
+use atomos_syscall::net::{MAX_DESCRIPTORS, SendFlags, sendmsg};
+use atomos_syscall::process::{Resource, Rlimit, setrlimit};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
@@ -70,6 +72,27 @@ const SECOND: ReverseDomainName = name!("Second");
 
 /// The name a client asks for as it leaves.
 const QUICK: ReverseDomainName = name!("Quick");
+
+/// The descriptors the limited broker may hold (`RLIMIT_NOFILE`): its
+/// users share [`SHARED`] of them.
+const LIMITED: u64 = 1774;
+
+/// What the limited broker's users share: [`LIMITED`] less the bus's
+/// reserve.
+const SHARED: usize = 1516;
+
+/// The connections the limited broker's one user holds: two descriptors
+/// each, and four reads of as many as a message carries fill [`SHARED`];
+/// half of it is one user's share alone, which admits the last of them
+/// and its read, and no connection more.
+const HELD: usize = 252;
+
+const _: () = assert!(
+    SHARED as u64 + RESERVED_DESCRIPTORS as u64 == LIMITED
+        && 2 * HELD + 4 * MAX_DESCRIPTORS == SHARED
+        && 2 * (HELD - 1) + 2 + MAX_DESCRIPTORS <= SHARED / 2
+        && 2 * HELD + 2 + MAX_DESCRIPTORS > SHARED / 2
+);
 
 /// The variable that makes this binary play a part.
 const ROLE: &str = "ATOMOS_BUS_TEST_ROLE";
@@ -172,6 +195,10 @@ fn main() -> ExitCode {
             a_connection_judged_unidentified_or_late_is_refused_and_said,
         ),
         Trial::test(
+            "a_connection_beyond_its_user_s_cap_is_refused_and_said",
+            a_connection_beyond_its_user_s_cap_is_refused_and_said,
+        ),
+        Trial::test(
             "a_broker_not_told_its_bus_ends_and_says_why",
             a_broker_not_told_its_bus_ends_and_says_why,
         ),
@@ -198,6 +225,10 @@ fn main() -> ExitCode {
         Trial::test(
             "a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager",
             a_person_s_name_is_started_as_the_person_s_unit_of_the_system_s_manager,
+        ),
+        Trial::test(
+            "under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count",
+            under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count,
         ),
     ];
     libtest_mimic::run(&Arguments::from_args(), tests).exit_code()
@@ -235,12 +266,18 @@ fn played(role: &OsStr) -> ExitCode {
             let Ok(mut handed) = atomos_syscall::io::take_inherited(1) else {
                 return ExitCode::from(90);
             };
+            let limits = program::limits();
             layers::confine(&Confinement {
-                limits: program::limits(),
+                limits,
                 system_calls: &AllowList::traced_run(),
             });
-            ExitCode::from(program::serve(handed.remove(0), &mut std::io::stderr()))
+            ExitCode::from(program::serve(
+                handed.remove(0),
+                limits.descriptors,
+                &mut std::io::stderr(),
+            ))
         }
+        Some("limited") => limited(),
         Some("gone") => {
             let path: PathBuf = std::env::args_os()
                 .nth(1)
@@ -298,7 +335,7 @@ fn played(role: &OsStr) -> ExitCode {
         Some("filtered") => {
             // The broker's own confinement, then the one command of `fcntl`
             // it may make, and one it may not.
-            program::confine();
+            let _ = program::confine();
             if atomos_syscall::io::fcntl_getfd(std::io::stdout()).is_ok() {
                 let _ = writeln!(std::io::stdout(), "F_GETFD ran");
             }
@@ -325,6 +362,31 @@ fn played(role: &OsStr) -> ExitCode {
         }
         _ => ExitCode::from(91),
     }
+}
+
+/// The broker's program, its descriptors limited first to [`LIMITED`], as
+/// its unit's `LimitNOFILE=` limits them: its status.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the broker played writes its journal to its standard error, as the program does (CONTRIBUTING.md §6b, §5d rule 27)"
+)]
+fn limited() -> ExitCode {
+    let limited = Rlimit {
+        current: Some(LIMITED),
+        maximum: Some(LIMITED),
+    };
+    if setrlimit(Resource::Nofile, limited).is_err() {
+        return ExitCode::from(99);
+    }
+    let Ok(mut handed) = atomos_syscall::io::take_inherited(1) else {
+        return ExitCode::from(90);
+    };
+    let descriptors = program::confine();
+    ExitCode::from(program::serve(
+        handed.remove(0),
+        descriptors,
+        &mut std::io::stderr(),
+    ))
 }
 
 /// The root of a user namespace, process 1 of a PID namespace of its own:
@@ -857,11 +919,24 @@ impl Played {
     /// The broker's program, or this binary as the broker traced where
     /// `traced`, told a bus of `policy`, its journal in `journal` where one
     /// is given.
+    fn start(traced: bool, policy: Policy, journal: Option<&std::fs::File>) -> Self {
+        let run = if traced { Run::Traced } else { Run::Program };
+        Self::launched(run, policy, journal)
+    }
+
+    /// This binary as the broker's program, its descriptors limited to
+    /// [`LIMITED`], told a bus of `policy`, its journal in `journal`.
+    fn limited(policy: Policy, journal: &std::fs::File) -> Self {
+        Self::launched(Run::Limited, policy, Some(journal))
+    }
+
+    /// The broker run as `run` says, told a bus of `policy`, its journal in
+    /// `journal` where one is given.
     #[expect(
         clippy::disallowed_methods,
         reason = "the test's own standard error, handed to the broker as its journal's stream where no file is given: a channel handed to a child (CONTRIBUTING.md §6b)"
     )]
-    fn start(traced: bool, policy: Policy, journal: Option<&std::fs::File>) -> Self {
+    fn launched(run: Run, policy: Policy, journal: Option<&std::fs::File>) -> Self {
         let directory = atomos_testkit::shallow::directory("played").expect("a directory");
         let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
         let (ours, theirs) = UnixStream::pair().expect("a pair");
@@ -870,19 +945,19 @@ impl Played {
         theirs.set_nonblocking(true).expect("not blocking");
         let standard_error = std::io::stderr();
         let error: BorrowedFd<'_> = journal.map_or(standard_error.as_fd(), |file| file.as_fd());
-        let environment: Vec<OsString> = if traced {
-            environment("traced")
-        } else {
-            atomos_confinement::launch::environment()
+        let environment: Vec<OsString> = match run {
+            Run::Program => atomos_confinement::launch::environment(),
+            Run::Traced => environment("traced"),
+            Run::Limited => environment("limited"),
         };
         let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
         let descriptors: [(BorrowedFd<'_>, RawFd); 2] =
             [(theirs.as_fd(), program::CONTROLLER), (error, 2)];
         let this = std::env::current_exe().expect("this binary");
-        let path = if traced {
-            this.as_path()
-        } else {
+        let path = if run == Run::Program {
             Path::new(env!("CARGO_BIN_EXE_atomos-bus"))
+        } else {
+            this.as_path()
         };
         let program = Program {
             path,
@@ -890,7 +965,7 @@ impl Played {
             descriptors: &descriptors,
             environment: &environment,
         };
-        let (helper, traced) = if traced {
+        let (helper, traced) = if run == Run::Traced {
             (None, Some(trace::traced(&program).expect("traced")))
         } else {
             (Some(Helper::start(&program).expect("the broker")), None)
@@ -938,6 +1013,26 @@ impl Played {
             .expect("told");
     }
 
+    /// A client connected, its greeting and `Hello` sent in one write, and
+    /// judged as of a unit: its socket, what the bus answers it unread.
+    fn greeted(&mut self) -> UnixStream {
+        let mut socket = UnixStream::connect(self.directory.path().join("bus")).expect("connected");
+        socket.write_all(&greeting_and_hello()).expect("greeted");
+        let Report::Connected { peer, .. } = self.report() else {
+            panic!("no connection reported")
+        };
+        self.tell(Command::Identified {
+            peer,
+            identity: Identity {
+                unit: Some(Placement {
+                    slices: vec!["system.slice".to_owned()],
+                    unit: "atomos-example.service".to_owned(),
+                }),
+            },
+        });
+        socket
+    }
+
     /// A client connected and judged as of `unit`: greeted.
     fn joined(&mut self, unit: &str) -> Connection {
         let address = self.address();
@@ -959,6 +1054,18 @@ impl Played {
             .expect("the client's thread")
             .expect("greeted once judged")
     }
+}
+
+/// How the broker runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Run {
+    /// Its program.
+    Program,
+    /// This binary as the broker, traced.
+    Traced,
+    /// This binary as the broker's program, its descriptors limited to
+    /// [`LIMITED`].
+    Limited,
 }
 
 /// A session bus's policy.
@@ -1395,6 +1502,166 @@ fn a_connection_judged_unidentified_or_late_is_refused_and_said() -> Result<(), 
     });
     played.joined("atomos-example.service");
     Ok(())
+}
+
+/// Requirement: a connection of a user that holds as many connections as
+/// one user may is refused as it is accepted, and said in the journal
+/// naming its user; the bus goes on (decision 0240, amended 2026-12-26).
+/// Technique: boundary -- a cap of one, at its second. Oracle: the cap,
+/// and the journal's line.
+fn a_connection_beyond_its_user_s_cap_is_refused_and_said() -> Result<(), Failed> {
+    let journal = kept_journal();
+    let mut policy = session();
+    policy.limits.connections = 1;
+    let mut played = Played::start(false, policy, Some(&journal.file));
+    let mut first = played.joined("atomos-example.service");
+    if Connection::open(&played.address(), PATIENCE).is_ok() {
+        return Err("a connection beyond its user's cap was greeted".into());
+    }
+    let user = atomos_syscall::process::getuid().as_raw();
+    let said = format!(
+        "the bus refused a connection: its user {user} holds 1 connections, as many as one \
+         user may"
+    );
+    let text = journal_text(&journal, |text| text.contains(&said));
+    if !text.contains(&said) {
+        return Err(format!("the refusal is not said: {text}").into());
+    }
+    // The bus goes on: the first connection is still served.
+    first
+        .request_name(FIRST, 0, PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    Ok(())
+}
+
+/// Requirement: under the kernel's own limit of descriptors, what one
+/// user's connections hold and pass never brings the bus to it: a
+/// connection beyond the user's share is refused by the bus's count and
+/// said, not by the kernel (`EMFILE`); no connection is ended for
+/// descriptors the kernel cut (`MSG_CTRUNC`); the listening socket accepts
+/// throughout, and once descriptors are let go, connections are admitted
+/// again; and with what the users share held whole, the launcher's message
+/// carrying as many descriptors as one can is still read whole (decision
+/// 0240, amended 2026-12-26; review of block busquotas, finding 3).
+/// Technique: breaker -- the broker's `RLIMIT_NOFILE` lowered to
+/// [`LIMITED`] and filled, twice, to what its users share. Oracle: the
+/// kernel's limit; the journal's lines.
+fn under_the_kernel_s_limit_one_user_s_descriptors_are_refused_by_the_bus_s_count()
+-> Result<(), Failed> {
+    let journal = kept_journal();
+    let mut played = Played::limited(session(), &journal.file);
+    let mut watcher = played.joined("atomos-watcher.service");
+    let mut clients: Vec<UnixStream> = (1..HELD).map(|_| played.greeted()).collect();
+    filled(&played, &journal, &mut clients, 1)?;
+    // The two that passed descriptors hang up: let go, as the watcher --
+    // read only once the bus's count admits a read -- is answered.
+    clients.drain(..2);
+    watcher
+        .name_owner(":1.1", PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    // Admitted again, and filled again by two others.
+    clients.push(played.greeted());
+    clients.push(played.greeted());
+    filled(&played, &journal, &mut clients, 2)?;
+    // The launcher's largest read, the users' share held whole: read whole,
+    // and refused as no command of the set, which ends the bus.
+    let null = std::fs::File::open("/dev/null")?;
+    let configure = Command::Configure(session())
+        .message()
+        .map_err(|error| atomos_error::said(&error))?
+        .lending(MAX_DESCRIPTORS);
+    played
+        .controller
+        .send_lending(&configure, &vec![null.as_fd(); MAX_DESCRIPTORS], PATIENCE)
+        .map_err(|error| atomos_error::said(&error))?;
+    ended_saying(
+        played.helper.as_mut().ok_or("the broker")?,
+        program::FAULT,
+        &journal,
+        "the launcher sent Configure's arguments are not the controller's",
+    )
+}
+
+/// The first two of `clients` each pass two reads' descriptors, which
+/// fills what the limited broker's users share: connections are then
+/// refused, by the bus's count, until the `times`-th refusal says so --
+/// and every one of `clients` is still connected.
+fn filled(
+    played: &Played,
+    journal: &Journal,
+    clients: &mut [UnixStream],
+    times: usize,
+) -> Result<(), Failed> {
+    flooded(clients.get(..2).ok_or("two clients")?)?;
+    let user = atomos_syscall::process::getuid().as_raw();
+    let whole = format!(
+        "the bus refused a connection: its user {user} holds {SHARED} of the bus's \
+         descriptors, its share of them"
+    );
+    refused_holding(played, journal, &whole, times)?;
+    for client in clients {
+        still_open(client)?;
+    }
+    Ok(())
+}
+
+/// Each of `clients` sends a message's first two bytes, one at a time,
+/// each with as many descriptors as a message carries: what waits for the
+/// rest of the message.
+fn flooded(clients: &[UnixStream]) -> Result<(), Failed> {
+    let null = std::fs::File::open("/dev/null")?;
+    let batch = vec![null.as_fd(); MAX_DESCRIPTORS];
+    for client in clients {
+        for byte in [b"l", b"\x01"] {
+            sendmsg(client, byte, &batch, SendFlags::empty())
+                .map_err(|errno| atomos_error::said(&errno))?;
+        }
+    }
+    Ok(())
+}
+
+/// Connections made until the `times`-th refusal saying `words` -- what
+/// the bus holds once it read what was sent it -- is in `journal`: each
+/// one closed by the bus unanswered, so accepted, and refused.
+fn refused_holding(
+    played: &Played,
+    journal: &Journal,
+    words: &str,
+    times: usize,
+) -> Result<(), Failed> {
+    let deadline = Instant::now().checked_add(PATIENCE).ok_or("a deadline")?;
+    loop {
+        let socket = UnixStream::connect(played.directory.path().join("bus"))?;
+        let mut said = Vec::new();
+        Uninterrupted::new(socket, PATIENCE).read_to_end(&mut said)?;
+        if !said.is_empty() {
+            return Err("a connection beyond its user's share was answered".into());
+        }
+        let text = journal_text(journal, |text| {
+            text.contains("the bus refused a connection")
+        });
+        if text.matches(words).count() >= times {
+            return Ok(());
+        }
+        if Instant::now() > deadline {
+            return Err(format!("{words:?} not said {times} times: {text}").into());
+        }
+    }
+}
+
+/// Whether `client`'s connection is still open: what the bus wrote to it
+/// read, and no end.
+fn still_open(client: &mut UnixStream) -> Result<(), Failed> {
+    client.set_nonblocking(true)?;
+    let mut chunk = [0_u8; 4096];
+    loop {
+        match client.read(&mut chunk) {
+            Ok(0) => return Err("the bus ended a connection".into()),
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
+            Err(error) => return Err(error.to_string().into()),
+        }
+    }
 }
 
 /// Requirement: a broker started without its controller, not told its

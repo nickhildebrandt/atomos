@@ -41,16 +41,17 @@ pub(crate) fn system_bus() -> Bus {
 }
 
 /// [`system_bus`] with room for a flood of more than the compositor's
-/// connection keeps while a call waits: four times
-/// `atomos_dbus::connection::QUEUED_BYTES`, where the images' budget lets
-/// one sender fill no more than half of 8 MiB, and passes over the rest --
+/// connection keeps while a call waits: eight times
+/// `atomos_dbus::connection::QUEUED_BYTES`, a lone sender's quarter of it
+/// twice what the compositor keeps, where the images' budget lets one
+/// sender fill no more than a quarter of 8 MiB, and passes over the rest --
 /// for the tests of what the compositor does with a flood all the same.
 pub(crate) fn flooded_system_bus() -> Bus {
     Bus::configured(
         "compositor-logind",
         atomos_testkit::bus::Configuration::system()
             .owning(logind::LOGIND)
-            .outbox_budget(4 * atomos_dbus::connection::QUEUED_BYTES),
+            .outbox_budget(8 * atomos_dbus::connection::QUEUED_BYTES),
     )
 }
 

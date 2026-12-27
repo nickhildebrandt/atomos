@@ -91,13 +91,15 @@ impl Transcript {
     /// What a broker of no socket writes back for the client's bytes,
     /// handed in at once: the bus's half, made again.
     pub(crate) fn replayed(&self) -> Vec<u8> {
-        let mut broker = Broker::new(self.options());
-        let peer = broker.connect(Credentials {
-            uid: self.uid,
-            gids: Vec::new(),
-            pid: Some(self.pid),
-            pidfd: None,
-        });
+        let mut broker = Broker::new(self.options(), atomos_bus::program::descriptor_limit());
+        let peer = broker
+            .connect(Credentials {
+                uid: self.uid,
+                gids: Vec::new(),
+                pid: Some(self.pid),
+                pidfd: None,
+            })
+            .expect("admitted");
         broker.identify(peer, Ok(atomos_bus::identity::Identity::default()));
         // A client that ends its connection ends it after its last bytes:
         // what it sent is taken, whether the bus ends it or not.

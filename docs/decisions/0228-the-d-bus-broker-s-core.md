@@ -174,7 +174,13 @@ connection's `Outbox`, as bytes and descriptors, in order.
   descriptors each -- can bring the bus to its limit and so get every
   client that passes descriptors disconnected, the portals' file handles
   among them. M22.38 keeps a reserve of descriptors for the bus itself
-  and gives each principal its share (research §4.4).
+  and gives each principal its share (research §4.4). (Amended
+  2026-12-26, decision 0240's amendment: built. The bus keeps 258
+  descriptors for itself, and its users share the rest; a connection is
+  accepted only where its user's share admits what it takes, and read
+  only where what it holds itself and what all users hold admit a read,
+  so the bus never comes to the limit where the kernel drops a sender's
+  descriptors -- held by a socket test under the kernel's own limit.)
 - **The match index is tested by a model.** A property test holds the
   index to holding every rule against every message by brute force.
 - **Errors are the ones clients test for.** Each case gets the error a
@@ -402,6 +408,10 @@ app's profile and the names bound to units (part 3) are still M22.37's.
   `PeerConnection`, its client side `PeerConnection::client` added for a
   socket a program is handed): the launcher authenticates the broker, and
   each says what it says as a signal of `de.ts13.atomos.Bus.Controller1`
+  (`Controller2` since 2026-12-26: its policy's budgets widened by
+  decision 0240's amendment, the names the bus may start added and the
+  activation's three messages, one change of the set for both, since
+  neither had landed)
   on `/de/ts13/atomos/Bus/Controller`. The launcher sends `Start` (the
   listening socket, the GUID, the machine's ID and the policy; once,
   first), `Configure` (the policy compiled again), `Identified` and
@@ -551,19 +561,28 @@ builds the system bus's half on the same reader and queue.
   as the bus runs (`dbus-broker` has no bound). A message flagged
   `NO_AUTO_START` to a name nobody owns is refused `NameHasNoOwner`, as
   both references refuse it.
-- **Bounded per name and per sender**: a name's queue of 1 024 messages
-  and requests, as many as one connection may wait for replies to, is
-  shared among the senders waiting in it by the one rule a receiver's
-  outbox is shared by (`outbox::share`, decision 0240's
-  `(n + 1) * (h + c) - h`): a lone sender holds half, each further one a
-  share of what the others left, so that no app takes a name's whole
-  queue and keeps another app's call from its start (the coordinator's
-  ruling of 2026-12-26 on the review's finding 2). What one sender has
-  waiting, over every name, is held to its outbox's budget of bytes and
-  descriptors, as it would be held in its callee's outbox the moment the
-  callee came. Past either, `LimitsExceeded`, as `dbus-broker` refuses a
-  sender over its quota. A sender is its connection until 07-busquotas'
-  principals key both bounds (M22.38: one rule, never two).
+- **Bounded per name and per principal**: what waits for a start counts
+  to the principal that sent it -- its user, its unit (or, of no unit,
+  the connection alone), its connection (decision 0240, amended
+  2026-12-26) --, and so does the start it asked: a service started on
+  demand is its asker's doing, as a frame in an outbox is its sender's.
+  A name's queue of 1 024 messages and requests, as many as one
+  connection may wait for replies to, is shared among the principals
+  waiting in it by the one rule a receiver's outbox is shared by
+  (`outbox::Shares`, decision 0240's `(n + 1) * (h + c) - h` at the
+  users' and the places' levels, evenly among one place's connections):
+  a lone sender holds a quarter, 256, and one user's many connections
+  together no more than their user's half, so that no user and no app
+  takes a name's whole queue and keeps another's call from its start
+  (the coordinator's ruling of 2026-12-26 on the review's finding 2, and
+  of 2026-12-27). What one principal has waiting, over every name, is
+  held to its share of an outbox's budget of bytes and descriptors, a
+  lone one a quarter, as it would be held in its callee's outbox the
+  moment the callee came; and a waiting message's descriptors are its
+  sender's in the bus's count -- its own, which bound how far it is read,
+  its user's and the bus's -- until the frame it becomes is written, or
+  its sender leaves. Past either bound, `LimitsExceeded`, as
+  `dbus-broker` refuses a sender over its quota.
 - **Started by the launcher's `StartUnit`** on the system's manager over
   the system bus, mode `replace`, through `atomos-systemd-client`, the one
   client of systemd (D-20261223-0653), under the authority entry

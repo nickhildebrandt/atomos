@@ -64,6 +64,7 @@ use atomos_dbus::value::{Array, Value};
 use super::activation::Waiting;
 use super::outbox::{Charge, Frame};
 use super::peer::{Peer, State};
+use super::principal::Principal;
 use super::{BUS_NAME, Broker, LONGEST_MATCH_RULE, Monitoring, PeerId};
 use crate::names::Flags;
 
@@ -140,8 +141,10 @@ enum Owner<'a> {
 }
 
 impl Broker {
-    /// The method call `call` of `peer` to the bus, answered.
-    pub(super) fn driver(&mut self, peer: PeerId, call: &Message) {
+    /// The method call `call` of `sender`'s connection to the bus,
+    /// answered.
+    pub(super) fn driver(&mut self, sender: &Principal, call: &Message) {
+        let peer = sender.connection;
         if call.kind() != Kind::MethodCall {
             // A signal or a reply to the bus: the bus calls nobody, and
             // hears how a start failed from whoever drives it
@@ -173,7 +176,7 @@ impl Broker {
             return;
         }
         if member == "StartServiceByName" && interface == BUS_NAME {
-            self.start_service(peer, call);
+            self.start_service(sender, call);
             return;
         }
         let answer = match interface {
@@ -226,14 +229,14 @@ impl Broker {
             message = message.lending(fds.len());
             Frame::new(message.encode(serial).ok()?, fds)
         };
-        self.watch(&message, &frame);
+        self.watch(&message, &frame, &Charge::Bus);
         // The bus answers a connection that has not said Hello yet, too:
         // its Hello's refusal. A connection gone -- the owner a name was
         // lost by as it left -- is told nothing.
         self.peers
             .get(&peer)
             .filter(|recipient| !recipient.is_monitor())?;
-        self.post(peer, frame, Charge::Bus);
+        self.post(peer, frame, &Charge::Bus);
         Some(())
     }
 
@@ -304,7 +307,9 @@ impl Broker {
     /// that has an owner; for one that has none, the call waits for its
     /// start, as a message to it waits ([`super::activation`]), answered
     /// `SUCCESS` once its owner comes; `ServiceUnknown` for any other name.
-    fn start_service(&mut self, peer: PeerId, call: &Message) {
+    /// What waits counts to `sender`, the principal that asked the start.
+    fn start_service(&mut self, sender: &Principal, call: &Message) {
+        let peer = sender.connection;
         let name = text(call, 0);
         let refusal = match arguments(call, "su") {
             Err(refusal) => refusal,
@@ -320,7 +325,7 @@ impl Broker {
             }
             Ok(()) => {
                 let waiting = Waiting::Request {
-                    sender: peer,
+                    sender: sender.clone(),
                     serial: call.serial().unwrap_or(NonZeroU32::MIN),
                     reply: super::expects_reply(call)
                         .then(|| Message::method_return(call).ok())

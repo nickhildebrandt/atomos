@@ -159,8 +159,8 @@ impl Configuration {
     /// `bytes` may wait for each connection (`Limits::outbox_bytes`),
     /// instead of the budget of the bus's kind: for a test of what a client
     /// does with more than it keeps, which the images' budget spares it --
-    /// a lone sender may fill half of it, and what it sends past that is
-    /// not delivered (decision 0240).
+    /// a lone sender may fill a quarter of it, and what it sends past that
+    /// is not delivered (decision 0240).
     #[must_use]
     pub const fn outbox_budget(mut self, bytes: usize) -> Self {
         self.options.limits.outbox_bytes = bytes;
@@ -300,8 +300,14 @@ impl Bus {
                 let mut ended = |peer: PeerId, why: &Ending| {
                     let _ = said.send((peer, why.clone()));
                 };
-                let served = EventLoop::new(listener, Broker::new(configuration.options))
-                    .run(&mut Local::new(stopped.as_fd(), &mut ended));
+                let served = EventLoop::new(
+                    listener,
+                    Broker::new(
+                        configuration.options,
+                        atomos_bus::program::descriptor_limit(),
+                    ),
+                )
+                .run(&mut Local::new(stopped.as_fd(), &mut ended));
                 let _ = done.send(served);
             })
             .expect("the bus's thread");

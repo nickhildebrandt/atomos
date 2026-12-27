@@ -26,13 +26,24 @@
 //! that missed a `NameOwnerChanged` would go on with a wrong picture of
 //! the bus, where a client whose connection ends knows it.
 //!
+//! **Shared out by principal** (decision 0240, amended 2026-12-26;
+//! research `dbus-broker.md` §4.4): a receiver's senders' budget is divided
+//! by user, then by unit within a user, then by connection within a unit,
+//! so that one user's many connections together hold one user's share
+//! ([`crate::broker::Outbox`]); each user may hold at most
+//! [`Limits::connections`] connections at once, and a fair share of the
+//! descriptors the bus may hold, the bus keeping a reserve of its own
+//! ([`crate::broker::RESERVED_DESCRIPTORS`]).
+//!
 //! **The numbers** sit high on purpose, so that nothing in ordinary use
 //! meets them, and each is said with its reason below. They were held to a
-//! desktop's session bus measured over ten days (measurement 0171) and to
-//! the two references: `dbus-daemon` 1.16's system bus and `dbus-broker`
-//! 37's launcher. The system bus's ([`Limits::default`]) and the session
-//! bus's ([`Limits::session`]) differ where the session bus's clients hold
-//! more: match rules.
+//! desktop's session bus measured over ten days (measurement 0171), to the
+//! connections each user held on a desktop's two buses (measurement 0171's
+//! addendum of 2026-12-26), and to the two references: `dbus-daemon` 1.16's
+//! system bus and `dbus-broker` 37's launcher. The system bus's
+//! ([`Limits::default`]) and the session bus's ([`Limits::session`]) differ
+//! where the session bus's clients hold more -- match rules, and the
+//! connections of its one user -- and in the longest message each takes.
 
 use std::time::Duration;
 
@@ -69,6 +80,14 @@ pub struct Limits {
     /// How long a connection may take nothing of an outbox over its budget
     /// before the bus ends it.
     pub stall: Duration,
+    /// The connections one user may hold on the bus at once: one more is
+    /// refused as it is accepted, before its `Hello`.
+    pub connections: usize,
+    /// The longest message the bus takes, in bytes, its header and body
+    /// together: a connection that sends a longer one is ended, as
+    /// `dbus-daemon` ends it (`max_message_size`), and a message its
+    /// sender's name, written in, makes longer is refused.
+    pub longest_message: usize,
 }
 
 impl Limits {
@@ -123,6 +142,42 @@ impl Limits {
     /// the bus to 8 MiB of them for a connection, as its outbox may.
     pub const SESSION_MATCH_RULES: usize = 4096;
 
+    /// The connections one user may hold on a system bus: 256,
+    /// `dbus-daemon`'s system bus (`max_connections_per_user`), and 4.2
+    /// times the most one user held on a desktop's system bus, 61 for the
+    /// person at its seat beside root's 20 (measurement 0171's addendum).
+    /// `dbus-broker`'s 64 would leave that person 1.05 times. Each
+    /// connection costs the bus two descriptors -- its socket and its
+    /// process's pidfd -- so the cap holds a user to 512 of them before
+    /// what its connections pass.
+    pub const CONNECTIONS: usize = 256;
+
+    /// The connections one user may hold on a session bus: 2 048, 21.8
+    /// times the 94 a desktop's person held on theirs (measurement 0171's
+    /// addendum; 97 in its ten days), the room the other budgets have (15
+    /// to 27 times), and `dbus-daemon`'s bound of a whole bus's connections
+    /// (`max_completed_connections`). A session bus serves one person, so
+    /// its cap is all but the bus's; `dbus-daemon`'s `session.conf` allows
+    /// 100 000.
+    pub const SESSION_CONNECTIONS: usize = 2048;
+
+    /// The longest message a system bus takes: 32 MiB, `dbus-daemon`'s
+    /// system bus (`max_message_size`), which every client of a system bus
+    /// has been built against for as long as it has existed, and 63 times
+    /// the longest message on a desktop's session bus in ten days -- no
+    /// message there was longer than the 530 141 bytes the most queued
+    /// for or from one connection (measurement 0171). It bounds what one
+    /// connection makes the bus gather and keep beyond its budgets to a
+    /// quarter of the spec's (decision 0240, "What it leaves").
+    pub const LONGEST_MESSAGE: usize = 32 << 20;
+
+    /// The longest message a session bus takes: the spec's 128 MiB
+    /// ([`LONGEST_MESSAGE`](atomos_dbus::marshalling::LONGEST_MESSAGE)), as
+    /// `dbus-daemon`'s `session.conf` and `dbus-broker` take on a session
+    /// bus: a person's programs may send each other what the spec allows,
+    /// and nothing measured says which of them relies on it.
+    pub const SESSION_LONGEST_MESSAGE: usize = atomos_dbus::marshalling::LONGEST_MESSAGE;
+
     /// The budgets of a system bus, which its services share with every
     /// user's programs.
     #[must_use]
@@ -134,16 +189,21 @@ impl Limits {
             pending_replies: Self::PENDING_REPLIES,
             names: Self::NAMES,
             stall: Self::STALL,
+            connections: Self::CONNECTIONS,
+            longest_message: Self::LONGEST_MESSAGE,
         }
     }
 
-    /// The budgets of a session bus, one user's own: more match rules than
-    /// a system bus's, for a desktop's shell and its programs, which the
-    /// launcher chooses for a session bus.
+    /// The budgets of a session bus, one user's own: more match rules and
+    /// connections than a system bus's, for a desktop's shell and its
+    /// programs, and the spec's longest message, which the launcher
+    /// chooses for a session bus.
     #[must_use]
     pub const fn session() -> Self {
         Self {
             match_rules: Self::SESSION_MATCH_RULES,
+            connections: Self::SESSION_CONNECTIONS,
+            longest_message: Self::SESSION_LONGEST_MESSAGE,
             ..Self::system()
         }
     }
@@ -192,22 +252,37 @@ mod tests {
         assert_eq!(limits.stall, Duration::from_secs(25));
         assert_eq!(limits.stall, super::REPLY_TIMEOUT);
         assert_eq!(LONGEST_MATCH_RULE, 1024);
+        assert_eq!(limits.connections, 256);
+        assert_eq!(limits.longest_message, 32 << 20);
         // Above what a desktop's session bus was measured to hold.
         assert!(limits.outbox_bytes > 15 * 530_141);
         assert!(limits.match_rules > 2 * 209);
         assert!(limits.names > 19 && limits.outbox_fds > 3);
+        // Above the connections a desktop's person held on its system bus,
+        // and the longest message measured.
+        assert!(limits.connections > 4 * 61);
+        assert!(limits.longest_message > 63 * 530_141);
         assert_eq!(limits, Limits::system());
     }
 
+    /// Requirement: a session bus holds more rules and connections, takes
+    /// the spec's longest message, and is alike in the rest (decision 0240,
+    /// amended 2026-12-26). Technique: partition, by bus. Oracle: the
+    /// derivations above and the spec's 128 MiB.
     #[test]
-    fn a_session_bus_holds_more_rules_and_the_rest_alike() {
+    fn a_session_bus_holds_more_rules_and_connections_and_the_rest_alike() {
         let session = Limits::session();
         assert_eq!(session.match_rules, 4096);
+        assert_eq!(session.connections, 2048);
+        assert_eq!(session.longest_message, 128 << 20);
         // The room every other budget has over the session bus measured.
         assert!(session.match_rules >= 15 * 209 && session.match_rules <= 27 * 209);
+        assert!(session.connections >= 15 * 94 && session.connections <= 27 * 94);
         assert_eq!(
             Limits {
                 match_rules: 512,
+                connections: 256,
+                longest_message: 32 << 20,
                 ..session
             },
             Limits::system()

@@ -41,11 +41,14 @@ impl Driven {
     /// `limits`.
     pub(crate) fn new(ownership: Ownership, limits: Limits) -> Self {
         Self {
-            broker: Broker::new(Options {
-                ownership,
-                limits,
-                ..super::bus::options(Monitoring::Permitted)
-            }),
+            broker: Broker::new(
+                Options {
+                    ownership,
+                    limits,
+                    ..super::bus::options(Monitoring::Permitted)
+                },
+                atomos_bus::program::descriptor_limit(),
+            ),
             clients: BTreeMap::new(),
         }
     }
@@ -63,7 +66,7 @@ impl Driven {
 
     /// A connection of `credentials`, as [`Driven::open`] opens one.
     pub(crate) fn open_as(&mut self, credentials: Credentials) -> PeerId {
-        let peer = self.broker.connect(credentials);
+        let peer = self.broker.connect(credentials).expect("admitted");
         self.broker
             .identify(peer, Ok(atomos_bus::identity::Identity::default()));
         self.clients.insert(peer, Client::default());

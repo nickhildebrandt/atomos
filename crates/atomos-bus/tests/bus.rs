@@ -190,9 +190,10 @@ fn a_client_that_reads_slowly_gets_everything_in_order() {
     let bus = started();
     let mut client = bus.connect();
     let own = client.unique_name().to_string();
-    // Calls to itself, larger together than its socket holds: the bus
-    // waits for room, and loses nothing.
-    let big = "x".repeat(512 * 1024);
+    // Calls to itself, larger together than its socket holds -- and within
+    // a lone sender's share of its outbox, a quarter of the budget: the
+    // bus waits for room, and loses nothing.
+    let big = "x".repeat(384 * 1024);
     for number in 0..4_u32 {
         let call = call_to(&own, "Fill")
             .with_body(vec![Value::Uint32(number), big.as_str().into()])
@@ -299,7 +300,10 @@ fn a_listener_that_fails_ends_the_loop_with_its_reason() {
     other.write_all(b"x").expect("written");
     let mut event_loop = EventLoop::new(
         OwnedFd::from(listener),
-        Broker::new(options(Monitoring::Refused)),
+        Broker::new(
+            options(Monitoring::Refused),
+            atomos_bus::program::descriptor_limit(),
+        ),
     );
     assert_eq!(event_loop.broker().peers().count(), 0);
     let mut said = |_: atomos_bus::broker::PeerId, _: &atomos_bus::broker::Ending| {};
@@ -398,7 +402,10 @@ fn a_connection_s_end_comes_before_what_another_sent_after_it_in_the_same_round(
         let _alive = alive;
         let mut event_loop = EventLoop::new(
             OwnedFd::from(listener),
-            Broker::new(options(Monitoring::Refused)),
+            Broker::new(
+                options(Monitoring::Refused),
+                atomos_bus::program::descriptor_limit(),
+            ),
         );
         loop {
             let mut said = |_: atomos_bus::broker::PeerId, _: &atomos_bus::broker::Ending| {};

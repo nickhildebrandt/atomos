@@ -47,8 +47,9 @@
 //! connection's unit as the launcher's verdict named it: a refusal before
 //! the connection's end, also where both come in one round, so that the
 //! line still has its unit, and before the bus's answer is written, so
-//! that a client told `AccessDenied` finds the line said. Each line is one
-//! write to the stream the broker shares with its launcher ([`say`]).
+//! that a client told `AccessDenied` finds the line said; and each
+//! connection it refuses as it is accepted, naming its user. Each line is
+//! one write to the stream the broker shares with its launcher ([`say`]).
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
@@ -63,7 +64,7 @@ use atomos_journal::entry::Entry;
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::process::{Resource, getrlimit};
 
-use crate::broker::{Broker, Ending, Instance, PeerId};
+use crate::broker::{Broker, Ending, Instance, PeerId, Unadmitted};
 use crate::controller::{Command, Report};
 use crate::event_loop::{EventLoop, Supervisor};
 use crate::identity::Unidentified;
@@ -110,6 +111,19 @@ pub const ADDRESS_SPACE: u64 = 16 << 30;
 /// per connection and what their outboxes carry.
 pub const DESCRIPTORS: u64 = 1 << 16;
 
+/// The descriptors this process may hold now -- its soft limit of open
+/// files (`RLIMIT_NOFILE`), at most [`DESCRIPTORS`] --: what a bus served
+/// inside another process, a test's or the testkit's, is told it may hold
+/// ([`crate::broker::Broker::new`]), so that its share of descriptors is
+/// the process's own and not a number it cannot reach.
+#[must_use]
+pub fn descriptor_limit() -> u64 {
+    getrlimit(Resource::Nofile)
+        .ok()
+        .and_then(|limit| limit.current)
+        .map_or(DESCRIPTORS, |current| current.min(DESCRIPTORS))
+}
+
 /// The broker's list: [`SYSTEM_CALLS`] read, and `fcntl` on it restricted
 /// to the one command it is listed for, `F_GETFD` -- the standard library's
 /// check that a descriptor it closes is open --, so that a socket's status
@@ -151,18 +165,25 @@ pub fn limits() -> Limits {
 
 /// The broker confined for good, before it reads a byte of its controller
 /// (decision 0139): its limits, no new privileges and no dump, Landlock
-/// with no path, and its own list of system calls. Returns only confined.
-pub fn confine() {
+/// with no path, and its own list of system calls. Returns only confined,
+/// with the descriptors it may now hold: read here, before the list it is
+/// confined to refuses the call that reads them.
+#[must_use]
+pub fn confine() -> u64 {
+    let limits = limits();
     layers::confine(&Confinement {
-        limits: limits(),
+        limits,
         system_calls: &system_calls(),
     });
+    limits.descriptors
 }
 
 /// The broker's work on `controller`, the end of its launcher's socket
-/// pair, its journal written to `journal`: the status it ends with.
-pub fn serve(controller: OwnedFd, journal: &mut dyn Journal) -> u8 {
-    let (connection, mut event_loop) = match started(controller) {
+/// pair, its process able to hold `descriptors` -- which its users share,
+/// less the bus's reserve ([`crate::broker::RESERVED_DESCRIPTORS`]) --, its
+/// journal written to `journal`: the status it ends with.
+pub fn serve(controller: OwnedFd, descriptors: u64, journal: &mut dyn Journal) -> u8 {
+    let (connection, mut event_loop) = match started(controller, descriptors) {
         Ok(started) => started,
         Err(why) => {
             say(
@@ -211,7 +232,7 @@ pub enum Error {
 /// The launcher at the other end of `controller` authenticated, and the
 /// bus it says to serve made: the connection to the launcher, and the
 /// bus's loop.
-fn started(controller: OwnedFd) -> Result<(PeerConnection, EventLoop), Error> {
+fn started(controller: OwnedFd, descriptors: u64) -> Result<(PeerConnection, EventLoop), Error> {
     let mut connection = PeerConnection::client(controller, PATIENCE).map_err(Error::Controller)?;
     let first = connection
         .receive(PATIENCE)
@@ -232,7 +253,7 @@ fn started(controller: OwnedFd) -> Result<(PeerConnection, EventLoop), Error> {
         own_uid: atomos_syscall::process::getuid().as_raw(),
         own_pid: std::process::id(),
     });
-    let event_loop = EventLoop::new(listener, Broker::new(options));
+    let event_loop = EventLoop::new(listener, Broker::new(options, descriptors));
     Ok((connection, event_loop))
 }
 
@@ -455,6 +476,14 @@ impl Supervisor for Controlled<'_> {
 
     fn left(&mut self, peer: PeerId) {
         self.known.remove(&peer);
+    }
+
+    fn unadmitted(&mut self, why: &Unadmitted) {
+        say(
+            self.journal,
+            Priority::Notice,
+            &format!("the bus refused a connection: {}", atomos_error::said(why)),
+        );
     }
 
     fn handled(&mut self, broker: &mut Broker, now: Instant) -> ControlFlow<(), Option<Duration>> {

@@ -13,8 +13,9 @@ pub(crate) use atomos_testkit::bus::Bus;
 
 /// The system bus, logind's and systemd's names its only owned ones, with
 /// room for logind's flood of more than the daemon's connection keeps
-/// while a call waits: four times [`QUEUED_BYTES`], where the images'
-/// budget lets one sender fill no more than half of 8 MiB and passes over
+/// while a call waits: eight times [`QUEUED_BYTES`], a lone sender's quarter
+/// of it twice what the daemon keeps, where the images' budget lets one
+/// sender fill no more than a quarter of 8 MiB and passes over
 /// the rest -- for the tests of what the daemon does with messages let go.
 pub(crate) fn logind_and_systemd_s_bus() -> Bus {
     Bus::configured(
@@ -22,7 +23,7 @@ pub(crate) fn logind_and_systemd_s_bus() -> Bus {
         Configuration::system()
             .owning("org.freedesktop.login1")
             .owning("org.freedesktop.systemd1")
-            .outbox_budget(4 * QUEUED_BYTES),
+            .outbox_budget(8 * QUEUED_BYTES),
     )
 }
 

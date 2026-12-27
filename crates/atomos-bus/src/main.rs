@@ -46,6 +46,10 @@ fn main() -> ExitCode {
             return ExitCode::from(UNSTARTED);
         }
     };
-    program::confine();
-    ExitCode::from(program::serve(controller, &mut std::io::stderr()))
+    let descriptors = program::confine();
+    ExitCode::from(program::serve(
+        controller,
+        descriptors,
+        &mut std::io::stderr(),
+    ))
 }
