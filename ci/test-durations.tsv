@@ -962,3 +962,4 @@ crates/atomos-ntp/src/source.rs	Duration::from_nanos(4_999_999_999)	a moment a n
 crates/atomos-ntp/src/source.rs	Duration::from_secs(5)	the moment the five seconds a source waits for an answer end, at which it still takes one
 crates/atomos-ntp/src/source.rs	Duration::from_nanos(5_000_000_001)	a moment a nanosecond past the five seconds a source waits for an answer, at which it takes none
 crates/atomos-manual-build/src/rust.rs	Duration::from_hours(499_440)	a moment, 2026-12-23T00:00:00Z, after the Rust project signed the manifest of 1.100.1 the test verifies
+crates/atomos-testkit/src/hosted.rs	Duration::from_millis(200)	the deadline handed to the exchange under test, which a peer that never closes outlasts whatever the clock does, and which has passed where the exchange was asked that long ago; at whichever step it passes the error said is one, the verdict never the time
