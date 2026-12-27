@@ -4,6 +4,7 @@
 //! message keeps the place of its first occurrence and the notes of the
 //! first occurrence that has any.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use atomos_desktop_kit::label::Label;
@@ -139,17 +140,21 @@ impl Template {
 
     /// Adds `messages`, each with the note `note` gives it, a line of the
     /// template's for each line of the note; `origin` names them where one
-    /// is refused.
+    /// is refused. A list names each message once: a message another
+    /// source gave before is one occurrence more, as `xgettext` takes it,
+    /// and one the list itself names twice is a list written wrong.
     ///
     /// # Errors
     ///
-    /// When a message is empty, or said with another plural before.
+    /// When a message is empty, said with another plural before, or named
+    /// twice by `messages`.
     pub fn messages(
         &mut self,
         origin: &str,
         messages: impl IntoIterator<Item = Message>,
         note: impl Fn(Message) -> Option<&'static str>,
     ) -> Result<&mut Self, Error> {
+        let mut listed: BTreeSet<(Option<&str>, &str)> = BTreeSet::new();
         for message in messages {
             self.add(
                 origin,
@@ -158,6 +163,12 @@ impl Template {
                 message.plural,
                 note(message).map_or_default(note_lines),
             )?;
+            if !listed.insert((message.context, message.identifier)) {
+                return Err(Error::Repeated {
+                    origin: origin.to_owned(),
+                    message: named(message.context, message.identifier),
+                });
+            }
         }
         Ok(self)
     }
@@ -810,6 +821,54 @@ mod tests {
         keyboard: Keyboard::Application,
         window_state: program::WindowState::Settings,
     };
+
+    /// Verifies: R9.4. Technique: partition (a message a list names twice,
+    /// with and without its context; the same message in two lists).
+    /// Oracle: specification -- a list of messages names each once, and a
+    /// message of two sources is one occurrence more, as `xgettext` takes
+    /// it.
+    #[test]
+    fn a_list_that_names_a_message_twice_is_refused_and_two_lists_may_share_one() {
+        let open = Message::new("Open");
+        let verb = Message {
+            context: Some("verb"),
+            ..open
+        };
+        let mut template = Template::new("atomos-example");
+        let twice = failed(
+            template
+                .messages("the model's messages", [open, verb, open], |_| None)
+                .map(|_| ()),
+        );
+        assert_eq!(
+            twice.to_string(),
+            "the model's messages: \"Open\" is listed twice; list each message once"
+        );
+        let mut template = Template::new("atomos-example");
+        let in_context = failed(
+            template
+                .messages("the program's messages", [verb, open, verb], |_| None)
+                .map(|_| ()),
+        );
+        assert_eq!(
+            in_context.to_string(),
+            "the program's messages: \"Open\" (context \"verb\") is listed twice; list each \
+             message once"
+        );
+        let mut template = Template::new("atomos-example");
+        let shared = template
+            .messages("the model's messages", [open, verb], |_| None)
+            .and_then(|template| template.messages("the program's messages", [verb], |_| None))
+            .map(|_| ());
+        assert!(shared.is_ok(), "{shared:?}");
+        assert_eq!(
+            messages(&template),
+            [
+                message(None, "Open", &[]),
+                message(Some("verb"), "Open", &[])
+            ]
+        );
+    }
 
     #[test]
     fn the_kit_s_messages_come_with_their_notes() {
