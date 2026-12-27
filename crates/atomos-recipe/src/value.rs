@@ -758,6 +758,30 @@ mod tests {
         }
     }
 
+    /// Requirement: a plan handed on to the recipe runner writes a digest
+    /// and a word as the recipe wrote them, and reads them back by the same
+    /// grammar (roadmap M24.4). Technique: round trip. Oracle: the text the
+    /// value was read from.
+    #[test]
+    fn a_digest_and_a_word_are_handed_on_as_written() {
+        let digest = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03";
+        let sha256 = Sha256::try_from(digest.to_owned()).expect("a digest");
+        let written = serde_json::to_string(&sha256).expect("written");
+        assert_eq!(written, format!("\"{digest}\""));
+        assert_eq!(
+            serde_json::from_str::<Sha256>(&written).expect("read back"),
+            sha256
+        );
+        let word = Word::try_from("-Dfoo=bar".to_owned()).expect("a word");
+        let written = serde_json::to_string(&word).expect("written");
+        assert_eq!(written, "\"-Dfoo=bar\"");
+        assert_eq!(
+            serde_json::from_str::<Word>(&written).expect("read back"),
+            word
+        );
+        assert!(serde_json::from_str::<Word>("\"a b\"").is_err());
+    }
+
     /// Requirement: a citation names a release's file and rising lines,
     /// and is said with the release's tag (decision 0300). Technique:
     /// round trip and boundary values. Oracle: the `file:lines@tag` form.
