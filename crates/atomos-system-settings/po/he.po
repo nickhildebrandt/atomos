@@ -33,7 +33,7 @@ msgid "Control how you connect to Wi-Fi networks"
 msgstr "שליטה באופן החיבור לרשת האלחוטית"
 
 msgid "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;"
-msgstr "רשת;אלחוטי;אלחוטית;וייפיי;IP;רשת מקומית;מתווך;פרוקסי;אינטרנט;רשת רחבה;רוחב פס;מודם;בלוטות׳;DNS;נקודת גישה;נקודה חמה;"
+msgstr "רשת;אלחוטי;אלחוטית;וייפיי;IP;רשת מקומית;מתווך;פרוקסי;אינטרנט;רשת רחבה;רוחב פס;מודם;DNS;נקודת גישה;נקודה חמה;"
 
 msgid "Network"
 msgstr "רשת"
@@ -41,17 +41,8 @@ msgstr "רשת"
 msgid "Control how you connect to the Internet"
 msgstr "שליטה באופן החיבור לאינטרנט"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "רשת;אלחוטי;אלחוטית;וייפיי;IP;רשת מקומית;מתווך;פרוקסי;אינטרנט;רשת רחבה;רוחב פס;מודם;בלוטות׳;DNS;vpn;Bluetooth;"
-
-msgid "Bluetooth"
-msgstr "בלוטות'"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "הפעלה וכיבוי של הבלוטות' והתחברות להתקנים שלך"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "שיתוף;לשתף;Bluetooth;obex;בלוטות';"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "רשת;אלחוטי;אלחוטית;וייפיי;IP;רשת מקומית;מתווך;פרוקסי;אינטרנט;רשת רחבה;רוחב פס;מודם;DNS;vpn;"
 
 msgid "Displays"
 msgstr "צגים"
@@ -70,8 +61,8 @@ msgstr "צליל"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "שינוי עצמת השמע, קלט, פלט וצלילי התראה"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "כרטיס;מיקרופון;עצמת שמע;ווליום;איזון;בלוטות׳;Bluetooth;אזניות;אוזניות;שמע;קלט;פלט;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "כרטיס;מיקרופון;עצמת שמע;ווליום;איזון;אזניות;אוזניות;שמע;קלט;פלט;"
 
 msgid "Power"
 msgstr "צריכת חשמל"
@@ -421,36 +412,6 @@ msgstr "_שם"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "נקבע על ידי תצורת המערכת או על ידי שירות הזהויות של הארגון"
-
-msgid "No Bluetooth Found"
-msgstr "לא נמצא מתאם בלוטות'"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "יש לחבר מתאם על מנת להשתמש בבלוטות’"
-
-msgid "Bluetooth Turned Off"
-msgstr "התקן הבלוטות' כבוי"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "יש להפעיל כדי לחבר התקנים"
-
-msgid "Devices"
-msgstr "התקנים"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "חיפוש אחר התקנים…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "מנותק"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "לא הוגדר"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
