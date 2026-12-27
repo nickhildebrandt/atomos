@@ -146,6 +146,19 @@ pub const HANDSHAKE_SECONDS: u64 = 120;
 /// answers nothing else.
 pub const PROXIED_MSS: u16 = 1_380;
 
+/// The window the SYN proxy's SYN-ACK announces, in bytes: one, written by
+/// the ruleset over the kernel's none (`synproxy_send_client_synack`
+/// announces none until the server's connection exists). A client that
+/// speaks first then has room to send: one whose handshake ACK, or whose
+/// SYN the proxy sends the server, was lost sends one byte at the cookie's
+/// own sequence number, which the proxy checks and hands on -- at none a
+/// Linux client probes one below, which the proxy refuses for as long as
+/// the client lives (measurement 0354, sections 5 and 6; synproxytrace: 104
+/// of 10,000 clients hung at 0.5 % loss, none with one byte). One byte and no more: a window of a
+/// segment lets a client send its whole request before the proxy has
+/// handed it on, and that race reset 1.6 % of them at 0.5 % loss.
+pub const PROXIED_WINDOW: u16 = 1;
+
 /// A TCP opening the SYN proxy answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proxied {
