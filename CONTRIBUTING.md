@@ -1999,8 +1999,9 @@ can test.
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
-| `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
-| `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
+| `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, and the printer named by its ipps URI asked over IPPS alone through the one HTTPS client |
+| `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to the ipps address the device directory names for its printer, on the local networks, by the key confirmed for it, its outcome said on the journal |
+| `atomos-printd-interface` | What the print service and the module that lays its unit share of it (decision 0249): root's directory it is handed its printers and rights in, the socket it serves at, and the most threads it runs, one for itself, one for each connection and one for each printer |
 | `atomos-identity` | atomos Identity's engine, with no input or output (decision 0388): the directory's persons, groups, devices and assignments of roles, the role catalogue and the system accounts' names the published configuration gives it, and every act on them a decision that keeps the references whole or a refusal that names its rule |
 | `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, its port kept refusing once it is gone, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
 | `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
@@ -3753,11 +3754,22 @@ inherited from the workspace, each by the crate it is:
   take it by its key -- `atomos-mdns` and `atomos-dns` for the browse,
   `atomos-https` and `atomos-cryptography` for the agent and the key --,
   on `atomos-peer` for who connected and the account it is,
-  `atomos-syscall` and `atomos-syscall-process` for the wait on its
-  socket, and on `atomos-journal`, `atomos-error` and `atomos-version` as
-  every program; nothing depends on it but the fuzz targets of what a
-  caller sends and of the directory it is handed ([decision
+  `atomos-user-database`, the systemd user database that account is
+  asked of (decision 0317), `atomos-syscall` and `atomos-syscall-process`
+  for the wait on its
+  socket, on `atomos-printd-interface` for what it shares with the
+  module that lays its unit, and on `atomos-journal`, `atomos-error` and
+  `atomos-version` as every program; nothing depends on it but the fuzz
+  targets of what a caller sends and of the directory it is handed
+  ([decision
   0249](docs/decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md)).
+- `atomos-printd-interface` depends on nothing: what the print service,
+  `atomos-modules`, which lays its unit and its socket, and
+  `atomos-config`, which names the socket for the image's expectations,
+  share of it -- root's directory it is handed its printers and rights in, the socket
+  it serves at, and the most threads it runs, counted of its connections
+  and its printers -- so that the module links no program's library
+  (§5d rule 4, C-DEPS-3).
 - `atomos-intake` depends on nothing of this project: the one upstream
   watch's intake rule (roadmap M24.9) -- an upstream's
   version read and ordered, its cadence class, what becomes of a release
