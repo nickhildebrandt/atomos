@@ -11,8 +11,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, Group, GroupAccess,
-    Helpers, Kind, Mounting, Network, PersonBus, Prefix, ProgramManifest, RENDER_NODES, Restart,
-    Root, Screen, Session, SystemCalls, User, facts,
+    Helpers, Kind, Mounting, Network, PersonBus, PersonsOwn, Prefix, ProgramManifest, RENDER_NODES,
+    Restart, Root, Screen, Session, SessionEnvironment, SystemCalls, User, facts,
 };
 
 /// A program that asks for nothing.
@@ -242,6 +242,63 @@ fn netlink_is_added_to_what_the_network_opens_and_said_once() {
     assert_eq!(
         values(&asking.walls().reach(), "RestrictAddressFamilies"),
         ["AF_NETLINK"]
+    );
+}
+
+/// Requirement (decision 0220, D-20261223-0822): a program of a person's
+/// session talks on the person's bus, a local socket, whatever else it
+/// reaches -- the sound stack's session manager hears udev by netlink in
+/// the machine's namespace and talks on the bus. Technique: partition by
+/// network, with and without the person's own. Oracle: the person's bus is
+/// a socket bound to a path (dbus-daemon(1)), opened as `AF_UNIX`.
+#[test]
+fn a_program_of_a_person_s_session_opens_a_local_socket_beside_its_network_s() {
+    let own = |network| ProgramManifest {
+        network,
+        user: User::Fixed("ada".to_owned()),
+        persons_own: Some(PersonsOwn {
+            uid: 1000,
+            home: "/home/ada".to_owned(),
+            places: &[],
+        }),
+        ..plain()
+    };
+    assert_eq!(
+        own(Network::Kernel).walls().families(),
+        [AddressFamily::Netlink, AddressFamily::Unix]
+    );
+    assert_eq!(own(Network::Unix).walls().families(), [AddressFamily::Unix]);
+    assert_eq!(own(Network::None).walls().families(), [AddressFamily::Unix]);
+    // The control: without the person's own, the kernel's view alone.
+    let kernel = ProgramManifest {
+        network: Network::Kernel,
+        ..plain()
+    };
+    assert_eq!(kernel.walls().families(), [AddressFamily::Netlink]);
+}
+
+/// Requirement (01-sessionunits item 4): the session's environment is one
+/// typed list, each variable once, in a fixed order. Technique: one list
+/// read back whole. Oracle: the variables' own documents --
+/// `WAYLAND_DISPLAY` (wayland-client), `XDG_SESSION_TYPE` (`pam_systemd(8)`),
+/// `GSETTINGS_SCHEMA_DIR` (GIO's `GSettingsSchemaSource`) and
+/// `GST_PLUGIN_FEATURE_RANK` (GStreamer's running guide).
+#[test]
+fn the_session_s_environment_says_each_variable_once_in_its_order() {
+    let session = SessionEnvironment {
+        display: "/run/desk/wayland-1".to_owned(),
+        schemas: "/usr/share/schemas".to_owned(),
+        decoder_ranks: "vp8dec:NONE".to_owned(),
+    };
+    assert_eq!(
+        session.variables(),
+        [
+            ("WAYLAND_DISPLAY", "/run/desk/wayland-1"),
+            ("XDG_SESSION_TYPE", "wayland"),
+            ("GSETTINGS_SCHEMA_DIR", "/usr/share/schemas"),
+            ("GST_PLUGIN_FEATURE_RANK", "vp8dec:NONE"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
     );
 }
 
