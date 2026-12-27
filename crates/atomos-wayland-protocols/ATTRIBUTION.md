@@ -84,6 +84,10 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
   Copyright © 2015, 2016 Red Hat.
 - `protocols/ext-data-control-v1.xml`, from wayland-protocols: Copyright
   © 2018 Simon Ser, © 2019 Ivan Molodetskikh, © 2024 Neal Gompa.
+- `protocols/single-pixel-buffer-v1.xml`, from wayland-protocols:
+  Copyright © 2022 Simon Ser.
+- `protocols/alpha-modifier-v1.xml`, from wayland-protocols: Copyright ©
+  2024 Xaver Hugl.
 
 The input method's two protocols come from wlroots, whose `protocol/`
 directory carries them and no release of wayland or wayland-protocols

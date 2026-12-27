@@ -81,6 +81,18 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "atomos_clipboard_history",
         &protocols::atomos_clipboard_history::interfaces::INTERFACES,
     ),
+    (
+        "single_pixel_buffer",
+        &protocols::single_pixel_buffer::interfaces::INTERFACES,
+    ),
+    (
+        "alpha_modifier",
+        &protocols::alpha_modifier::interfaces::INTERFACES,
+    ),
+    (
+        "atomos_motion",
+        &protocols::atomos_motion::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -184,8 +196,11 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // more. ext_data_control, the clipboard history's, adds one protocol of
     // 4 interfaces and 17 messages (`grep -c` as above).
     // atomos_clipboard_history_v1, the history's keeping of a copy past its
-    // program, adds one protocol of 1 interface and 3 messages.
-    assert_eq!((sources.len(), interfaces, messages), (17, 64, 347));
+    // program, adds one protocol of 1 interface and 3 messages. Block
+    // uimotionprotocol adds three protocols: single-pixel-buffer (1
+    // interface, 2 messages), alpha-modifier (2, 4) and atomos-motion (2, 4),
+    // by the same `grep -c` over their XML.
+    assert_eq!((sources.len(), interfaces, messages), (20, 69, 357));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -232,6 +247,9 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // takes its 4 side files away, with 10 of those fields and 5 of those
     // parameters. ext_data_control adds 8 side files and no such field or
     // parameter: its enumerations are its errors alone. So does
-    // atomos_clipboard_history, with 2 side files.
-    assert_eq!((files, typed), (100, 91));
+    // atomos_clipboard_history, with 2 side files. Block uimotionprotocol
+    // adds 10 side files, two sides of its 5 interfaces, and 2 such fields
+    // and 1 such parameter: the motion `atomos_motion_manager_v1.run` names,
+    // by the same grep.
+    assert_eq!((files, typed), (110, 94));
 }
