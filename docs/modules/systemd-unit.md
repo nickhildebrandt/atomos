@@ -247,7 +247,7 @@ by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md), [unbound](unbound.md), [kea](kea.md), [ssh](ssh.md),
 [drivers](drivers.md) and [health](health.md) for the daemons Debian ships, each as
 whom its `Daemon::user` says: an account of its own (`DaemonUser::Account`) --
-`wpa_supplicant` and `bluetoothd` --, with the capabilities its hardening keeps handed
+`wpa_supplicant` --, with the capabilities its hardening keeps handed
 to it (`AmbientCapabilities=`) in the same drop-in, or root for one of the closed list's
 cases of a package's daemon (`DaemonUser::Root`, below), said in the drop-in; `timer` by
 [storage](storage.md), for each pool's scrub and its error counters' check --

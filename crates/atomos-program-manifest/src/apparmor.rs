@@ -126,11 +126,8 @@ impl SocketType {
                 kinds
             }
             AddressFamily::Netlink | AddressFamily::Packet => vec![Self::Dgram, Self::Raw],
-            // A PPPoE session's socket is a stream (`PX_PROTO_OE`), a
-            // cipher's a sequence of packets (`af_alg`).
+            // A PPPoE session's socket is a stream (`PX_PROTO_OE`).
             AddressFamily::Pppox => vec![Self::Stream],
-            AddressFamily::Alg => vec![Self::Seqpacket],
-            AddressFamily::Bluetooth => vec![Self::Stream, Self::Dgram, Self::Seqpacket, Self::Raw],
         }
     }
 

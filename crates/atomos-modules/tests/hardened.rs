@@ -283,20 +283,19 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 /// unit is unpacked, and Debian's unit alone above it, so that a drop-in
 /// that did not apply fails; Kea and the resolver, in units of atomos's own
 /// in place of Debian's, under the ceiling each says. Technique: each
-/// daemon a router with a radio, Bluetooth and a pool runs. Oracle:
+/// daemon a router with a radio and a pool runs. Oracle:
 /// `systemd-analyze security --offline`, systemd 257's own score, at the
 /// ceiling and one tenth under it.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive() {
     use atomos_modules::systemd::exposure::{Reading, exposure_read, said};
-    // And a pool, for ZFS's event daemon, and Bluetooth, for BlueZ.
+    // And a pool, for ZFS's event daemon.
     let image = common::build_on(
         PROJECT,
         &format!(
-            "{}pools:\n  - name: data\n    disks: 1\n    \
-             datasets:\n      - name: srv\n        path: /srv\n",
-            GATEWAY.replace("hardware: [wifi]", "hardware: [wifi, bluetooth]")
+            "{GATEWAY}pools:\n  - name: data\n    disks: 1\n    \
+             datasets:\n      - name: srv\n        path: /srv\n"
         ),
         &Nothing,
     );
@@ -314,7 +313,6 @@ fn systemd_analyze_scores_every_hardened_daemon_at_the_ceiling_its_walls_derive(
     for unit in [
         "NetworkManager.service",
         "wpa_supplicant.service",
-        "bluetooth.service",
         "smartmontools.service",
         "zfs-zed.service",
     ] {
@@ -442,7 +440,6 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
 const QUIET: Daemon = Daemon {
     unit: "quiet.service",
     layer: Layer::Workload,
-    tasks: None,
     because: &["it answers nobody."],
     families: &[AddressFamily::Unix],
     capabilities: &[],
@@ -453,8 +450,6 @@ const QUIET: Daemon = Daemon {
         runtime: false,
         state: false,
     },
-    state: None,
-    configuration_mode: None,
     devices: &[],
     system_calls: &[],
     lifted: &[],
@@ -494,9 +489,6 @@ fn a_daemon_is_hardened_as_it_is_described() {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
     assert!(!written.contains("RuntimeDirectory"), "{written}");
-    assert!(!written.contains("ConfigurationDirectoryMode"), "{written}");
-    // A daemon that declares no ceiling of tasks is given none of its own.
-    assert!(!written.contains("TasksMax"), "{written}");
 
     let mut image = common::image();
     harden(
@@ -509,11 +501,8 @@ fn a_daemon_is_hardened_as_it_is_described() {
             runtime: Some("quiet"),
             alone: Alone {
                 runtime: true,
-                state: true,
+                state: false,
             },
-            state: Some("quiet"),
-            configuration_mode: Some(0o2750),
-            tasks: Some(1),
             ..QUIET
         },
     )
@@ -529,81 +518,11 @@ fn a_daemon_is_hardened_as_it_is_described() {
         "RuntimeDirectory=quiet\nRuntimeDirectoryPreserve=yes\n",
         // Its own alone to enter, where it holds a secret.
         "RuntimeDirectoryPreserve=yes\nRuntimeDirectoryMode=0700\n",
-        // And one that outlives it, its account's, and its own alone to
-        // enter as well.
-        "StateDirectory=quiet\nStateDirectoryMode=0700\n",
-        // Its configuration directory's mode as its package has it, in the
-        // four digits systemd reads.
-        "ConfigurationDirectoryMode=2750\n",
-        // The ceiling of tasks it declares -- bluetoothd's one -- with room
-        // for the helper systemd's executor forks beside itself while it
-        // sets up the state directory (measured 2026-12-27: at one, every
-        // start failed with EAGAIN before bluetoothd ran); the build sums
-        // it over the workload's units against its bound.
-        "TasksMax=2\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
     assert!(!written.contains("ProtectClock=yes"), "{written}");
     assert!(!written.contains("PrivateDevices"), "{written}");
-}
-
-/// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.
-#[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
-)]
-fn a_daemon_s_ceiling_of_tasks_holds_what_its_start_holds() {
-    // Its program's tasks where its start holds no more; the executor and
-    // its helper for a state directory the drop-in gives it; and with PAM's
-    // process beside them, as its package's unit says `PAMName=` -- the
-    // drop-in's settings read over the package's.
-    let ceiling = |packaged: Option<&str>, state: Option<&'static str>, tasks: u32| {
-        let mut image = common::image();
-        if let Some(unit) = packaged {
-            image
-                .undergo(
-                    &[],
-                    vec![(
-                        "usr/lib/systemd/system/quiet.service".to_owned(),
-                        atomos_modulekit::rootfs::Entry::file(unit, 0o644),
-                    )],
-                )
-                .expect("the package's unit");
-        }
-        harden(
-            &mut image,
-            &Daemon {
-                state,
-                tasks: Some(tasks),
-                ..QUIET
-            },
-        )
-        .expect("hardened");
-        let written = quiet_drop_in(&image);
-        written
-            .lines()
-            .find_map(|line| line.strip_prefix("TasksMax="))
-            .map_or_else(|| panic!("no TasksMax= in:\n{written}"), str::to_owned)
-    };
-    assert_eq!(ceiling(None, None, 1), "1");
-    assert_eq!(ceiling(None, Some("quiet"), 1), "2");
-    assert_eq!(ceiling(None, Some("quiet"), 5), "5");
-    let session = "[Service]\nExecStart=/usr/bin/quiet\nPAMName=login\n";
-    assert_eq!(ceiling(Some(session), Some("quiet"), 1), "3");
-    let emptied = "[Service]\nExecStart=/usr/bin/quiet\nStateDirectory=quiet\n";
-    assert_eq!(ceiling(Some(emptied), None, 1), "2");
-    // The package's unit read as systemd and the build's check read it
-    // (atomos_unit_file): spaces about the equals sign, a line
-    // continued, and a setting of another section, which is none of the
-    // service's.
-    let spaced = "[Service]\nExecStart=/usr/bin/quiet\nStateDirectory = quiet\n";
-    assert_eq!(ceiling(Some(spaced), None, 1), "2");
-    let continued = "[Service]\nExecStart=/usr/bin/quiet \\\n  --quiet\nRuntimeDirectory=quiet\n";
-    assert_eq!(ceiling(Some(continued), None, 1), "2");
-    let elsewhere = "[Unit]\nStateDirectory=quiet\n[Service]\nExecStart=/usr/bin/quiet\n";
-    assert_eq!(ceiling(Some(elsewhere), None, 1), "1");
 }
 
 #[test]
@@ -662,13 +581,6 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
         ),
         (
             Daemon {
-                state: Some("../elsewhere"),
-                ..QUIET
-            },
-            "is not a directory's name",
-        ),
-        (
-            Daemon {
                 runtime: Some(""),
                 alone: Alone {
                     runtime: false,
@@ -680,10 +592,10 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
         ),
         (
             Daemon {
-                configuration_mode: Some(0o10_000),
+                runtime: Some("../elsewhere"),
                 ..QUIET
             },
-            "10000 is not a directory's mode",
+            "is not a directory's name",
         ),
         (
             Daemon {
@@ -724,14 +636,13 @@ fn a_directory_its_own_alone_is_refused_where_the_daemon_names_none() {
         // And a kept directory its own alone, of a daemon that keeps none.
         (
             Daemon {
-                state: None,
                 alone: Alone {
                     runtime: false,
                     state: true,
                 },
                 ..QUIET
             },
-            "its own alone, a directory it keeps it names none of",
+            "its own alone, a directory it keeps, which a daemon names none of",
         ),
     ] {
         let said = atomos_error::said(&harden(&mut common::image(), &refused).expect_err(why));
