@@ -404,6 +404,8 @@ impl Dpkg {
 ///     holder: Holder::PackageModule,
 ///     commands: vec![vec!["/bin/sh".to_owned()]],
 ///     variables: BTreeMap::new(),
+///     room: None,
+///     read_only: Vec::new(),
 /// };
 /// ```
 ///
@@ -470,6 +472,8 @@ pub struct Grant {
     /// How much they may write, where whoever lends the grant has said:
     /// the room of the step it is lent for ([`Grant::within`]).
     room: Option<Room>,
+    /// The places of the tree the programs see read-only ([`Grant::read_only`]).
+    read_only: Vec<String>,
 }
 
 impl Grant {
@@ -484,6 +488,16 @@ impl Grant {
             commands,
             variables: variables.clone(),
             room: None,
+            read_only: Vec::new(),
+        }
+    }
+
+    /// This grant, its programs seeing `places` of the tree read-only: for
+    /// [`crate::facility`]'s door alone.
+    pub(crate) fn reading(self, places: &[String]) -> Self {
+        Self {
+            read_only: places.to_vec(),
+            ..self
         }
     }
 
@@ -513,6 +527,18 @@ impl Grant {
         &self.variables
     }
 
+    /// The places of the tree the programs see read-only, each by its
+    /// absolute path: what they read and must never change -- the crates a
+    /// cargo build compiles, which cargo holds to nothing once unpacked
+    /// (measurement 0399). A sandbox mounts each read-only before the first
+    /// program starts, so that a write there is refused by the kernel. They
+    /// only ever narrow what a build may write: a place named here becomes
+    /// read-only, and nothing is made writable by naming it.
+    #[must_use]
+    pub fn read_only(&self) -> &[String] {
+        &self.read_only
+    }
+
     /// Whether its programs see the tree at the times it ships with -- every
     /// path's time 0, as the packer stamps it -- rather than when its files
     /// were laid out: the cache builders' (§15.18), whose caches record the
@@ -538,6 +564,7 @@ impl Grant {
             commands: self.commands.clone(),
             variables,
             room: self.room,
+            read_only: self.read_only.clone(),
         }
     }
 
@@ -553,6 +580,7 @@ impl Grant {
             commands: self.commands.clone(),
             variables: self.variables.clone(),
             room: Some(room),
+            read_only: self.read_only.clone(),
         }
     }
 
@@ -770,6 +798,7 @@ impl dyn Sandbox + '_ {
             commands: asked.iter().map(Dpkg::command).collect(),
             variables: variables.clone(),
             room: None,
+            read_only: Vec::new(),
         };
         self.run(image, &grant)
     }
@@ -811,6 +840,7 @@ impl dyn Sandbox + '_ {
             // The build's end is no module's step, so no engine lends this
             // grant a room. Its own door says the room.
             room: Some(CACHES_ROOM),
+            read_only: Vec::new(),
         };
         let before = image.mark();
         self.run(image, &grant)?;
@@ -990,6 +1020,7 @@ mod tests {
             commands: Vec::new(),
             variables: BTreeMap::new(),
             room: None,
+            read_only: Vec::new(),
         };
         assert_eq!(
             package.to_string(),
@@ -1004,10 +1035,12 @@ mod tests {
     /// specification, whose variable a step may set itself.
     #[test]
     fn a_grant_dated_gains_the_moment_where_its_programs_were_given_none() {
-        let undated = Grant::build_facility(vec![vec!["true".to_owned()]], &BTreeMap::new());
+        let undated = Grant::build_facility(vec![vec!["true".to_owned()]], &BTreeMap::new())
+            .reading(&["/crates".to_owned()]);
         let dated = undated.dated(1_796_774_400);
         assert_eq!(dated.holder(), Holder::BuildFacility);
         assert_eq!(dated.commands(), undated.commands());
+        assert_eq!(dated.read_only(), ["/crates"], "the places read-only kept");
         assert_eq!(
             dated.variables(),
             &BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())])
@@ -1200,6 +1233,7 @@ mod tests {
             commands: Vec::new(),
             variables: BTreeMap::new(),
             room: Some(CACHES_ROOM),
+            read_only: Vec::new(),
         };
         assert!(grant.at_shipped_times());
         assert_eq!(
