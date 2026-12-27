@@ -26,8 +26,8 @@ fn a_project_s_test_is_its_machine_s_said_of_the_project_file() {
     assert_eq!(
         (
             claim.origin.file(),
-            claim.origin.field.as_str(),
-            claim.origin.line
+            claim.origin.field(),
+            claim.origin.line()
         ),
         ("atomos.project.yaml: ".to_owned(), "tests.port", Some(26))
     );
@@ -120,11 +120,7 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
     // broken by what the desk sends to it dropped.
     let port = claim("tests:gw-answers");
     assert_eq!(
-        (
-            port.origin.file(),
-            port.origin.field.as_str(),
-            port.origin.line
-        ),
+        (port.origin.file(), port.origin.field(), port.origin.line()),
         ("atomos.project.yaml: ".to_owned(), "tests.port", Some(26))
     );
     assert_eq!(
