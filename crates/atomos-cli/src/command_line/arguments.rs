@@ -808,10 +808,10 @@ pub struct DeviceArguments {
     #[arg(short, long, value_name = "PATH")]
     pub project: Option<PathBuf>,
 
-    /// Make every check, the act signed and judged by the register's rule,
-    /// and write nothing.
-    #[arg(short = 'n', long)]
-    pub dry_run: bool,
+    /// Whether the act is rehearsed: made, signed and judged by the
+    /// register's rule, and nothing written.
+    #[command(flatten)]
+    pub rehearsal: Rehearsal,
 
     /// The machine, by its name.
     #[arg(value_name = "MACHINE")]

@@ -264,7 +264,7 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
             return register::admit(
                 &project,
                 (&act.machine, &admitting),
-                act.dry_run,
+                act.rehearsal.dry_run,
                 &asking,
                 output,
             );
@@ -279,7 +279,7 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
     register::decide(
         &project,
         (&act.machine, kind),
-        (confirming, act.dry_run),
+        (confirming, act.rehearsal.dry_run),
         &asking,
         output,
     )
