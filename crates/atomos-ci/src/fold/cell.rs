@@ -6,7 +6,7 @@
 //!
 //! A word is no unit of meaning: two sentences appended to one cell share
 //! words ("And", "the", "by"), and a merge that aligns them by their words
-//! keeps of each only what the other does not match (escape ESC-n: seven
+//! keeps of each only what the other does not match (escape ESC-10: seven
 //! rows of `ci/dependency-direction.tsv` ended in words without sentences,
 //! and no check saw it). A sentence is the smallest text a
 //! person writes whole, so it is the unit:
