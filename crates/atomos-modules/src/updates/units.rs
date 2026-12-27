@@ -27,7 +27,7 @@ use atomos_program_manifest::{
     Shown, Succeeding, User,
 };
 
-use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Stage, Starts};
+use crate::systemd::{Accepting, Address, Answers, Deadline, Ordering, Service, Stage, Starts};
 
 /// The variable the velocity brake's clock is handed the boot's identifier
 /// in ([`ProgramManifest::boot_in`]).
@@ -534,6 +534,15 @@ fn admission() -> Service {
 /// however long its start took. It says how it went in the journal alone,
 /// and fails never -- a failed unit would fail the boot's check, and start
 /// the machine out of its trial. Shown no socket of `/run`'s.
+///
+/// Waited for by nothing ([`Ordering::Unwaited`]): ordered after k3s, whose
+/// start ends once its cluster answers, it would with systemd's default
+/// dependencies hold `multi-user.target` -- and the boot's mark of good
+/// after it -- until the cluster's quorum, which no start of the machine
+/// waits for (decision 0148, amended 2026-12-27, Q-623). Nothing of the
+/// turn waits for that mark: the rejoin, after this unit and k3s, gives
+/// the turn back only once this server is back and the quorum whole. After
+/// `basic.target`, which it needs.
 fn renewal() -> Service {
     let mut program = asking_etcd(
         RENEWAL,
@@ -547,7 +556,10 @@ fn renewal() -> Service {
         "the cluster's turn this server restarted on is held under a lease of its own at every \
          start, however long the start took",
     );
-    service.after = vec![atomos_config::project::K3S_UNIT.to_owned()];
+    service.ordering = Ordering::Unwaited;
+    service.after = ["basic.target", atomos_config::project::K3S_UNIT]
+        .map(str::to_owned)
+        .to_vec();
     service
 }
 
@@ -578,7 +590,7 @@ fn rejoin() -> Service {
         "the cluster's turn is given back at every start, once this server is back and the \
          quorum whole",
     );
-    service.early = true;
+    service.ordering = Ordering::Unwaited;
     service.requires = ["basic.target", "boot-complete.target"]
         .map(str::to_owned)
         .to_vec();
@@ -761,7 +773,7 @@ fn raise(settable: bool) -> Service {
             atomos_config::schema::time::SYNCHRONISED_TARGET,
             "a raise the clock held back runs once the clock is synchronised",
         );
-    service.early = true;
+    service.ordering = Ordering::Unwaited;
     service.requisite = vec![FLOOR.to_owned()];
     service.after = vec![
         FLOOR.to_owned(),
@@ -840,7 +852,7 @@ pub(super) fn networks(networks: &str) -> Service {
         "a version's own administration and update networks are checked at every start, as a \
          version on trial is judged by them",
     );
-    service.early = true;
+    service.ordering = Ordering::Unwaited;
     service.after = vec![
         "basic.target".to_owned(),
         "dbus.service".to_owned(),
@@ -1629,7 +1641,11 @@ mod tests {
         assert_eq!(listed(&unit(&rootfs, FALLBACK), "OnSuccess"), [ADMISSION]);
         // The turn renewed once k3s started, at every start, as the same
         // account and with the same credentials, keeping nothing past its
-        // run.
+        // run -- and waited for by nothing (decision 0148, amended
+        // 2026-12-27, Q-623): with the default dependencies,
+        // multi-user.target, and the boot's mark of good after it, would
+        // wait through it for k3s's readiness, that is for the cluster's
+        // quorum.
         let renewal = unit(&rootfs, RENEWAL);
         assert_eq!(
             commands(&renewal, "ExecStart"),
@@ -1637,9 +1653,11 @@ mod tests {
         );
         assert_eq!(
             listed(&renewal, "After"),
-            [atomos_config::project::K3S_UNIT]
+            ["basic.target", atomos_config::project::K3S_UNIT]
         );
-        assert!(!has(&renewal, "DefaultDependencies=no"), "{renewal}");
+        assert!(has(&renewal, "DefaultDependencies=no"), "{renewal}");
+        assert_eq!(listed(&renewal, "Conflicts"), ["shutdown.target"]);
+        assert_eq!(listed(&renewal, "Before"), ["shutdown.target"]);
         assert!(!renewal.contains("RuntimeDirectory"), "{renewal}");
         for name in [RENEWAL, REJOIN] {
             assert_eq!(
