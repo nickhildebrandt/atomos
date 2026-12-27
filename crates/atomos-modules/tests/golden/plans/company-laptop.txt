@@ -24,3 +24,4 @@ identity	Write OS identification: laptop
 timezone	Set timezone: Europe/Berlin
 hardening	Harden kernel settings
 layers	Place the base and the workload in slices of their own
+openssl	Hold every program's TLS to the cryptography standard
