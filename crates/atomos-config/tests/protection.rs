@@ -570,7 +570,11 @@ fn the_matrix_of_every_configuration_is_its_golden_copy() {
         let _ = write!(said, "# {file}\n\n{}\n", matrix_of(&name, &config).said());
     }
     for (project, said) in projects {
-        common::golden::held(&format!("protection/{project}"), &said);
+        atomos_testkit::golden::held(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("tests/golden/protection/{project}.txt")),
+            said,
+        );
     }
 }
 
