@@ -12,8 +12,10 @@ use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 use atomos_dns::name::Name;
 use atomos_testkit::timeout::Timeout;
-use atomos_unbound_control::command::{self, Command, Data, InView, LocalZoneType, Record, View};
-use atomos_unbound_control::reply::Reply;
+use atomos_unbound_control::command::{
+    self, Command, Data, InView, LocalZoneType, Record, Servers, View,
+};
+use atomos_unbound_control::reply::{Reply, ZoneState, auth_zones};
 use atomos_unbound_control::tell;
 
 /// A zone file of `zone` whose name `address.<zone>` has the address
@@ -323,9 +325,12 @@ fn expected(command: &Command) -> Reply {
             _ => Reply::Done,
         },
         Command::LocalDatas(_) | Command::LocalDatasRemove(_) => Reply::Done,
-        // Not among them: a view's zone and the reload have a test of
-        // their own, and a status changes from one asking to the next.
-        Command::Reload
+        // Not among them: a view's zone, the reload, a flush and the list
+        // of zones have a test of their own, and a status changes from one
+        // asking to the next.
+        Command::FlushInfra(_)
+        | Command::ListAuthZones
+        | Command::Reload
         | Command::Status
         | Command::ViewLocalZone(..)
         | Command::ViewLocalZoneRemove(_) => panic!("{command:?} is not among the commands"),
@@ -408,6 +413,7 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
         &unviewed,
         &Command::Status,
         &Command::Reload,
+        &Command::ListAuthZones,
     ];
     let script = [
         asked("before", "printer.club.example", "A"),
@@ -431,19 +437,7 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
     let socket = at.join("control");
     let within = Timeout::Answer.duration();
     let told = |command: &Command| tell(&socket, command, within).expect("an answer");
-    let mut lines = |input: &mut ChildStdin| {
-        input.write_all(b"go\n").expect("told to go on");
-        let mut out = Vec::new();
-        loop {
-            line.clear();
-            said.read_line(&mut line).expect("a line");
-            if line == "ready\n" || line.is_empty() {
-                break;
-            }
-            out.push(line.clone());
-        }
-        out
-    };
+    let mut lines = |input: &mut ChildStdin| next(input, &mut said);
     // The printer named by the server's zone ...
     assert_eq!(lines(&mut input), ["before=192.0.2.5\n"], "{}", log());
     // ... and hidden by the view's.
@@ -461,6 +455,14 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
     assert!(status.starts_with("version: "), "{status}");
     assert!(status.contains("modules: 1 [ iterator ]"), "{status}");
     assert_eq!(told(&Command::Reload), Reply::Done, "{}", log());
+    // It holds no authority zone: a list of none, which it answers with
+    // nothing at all.
+    assert_eq!(
+        told(&Command::ListAuthZones),
+        Reply::Said(String::new()),
+        "{}",
+        log()
+    );
     // The rest of what the script says, to its end.
     let rest = lines(&mut input);
     assert_eq!(
@@ -483,11 +485,227 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
     );
     assert_eq!(lasting(&debian[3].0), lasting(&status), "{rest:?}");
     assert_eq!(debian[4], ("ok\n".to_owned(), true), "{rest:?}\n{}", log());
+    assert_eq!(debian[5], (String::new(), true), "{rest:?}\n{}", log());
     assert!(child.wait().expect("it ends").success(), "{}", log());
-    // Each command read as written, by Unbound's own account of it.
-    let log = log();
-    for command in replayed_commands {
+    read_as_written(&log(), replayed_commands);
+}
+
+/// Unbound's configuration in `at` as a router's asks its resolvers: two
+/// zones forwarded, each to a server of its own -- `far.example.` to
+/// 127.0.0.2 and `farther.example.` to 127.0.0.3, the forwarders'
+/// Unbound's ([`forwarders`]), which the loopback holds -- so that it
+/// learns of each server as it asks; and two authority zones, one read,
+/// whose serial is 7, and one whose file is not there yet. Its control
+/// socket in `at`.
+fn forwarding(at: &Path) {
+    std::fs::write(
+        at.join("unbound.conf"),
+        format!(
+            "server:\n    username: \"\"\n    chroot: \"\"\n    directory: \"{at}\"\n    \
+             pidfile: \"\"\n    use-syslog: no\n    verbosity: 2\n    \
+             interface: 127.0.0.1@5353\n    do-ip6: no\n    do-not-query-localhost: no\n    \
+             access-control: 127.0.0.0/8 allow\n    module-config: \"iterator\"\n\n\
+             forward-zone:\n    name: \"far.example.\"\n    forward-addr: 127.0.0.2\n\n\
+             forward-zone:\n    name: \"farther.example.\"\n    \
+             forward-addr: 127.0.0.3\n\n\
+             auth-zone:\n    name: \"loaded.example.\"\n    zonefile: \"{at}/loaded.zone\"\n\n\
+             auth-zone:\n    name: \"unfetched.example.\"\n    \
+             zonefile: \"{at}/unfetched.zone\"\n\n\
+             remote-control:\n    control-enable: yes\n    \
+             control-interface: \"{at}/control\"\n",
+            at = at.display()
+        ),
+    )
+    .expect("written");
+    std::fs::write(
+        at.join("loaded.zone"),
+        zone_file("loaded.example", "192.0.2.1").replace(" 1 3600 ", " 7 3600 "),
+    )
+    .expect("written");
+    std::fs::write(
+        at.join("forwarders.conf"),
+        format!(
+            "server:\n    username: \"\"\n    chroot: \"\"\n    directory: \"{at}\"\n    \
+             pidfile: \"\"\n    use-syslog: no\n    \
+             interface: 127.0.0.2\n    interface: 127.0.0.3\n    do-ip6: no\n    \
+             access-control: 127.0.0.0/8 allow\n    module-config: \"iterator\"\n    \
+             local-zone: \"far.example.\" static\n    \
+             local-data: \"a.far.example. 60 IN A 192.0.2.21\"\n    \
+             local-data: \"b.far.example. 60 IN A 192.0.2.22\"\n    \
+             local-zone: \"farther.example.\" static\n    \
+             local-data: \"a.farther.example. 60 IN A 192.0.2.31\"\n",
+            at = at.display()
+        ),
+    )
+    .expect("written");
+}
+
+/// The lines a script says once told to go on, up to its next `ready` or
+/// its end.
+fn next(input: &mut ChildStdin, said: &mut BufReader<ChildStdout>) -> Vec<String> {
+    input.write_all(b"go\n").expect("told to go on");
+    let mut out = Vec::new();
+    loop {
+        let mut line = String::new();
+        said.read_line(&mut line).expect("a line");
+        if line == "ready\n" || line.is_empty() {
+            return out;
+        }
+        out.push(line);
+    }
+}
+
+/// Each of `commands` read as written, by Unbound's own account of it in
+/// its `log`.
+fn read_as_written<'a>(log: &str, commands: impl IntoIterator<Item = &'a Command>) {
+    for command in commands {
         let read = format!("control cmd: {}\n", command::line(command));
         assert!(log.contains(&read), "{read:?} in:\n{log}");
     }
+}
+
+/// The script's lines that start the forwarders' Unbound
+/// ([`forwarding`]) and wait, within its start's patience, until it answers.
+fn forwarders_started() -> String {
+    format!(
+        "unbound -d -c \"$at/forwarders.conf\" > \"$at/forwarders.log\" 2>&1 &\nforwarders=$!\n\
+         until=$(( $(date +%s) + {start} ))\n\
+         until dig +short +time=1 +tries=1 @127.0.0.3 a.farther.example A | \
+         grep -q 192.0.2.31; do [ $(date +%s) -lt $until ] || \
+         {{ echo 'no forwarders within {start} s'; exit 1; }}; sleep 0.05; done\n",
+        start = Timeout::Start.duration().as_secs()
+    )
+}
+
+/// `zones`, what Unbound said of its authority zones, read: those of
+/// [`forwarding`] in Unbound's order, one read, its serial said and when it
+/// was, and one whose file is not there yet.
+fn assert_held(zones: &str) {
+    let read = auth_zones(zones).expect("a list of zones");
+    let held = read
+        .iter()
+        .map(|zone| (zone.name.to_string(), zone.state, zone.acquired.is_some()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        held,
+        [
+            ("loaded.example".to_owned(), ZoneState::Serial(7), true),
+            ("unfetched.example".to_owned(), ZoneState::NoSerial, false),
+        ],
+        "{zones:?}"
+    );
+}
+
+/// What a script says of what Unbound learnt of the servers it asks, a
+/// line `<label>=<server> ttl,...` for each server it keeps, by Debian's
+/// client's `dump_infra`, which leaves out one it keeps no longer.
+fn learnt(label: &str) -> String {
+    format!(
+        "echo \"{label}=$(unbound-control -c \"$at/unbound.conf\" dump_infra | cut -d' ' -f1,3 \
+         | sort | tr '\\n' ',')\"\n"
+    )
+}
+
+/// Verifies: REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-22. Technique:
+/// differential, scenario. Oracle: reference.
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control and dig, ip, cut, sort, tr and unshare, and the mechanism stage runs it"]
+fn unbound_forgets_the_servers_it_asks_and_lists_its_zones_as_its_own_client() {
+    let directory = atomos_testkit::shallow::directory("unbound-control-infra")
+        .expect("a directory of the test's own");
+    let at = directory.path();
+    forwarding(at);
+    let one: std::net::IpAddr = "127.0.0.2".parse().expect("an address");
+    let replayed_commands = [
+        Command::ListAuthZones,
+        Command::FlushInfra(Servers::At("127.0.0.3".parse().expect("an address"))),
+        Command::FlushInfra(Servers::All),
+    ];
+    let script = [
+        forwarders_started(),
+        asked("far", "a.far.example", "A"),
+        asked("farther", "a.farther.example", "A"),
+        learnt("before"),
+        "echo ready\nread go\n".to_owned(),
+        learnt("one"),
+        "echo ready\nread go\n".to_owned(),
+        learnt("none"),
+        asked("asked-again", "b.far.example", "A"),
+        learnt("again"),
+    ]
+    .into_iter()
+    .chain(replayed_commands.iter().map(replayed))
+    .chain(["kill $forwarders\n".to_owned()])
+    .collect::<String>();
+    let (mut child, mut input, mut said) = contained(at, &script);
+    let log = || {
+        ["unbound.log", "forwarders.log", "script.log"]
+            .map(|name| std::fs::read_to_string(at.join(name)).unwrap_or_default())
+            .join("\n")
+    };
+    let mut line = String::new();
+    said.read_line(&mut line).expect("its first line");
+    assert_eq!(line, "ready\n", "{}", log());
+    let socket = at.join("control");
+    let within = Timeout::Answer.duration();
+    let told = |command: &Command| tell(&socket, command, within).expect("an answer");
+    let mut lines = |input: &mut ChildStdin| next(input, &mut said);
+    let done = |servers| told(&Command::FlushInfra(servers)) == Reply::Done;
+    // Its zones, as it holds them.
+    let Reply::Said(zones) = told(&Command::ListAuthZones) else {
+        panic!("no list of zones: {}", log());
+    };
+    assert_held(&zones);
+    // Each forwarder asked, and learnt of.
+    assert_eq!(
+        lines(&mut input),
+        [
+            "far=192.0.2.21\n",
+            "farther=192.0.2.31\n",
+            "before=127.0.0.2 ttl,127.0.0.3 ttl,\n",
+        ],
+        "{}",
+        log()
+    );
+    // One server's forgotten by its address: kept no longer, the other's
+    // kept.
+    assert!(done(Servers::At(one)), "{}", log());
+    assert_eq!(lines(&mut input), ["one=127.0.0.3 ttl,\n"], "{}", log());
+    // Every server's: nothing kept, and a server asked again for a name
+    // not cached is learnt of anew.
+    assert!(done(Servers::All), "{}", log());
+    let rest = lines(&mut input);
+    assert_eq!(
+        rest[..3],
+        [
+            "none=\n",
+            "asked-again=192.0.2.22\n",
+            "again=127.0.0.2 ttl,\n",
+        ],
+        "{rest:?}\n{}",
+        log()
+    );
+    // Debian's client, told the same: the same words.
+    let debian = replies(&rest[3..], replayed_commands.len());
+    assert_eq!(
+        debian,
+        [
+            (zones.clone(), true),
+            ("ok\n".to_owned(), true),
+            ("ok\n".to_owned(), true),
+        ],
+        "{rest:?}\n{}",
+        log()
+    );
+    assert!(child.wait().expect("it ends").success(), "{}", log());
+    // What this client told, read as written; Debian's client writes its
+    // own with a space more.
+    read_as_written(
+        &log(),
+        &[
+            Command::ListAuthZones,
+            Command::FlushInfra(Servers::At(one)),
+            Command::FlushInfra(Servers::All),
+        ],
+    );
 }
