@@ -68,10 +68,10 @@ pub static ACCESS_DECISION: Message = Message {
 };
 
 /// An application of the desktop did not answer for [`UNANSWERED`] or
-/// longer (roadmap M7.81; the desktop's rulebook, R16.4 and R16.5): said by
-/// the compositor of any client it waited for, and by an app of atomos's
-/// own of its main loop, in the same terms. Under [`UNANSWERED_LONG`] it is
-/// a notice, from there on a warning.
+/// longer (roadmap M7.81; the desktop's rulebook, R16.4): said by the
+/// compositor of any client it waited for, from outside; an app of atomos's
+/// own says its main loop's stand from inside as [`MAIN_LOOP_DID_NOT_ANSWER`].
+/// Under [`UNANSWERED_LONG`] it is a notice, from there on a warning.
 pub static APP_DID_NOT_ANSWER: Message = Message {
     id: 0x0dd7_789f_5e93_40a3_8930_a412_3a8c_a00b,
     name: "app-did-not-answer",
@@ -89,8 +89,40 @@ pub static APP_DID_NOT_ANSWER: Message = Message {
                   answered late or not at all: ATOMOS_AWAITED names what \
                   it was asked for meanwhile (press, scroll, configure, \
                   close, show) and ATOMOS_VISIBLE whether a window of it \
-                  was shown. An app of atomos's own says it of its main \
-                  loop, from a thread of its own: \
+                  was shown. ATOMOS_APP_ID names the application, unknown \
+                  where no window of it gave an identifier (a part of the \
+                  shell that hangs before it shows one), \
+                  ATOMOS_UNANSWERED_MS how long it did not answer, and \
+                  ATOMOS_ANSWERED whether it answered at last (yes) or the \
+                  entry was said before it did (no). An entry is said as \
+                  the quarter second passes, while it still hangs, so that \
+                  it is there however the hang ends, another as it answers, \
+                  and another as the client goes unanswered, its \
+                  ATOMOS_ANSWERED no. An app of atomos's own says the same \
+                  hang from inside as main-loop-did-not-answer, with what \
+                  its main loop was doing. No entry holds a window's title \
+                  or contents, or what was typed.",
+    remedy: "Where it happens again, read the application's own \
+             main-loop-did-not-answer of the same time, where it says one: \
+             it names the work and the system call. Where it says none, the \
+             application is not atomos's: report the hang to its \
+             maintainers with the entry.",
+};
+
+/// An app of atomos's own noticed, from a thread of its own, that its main
+/// loop did not answer for [`UNANSWERED`] or longer (roadmap M7.81; the
+/// desktop's rulebook, R16.5): what [`APP_DID_NOT_ANSWER`] says from
+/// outside, said from inside with the work the loop was doing and where its
+/// main thread waited. One hang can so leave one entry of each. Under
+/// [`UNANSWERED_LONG`] it is a notice, from there on a warning.
+pub static MAIN_LOOP_DID_NOT_ANSWER: Message = Message {
+    id: 0x6370_7693_87b7_404b_baf1_320d_fa1c_802e,
+    name: "main-loop-did-not-answer",
+    subject: "An application's main loop did not answer for a quarter of a second or longer",
+    explanation: "An application of atomos's own noticed that its main loop \
+                  stood still for 250 ms or longer, from 250 ms on a hang a \
+                  person sees: what the compositor says of it from outside \
+                  as app-did-not-answer, said from inside, with where. \
                   ATOMOS_HANDLER names the work the loop was doing (key, \
                   button, scroll, touch, frame or worker-report), \
                   ATOMOS_SYSTEM_CALL the system call its main thread waited \
@@ -98,30 +130,27 @@ pub static APP_DID_NOT_ANSWER: Message = Message {
                   kernel's function it slept in, and ATOMOS_FILE_KIND and \
                   ATOMOS_FILE_SYSTEM the kind of the file the call was made \
                   on and its file system -- never its path or name. \
-                  ATOMOS_APP_ID names the application, unknown where no \
-                  window of it gave an identifier (a part of the shell that \
-                  hangs before it shows one), ATOMOS_UNANSWERED_MS how long \
-                  it did not answer, and ATOMOS_ANSWERED whether it \
-                  answered at last (yes) or the entry was said before it \
-                  did (no). Each says an entry as the quarter second passes, \
-                  while it still hangs, so that it is there however the \
-                  hang ends, and another as it answers -- the compositor \
-                  also as the client goes unanswered, its ATOMOS_ANSWERED \
-                  no. No entry holds a window's title or contents, a file's \
-                  path or name, or what was typed.",
-    remedy: "Where it happens again, read what the application was doing: \
-             a system call on a file is work its main loop should hand to a \
-             worker thread (the desktop's rulebook, R12.4); a futex is a \
-             lock another thread held; none is a long computation. Report \
-             it to the application's maintainers with the entry.",
+                  ATOMOS_APP_ID names the application, ATOMOS_UNANSWERED_MS \
+                  how long its loop stood, and ATOMOS_ANSWERED whether it \
+                  went on at last (yes) or the entry was said before it did \
+                  (no): an entry as the quarter second passes and another as \
+                  it goes on. One hang the compositor also saw leaves an \
+                  entry of each, of the same unit at overlapping times: one \
+                  hang. No entry holds a window's title or contents, a \
+                  file's path or name, or what was typed.",
+    remedy: "Read what the main loop was doing: a system call on a file is \
+             work it should hand to a worker thread (the desktop's \
+             rulebook, R12.4); a futex is a lock another thread held; none \
+             is a long computation. Report it to the application's \
+             maintainers with the entry.",
 };
 
-/// How long an application may not answer before
-/// [`APP_DID_NOT_ANSWER`] is said of it: 250 ms, from which on a person sees
-/// it hang.
+/// How long an application may not answer before [`APP_DID_NOT_ANSWER`]
+/// and [`MAIN_LOOP_DID_NOT_ANSWER`] are said of it: 250 ms, from which on a
+/// person sees it hang.
 pub const UNANSWERED: Duration = Duration::from_millis(250);
 
-/// How long an application may not answer before [`APP_DID_NOT_ANSWER`] is
+/// How long an application may not answer before either message of it is
 /// a warning rather than a notice: a second.
 pub const UNANSWERED_LONG: Duration = Duration::from_secs(1);
 
@@ -340,6 +369,7 @@ pub static MESSAGES: &[&Message] = &[
     &HARDWARE_CLAIM,
     &HARDWARE_STEP,
     &KEYRING_PERIODS,
+    &MAIN_LOOP_DID_NOT_ANSWER,
     &UNIT_MEMORY_PEAK,
 ];
 
