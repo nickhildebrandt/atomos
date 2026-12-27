@@ -25,8 +25,10 @@
 //!    whatever reuses its number, and the user it ran as when it connected
 //!    (`SO_PEERCRED`): a [`Caller`];
 //! 2. logind's records and the control groups' files say where the process
-//!    is -- a unit of its person's own service manager ([`group_of`]), the
-//!    person logged in ([`logind`]); a session's scope ([`session`]); the
+//!    is -- a unit of its person's ([`UserUnit`], [`group_of`]): of their
+//!    own service manager, or their instance of a session service, a unit
+//!    of the system's in their session slice -- the person logged in
+//!    ([`logind`]); a session's scope ([`session`]); the
 //!    session polkitd places it in ([`admission::placed_session`]) --, as the
 //!    groups' `cgroup.procs` list them ([`members`]): everyone's to read,
 //!    so that the service sees no other user's `/proc`
@@ -46,10 +48,14 @@
 //! **What it holds, and what it does not.** The boundary is the user: a
 //! connection speaks for the user the kernel names, and a service that
 //! keeps what it is asked per user keeps no person from another's. Within
-//! one user, the group is a hurdle, not a boundary. The person's service
-//! manager is delegated its subtree (`Delegate=yes`), the person owns every
-//! `cgroup.procs` in it, and any process of theirs may move itself into the
-//! group of a unit allowed while that unit runs, and then pass. Nor does a
+//! one user, the group of their own manager's unit is a hurdle, not a
+//! boundary. The person's service manager is delegated its subtree
+//! (`Delegate=yes`), the person owns every `cgroup.procs` in it, and any
+//! process of theirs may move itself into the group of a unit allowed while
+//! that unit runs, and then pass. The group of a unit of the system's in
+//! the person's session slice is root's: no process of theirs can join it,
+//! and its fragment is the image's, so there it is a boundary within the
+//! user (D-20261223-0822). Nor does a
 //! system service see a user unit's fragment and drop-ins, which the
 //! person's own service manager and home hold: a unit of the same name the
 //! person wrote passes too. What any of them gains is what the person may
@@ -114,18 +120,44 @@ impl Roots {
     }
 }
 
-/// A unit of a person's own service manager, in a slice of it: one a
-/// service lets ask it. Its slice and its name are each one component of
-/// a path under the control groups' root: neither empty, `.` nor `..`, and
-/// with neither `/` nor NUL in it -- a unit that is not so is refused
-/// before any file is read ([`Refusal::Unnamable`]).
+/// A unit of a person's that a service lets ask it, where it runs: in a
+/// slice of the person's own service manager, or -- a program of the
+/// person's session the system's manager runs as the person, in the
+/// person's root-owned session slice (D-20261223-0720-3, D-20261223-0822)
+/// -- the person's instance of a session service there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UserUnit<'a> {
-    /// The slice of the person's service manager the unit runs in, as
-    /// `session.slice`.
-    pub slice: &'a str,
-    /// The unit's name, as `atomos-clocks-alarms.service`.
-    pub name: &'a str,
+pub enum UserUnit<'a> {
+    /// A unit of the person's own service manager, in a slice of it:
+    /// `user@<uid>.service/<slice>/<name>`, a group the person owns. Its
+    /// slice and its name are each one component of a path under the
+    /// control groups' root: neither empty, `.` nor `..`, and with neither
+    /// `/` nor NUL in it -- a unit that is not so is refused before any
+    /// file is read ([`Refusal::Unnamable`]).
+    Manager {
+        /// The slice, as `session.slice`.
+        slice: &'a str,
+        /// The unit's name, as `atomos-clocks-alarms.service`.
+        name: &'a str,
+    },
+    /// The person's instance of a session service in the person's session
+    /// slice of the system's manager ([`unit::session_slices`]):
+    /// `user-<uid>-session.slice/<name>@<uid>.service`
+    /// ([`unit::SessionService::instance`]), a group of root's that no
+    /// process of the person's can join. Its name was checked as it was
+    /// made, as the build makes each constant of it ([`unit::PIPEWIRE`]).
+    Session(unit::SessionService),
+}
+
+impl<'a> UserUnit<'a> {
+    /// Its name, as `atomos-clocks-alarms.service`, or, in the session
+    /// slice, the session service's, as `pipewire.service`.
+    #[must_use]
+    pub const fn name(&self) -> &'a str {
+        match self {
+            Self::Manager { name, .. } => name,
+            Self::Session(service) => service.word(),
+        }
+    }
 }
 
 /// A kind of logind session a service lets ask it: of `class`, opened
@@ -137,6 +169,17 @@ pub struct SessionKind<'a> {
     /// The PAM service it was opened through, as `atomos-desktop`.
     pub service: &'a str,
 }
+
+/// A person's desktop session: of class `user`, opened through the PAM
+/// service of the desktop module's session unit, `atomos-desktop`. The one
+/// identity of it every service that judges a desktop's caller reads -- the
+/// login daemon, the polkit agent and the realtime grant (archreview-r38
+/// addendum to the brief sessionunits) -- so that a change of its class is
+/// one line.
+pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
+    class: "user",
+    service: "atomos-desktop",
+};
 
 /// A process found in a session that may ask.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -280,13 +323,18 @@ pub enum Refusal {
     NoApp(#[source] unit::Error),
 }
 
-/// The control group of `unit` of user `uid`'s manager.
+/// The control group of `unit` of user `uid`: in a slice of the person's
+/// own manager, or the person's instance of a session service in the
+/// person's session slice, as [`unit::session_group`] writes it
+/// ([`UserUnit`]).
 #[must_use]
 pub fn group_of(uid: u32, unit: &UserUnit<'_>) -> String {
-    format!(
-        "/user.slice/user-{uid}.slice/user@{uid}.service/{}/{}",
-        unit.slice, unit.name
-    )
+    match unit {
+        UserUnit::Manager { slice, name } => {
+            format!("/user.slice/user-{uid}.slice/user@{uid}.service/{slice}/{name}")
+        }
+        UserUnit::Session(service) => unit::session_group(uid, &service.instance(uid)),
+    }
 }
 
 /// The user at the other end of a Unix socket, as the kernel named it when
@@ -776,7 +824,7 @@ mod tests {
 
     use super::{
         Caller, InSession, Refusal, Roots, Rule, SessionKind, User, UserUnit, absent, group_of,
-        judged_session_process, present,
+        judged_session_process, present, unit,
     };
 
     /// Verifies: REQ-PERM-172. Technique: fault-injection. Oracle: specification.
@@ -811,13 +859,13 @@ mod tests {
     }
 
     /// The unit the tests allow, of the desktop's infrastructure.
-    const ASKING: UserUnit<'static> = UserUnit {
+    const ASKING: UserUnit<'static> = UserUnit::Manager {
         slice: "session.slice",
         name: "atomos-asking.service",
     };
 
     /// A second unit, of the person's applications.
-    const APPLICATION: UserUnit<'static> = UserUnit {
+    const APPLICATION: UserUnit<'static> = UserUnit::Manager {
         slice: "app.slice",
         name: "atomos-application.service",
     };
@@ -1099,12 +1147,12 @@ mod tests {
         let roots = rooted(&at, Some("active"), &[&group_of(1000, &ASKING)]);
         for word in ["", ".", "..", "a/b", "/", "a\0b"] {
             for unit in [
-                UserUnit {
+                UserUnit::Manager {
                     slice: word,
-                    name: ASKING.name,
+                    name: ASKING.name(),
                 },
-                UserUnit {
-                    slice: ASKING.slice,
+                UserUnit::Manager {
+                    slice: "session.slice",
                     name: word,
                 },
             ] {
@@ -1123,9 +1171,9 @@ mod tests {
         // only a unit that is named.
         std::fs::remove_file(roots.users.join("1000")).expect("removed");
         std::fs::create_dir(roots.users.join("1000")).expect("a directory in its place");
-        let unnamed = UserUnit {
+        let unnamed = UserUnit::Manager {
             slice: "..",
-            name: ASKING.name,
+            name: ASKING.name(),
         };
         assert_eq!(
             judged_process(1000, 42, &roots, &[unnamed]).map_err(|refusal| said(&refusal)),
@@ -1137,7 +1185,7 @@ mod tests {
         ));
         let roots = rooted(&at, Some("active"), &[&group_of(1000, &ASKING)]);
         // The control: a dot inside a word is a name's, as `session.slice`.
-        let dotted = UserUnit {
+        let dotted = UserUnit::Manager {
             slice: "session.slice",
             name: "a..b.service",
         };
@@ -1149,6 +1197,62 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn a_session_service_s_group_is_its_person_s_instance_in_her_session_slice() {
+        assert_eq!(
+            group_of(1000, &UserUnit::Session(unit::PIPEWIRE)),
+            "/user.slice/user-1000.slice/user-1000-session.slice/pipewire@1000.service"
+        );
+        assert_eq!(UserUnit::Session(unit::PIPEWIRE).name(), "pipewire.service");
+        assert_eq!(ASKING.name(), "atomos-asking.service");
+    }
+
+    #[test]
+    fn a_unit_named_as_a_session_service_outside_its_root_owned_group_is_refused() {
+        // Requirement (D-20261223-0822; the brief sessionunits: "a client
+        // in a same-named unit outside the slices is refused by
+        // atomos-peer"): a session service is judged by the person's
+        // instance's group in her root-owned session slice alone, never by
+        // its name. Technique: equivalence partitioning of where a unit of
+        // the service's name runs -- each slice of the person's own manager
+        // and directly below it, her user slice beside the session slice,
+        // the session slice by the template's bare name, another person's
+        // instance -- the instance's own group the control. Oracle:
+        // systemd.special(7), user@.service(5): the person's manager and
+        // its slices are groups the person owns.
+        let at = tempfile::tempdir().expect("a directory");
+        let at = at.path().join("roots");
+        for service in [unit::PIPEWIRE, unit::PIPEWIRE_PULSE] {
+            let allowed = [UserUnit::Session(service)];
+            let name = service.word();
+            let stem = name.trim_end_matches(".service");
+            let manager = "/user.slice/user-1000.slice/user@1000.service";
+            for group in [
+                format!("{manager}/session.slice/{name}"),
+                format!("{manager}/app.slice/{name}"),
+                format!("{manager}/{name}"),
+                format!("/user.slice/user-1000.slice/{stem}@1000.service"),
+                format!("/user.slice/user-1000.slice/user-1000-session.slice/{name}"),
+                format!("/user.slice/user-1001.slice/user-1001-session.slice/{stem}@1001.service"),
+            ] {
+                let roots = rooted(&at, Some("active"), &[&group]);
+                assert!(
+                    matches!(
+                        judged_process(1000, 42, &roots, &allowed),
+                        Err(Refusal::Unadmitted {
+                            uid: 1000,
+                            pid: Some(42),
+                            ..
+                        })
+                    ),
+                    "{group}"
+                );
+            }
+            let roots = rooted(&at, Some("active"), &[&group_of(1000, &allowed[0])]);
+            assert!(judged_process(1000, 42, &roots, &allowed).is_ok(), "{name}");
+        }
     }
 
     // Requirement: a caller whose process the kernel cannot name is judged
