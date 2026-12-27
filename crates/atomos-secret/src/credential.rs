@@ -79,6 +79,44 @@ pub enum Error {
     },
 }
 
+/// What a unit is handed in place of a credential whose file is not made
+/// yet: the default its manager hands where the file does not read
+/// (`SetCredential=` beside the `LoadCredential=` from the file,
+/// systemd.exec(5)), which the unit writer writes from this one constant
+/// (`atomos_config::schema::update::NOT_MADE_YET`). A sentence, which no
+/// certificate and no key equals: no PEM armour, which begins with
+/// `-----`, and no DER, whose first byte is a SEQUENCE's, `0x30`; of
+/// letters and spaces alone, which a unit's line holds as they are.
+pub const NOT_MADE_YET: &str = "the file this credential is loaded from is not made yet";
+
+/// A credential as it was read: what its file holds, or the sentence that
+/// says the file is not made yet ([`NOT_MADE_YET`]) -- judged before any
+/// parser sees its bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Handed<T> {
+    /// What the file holds.
+    Made(T),
+    /// The file is not made yet.
+    NotMadeYet,
+}
+
+impl<T> Handed<T> {
+    /// `read`, judged by its bytes, which `bytes` shows: not made yet
+    /// where they are [`NOT_MADE_YET`]'s, whole.
+    pub fn judged(read: T, bytes: impl FnOnce(&T) -> &[u8]) -> Self {
+        if bytes(&read) == NOT_MADE_YET.as_bytes() {
+            Self::NotMadeYet
+        } else {
+            Self::Made(read)
+        }
+    }
+
+    /// Whether its file is made.
+    pub const fn is_made(&self) -> bool {
+        matches!(self, Self::Made(_))
+    }
+}
+
 /// The credentials directory systemd handed this process, where it handed
 /// one: what [`bytes`] and [`text`] are given in a service's program.
 #[must_use]
@@ -168,7 +206,36 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, LONGEST, bytes, directory, text};
+    use super::{Error, Handed, LONGEST, NOT_MADE_YET, bytes, directory, text};
+
+    #[test]
+    fn the_sentence_a_file_not_made_yet_is_handed_as_is_no_certificate_and_no_key() {
+        // Technique: specification-based, the two forms a certificate and
+        // a key are written in, and the boundary of a file that holds the
+        // sentence and one byte more. Oracle: RFC 7468 section 2 -- PEM
+        // text begins with "-----BEGIN " -- and X.690 section 8.9 -- DER of
+        // a certificate or a key is a SEQUENCE, its first byte 0x30 -- and
+        // of letters and spaces alone, which a unit's line holds as they
+        // are.
+        assert!(!NOT_MADE_YET.starts_with("-----"));
+        assert_ne!(NOT_MADE_YET.as_bytes().first(), Some(&0x30));
+        assert!(
+            NOT_MADE_YET
+                .bytes()
+                .all(|byte| byte.is_ascii_alphabetic() || byte == b' '),
+            "{NOT_MADE_YET}"
+        );
+        let judged = |bytes: &[u8]| Handed::judged(bytes.to_vec(), Vec::as_slice);
+        assert_eq!(judged(NOT_MADE_YET.as_bytes()), Handed::NotMadeYet);
+        assert!(!judged(NOT_MADE_YET.as_bytes()).is_made());
+        let longer = format!("{NOT_MADE_YET}\n");
+        assert_eq!(
+            judged(longer.as_bytes()),
+            Handed::Made(longer.as_bytes().to_vec())
+        );
+        assert!(judged(b"-----BEGIN CERTIFICATE-----").is_made());
+        assert!(judged(b"").is_made());
+    }
 
     /// A credentials directory holding `files`, as systemd lays one out.
     fn laid(files: &[(&str, &[u8])]) -> tempfile::TempDir {

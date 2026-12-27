@@ -148,6 +148,11 @@ atomos-programs = { workspace = true }
 # from and how, a resume token's scope (decision 0127): a leaf every party
 # decides alike by (§5d rule 28).
 atomos-replication = { workspace = true }
+# The sentence a credential's file says while it is not made yet, which
+# the updater's units hand as the default of each credential they load:
+# one sentence for the units that hand it and the reader that judges it
+# (decision 0337).
+atomos-secret = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
