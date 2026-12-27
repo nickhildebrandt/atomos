@@ -8,6 +8,9 @@ locale: C.UTF-8  # messages and formats; a person's language where people use it
 networks:
   - network: home
 
+vault:
+  unlock: passphrase
+
 services:
   - name: home
     command: [/usr/bin/home-assistant, --config, /srv/home]
@@ -20,9 +23,4 @@ services:
       path: /api/prometheus
       bearer_token: vault:home-assistant-metrics
     # Exported from Grafana, by their paths from this file.
-    dashboards:
-      - dashboards/home/climate.json
-      - dashboards/home/energy.json
-
-vault:
-  unlock: passphrase
+    dashboards: [dashboards/home/climate.json, dashboards/home/energy.json]
