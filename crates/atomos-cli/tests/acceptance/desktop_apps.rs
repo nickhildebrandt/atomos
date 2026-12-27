@@ -26,9 +26,9 @@ use atomos_testkit::timeout::Timeout;
 use super::alarms::CALL;
 use super::booted::tail;
 use super::desktop::{
-    BAR_HEIGHT, LAUNCHER_WAITS, STILL_FOR, app_identifiers, app_units, as_ada, as_ada_until,
-    below_the_bar, came_up_after_the_compositor, every_app_stopped, first_screen_that,
-    held_to_reference, quoted, settled, timeless, unit_property, until_logged_in,
+    BAR_HEIGHT, LAUNCHER_WAITS, app_identifiers, app_units, as_ada, as_ada_until, below_the_bar,
+    came_up_after_the_compositor, every_app_stopped, first_screen_that, held_to_reference, quoted,
+    settled, timeless, unit_property, until_logged_in,
 };
 use super::desktop_logout::monotonic;
 use super::desktop_overview::{course, watched};
@@ -535,7 +535,7 @@ const ENDED_APP: &str = "de.ts13.atomos.Calculator";
 /// (REQ-COMPOSITOR-2, roadmap M22.320): the Calculator, alone on the still
 /// screen, is stopped first -- `SIGSTOP` to every process of its unit, its
 /// connection to the compositor still open -- and its window stays,
-/// unchanged, while the screen is looked at for [`STILL_FOR`]: the breaker,
+/// unchanged, while the screen is looked at for `STILL_FOR` ([`super::desktop`]): the breaker,
 /// which shows that a picture still there is seen to stay. Then the unit's
 /// processes are killed (`SIGKILL`), and the screen, taken as often as QEMU
 /// answers, shows the background it showed before the app within

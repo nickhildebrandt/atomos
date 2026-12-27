@@ -59,7 +59,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_config::expectations::{derive, wire as wired};
 use atomos_config::schema::journal::RETENTION;
-use atomos_journal::message::Message;
+use atomos_journal::identity::{self, Read};
 use atomos_journal::message::time::{
     CLOCK_RAISED, CLOCK_STEP_REFUSED, CLOCK_STEPPED, JOURNAL_FILE_NOT_REMOVED,
     JOURNAL_FILE_REMOVED, RUNNING_BOOT_CLOCK_SET,
@@ -75,6 +75,7 @@ use crate::acceptance::building::{
     build_from, built, built_answering, enrolled_firmware, on_what_it_needs, signing_keys,
     started_from, wire,
 };
+use crate::acceptance::entries;
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
 use crate::acceptance::pooled::{as_root, started_on_its_pool};
@@ -84,6 +85,7 @@ use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
+use journal::{JournalEntry, entries_read_by_root, kept_on_the_stream};
 
 /// The words of the steerer's entry of each step it makes, as a console
 /// shows them -- the step follows, in nanoseconds: what a machine with no
@@ -113,76 +115,6 @@ const REFUSED_A_STEP: &str = "refused a step of ";
 /// to the console: its program's name and its process's number,
 /// `atomos-time[512]: `.
 const ON_THE_CONSOLE: &str = "atomos-time[";
-
-/// One entry of the journal as `journalctl --output=json` writes it, found
-/// by its message's identity: when it was said by the machine's monotonic
-/// clock, the unit that said it, its words, and the step it records where
-/// it is the steerer's of one (`atomos_time::record`).
-#[derive(serde::Deserialize)]
-struct JournalEntry {
-    #[serde(rename = "__MONOTONIC_TIMESTAMP")]
-    monotonic: String,
-    #[serde(rename = "_SYSTEMD_UNIT")]
-    unit: Option<String>,
-    #[serde(rename = "MESSAGE", default)]
-    message: serde_json::Value,
-    #[serde(rename = "ATOMOS_STEP_NANOSECONDS")]
-    step: Option<String>,
-}
-
-impl JournalEntry {
-    /// Its words.
-    fn said(&self) -> &str {
-        self.message.as_str().unwrap_or_default()
-    }
-
-    /// The monotonic time it was said at, in microseconds.
-    fn at(&self) -> u64 {
-        self.monotonic
-            .parse()
-            .unwrap_or_else(|_| panic!("no monotonic time in {:?}", self.monotonic))
-    }
-
-    /// The step it records, in nanoseconds.
-    fn step(&self) -> i128 {
-        self.step
-            .as_deref()
-            .and_then(|step| step.parse().ok())
-            .unwrap_or_else(|| panic!("no step recorded in {:?}", self.said()))
-    }
-}
-
-/// The entries of `message` in the journal of the machine behind `port`,
-/// read as root by `root` from the entries `selected` names (`--boot`, or
-/// files and a unit), found by the message's identity (`MESSAGE_ID`) --
-/// never by their words -- in the journal's order.
-fn entries_of(port: u16, root: &Path, selected: &str, message: &Message) -> Vec<JournalEntry> {
-    let read = as_root(
-        port,
-        root,
-        &format!(
-            "journalctl --no-pager --quiet --output=json \
-             --output-fields=_SYSTEMD_UNIT,MESSAGE,ATOMOS_STEP_NANOSECONDS {selected} \
-             MESSAGE_ID={}",
-            message.id()
-        ),
-    );
-    read.lines()
-        .filter(|line| line.starts_with('{'))
-        .map(|line| serde_json::from_str(line).unwrap_or_else(|why| panic!("{why}: {line}")))
-        .collect()
-}
-
-/// The words of each entry of `message` in what a unit that withholds
-/// `JOURNAL_STREAM` said on its standard error, as one whose program ends
-/// by itself does (`atomos_journal::STREAM`): a stream carries no
-/// identity, and names the message in brackets before them.
-fn kept_on_the_stream<'a>(said: &'a str, message: &Message) -> Vec<&'a str> {
-    let named = format!("[{}] ", message.name);
-    said.lines()
-        .filter_map(|line| line.strip_prefix(&named))
-        .collect()
-}
 
 /// The time service's units, whose journal is the oracle.
 const UNITS: &str = "--unit=atomos-time-steer.service --unit=atomos-time.service \
@@ -345,13 +277,13 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
 
     // Stepped once, by what the clock was off: the steerer's record of the
     // step, its field read.
-    let steps = entries_of(port, &root, "--boot", &CLOCK_STEPPED);
+    let steps = entries_read_by_root(port, &root, "--boot", &CLOCK_STEPPED);
     let (step, stepped_at) = stepped_once(&steps, &journal);
     stepped_by_what_it_was_off(step, off, starts_at, (earliest, latest));
     // Once set, slewed alone: no step asked for again, which the steerer
     // would refuse (`Refusal::AlreadySet`).
     assert!(
-        entries_of(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
+        entries_read_by_root(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a second step was asked for:\n{journal}"
     );
     // `time-sync.target` reached after the step, not before.
@@ -444,9 +376,9 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
     let lines = as_root(
         port,
         root,
-        &format!(
-            "journalctl --no-pager --output=cat _SYSTEMD_INVOCATION_ID=$(systemctl show -P \
-             InvocationID {unit})"
+        &entries::command(
+            &format!("_SYSTEMD_INVOCATION_ID=$(systemctl show -P InvocationID {unit})"),
+            &[],
         ),
     );
     (result.trim().to_owned(), lines)
@@ -582,7 +514,7 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     );
     // And what was verified holds the step: the steerer's entry of it, and
     // so every entry written across it, lies in a file put away.
-    let kept = entries_of(
+    let kept = entries_read_by_root(
         port,
         root,
         "--file='/var/log/journal/*/*@*.journal' --unit=atomos-time-steer.service",
@@ -779,12 +711,12 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         &format!("journalctl --boot --no-pager --output=short-monotonic {UNITS}"),
     );
     assert_eq!(
-        entries_of(port, root, "--boot", &CLOCK_STEPPED).len(),
+        entries_read_by_root(port, root, "--boot", &CLOCK_STEPPED).len(),
         1,
         "the clock was stepped again after the pause:\n{journal}"
     );
     assert!(
-        entries_of(port, root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
+        entries_read_by_root(port, root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a step was asked for after the pause:\n{journal}"
     );
 }
@@ -1465,14 +1397,19 @@ fn started_again_with_its_battery_dead(saved: Off) {
     );
     let read = the_world_s(ahead);
     eprintln!("the second start's time service:\n{journal}");
-    let (step, stepped_at) =
-        stepped_once(&entries_of(port, &root, "--boot", &CLOCK_STEPPED), &journal);
+    let (step, stepped_at) = stepped_once(
+        &entries_read_by_root(port, &root, "--boot", &CLOCK_STEPPED),
+        &journal,
+    );
     assert!(
-        entries_of(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
+        entries_read_by_root(port, &root, "--boot", &CLOCK_STEP_REFUSED).is_empty(),
         "a second step was asked for:\n{journal}"
     );
     let raised = raised_once(
-        (&entries_of(port, &root, "--boot", &CLOCK_RAISED), &journal),
+        (
+            &entries_read_by_root(port, &root, "--boot", &CLOCK_RAISED),
+            &journal,
+        ),
         (moved_to, moved, epoch),
         stepped_at,
     );
@@ -1707,6 +1644,8 @@ struct Entry {
     message: atomos_json::Value,
     #[serde(rename = "MESSAGE_ID")]
     identity: Option<String>,
+    #[serde(rename = "SYSLOG_IDENTIFIER")]
+    identifier: Option<String>,
     #[serde(rename = "ATOMOS_STEP_NANOSECONDS")]
     step: Option<String>,
 }
@@ -1736,7 +1675,7 @@ fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), e
         port,
         root,
         "journalctl --boot --no-pager --output=json \
-         --output-fields=MESSAGE,MESSAGE_ID,ATOMOS_STEP_NANOSECONDS",
+         --output-fields=MESSAGE,MESSAGE_ID,SYSLOG_IDENTIFIER,ATOMOS_STEP_NANOSECONDS",
     );
     let entries: Vec<Entry> = read
         .lines()
@@ -1780,10 +1719,15 @@ fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), e
             jumps.push((jump, realtime(after), monotonic(after), said(after)));
         }
     }
-    let (stepped, recorded) = (CLOCK_STEPPED.id(), step.to_string());
+    let recorded = step.to_string();
     assert!(
         entries.iter().any(|entry| {
-            entry.identity.as_ref() == Some(&stepped) && entry.step.as_ref() == Some(&recorded)
+            let read = Read {
+                id: entry.identity.as_deref(),
+                identifier: entry.identifier.as_deref(),
+                text: entry.message.as_str().unwrap_or_default(),
+            };
+            identity::is(&read, &CLOCK_STEPPED) && entry.step.as_ref() == Some(&recorded)
         }),
         "the journal holds no step of {step} ns"
     );
@@ -2871,6 +2815,10 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
 // A version on trial and the networks it starts on (roadmap M9.98).
 #[path = "clocked_networks.rs"]
 mod networks;
+
+// The time service's entries in the journal, found by their identity.
+#[path = "clocked_journal.rs"]
+mod journal;
 
 #[cfg(test)]
 mod tests {

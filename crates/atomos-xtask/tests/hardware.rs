@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 
 use atomos_ci::hardware::record;
+use atomos_journal::identity;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_SERVING, NODE, RENDERER,
 };
@@ -633,11 +634,26 @@ fn exported(identity: &str, fields: &[&str]) -> String {
 /// Verifies: decision 0256 §2 (one owner of a message's identity and its
 /// fields). Technique: example -- the driver's copies of the compositor's
 /// identities and fields, which atomos-ci writes again as it links nothing
-/// of the product. Oracle: the catalogue, `atomos_journal::message::compositor`.
+/// of the product. Oracle: the catalogue, `atomos_journal::message::compositor`,
+/// and the journal's one judge of an entry's identity, which finds the
+/// driver's entries as their `MESSAGE_ID` names them: they carry fields,
+/// which only the native protocol carries, so the field is the only form
+/// they come in.
 #[test]
 fn the_driver_s_copies_of_the_compositor_s_identities_and_fields_are_the_catalogue_s() {
     assert_eq!(record::DRAWS_ON_THE_GPU, COMPOSITOR_DRAWS_ON_THE_GPU.id());
     assert_eq!(record::DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_IN_SOFTWARE.id());
+    for (id, message) in [
+        (record::DRAWS_ON_THE_GPU, &COMPOSITOR_DRAWS_ON_THE_GPU),
+        (record::DRAWS_IN_SOFTWARE, &COMPOSITOR_DRAWS_IN_SOFTWARE),
+    ] {
+        let entry = identity::Read {
+            id: Some(id),
+            identifier: Some("atomos-compositor"),
+            text: "",
+        };
+        assert!(identity::is(&entry, message), "{id}");
+    }
     assert_eq!(record::RENDERER_FIELD, RENDERER.word());
     assert_eq!(record::NODE_FIELD, NODE.word());
     assert_eq!(
