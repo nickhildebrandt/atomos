@@ -9,7 +9,9 @@
 //! as the very bytes it was read from, as long as the store says it is,
 //! and within every bound the reader holds.
 //!
-//! Checksums: none.
+//! Checksums: the store's seal, AES-256-GCM-SIV's tag under the person's
+//! key, opened before the store is read; the reader behind it called
+//! directly, `read`.
 
 use atomos_secret_service::store::{
     MOST_APPS, MOST_COLLECTIONS, MOST_ITEMS, Store,

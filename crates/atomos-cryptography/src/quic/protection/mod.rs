@@ -104,7 +104,13 @@ pub(crate) fn expand(
     length: usize,
 ) -> Result<Bytes, Refused> {
     let mut out = atomos_secret::SecretBox::new(vec![0; length].into_boxed_slice());
-    kdf::tls13_expand_label(suite.digest().md(), secret, label, out.expose_secret_mut())?;
+    kdf::tls13_expand_label(
+        suite.digest().md(),
+        secret,
+        label,
+        &[],
+        out.expose_secret_mut(),
+    )?;
     Ok(out)
 }
 

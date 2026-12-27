@@ -9,7 +9,9 @@
 //! SHA-256, and both, written again as the build writes them, read back the
 //! same.
 //!
-//! Checksums: none.
+//! Checksums: the SHA-256 the signed manifest names for an update's UKI,
+//! held before its `.osrel` is read; the reader behind it called directly,
+//! `read`.
 
 use atomos_init::slot::VERSION;
 use atomos_update::release::Stated;

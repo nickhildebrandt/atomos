@@ -2475,6 +2475,36 @@ mod tests {
             "is no Rust the rule can read",
         ),
         (
+            "C-CRYPTO-3",
+            "a build root that turns the feature on",
+            "the build root workspace turns on atomos-cryptography's feature `harness`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a test's build that turns it on alone",
+            "the build root workspace-tests turns on atomos-cryptography's feature `harness`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a fence named but the resolution not there",
+            "crates/atomos-epoch/data/resolved-features.tsv is not there",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a fence of no feature of the crate's",
+            "names `harnes`, no feature of its [features]",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a fence that is no list",
+            "`fuzzing-only` is no list of the names of its features",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a resolution not in its form",
+            "is not in its form: line 2 is a file without its inputs line",
+        ),
+        (
             "C-ORIGIN-1",
             "a crate that declares a kind of no name the declaration has",
             "kind \"forked\" is none of own, adopted, ported, studied and generated",
