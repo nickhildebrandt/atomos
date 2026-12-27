@@ -7,7 +7,7 @@
 //! busy processor. The drop-ins `atomos-init` lays are this module's text as
 //! well, which the image carries with their numbers left out: the machine's
 //! memory says them, and `atomos-init` fills them in
-//! (`atomos_init::layers`), writing no unit's text of its own.
+//! (`atomos_init_interface::layers`), writing no unit's text of its own.
 
 use atomos_config::layers::{
     BASE, BASE_CPU, BASE_MEMORY_TEXT, OWN_MEMORY_TEXT, WORKLOAD, WORKLOAD_CPU, WORKLOAD_MEMORY_TEXT,
@@ -97,7 +97,7 @@ pub fn paths() -> [String; 5] {
 
 /// Write the two slices into `rootfs`, the text of the drop-ins
 /// `atomos-init` lays over them, and `own`, what the machine holds of its
-/// own as the image carries it (`atomos_config::layers::Own::text`), which
+/// own as the image carries it (`atomos_init_interface::layers::Own::text`), which
 /// `atomos-init` reckons the workload's bound by.
 ///
 /// # Errors
