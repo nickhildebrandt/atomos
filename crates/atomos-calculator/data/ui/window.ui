@@ -50,8 +50,8 @@
   </menu>
   <template class="AtomosCalculatorWindow" parent="AdwApplicationWindow">
     <property name="title" translatable="yes">Calculator</property>
-    <!-- The kit's smallest size, 360 by 294 (the rulebook, R23.7), in every
-         view: below the height the keys need, they scroll under the
+    <!-- The desktop's smallest size, atomos_layout::MINIMUM_SIZE, 360
+         by 294 (the rulebook, R23.7), in every view: below the height the keys need, they scroll under the
          display. A new window opens at its content's height, which the
          window gives it (`Window::follow_content`): upstream's 616 was
          filled by the display's history tape, which here is the pane
