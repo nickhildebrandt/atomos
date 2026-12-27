@@ -26,6 +26,9 @@ atomos-cryptography = { workspace = true }
 # DNS's wire format and a transaction signature's framing, read and written
 # once (decision 0271).
 atomos-dns = { workspace = true }
+# Where its settings are and its credential's name, which the build names
+# too (decision 0367, §5d rule 4).
+atomos-dyndns-interface = { workspace = true }
 atomos-error = { workspace = true }
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries, with
 # the machine's own trust store (Q-237).
