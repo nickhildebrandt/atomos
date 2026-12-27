@@ -168,7 +168,7 @@ fn calculator_unit() -> String {
         .find(|program| program.name == APP)
         .and_then(|program| program.identifier)
         .expect("the Calculator, an app of the kit with an identifier");
-    atomos_peer::unit::app_unit(identifier.word())
+    atomos_app_id::app_unit(identifier.word())
 }
 
 /// The reference of the desktop's apps at `name`.

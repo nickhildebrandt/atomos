@@ -24,6 +24,9 @@ name = "atomos-hardware-harness"
 path = "src/main.rs"
 
 [dependencies]
+# An app's unit named by the one function that names it (decision 0239),
+# for `app-memory` to start each app as its desktop entry does.
+atomos-app-id = { workspace = true }
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }
@@ -57,8 +60,8 @@ atomos-namespace = { workspace = true }
 # journald's compressed fields need, as every machine running Debian 13
 # has them (decision 0263).
 atomos-node = { workspace = true }
-# An app's unit named by the one function that names it (decision 0239),
-# for `app-memory` to start each app as its desktop entry does.
+# The group a process is in, its `/proc/<pid>/cgroup` read by the one
+# reader of that file (decisions 0216, 0227), for the memory measures.
 atomos-peer = { workspace = true }
 # The kit's apps, their programs and identifiers, from atomos's one table
 # of programs, for `app-memory`.
