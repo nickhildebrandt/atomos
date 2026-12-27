@@ -16,12 +16,12 @@
 //! (`atomos test`, a member of its cluster beside it).
 
 use atomos_feeds::sets::TABLE;
+use atomos_init_interface::layers::WORKLOAD;
 
 use super::{
     Breaker, Check, Expectation, Guarded, Level, Origin, Section, Stopped, Takes, Why,
     dropped_in_sections, quoted, taking_the_voter,
 };
-use crate::layers::WORKLOAD;
 use crate::project::{
     API_PORT, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster, DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT,
     ETCD_PEER_PORT, K3S_PROGRAM, K3S_SETTINGS, K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SUBGROUP,
@@ -896,7 +896,7 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
                     .chain(shell(
                         &below_the_base(),
                         &[
-                            crate::layers::WORKLOAD,
+                            atomos_init_interface::layers::WORKLOAD,
                             PODS_GROUP,
                             &KUBELET_PORT.to_string(),
                             K3S_SUBGROUP,
