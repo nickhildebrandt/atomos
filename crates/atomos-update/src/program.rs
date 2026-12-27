@@ -1559,7 +1559,13 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
         })
     };
     match read() {
-        Ok(report) => match output.write_all(report.text().as_bytes()) {
+        // Flushed here, its failure read: what a buffered standard output
+        // holds back -- a tail after the last newline -- would otherwise be
+        // written at the exit, where a failure goes unsaid.
+        Ok(report) => match output
+            .write_all(report.text().as_bytes())
+            .and_then(|()| output.flush())
+        {
             Ok(()) => 0,
             // A reader gone before the report was said is its doing; a
             // connection the reporter cannot write to its own (CONTRIBUTING
@@ -1605,8 +1611,8 @@ mod tests {
     use atomos_journal::Priority;
 
     use super::{
-        MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
-        passed_said, said_held, started_by, unconnected,
+        MODES, Mode, Starter, Unbraked, Unsaid, blocked_said, marked_good_judged,
+        outstanding_judged, passed_said, said_held, started_by, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
 
@@ -2047,5 +2053,32 @@ mod tests {
         // A process with too many files open: what dup(2) says of the
         // descriptor it cannot copy.
         assert_eq!(unconnected(std::io::Error::from_raw_os_error(24)), 1);
+    }
+
+    /// Requirement: CONTRIBUTING §6, a peer's fault never fails the
+    /// instance of its connection. Technique: the kernel's own failures of
+    /// a write -- to a connection whose reader hung up, and to a
+    /// descriptor opened only to read. Oracle: the report's end decided by
+    /// `per_connection`: the reader's doing at debug with success, the
+    /// reporter's own at error with failure.
+    #[test]
+    fn a_report_its_reader_hung_up_on_ends_well_and_one_it_cannot_write_fails() {
+        use std::io::Write as _;
+
+        let (mut ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        drop(theirs);
+        let hung_up = ours.write_all(b"atomos-report\n").expect_err("no reader");
+        assert_eq!(
+            atomos_journal::per_connection::ended(&Unsaid(hung_up)),
+            (Priority::Debug, 0)
+        );
+        let mut read_only = std::fs::File::open("/dev/null").expect("opened");
+        let unwritable = read_only
+            .write_all(b"atomos-report\n")
+            .expect_err("read only");
+        assert_eq!(
+            atomos_journal::per_connection::ended(&Unsaid(unwritable)),
+            (Priority::Error, 1)
+        );
     }
 }

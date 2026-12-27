@@ -1722,13 +1722,7 @@ mod tests {
         assert!(published.contains("set=\"countries.de\""), "{published}");
         // Answered over a connection as the sets' provider, by the one
         // reader atomos-node reads every provider with.
-        let mut calls = Vec::new();
-        for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
-            let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
-            call.more = true;
-            calls.extend(call.json());
-            calls.push(0);
-        }
+        let calls = reading();
         let (mut answers, mut journal) = (Vec::new(), Vec::new());
         let context = loading.context(230);
         assert_eq!(
@@ -1779,13 +1773,7 @@ mod tests {
     #[test]
     fn a_sets_record_that_does_not_read_is_said_and_answered_as_an_error() {
         let loading = Loading::new("");
-        let mut calls = Vec::new();
-        for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
-            let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
-            call.more = true;
-            calls.extend(call.json());
-            calls.push(0);
-        }
+        let calls = reading();
         let asked = |input: &[u8]| {
             let (mut answers, mut journal) = (Vec::new(), Vec::new());
             let status = super::provided(
@@ -1838,9 +1826,10 @@ mod tests {
             journal.starts_with("<7>atomos-feeds: what the sets hold was not read to the end: "),
             "{journal}"
         );
-        // A stream the provider cannot write to: a file opened to read, the
-        // record taken away first, so that nothing else is said.
+        // The record taken away, so that nothing else is said.
         std::fs::remove_file(&record).expect("removed");
+        // A descriptor the provider cannot write to, opened only to read:
+        // its own fault, at error, 1.
         let mut unwritable = std::fs::File::open("/dev/null").expect("opened");
         let mut journal = Vec::new();
         let status = super::provided(
@@ -1857,5 +1846,56 @@ mod tests {
         // The program's command: no settings read, no call, nothing said.
         let ran = loading.ran("metrics", 2);
         assert_eq!((ran.status, ran.said.as_str()), (0, ""));
+    }
+
+    /// A reading's two calls, as `atomos-node` asks them.
+    fn reading() -> Vec<u8> {
+        let mut calls = Vec::new();
+        for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
+            let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
+            call.more = true;
+            calls.extend(call.json());
+            calls.push(0);
+        }
+        calls
+    }
+
+    /// Requirement: CONTRIBUTING §6, a peer's fault never fails the
+    /// instance of its connection. Technique: the provider over a real
+    /// connection whose reader asked and hung up before the answer, and
+    /// one whose reader hung up in the middle of a call, each as the kernel
+    /// fails it. Oracle: the reader's doing said at debug with its reason,
+    /// 0.
+    #[test]
+    fn a_reader_that_hung_up_ends_the_provider_well_said_at_debug() {
+        // No record kept, so that nothing else is said.
+        let loading = Loading::new("");
+        let calls = reading();
+        for (sent, why) in [
+            (
+                &calls[..],
+                "the connection failed: Broken pipe (os error 32)",
+            ),
+            (
+                &calls[..calls.len() / 2],
+                "the connection failed: unexpected end of file",
+            ),
+        ] {
+            let (ours, mut theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+            std::io::Write::write_all(&mut theirs, sent).expect("sent");
+            drop(theirs);
+            let mut input = std::io::BufReader::new(ours.try_clone().expect("cloned"));
+            let mut journal = Vec::new();
+            let status =
+                super::provided(&loading.context(1), (&mut input, &mut &ours), &mut journal);
+            let journal = String::from_utf8(journal).expect("text");
+            assert_eq!(
+                (status, journal),
+                (
+                    0,
+                    format!("<7>atomos-feeds: what the sets hold was not read to the end: {why}\n")
+                )
+            );
+        }
     }
 }

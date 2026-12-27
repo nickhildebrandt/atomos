@@ -458,6 +458,24 @@ fn brake_metrics_published(machine: &Machine) {
         ),
         0
     );
+    // Over a real connection, the reader's doing, 0: a reader that asked
+    // and hung up before the answer, and one that hung up in the middle of
+    // a call.
+    for sent in [&calls[..], &calls[..calls.len() / 2]] {
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        theirs.write_all(sent).expect("sent");
+        drop(theirs);
+        let mut input = BufReader::new(ours.try_clone().expect("cloned"));
+        assert_eq!(
+            run_with(
+                arguments.clone(),
+                &pushed_context(machine),
+                &mut input,
+                &mut &ours
+            ),
+            0
+        );
+    }
     // A stream the provider cannot write to, a file opened to read: its
     // own fault, 1.
     let mut unwritable = std::fs::File::open("/dev/null").expect("opened");
@@ -831,25 +849,35 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
     );
     assert_eq!((status, output.len()), (1, 0));
     machine.says(&format!("IMAGE_VERSION={RUNNING}\n"));
-    // A connection that ended before the report was said, its reader's
-    // doing: it ends well (CONTRIBUTING §6).
-    let status = run_with(
-        ["atomos-update", "report"].map(OsString::from),
-        &context,
-        &mut &b""[..],
-        &mut Closed,
-    );
-    assert_eq!(status, 0);
-    // A connection the reporter cannot write to, a file opened to read: its
-    // own fault, it fails.
-    let mut unwritable = std::fs::File::open("/dev/null").expect("opened");
-    let status = run_with(
-        ["atomos-update", "report"].map(OsString::from),
-        &context,
-        &mut &b""[..],
-        &mut unwritable,
-    );
-    assert_eq!(status, 1);
+    // A real connection whose reader hung up before the report was said,
+    // its doing: it ends well (CONTRIBUTING §6) -- written straight, and
+    // through the line-buffered writer standard output is.
+    for buffered in [false, true] {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        drop(theirs);
+        let status = if buffered {
+            reported_onto(&context, &mut std::io::LineWriter::new(ours))
+        } else {
+            reported_onto(&context, &mut &ours)
+        };
+        assert_eq!(status, 0, "buffered: {buffered}");
+    }
+    // A descriptor the reporter cannot write to, opened only to read: its
+    // own fault, it fails -- written straight, and held back whole in a
+    // buffer until the report's own flush, whose failure is read, never
+    // left to the exit.
+    for buffered in [false, true] {
+        let unwritable = std::fs::File::open("/dev/null").expect("opened");
+        let status = if buffered {
+            reported_onto(
+                &context,
+                &mut std::io::BufWriter::with_capacity(1 << 16, unwritable),
+            )
+        } else {
+            reported_onto(&context, &mut &unwritable)
+        };
+        assert_eq!(status, 1, "buffered: {buffered}");
+    }
     // A machine whose settings are not there says nothing, and fails.
     std::fs::remove_file(machine.path(atomos_update::settings::FILE)).expect("removed");
     let mut output = Vec::new();
@@ -860,6 +888,17 @@ fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() 
         &mut output,
     );
     assert_eq!((status, output.len()), (1, 0));
+}
+
+/// The status of `atomos-update report` in `context`, its report written
+/// onto `output`.
+fn reported_onto(context: &Context, output: &mut dyn std::io::Write) -> u8 {
+    run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        context,
+        &mut &b""[..],
+        output,
+    )
 }
 
 /// What `atomos-update report` says in `context`: its status, the report

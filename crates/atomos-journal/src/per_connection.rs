@@ -12,10 +12,13 @@
 //! none, a peer gone or silent -- would let any person make the machine's
 //! update fall back. So what a peer caused ends the instance with success,
 //! said at [`Priority::Debug`] with its reason, beside the answer it got:
-//! the peer's, not the machine's state, and the instance's name holds the
-//! peer's process and user, which a unit that keeps lines below `Notice`
-//! out of the journal (`LogLevelMax=notice`) keeps out with it (decision
-//! 0369). Only a fault of the instance's own -- its connection not taken,
+//! the peer's doing, not the machine's state, which nobody who keeps the
+//! machine has to act on (decision 0369). Whether the line reaches the
+//! journal is its unit's choice, not this one's: the exchange rates' unit
+//! keeps every line below `Notice` out (`LogLevelMax=notice`), and with it
+//! the instance's name, which holds the peer's process and user; the other
+//! units of a connection keep it, and whether they should is not decided
+//! yet (roadmap M22.627). Only a fault of the instance's own -- its connection not taken,
 //! a table it could not read, a step the kernel refused it -- ends it with
 //! [`FAILED`], said at [`Priority::Error`]. Whose a fault is, its error's
 //! type says ([`atomos_error::Sided`]); no unit lists an exit status as a

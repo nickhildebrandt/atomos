@@ -14,7 +14,11 @@ well, the service's own said at `Error` and failed -- is now the one
 decision every program an instance of a connection runs ends by
 (`atomos_journal::per_connection`, CONTRIBUTING §6, "A peer's fault never
 fails the instance of its connection"), its priority for a peer's fault
-taken from this decision. Whose a fault is, the error's type says: a
+taken from this decision -- the reason it carries everywhere is that a
+caller's fault is no state of the machine; the privacy of the instance's
+name is this unit's own `LogLevelMax=notice`, which the other units of a
+connection do not set (whether they should is open in roadmap M22.627).
+Whose a fault is, the error's type says: a
 standard input that is no socket, which systemd handed and no caller
 sent, is the service's own and fails the instance, where it was ended
 well as a broken connection before.

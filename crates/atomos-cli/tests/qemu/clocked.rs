@@ -2179,6 +2179,34 @@ fn a_desktop_on_trial_offline_is_marked_good_without_waiting_for_the_clock() {
          console said them:\n{}",
         order.join("\n")
     );
+    // Whichever came first, the session or the check: no instance of the
+    // feed failed, and each the console says was started ended
+    // successfully.
+    let failed: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("atomos-search-feed@") && line.contains("Failed with result"))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "an instance of the search feed failed, which a peer's fault never does: {failed:?}\n{}",
+        order.join("\n")
+    );
+    let started = "systemd[1]: Started ";
+    for line in said.lines() {
+        let Some(at) = line.find(&format!("{started}atomos-search-feed@")) else {
+            continue;
+        };
+        let rest = &line[at + started.len()..];
+        let Some(end) = rest.find(".service") else {
+            continue;
+        };
+        let instance = &rest[..end + ".service".len()];
+        assert!(
+            said.contains(&format!("{instance}: Deactivated successfully.")),
+            "{instance} was started and never ended successfully:\n{}",
+            order.join("\n")
+        );
+    }
     marked_good_without_waiting_for_the_clock(
         &said,
         (&machine, port, &root),

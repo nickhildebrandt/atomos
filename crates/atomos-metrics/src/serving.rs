@@ -150,6 +150,8 @@ pub fn serve(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::io::{BufReader, Write as _};
+    use std::os::unix::net::UnixStream;
 
     use atomos_error::{Side, Sided as _};
     use atomos_varlink::message::{Call, Message, Reply};
@@ -382,8 +384,9 @@ mod tests {
 
     /// What a reader sends or leaves unsent ends the connection on the
     /// reader's side -- a call cut, a call too long, garbage, a reply, the
-    /// connection ended under an answer -- and a stream that is no
-    /// connection on the provider's own (CONTRIBUTING §6).
+    /// connection ended under an answer, each over a real connection as
+    /// the kernel fails it -- and a descriptor the provider cannot write
+    /// to on the provider's own (CONTRIBUTING §6).
     #[test]
     fn what_a_reader_sends_is_its_own_side_and_a_stream_that_fails_the_provider_s() {
         let mut long = vec![b' '; CALL + 1];
@@ -393,21 +396,36 @@ mod tests {
             bytes.push(0);
             bytes
         };
-        for sent in [&b"{\"method\":"[..], &long, b"garbage\0", &reply] {
-            let served = serve(
-                &mut &sent[..],
-                &mut Vec::new(),
-                "atomos-example",
-                &mut families,
-            );
+        let asked = calls(&[more(LIST)]);
+        // Each sent by a reader that hangs up after it: the last asks
+        // properly and is gone before its answer.
+        for sent in [&b"{\"method\":"[..], &long, b"garbage\0", &reply, &asked] {
+            let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+            theirs.write_all(sent).expect("sent");
+            drop(theirs);
+            let mut input = BufReader::new(ours.try_clone().expect("cloned"));
+            let served = serve(&mut input, &mut &ours, "atomos-example", &mut families);
             let Err(ended) = served else {
                 panic!("served what is no call: {sent:?}")
             };
             assert_eq!(ended.side(), Side::Peer, "{}", atomos_error::said(&ended));
         }
-        let gone = std::io::Error::from(std::io::ErrorKind::BrokenPipe);
-        assert_eq!(Error::Io(gone).side(), Side::Peer);
-        let none = std::io::Error::from_raw_os_error(88);
-        assert_eq!(Error::Io(none).side(), Side::Own);
+        // A descriptor opened only to read, the kernel's EBADF.
+        let unwritable = std::fs::File::open("/dev/null").expect("opened");
+        let served = serve(
+            &mut &asked[..],
+            &mut &unwritable,
+            "atomos-example",
+            &mut families,
+        );
+        let Err(ended) = served else {
+            panic!("answered onto a descriptor opened to read")
+        };
+        assert!(
+            matches!(ended, Error::Io(_)),
+            "{}",
+            atomos_error::said(&ended)
+        );
+        assert_eq!(ended.side(), Side::Own, "{}", atomos_error::said(&ended));
     }
 }

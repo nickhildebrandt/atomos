@@ -5588,9 +5588,11 @@ never by its text -- and the program ends as `atomos_journal::per_connection`
 decides: what the peer asked and was answered, sent wrongly or left unsent
 (a refusal, a call not known, a message that is none, a peer gone or silent)
 with success, said at debug with its reason -- the peer's doing, not the
-machine's state, beside an instance name that holds the peer's process and
-user, which a unit that keeps lines below notice out of the journal keeps
-out with it (decision 0369); a fault of its own (its
+machine's state, which nobody who keeps the machine has to act on (decision
+0369); whether the line reaches the journal is its unit's `LogLevelMax`, which
+only the exchange rates' unit sets, keeping out the instance's name with the
+peer's process and user, and which for the others is open in roadmap
+M22.627 -- and a fault of its own (its
 connection not taken, a table it could not read, a step the kernel refused
 it) with failure, said at error. No unit lists an exit status as a success
 (`SuccessExitStatus=`) for it, and no check of the boot makes an exception.
