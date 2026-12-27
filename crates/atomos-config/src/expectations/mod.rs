@@ -459,6 +459,21 @@ pub enum Check {
         /// Source path, as written in the configuration.
         source: String,
     },
+    /// The machine's resolver, what it kept of `name` forgotten, asked for
+    /// it again: its answer holds `answer`.
+    ///
+    /// Forgotten by atomos's own client of Unbound's control socket
+    /// (`flush <name>`, decision 0313), so that the question is the
+    /// resolver's to ask of its servers again -- an answer it kept would
+    /// hold whatever became of its way out since. Asked again after each of
+    /// `atomos test`'s disturbances of a way out, it is the claim that a way
+    /// out cut and back leaves the resolver answering (measurement 0440).
+    AnswersAnew {
+        /// The name, as the resolver is asked for it.
+        name: String,
+        /// What its answer holds: an address the world gives the name.
+        answer: String,
+    },
     /// A time request sent to this address gets the clock's answer to it.
     ///
     /// Answered, not synchronised: a clock that has nobody to ask yet still
