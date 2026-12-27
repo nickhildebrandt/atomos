@@ -54,6 +54,10 @@
 //!   point 7, roadmap M15.78): its realiser's epoch, its canonical
 //!   parameters and the content of exactly what its footprint reads; and a
 //!   command's, with its program's epochs and the tree's digest before it.
+//! - [`judge`]: the judgement over claimants (decision 0276; roadmap
+//!   M3.167) -- where two holders' claims meet, what follows
+//!   ([`Outcome`]: a contradiction, a displacement, an unknown, a dormant
+//!   conflict), once for each root cause, in both directions.
 
 #![forbid(unsafe_code)]
 
@@ -61,6 +65,7 @@ mod accounts;
 mod declaration;
 mod effect;
 mod footprint;
+mod judgement;
 mod kernel;
 pub mod key;
 mod met;
@@ -77,6 +82,9 @@ pub use accounts::{Accounts, NoAccounts};
 pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
 pub use effect::{Authentication, Effect, Method, Request, Status};
 pub use footprint::{Claim, Footprint, Grants, Need, Place, Read, Resolved};
+pub use judgement::{
+    Claimed, Evidence, Finding, Liveness, Outcome, Party, Resolution, claims_of, judge,
+};
 pub use kernel::{KernelModules, Undrawn};
 pub use node::{
     Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node, Package,

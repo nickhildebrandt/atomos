@@ -23,6 +23,14 @@ pools:
       - name: srv
         path: /srv
 
+# A file the build copies below /var (roadmap M3.167; the review of block
+# conflictalgebra, finding 4): the root is one overlay over the image, and
+# /var no mount point of its own, so the running machine finds the copy
+# where the image put it -- its claim files:present asked there.
+files:
+  - from: copied.txt
+    to: /var/lib/placed/copied.txt
+
 acknowledge:
   - warning: data-without-backup
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
