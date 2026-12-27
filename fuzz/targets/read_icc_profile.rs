@@ -2,7 +2,7 @@
 
 //! An ICC profile nobody vouches for -- a picture's `iCCP` chunk or APP2
 //! segments, a PDF's `ICCBased` stream -- read by the one reader of ICC
-//! profiles, `atomos-colour` (ci/formats.tsv; decisions 0247 and 0254;
+//! profiles, `atomos-colour` (ci/technologies.tsv; decisions 0247 and 0254;
 //! CONTRIBUTING.md §7: every parser boundary), and a transform of it made and
 //! applied as the decode helper and the display list make and apply them.
 //! The first byte chooses the samples and the target, the rest is the
