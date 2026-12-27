@@ -41,17 +41,8 @@ msgstr "Сеть"
 msgid "Control how you connect to the Internet"
 msgstr "Управление подключением к Интернету"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Сеть;IP;LAN;Прокси;WAN;Мобильная;Передача;Модем;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Включение и отключение Bluetooth. Подключение устройств Bluetooth"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "общий;доступ;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Сеть;IP;LAN;Прокси;WAN;Мобильная;Передача;Модем;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Дисплеи"
@@ -70,8 +61,8 @@ msgstr "Звук"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Изменение громкости звука входов, выходов и уведомлений"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Карта;Микрофон;Громкость;Затухание;Баланс;Bluetooth;Наушники;Аудио;Вход;Выход;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Карта;Микрофон;Громкость;Затухание;Баланс;Наушники;Аудио;Вход;Выход;"
 
 msgid "Power"
 msgstr "Питание"
@@ -421,36 +412,6 @@ msgstr "_Имя"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Задано конфигурацией системы или службой идентификации организации"
-
-msgid "No Bluetooth Found"
-msgstr "Адаптеры Bluetooth не найдены"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Для использования Bluetooth подключите адаптер"
-
-msgid "Bluetooth Turned Off"
-msgstr "Адаптер Bluetooth выключен"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Включите, чтобы подключать устройства"
-
-msgid "Devices"
-msgstr "Устройства"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Поиск устройств…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Отключено"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Не настроено"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

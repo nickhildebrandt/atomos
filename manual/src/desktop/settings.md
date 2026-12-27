@@ -115,9 +115,10 @@ Leads to Date & Time, Users and About.
 
 ## Not available yet
 
-Wi-Fi, Bluetooth and Displays are listed where you expect them, and say
-that they are not available yet: their services' interfaces come in later
-versions. Night light is not part of the atomos Desktop.
+Wi-Fi and Displays are listed where you expect them, and say that they
+are not available yet: their services' interfaces come in later versions.
+Night light is not part of the atomos Desktop, and neither is Bluetooth:
+atomos has none, so Settings has no page for it.
 
 Sound offers no volume beyond 100 percent, which the atomos Desktop
 leaves out, and no choice of alert sound yet: the desktop plays no alert
@@ -125,23 +126,6 @@ sounds, and tells so the apps that ask its settings portal, as sandboxed
 apps do. Users does not change a picture yet. In this
 version the desktop does not include accountsservice, so the Users page
 says that its service does not answer.
-
-## Bluetooth's known limits
-
-The Bluetooth service runs as an account of its own, which may call back
-only the objects programs register with it at names known in advance.
-Until atomos's own message bus grants it what a program registers, two
-things Bluetooth does elsewhere are not done:
-
-- **The computer is not offered as a Bluetooth MIDI instrument.** The
-  sound server's part that would let another device play the computer as
-  a MIDI instrument names its objects anew each time your session comes
-  back to the screen, so it is switched off. A Bluetooth MIDI keyboard or
-  controller you connect to the computer is not touched by this: the part
-  that finds it stays.
-- **Advertising by hand is refused.** An advertisement made with
-  `bluetoothctl`'s `advertise` is a program's own object, which the
-  Bluetooth service may not call back.
 
 ## When a service does not answer
 

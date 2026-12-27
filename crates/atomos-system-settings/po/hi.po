@@ -41,17 +41,8 @@ msgstr "नेटवर्क"
 msgid "Control how you connect to the Internet"
 msgstr "नियंत्रित करें कि आप इंटरनेट से कैसे जुड़ते हैं"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "नेटवर्क;आईपी;लैन;प्रॉक्सी;WAN;ब्रॉडबैंड;मॉडेम;ब्लूटूथ;VPN;DNS;"
-
-msgid "Bluetooth"
-msgstr "ब्लूटूथ"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "ब्लूटूथ को चालू और बंद करें और अपने उपकरणों को जोड़ें"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "साझा;साझाकरण;ब्लूटूथ;ओबेक्स;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "नेटवर्क;आईपी;लैन;प्रॉक्सी;WAN;ब्रॉडबैंड;मॉडेम;VPN;DNS;"
 
 msgid "Displays"
 msgstr "डिस्प्ले"
@@ -68,8 +59,8 @@ msgstr "ध्वनि"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ध्वनि स्तर, इनपुट, आउटपुट और चेतावनी ध्वनियां बदलें"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "कार्ड;माइक्रोफोन;आवाज़;फीका;संतुलित;ब्लूटूथ;हेडसेट;ऑडियो;आउटपुट;इनपुट;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "कार्ड;माइक्रोफोन;आवाज़;फीका;संतुलित;हेडसेट;ऑडियो;आउटपुट;इनपुट;"
 
 msgid "Power"
 msgstr "ऊर्जा"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "नाम (_N)"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "कोई ब्लूटूथ नहीं मिला"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "ब्लूटूथ का प्रयोग करने के लिए डोंगल प्लग करें"
-
-msgid "Bluetooth Turned Off"
-msgstr "ब्लूटूथ बंद कर दिया गया"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "उपकरण"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
