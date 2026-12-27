@@ -28,6 +28,10 @@ atomos-http-agent = { workspace = true }
 # A `no_proxy` network held and asked as the one vocabulary's prefix
 # (decision 0364).
 atomos-ip-address = { workspace = true }
+# The one monotonic clock a lookup's deadline is reckoned on and its
+# pauses before it asks the resolver again are taken on; a test moves it by
+# the pauses alone (§5d rules 28 and 45).
+atomos-monotonic = { workspace = true }
 # A proxy's credentials are held as a secret: wiped when they go and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }

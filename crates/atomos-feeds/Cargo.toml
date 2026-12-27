@@ -29,6 +29,8 @@ atomos-cryptography = { workspace = true }
 # DNS's wire format, read and written once (decision 0271): the question a
 # resolver is asked and its answer.
 atomos-dns = { workspace = true }
+# One bounded exchange with one resolver, the answer held to the question.
+atomos-dns-exchange = { workspace = true }
 atomos-error = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
