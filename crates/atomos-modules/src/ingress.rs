@@ -751,7 +751,7 @@ fn compiled(facility: &dyn Facility, named: &[String], pinned: &str) -> Result<R
 /// The XDP program's recipe ([`atomos_modulekit::recipes::XdpIngress`]),
 /// as this module gives it: Debian's clang, told the recipe's options --
 /// the ones `atomos-ingress` pins with the sources -- over [`SOURCE`] in the
-/// build directory, into [`COMPILED`] in the output directory.
+/// build directory, into `COMPILED` in the output directory.
 #[must_use]
 pub fn recipe() -> XdpIngress<'static> {
     XdpIngress {
