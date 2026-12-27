@@ -990,7 +990,6 @@ crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(2)	the bound of a progra
 crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(1)	the floor of a bound a first pass teaches, below the three times its first pass that the hanging fixtures run past forever: a setting
 crates/atomos-xtask/tests/flakes.rs	Duration::from_hours(1)	the bound of a program and the budget of the rounds that no fixture meets however loaded the machine is, a setting
 crates/atomos-xtask/tests/flakes.rs	Duration::from_secs(3)	the budget of the rounds that a fixture of five seconds spends: the subject of the test
-crates/atomos-etcd/src/quorum.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
 crates/atomos-etcd/src/turn.rs	Duration::from_mins(30)	the claim: the turn's lease is held half an hour, as decision 0148 says
 crates/atomos-update/src/quorum.rs	Duration::from_secs(1)	a standing's age before the reason left after it, set as its modification time; and the idle time of a context the test hands the code, which reads none of it
 crates/atomos-ci/src/programs/schedule.rs	Duration::from_secs(1)	the subject: the floor of the shortest a step is given, a setting the plan is judged under, never a wait
