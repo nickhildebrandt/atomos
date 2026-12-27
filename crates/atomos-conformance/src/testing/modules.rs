@@ -41,9 +41,9 @@ use super::sources;
 use crate::syntax::{is_punct, is_test_function_attribute, place, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
-/// The paragraph.
+/// The rule's id (decision 0279).
 const ID: &str = "C-TESTCODE-2";
 
 /// The one name of the test module.
@@ -55,9 +55,9 @@ type Place = (usize, usize);
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rules 20 and 29",
-    holds: "a file under src/ keeps its tests in one #[cfg(test)] mod tests, its last item, \
+    statement: "a file under src/ keeps its tests in one #[cfg(test)] mod tests, its last item, \
             importing by name; the name tests is that module's alone",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): each file's modules have the form the rule
     // writes, matched against it.
     class: Class::Positive,
@@ -65,8 +65,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &[CRATES],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a glob import in a tests.rs the test module declares",
             files: &[
                 (
@@ -79,62 +79,116 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan/tests.rs",
+                line: 1,
+                says: "imports super::* in its test module",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module named tests without the cfg, and its file",
             files: &[
                 ("crates/atomos-a/src/lib.rs", "pub mod tests;\n"),
                 ("crates/atomos-a/src/tests.rs", "pub fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 1,
+                    says: "declares a module named tests that is not under #[cfg(test)]",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/tests.rs",
+                    line: 0,
+                    says: "is named tests and is no #[cfg(test)] mod tests",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of tests of its own",
             files: &[(
                 "crates/atomos-a/src/helper.rs",
                 "#![forbid(unsafe_code)]\n#![cfg(test)]\n#[test]\nfn a_helper_helps() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/helper.rs",
+                line: 2,
+                says: "is a file of tests of its own",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two test modules, one misnamed",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "#[cfg(test)]\nmod checks {}\n\n#[cfg(test)]\nmod tests {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 2,
+                    says: "names its test module checks",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 5,
+                    says: "has 2 #[cfg(test)] modules (checks, tests)",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an item after the test module",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "#[cfg(test)]\nmod tests {}\n\nfn later() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "has items after its test module",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a glob import in the test module",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn f() {}\n\n#[cfg(test)]\nmod tests {\n    use super::*;\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 5,
+                says: "imports super::* in its test module",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test outside the test module",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "#[test]\nfn a_test_strays() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "has a test outside its #[cfg(test)] mod tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file the lexer refuses",
             files: &[("crates/atomos-a/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "one test module, last, topics nested, imports named; tests.rs declared; and \
                tests outside src/",
         files: &[
@@ -158,7 +212,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// A module a file declares, `mod name;` or `mod name { .. }`.
@@ -515,7 +569,7 @@ mod tests {
 
     /// A finding at `at`, saying `said`, as the rule says it.
     fn said(at: &str, said: &str) -> String {
-        format!("{at}: {said} (C-TESTCODE-2, \u{a7}5d rules 20 and 29)")
+        format!("{at}: {said} (C-TESTCODE-2)")
     }
 
     /// The finding of a glob import at `at`.
@@ -582,6 +636,7 @@ mod tests {
         ];
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| {
                 let mut said: Vec<String> = check(&case.tree())
@@ -737,7 +792,7 @@ mod tests {
         /// added to a tree leaves its findings as they were.
         #[test]
         fn a_file_beside_the_source_changes_no_finding(index in 0usize..8) {
-            let base = RULE.breakers[index].tree();
+            let base = RULE.breakers.all()[index].tree();
             let mut grown = base.clone();
             grown.insert("crates/atomos-a/tests/run.rs", "#[test]\nfn x() {}\nmod tests {}\n");
             prop_assert_eq!(check(&grown), check(&base));

@@ -23,7 +23,9 @@ use std::collections::BTreeSet;
 
 use syn::visit::Visit;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, roadmap, syntax};
+use crate::{
+    Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree, roadmap, syntax,
+};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-BENCH-1";
@@ -123,10 +125,10 @@ pub fn lines<'a>(text: &'a str, known: &dyn Fn(&str) -> bool) -> Vec<Result<Line
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§10",
-    holds: "every slowdown the bench accepts is a line of ci/bench-accepted.tsv as its head \
-            says: a scenario of the bench's, a factor above 1, the commit of main in full, why, \
-            and a row of the roadmap's milestones",
+    statement: "every slowdown the bench accepts is a line of ci/bench-accepted.tsv as its head \
+                says: a scenario of the bench's, a factor above 1, the commit of main in full, why, \
+                and a row of the roadmap's milestones",
+    verifies: &[],
     // A table matched to the tree: each line's scenario and row are the
     // tree's own.
     class: Class::Positive,
@@ -134,8 +136,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: BREAKERS,
-    passers: PASSERS,
+    breakers: Cases::of(BREAKERS),
+    passers: Cases::of(PASSERS),
 };
 
 /// Every place in `tree` that breaks the rule.
@@ -241,8 +243,8 @@ const ROADMAP_OF_ONE: (&str, &str) = (
 );
 
 /// The breakers.
-const BREAKERS: &[Case] = &[
-    Case {
+const BREAKERS: &[Breaker] = &[
+    Breaker {
         name: "a scenario the bench does not have",
         files: &[
             BENCH,
@@ -253,8 +255,13 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: LIST,
+            line: 2,
+            says: "office-hot is no scenario",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a row the roadmap does not have",
         files: &[
             BENCH,
@@ -265,8 +272,13 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: LIST,
+            line: 1,
+            says: "M99.1 is no row of",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a row the table of what was dropped or changed alone names",
         files: &[
             BENCH,
@@ -277,8 +289,13 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/bench-accepted.tsv",
+            line: 1,
+            says: "M15.50 is no row of the milestones of docs/planning/roadmap.md",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a factor that accepts nothing slower, and a line of four fields",
         files: &[
             BENCH,
@@ -290,8 +307,20 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: LIST,
+                line: 1,
+                says: "is no factor above 1",
+            },
+            Expected {
+                path: LIST,
+                line: 2,
+                says: "4 fields where five are",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a line, and no scenarios to name",
         files: &[
             ROADMAP_OF_ONE,
@@ -301,8 +330,13 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: SCENARIOS,
+            line: 0,
+            says: "is missing: the bench's scenarios",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a line, and scenarios that are no Rust",
         files: &[
             (SCENARIOS, "const S = {"),
@@ -312,6 +346,11 @@ const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: SCENARIOS,
+            line: 0,
+            says: "is no Rust the rule can read",
+        }]),
     },
 ];
 

@@ -48,7 +48,7 @@ use crate::markdown::read;
 use crate::records::out_of_force;
 use crate::roadmap::{self, PATH as ROADMAP};
 use crate::technology_register::{LOOK_DAYS, REGISTER, Row, register};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, PairBreaker, Reach, Rule, Set, Tree};
 
 /// The id of the rule over the register in one tree.
 const ID: &str = "C-TECHNOLOGY-1";
@@ -619,18 +619,18 @@ const RECORDS: [(&str, &str); 4] = [
 /// The rule over the register in one tree.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}13",
-    holds: "the register of technology choices names every layer, each choice once, the records \
-            that chose it -- decisions and measurements that exist, questions settled -- the \
-            alternatives each compared, the rows of the roadmap or the owner's open questions that \
-            carry an open gap, a choice nobody made among them, and the day each was looked at",
+    statement: "the register of technology choices names every layer, each choice once, the records \
+                that chose it -- decisions and measurements that exist, questions settled -- the \
+                alternatives each compared, the rows of the roadmap or the owner's open questions that \
+                carry an open gap, a choice nobody made among them, and the day each was looked at",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[REGISTER, ROADMAP, QUESTIONS, DECISIONS, MEASUREMENTS],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a register without its section",
             files: &[
                 (REGISTER, "# Performance\n\n## Done\n"),
@@ -640,8 +640,13 @@ pub(crate) const RULE: Rule = Rule {
                 RECORDS[3],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/performance.md",
+                line: 0,
+                says: "has no \"## Technology choices\" section, the register of D-20261224-0545-5",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a register of other columns",
             files: &[
                 (
@@ -652,8 +657,13 @@ pub(crate) const RULE: Rule = Rule {
                 RECORDS[3],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/performance.md",
+                line: 3,
+                says: "heads the register with other columns than Layer, Choice, Chosen by, Alternatives",
+            }]),
         },
-        Case {
+        Breaker {
             name: "rows whose records, alternatives, carriers, layer, choice and day do not resolve",
             files: &[
                 (
@@ -674,8 +684,95 @@ pub(crate) const RULE: Rule = Rule {
                 RECORDS[3],
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 10,
+                    says: "is a row of 5 cells, and the register has 6 columns",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "links ../decisions/0009-gone.md, and docs/decisions/0009-gone.md is no record of the",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "links ../planning/roadmap.md, which is no decision of docs/decisions/ and no measurement",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "names Q-4, which waits for the owner's answer",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "names Q-8, which is no row of docs/QUESTIONS.md",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "attributes an alternative to 0009, which its \"Chosen by\" does not name",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "attributes an alternative to 0050, which its \"Chosen by\" does not name",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "is carried by M9.9, which is no row of docs/planning/roadmap.md's milestones",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "says it was looked at on \"2026-02-30\", which is no day of the calendar, `YYYY-MM-DD`",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 6,
+                    says: "names no record that chose it and no row that carries it",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 7,
+                    says: "is the row of line 6 again",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 7,
+                    says: "names no record that chose it",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 7,
+                    says: "attributes an alternative to Q-3, which its \"Chosen by\" does not name",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 7,
+                    says: "says a gap and names no row of docs/planning/roadmap.md that carries it,",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 8,
+                    says: "is of the layer \"Wishes\", which is none of the register's",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 9,
+                    says: "names no choice",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 3,
+                    says: "holds no choice of the layer(s) Storage and compression, TLS and HTTP, Journal and logs,",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a register without its delimiter row",
             files: &[
                 (
@@ -687,8 +784,13 @@ pub(crate) const RULE: Rule = Rule {
                 RECORDS[3],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/performance.md",
+                line: 4,
+                says: "is no delimiter row `| --- |` of the register's six columns, under its head",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose decision is superseded, and a row apart from the register",
             files: &[
                 (
@@ -709,13 +811,35 @@ pub(crate) const RULE: Rule = Rule {
                 RECORDS[3],
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 7,
+                    says: "is a row of a table after the register, which ends at line 5",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "links ../decisions/0005-old.md, a decision superseded",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 3,
+                    says: "holds no choice of the layer(s) Storage and compression, TLS and HTTP, Network, Journal",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a register whose page is not there",
             files: &[RECORDS[0], RECORDS[2], RECORDS[3]],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/performance.md",
+                line: 0,
+                says: "is not there, and the register of technology choices reads it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a gap carried by a settled question and by one that is none",
             files: &[
                 (
@@ -728,9 +852,26 @@ pub(crate) const RULE: Rule = Rule {
                 RECORDS[3],
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "is carried by Q-3, which is settled",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 5,
+                    says: "is carried by Q-9, which is no row of docs/QUESTIONS.md",
+                },
+                Expected {
+                    path: "docs/planning/performance.md",
+                    line: 3,
+                    says: "holds no choice of the layer(s) Storage and compression, TLS and HTTP, Network, Journal",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a register of every layer, its records, attributions and carriers there",
         files: &[
             (REGISTER, WHOLE),
@@ -740,16 +881,16 @@ pub(crate) const RULE: Rule = Rule {
             RECORDS[3],
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rule over the rows a change writes.
 pub(crate) const LOOKED: ChangeRule = ChangeRule {
     id: LOOKED_ID,
-    paragraph: "\u{a7}13",
-    holds: "a row of the register of technology choices that a change adds or changes says a look \
-            at most 60 days before the day of the run, UTC, and at most one after it; a row no \
-            change touches lapses into the scheduled job, never a gate",
+    statement: "a row of the register of technology choices that a change adds or changes says a look \
+                at most 60 days before the day of the run, UTC, and at most one after it; a row no \
+                change touches lapses into the scheduled job, never a gate",
+    verifies: &[],
     class: Class::Budget,
     places: &[REGISTER],
     compared: Some(Compared {
@@ -761,10 +902,9 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
         grown: looked,
     }),
     held: None,
-    breakers: &[
-        Pair {
+    breakers: Cases::of(&[
+        PairBreaker {
             name: "a row added with a look 61 days old",
-            says: "61 days before the run on 2026-12-24",
             base: &[(REGISTER, HEAD)],
             tree: &[(
                 REGISTER,
@@ -773,10 +913,14 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
                  | Build | lld | Q-3 | ld | none | 2026-10-24 |\n",
             )],
             today: "2026-12-24",
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/performance.md",
+                line: 5,
+                says: "61 days before the run on 2026-12-24",
+            }]),
         },
-        Pair {
+        PairBreaker {
             name: "a row changed and its old look kept",
-            says: "with a look of 2026-01-01",
             base: &[(
                 REGISTER,
                 "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives compared | \
@@ -790,10 +934,14 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
                  | Build | lld | Q-3 | ld, mold | none | 2026-01-01 |\n",
             )],
             today: "2026-12-24",
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/performance.md",
+                line: 5,
+                says: "with a look of 2026-01-01",
+            }]),
         },
-        Pair {
+        PairBreaker {
             name: "a choice changed and its old look kept",
-            says: "with a look of 2026-01-01",
             base: &[(
                 REGISTER,
                 "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives compared | \
@@ -807,10 +955,14 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
                  | Build | mold | [decision 0001](../decisions/0001-a.md) | ld | none | 2026-01-01 |\n",
             )],
             today: "2026-12-24",
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/performance.md",
+                line: 5,
+                says: "with a look of 2026-01-01",
+            }]),
         },
-        Pair {
+        PairBreaker {
             name: "a row looked at two days after the run",
-            says: "after the day of the run, 2026-12-24 UTC",
             base: &[(REGISTER, HEAD)],
             tree: &[(
                 REGISTER,
@@ -819,12 +971,16 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
                  | Build | lld | Q-3 | ld | none | 2026-12-26 |\n",
             )],
             today: "2026-12-24",
+            expects: Cases::of(&[Expected {
+                path: "docs/planning/performance.md",
+                line: 5,
+                says: "after the day of the run, 2026-12-24 UTC",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Pair {
             name: "a row added with a look of exactly 60 days",
-            says: "",
             base: &[(REGISTER, HEAD)],
             tree: &[(
                 REGISTER,
@@ -836,7 +992,6 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
         },
         Pair {
             name: "a row added on the next day of a time zone east of UTC",
-            says: "",
             base: &[(REGISTER, HEAD)],
             tree: &[(
                 REGISTER,
@@ -848,7 +1003,6 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
         },
         Pair {
             name: "a lapsed row the change leaves as it was, moved below a new one",
-            says: "",
             base: &[(
                 REGISTER,
                 "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives compared | \
@@ -866,7 +1020,6 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
         },
         Pair {
             name: "a lapsed row whose decision's file is renamed and whose carrier is renumbered",
-            says: "",
             base: &[(
                 REGISTER,
                 "## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives compared | \
@@ -885,12 +1038,11 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
         },
         Pair {
             name: "a change without the page",
-            says: "",
             base: &[(REGISTER, HEAD)],
             tree: &[],
             today: "2026-12-24",
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -950,6 +1102,7 @@ mod tests {
     /// What the rule finds in its breaker `index`, as [`said`] writes it.
     fn found(index: usize) -> Vec<String> {
         RULE.breakers
+            .all()
             .get(index)
             .map_or_else(Vec::new, |case| said(&(RULE.check)(&case.tree())))
     }
@@ -960,7 +1113,7 @@ mod tests {
     /// nowhere else.
     #[test]
     fn every_breaker_of_the_register_s_form_is_found_where_it_breaks() {
-        assert_eq!(RULE.breakers.len(), 7);
+        assert_eq!(RULE.breakers.all().len(), 7);
         assert_eq!(
             found(0),
             [at(
@@ -1042,7 +1195,7 @@ mod tests {
             ]
         );
         assert!(WHOLE.contains("| the owner's: Q-4 |"));
-        let passer = RULE.passers.first().map(crate::Case::tree);
+        let passer = RULE.passers.all().first().map(crate::Case::tree);
         assert_eq!(passer.map(|tree| (RULE.check)(&tree)), Some(Vec::new()));
     }
 

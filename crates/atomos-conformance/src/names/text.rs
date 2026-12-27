@@ -37,7 +37,7 @@ use proc_macro2::{TokenStream, TokenTree};
 
 use crate::syntax::{self, is_punct, is_rust, lexed, place};
 use crate::unsafety::{streams, unread};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-NAMES-3";
@@ -55,9 +55,9 @@ const SAID: [&str; 3] = ["shown", "described", "describe"];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 18",
-    holds: "a variant's word is fn word(self) -> &'static str and a value's text its Display or \
-            said(), under no other name",
+    statement: "a variant's word is fn word(self) -> &'static str and a value's text its Display \
+                or said(), under no other name",
+    verifies: &["REQ-CI-45"],
     // A rule (measurement 0182): no other name for the word or the text.
     // The positive property it approximates is that every type with a
     // word or a text has it by one shared trait, 0182's construction, a
@@ -70,16 +70,21 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a variant's word named as_str",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "impl Kind {\n    pub fn as_str(self) -> &'static str { \"a\" }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "names a variant's word as_str",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a trait's word named name, in a fuzz target",
             files: &[
                 ("crates/atomos-a/src/lib.rs", "fn f() {}"),
@@ -89,16 +94,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_x.rs",
+                line: 1,
+                says: "names a variant's word name",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a value's text named described",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "impl Disk { fn described(&self) -> String { String::new() } }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names a value's text described",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a text named shown, optional, of a lifetime, in a macro's body",
             files: &[(
                 "crates/atomos-a/tests/case.rs",
@@ -106,8 +121,13 @@ pub(crate) const RULE: Rule = Rule {
                  { None } }; }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/case.rs",
+                line: 1,
+                says: "names a value's text shown",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a describe whose parameter holds a parenthesis, which the script's \
                    expression stopped at",
             files: &[(
@@ -115,19 +135,34 @@ pub(crate) const RULE: Rule = Rule {
                 "fn describe<T: Into<Vec<u8>>>(f: impl Fn() -> T) -> &'static str { \"\" }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names a value's text describe",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[("fuzz/targets/read_x.rs", "fn main() {}")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[("crates/atomos-a/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "word, said and Display, and the near misses",
         files: &[
             (
@@ -157,7 +192,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// Whether `path`, a type's path, is the one segment `name`, without
@@ -422,6 +457,7 @@ mod tests {
         let found = |name: &str| {
             let breaker = RULE
                 .breakers
+                .all()
                 .iter()
                 .find(|breaker| breaker.name == name)
                 .expect("the breaker");

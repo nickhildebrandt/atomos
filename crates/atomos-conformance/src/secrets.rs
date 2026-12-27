@@ -42,7 +42,7 @@ use syn::parse::Parser as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_production, is_test};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of [`PRINTED`] (decision 0279).
 const PRINTED_ID: &str = "C-SECRET-1";
@@ -92,9 +92,9 @@ type Place = (usize, usize, String);
 /// §5d.48.
 pub(crate) const PRINTED: Rule = Rule {
     id: PRINTED_ID,
-    paragraph: "§5d.48",
-    holds: "no secret printed: no derived Debug prints a field that holds a secret as plain \
-            text or bytes",
+    statement: "no secret printed: no derived Debug prints a field that holds a secret as plain \
+                text or bytes",
+    verifies: &[],
     // A security invariant (decision 0279): no secret printed by a
     // derived `Debug`, the property of §5d.48 itself.
     class: Class::Security,
@@ -105,56 +105,86 @@ pub(crate) const PRINTED: Rule = Rule {
     },
     places: PLACES,
     check: printed,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a private key held as text",
             files: &[(
                 "crates/atomos-engine/src/peers.rs",
                 "#[derive(Debug, Clone)]\npub struct Joining { pub private: String, pub port: u16 }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/peers.rs",
+                line: 2,
+                says: "the field private of Joining is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a key held as bytes",
             files: &[(
                 "crates/atomos-pooler/src/engine/session.rs",
                 "#[derive(Debug)]\npub(crate) struct Session { pub(crate) process: u32, pub(crate) key: Vec<u8> }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-pooler/src/engine/session.rs",
+                line: 2,
+                says: "the field key of Session is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a struct of one field named for its secret",
             files: &[(
                 "crates/atomos-feeds/src/feed.rs",
                 "#[derive(Clone, Debug)]\npub struct Password(String);",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-feeds/src/feed.rs",
+                line: 2,
+                says: "the field 0 of Password is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an Authorization header's value",
             files: &[(
                 "crates/atomos-testd/src/provider.rs",
                 "#[derive(Debug)]\nenum Update { Dyndns2 { path: String, authorization: String } }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-testd/src/provider.rs",
+                line: 2,
+                says: "the field authorization of Update::Dyndns2 is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a variant of one field named for its secret",
             files: &[(
                 "crates/atomos-dyndns/src/settings.rs",
                 "#[derive(Debug)]\nenum Given { Name(String), Token(Box<str>) }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-dyndns/src/settings.rs",
+                line: 2,
+                says: "the field 0 of Given::Token is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "Debug derived by its full path",
             files: &[(
                 "crates/atomos-engine/src/material.rs",
                 "#[derive(Clone, ::core::fmt::Debug)]\nstruct Pair { secret: [u8; 32] }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/material.rs",
+                line: 2,
+                says: "the field secret of Pair is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "Debug derived under cfg_attr, nested",
             files: &[(
                 "crates/atomos-engine/src/material.rs",
@@ -162,30 +192,50 @@ pub(crate) const PRINTED: Rule = Rule {
                  struct Pair { password: Option<&'static str> }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/material.rs",
+                line: 2,
+                says: "the field password of Pair is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a union's field",
             files: &[(
                 "crates/atomos-engine/src/material.rs",
                 "#[derive(Debug)]\nunion Held { psk: [u8; 32], number: u64 }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/material.rs",
+                line: 2,
+                says: "the field psk of Held is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a struct written in a function's body",
             files: &[(
                 "crates/atomos-engine/src/material.rs",
                 "fn f() { #[derive(Debug)] struct Pair { secret_key: Box<[u8]> } }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/material.rs",
+                line: 1,
+                says: "the field secret_key of Pair is named as a secret",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-engine/src/material.rs", "struct {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/material.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "secrets held by the secret types",
             files: &[(
@@ -253,7 +303,7 @@ pub(crate) const PRINTED: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Every field of a derived `Debug` in the code of the crates, outside the
@@ -620,7 +670,7 @@ mod tests {
     #[test]
     fn a_finding_of_each_rule_names_its_place_and_what_to_do() {
         let said = |rule: &Rule, case: usize| -> Vec<String> {
-            (rule.check)(&rule.breakers[case].tree())
+            (rule.check)(&rule.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -631,71 +681,9 @@ mod tests {
                 "crates/atomos-engine/src/peers.rs:2:26: the field private of Joining is named as \
                  a secret and holds it as plain text or bytes, which the derived Debug prints; \
                  hold it in atomos_secret::SecretBox, SecretString, Bytes or Key, whose Debug \
-                 withholds it, or write the Debug by hand (C-SECRET-1, §5d.48)"
+                 withholds it, or write the Debug by hand (C-SECRET-1)"
             ]
         );
-    }
-
-    /// What each breaker of each rule is found for: its name, and how each
-    /// of its findings' messages starts.
-    const FOUND_FOR: &[(&str, &str)] = &[
-        (
-            "a private key held as text",
-            "the field private of Joining is named as a secret",
-        ),
-        (
-            "a key held as bytes",
-            "the field key of Session is named as a secret",
-        ),
-        (
-            "a struct of one field named for its secret",
-            "the field 0 of Password is named as a secret",
-        ),
-        (
-            "an Authorization header's value",
-            "the field authorization of Update::Dyndns2 is named as a secret",
-        ),
-        (
-            "a variant of one field named for its secret",
-            "the field 0 of Given::Token is named as a secret",
-        ),
-        (
-            "Debug derived by its full path",
-            "the field secret of Pair is named as a secret",
-        ),
-        (
-            "Debug derived under cfg_attr, nested",
-            "the field password of Pair is named as a secret",
-        ),
-        (
-            "a union's field",
-            "the field psk of Held is named as a secret",
-        ),
-        (
-            "a struct written in a function's body",
-            "the field secret_key of Pair is named as a secret",
-        ),
-        ("a file that does not parse", "is no Rust the rule can read"),
-    ];
-
-    #[test]
-    fn each_breaker_is_found_for_what_it_breaks_not_for_being_unread() {
-        let breakers: Vec<_> = [PRINTED]
-            .iter()
-            .flat_map(|rule| rule.breakers.iter().map(move |breaker| (rule, breaker)))
-            .collect();
-        assert_eq!(breakers.len(), FOUND_FOR.len());
-        for ((rule, breaker), (name, starts)) in breakers.into_iter().zip(FOUND_FOR) {
-            assert_eq!(breaker.name, *name);
-            let found = (rule.check)(&breaker.tree());
-            assert!(
-                !found.is_empty()
-                    && found
-                        .iter()
-                        .all(|finding| finding.message.starts_with(starts)),
-                "{name}: {found:?}"
-            );
-        }
     }
 
     #[test]

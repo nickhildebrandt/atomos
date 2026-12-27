@@ -25,7 +25,7 @@ use std::collections::BTreeMap;
 
 use crate::syntax;
 use crate::test_code::CRATES;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-INVENTORY-2";
@@ -39,9 +39,9 @@ const PLACES: &[&str] = &[LIST, CRATES];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}7 core",
-    holds: "every row of ci/core-paths.tsv names a Rust file of the crates, once, with a why \
+    statement: "every row of ci/core-paths.tsv names a Rust file of the crates, once, with a why \
             of its own",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): the list equals files the tree holds, each
     // once.
     class: Class::Positive,
@@ -49,16 +49,21 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a core path that is no file",
             files: &[
                 (LIST, "# The core.\ncrates/a/src/gone.rs\tthe planner\n"),
                 ("crates/a/src/plan.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 2,
+                says: "which does not exist",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a core path named twice",
             files: &[
                 (
@@ -68,24 +73,39 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/src/plan.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 3,
+                says: "again, first on line 1",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row without its reason",
             files: &[
                 (LIST, "crates/a/src/plan.rs\n"),
                 ("crates/a/src/plan.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "without why it is of the core",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a core path that is no Rust file of the crates",
             files: &[
                 (LIST, "crates/a/Cargo.toml\tthe manifest\n"),
                 ("crates/a/Cargo.toml", "[package]\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 1,
+                says: "which is no Rust file of the crates",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reason that says nothing, and a reason another row gives",
             files: &[
                 (
@@ -98,19 +118,41 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/src/run.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 1,
+                    says: "without why it is of the core",
+                },
+                Expected {
+                    path: LIST,
+                    line: 3,
+                    says: "the reason line 2 gives",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[("crates/a/src/plan.rs", "fn f() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "is no file of the tree, and the core",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list of no row",
             files: &[(LIST, "# The core.\n\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "names no file: a core of nothing holds nothing",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "every core path a file, once, with why",
         files: &[
             (
@@ -121,7 +163,7 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/a/src/keys.rs", "fn f() {}\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// Every row of the list that breaks the rule, and the list itself where
@@ -224,6 +266,7 @@ mod tests {
     fn each_breaker_is_found_at_the_row_that_breaks_the_rule() {
         let said: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|breaker| {
                 check(&breaker.tree())
@@ -238,35 +281,35 @@ mod tests {
                 vec![
                     "ci/core-paths.tsv:2:0: names crates/a/src/gone.rs, which does not exist \
                      (\u{a7}7): name the file the code moved to, or take the row out with the \
-                     reason in the commit (C-INVENTORY-2, \u{a7}7 core)"
+                     reason in the commit (C-INVENTORY-2)"
                 ],
                 vec![
                     "ci/core-paths.tsv:3:0: names crates/a/src/plan.rs again, first on line 1: a \
                      file named twice counts twice in the core's figure; take this row out \
-                     (C-INVENTORY-2, \u{a7}7 core)"
+                     (C-INVENTORY-2)"
                 ],
                 vec![
                     "ci/core-paths.tsv:1:0: names crates/a/src/plan.rs without why it is of the \
-                     core: write <path>\\t<why> (C-INVENTORY-2, \u{a7}7 core)"
+                     core: write <path>\\t<why> (C-INVENTORY-2)"
                 ],
                 vec![
                     "ci/core-paths.tsv:1:0: names crates/a/Cargo.toml, which is no Rust file of \
                      the crates: the core is the crates' code that coverage measures and \
-                     mutants change (C-INVENTORY-2, \u{a7}7 core)"
+                     mutants change (C-INVENTORY-2)"
                 ],
                 vec![
                     "ci/core-paths.tsv:1:0: names crates/a/src/plan.rs without why it is of the \
-                     core: write <path>\\t<why> (C-INVENTORY-2, \u{a7}7 core)",
+                     core: write <path>\\t<why> (C-INVENTORY-2)",
                     "ci/core-paths.tsv:3:0: gives crates/a/src/run.rs the reason line 2 gives: \
-                     say what makes this file of the core, as no other row says it (C-INVENTORY-2, \u{a7}7 core)"
+                     say what makes this file of the core, as no other row says it (C-INVENTORY-2)"
                 ],
                 vec![
                     "ci/core-paths.tsv:0:0: is no file of the tree, and the core (\u{a7}7) is \
-                     what it names: restore the list (C-INVENTORY-2, \u{a7}7 core)"
+                     what it names: restore the list (C-INVENTORY-2)"
                 ],
                 vec![
                     "ci/core-paths.tsv:0:0: names no file: a core of nothing holds nothing \
-                     (\u{a7}10); list the core's files (C-INVENTORY-2, \u{a7}7 core)"
+                     (\u{a7}10); list the core's files (C-INVENTORY-2)"
                 ],
             ]
         );
@@ -284,7 +327,7 @@ mod tests {
             said,
             [
                 "ci/core-paths.tsv:0:0: is no text the rule can read (invalid utf-8 sequence of 1 \
-              bytes from index 0) (C-INVENTORY-2, \u{a7}7 core)"
+              bytes from index 0) (C-INVENTORY-2)"
             ]
         );
         tree.insert(

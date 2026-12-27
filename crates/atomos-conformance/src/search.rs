@@ -36,7 +36,7 @@ use atomos_xml::{Bounds, Element, Spaces};
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id, its number in the desktop's rulebook.
 const ID: &str = "R23.4";
@@ -372,9 +372,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: ID,
-    holds: "a search entry's search and its keys are joined through the kit's search::Search, \
-            so that Enter acts on what is typed",
+    statement: "a search entry's search and its keys are joined through the kit's \
+                search::Search, so that Enter acts on what is typed",
+    verifies: &[],
     // A construction (decision 0279): the kit's Search searches what is
     // typed before a key acts, and no other code joins a search entry.
     class: Class::Construction,
@@ -387,16 +387,21 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an app's search joined by hand",
             files: &[(
                 "crates/atomos-alpha/src/window/mod.rs",
                 "fn f(entry: &gtk::SearchEntry) { entry.connect_search_changed(|_| {}); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/window/mod.rs",
+                line: 1,
+                says: "joins a search entry's search-changed by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a match's key joined by hand inside a macro",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -404,8 +409,13 @@ pub(crate) const RULE: Rule = Rule {
                  glib::clone!(move || entry.connect_previous_match(|_| {}));\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "joins a search entry's previous-match by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a search joined by the signal's name",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -413,8 +423,13 @@ pub(crate) const RULE: Rule = Rule {
                  entry.connect_closure(\"next-match\", false, glib::closure_local!(|| ()));\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "names a search entry's next-match",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the Enter of an entry the kit joins, joined by hand",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -423,8 +438,13 @@ pub(crate) const RULE: Rule = Rule {
                  imp.search_entry.get().connect_activate(|_| {});\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 3,
+                says: "joins the Enter of imp.search_entry, which Search::new joins, by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an interface definition that binds a search entry's search",
             files: &[(
                 "crates/atomos-alpha/data/ui/window.ui",
@@ -434,8 +454,13 @@ pub(crate) const RULE: Rule = Rule {
                  </object></child></template></interface>",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/data/ui/window.ui",
+                line: 0,
+                says: "binds search-changed of the GtkSearchEntry search",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an interface definition that binds a search entry's Enter",
             files: &[(
                 "crates/atomos-alpha/data/ui/window.ui",
@@ -443,22 +468,38 @@ pub(crate) const RULE: Rule = Rule {
                  <signal name=\"activate\" handler=\"entered\"/></object></interface>",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/data/ui/window.ui",
+                line: 0,
+                says: "binds activate of the GtkSearchEntry without an id, which searches on no \
+                       changed",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f( {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an interface definition that does not parse",
             files: &[(
                 "crates/atomos-alpha/data/ui/window.ui",
                 "<interface><object>",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/data/ui/window.ui",
+                line: 0,
+                says: "is no interface definition the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the kit's search module, which joins",
             files: &[(
@@ -515,7 +556,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -564,7 +605,7 @@ mod tests {
     #[test]
     fn what_it_finds_says_where_and_why() {
         let said = |case: usize| {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()

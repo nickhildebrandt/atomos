@@ -531,7 +531,7 @@ fn the_ledger_only_grows() {
         ["ci/quarantine-entries.tsv:3:0: the row of \
           atomos-files/test/window/browser::tests::a_window_opens entered 2026-12-01 that the \
           ledger before holds is gone or changed: the ledger only grows, so that no cause enters \
-          twice -- put the row back as it was (C-QUARANTINE-1, \u{a7}10)"]
+          twice -- put the row back as it was (C-QUARANTINE-1)"]
     );
     assert_eq!(proven(&base, &Tree::new(), "2026-12-23").len(), 1);
 }
@@ -823,12 +823,12 @@ fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_
              atomos-files/test/window/browser::tests::a_window_opens entered 2026-12-01 that the \
              ledger before holds is gone or changed: the ledger only grows, so that no cause \
              enters twice -- put the row back as it was -- by one, against the base \
-             (C-QUARANTINE-1, \u{a7}10)",
+             (C-QUARANTINE-1)",
             "ci/quarantine-entries.tsv:3:0: the row of \
              atomos-files/test/window/browser::tests::a_window_opens entered 2026-12-01 that the \
              ledger before holds is gone or changed: the ledger only grows, so that no cause \
              enters twice -- put the row back as it was -- by two, against one \
-             (C-QUARANTINE-1, \u{a7}10)"
+             (C-QUARANTINE-1)"
         ]
     );
     let mut empty = Tree::new();

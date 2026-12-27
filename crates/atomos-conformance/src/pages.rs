@@ -37,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pulldown_cmark::{Event, Options, Parser, Tag};
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-DOCS-1";
@@ -55,9 +55,9 @@ const PLACES: &[&str] = &["docs/", "manual/src/"];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: ID,
-    holds: "every page under docs/ is reached by links from docs/README.md or \
-            manual/src/SUMMARY.md",
+    statement: "every page under docs/ is reached by links from docs/README.md or \
+                manual/src/SUMMARY.md",
+    verifies: &[],
     // It states what the documentation is: one graph of pages, every
     // page reached from an entry, against the tree's links.
     class: Class::Positive,
@@ -65,8 +65,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     set: Set::Docs,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a page no page links",
             files: &[
                 ("docs/README.md", "# atomos\n\n[The plan](plan.md)\n"),
@@ -75,8 +75,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("manual/src/SUMMARY.md", "# Summary\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/orphan.md",
+                line: 0,
+                says: "no link leads here",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a page linked only by a page nothing reaches",
             files: &[
                 ("docs/README.md", "# atomos\n"),
@@ -85,8 +90,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("manual/src/SUMMARY.md", "# Summary\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/island.md",
+                    line: 0,
+                    says: "no link leads here",
+                },
+                Expected {
+                    path: "docs/other.md",
+                    line: 0,
+                    says: "no link leads here",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a link written inside a code block, which is no link",
             files: &[
                 ("docs/README.md", "```text\n[Hidden](hidden.md)\n```\n"),
@@ -94,17 +111,34 @@ pub(crate) const RULE: Rule = Rule {
                 ("manual/src/SUMMARY.md", "# Summary\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/hidden.md",
+                line: 0,
+                says: "no link leads here",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the brain's entry missing",
             files: &[
                 ("docs/plan.md", "# The plan\n"),
                 ("manual/src/SUMMARY.md", "# Summary\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/README.md",
+                    line: 0,
+                    says: "an entry every page of the brain is reached from, is not in the tree",
+                },
+                Expected {
+                    path: "docs/plan.md",
+                    line: 0,
+                    says: "no link leads here",
+                },
+            ]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "every page reached, by a path, a reference, a directory and an anchor",
             files: &[
@@ -137,7 +171,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// The rule over the tree.

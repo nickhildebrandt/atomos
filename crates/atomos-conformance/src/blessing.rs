@@ -43,7 +43,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-GOLDEN-1";
@@ -485,10 +485,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 32 blessing",
-    holds: "a golden file is compared and written by atomos_testkit::golden alone: the variable \
-            ATOMOS_BLESS is read by it alone, a mode named by the harnesses alone, and no golden \
-            file read is compared outside them",
+    statement: "a golden file is compared and written by atomos_testkit::golden alone: the variable \
+                ATOMOS_BLESS is read by it alone, a mode named by the harnesses alone, and no golden \
+                file read is compared outside them",
+    verifies: &[],
     // A construction (decision 0279): the one function is the way, and no
     // test names a mode of its own.
     class: Class::Construction,
@@ -501,8 +501,8 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a test that blesses a golden of its own by the mode",
             files: &[(
                 "crates/atomos-alpha/tests/golden.rs",
@@ -511,8 +511,13 @@ pub(crate) const RULE: Rule = Rule {
                  std::fs::write(path, made).expect(\"written\");\n    }\n}",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/golden.rs",
+                line: 2,
+                says: "a golden compared or written past the one compare-or-bless",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the variable read by its name, by the testkit's constant and in an assertion, \
                    and the mode asked through an import in a unit test",
             files: &[
@@ -529,16 +534,38 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 4,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/seeds.rs",
+                    line: 2,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/seeds.rs",
+                    line: 4,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse and asks the mode",
             files: &[(
                 "crates/atomos-alpha/tests/broken.rs",
                 "fn f( { Mode::asked() }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/broken.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 5",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the variable read by its imported constant in a macro body of items and by \
                    its name in an assertion, and a mode named to the function underneath and in \
                    a pattern",
@@ -551,8 +578,35 @@ pub(crate) const RULE: Rule = Rule {
                  fn k() { assert!(std::env::var(\"ATOMOS_BLESS\").is_err()); }",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/blessed.rs",
+                    line: 4,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/blessed.rs",
+                    line: 6,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/blessed.rs",
+                    line: 6,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/blessed.rs",
+                    line: 7,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/blessed.rs",
+                    line: 8,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the function underneath called with a mode a test is handed, in a file that \
                    names no mode's word",
             files: &[(
@@ -560,8 +614,20 @@ pub(crate) const RULE: Rule = Rule {
                 "fn f(m: atomos_testkit::golden::Mode) { golden::compared(m, p, b, |_| None); }",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/judged.rs",
+                    line: 1,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/judged.rs",
+                    line: 1,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a golden included as text, compared in an assertion, and so within a call",
             files: &[(
                 "crates/atomos-alpha/tests/strings.rs",
@@ -569,16 +635,33 @@ pub(crate) const RULE: Rule = Rule {
                  fn g() { assert_eq!(made(), String::from(include_str!(\"golden/case.txt\"))); }",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/strings.rs",
+                    line: 1,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/strings.rs",
+                    line: 2,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a golden included as bytes, compared by ==",
             files: &[(
                 "crates/atomos-alpha/tests/bytes.rs",
                 "fn f() -> bool { made() == include_bytes!(\"golden/case.bin\") }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/bytes.rs",
+                line: 1,
+                says: "a golden compared or written past the one compare-or-bless",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a golden read as text, compared in an assertion's condition",
             files: &[(
                 "crates/atomos-alpha/tests/text.rs",
@@ -586,8 +669,13 @@ pub(crate) const RULE: Rule = Rule {
                  made()); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/text.rs",
+                line: 1,
+                says: "a golden compared or written past the one compare-or-bless",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a golden read as bytes by a path made of the package's, compared by != in a \
                    property test's body",
             files: &[(
@@ -597,9 +685,21 @@ pub(crate) const RULE: Rule = Rule {
                  fn g() -> bool { std::fs::read(\"tests/golden/case.bin\").ok() != Some(made(0)) }",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/read.rs",
+                    line: 2,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/read.rs",
+                    line: 4,
+                    says: "a golden compared or written past the one compare-or-bless",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the one reader, the harnesses' modes, held outputs, another mode made, another \
                constant read, the variable set and said, and its name in another call",
         files: &[
@@ -652,7 +752,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -662,7 +762,7 @@ mod tests {
     /// Verifies: REQ-CI-797. Technique: fault-injection. Oracle: specification.
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
@@ -670,7 +770,7 @@ mod tests {
                  one compare-or-bless: a test holds its output by \
                  atomos_testkit::golden::held or held_by, which alone read ATOMOS_BLESS, \
                  compare and say what differs, and only the harnesses name a mode or call \
-                 golden::compared (C-GOLDEN-1, \u{a7}5d rule 32 blessing)"
+                 golden::compared (C-GOLDEN-1)"
             ]
         );
     }
@@ -679,7 +779,7 @@ mod tests {
     #[test]
     fn each_reading_and_asking_of_a_breaker_is_found_at_its_place() {
         let at = |index: usize| {
-            (RULE.check)(&RULE.breakers[index].tree())
+            (RULE.check)(&RULE.breakers.all()[index].tree())
                 .iter()
                 .map(|finding| (finding.path.clone(), finding.line, finding.column))
                 .collect::<Vec<_>>()

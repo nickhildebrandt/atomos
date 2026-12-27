@@ -10,7 +10,7 @@
 //! gone is a finding: its row goes with the code.
 
 use crate::listed::Listed;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §10.
 const ID: &str = "C-TEMPORARY-1";
@@ -29,17 +29,17 @@ const HEADER: &str = "# kind: exceptions\n# columns:\tpath\twhy\n";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}10 temporary code",
-    holds: "every row of ci/temporary-code.tsv names code the tree holds: a file, or a folder \
-            with a file beneath it",
+    statement: "every row of ci/temporary-code.tsv names code the tree holds: a file, or a \
+                folder with a file beneath it",
+    verifies: &["REQ-CI-600"],
     // Positive (decision 0279): each row is matched to the code it names.
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[""],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a row whose folder is gone",
             files: &[(
                 LIST,
@@ -47,8 +47,13 @@ pub(crate) const RULE: Rule = Rule {
                  2027-01-16\trow: M0.8\tthe program of a move\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 3,
+                says: "names crates/a/src/gone, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose file is gone, its folder's other files there",
             files: &[
                 (
@@ -59,8 +64,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/src/kept.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 3,
+                says: "names crates/a/src/gone.rs, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose path is a prefix of another folder alone",
             files: &[
                 (
@@ -71,14 +81,24 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/src/moved/mod.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 3,
+                says: "names crates/a/src/move, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[("crates/a/src/lib.rs", "fn f() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "is no file of the tree, and the rule reads its exceptions there",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a folder and a file the tree holds",
             files: &[
@@ -98,7 +118,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[(LIST, HEADER)],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Whether `tree` holds code at `path`: the file, or a file beneath the
@@ -144,7 +164,7 @@ mod tests {
     #[test]
     fn a_gone_path_is_said_at_its_row() {
         let said = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -153,7 +173,7 @@ mod tests {
             said(0),
             [
                 "ci/temporary-code.tsv:3:0: names crates/a/src/gone, which the tree does not \
-                 hold: its row goes with the code (C-TEMPORARY-1, §10 temporary code)"
+                 hold: its row goes with the code (C-TEMPORARY-1)"
             ]
         );
         assert_eq!(said(1).len(), 1);

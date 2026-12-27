@@ -68,7 +68,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use crate::lists::finding as at;
 use crate::manifests;
 use crate::owners::{self, Kind, Row, is_crate};
-use crate::{Class, Finding, Reach, Rule, Set, Tree, syntax};
+use crate::{Cases, Class, Finding, Reach, Rule, Set, Tree, syntax};
 
 /// The id of the rule over the owners.
 const OWNERSHIP: &str = "C-FORMATS-1";
@@ -1078,15 +1078,15 @@ fn fuzzed(tree: &Tree) -> Vec<Finding> {
 /// C-FORMATS-1: the table's owners and libraries held to the tree.
 pub(crate) const OWNERS: Rule = Rule {
     id: OWNERSHIP,
-    paragraph: "\u{a7}4",
-    holds: "every data format of ci/formats.tsv has one owner, a crate of the workspace whose \
-            built code depends on its libraries; each library is a package of the lock, read \
-            by one row and written by one, refused by no row of ci/owners.tsv; each crate let \
-            in beside the owners -- a foreign \
-            crate that builds on a library, a crate whose tests alone take it as a reference, \
-            the fuzz project where a target of the row uses it, a debt of \
-            ci/format-dependents.tsv -- depends on it as the row says, and the fuzz project \
-            depends on no library whose row does not name it",
+    statement: "every data format of ci/formats.tsv has one owner, a crate of the workspace whose \
+                built code depends on its libraries; each library is a package of the lock, read \
+                by one row and written by one, refused by no row of ci/owners.tsv; each crate let \
+                in beside the owners -- a foreign \
+                crate that builds on a library, a crate whose tests alone take it as a reference, \
+                the fuzz project where a target of the row uses it, a debt of \
+                ci/format-dependents.tsv -- depends on it as the row says, and the fuzz project \
+                depends on no library whose row does not name it",
+    verifies: &[],
     // A construction (decision 0279 §2): cargo-deny refuses each library to
     // every crate but its owner over the resolved graph, from the entries
     // this table generates (§7a rule 17); this holds the table to the tree.
@@ -1095,17 +1095,17 @@ pub(crate) const OWNERS: Rule = Rule {
     reach: Reach::Tree,
     places: OWNERSHIP_PLACES,
     check: owned,
-    breakers: cases::OWNERS_BREAKERS,
-    passers: cases::OWNERS_PASSERS,
+    breakers: Cases::of(cases::OWNERS_BREAKERS),
+    passers: Cases::of(cases::OWNERS_PASSERS),
 };
 
 /// C-FORMATS-2: every format read fuzzed through its owner.
 pub(crate) const FUZZ: Rule = Rule {
     id: FUZZING,
-    paragraph: "\u{a7}4",
-    holds: "every format of ci/formats.tsv its owner reads names a fuzz target, and each it \
-            names is a [[bin]] of fuzz/Cargo.toml at targets/<name>.rs that names the owner's \
-            crate",
+    statement: "every format of ci/formats.tsv its owner reads names a fuzz target, and each it \
+                names is a [[bin]] of fuzz/Cargo.toml at targets/<name>.rs that names the owner's \
+                crate",
+    verifies: &[],
     // A property over the inventory of the tests (decision 0279 §2): every
     // reader of a format has a fuzz target.
     class: Class::TestRegistry,
@@ -1113,8 +1113,8 @@ pub(crate) const FUZZ: Rule = Rule {
     reach: Reach::Tree,
     places: FUZZING_PLACES,
     check: fuzzed,
-    breakers: cases::FUZZ_BREAKERS,
-    passers: cases::FUZZ_PASSERS,
+    breakers: Cases::of(cases::FUZZ_BREAKERS),
+    passers: Cases::of(cases::FUZZ_PASSERS),
 };
 
 #[cfg(test)]

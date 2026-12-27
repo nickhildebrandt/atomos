@@ -21,9 +21,9 @@ use super::{function_at, sources};
 use crate::syntax::{is_test_function_attribute, place, unraw};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, streams};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
-/// The paragraph.
+/// The rule's id (decision 0279).
 const ID: &str = "C-TESTCODE-1";
 
 /// The fewest words a test's name has.
@@ -32,8 +32,8 @@ const FEWEST: usize = 3;
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 21",
-    holds: "a test is named as the sentence it proves, in three words at the least",
+    statement: "a test is named as the sentence it proves, in three words at the least",
+    verifies: &["REQ-CI-42"],
     // Positive (decision 0279): each test's name is a sentence, matched
     // against the rule's measure of one.
     class: Class::Positive,
@@ -44,38 +44,58 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: &[CRATES],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a test of two words",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_works() {}\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 4,
+                says: "names a test it_works, which is no sentence",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an async test of a runtime's attribute, its parts empty between underscores",
             files: &[(
                 "crates/atomos-a/tests/run.rs",
                 "#[tokio::test]\n#[ignore]\npub async\tfn __answers__twice() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/run.rs",
+                line: 3,
+                says: "names a test __answers__twice, which is no sentence",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a property test of one word",
             files: &[(
                 "crates/atomos-a/tests/laws.rs",
                 "proptest! {\n    #[test]\n    fn involution(x in 0u8..) {}\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/laws.rs",
+                line: 3,
+                says: "names a test involution, which is no sentence",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file the lexer refuses",
             files: &[("crates/atomos-a/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "tests named as sentences, and tests in comments, strings and macros' patterns",
         files: &[
             (
@@ -92,7 +112,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// Every test in `tree` whose name has fewer than [`FEWEST`] words.
@@ -151,7 +171,7 @@ mod tests {
     fn short(at: &str, name: &str) -> String {
         format!(
             "{at}: names a test {name}, which is no sentence: name it as the sentence it proves, \
-             three words at the least -- what holds, of what (C-TESTCODE-1, \u{a7}5d rule 21)"
+             three words at the least -- what holds, of what (C-TESTCODE-1)"
         )
     }
 
@@ -163,6 +183,7 @@ mod tests {
     fn each_breaker_is_found_at_the_test_s_name() {
         let said: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| {
                 let mut found: Vec<String> = check(&case.tree())
@@ -185,7 +206,7 @@ mod tests {
                 vec![
                     "crates/atomos-a/src/lib.rs:0:0: is no Rust the rule can read (line 1, \
                      column 10: cannot parse string into token stream; the compiler refuses it \
-                     too) (C-TESTCODE-1, \u{a7}5d rule 21)"
+                     too) (C-TESTCODE-1)"
                         .to_owned()
                 ],
             ]
@@ -219,7 +240,7 @@ mod tests {
             found(&[("fuzz/targets/a.rs", "#[test]\nfn short() {}\n")]),
             [
                 "crates/:0:0: holds no Rust file to read: nothing to read is no pass \
-                 (C-TESTCODE-1, \u{a7}5d rule 21)"
+                 (C-TESTCODE-1)"
             ]
         );
         let mut tree = Tree::new();
@@ -252,7 +273,7 @@ mod tests {
         #[test]
         fn a_well_named_file_added_changes_no_finding(words in 3usize..8) {
             let name = vec!["word"; words].join("_");
-            let base = RULE.breakers[0].tree();
+            let base = RULE.breakers.all()[0].tree();
             let mut grown = base.clone();
             grown.insert(
                 "crates/atomos-b/tests/more.rs",

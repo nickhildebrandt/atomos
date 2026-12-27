@@ -27,7 +27,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use crate::syntax::{is_test_attribute, lexed};
 use crate::test_code::{CRATES, TestCode};
 use crate::unsafety::{attribute, links};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-PANIC-1";
@@ -51,22 +51,27 @@ const GROUP: &str = "clippy::restriction";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}6",
-    holds: "nothing of the product lifts clippy's unwrap_used or expect_used, which the clippy \
-            stage's pass over the product's code denies: the compiler holds the calls outside \
-            the tests",
+    statement: "nothing of the product lifts clippy's unwrap_used or expect_used, which the \
+                clippy stage's pass over the product's code denies: the compiler holds the calls \
+                outside the tests",
+    verifies: &["REQ-CI-42"],
     class: Class::Construction,
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a product's file that does not lex",
             files: &[("crates/atomos-a/src/lib.rs", "fn f() { \"open }\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an expect of the product's that lifts one",
             files: &[
                 ("crates/atomos-a/src/lib.rs", "//! A crate.\nmod plan;\n"),
@@ -76,8 +81,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "lifts clippy::unwrap_used, which \u{a7}6 never lifts outside the tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module's own allow of the group, under a predicate",
             files: &[
                 ("crates/atomos-a/src/lib.rs", "//! A crate.\nmod plan;\n"),
@@ -87,16 +97,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/plan.rs",
+                line: 1,
+                says: "lifts clippy::restriction, which \u{a7}6 never lifts outside the tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a warn inside a function's body",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn f() { #[warn(clippy::expect_used)] let x = 1; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "lifts clippy::expect_used, which \u{a7}6 never lifts outside the tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift by the former name clippy::option_expect_used",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -104,8 +124,14 @@ pub(crate) const RULE: Rule = Rule {
                  fn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "lifts clippy::option_expect_used, which \u{a7}6 never lifts outside the \
+                       tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift by the former name clippy::option_unwrap_used",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -113,8 +139,14 @@ pub(crate) const RULE: Rule = Rule {
                  fn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "lifts clippy::option_unwrap_used, which \u{a7}6 never lifts outside the \
+                       tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift by the former name clippy::result_expect_used",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -122,8 +154,14 @@ pub(crate) const RULE: Rule = Rule {
                  fn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "lifts clippy::result_expect_used, which \u{a7}6 never lifts outside the \
+                       tests",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift by the former name clippy::result_unwrap_used",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -131,9 +169,15 @@ pub(crate) const RULE: Rule = Rule {
                  fn f() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "lifts clippy::result_unwrap_used, which \u{a7}6 never lifts outside the \
+                       tests",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a product that denies both and lifts nothing",
             files: &[
@@ -167,7 +211,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// The lint attribute `body` is -- its level and the paths of the lints it
@@ -324,7 +368,7 @@ mod tests {
     /// specification -- §6, one finding per lifting attribute at its place.
     #[test]
     fn each_lift_is_said_once_where_it_is() {
-        for breaker in RULE.breakers {
+        for breaker in RULE.breakers.all() {
             let found = check(&breaker.tree());
             let last = breaker.files[breaker.files.len() - 1].0;
             assert!(

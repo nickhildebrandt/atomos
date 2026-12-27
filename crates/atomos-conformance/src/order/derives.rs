@@ -20,7 +20,7 @@ use std::ops::Range;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 
 use super::{PLACES, Source, every_file};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 pub(super) const ID: &str = "C-FORM-3";
@@ -44,9 +44,9 @@ const SERDE: [&str; 2] = ["Serialize", "Deserialize"];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 24",
-    holds: "a derive lists std's traits in std's order, then serde's, then any other crate's by \
-            name, then the error derive",
+    statement: "a derive lists std's traits in std's order, then serde's, then any other crate's \
+                by name, then the error derive",
+    verifies: &[],
     // Positive (decision 0279): the order is stated, and every list is
     // held to it.
     class: Class::Positive,
@@ -57,64 +57,99 @@ pub(crate) const RULE: Rule = Rule {
     },
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "std's traits out of std's order",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "#[derive(Clone, Debug)]\nstruct A;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 1,
+                says: "derives Clone, Debug; the order is Debug, Clone",
+            }]),
         },
-        Case {
+        Breaker {
             name: "serde's derive before std's",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "#[derive(Serialize, Debug)]\nstruct A;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 1,
+                says: "derives Serialize, Debug; the order is Debug, Serialize",
+            }]),
         },
-        Case {
+        Breaker {
             name: "serde's two in the other order, by their paths",
             files: &[(
                 "fuzz/targets/plan.rs",
                 "#[derive(serde::Deserialize, serde::Serialize)]\nstruct A;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/plan.rs",
+                line: 1,
+                says: "the order is serde::Serialize, serde::Deserialize",
+            }]),
         },
-        Case {
+        Breaker {
             name: "another crate's derive before serde's",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "#[derive(Debug, Parser, Serialize)]\nstruct A;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 1,
+                says: "the order is Debug, Serialize, Parser",
+            }]),
         },
-        Case {
+        Breaker {
             name: "other crates' derives out of the order of their names",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "#[derive(Debug, zeroize::ZeroizeOnDrop, clap::Args)]\nstruct A;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 1,
+                says: "the order is Debug, clap::Args, zeroize::ZeroizeOnDrop",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the error derive before another",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "#[derive(thiserror::Error, Debug)]\nenum E {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 1,
+                says: "the order is Debug, thiserror::Error",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a derive in a cfg_attr out of order",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "#[cfg_attr(test, inline, derive(Clone, Debug))]\nstruct A;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 1,
+                says: "derives Clone, Debug; the order is Debug, Clone",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a derive a macro writes, out of order",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
@@ -122,22 +157,37 @@ pub(crate) const RULE: Rule = Rule {
                  };\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 3,
+                says: "derives Hash, Eq; the order is Eq, Hash",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that is no Rust",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
                 "#[derive(Debug)\nstruct A;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/src/plan.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a tree with no Rust file",
             files: &[("README.md", "#[derive(Clone, Debug)]\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "*.rs",
+                line: 0,
+                says: "the tree holds no Rust file",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "every tier in its order",
             files: &[(
@@ -171,7 +221,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Where a derive stands in a list: its tier, then its place in the tier,

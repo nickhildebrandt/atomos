@@ -31,13 +31,14 @@
 //!   the day of the run ([`ChangeRule::held`]) is judged once, of the last
 //!   step.
 //!
-//! A rule's cases are [`Pair`]s of trees, the base and one step, a breaker
-//! each that it must find and a passer each that it must pass, held by the
-//! same registry test as the rules over one tree.
+//! A rule's cases are pairs of trees, the base and one step:
+//! [`PairBreaker`]s, each with the findings it must make of it, and
+//! [`Pair`]s, each of which it must pass, held by the same registry test as
+//! the rules over one tree.
 
 use std::collections::BTreeSet;
 
-use crate::{Class, Day, Finding, Tree};
+use crate::{Cases, Class, Day, Expected, Finding, Tree};
 
 /// One step of a change: the tree a commit holds, or the index, against
 /// the tree just before it.
@@ -136,15 +137,13 @@ pub struct Compared {
     pub grown: fn(&Change<'_>) -> Vec<Finding>,
 }
 
-/// A change a rule is asked about by its own test: the files of the base
-/// and of one step written out in the rule's source, and the day.
+/// A change a rule is asked about by its own test and must pass: the files
+/// of the base and of one step written out in the rule's source, and the
+/// day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pair {
     /// What the case is, as a sentence.
     pub name: &'static str,
-    /// What a finding of a breaker says, in part: that it is found for the
-    /// reason its name gives. Nothing for a passer.
-    pub says: &'static str,
     /// The base's files: each path from the root, and its text.
     pub base: &'static [(&'static str, &'static str)],
     /// The step's files, likewise.
@@ -159,37 +158,71 @@ impl Pair {
     /// the calendar.
     #[must_use]
     pub fn history(&self) -> Option<History> {
-        let step = |name: &str, files: &[(&str, &str)]| {
-            let mut tree = Tree::new();
-            for (path, text) in files {
-                tree.insert(*path, text.as_bytes());
-            }
-            Step {
-                name: name.to_owned(),
-                tree,
-            }
-        };
-        let base = step("the base", self.base);
-        Some(History {
-            start: Some(base.clone()),
-            base,
-            steps: vec![step("the change", self.tree)],
-            today: Day::written(self.today)?,
-        })
+        history_of(self.base, self.tree, self.today)
     }
 }
 
-/// A rule of the repository over a change.
+/// A change that breaks a rule, written out as a [`Pair`] is, with every
+/// finding the rule must make of it ([`crate::Breaker`]'s, over a change).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PairBreaker {
+    /// What the case is, as a sentence.
+    pub name: &'static str,
+    /// The base's files: each path from the root, and its text.
+    pub base: &'static [(&'static str, &'static str)],
+    /// The step's files, likewise.
+    pub tree: &'static [(&'static str, &'static str)],
+    /// The day of the run, `YYYY-MM-DD`.
+    pub today: &'static str,
+    /// The findings the rule makes of it, each once, and no others --
+    /// written from the rule's message, never taken from a run.
+    pub expects: Cases<Expected>,
+}
+
+impl PairBreaker {
+    /// The case as a history of one step, as [`Pair::history`] makes it;
+    /// none where its day is no day of the calendar.
+    #[must_use]
+    pub fn history(&self) -> Option<History> {
+        history_of(self.base, self.tree, self.today)
+    }
+}
+
+/// The history of one step, `the change`, from `base` to `tree` on
+/// `today`, the base being where the change starts; none where `today` is
+/// no day of the calendar.
+fn history_of(base: &[(&str, &str)], tree: &[(&str, &str)], today: &str) -> Option<History> {
+    let step = |name: &str, files: &[(&str, &str)]| {
+        let mut tree = Tree::new();
+        for (path, text) in files {
+            tree.insert(*path, text.as_bytes());
+        }
+        Step {
+            name: name.to_owned(),
+            tree,
+        }
+    };
+    let base = step("the base", base);
+    Some(History {
+        start: Some(base.clone()),
+        base,
+        steps: vec![step("the change", tree)],
+        today: Day::written(today)?,
+    })
+}
+
+/// A rule of the repository over a change, in the shape of
+/// [`crate::Rule`]'s.
 #[derive(Debug, Clone, Copy)]
 pub struct ChangeRule {
     /// Its id (decision 0279, section 1), as [`crate::Rule::id`]: the key
     /// its findings name it by, `C-LISTS-1`; unique across both lists of
     /// rules, which the crate holds when it compiles.
     pub id: &'static str,
-    /// The paragraph that states it, for the reader: `§10`. No key.
-    pub paragraph: &'static str,
     /// What it holds, as a sentence.
-    pub holds: &'static str,
+    pub statement: &'static str,
+    /// The ids it verifies beside its own, as [`crate::Rule::verifies`].
+    pub verifies: &'static [&'static str],
     /// What kind of check it is.
     pub class: Class,
     /// The places it reads, in every tree, as [`Tree::under`] takes them.
@@ -200,10 +233,10 @@ pub struct ChangeRule {
     /// What it holds of the change's last tree on the day of the run, where
     /// it holds anything of it.
     pub held: Option<fn(&Tree, Day) -> Vec<Finding>>,
-    /// Changes that break it, each of which it must find.
-    pub breakers: &'static [Pair],
+    /// Changes that break it, each with the findings it must make of it.
+    pub breakers: Cases<PairBreaker>,
     /// Changes that keep it, each of which it must pass.
-    pub passers: &'static [Pair],
+    pub passers: Cases<Pair>,
 }
 
 /// Every rule over a change.
@@ -474,22 +507,22 @@ pub fn change_places(rules: &[ChangeRule]) -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CHANGE_RULES, Change, ChangeRule, Compared, History, Pair, Step, change_places,
-        check_history, compared_places,
+        CHANGE_RULES, Change, ChangeRule, Compared, History, Pair, PairBreaker, Step,
+        change_places, check_history, compared_places,
     };
-    use crate::{Class, Day, Finding, Tree};
+    use crate::{Cases, Class, Day, Expected, Finding, Tree};
 
-    /// Test registry (decision 0279 §1): every rule over a change has a
-    /// breaker it finds, only with its own id, and a passer it passes; its
-    /// cases write only what it reads; it compares or holds something, and
-    /// what it compares names its introduction by a full hash. That its id
+    /// Test registry (decision 0279 §1): every rule over a change finds
+    /// each of its breakers as it expects -- each finding by its place and
+    /// its reason, only with its own id, and none beside them -- and passes
+    /// each of its passers; its cases write only what it reads; it compares
+    /// or holds something, and what it compares names its introduction by a
+    /// full hash. That its id
     /// is no other rule's the crate holds when it compiles (`registry`).
     /// Verifies: STD-TEST-03
     #[test]
-    fn every_change_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
+    fn every_change_rule_finds_its_breakers_as_they_expect_and_passes_its_passers() {
         for rule in CHANGE_RULES {
-            assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
-            assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
             assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
             assert!(
                 rule.compared.is_some() || rule.held.is_some(),
@@ -508,19 +541,22 @@ mod tests {
                     compared.introduced
                 );
             }
-            for breaker in rule.breakers {
+            for breaker in rule.breakers.all() {
                 let history = breaker.history().expect("a breaker's day is a day");
                 let found = check_history(&[*rule], &history).findings;
                 assert!(
-                    !breaker.says.is_empty()
-                        && found
-                            .iter()
-                            .any(|finding| finding.message.contains(breaker.says))
-                        && found.iter().all(|finding| finding.rule == rule.id),
-                    "{}: the breaker '{}' is not found as '{}': {found:?}",
+                    found.iter().all(|finding| finding.rule == rule.id),
+                    "{}: '{}' is found under another id: {found:?}",
                     rule.id,
-                    breaker.name,
-                    breaker.says
+                    breaker.name
+                );
+                let (missed, unexpected) = crate::unmet(breaker.expects.all(), &found);
+                assert!(
+                    missed.is_empty() && unexpected.is_empty(),
+                    "{}: '{}' is not found as it expects: expected and not found {missed:?}; \
+                     found and not expected {unexpected:?}",
+                    rule.id,
+                    breaker.name
                 );
                 for path in breaker
                     .base
@@ -538,7 +574,7 @@ mod tests {
                     );
                 }
             }
-            for passer in rule.passers {
+            for passer in rule.passers.all() {
                 let history = passer.history().expect("a passer's day is a day");
                 assert_eq!(
                     check_history(&[*rule], &history).findings,
@@ -612,8 +648,8 @@ mod tests {
 
     const ADDED: ChangeRule = ChangeRule {
         id: "C-0",
-        paragraph: "C-0",
-        holds: "no file added under ours/ but by the base's grant, and no ours/bad",
+        statement: "no file added under ours/ but by the base's grant, and no ours/bad",
+        verifies: &[],
         class: Class::Budget,
         places: &["ours/", "grants/"],
         compared: Some(Compared {
@@ -625,8 +661,23 @@ mod tests {
             grown: added,
         }),
         held: Some(bad),
-        breakers: &[],
-        passers: &[],
+        breakers: Cases::of(&[PairBreaker {
+            name: "one added",
+            base: &[("ours/kept", "")],
+            tree: &[("ours/kept", ""), ("ours/a", "")],
+            today: "2026-12-22",
+            expects: Cases::of(&[Expected {
+                path: "ours/a",
+                line: 0,
+                says: "added -- by the change, against the base",
+            }]),
+        }]),
+        passers: Cases::of(&[Pair {
+            name: "none added",
+            base: &[("ours/kept", "")],
+            tree: &[("ours/kept", "")],
+            today: "2026-12-22",
+        }]),
     };
 
     /// A step named `name` whose tree holds `files`, each empty.
@@ -913,7 +964,6 @@ mod tests {
     fn a_case_is_a_history_of_one_step_on_its_base() {
         let pair = Pair {
             name: "two added",
-            says: "added",
             base: &[("ours/kept", "")],
             tree: &[("ours/kept", ""), ("ours/b", ""), ("ours/a", "")],
             today: "2026-12-22",
@@ -935,7 +985,7 @@ mod tests {
         assert_eq!(change_places(&[ADDED, ADDED]), ["grants/", "ours/"]);
         assert_eq!(compared_places(&[ADDED, ADDED]), ["ours/"]);
         assert_eq!(
-            (ADDED.holds, ADDED.class),
+            (ADDED.statement, ADDED.class),
             (
                 "no file added under ours/ but by the base's grant, and no ours/bad",
                 Class::Budget

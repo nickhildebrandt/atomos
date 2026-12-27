@@ -1020,7 +1020,7 @@ mod tests {
             unwritten.to_string(),
             "docs/dependencies.md is not written: Cargo.lock:0:0: Cargo.lock is not there, and \
              the dependency tables count from it: a check with nothing to read holds nothing \
-             (§10) (C-DEPS-1, §4)"
+             (§10) (C-DEPS-1)"
         );
         std::fs::create_dir_all(root.join("docs/decisions")).expect("made");
         std::fs::write(root.join("docs/decisions/0001-a.md"), [0xff]).expect("written");

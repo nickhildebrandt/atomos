@@ -37,10 +37,7 @@ use syn::visit::Visit;
 use crate::lists::listed;
 use crate::manifests::toml_of;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
-
-/// The paragraph the rule holds.
-const PARAGRAPH: &str = "\u{a7}7 checksummed formats";
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The fuzz targets' manifest, whose `[[bin]]` tables are the targets.
 const MANIFEST: &str = "fuzz/Cargo.toml";
@@ -70,9 +67,9 @@ const ID: &str = "C-CHECKSUMS-1";
 /// §7, a format that carries checksums is fuzzed past them.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every fuzz target says whether its format carries checksums, and one whose format \
-            does recomputes them by a function it calls, or stands as a debt",
+    statement: "every fuzz target says whether its format carries checksums, and one whose format \
+                does recomputes them by a function it calls, or stands as a debt",
+    verifies: &[],
     // A property of the inventory of the tests (decision 0279's class T,
     // CONTRIBUTING §7): each target's record, and the debts' list, held to
     // the targets the manifest builds.
@@ -81,8 +78,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: &[MANIFEST, "fuzz/targets/", DEBTS],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a target that says nothing of its format's checksums",
             files: &[
                 MANIFEST_A,
@@ -90,8 +87,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_a.rs",
+                line: 0,
+                says: "says in no paragraph of its //! whether the format it reads carries checksums",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a target that says it twice",
             files: &[
                 MANIFEST_A,
@@ -102,8 +104,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_a.rs",
+                line: 0,
+                says: "says 2 times whether its format carries checksums",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a recomputation the target does not define",
             files: &[
                 MANIFEST_A,
@@ -114,8 +121,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_a.rs",
+                line: 3,
+                says: "says its checksums are recomputed by `sealed`, which it defines not",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a recomputation the target defines and never calls",
             files: &[
                 MANIFEST_A,
@@ -127,8 +139,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_a.rs",
+                line: 3,
+                says: "says its checksums are recomputed by `sealed`, which it never calls",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a checksummed format neither recomputed nor a debt",
             files: &[
                 MANIFEST_A,
@@ -139,8 +156,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/fuzz-checksums.tsv",
+                line: 0,
+                says: "lists not read_a, whose //! names checksums it does not recompute",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a debt for a target that recomputes",
             files: &[
                 MANIFEST_A,
@@ -157,8 +179,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/fuzz-checksums.tsv",
+                line: 3,
+                says: "names read_a, whose //! says its checksums are recomputed, or that it carries none",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a debt for a target the manifest does not build",
             files: &[
                 MANIFEST_A,
@@ -173,13 +200,23 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/fuzz-checksums.tsv",
+                line: 3,
+                says: "names read_gone, which fuzz/Cargo.toml builds not",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a target the manifest builds from no file",
             files: &[MANIFEST_A, EMPTY],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 0,
+                says: "builds read_a from fuzz/targets/read_a.rs, which the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a target the manifest names without its path",
             files: &[
                 (
@@ -189,8 +226,13 @@ pub(crate) const RULE: Rule = Rule {
                 EMPTY,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 0,
+                says: "has a [[bin]] without its name or its path",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list of the debts",
             files: &[
                 MANIFEST_A,
@@ -200,14 +242,24 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/fuzz-checksums.tsv",
+                line: 0,
+                says: "is not there",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no manifest of the fuzz targets",
             files: &[EMPTY],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 0,
+                says: "fuzz/Cargo.toml is not there",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a format without checksums, one recomputed, and a debt",
             files: &[
@@ -272,7 +324,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A manifest of one target, `read_a`.

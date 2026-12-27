@@ -83,21 +83,21 @@ fn sources<'a>(
 }
 
 /// Each file of `files`, read, and what `judge` finds in it, as findings of
-/// `paragraph`; a file the rule cannot read is one, and so is a symbolic
-/// link to a Rust file under `places`, which the compiler follows and no
-/// rule reads. Beside them, the files it could not read, whose rows of a
-/// list are then no rows left over: one finding for one cause.
+/// the rule of the id `rule`; a file the rule cannot read is one, and so is
+/// a symbolic link to a Rust file under `places`, which the compiler follows
+/// and no rule reads. Beside them, the files it could not read, whose rows
+/// of a list are then no rows left over: one finding for one cause.
 fn judged<'a>(
     tree: &Tree,
     places: &[&str],
     files: impl IntoIterator<Item = (&'a str, &'a [u8])>,
-    paragraph: &'static str,
+    rule: &'static str,
     mut judge: impl FnMut(&'a str, &syn::File) -> Vec<Place>,
 ) -> (Vec<Finding>, Vec<&'a str>) {
-    let mut findings = links(tree, places, paragraph);
+    let mut findings = links(tree, places, rule);
     let mut unread = Vec::new();
     for (path, bytes) in files {
-        match syntax::read(path, bytes, paragraph) {
+        match syntax::read(path, bytes, rule) {
             Err(finding) => {
                 findings.push(finding);
                 unread.push(path);
@@ -107,7 +107,7 @@ fn judged<'a>(
                     path: path.to_owned(),
                     line,
                     column,
-                    rule: paragraph,
+                    rule,
                     message,
                 },
             )),

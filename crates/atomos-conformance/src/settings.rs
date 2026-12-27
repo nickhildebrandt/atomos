@@ -34,7 +34,7 @@ use atomos_xml::{Bounds, Element, Spaces};
 use crate::lists::QUESTIONS;
 use crate::lists::questions::questions;
 use crate::roadmap::{self, is_id as is_row};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rulebook's rule.
 const PARAGRAPH: &str = "R1.8";
@@ -533,10 +533,10 @@ const RECORDS: [(&str, &str); 5] = [
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: PARAGRAPH,
-    paragraph: PARAGRAPH,
-    holds: "every key of the desktop's schemas has its row in docs/desktop/settings.tsv, which \
-            says the way people differ it serves and the GNOME setting it matches, a key \
-            docs/desktop/gnome-keys.tsv pins, or the record that allows it",
+    statement: "every key of the desktop's schemas has its row in docs/desktop/settings.tsv, which \
+                says the way people differ it serves and the GNOME setting it matches, a key \
+                docs/desktop/gnome-keys.tsv pins, or the record that allows it",
+    verifies: &[],
     // Positive (decision 0279): the table matched to the keys the tree's
     // schemas declare, both ways, and each row to the pinned keys and the
     // records of the tree.
@@ -547,8 +547,8 @@ pub(crate) const RULE: Rule = Rule {
         CRATES, TABLE, PINNED, DECISIONS, ROADMAP, QUESTIONS, RULEBOOK,
     ],
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a key without its row",
             files: &[
                 SCHEMA,
@@ -560,8 +560,13 @@ pub(crate) const RULE: Rule = Rule {
                 (TABLE, "# The desktop's settings.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                line: 5,
+                says: "the key tab-width of de.ts13.atomos.Alpha has no row in docs/desktop/settings.tsv",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row naming a GNOME key the pin does not hold",
             files: &[
                 SCHEMA,
@@ -576,8 +581,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/desktop/settings.tsv",
+                line: 1,
+                says: "de.ts13.atomos.Alpha tab-width",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row resting on a decision the tree does not hold",
             files: &[
                 SCHEMA,
@@ -589,8 +599,13 @@ pub(crate) const RULE: Rule = Rule {
                 (TABLE, "de.ts13.atomos.Alpha\ttab-width\twork\tnone: 0999\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/desktop/settings.tsv",
+                line: 1,
+                says: "de.ts13.atomos.Alpha tab-width",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of no key, a row of three columns and a second row of a key",
             files: &[
                 SCHEMA,
@@ -608,8 +623,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 2,
+                    says: "de.ts13.atomos.Alpha tab-width has a row already, on line 1",
+                },
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 4,
+                    says: "a row is the schema's id, the key, what it serves and the GNOME setting it matches, a tab",
+                },
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 3,
+                    says: "de.ts13.atomos.Alpha gone is no key of the desktop's schemas",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a setting serving taste, and one resting on a rule of the rulebook",
             files: &[
                 SCHEMA,
@@ -624,8 +656,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 1,
+                    says: "de.ts13.atomos.Alpha tab-width",
+                },
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 1,
+                    says: "de.ts13.atomos.Alpha tab-width",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a schema that cannot be read, a pinned row of two columns and one with an \
                    empty cell",
             files: &[
@@ -638,8 +682,25 @@ pub(crate) const RULE: Rule = Rule {
                 (TABLE, "# The desktop's settings.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                    line: 0,
+                    says: "the schema cannot be read, so its keys cannot be held to docs/desktop/settings.tsv",
+                },
+                Expected {
+                    path: "docs/desktop/gnome-keys.tsv",
+                    line: 1,
+                    says: "a row is GNOME's schema, its key and the release it was read at, a tab between each",
+                },
+                Expected {
+                    path: "docs/desktop/gnome-keys.tsv",
+                    line: 2,
+                    says: "a row is GNOME's schema, its key and the release it was read at, a tab between each",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a setting on a proposed decision and on an open question, a state key on a \
                    rule that does not name it, a GNOME setting without its key",
             files: &[
@@ -660,8 +721,40 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 1,
+                    says: "de.ts13.atomos.Beta autosave",
+                },
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 2,
+                    says: "de.ts13.atomos.Beta folder-show-hidden",
+                },
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 2,
+                    says: "de.ts13.atomos.Beta folder-show-hidden",
+                },
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 5,
+                    says: "de.ts13.atomos.Beta shown",
+                },
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 3,
+                    says: "de.ts13.atomos.Beta view",
+                },
+                Expected {
+                    path: "docs/desktop/settings.tsv",
+                    line: 4,
+                    says: "de.ts13.atomos.Beta window-maximized",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a schema list in another namespace, and a key declared in two files",
             files: &[
                 SCHEMA,
@@ -682,8 +775,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-delta/data/de.ts13.atomos.Delta.gschema.xml",
+                    line: 0,
+                    says: "the schema's root is no <schemalist> of GLib's, in no namespace, so its keys cannot be",
+                },
+                Expected {
+                    path: "crates/atomos-gamma/data/de.ts13.atomos.Alpha.gschema.xml",
+                    line: 3,
+                    says: "de.ts13.atomos.Alpha tab-width is declared already, in",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a key declared twice in one schema of one file",
             files: &[
                 (
@@ -695,9 +800,14 @@ pub(crate) const RULE: Rule = Rule {
                 RECORDS[1],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epsilon/data/de.ts13.atomos.Epsilon.gschema.xml",
+                line: 4,
+                says: "de.ts13.atomos.Epsilon k is declared already, in",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "keys with their rows: one matched to a pinned key, one serving what a decision \
                allows and resting on a question, one on a roadmap row, a state key on a rule of \
                the rulebook that names it, others on a question and a roadmap row; a name in a \
@@ -724,7 +834,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -734,7 +844,7 @@ mod tests {
 
     /// What `rule` says of its breaker `case`, a line each, in order.
     fn said(rule: &Rule, case: usize) -> Vec<String> {
-        let mut said: Vec<String> = (rule.check)(&rule.breakers[case].tree())
+        let mut said: Vec<String> = (rule.check)(&rule.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -750,7 +860,7 @@ mod tests {
     /// aside.
     #[test]
     fn keys_with_their_rows_pass_and_a_test_s_fixture_is_no_setting() {
-        for case in RULE.passers {
+        for case in RULE.passers.all() {
             let found = (RULE.check)(&case.tree());
             assert!(found.is_empty(), "{}: {found:?}", case.name);
         }

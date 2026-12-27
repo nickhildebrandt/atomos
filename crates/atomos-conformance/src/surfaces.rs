@@ -82,9 +82,9 @@ use syn::ext::IdentExt;
 
 use crate::syntax::{is_test, place, read};
 use crate::unsafety::links;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
-/// The paragraph.
+/// The rule's id (decision 0279).
 const ID: &str = "C-SURFACE-1";
 
 /// What the rule reads: the crates.
@@ -96,22 +96,22 @@ const STANDARD: [&str; 3] = ["std", "core", "alloc"];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 11",
-    holds: "every item and module of a library has exactly one public path, a crate re-exports \
-            no other workspace crate's item, and a foreign one only at its root, under a comment \
-            saying why",
+    statement: "every item and module of a library has exactly one public path, a crate re-exports \
+                no other workspace crate's item, and a foreign one only at its root, under a comment \
+                saying why",
     // Measurement 0182 classed the port a rule scan, with no construction:
     // clippy's `pub_use` refuses every re-export. It is positive (decision
     // 0279): it counts each item's public paths against an oracle, the
     // crate's modules walked as rustc walks them, and holds the count to
     // one; rustdoc's JSON, which would count them, is nightly's alone.
+    verifies: &["REQ-CI-49"],
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an item re-exported at the root of a library whose module is public",
             files: &[
                 (
@@ -121,8 +121,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/digest.rs", "pub struct Digest;\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "re-exports digest::Digest, which is public as atomos_alpha::digest::Digest \
+                       too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "another workspace crate's item re-exported",
             files: &[
                 (
@@ -132,8 +138,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-beta/src/lib.rs", "pub struct Thing;\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "re-exports atomos_beta::Thing, another workspace crate's item",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a foreign item re-exported below the root",
             files: &[
                 ("crates/atomos-alpha/src/lib.rs", "pub mod a;\n"),
@@ -143,8 +154,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/a/mod.rs",
+                line: 1,
+                says: "re-exports serde::Serialize below the crate root",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a foreign item re-exported at the root with no comment saying why",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -152,8 +168,13 @@ pub(crate) const RULE: Rule = Rule {
                  pub use serde::Serialize;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 4,
+                says: "re-exports serde::Serialize at the root with no comment saying why",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a second path by super, in an inline module, through a group",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
@@ -161,8 +182,14 @@ pub(crate) const RULE: Rule = Rule {
                  pub use super::{inner::A as B};\n    }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 4,
+                says: "re-exports super::inner::A, which is public as \
+                       atomos_alpha::outer::inner::A too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a second path by crate and by self, through a glob",
             files: &[
                 (
@@ -173,8 +200,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/b.rs", "pub use crate::a::A;\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/b.rs",
+                    line: 1,
+                    says: "re-exports crate::a::A, which is public as atomos_alpha::a::A too",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 3,
+                    says: "re-exports self::a::*, which is public as atomos_alpha::a::* too",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a binary's foreign re-export below its root, and another crate's item",
             files: &[
                 ("crates/atomos-alpha/src/main.rs", "mod a;\nfn main() {}\n"),
@@ -185,13 +224,30 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-beta/src/main.rs", "fn main() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/a.rs",
+                    line: 1,
+                    says: "re-exports clap::Parser below the crate root",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/a.rs",
+                    line: 2,
+                    says: "re-exports atomos_beta::B, another workspace crate's item",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a module whose file is neither of rustc's two",
             files: &[("crates/atomos-alpha/src/lib.rs", "pub mod gone;\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "declares the module gone, whose file is neither",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module by a path attribute",
             files: &[
                 (
@@ -201,37 +257,69 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/elsewhere.rs", "pub struct A;\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "declares the module a by a path attribute",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module that is no Rust",
             files: &[
                 ("crates/atomos-alpha/src/lib.rs", "pub mod a;\n"),
                 ("crates/atomos-alpha/src/a.rs", "fn f( {\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/a.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate root that is no Rust",
             files: &[("crates/atomos-alpha/src/lib.rs", "pub use {\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no crate root to read",
             files: &[(
                 "crates/atomos-alpha/src/a.rs",
                 "pub use serde::Serialize;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no crate root, src/lib.rs or src/main.rs, to read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate root and a module's file that are symbolic links",
             files: &[("crates/atomos-alpha/src/main.rs", "mod a;\nfn main() {}\n")],
             links: &[
                 "crates/atomos-alpha/src/a.rs",
                 "crates/atomos-beta/src/lib.rs",
             ],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/a.rs",
+                    line: 0,
+                    says: "is a symbolic link",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 0,
+                    says: "is a symbolic link",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a foreign re-export in the first of two modules cfg declares alike, which the \
                    second hid",
             files: &[(
@@ -240,8 +328,13 @@ pub(crate) const RULE: Rule = Rule {
                  #[cfg(not(unix))]\npub mod imp { pub struct Serialize; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "re-exports serde::Serialize below the crate root",
+            }]),
         },
-        Case {
+        Breaker {
             name: "second paths into and within a module whose file was read under a private \
                    declaration before a public one, and under a public one before a private one",
             files: &[
@@ -275,24 +368,60 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/imp/inner.rs",
+                    line: 2,
+                    says: "re-exports deep::D, which is public as \
+                           atomos_alpha::imp::inner::deep::D too",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 5,
+                    says: "re-exports crate::imp::inner::T, which is public as \
+                           atomos_alpha::imp::inner::T too",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/imp/inner.rs",
+                    line: 2,
+                    says: "re-exports deep::D, which is public as \
+                           atomos_beta::imp::inner::deep::D too",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 5,
+                    says: "re-exports crate::imp::inner::T, which is public as \
+                           atomos_beta::imp::inner::T too",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an item of a private module re-exported at two public paths",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "mod p { pub struct X; }\npub use p::X;\npub mod q {\n    pub use super::p::X;\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 4,
+                says: "re-exports super::p::X, which is public as atomos_alpha::X too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an item re-exported in its own public module under another name",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "pub mod a {\n    pub struct A;\n    pub use self::A as B;\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 3,
+                says: "re-exports self::A, which is public as atomos_alpha::a::A too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module no caller reaches re-exported whole, an item of which is re-exported \
                    too",
             files: &[(
@@ -300,24 +429,39 @@ pub(crate) const RULE: Rule = Rule {
                 "mod w { pub mod p { pub struct X; } }\npub use w::p::X;\npub use w::p as q;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 3,
+                says: "re-exports w::p, through which atomos_alpha::q::X is a second public path of",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a public module's item re-exported through a private module's re-export",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "pub mod b { pub struct Y; }\nmod p { pub use crate::b::Y; }\npub use p::Y;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 3,
+                says: "re-exports p::Y, which is public as atomos_alpha::b::Y too",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a glob of a private module, an item of which is public already",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "mod p { pub struct X; }\npub use p::X;\npub mod q {\n    pub use super::p::*;\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 4,
+                says: "re-exports super::p::*, through which atomos_alpha::q::X is a second public path of",
+            }]),
         },
-        Case {
+        Breaker {
             name: "another workspace crate re-exported whole",
             files: &[
                 (
@@ -327,9 +471,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-beta/src/lib.rs", "pub struct B;\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "re-exports atomos_beta, another workspace crate's item",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "one path for each item: a public module's items by it, a private module's \
                    re-exported, a foreign one at the root under its comment",
@@ -404,7 +553,7 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A module of a crate, as the walk from its root found it.
@@ -1603,7 +1752,7 @@ mod tests {
 
     /// The findings of the breaker `case`, as they are said.
     fn said(case: usize) -> Vec<String> {
-        let mut said: Vec<String> = (RULE.check)(&RULE.breakers[case].tree())
+        let mut said: Vec<String> = (RULE.check)(&RULE.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -1621,7 +1770,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:2:1: re-exports digest::Digest, which is public as \
                  atomos_alpha::digest::Digest too: an item has one public path; drop the \
-                 re-export and call it by its module, or make the module private (C-SURFACE-1, \u{a7}5d rule 11)"
+                 re-export and call it by its module, or make the module private (C-SURFACE-1)"
             ]
         );
         assert_eq!(
@@ -1629,7 +1778,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:1:1: re-exports atomos_beta::Thing, another \
                  workspace crate's item: a caller depends on the crate that owns it and names it \
-                 there (C-SURFACE-1, \u{a7}5d rule 11)"
+                 there (C-SURFACE-1)"
             ]
         );
         assert_eq!(
@@ -1637,7 +1786,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/a/mod.rs:1:1: re-exports serde::Serialize below the crate \
                  root: a foreign type in a public signature is re-exported once, at the crate \
-                 root, with a comment saying why (C-SURFACE-1, \u{a7}5d rule 11)"
+                 root, with a comment saying why (C-SURFACE-1)"
             ]
         );
         assert_eq!(
@@ -1645,7 +1794,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:4:1: re-exports serde::Serialize at the root with \
                  no comment saying why: say above it why a caller needs the foreign type through \
-                 this crate (C-SURFACE-1, \u{a7}5d rule 11)"
+                 this crate (C-SURFACE-1)"
             ]
         );
         let by_super = said(4);
@@ -1684,7 +1833,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:1:9: declares the module gone, whose file is \
                  neither crates/atomos-alpha/src/gone.rs nor crates/atomos-alpha/src/gone/mod.rs \
-                 in the tree: the compiler would not find it either (C-SURFACE-1, \u{a7}5d rule 11)"
+                 in the tree: the compiler would not find it either (C-SURFACE-1)"
             ]
         );
         assert_eq!(
@@ -1692,7 +1841,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:2:9: declares the module a by a path attribute, \
                  which the rule does not follow: name the module's file by the module's name \
-                 (C-SURFACE-1, \u{a7}5d rule 11)"
+                 (C-SURFACE-1)"
             ]
         );
         assert!(said(9)[0].starts_with("crates/atomos-alpha/src/a.rs:0:0: is no Rust"));
@@ -1701,7 +1850,7 @@ mod tests {
             said(11),
             [
                 "crates/:0:0: holds no crate root, src/lib.rs or src/main.rs, to read: nothing to \
-                 read is no pass (C-SURFACE-1, \u{a7}5d rule 11)"
+                 read is no pass (C-SURFACE-1)"
             ]
         );
     }
@@ -1793,7 +1942,7 @@ mod tests {
             format!(
                 "{file}:{line}:1: re-exports {named}, which is public as {public} too: an item has \
                  one public path; drop the re-export and call it by its module, or make the \
-                 module private (C-SURFACE-1, \u{a7}5d rule 11)"
+                 module private (C-SURFACE-1)"
             )
         };
         let mut expected = Vec::new();
@@ -1862,14 +2011,14 @@ mod tests {
             format!(
                 "crates/atomos-alpha/src/lib.rs:{line}:{column}: re-exports {named}, which is \
                  public as {public} too: an item has one public path; drop the re-export and call \
-                 it by its module, or make the module private (C-SURFACE-1, \u{a7}5d rule 11)"
+                 it by its module, or make the module private (C-SURFACE-1)"
             )
         };
         let through = |line: usize, column: usize, named: &str, second: &str, public: &str| {
             format!(
                 "crates/atomos-alpha/src/lib.rs:{line}:{column}: re-exports {named}, through which \
                  {second} is a second public path of {public}: an item has one public path; drop \
-                 one of the two, or make the module private (C-SURFACE-1, \u{a7}5d rule 11)"
+                 one of the two, or make the module private (C-SURFACE-1)"
             )
         };
         assert_eq!(said(15), [twice(4, 5, "super::p::X", "atomos_alpha::X")]);
@@ -1900,7 +2049,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:1:1: re-exports atomos_beta, another workspace \
                  crate's item: a caller depends on the crate that owns it and names it there \
-                 (C-SURFACE-1, \u{a7}5d rule 11)"
+                 (C-SURFACE-1)"
             ]
         );
     }
@@ -1910,7 +2059,7 @@ mod tests {
     fn crate_says(line: usize, column: usize, rest: &str) -> String {
         format!(
             "crates/atomos-alpha/src/lib.rs:{line}:{column}: re-exports {rest}: an item has one \
-             public path; {} (C-SURFACE-1, \u{a7}5d rule 11)",
+             public path; {} (C-SURFACE-1)",
             if rest.contains("through which") {
                 "drop one of the two, or make the module private"
             } else {

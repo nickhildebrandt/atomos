@@ -41,13 +41,10 @@ use syn::visit::{self, Visit};
 use crate::listed::Listed;
 use crate::syntax;
 use crate::window_waits::{self, is_source};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-TESTCODE-7";
-
-/// The paragraph that states it.
-const PARAGRAPH: &str = "\u{a7}5d rule 27 said";
 
 /// The crates: every window test target lies in one.
 const PLACES: &[&str] = &["crates/", LIST];
@@ -449,9 +446,9 @@ const HEADER: (&str, &str) = (LIST, "# The tests whose word is no journal entry'
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "a window test named for what is said, told or warned of waits for the journal's \
-            entry, or ci/said-tests.tsv names it with why, and the list names no other",
+    statement: "a window test named for what is said, told or warned of waits for the journal's \
+                entry, or ci/said-tests.tsv names it with why, and the list names no other",
+    verifies: &[],
     // Positive (decision 0279): every test the harness runs is read
     // against its name, and the list of exceptions is matched to the tests
     // that wait for no entry, both ways.
@@ -462,8 +459,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a test named said that waits for no entry, its body in the target's part",
             files: &[
                 HEADER,
@@ -480,8 +477,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/window.rs",
+                line: 4,
+                says: "a_failure_is_said is named for what is said, told or warned of and waits for no journal",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of the list whose test waits for its entry, and one whose test is gone",
             files: &[
                 (
@@ -498,8 +500,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/said-tests.tsv",
+                    line: 1,
+                    says: "lists atomos-alpha's test a_failure_is_said of its target window, which is no test named",
+                },
+                Expected {
+                    path: "ci/said-tests.tsv",
+                    line: 2,
+                    says: "lists atomos-alpha's test a_test_gone_is_told of its target window, which is no test",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a test made through the target's own maker, named told, that waits for no \
                    entry, and a test whose name is no literal",
             files: &[
@@ -515,17 +529,34 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/window.rs",
+                    line: 4,
+                    says: "makes a test whose name is no string literal or whose body is no function's path or",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/window.rs",
+                    line: 4,
+                    says: "a_change_is_told is named for what is said, told or warned of and waits for no journal",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of the target that does not parse, and no list",
             files: &[(
                 "crates/atomos-alpha/tests/window.rs",
                 "use atomos_desktop_testkit::harness::Harness;\nfn f( {",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/said-tests.tsv",
+                line: 0,
+                says: "is no file of the tree, and the rule reads its exceptions there",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "entries waited for in the body, through a helper and a method, counted in an \
                assertion and read from the record, and in a test the target's own maker makes; \
                a listed test; words that only hold the letters; a call of two arguments that \
@@ -573,7 +604,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -600,7 +631,7 @@ mod tests {
     #[test]
     fn each_finding_says_where_and_why() {
         let said = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -612,7 +643,7 @@ mod tests {
                  said, told or warned of and waits for no journal entry: wait for it by \
                  atomos_desktop_testkit::journal::awaited, or, where its word is what the window \
                  shows, a peer is sent or a check reports, list it in ci/said-tests.tsv with why \
-                 (C-TESTCODE-7, \u{a7}5d rule 27 said)"
+                 (C-TESTCODE-7)"
             ]
         );
         assert_eq!(
@@ -620,10 +651,10 @@ mod tests {
             [
                 "ci/said-tests.tsv:1:0: lists atomos-alpha's test a_failure_is_said of its target \
                  window, which is no test named for what is said that waits for no entry: take \
-                 the row out, the list only shrinks (C-TESTCODE-7, \u{a7}5d rule 27 said)",
+                 the row out, the list only shrinks (C-TESTCODE-7)",
                 "ci/said-tests.tsv:2:0: lists atomos-alpha's test a_test_gone_is_told of its \
                  target window, which is no test named for what is said that waits for no entry: \
-                 take the row out, the list only shrinks (C-TESTCODE-7, \u{a7}5d rule 27 said)",
+                 take the row out, the list only shrinks (C-TESTCODE-7)",
             ]
         );
         assert_eq!(
@@ -632,16 +663,15 @@ mod tests {
                 "crates/atomos-alpha/tests/window.rs:4:56: makes a test whose name is no string \
                  literal or whose body is no function's path or closure, which the rule cannot \
                  read: give the name as a literal and the body as a path or a closure, here or to \
-                 the target's function that hands them to Test::new (C-TESTCODE-7, \u{a7}5d \
-                 rule 27 said)",
+                 the target's function that hands them to Test::new (C-TESTCODE-7)",
                 "crates/atomos-alpha/tests/window.rs:4:23: a_change_is_told is named for what is \
                  said, told or warned of and waits for no journal entry: wait for it by \
                  atomos_desktop_testkit::journal::awaited, or, where its word is what the window \
                  shows, a peer is sent or a check reports, list it in ci/said-tests.tsv with why \
-                 (C-TESTCODE-7, \u{a7}5d rule 27 said)",
+                 (C-TESTCODE-7)",
             ]
         );
-        let unread = (RULE.check)(&RULE.breakers[3].tree());
+        let unread = (RULE.check)(&RULE.breakers.all()[3].tree());
         assert_eq!(
             unread
                 .iter()
@@ -649,7 +679,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [("ci/said-tests.tsv", 0)]
         );
-        let mut listed = RULE.breakers[3].tree();
+        let mut listed = RULE.breakers.all()[3].tree();
         listed.insert(super::LIST, "# header\n");
         let unread = (RULE.check)(&listed);
         assert_eq!(

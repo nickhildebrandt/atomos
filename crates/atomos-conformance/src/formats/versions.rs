@@ -101,7 +101,7 @@ use super::TABLE;
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_production, is_test, place, unraw};
 use crate::unsafety::streams;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-FORMATS-3";
@@ -160,13 +160,13 @@ const FOREIGN: &str = "a format that is not ours names it in its row of ci/forma
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}13a",
-    holds: "a format of ours names itself: no format's first line or magic ends in a digit, \
-                no member of a serde type or a json! document is given a version the program \
-                fixes, and no member naming a version is compared or matched with one or with the \
-                program's own version to decide whether a file is read -- but a format's that \
-                is not ours, an item of its row's versions: in ci/formats.tsv beside its \
-                standard:",
+    statement: "a format of ours names itself: no format's first line or magic ends in a digit, \
+                    no member of a serde type or a json! document is given a version the program \
+                    fixes, and no member naming a version is compared or matched with one or with the \
+                    program's own version to decide whether a file is read -- but a format's that \
+                    is not ours, an item of its row's versions: in ci/formats.tsv beside its \
+                    standard:",
+    verifies: &[],
     // Positive (decision 0279): what a format's first line and a document's
     // members are, read from their constants and types, and the list of the
     // formats that are not ours matched to the tree both ways.
@@ -176,24 +176,34 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a first line whose name says it, ending in a number",
             files: &[(
                 "crates/atomos-a/src/ledger.rs",
                 "pub const FIRST_LINE: &str = \"atomos-ledger 1\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/ledger.rs",
+                line: 1,
+                says: "`FIRST_LINE` is a format's first line or magic by its name, and its first line,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a magic of bytes ending in a number before its line's end",
             files: &[(
                 "crates/atomos-a/src/cache.rs",
                 "const MAGIC: &[u8; 14] = b\"atomos-cache2\\n\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/cache.rs",
+                line: 1,
+                says: "`MAGIC` is a format's first line or magic by its name, and its first line,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a first line found by its use, written first and compared with an input's start",
             files: &[(
                 "crates/atomos-a/src/record.rs",
@@ -202,8 +212,13 @@ pub(crate) const RULE: Rule = Rule {
                  fn read(text: &str) -> bool {\n    text.lines().next() == Some(START)\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/record.rs",
+                line: 1,
+                says: "`START` is written as a text's first line and compared with an input's start, a format's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a magic found by its use, a buffer's start and a prefix stripped",
             files: &[(
                 "crates/atomos-a/src/layer.rs",
@@ -213,8 +228,13 @@ pub(crate) const RULE: Rule = Rule {
                  fn read(bytes: &[u8]) -> Option<&[u8]> {\n    bytes.strip_prefix(OPENING)\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/layer.rs",
+                line: 1,
+                says: "`OPENING` is written as a text's first line and compared with an input's start, a",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a header that names another constant, a byte array and an escaped digit",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -224,8 +244,25 @@ pub(crate) const RULE: Rule = Rule {
                  static WINDOWS_HEADER: &str = \"atomos-b\\x37\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 2,
+                    says: "`HEADER` is a format's first line or magic by its name, and its first line, \"atomos-a 5\",",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 3,
+                    says: "`MAGIC` is a format's first line or magic by its name, and its first line, \"ab6\", ends in",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 4,
+                    says: "`WINDOWS_HEADER` is a format's first line or magic by its name, and its first line,",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "members naming a version, renamed and aliased, built with the numbers of \
                    their form",
             files: &[(
@@ -243,8 +280,30 @@ pub(crate) const RULE: Rule = Rule {
                  fn kept() -> Kept {\n    Kept::Window { count: 5 }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/session.rs",
+                    line: 18,
+                    says: "`Session.version` (crates/atomos-a/src/session.rs:4) is given a value the program fixes",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/session.rs",
+                    line: 18,
+                    says: "`Session.form_version` (crates/atomos-a/src/session.rs:5) is given a value the program",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/session.rs",
+                    line: 18,
+                    says: "`Session.kind` (crates/atomos-a/src/session.rs:7) is given a value the program fixes --",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/session.rs",
+                    line: 23,
+                    says: "`Kept.count` (crates/atomos-a/src/session.rs:13) is given a value the program fixes --",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a member given a value the program fixes where its crate builds it",
             files: &[
                 (
@@ -259,8 +318,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/store.rs",
+                line: 4,
+                says: "`Kept.format_version` (crates/atomos-a/src/model.rs:4) is given a value the program fixes",
+            }]),
         },
-        Case {
+        Breaker {
             name: "members naming a version compared with the program's own version and with \
                    the one version of its form a reader takes",
             files: &[(
@@ -271,8 +335,25 @@ pub(crate) const RULE: Rule = Rule {
                  fn read(kept: &Kept) -> bool {\n    kept.format_version == FORM\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/store.rs",
+                    line: 2,
+                    says: "`.program_version` is compared with the program's own version",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/store.rs",
+                    line: 3,
+                    says: "`.version` is compared with the program's own version",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/store.rs",
+                    line: 7,
+                    says: "`.format_version` is compared with a value the program fixes, a reader taking one version",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "members naming a version matched against the one version of its form and \
                    against the program's own: a match's arm, matches!, if let and let-else",
             files: &[(
@@ -288,8 +369,30 @@ pub(crate) const RULE: Rule = Rule {
                  let 1..=3 = kept.store_version else { return None };\n    Some(())\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/load.rs",
+                    line: 4,
+                    says: "`.version` is compared with a value the program fixes, a reader taking one version of its",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/load.rs",
+                    line: 11,
+                    says: "`.format_version` is compared with a value the program fixes, a reader taking one version",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/load.rs",
+                    line: 15,
+                    says: "`.program_version` is compared with the program's own version",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/load.rs",
+                    line: 19,
+                    says: "`.store_version` is compared with a value the program fixes, a reader taking one version",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a type built as Self in its own impl, and a json! document's member",
             files: &[(
                 "crates/atomos-a/src/report.rs",
@@ -300,8 +403,20 @@ pub(crate) const RULE: Rule = Rule {
                  serde_json::json!({ \"result\": [], \"version\": 1 })\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/report.rs",
+                    line: 13,
+                    says: "the member \"version\" of a document json! writes is given a value the program fixes -- the",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/report.rs",
+                    line: 8,
+                    says: "`Report.version` (crates/atomos-a/src/report.rs:3) is given a value the program fixes --",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row of items without its standard, an item not of its form, and items \
                    that name nothing the rule refuses",
             files: &[
@@ -321,17 +436,49 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/formats.tsv",
+                    line: 3,
+                    says: "names `versions:` without the `standard:` that defines them",
+                },
+                Expected {
+                    path: "ci/formats.tsv",
+                    line: 4,
+                    says: "names \"crates/atomos-a/src/lib.rs\" in `versions:` where `<path> <item>`, the item a",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 1,
+                    says: "`MAGIC` is a format's first line or magic by its name, and its first line,",
+                },
+                Expected {
+                    path: "ci/formats.tsv",
+                    line: 4,
+                    says: "names crates/atomos-a/src/gone.rs Bom.version in `versions:`, and the rule refuses",
+                },
+                Expected {
+                    path: "ci/formats.tsv",
+                    line: 4,
+                    says: "names crates/atomos-a/src/lib.rs HEADER in `versions:`, and the rule refuses nothing there",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "const MAGIC: &str = \"open;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 21",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "formats that name themselves, versions that are data, and the formats that \
                    are not ours listed with their standards",
@@ -426,7 +573,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// What a constant holds, as the rule reads it.
@@ -1839,8 +1986,8 @@ mod tests {
     /// findings each is written to make, where and with the words it says.
     #[test]
     fn each_breaker_is_found_where_and_as_it_breaks_the_rule() {
-        assert_eq!(RULE.breakers.len(), EXPECTED.len());
-        for (case, expected) in RULE.breakers.iter().zip(EXPECTED) {
+        assert_eq!(RULE.breakers.all().len(), EXPECTED.len());
+        for (case, expected) in RULE.breakers.all().iter().zip(EXPECTED) {
             let findings = (RULE.check)(&case.tree());
             assert_eq!(
                 findings.len(),
@@ -1879,7 +2026,7 @@ mod tests {
     /// finding says them whole.
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
@@ -1888,7 +2035,7 @@ mod tests {
                  format of ours names itself and carries no number before 1.0 (Q-535, \
                  CONTRIBUTING \u{a7}13a) -- write the format's name alone; a format that is not \
                  ours names it in its row of ci/formats.tsv: `versions:`, beside its \
-                 `standard:` (C-FORMATS-3, \u{a7}13a)"
+                 `standard:` (C-FORMATS-3)"
             ]
         );
     }

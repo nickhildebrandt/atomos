@@ -40,7 +40,7 @@ use crate::cargo_lock::{self, Graph, Resolved};
 use crate::lists::BUILT_SHARE;
 use crate::manifests::{self, names};
 use crate::records::in_force;
-use crate::{Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Cases, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-DEPS-1";
@@ -73,10 +73,10 @@ const PLACES: &[&str] = &[
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}4",
-    holds: "every direct dependency has its judgement in ci/dependencies.tsv and every row a \
-            direct dependency, judged at the version the lock resolves, decided by a record in \
-            force that names it, with a pain of one to five and no standing removal",
+    statement: "every direct dependency has its judgement in ci/dependencies.tsv and every row a \
+                direct dependency, judged at the version the lock resolves, decided by a record in \
+                force that names it, with a pain of one to five and no standing removal",
+    verifies: &[],
     // Two declarations of one set held equal, each row to the lock and the
     // records (decision 0279's class P).
     class: Class::Positive,
@@ -84,8 +84,8 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     check,
-    breakers: cases::BREAKERS,
-    passers: cases::PASSERS,
+    breakers: Cases::of(cases::BREAKERS),
+    passers: Cases::of(cases::PASSERS),
 };
 
 /// A finding of the rule at `line` of `path`.
