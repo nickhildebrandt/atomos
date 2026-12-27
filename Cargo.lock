@@ -1414,6 +1414,11 @@ dependencies = [
 name = "atomos-ecosystem"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive",
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-archive-read",
+ "atomos-cargo",
  "atomos-cryptography",
  "atomos-error",
  "atomos-json",
@@ -2015,8 +2020,8 @@ dependencies = [
 name = "atomos-identity"
 version = "0.1.0"
 dependencies = [
- "atomos-brake",
  "atomos-config",
+ "atomos-dns",
  "atomos-error",
  "atomos-testkit",
  "hex",
@@ -3610,7 +3615,6 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-read",
- "atomos-cargo",
  "atomos-cryptography",
  "atomos-epoch",
  "atomos-error",

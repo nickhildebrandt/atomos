@@ -86,6 +86,7 @@
 //! start under load is waited for, and one that ends first is heard of.
 
 mod action;
+mod dev;
 mod error;
 mod handoff;
 mod kept;
@@ -93,6 +94,7 @@ mod locks;
 mod mounts;
 mod own;
 mod probe;
+mod read_only;
 mod realise;
 mod recipe;
 pub mod room;
@@ -120,7 +122,7 @@ use atomos_syscall_process::process::{WaitId, WaitIdOptions};
 
 use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed_on};
 use self::locks::{in_use, lock_file};
-use self::mounts::{a_dev_of_its_own, mount_the_system, place, place_making};
+use self::mounts::{mount_the_system, place, place_making};
 use self::probe::Machine;
 use self::said::recipe_said;
 use self::security_modules::confine_the_programs;
@@ -132,7 +134,7 @@ use self::withheld::{USER_NAMESPACES, withhold_from_the_programs};
 pub use error::Error;
 pub use kept::{Fingerprint, Staged, stage, sync};
 pub use probe::{Cause, Failed, Probed, Step, fine_enough};
-pub use realise::{Access, Laid, Realisation, Realised, Release};
+pub use realise::{Access, Crate, Laid, Realisation, Realised, Release};
 pub use subordinate::Unready;
 pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 
@@ -230,11 +232,6 @@ const ANSWER: &str = "answer";
 /// the upper layer, because a mount is not a change to the tree it is
 /// mounted on.
 const MOUNTS: &[&str] = &["sys", "dev"];
-
-/// The devices a `/dev` of the sandbox's own carries: the build machine's,
-/// one by one, and nothing that reaches its disks, its terminals or its
-/// shared memory.
-const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 
 /// Where a build instrumented for coverage writes its record of what ran.
 ///
@@ -888,6 +885,7 @@ impl Sandbox {
             &[command.to_vec()],
             (environment, room),
             Times::Laid,
+            &[],
         );
         let said = ran.and_then(|()| {
             std::fs::read(&answer).map_err(|source| Error::Io {
@@ -1114,17 +1112,39 @@ impl Sandbox {
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Room),
     ) -> Result<(), Error> {
+        self.run_reading(image, commands, (environment, bound), &[])
+    }
+
+    /// [`Self::run`], the programs seeing the places `read_only` names
+    /// read-only, each by its absolute path
+    /// ([`atomos_modulekit::sandbox::Grant::read_only`]): bound read-only
+    /// over themselves before the first program starts, so that a write
+    /// there is refused by the kernel (measurement 0399).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::run`]; and a name that is no place of the tree refused
+    /// before any program runs.
+    pub fn run_reading(
+        &self,
+        image: &mut Rootfs,
+        commands: &[Vec<String>],
+        (environment, bound): (&BTreeMap<String, String>, Room),
+        read_only: &[String],
+    ) -> Result<(), Error> {
         self.ran(
             Shape::Packages,
             image,
             commands,
             (environment, bound),
             Times::Laid,
+            read_only,
         )
     }
 
     /// [`Self::run`], as `shape` says -- run, or its one program asked --,
-    /// the programs seeing the tree at `times`.
+    /// the programs seeing the tree at `times` and the places `read_only`
+    /// read-only.
     fn ran(
         &self,
         shape: Shape,
@@ -1132,6 +1152,7 @@ impl Sandbox {
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Room),
         times: Times,
+        read_only: &[String],
     ) -> Result<(), Error> {
         // Before the tree is written out: where the ids cannot be mapped, no
         // program runs, and the step is refused saying why and what to do.
@@ -1191,6 +1212,7 @@ impl Sandbox {
         std::fs::write(self.work.join(TIMES), times.word()).map_err(at)?;
         std::fs::write(self.work.join(ROOM), self::room::written(bound)).map_err(at)?;
         let _ = std::fs::remove_file(self.work.join(HELD));
+        read_only::named(&self.work, read_only).map_err(at)?;
         let packages = self.packages();
         std::fs::create_dir_all(&packages).map_err(at)?;
         // The person building's alone, as the sandbox's own directory is: what
@@ -2005,6 +2027,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
             ),
         })?;
     }
+    read_only::unbound(&merged, &mounted.read_only)?;
     take_away_what_was_made(&merged, &mounted.made)?;
     take_the_system_away(&merged)?;
     atomos_syscall::mount::unmount(&merged, atomos_syscall::mount::UnmountFlags::DETACH)
@@ -2724,7 +2747,14 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             Times::Laid
         };
         let ran = self
-            .ran(Shape::Packages, image, commands, (environment, room), times)
+            .ran(
+                Shape::Packages,
+                image,
+                commands,
+                (environment, room),
+                times,
+                grant.read_only(),
+            )
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         tracing::debug!(
             "the sandbox {} in {:.1?}",
