@@ -35,8 +35,8 @@
   background-color: white;
 }
 
-/* The gallery's button: the last capture's frame, round, as upstream's
-   gallery_button.rs draws it. */
+/* The gallery's button: the thumbnail of the last capture's frame, its
+   middle cut round, as upstream's gallery_button.rs draws it. */
 .gallerybutton {
   min-height: 48px;
   min-width: 48px;
@@ -44,7 +44,7 @@
   border-radius: 999px;
 }
 
-.gallerybutton picture {
+.gallerybutton image {
   border-radius: 999px;
 }
 

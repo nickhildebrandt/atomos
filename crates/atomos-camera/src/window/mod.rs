@@ -728,6 +728,12 @@ impl Window {
             _ => "camera",
         };
         imp.stack.set_visible_child_name(page);
+        // A code's sheet belongs to the camera shown: where none is, it
+        // closes, and its code is forgotten, so that nothing copies or
+        // opens what a camera gone read.
+        if page != "camera" {
+            self.forget_code();
+        }
         self.shown_shutter(state, mode);
         imp.recording_revealer
             .set_reveal_child(state == State::Recording);

@@ -101,18 +101,6 @@ msgstr "カメラのストリームを再生できませんでした"
 msgid "Viewfinder"
 msgstr "ビューファインダー"
 
-msgid "Code Detected"
-msgstr "コードが検出されました"
-
-msgid "Contents"
-msgstr "内容"
-
-msgid "Copy to Clipboard"
-msgstr "クリップボードにコピー"
-
-msgid "Open Link"
-msgstr "リンクを開く"
-
 msgid "Picture Mode"
 msgstr "写真モード"
 
@@ -138,6 +126,18 @@ msgstr "カメラを切り替え"
 
 msgid "Select Camera"
 msgstr "カメラを選択"
+
+msgid "Code Detected"
+msgstr "コードが検出されました"
+
+msgid "Contents"
+msgstr "内容"
+
+msgid "Copy to Clipboard"
+msgstr "クリップボードにコピー"
+
+msgid "Open Link"
+msgstr "リンクを開く"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
