@@ -21,6 +21,9 @@ atomos-cryptography = { workspace = true }
 # Each thread's loop: its connections, listener and wakeup waited for on
 # epoll (decision 0149).
 atomos-event-loop = { workspace = true }
+# Each thread's listener accepted from by the one accept step, its rest
+# after a failure ended early by a close (D-20261226-2153, decision 0381).
+atomos-serving = { workspace = true }
 # Sockets, their options and the threads' processors, safe to call
 # (decision 0125): the crate itself says no `unsafe`.
 atomos-syscall = { workspace = true }
