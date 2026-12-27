@@ -235,6 +235,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-session-manager | yes | yes | yes | no -- it parses nothing itself: the bus's messages are atomos-dbus's, fuzzed there, and what a call carries is taken by its type alone, each partition held by its interface tests |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
+| atomos-update-interface | yes | no -- a name, a version and a digest, held by its unit tests; the updater's and the rollout's tests hold them as each reads a manifest and a plan | yes | yes |
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |
 | atomos-motion | yes | no -- two curves and three constants, pure functions held by its unit and property tests; the desktop kit's motion test holds both curves to libadwaita's own easings, and the compositor's tests its overview and flash | yes | no -- reads nothing; a curve is a function of a number, held by its property test over every number |
