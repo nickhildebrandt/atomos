@@ -55,9 +55,10 @@ use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{
     Broker, CONNECTION_DESCRIPTORS, Credentials, FRAME_COST, Failed, Limits, Monitoring, Options,
-    Ownership, PeerId, RESERVED_DESCRIPTORS, Unadmitted, Unlisted,
+    PeerId, RESERVED_DESCRIPTORS, Unadmitted,
 };
 use atomos_bus::identity::Identity;
+use atomos_bus_policy::{Ownership, Unlisted};
 use atomos_dbus::authentication::{GREETING, Guid};
 use atomos_dbus::message::Message;
 use atomos_dbus::specified::{BUS, SPAWN_FAILED};
@@ -278,7 +279,11 @@ fn exercise(data: &[u8]) {
         let peer = peers[which];
         if record & 0x80 != 0 {
             broker.hang_up(peer);
-            peers[which] = connected(&mut broker, principal(record >> 2, which), 3000 + which as u32);
+            peers[which] = connected(
+                &mut broker,
+                principal(record >> 2, which),
+                3000 + which as u32,
+            );
             streams[which].clear();
             rest = after;
         } else {
