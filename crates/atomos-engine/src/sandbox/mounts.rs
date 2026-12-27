@@ -7,7 +7,13 @@
 
 use std::path::{Path, PathBuf};
 
-use super::Error;
+use atomos_error::said;
+
+use super::steps::{denied, memory_keeps_attributes};
+use super::{
+    Bound, DEVICES, Error, LAYER, MERGED, OVERLAY, Step, UPPER, bind_the_package_cache, system,
+    unavailable,
+};
 
 /// What [`mount_the_system`] put in the tree that has to come out again.
 pub(super) struct Mounted {
@@ -107,7 +113,7 @@ pub(super) fn mount_the_system(
 /// so many words rather than left to how the kernel was configured.
 ///
 /// [measurement 0030]: ../../../../docs/measurements/0030-the-tree-kept-from-run-to-run.md
-fn lay_the_overlay(root: &Path, given: super::room::Given) -> Result<PathBuf, Error> {
+pub(super) fn lay_the_overlay(root: &Path, given: super::room::Given) -> Result<PathBuf, Error> {
     let io = |path: PathBuf| {
         move |source: std::io::Error| Error::SetUp {
             step: Step::Overlay,
@@ -164,7 +170,7 @@ fn lay_the_overlay(root: &Path, given: super::room::Given) -> Result<PathBuf, Er
 /// A `/dev` of the sandbox's own: an empty filesystem with [`DEVICES`] bound
 /// onto it one by one, the links every program expects, and shared memory
 /// that is not the build machine's.
-fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
+pub(super) fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     let io = |path: &Path| {
         let path = path.display().to_string();
         move |source: std::io::Error| Error::SetUp {
