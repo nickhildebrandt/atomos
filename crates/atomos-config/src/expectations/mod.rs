@@ -103,6 +103,7 @@ pub use hardening::{
     resolver_unit_file, udisks_declared, udisks_mount_options, under_its_ceiling,
     undriven_graphics_rules, unprofiled_on,
 };
+pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::CRASH_STORE;
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
@@ -2602,7 +2603,6 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
         .map(|country| system_or_site(config, ("country", "sites.country"), country));
     out.extend(hardware::derive(
         &config.hardware,
-        crate::proprietary::parts(config).firmware,
         &crate::country::of(config).code,
         country.as_ref(),
     ));
