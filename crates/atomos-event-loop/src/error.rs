@@ -7,6 +7,7 @@
 //! What the event loop fails with.
 
 use std::io;
+use std::path::PathBuf;
 
 use atomos_syscall_process::Errno;
 
@@ -72,6 +73,13 @@ pub enum Error {
         #[source]
         error: io::Error,
     },
+    /// A file asked to be watched by a path that names no file in a
+    /// directory: the root, `.`, an empty path, or one that ends in `..`.
+    #[error("{} names no file in a directory to watch", path.display())]
+    Unnamed {
+        /// The path.
+        path: PathBuf,
+    },
 }
 
 impl Error {
@@ -89,6 +97,7 @@ impl Error {
 #[cfg(test)]
 mod tests {
     use std::io;
+    use std::path::PathBuf;
 
     use atomos_syscall_process::Errno;
 
@@ -111,6 +120,9 @@ mod tests {
                 path: "/proc/self/task",
                 error: io::Error::from(io::ErrorKind::NotFound),
             },
+            Error::Unnamed {
+                path: PathBuf::from("/srv/.."),
+            },
         ]
         .map(|error| error.to_string());
         assert_eq!(
@@ -125,6 +137,7 @@ mod tests {
                 "the signals cannot be blocked in every thread: the process runs 2 threads, and a \
                  source of signals is made before any other thread starts",
                 "the process's threads could not be counted in /proc/self/task",
+                "/srv/.. names no file in a directory to watch",
             ]
         );
         let error = Error::kernel("epoll_ctl")(Errno::PERM);
