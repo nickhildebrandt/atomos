@@ -86,7 +86,9 @@ skip's message, TAP in the test point's YAML block.
 ## The reports
 
 `--report <format>=<file>` asks for one, and is given again for each. A
-project's run writes one record of all its machines.
+project's run writes one record of all its machines, each machine's entries
+together and the machines in the order of their names, as JUnit's suites
+are: the same record whichever of their tests ran at once.
 
 - **`ctrf`** is the Common Test Report Format 0.4, JSON. Each entry is a
   test whose `testId` is `<machine>/<id>`, with `@<phase>` after it for any
