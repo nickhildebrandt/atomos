@@ -1,0 +1,44 @@
+[package]
+name = "atomos-machine-ledger"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it"
+
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The log the ledger is, of the one engine (decision 0307; R8-5), over the
+# store its host hands it.
+atomos-ledger = { workspace = true }
+# A manifest's digest in an entry, the one way atomos writes hexadecimal
+# (decision 0053).
+hex = { workspace = true }
+# A refusal said as every error of atomos is.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test says of an error, whole (§5d rule 39).
+atomos-error = { workspace = true }
+# The seed a test's ledger signer is made from.
+atomos-secret = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The reader over any bytes and the entries over any fields (§7); the afl
+# target is fuzz/targets/read_machine_ledger.rs.
+proptest = { workspace = true }
+# A test ledger's directory, removed when the test ends (§5d rule 31,
+# decision 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

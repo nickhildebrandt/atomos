@@ -446,6 +446,18 @@ impl<K: Ord + Clone> Scheduler<K> {
     /// what it holds; `None` when nothing that may start fits -- or nothing
     /// may.
     pub fn start(&mut self) -> Option<Running> {
+        self.start_where(|_| true)
+    }
+
+    /// Starts the first node in the list that fits what is free and that
+    /// `admitted` lets start now, taking what it holds; `None` when no node
+    /// that may start does both. What only the caller can judge is
+    /// `admitted`'s: a time a node may start in -- its window, its release
+    /// -- and an admission that is no count against a capacity, the
+    /// structure function's, which a rollout's budgets are (decision 0159;
+    /// dependency-model §3.2). A node it refuses stays in the list, in its
+    /// place, for the next call.
+    pub fn start_where(&mut self, mut admitted: impl FnMut(Node) -> bool) -> Option<Running> {
         let (key, node) = self
             .ready
             .iter()
@@ -455,6 +467,7 @@ impl<K: Ord + Clone> Scheduler<K> {
                     .iter()
                     .zip(&self.free)
                     .all(|(asked, free)| asked <= free)
+                    && admitted(Node(*node))
             })
             .cloned()?;
         self.ready.remove(&(key, node));
@@ -1148,6 +1161,58 @@ mod tests {
         list.finish(b);
         assert!(list.is_finished());
         assert_eq!(list.start(), None);
+    }
+
+    /// Verifies: REQ-MIGRATIONS-72. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_node_the_caller_does_not_admit_keeps_its_place_and_the_next_that_fits_starts() {
+        // a, b and c wait for nothing, in that order; the caller admits b
+        // alone, then everything: a keeps its place in the list.
+        let graph = graph(&["a", "b", "c"], &[]);
+        let mut list = graph.scheduler(
+            Relation::orders,
+            Direction::Dependencies,
+            Node::index,
+            Resources::unlimited(),
+        );
+        let mut asked = Vec::new();
+        let b = list
+            .start_where(|node| {
+                asked.push(graph[node]);
+                graph[node] == "b"
+            })
+            .expect("b is admitted");
+        assert_eq!(graph[b.node()], "b");
+        // The list asks in its order, and no further than the first it
+        // admits.
+        assert_eq!(asked, ["a", "b"]);
+        assert_eq!(list.start_where(|_| false), None, "nothing admitted");
+        let ready: Vec<&str> = list.ready().map(|node| graph[node]).collect();
+        assert_eq!(ready, ["a", "c"], "a refused keeps its place");
+        let a = list.start().expect("a admitted now");
+        assert_eq!(graph[a.node()], "a");
+        // What does not fit is never asked about.
+        let one_slot = graph
+            .resources([slots(1)], |_| [1])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut list = graph.scheduler(
+            Relation::orders,
+            Direction::Dependencies,
+            Node::index,
+            one_slot,
+        );
+        let first = list.start().expect("a fits");
+        let mut asked = Vec::new();
+        assert_eq!(
+            list.start_where(|node| {
+                asked.push(node);
+                true
+            }),
+            None
+        );
+        assert!(asked.is_empty(), "the slot is held: {asked:?}");
+        list.finish(first);
+        list.finish(b);
     }
 
     #[test]
