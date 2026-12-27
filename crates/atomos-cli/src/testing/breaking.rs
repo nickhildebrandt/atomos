@@ -896,15 +896,15 @@ mod tests {
 
     /// The claims the image's stand-in broke and has not mended, which the
     /// prober's stand-in finds failing.
-    type BrokenNow = std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<String>>>;
+    type BrokenNow = std::rc::Rc<std::cell::RefCell<BTreeSet<String>>>;
 
     /// The image's daemon as the breaking scenario has it answer: `c:none`
     /// has no breaker, `d:wrong` a breaker that would not run, `e:unmended`
     /// a mender that fails, and every other claim is broken and mended.
-    fn image_s_daemon(broken: BrokenNow) -> impl FnMut(&str) -> String + Send + 'static {
+    fn image_s_daemon(broken: BrokenNow) -> impl FnMut(&str) -> String + 'static {
         move |line| {
             let (word, id) = line.split_once(' ').expect("a word and a claim");
-            let mut broken = broken.lock().expect("unpoisoned");
+            let mut broken = broken.borrow_mut();
             match (word, id) {
                 ("break", "c:none") => format!("TESTD broke {id}\tthe claim has no breaker"),
                 ("break", "d:wrong") => {
@@ -928,7 +928,7 @@ mod tests {
     /// `f:late`, whose breaking shows only from the second time it is
     /// asked; asked beyond its horizon, `tests:h1` fails as a horizon must
     /// and any other holds.
-    fn prober_s_daemon(broken: BrokenNow) -> impl FnMut(&str) -> String + Send + 'static {
+    fn prober_s_daemon(broken: BrokenNow) -> impl FnMut(&str) -> String + 'static {
         let mut late = 0;
         move |line| {
             let (word, id) = line.split_once(' ').expect("a word and a claim");
@@ -941,7 +941,7 @@ mod tests {
                     "TESTD probed failed {id} [tests.tls:9]\tnot within its horizon of 86400 s"
                 ),
                 ("beyond", _) => format!("TESTD probed ok {id} [tests.tls:9]"),
-                _ if broken.lock().expect("unpoisoned").contains(id) => {
+                _ if broken.borrow().contains(id) => {
                     format!("TESTD probed failed {id} [{id}:1]\tit is broken")
                 }
                 _ => format!("TESTD probed ok {id} [{id}:1]"),
@@ -993,26 +993,17 @@ mod tests {
     /// holds while broken is asked again within its patience, and a
     /// certificate held to a horizon is asked beyond it first (M3.150).
     /// Technique: scenario over a decision table of the daemon's answers,
-    /// an image and a prober standing in on their lines, the prober's
-    /// answer following what the image broke. Oracle: Q-239's outcomes and
-    /// the order docs/boot/testd.md gives the words `break`, `ask`, `mend`
-    /// and `beyond`.
+    /// a scripted image and prober whose daemons answer each line they are
+    /// told, the prober's answer following what the image broke. Oracle:
+    /// Q-239's outcomes and the order docs/boot/testd.md gives the words
+    /// `break`, `ask`, `mend` and `beyond`.
     #[test]
     fn each_claim_is_broken_asked_mended_and_asked_again_as_the_daemons_answer() {
-        use std::collections::BTreeSet;
-        use std::sync::{Arc, Mutex};
+        use std::rc::Rc;
 
-        use crate::testing::qemu::tests::answering_on_a_stand_in;
-
-        let (image_at, prober_at) = (
-            tempfile::tempdir().expect("the image's directory"),
-            tempfile::tempdir().expect("the prober's directory"),
-        );
-        let broken = Arc::new(Mutex::new(BTreeSet::new()));
-        let (mut image, image_heard) =
-            answering_on_a_stand_in(image_at.path(), image_s_daemon(Arc::clone(&broken)));
-        let (mut prober, prober_heard) =
-            answering_on_a_stand_in(prober_at.path(), prober_s_daemon(broken));
+        let broken = BrokenNow::default();
+        let mut image = Scripted::answering(image_s_daemon(Rc::clone(&broken)));
+        let mut prober = Scripted::answering(prober_s_daemon(broken));
         let asked: BTreeMap<String, String> = [
             "a:fails",
             "b:unbroken",
@@ -1033,8 +1024,8 @@ mod tests {
         let lines = super::each_from_a_network(
             (&output, &counting),
             (&asked, &unbroken, &horizons),
-            &mut image,
-            &mut prober,
+            &BTreeMap::new(),
+            (&mut image, &mut prober),
         )
         .expect("each broken");
         let came: Vec<(String, Broken)> = crate::testing::report::every_broken(&lines)
@@ -1043,9 +1034,8 @@ mod tests {
             .collect();
         assert_eq!(came, as_q239_says());
         assert_eq!(lines.lines().count(), asked.len(), "a line each");
-        drop((image, prober));
         assert_eq!(
-            image_heard.join().expect("the image's daemon"),
+            image.done,
             [
                 "break a:fails",
                 "mend a:fails",
@@ -1060,7 +1050,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            prober_heard.join().expect("the prober's daemon"),
+            prober.done,
             [
                 "ask a:fails",
                 "ask a:fails",

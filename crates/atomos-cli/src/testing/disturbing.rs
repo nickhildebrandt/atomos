@@ -1230,8 +1230,10 @@ pub(super) mod tests {
     use crate::testing::qemu::{Asked, READ_AFTER};
 
     /// The stand-in of every machine the harness asks ([`Asked`]): its
-    /// daemon says, at each line it is told, the next of what it was given
-    /// to say, as a machine's daemon answers; its time passes only as it is
+    /// daemon is a function of what happens to the machine -- each line it
+    /// is told, and its reset -- which says what the machine says then, as
+    /// a machine's daemon answers; saying a script's lines in turn is one
+    /// such function ([`Scripted::saying`]). Its time passes only as it is
     /// left or as its answers take it; and it keeps each line it was told,
     /// and each thing done to it, in order. The patience a told line is
     /// given is held to `within`; a wait for what was already said is not
@@ -1241,8 +1243,9 @@ pub(super) mod tests {
     pub(in crate::testing) struct Scripted {
         /// Everything it said so far.
         said: String,
-        /// What it says next, at each line it is told.
-        answers: VecDeque<String>,
+        /// What it says at each line it is told and at its reset, given
+        /// that line or `reset`: nothing, or a line or several.
+        daemon: Box<dyn FnMut(&str) -> Option<String>>,
         /// Each line it was told, and each thing done to it, in order.
         pub(in crate::testing) done: Vec<String>,
         /// How long a line told it is to be waited for, where a test holds
@@ -1258,11 +1261,27 @@ pub(super) mod tests {
 
     impl Scripted {
         /// One that has said that it booted, and says each of `answers` in
-        /// turn -- a line, or several -- at each line it is told.
+        /// turn -- a line, or several -- at each line it is told, and
+        /// nothing once they are said.
         pub(in crate::testing) fn saying(answers: &[&str]) -> Self {
+            let mut answers: VecDeque<String> =
+                answers.iter().map(|answer| (*answer).to_owned()).collect();
+            Self::by(Box::new(move |_| answers.pop_front()))
+        }
+
+        /// One that has said that it booted, whose daemon answers each line
+        /// it is told with the line `daemon` makes of it.
+        pub(in crate::testing) fn answering(
+            mut daemon: impl FnMut(&str) -> String + 'static,
+        ) -> Self {
+            Self::by(Box::new(move |line| Some(daemon(line))))
+        }
+
+        /// One that has said that it booted, whose daemon is `daemon`.
+        fn by(daemon: Box<dyn FnMut(&str) -> Option<String>>) -> Self {
             Self {
                 said: "[ 1.0] booted\n".to_owned(),
-                answers: answers.iter().map(|answer| (*answer).to_owned()).collect(),
+                daemon,
                 done: Vec::new(),
                 within: None,
                 answering: Duration::ZERO,
@@ -1285,15 +1304,21 @@ pub(super) mod tests {
             Self { answering, ..self }
         }
 
+        /// And `more` said after its boot, before it is told anything.
+        pub(in crate::testing) fn having_said(mut self, more: &str) -> Self {
+            self.said.push_str(more);
+            self
+        }
+
         /// `what` done to it, kept in order with what it was told.
         fn undergo(&mut self, what: String) {
             self.done.push(what);
         }
 
-        /// The next of its answers said, unasked: what a machine says on
-        /// its own, as it boots again.
-        fn says_next(&mut self) {
-            if let Some(answer) = self.answers.pop_front() {
+        /// What its daemon says at `what` -- a line told, or its reset --
+        /// said, a line ended where the answer does not end it.
+        fn says_at(&mut self, what: &str) {
+            if let Some(answer) = (self.daemon)(what) {
                 self.said.push_str(&answer);
                 if !answer.ends_with('\n') {
                     self.said.push('\n');
@@ -1309,7 +1334,7 @@ pub(super) mod tests {
 
         fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
             self.done.push(line.to_owned());
-            self.says_next();
+            self.says_at(line);
             Ok(())
         }
 
@@ -1370,7 +1395,7 @@ pub(super) mod tests {
     impl Hypervised for Scripted {
         fn reset(&mut self) -> Result<(), anyhow::Error> {
             self.undergo("reset".to_owned());
-            self.says_next();
+            self.says_at("reset");
             Ok(())
         }
 

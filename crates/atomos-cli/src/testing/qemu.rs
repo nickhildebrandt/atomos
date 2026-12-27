@@ -1325,7 +1325,7 @@ pub(super) mod tests {
     /// on its line with the line `answers` makes of it. The daemon's thread
     /// gives back every line it heard once the machine is gone -- the test
     /// said at least one line to it, or the thread waits on its line still.
-    pub(in crate::testing) fn answering_on_a_stand_in(
+    fn answering_on_a_stand_in(
         at: &Path,
         mut answers: impl FnMut(&str) -> String + Send + 'static,
     ) -> (Running, std::thread::JoinHandle<Vec<String>>) {
@@ -2096,54 +2096,29 @@ pub(super) mod tests {
     /// line for the claim, which is the claim's answer.
     #[test]
     fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
-        use std::io::{BufRead as _, Write as _};
+        use std::io::Write as _;
         let temporary = tempfile::Builder::new()
             .prefix("atomos-denied-")
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
-        let serial = at.join("serial.log");
-        std::fs::write(
-            &serial,
-            "[    0.000000] Secure boot enabled\n\
-             TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
-        )
-        .expect("what it said first");
-        let socket = at.join("asked.sock");
-        let directory = Directory::open(at).expect("the run's directory");
-        let listener =
-            std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
-                .expect("the line to its daemon");
-        let said = serial.clone();
         // The daemon, asked on its line: a refusal since the first answer.
-        let daemon = std::thread::spawn(move || {
-            let (line, _) = listener.accept().expect("connected");
-            let mut asked = String::new();
-            std::io::BufReader::new(line)
-                .read_line(&mut asked)
-                .expect("asked");
-            std::fs::OpenOptions::new()
-                .append(true)
-                .open(&said)
-                .and_then(|mut file| {
-                    file.write_all(
-                        b"TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
-                          AppArmor refused, in this boot:\n",
-                    )
-                })
-                .expect("answered");
-            asked
+        let (mut running, heard) = answering_on_a_stand_in(at, |_| {
+            "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
+             AppArmor refused, in this boot:"
+                .to_owned()
         });
-        let mut running = running_on_a_stand_in(at, serial);
-        running.asked = Some((socket, None));
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(at.join("serial.log"))
+            .and_then(|mut file| {
+                file.write_all(b"TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n")
+            })
+            .expect("what it said first");
         let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
         let carried = super::super::tests::wired("", claims, Vec::new());
         let told =
             super::super::booting::refusals(&mut running, &carried).expect("answered at the end");
-        assert_eq!(
-            daemon.join().expect("the daemon"),
-            "ask hardening:apparmor/nothing_denied\n"
-        );
         assert!(
             told.starts_with("TESTD failed hardening:apparmor/nothing_denied ")
                 && told.ends_with('\n'),
@@ -2154,6 +2129,11 @@ pub(super) mod tests {
         assert_eq!(
             super::super::booting::refusals(&mut running, &carried).expect("not asked"),
             ""
+        );
+        drop(running);
+        assert_eq!(
+            heard.join().expect("the daemon"),
+            ["ask hardening:apparmor/nothing_denied"]
         );
     }
 
