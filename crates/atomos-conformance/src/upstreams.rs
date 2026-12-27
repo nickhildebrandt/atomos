@@ -207,7 +207,7 @@ fn renames(tree: &Tree, path: &str, found: &mut Vec<Finding>) -> Option<BTreeMap
         .map_err(|unread| {
             found.push(finding(
                 path,
-                (unread.line().unwrap_or(0), 0),
+                (unread.line(), 0),
                 format!("{path} cannot be read: {}", atomos_error::said(&unread)),
             ));
         })
