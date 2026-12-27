@@ -1247,6 +1247,9 @@ atomos-pdf-interpret = { path = "../crates/atomos-pdf-interpret" }
 # read as the pin admits one (`pin_grundschutz_catalogue`).
 atomos-compliance = { path = "../crates/atomos-compliance" }
 atomos-oscal = { path = "../crates/atomos-oscal" }
+# The icon pack (decision 0393): a pack read, its outlines walked and its
+# pictures inflated, and written again (`read_icon_pack`).
+atomos-icon-pack = { path = "../crates/atomos-icon-pack" }
 
 # The image codecs of PDF and its image filters on them (decision 0254,
 # M22.188): an image stream of each of the four filters through the
@@ -4378,3 +4381,7 @@ path = "targets/read_status_call.rs"
 [[bin]]
 name = "read_status_view"
 path = "targets/read_status_view.rs"
+
+[[bin]]
+name = "read_icon_pack"
+path = "targets/read_icon_pack.rs"
