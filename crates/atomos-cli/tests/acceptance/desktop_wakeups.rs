@@ -13,6 +13,9 @@
 //! - `sched_waking`, in the waker's own context: which task was woken,
 //!   and by which task, or by which timer's expiry where one expires on
 //!   that processor at the time ([`Source`]);
+//! - `workqueue_execute_start`: the work each kernel worker runs, so that
+//!   a wakeup a worker makes is named by its work's function, the one
+//!   worker running one work at a time;
 //! - the timers' expiries (`hrtimer_expire_*`, `timer_expire_*`) and the
 //!   arming of every high-resolution timer a task arms (`hrtimer_start`,
 //!   the idle task's ticks left out), so that a timer's wakeup is said
@@ -118,6 +121,15 @@ pub(crate) enum Source {
     /// Another task: a message it wrote, a lock it let go, an event it
     /// signalled.
     Task(u32),
+    /// A kernel worker, by the work it ran: its function, as the kernel
+    /// names it (`drm_atomic_helper_commit_work` for a commit's tail), and
+    /// the worker's thread.
+    Work {
+        /// The work's function.
+        function: String,
+        /// The worker's thread.
+        by: u32,
+    },
     /// An interrupt, outside any timer and any task.
     Interrupt,
 }
@@ -313,6 +325,8 @@ fn read_trace(trace: &str, rest: &mut Rest) {
     // Each thread's commit under way: whether it is no test, and whether
     // it put a framebuffer on a plane.
     let mut committing: BTreeMap<u32, (bool, bool)> = BTreeMap::new();
+    // The work each kernel worker runs now, by its thread id.
+    let mut working: BTreeMap<u32, String> = BTreeMap::new();
     for text in trace.lines() {
         let event = match line::read(text) {
             Ok(Line::Event(event)) => event,
@@ -350,10 +364,17 @@ fn read_trace(trace: &str, rest: &mut Rest) {
                     let source = expiring
                         .get(&event.cpu)
                         .and_then(|timers| timers.last().cloned())
-                        .unwrap_or(if event.pid == 0 || event.in_interrupt() {
-                            Source::Interrupt
-                        } else {
-                            Source::Task(event.pid)
+                        .unwrap_or_else(|| {
+                            if event.pid == 0 || event.in_interrupt() {
+                                Source::Interrupt
+                            } else if let Some(function) = working.get(&event.pid) {
+                                Source::Work {
+                                    function: function.clone(),
+                                    by: event.pid,
+                                }
+                            } else {
+                                Source::Task(event.pid)
+                            }
                         });
                     rest.traced_names
                         .entry(event.pid)
@@ -363,6 +384,11 @@ fn read_trace(trace: &str, rest: &mut Rest) {
                     rest.woken_at.push(Duration::from_nanos(
                         u64::try_from(from).unwrap_or_default(),
                     ));
+                }
+            }
+            "workqueue_execute_start" => {
+                if let Some((_, function)) = event.text.split_once("function ") {
+                    working.insert(event.pid, function.trim().to_owned());
                 }
             }
             "irq_handler_entry" if within => {
@@ -540,6 +566,10 @@ impl Rest {
             Source::Task(tid) => {
                 let (process, _, thread) = self.whose(*tid);
                 format!("task {process} {thread}")
+            }
+            Source::Work { function, by } => {
+                let (process, _, thread) = self.whose(*by);
+                format!("work {function} of {process} {thread}")
             }
             Source::Interrupt => "an interrupt".to_owned(),
         }
@@ -776,6 +806,37 @@ TRACE
                 ("atomos-composit (session-1.scope)".to_owned(), 2),
                 ("atomos-shell (atomos-panel.service)".to_owned(), 2),
             ])
+        );
+    }
+
+    #[test]
+    fn a_kernel_worker_s_wakeup_is_named_by_the_work_it_ran() {
+        let said = "\
+BEFORE 59
+AFTER 61
+PERSON 1000
+PROCESS 20 1000 0::/user.slice/user-1000.slice/session-1.scope
+TASK 20 20 (atomos-composit) S 1 20 20 0 -1 4194560 0 0
+PROCESS 14 0 0::/
+TASK 14 14 (kworker/u8:1-events_unbound) I 2 0 0 0 -1 69238880 0 0
+TRACE
+            testd-99      [000] .....   100.000000: tracing_mark_write: frametrace trigger rest
+ kworker/u8:1-14      [001] .....   100.500000: workqueue_execute_start: work struct 00000000cc: function commit_work
+ kworker/u8:1-14      [001] .....   100.500001: sched_waking: comm=atomos-composit pid=20 prio=120 target_cpu=000
+ kworker/u8:1-14      [001] .....   100.600000: workqueue_execute_start: work struct 00000000dd: function vmstat_update
+            testd-99      [000] .....   102.000000: tracing_mark_write: frametrace stop
+";
+        let rest = rest_from(said);
+        // The worker's wakeup is its work's, the one it ran then, not the
+        // one it ran after.
+        let work = Source::Work {
+            function: "commit_work".to_owned(),
+            by: 14,
+        };
+        assert_eq!(rest.wakeups, vec![(20, work.clone())]);
+        assert_eq!(
+            rest.said(&work),
+            "work commit_work of kworker/u8:1-events_unbound () kworker/u8:1-events_unbound"
         );
     }
 

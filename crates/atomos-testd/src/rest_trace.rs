@@ -39,11 +39,13 @@ use atomos_frametrace::marker::Marker;
 use atomos_frametrace::tracefs::{self, GROUP, Tracefs};
 
 /// The events recorded, as directories under `events/`: who wakes whom,
-/// and by which timer's expiry or interrupt; the tasks forked; the timers
-/// armed and expiring; the interrupts by their handlers and the local
-/// timer's; and the frame trace's probes, by their group.
-pub(crate) const EVENTS: [&str; 10] = [
+/// and by which timer's expiry or interrupt; the work a kernel worker runs,
+/// so that a wakeup it makes is named by its work's function; the tasks
+/// forked; the timers armed and expiring; the interrupts by their handlers
+/// and the local timer's; and the frame trace's probes, by their group.
+pub(crate) const EVENTS: [&str; 11] = [
     "sched/sched_waking",
+    "workqueue/workqueue_execute_start",
     "sched/sched_process_fork",
     "timer/hrtimer_start",
     "timer/hrtimer_expire_entry",
