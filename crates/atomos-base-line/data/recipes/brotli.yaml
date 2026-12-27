@@ -89,3 +89,19 @@ outputs:
       mode: "0644"
     - file: /usr/share/man/man3/types.h.3
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is GitHub's archive of the tag, so its tree is its
+# own (2026-12-27): the commit's tree but what .gitattributes marks
+# export-ignore. The tag is lightweight: its object is the commit.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: db24a98aed38a16de78cc05ca15cdd8dc2a0d92d
+  commit: db24a98aed38a16de78cc05ca15cdd8dc2a0d92d
+  tree: b2cc06c0e0fb58d960cc3d0ba7be23e036fce70c
+  export_tree: 3b30ca1442d38ed4b41199bade2aa928d05e9371
+  url: https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz
+  content: a6468be7a1e7262ddc63341402496121d2e8c14d51525979720c527e90a8810a
