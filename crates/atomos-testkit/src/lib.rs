@@ -58,7 +58,8 @@
 //! world's resolvers stood in for on it: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`]; and a program's or a library's, as far as the loader
-//! reads it: [`elf`].
+//! reads it: [`elf`]; and a [`uki`] as small as systemd-boot takes for an
+//! entry of its menu, the one every test of an ESP lays on it.
 //! And each kind of call the backup's programs make of `zfs`, and what
 //! OpenZFS answered to them, which a `zfs` is held to: [`zfs_answers`].
 //! And what a program a test started has [`told`] it through a named pipe,
@@ -144,6 +145,7 @@ pub mod timeout;
 pub mod told;
 pub mod tpm;
 pub mod transcript;
+pub mod uki;
 pub mod variants;
 pub mod watched;
 pub mod wire;

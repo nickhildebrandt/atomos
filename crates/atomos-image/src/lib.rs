@@ -6,7 +6,9 @@
 //! ([`vmdk`]), what the UKI will measure into PCR 11 ([`pcr`]) and the
 //! counter the TPM keeps a machine's minimum version in ([`floor`]) -- and
 //! the one reader, [`read`], that finds the UKI again in whatever a build or
-//! the installer wrote. A disk that holds another system is the one written
+//! the installer wrote, by the one model of systemd-boot's menu,
+//! [`boot_entries`]: which file is an entry, the order it starts them in and
+//! the title it shows each. A disk that holds another system is the one written
 //! in place: its table read and added to ([`gpt::read`]) and its ESP shared,
 //! by atomos-init's FAT32 code ([`atomos_init::esp::shared`]) -- and, where
 //! its fallback path is that system's, the firmware's boot entry that names
@@ -23,6 +25,7 @@
 #![forbid(unsafe_code)]
 
 pub mod authenticode;
+pub mod boot_entries;
 pub mod boot_order;
 pub mod btrfs;
 pub mod disk;

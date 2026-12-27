@@ -923,8 +923,7 @@ mod tests {
             .prefix("atomos-around-")
             .tempdir()
             .expect("a directory of the test's own");
-        let mut uki = vec![0x5A; 3 * 4096 + 17];
-        uki[..2].copy_from_slice(b"MZ");
+        let uki = atomos_testkit::uki::of_version("20261214T0900Z", "the machine's");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
         let system = a_system(&image, &written);
@@ -943,7 +942,6 @@ mod tests {
         assert_eq!(
             read.started,
             Some(atomos_image::read::Started {
-                version: "20261214T0900Z".to_owned(),
                 name: "atomos_20261214T0900Z.efi".to_owned(),
                 loader: b"MZ, systemd-boot".to_vec(),
             })
@@ -1016,8 +1014,7 @@ mod tests {
         assert_eq!(world.partitions.len(), 2, "{:?}", world.partitions);
         let data = crate::testing::stand_in::partitions(&world.partitions).expect("drawn");
         let listed = atomos_engine::disks::listed(&data, atomos_image::disk::Transport::Internal);
-        let mut uki = vec![0x5A; 3 * 4096 + 17];
-        uki[..2].copy_from_slice(b"MZ");
+        let uki = atomos_testkit::uki::of_version("20261214T0900Z", "the machine's");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
         let system = a_system(&image, &written);
@@ -1060,16 +1057,23 @@ mod tests {
         // the test image under the version's name its disk has,
         // its boot counter with it, started by its own systemd-boot at the
         // fallback path, every partition of its disk its own -- the ESP the
-        // firmware names the one its slot is on (decision 0067).
+        // firmware names the one its slot is on (decision 0067). Of a disk
+        // holding the version that runs and an update not yet started, the
+        // one systemd-boot starts is the update (roadmap M9.84).
         let temporary = tempfile::Builder::new()
             .prefix("atomos-over-")
             .tempdir()
             .expect("a directory of the test's own");
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let (built, update, test) = (
+            atomos_testkit::uki::of_version("20261214T0900Z", "the build's"),
+            atomos_testkit::uki::of_version("20261215T0900Z", "the update's"),
+            atomos_testkit::uki::of_version("20261215T0900Z", "the test image"),
+        );
         let updated = [atomos_image::fat::File {
             path: "EFI/Linux/atomos_20261215T0900Z+3-0.efi",
-            contents: b"MZ, the update's UKI",
+            contents: &update,
         }];
         let disk = temporary.path().join("prober.qcow2");
         atomos_image::disk::write(
@@ -1077,7 +1081,7 @@ mod tests {
                 sector: atomos_image::sector::Size::Bytes512,
                 guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
                 esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
-                uki: b"MZ, the UKI the build wrote",
+                uki: &built,
                 beside: &updated,
                 system: Some(a_system(&image, &written)),
                 data: Vec::new(),
@@ -1086,23 +1090,18 @@ mod tests {
             &mut std::fs::File::create(&disk).expect("created"),
         )
         .expect("written");
-        let start = over(
-            temporary.path(),
-            "prober",
-            &disk,
-            (b"MZ, the test image", b""),
-        )
-        .expect("written");
+        let start = over(temporary.path(), "prober", &disk, (&test, b"")).expect("written");
         assert_eq!(start, temporary.path().join("prober.disk.qcow2"));
         let own = atomos_image::read::image(&disk).expect("its disk");
         let read = crate::testing::tests::started_over(&start, &disk);
-        assert_eq!(read.uki, b"MZ, the test image");
+        assert_eq!(read.uki, test);
+        assert_eq!(own.uki, update, "the update, which the firmware starts");
         let started = read.started.expect("started by systemd-boot");
         assert_eq!(Some(&started), own.started.as_ref());
-        // The UKI systemd-boot 257 starts: one that counts no boots above
-        // one that does, whatever their versions (decision 0078) -- an
-        // update put beside a version not yet ranked below it is not.
-        assert_eq!(started.name, "atomos_20261214T0900Z.efi");
+        // The UKI systemd-boot 257 starts: the newest version its `.osrel`
+        // says, before any count (decision 0067 as amended 2026-12-24) --
+        // the update put beside the version that runs, counting its tries.
+        assert_eq!(started.name, "atomos_20261215T0900Z+3-0.efi");
         assert_eq!(
             started.loader, b"MZ, systemd-boot",
             "the loader at the fallback path"
@@ -2189,8 +2188,13 @@ mod tests {
         .into_iter()
         .map(|(section, data)| Payload { section, data })
         .collect();
-        let (mut uki, opened) =
-            open(&crate::slot::tests::stub(), &payloads, Section::Initrd, &[]).expect("opened");
+        let (mut uki, opened) = open(
+            &atomos_testkit::uki::stub(),
+            &payloads,
+            Section::Initrd,
+            &[],
+        )
+        .expect("opened");
         uki.extend_from_slice(b"an initrd");
         opened.close(uki).expect("closed")
     }

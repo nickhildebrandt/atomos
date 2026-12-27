@@ -59,8 +59,9 @@ pub enum Trial {
     /// its starts kept (`bad`), as `systemd-bless-boot bad` names it --
     /// which atomos never runs.
     Bad,
-    /// Counted, and the file under none of the three names since: another
-    /// rename -- an update that ranked the version below a new one -- which
+    /// Counted, and the file under none of the three names since: renamed
+    /// or taken away otherwise -- by atomos Setup giving back its own start's
+    /// try, at a boot of its own, or by a hand -- which
     /// `systemd-bless-boot status` refuses to name.
     Renamed,
 }
@@ -189,9 +190,10 @@ mod tests {
     /// cut at each rename. A rename on FAT writes the new name's entries
     /// before it deletes the old ones, so a cut leaves both names, or -- the
     /// long name's pieces lost -- the new one's alias, which systemd-boot
-    /// starts counting none and ranks above every entry that counts; a cut
-    /// ends the boot, so only the next one, counted as systemd-boot then
-    /// starts it, reads what the cut left.
+    /// starts by the version its `.osrel` says, counting none; a cut ends
+    /// the boot, so only the next one, counted as systemd-boot then starts
+    /// it, reads what the cut left. The version before counts no boots
+    /// throughout: an update never renames it.
     const TABLE: &[Row] = &[
         Row {
             step: "before the update: the version that runs, marked good long ago",
@@ -200,27 +202,27 @@ mod tests {
             state: Trial::Uncounted,
         },
         Row {
-            step: "the update put the new version in place and ranked the one that runs below it",
+            step: "the update put the new version in place beside the one that runs",
             counted: None,
-            images: &["atomos_2+3-0.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+3-0.efi", "atomos_1.efi"],
             state: Trial::Uncounted,
         },
         Row {
             step: "new: its first try",
             counted: Some("atomos_2+2-1.efi"),
-            images: &["atomos_2+2-1.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+2-1.efi", "atomos_1.efi"],
             state: Trial::Restarted,
         },
         Row {
             step: "restarted: its second try",
             counted: Some("atomos_2+1-2.efi"),
-            images: &["atomos_2+1-2.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+1-2.efi", "atomos_1.efi"],
             state: Trial::Restarted,
         },
         Row {
-            step: "restarted: its last try, the version before keeping its one",
+            step: "restarted: its last try, the version before counting none",
             counted: Some("atomos_2+0-3.efi"),
-            images: &["atomos_2+0-3.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+0-3.efi", "atomos_1.efi"],
             state: Trial::Restarted,
         },
         Row {
@@ -232,91 +234,97 @@ mod tests {
         Row {
             step: "restarted: a count written with a nought before it, found under its very name",
             counted: Some("atomos_2+02-1.efi"),
-            images: &["atomos_2+02-1.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+02-1.efi", "atomos_1.efi"],
             state: Trial::Restarted,
         },
         Row {
-            step: "exhausted: the version before's fallback boot, its one try taken",
-            counted: Some("atomos_1+0-1.efi"),
-            images: &["atomos_2+0-3.efi", "atomos_1+0-1.efi"],
+            step: "out of tries: the version before started, counting none",
+            counted: None,
+            images: &["atomos_2+0-3.efi", "atomos_1.efi"],
+            state: Trial::Uncounted,
+        },
+        Row {
+            step: "exhausted: its last try, and no version beside it",
+            counted: Some("atomos_2+0-3.efi"),
+            images: &["atomos_2+0-3.efi"],
             state: Trial::Exhausted,
         },
         Row {
             step: "exhausted: a staged and a doubled UKI beside keep no try",
             counted: Some("atomos_2+0-4.efi"),
-            images: &["atomos_2+0-4.efi", "atomos_1+0-1.efi", "2.new", "1.doubled"],
+            images: &["atomos_2+0-4.efi", "2.new", "1.doubled"],
             state: Trial::Exhausted,
         },
         Row {
             step: "blessed on its first try",
             counted: Some("atomos_2+2-1.efi"),
-            images: &["atomos_2.efi", "atomos_1+1.efi"],
-            state: Trial::Good,
-        },
-        Row {
-            step: "the version before blessed on its fallback boot",
-            counted: Some("atomos_1+0-1.efi"),
-            images: &["atomos_2+0-3.efi", "atomos_1.efi"],
+            images: &["atomos_2.efi", "atomos_1.efi"],
             state: Trial::Good,
         },
         Row {
             step: "marked bad, as systemd-bless-boot may and atomos never does",
             counted: Some("atomos_2+1-2.efi"),
-            images: &["atomos_2+0-2.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+0-2.efi", "atomos_1.efi"],
             state: Trial::Bad,
         },
         Row {
             step: "marked bad before a start was counted, its count written without one",
             counted: Some("atomos_2+3.efi"),
-            images: &["atomos_2+0.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+0.efi", "atomos_1.efi"],
             state: Trial::Bad,
         },
         Row {
-            step: "blessed, and ranked below a newer version since",
+            step: "counted, and its file renamed or taken away otherwise since",
             counted: Some("atomos_2+2-1.efi"),
-            images: &["atomos_3+3-0.efi", "atomos_2+1.efi"],
+            images: &["atomos_3+3-0.efi", "atomos_1.efi"],
             state: Trial::Renamed,
         },
         Row {
-            step: "cut in the update's ranking, both names left: the next boot the new one's",
+            step: "cut in the update's putting in place, the staged file left: the next boot the version before's",
+            counted: None,
+            images: &["2.new", "atomos_1.efi"],
+            state: Trial::Uncounted,
+        },
+        Row {
+            step: "cut in the update's putting in place, both names left: the next boot the new one's",
             counted: Some("atomos_2+2-1.efi"),
-            images: &["atomos_2+2-1.efi", "atomos_1.efi", "atomos_1+1.efi"],
+            images: &["2.new", "atomos_2+2-1.efi", "atomos_1.efi"],
             state: Trial::Restarted,
         },
         Row {
-            step: "cut in the update's ranking, the alias left: the next boot the alias's",
+            step: "cut in the update's putting in place, the alias left: the next boot the alias's",
             counted: None,
-            images: &["atomos_2+3-0.efi", "ATOMOS~1.EFI"],
+            images: &["ATOMOS~1.EFI", "atomos_1.efi"],
             state: Trial::Uncounted,
         },
         Row {
             step: "both names a cut in systemd-boot's count left, the boot counted in the later",
             counted: Some("atomos_2+1-2.efi"),
-            images: &["atomos_2+3-0.efi", "atomos_2+1-2.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+3-0.efi", "atomos_2+1-2.efi", "atomos_1.efi"],
             state: Trial::Restarted,
         },
         Row {
             step: "cut in systemd-boot's count of the first try, the alias left",
             counted: None,
-            images: &["ATOMOS~1.EFI", "atomos_1+1.efi"],
+            images: &["ATOMOS~1.EFI", "atomos_1.efi"],
             state: Trial::Uncounted,
         },
         Row {
             step: "cut in the blessing, both names left: the next boot the blessed name's",
             counted: None,
-            images: &["atomos_2+2-1.efi", "atomos_2.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+2-1.efi", "atomos_2.efi", "atomos_1.efi"],
             state: Trial::Uncounted,
         },
         Row {
             step: "cut in the blessing, both names left: were the counted one started, on trial",
             counted: Some("atomos_2+1-2.efi"),
-            images: &["atomos_2+1-2.efi", "atomos_2.efi", "atomos_1+1.efi"],
+            images: &["atomos_2+1-2.efi", "atomos_2.efi", "atomos_1.efi"],
             state: Trial::Restarted,
         },
         Row {
             step: "cut in the blessing, the alias left: the next boot the alias's",
             counted: None,
-            images: &["ATOMOS~1.EFI", "atomos_1+1.efi"],
+            images: &["ATOMOS~1.EFI", "atomos_1.efi"],
             state: Trial::Uncounted,
         },
     ];

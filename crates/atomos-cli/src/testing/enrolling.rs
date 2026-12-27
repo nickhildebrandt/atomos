@@ -603,7 +603,6 @@ pub(crate) mod tests {
         let path = ours.path().to_path_buf();
         for (keys, holds) in [(ours.path(), true), (theirs.path(), false)] {
             carried.image.started = Some(atomos_image::read::Started {
-                version: "20261213T0900Z".to_owned(),
                 name: "atomos_20261213T0900Z.efi".to_owned(),
                 loader: signer(keys).sign(an_image()).expect("signed"),
             });

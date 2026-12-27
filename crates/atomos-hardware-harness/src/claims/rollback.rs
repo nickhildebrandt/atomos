@@ -558,20 +558,15 @@ fn running_uki(machine: &Machine, esp: &Esp) -> Result<String, Unarmed> {
         .ok_or(Unarmed::Uki(selected))
 }
 
-/// The image's sort key as systemd-boot takes a UKI's: `IMAGE_ID=`, else
-/// `ID=`, of its os-release.
+/// The image's sort key as systemd-boot takes the running UKI's, whose
+/// `.osrel` is the image's os-release: read by the one model of
+/// systemd-boot's order ([`atomos_image::boot_entries::sort_key`]), so that
+/// the trial ranks beside the system's entries, and above them by its
+/// version. None for an empty one, which a `.conf` cannot write: its
+/// `sort-key` with no value assigns none, and ranks after every key.
 fn sort_key(machine: &Machine) -> Option<String> {
     let release = machine.text(OS_RELEASE).ok()?;
-    let value = |key: &str| {
-        release.lines().find_map(|line| {
-            line.trim()
-                .strip_prefix(key)
-                .and_then(|rest| rest.strip_prefix('='))
-                .map(|value| value.trim().trim_matches(['"', '\'']).to_owned())
-                .filter(|value| !value.is_empty())
-        })
-    };
-    value("IMAGE_ID").or_else(|| value("ID"))
+    atomos_image::boot_entries::sort_key(release.as_bytes()).filter(|key| !key.is_empty())
 }
 
 /// The trial's names on the ESP's entries `names`.
@@ -1071,6 +1066,56 @@ mod tests {
             again.evidence[0].contains("a trial from an earlier run is on the ESP"),
             "{again:?}"
         );
+    }
+
+    /// Verifies: REQ-BOOT-216. Technique: scenario. Oracle: relation.
+    #[test]
+    fn the_trial_armed_is_the_entry_systemd_boot_starts_first() {
+        // Ranked by the one model of systemd-boot 257's order: the
+        // trial's entry, as armed, above the running UKI's, the version
+        // before and a newer version still on trial, whatever their
+        // versions; and an os-release that assigns its keys twice gives the
+        // trial the sort key systemd-boot gives the UKIs, the last.
+        use atomos_image::boot_entries::{of_conf, of_uki, ranked};
+        for release in [
+            "NAME=\"atomos\"\nID=atomos\nIMAGE_ID=laptop\n",
+            "NAME=\"atomos\"\nID=debian\nID=atomos\n",
+            "NAME=\"atomos\"\nIMAGE_ID=one\nID=atomos\nIMAGE_ID=laptop\n",
+        ] {
+            let laptop = a_laptop();
+            put(laptop.path(), "/usr/lib/os-release", release.as_bytes());
+            assert_eq!(armed(laptop.path()).verdict, Verdict::Held, "{release}");
+            let written = std::fs::read(laptop.path().join("efi/loader/entries").join(ARMED))
+                .expect("written");
+            let uki = |version: &str| {
+                atomos_testkit::uki::with_release(
+                    &format!("{release}IMAGE_VERSION={version}\n"),
+                    version,
+                )
+            };
+            let mut menu = Vec::new();
+            for (file, version) in [
+                (UKI, "20261222T0304Z"),
+                ("atomos_20261220T0053Z.efi", "20261220T0053Z"),
+                ("atomos_99991231T2359Z+3-0.efi", "99991231T2359Z"),
+            ] {
+                menu.extend(of_uki(file, &uki(version)));
+            }
+            menu.extend(of_conf(ARMED, &written, |program| {
+                program == format!("/EFI/Linux/{UKI}")
+            }));
+            let files: Vec<String> = ranked(menu).into_iter().map(|entry| entry.file).collect();
+            assert_eq!(
+                files,
+                [
+                    ARMED,
+                    "atomos_99991231T2359Z+3-0.efi",
+                    UKI,
+                    "atomos_20261220T0053Z.efi"
+                ],
+                "{release}"
+            );
+        }
     }
 
     /// A change to the laid-out laptop.

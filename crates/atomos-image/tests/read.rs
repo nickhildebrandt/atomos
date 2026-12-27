@@ -210,13 +210,95 @@ fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
     assert_eq!(read::image(&path).expect("read").uki, b"");
 }
 
-#[test]
-fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
-    // Decision 0061: systemd-boot at the fallback path, each version's UKI
-    // under `EFI/Linux/`, one an update wrote with its boots counted.
+/// A UKI of atomos's that says `version` in its `.osrel`, as systemd-boot
+/// reads one ([`atomos_testkit::uki`]), its command line `word` and enough
+/// after it to cross clusters and a FAT chain of many links.
+fn version_uki(version: &str, word: &str) -> Vec<u8> {
+    let long: String = (0..1_234_567u32)
+        .map(|n| char::from(b'a' + u8::try_from(n % 26).expect("a letter")))
+        .collect();
+    atomos_testkit::uki::of_version(version, &format!("{word} {long}"))
+}
+
+/// The word `image`'s command line begins with: which of a test's UKIs it
+/// is.
+fn word_of(image: &[u8]) -> String {
+    atomos_testkit::uki::said(image)
+        .split(' ')
+        .next()
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The version a disk of [`slotted`] runs.
+const RUNNING: &str = "20261209T0130Z";
+
+/// A disk whose system is in its slot, the version [`RUNNING`], started by
+/// systemd-boot at the fallback path: its ESP holds `uki` under that
+/// version's name and `beside` it the files given -- written in `at` as
+/// `name`.
+fn slotted(at: &Path, name: &str, uki: &[u8], beside: &[atomos_image::fat::File<'_>]) -> PathBuf {
     let image = vec![5; 2 * atomos_image::verity::BLOCK];
     let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
-    let (first, newer) = (uki(), b"MZ, the newer version".to_vec());
+    let layout = Layout {
+        sector: Size::Bytes512,
+        guid: guid(0),
+        esp: guid(1),
+        uki,
+        beside,
+        system: Some(disk::System {
+            image: &image,
+            verity: &held.partition,
+            held: held.verity,
+            version: RUNNING,
+            loader: b"MZ, systemd-boot",
+        }),
+        data: Vec::new(),
+        whole: None,
+    };
+    let path = at.join(name);
+    disk::write(&layout, &mut File::create(&path).expect("a file")).expect("a disk");
+    path
+}
+
+/// The name of the UKI `read::image` says the disk at `path` starts.
+fn started_name(path: &Path) -> Option<String> {
+    read::image(path)
+        .expect("read")
+        .started
+        .map(|started| started.name)
+}
+
+/// Verifies: REQ-BOOT-216. Technique: decision-table. Oracle: specification.
+#[test]
+fn on_a_disk_with_a_system_in_its_slot_the_uki_systemd_boot_starts_is_read() {
+    // decision 0061 and decision 0067 as amended 2026-12-24, roadmap M9.84
+    // -- systemd-boot at the fallback path, each version's UKI under
+    // `EFI/Linux/`, one an update wrote with its boots counted; the UKI
+    // read is the one systemd-boot 257 starts, by its `.osrel`'s version
+    // before its name or count, a row for each state an update leaves.
+    // Oracle: systemd-boot's order, measured in `qemu::ranked`.
+    let (first, newer) = (
+        version_uki(RUNNING, "running"),
+        version_uki("20261210T0800Z", "newer"),
+    );
+    let place = place("versions");
+    let at = place.path();
+    // Each with its name and what starts it, systemd-boot at the fallback
+    // path: what a disk that starts it elsewhere holds as well.
+    let one = read::image(&slotted(at, "one.qcow2", &first, &[])).expect("read");
+    assert!(differs(&one.uki, &first).is_none());
+    assert_eq!(
+        one.started,
+        Some(read::Started {
+            name: "atomos_20261209T0130Z.efi".to_owned(),
+            loader: b"MZ, systemd-boot".to_vec(),
+        })
+    );
+    // An update not yet started, its three tries all left, beside the
+    // version that runs, which counts no boots: the newer version starts,
+    // its `.osrel` ranking it first -- the disk `atomos test` acts on is the
+    // newer, never the one that runs (M9.84).
     let beside = [
         atomos_image::fat::File {
             path: "EFI/Linux/atomos_20261210T0800Z+3-0.efi",
@@ -224,56 +306,20 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
         },
         atomos_image::fat::File {
             path: "EFI/Linux/another.efi",
-            contents: b"MZ, not atomos's",
+            contents: b"MZ, no UKI systemd-boot makes an entry of",
+        },
+        // A UKI staged under a name systemd-boot does not read, as the
+        // writer stages one: never read, whatever it holds.
+        atomos_image::fat::File {
+            path: "EFI/Linux/20261211T0800Z.new",
+            contents: b"MZ, a UKI staged",
         },
     ];
-    let mut layout = Layout {
-        sector: Size::Bytes512,
-        guid: guid(0),
-        esp: guid(1),
-        uki: &first,
-        beside: &[],
-        system: Some(disk::System {
-            image: &image,
-            verity: &held.partition,
-            held: held.verity,
-            version: "20261209T0130Z",
-            loader: b"MZ, systemd-boot",
-        }),
-        data: Vec::new(),
-        whole: None,
-    };
-    let place = place("versions");
-    let read_back = |layout: &Layout<'_>, name: &str| {
-        let path = place.path().join(name);
-        disk::write(layout, &mut File::create(&path).expect("a file")).expect("a disk");
-        read::image(&path).expect("read")
-    };
-    // Each with the version it is and what starts it, systemd-boot at the
-    // fallback path: what a disk that starts it elsewhere holds as well.
-    let one = read_back(&layout, "one.qcow2");
-    assert!(differs(&one.uki, &first).is_none());
+    let two = read::image(&slotted(at, "two.qcow2", &first, &beside)).expect("read");
+    assert_eq!(word_of(&two.uki), "newer");
     assert_eq!(
-        one.started,
-        Some(read::Started {
-            version: "20261209T0130Z".to_owned(),
-            name: "atomos_20261209T0130Z.efi".to_owned(),
-            loader: b"MZ, systemd-boot".to_vec(),
-        })
-    );
-    // An update not yet started, its three tries all left, beside a version
-    // that counts no boots: ranked below it, as systemd-boot 257 ranks an
-    // uncounted entry of the same version -- every UKI of atomos's says
-    // Debian's -- above a counted one. The reason the writer gives the
-    // version that runs boots to count before it puts an update in place
-    // (`atomos_update::esp::Esp::ranked_below`).
-    layout.beside = &beside;
-    let two = read_back(&layout, "two.qcow2");
-    assert!(differs(&two.uki, &first).is_none());
-    let started = two.started.expect("started by systemd-boot");
-    assert_eq!(
-        (started.version.as_str(), started.name.as_str()),
-        ("20261209T0130Z", "atomos_20261209T0130Z.efi")
+        two.started.map(|started| started.name).as_deref(),
+        Some("atomos_20261210T0800Z+3-0.efi")
     );
     // An update with no tries left, which never completed a boot: ranked
     // last, so the version before is the one the machine starts.
@@ -281,8 +327,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
         path: "EFI/Linux/atomos_20261210T0800Z+0-3.EFI",
         contents: &newer,
     }];
-    layout.beside = &spent;
-    let three = read_back(&layout, "three.qcow2");
+    let three = read::image(&slotted(at, "three.qcow2", &first, &spent)).expect("read");
     assert!(
         differs(&three.uki, &first).is_none(),
         "the spent update was read"
@@ -291,18 +336,177 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
         three.started.map(|started| started.name).as_deref(),
         Some("atomos_20261209T0130Z.efi")
     );
-    // A newer version marked good, counting no boots: the newest of those
-    // that count none, the one the machine starts.
+    // A newer version marked good, counting no boots: the machine starts it.
     let blessed = [atomos_image::fat::File {
         path: "EFI/Linux/atomos_20261210T0800Z.efi",
         contents: &newer,
     }];
-    layout.beside = &blessed;
-    let four = read_back(&layout, "four.qcow2");
-    assert_eq!(four.uki, newer);
+    let four = read::image(&slotted(at, "four.qcow2", &first, &blessed)).expect("read");
+    assert_eq!(word_of(&four.uki), "newer");
     assert_eq!(
         four.started.map(|started| started.name).as_deref(),
         Some("atomos_20261210T0800Z.efi")
+    );
+}
+
+/// Verifies: REQ-BOOT-217. Technique: decision-table. Oracle: specification.
+#[test]
+fn where_only_the_directory_orders_two_ukis_the_one_started_is_read_only_of_the_same_bytes() {
+    // roadmap M9.84 -- two names systemd-boot ranks the same, first: all
+    // lower case, one counted and one not. Of the same bytes, either starts
+    // the same; of others, which starts is the directory's order, which a
+    // rename changes, and the disk is refused, both named. And UKIs of
+    // which systemd-boot makes no entry, and none other: no UKI is started,
+    // and the fallback path's loader is never taken for one.
+    let (first, newer, copy) = (
+        version_uki(RUNNING, "running"),
+        version_uki("20261210T0800Z", "newer"),
+        version_uki("20261210T0800Z", "copy"),
+    );
+    let place = place("tied");
+    let at = place.path();
+    let tied = |other| {
+        [
+            atomos_image::fat::File {
+                path: "EFI/Linux/atomos_20261210t0800z+3-0.efi",
+                contents: newer.as_slice(),
+            },
+            atomos_image::fat::File {
+                path: "EFI/Linux/atomos_20261210t0800z.efi",
+                contents: other,
+            },
+        ]
+    };
+    let same =
+        read::image(&slotted(at, "same.qcow2", &first, &tied(newer.as_slice()))).expect("read");
+    assert_eq!(word_of(&same.uki), "newer");
+    let tie = refused(&slotted(at, "others.qcow2", &first, &tied(copy.as_slice())));
+    assert!(
+        matches!(
+            &tie,
+            read::Error::Unreadable {
+                why: read::Unreadable::Tie(atomos_image::boot_entries::Error::Tie { one, other }),
+                ..
+            } if one == "atomos_20261210t0800z+3-0.efi" && other == "atomos_20261210t0800z.efi"
+        ),
+        "{}",
+        atomos_error::said(&tie)
+    );
+    let none = refused(&slotted(at, "none.qcow2", b"MZ, a UKI with no .osrel", &[]));
+    assert!(
+        matches!(
+            &none,
+            read::Error::Unreadable { why: read::Unreadable::NoEntry { files }, .. }
+                if files == &["atomos_20261209T0130Z.efi".to_owned()]
+        ),
+        "{}",
+        atomos_error::said(&none)
+    );
+}
+
+/// Verifies: REQ-BOOT-216. Technique: partition, fault-injection. Oracle:
+/// specification.
+#[test]
+fn a_disk_whose_menu_starts_an_entry_of_its_own_program_says_so() {
+    // roadmap M9.84 -- systemd-boot ranks the `.conf` entries under
+    // `loader/entries/` with the UKIs; one that starts first names its own
+    // program, which is no UKI a test's image is laid over. A `.conf` whose
+    // program is not there is no entry, a file there that is no `.conf`
+    // is none either, and a directory the program's path goes through that
+    // does not read is said. The disk's reader and the reader of its ESP
+    // alone (`read::esp`) answer alike. Oracle: `boot_entry_add_type1` and
+    // `boot_entry_compare`.
+    let first = version_uki(RUNNING, "running");
+    let trial: &[u8] = b"title trial\nsort-key atomos\nversion 99999999\nefi /EFI/Linux/atomos_20261209T0130Z.efi\n";
+    let lost: &[u8] = b"title trial\nsort-key atomos\nversion 99999999\nefi /EFI/Linux/gone.efi\n";
+    let rooted: &[u8] = b"title trial\nsort-key atomos\nversion 99999999\nefi gone.efi\n";
+    let elsewhere: &[u8] = b"title trial\nsort-key atomos\nversion 99999999\nefi /OTHER/x.efi\n";
+    let place = place("described");
+    let at = place.path();
+    let written = |conf: &[u8], name: &str| {
+        let beside = [
+            atomos_image::fat::File {
+                path: "loader/entries/atomos-rollback-trial+1.conf",
+                contents: conf,
+            },
+            atomos_image::fat::File {
+                path: "loader/entries/README",
+                contents: b"version 99999999\nefi /EFI/Linux/atomos_20261209T0130Z.efi\n",
+            },
+            atomos_image::fat::File {
+                path: "OTHER/Y",
+                contents: b"y",
+            },
+        ];
+        slotted(at, name, &first, &beside)
+    };
+    let path = written(trial, "trial.qcow2");
+    let described = refused(&path);
+    assert!(
+        matches!(
+            &described,
+            read::Error::Unreadable { why: read::Unreadable::Described { file }, .. }
+                if file == "atomos-rollback-trial+1.conf"
+        ),
+        "{}",
+        atomos_error::said(&described)
+    );
+    let esp = read::esp(&path).expect("the ESP");
+    let menu = esp.menu();
+    assert_eq!(
+        menu.iter()
+            .map(|entry| (entry.file.as_str(), entry.kind))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "atomos-rollback-trial+1.conf",
+                atomos_image::boot_entries::Kind::Described
+            ),
+            (
+                "atomos_20261209T0130Z.efi",
+                atomos_image::boot_entries::Kind::Unified
+            ),
+        ]
+    );
+    assert!(matches!(
+        esp.started(),
+        Err(read::Unreadable::Described { file }) if file == "atomos-rollback-trial+1.conf"
+    ));
+    for (conf, name) in [(lost, "lost.qcow2"), (rooted, "rooted.qcow2")] {
+        let path = written(conf, name);
+        assert_eq!(
+            started_name(&path).as_deref(),
+            Some("atomos_20261209T0130Z.efi"),
+            "an entry whose program is not there is none: {name}"
+        );
+        let esp = read::esp(&path).expect("the ESP");
+        assert_eq!(esp.menu().len(), 1, "{name}");
+        assert_eq!(
+            esp.started().expect("started"),
+            "EFI/Linux/atomos_20261209T0130Z.efi"
+        );
+    }
+    // A directory on the program's path whose chain leads off the volume:
+    // on a raw disk, whose FAT is patched in place.
+    let beside = [
+        atomos_image::fat::File {
+            path: "loader/entries/elsewhere.conf",
+            contents: elsewhere,
+        },
+        atomos_image::fat::File {
+            path: "OTHER/Y",
+            contents: b"y",
+        },
+    ];
+    let path = disk_beside(at, Format::Raw, &first, &beside);
+    read::image(&path).expect("read, the program not there");
+    let volume = Volume::of(&path);
+    let other = first_of(&volume.entry(&path, volume.root, b"OTHER      "));
+    let past = u32::try_from(volume.clusters + 2).expect("a cluster number");
+    volume.link(&path, other, past);
+    says(
+        &refused(&path),
+        &format!("a FAT chain through cluster {past}, past the volume"),
     );
 }
 
@@ -324,7 +528,7 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
         .expect("the disk");
     let mut shared =
         atomos_init::esp::shared::Shared::open(&file, esp * 512, sectors * 512).expect("their ESP");
-    let ours = uki();
+    let ours = version_uki("20261209T0130Z", "ours");
     shared
         .put(&disk::boot_image("20261209T0130Z"), &ours)
         .expect("the version's UKI");
@@ -336,7 +540,6 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     assert_eq!(
         read.started,
         Some(read::Started {
-            version: "20261209T0130Z".to_owned(),
             name: "atomos_20261209T0130Z.efi".to_owned(),
             loader: b"MZ, atomos's systemd-boot".to_vec(),
         })
@@ -899,12 +1102,13 @@ impl Volume {
     fn of(raw: &Path) -> Self {
         let header: [u8; 92] = peek(raw, 512);
         let entries = u64::from_le_bytes(header[72..80].try_into().expect("eight")) * 512;
-        let entry: [u8; 128] = peek(raw, entries);
-        assert_eq!(
-            entry[..16],
-            atomos_image::gpt::Kind::EfiSystem.guid().bytes(),
-            "the ESP is the first entry"
-        );
+        // The ESP's entry, wherever the table lists it.
+        let entry: [u8; 128] = (0..128)
+            .map(|index| peek(raw, entries + index * 128))
+            .find(|entry: &[u8; 128]| {
+                entry[..16] == atomos_image::gpt::Kind::EfiSystem.guid().bytes()
+            })
+            .expect("an ESP in the table");
         let first = u64::from_le_bytes(entry[32..40].try_into().expect("eight"));
         let last = u64::from_le_bytes(entry[40..48].try_into().expect("eight"));
         let boot: [u8; 512] = peek(raw, first * 512);
@@ -939,6 +1143,19 @@ impl Volume {
     fn link(&self, raw: &Path, number: u32, next: u32) {
         patch(raw, self.table + u64::from(number) * 4, &next.to_le_bytes());
     }
+
+    /// The entry named `name`, as an 8.3 name is written, in the directory
+    /// whose first cluster is `cluster`.
+    fn entry(&self, raw: &Path, cluster: u32, name: &[u8; 11]) -> [u8; 32] {
+        let directory: [u8; 4096] = peek(raw, self.at(cluster));
+        directory
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .find(|entry| entry[..11] == *name)
+            .copied()
+            .expect("the entry")
+    }
 }
 
 /// The first cluster a directory entry names, in its two halves.
@@ -970,20 +1187,9 @@ fn the_list_of_members_is_read_off_the_esp_where_it_is_and_refused_where_it_is_b
     let read = read::image(&raw).expect("read");
     assert_eq!(read.members.as_deref(), Some(&listed[..]));
     let volume = Volume::of(&raw);
-    // The entry named so in the directory at `cluster`.
-    let entry_in = |cluster: u32, name: &[u8; 11]| -> [u8; 32] {
-        let directory: [u8; 4096] = peek(&raw, volume.at(cluster));
-        directory
-            .as_chunks::<32>()
-            .0
-            .iter()
-            .find(|entry| entry[..11] == *name)
-            .copied()
-            .expect("the entry")
-    };
-    let efi = first_of(&entry_in(volume.root, b"EFI        "));
-    let atomos = first_of(&entry_in(efi, b"ATOMOS     "));
-    let entry = entry_in(atomos, b"MEMBERS ID ");
+    let efi = first_of(&volume.entry(&raw, volume.root, b"EFI        "));
+    let atomos = first_of(&volume.entry(&raw, efi, b"ATOMOS     "));
+    let entry = volume.entry(&raw, atomos, b"MEMBERS ID ");
     // A list of a few bytes, one cluster: a chain on past it.
     volume.link(&raw, first_of(&entry), first_of(&entry) + 1);
     says(
@@ -1265,7 +1471,7 @@ fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
         .expect("the disk");
     let mut shared = atomos_init::esp::shared::Shared::open(&file, esp * 4096, sectors * 4096)
         .expect("their ESP");
-    let ours = uki();
+    let ours = version_uki("20261209T0130Z", "ours");
     shared
         .put(&disk::boot_image("20261209T0130Z"), &ours)
         .expect("the version's UKI");

@@ -102,6 +102,7 @@ fn pushed_context(machine: &Machine) -> Context {
         credentials: None,
         clocks: common::clocks(true),
         peak: common::held,
+        trigger: None,
     }
 }
 
@@ -166,9 +167,10 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         std::fs::read_to_string(&reason).expect("a reason left"),
         format!("{NEWER} is written: the machine starts again into it, on trial\n")
     );
-    // Pushed again, once written: nothing more to do, the unit no failure,
-    // and no reason left -- the one the push before left, as one a run cut
-    // short would have left, taken away first, and the fallback's with it.
+    // Pushed again, once written and never started since: nothing written,
+    // and the machine started again into it, as after the write (decision
+    // 0067) -- the reasons the push before left, as one a run cut short
+    // would have left, taken away first, and the fallback's with it.
     machine.write(
         &format!(
             "{}/{}",
@@ -178,16 +180,23 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         b"left\n",
     );
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
-    assert_eq!(status, REFUSED);
-    assert!(
-        matches!(&verdict, Ok(Verdict::Refused { said }) if said.contains("written already")),
-        "{verdict:?}"
+    assert_eq!(status, 0);
+    assert_eq!(
+        verdict,
+        Ok(Verdict::Written {
+            version: NEWER.to_owned()
+        })
     );
     assert_eq!(
         std::fs::read_dir(machine.path(atomos_update::machine::RESTART))
             .expect("listed")
-            .count(),
-        0
+            .map(|entry| entry.expect("listed").file_name())
+            .collect::<Vec<_>>(),
+        [std::ffi::OsString::from(Restart::Written.file())]
+    );
+    assert_eq!(
+        std::fs::read_to_string(&reason).expect("a reason left"),
+        format!("{NEWER} is written: the machine starts again into it, on trial\n")
     );
 }
 

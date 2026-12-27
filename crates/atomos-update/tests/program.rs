@@ -26,6 +26,7 @@ fn context(machine: &Machine) -> Context {
         credentials: None,
         clocks: common::clocks(false),
         peak: common::held,
+        trigger: Some("atomos-update-fallback.timer".to_owned()),
     }
 }
 
@@ -689,16 +690,41 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     // Not counted, or marked since: nothing to do, and no reason left.
     assert_eq!(ran(&context, &["trial"]), 0, "not counted");
     assert_eq!(reasons(), 0, "the reasons left before taken away");
+    // Not counted, started by a check that failed -- by no timer -- beside
+    // a version out of tries: said, and nothing repaired, no reason left
+    // (decision 0067, amended 2026-12-27); by its timer, nothing said.
+    let failed = Context {
+        trigger: None,
+        ..context.clone()
+    };
+    assert_eq!(
+        ran(&failed, &["trial"]),
+        0,
+        "a unit failed, no version out of tries"
+    );
+    machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
+    assert_eq!(ran(&failed, &["trial"]), 0, "not counted, a unit failed");
+    assert_eq!(reasons(), 0, "nothing repaired");
+    assert_eq!(ran(&context, &["trial"]), 0, "not counted, by its timer");
+    assert_eq!(reasons(), 0, "nothing repaired");
+    // An ESP that does not list: nothing said of it, nothing done.
+    let listing = |mode| {
+        std::fs::set_permissions(
+            machine.path("efi/EFI/Linux"),
+            std::os::unix::fs::PermissionsExt::from_mode(mode),
+        )
+        .expect("set");
+    };
+    listing(0o300);
+    let unlisted = ran(&failed, &["trial"]);
+    listing(0o755);
+    assert_eq!(unlisted, 0, "not counted, the ESP unlisted");
+    assert_eq!(reasons(), 0, "nothing repaired");
     counted_in(&machine, &format!("atomos_{NEWER}+2-1.efi"));
     assert_eq!(ran(&context, &["trial"]), 0, "marked");
     assert_eq!(reason(&machine, Restart::Trial), None);
-    // The new version's last try, the one before ranked below it.
-    moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
-        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
-        Existing::Refused,
-    )
-    .expect("ranked");
+    // The new version's last try, the one before beside it counting none.
+    assert!(linux(&format!("atomos_{RUNNING}.efi")).is_file());
     machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
     counted_in(&machine, &format!("atomos_{NEWER}+0-3.efi"));
     assert_eq!(ran(&context, &["trial"]), 0, "the version before next");
@@ -737,14 +763,10 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     restart_mode(0o755);
     assert_eq!(kept, 1, "a reason before that cannot be taken away");
     std::fs::remove_file(machine.path(RESTART).join(Restart::Written.file())).expect("taken away");
-    // Its fallback boot, its one try counted: the machine stays.
-    moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
-        Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
-        Existing::Refused,
-    )
-    .expect("counted");
-    counted_in(&machine, &format!("atomos_{RUNNING}+0-1.efi"));
+    // Its last try, and no version beside it keeping one: the machine
+    // stays.
+    std::fs::remove_file(linux(&format!("atomos_{RUNNING}.efi"))).expect("taken away");
+    counted_in(&machine, &format!("atomos_{NEWER}+0-3.efi"));
     assert_eq!(ran(&context, &["trial"]), 1, "no try left");
     // An ESP that does not list, and a variable that does not read.
     let mode = |mode| {
@@ -808,7 +830,7 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
         Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
         Existing::Replaced,
     )
-    .expect("ranked below");
+    .expect("renamed otherwise");
     assert_eq!(assessed(), 255, "renamed");
     counted_in(&machine, &format!("atomos_{RUNNING}.efi"));
     assert_eq!(assessed(), 255, "no count");

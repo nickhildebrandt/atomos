@@ -514,6 +514,8 @@ pools:
         // what the installer handed it -- the list of the members it drew --
         // read back as a hypervisor shows the disk, in either sector size.
         let config = named("runner", TWO_POOLS);
+        // A UKI systemd-boot makes an entry of, by its `.osrel`.
+        let uki = atomos_testkit::uki::of_version("20261209T0130Z", "the build's");
         let list = b"data:1 ... internal\n";
         let beside = [atomos_image::fat::File {
             path: atomos_image::disk::MEMBERS_FILE,
@@ -522,7 +524,7 @@ pools:
         for sector in [Size::Bytes512, Size::Bytes4096] {
             let layout = around_the_uki(
                 &config.name.value,
-                (b"MZ uki", &beside),
+                (&uki, &beside),
                 system(),
                 virtual_data(&config.virtual_partitions()).expect("drawn"),
                 sector,
@@ -537,7 +539,7 @@ pools:
                 std::path::Path::new("runner.qcow2"),
             )
             .expect("read back");
-            assert_eq!(read.uki, b"MZ uki");
+            assert_eq!(read.uki, uki);
             assert_eq!(read.members.as_deref(), Some(list.as_slice()));
             written.set_position(0);
             let esp = atomos_image::read::esp_from_reader(

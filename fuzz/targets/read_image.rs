@@ -7,7 +7,10 @@
 //! reads its section table (decision 0065). The image may be anyone's: each
 //! reading ends in the UKI or in an error, never in a panic, a loop or an
 //! allocation the file asked for -- and so are its profiles, each measured
-//! as the stub measures it started in that profile (roadmap M8.24).
+//! as the stub measures it started in that profile (roadmap M8.24), and the
+//! entries systemd-boot's menu makes of it as a UKI and as a `.conf`,
+//! ranked and titled by the one model of the menu (roadmap M9.84) -- the
+//! same of what a disk's reader reads of it for the menu as of the whole.
 //!
 //! Checksums: the one-byte checksum of a FAT long name over its 8.3 alias, a
 //! mismatch dropping the long name.
@@ -27,6 +30,12 @@ fn exercise(data: &[u8]) {
         (Cursor::new(beneath), beneath.len() as u64),
         (Path::new("input"), Path::new("/image")),
     );
+    let _ = read::started_in(&[
+        ("EFI/Linux/atomos_1.efi", overlay),
+        ("EFI/Linux/atomos_2+1-1.efi", beneath),
+        ("loader/entries/atomos_3.conf", data),
+    ]);
+    menu(data);
     let _ = atomos_image::pcr::policy_of(data);
     if let Ok(profiles) = atomos_image::uki::profiles(data) {
         // Every profile the table says it carries, and the one past them.
@@ -34,6 +43,32 @@ fn exercise(data: &[u8]) {
             let _ = atomos_image::pcr::measured(data, profile);
             let _ = atomos_image::uki::carried_in(data, atomos_image::uki::Section::Cmdline, profile);
         }
+    }
+}
+
+/// The menu systemd-boot makes of `data` as a UKI and as a `.conf` whose
+/// every program is there: ranked, its first chosen, and titled.
+fn menu(data: &[u8]) {
+    use atomos_image::boot_entries::{of_conf, of_uki, ranked, started, titles};
+    let menu = ranked(
+        of_uki("atomos_1+2-1.efi", data)
+            .into_iter()
+            .chain(of_conf("atomos_1.conf", data, |_| true))
+            .collect(),
+    );
+    let shown = titles(&menu);
+    assert_eq!(shown.len(), menu.len());
+    let _ = started(&menu, |_, _| true);
+    // What the menu reads of a UKI on a disk, a part at a time, makes the
+    // entries the whole makes (roadmap M9.84).
+    let part = atomos_image::uki::menu_part(data.len() as u64, |at, into: &mut [u8]| {
+        let at = usize::try_from(at).map_err(|_| ())?;
+        let read = data.get(at..at + into.len()).ok_or(())?;
+        into.copy_from_slice(read);
+        Ok::<(), ()>(())
+    });
+    if let Ok(part) = part {
+        assert_eq!(of_uki("atomos_1.efi", &part), of_uki("atomos_1.efi", data));
     }
 }
 

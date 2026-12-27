@@ -49,16 +49,24 @@
 //!    before the version can start (decisions 0078 and 0097, amended
 //!    2026-12-23).
 //! 6. **The UKI put in place** under its version's name with three tries to
-//!    count, and the staged files of any write cut short taken away.
-//! 7. **The running version ranked below it**: given its fallback boot to
-//!    count, as systemd-boot would otherwise rank it above the new one
-//!    ([`crate::esp::Esp::ranked_below`]); from here systemd-boot starts the
-//!    new one. Last, so that a power cut before or in it leaves the new
-//!    version's UKI whole beside the running one, which still starts:
-//!    the next pass finds the new one in place, never started, and the
-//!    running one counting none -- the ranking cut short -- and ranks it
-//!    ([`Newest::Unranked`]). Where the ranking fails, the new UKI is taken
-//!    away again and the running one's name given back.
+//!    count, and the staged files of any write cut short taken away: from
+//!    here systemd-boot starts the new version, as it starts the newest
+//!    version a UKI's `.osrel` says first, and one with no tries left last
+//!    ([`atomos_image::boot_entries`]) -- three times, and then the running
+//!    one, which counts no boots and is never renamed. The rename is the
+//!    last name the write gives -- the tidy after it only takes files
+//!    away -- and a power cut in it leaves the staged file alone -- the
+//!    running version starts -- or both names on one chain, which
+//!    `atomos-init` makes one at that start, the new version's tries
+//!    counted, or the new name alone, on trial; or, its long name's pieces
+//!    lost, the new UKI's alias, which systemd-boot starts by its `.osrel`
+//!    counting none -- a version marked good before it ran, as a cut in
+//!    any rename of a counted UKI leaves too (`atomos_init::esp::trial`).
+//!    A pass that finds the new version in place and never started, the
+//!    running one counting no boots -- the machine not started again since,
+//!    or a person who started the running one at the boot loader's menu --
+//!    writes nothing and starts the machine again into it, as after a write
+//!    ([`Newest::Unstarted`]).
 //!
 //! No step changes the disk's table: each slot's partitions keep the names
 //! and identifiers they were given when the disk was laid out, and a
@@ -130,7 +138,9 @@ pub enum Newest {
     },
     /// A newer version written and in place, with tries left or marked
     /// good, and another running ([`Esp::in_place`]): neither written again
-    /// nor started again by the updater.
+    /// nor started again by the updater -- started since and fallen back
+    /// from, or the version that runs counted ([`Newest::Unstarted`]
+    /// otherwise).
     Passed {
         /// It.
         version: String,
@@ -141,15 +151,15 @@ pub enum Newest {
         /// not made or the boot loader choosing another.
         tried: bool,
     },
-    /// A newer version written and in place, never started, and the version
-    /// that runs counting no boots ([`Esp::counts_none`]): not ranked below
-    /// it -- a power cut between the two last steps of a write, or a person
-    /// who started the version before at the boot loader's menu once, which
-    /// counted off its one try and marked it good again. The writer ranks
-    /// it, and the machine starts again into the new version, as after any
-    /// write: a choice at the menu is that start's alone, and one that is
-    /// to hold is `bootctl set-default` ([`Error::Pinned`]).
-    Unranked {
+    /// A newer version written and in place, never started -- all its tries
+    /// left -- and the version that runs counting no boots
+    /// ([`Esp::counts_none`]): the machine not started again since the write,
+    /// or a person who chose the version that runs at the boot loader's menu
+    /// once, a choice that start's alone. The writer writes nothing and
+    /// starts the machine again into it, as after a write (decision 0067);
+    /// a choice that is to hold is `bootctl set-default`
+    /// ([`Error::Pinned`]).
+    Unstarted {
         /// It.
         version: String,
         /// Who signed it.
@@ -437,8 +447,8 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
         return Err(Error::OnTrial { version: running });
     }
     // The version that runs, as its image says it, is the UKI on the ESP
-    // under its own name: what the ESP is tidied around and the new version
-    // ranked above. A UKI that says another version than its name -- laid
+    // under its own name: what the ESP is tidied around, and what the new
+    // version falls back to. A UKI that says another version than its name -- laid
     // under another's, or renamed and started by hand -- would be taken
     // away as no version's that is kept (decision 0078, amended
     // 2026-12-23).
@@ -480,19 +490,16 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                 });
             }
             if esp.in_place(&manifest.version)? {
-                let started = esp.started(&manifest.version)?;
-                // Under two names, a rename cut short: a start repairs it,
-                // and nothing is done before.
-                let doubled = esp.doubled(&manifest.version);
-                if !started && !doubled && esp.counts_none(&running)? {
-                    return Ok(Newest::Unranked {
+                let tried = esp.started(&manifest.version)?;
+                if !tried && esp.counts_none(&running)? {
+                    return Ok(Newest::Unstarted {
                         version: manifest.version,
                         signer,
                         running,
                     });
                 }
                 return Ok(Newest::Passed {
-                    tried: started,
+                    tried,
                     version: manifest.version,
                     running,
                 });
@@ -570,11 +577,9 @@ pub fn written(
                 blocked: Box::new(blocked),
             });
         }
-        Newest::Unranked {
-            version,
-            signer,
-            running,
-        } => return ranked(machine, slot, (version, signer), &running),
+        Newest::Unstarted {
+            version, signer, ..
+        } => return unstarted(machine, slot, (version, signer)),
         Newest::Running { version } => return Err(nothing(format!("{version} runs already"))),
         Newest::Failed { version } => {
             return Err(nothing(format!(
@@ -601,10 +606,42 @@ pub fn written(
     })
 }
 
+/// The write of `version`, signed by `signer`, in `slot` of `machine` --
+/// its UKI in place, never started, beside the version that runs counting
+/// no boots ([`Newest::Unstarted`]) -- finished as after a write: nothing
+/// written, and what the machine is started again into said.
+///
+/// # Errors
+///
+/// [`Error::Esp`] where the UKIs do not list.
+fn unstarted(
+    machine: &Machine,
+    slot: SlotName,
+    (version, signer): (String, String),
+) -> Result<Written, Error> {
+    let esp = Esp::at(&machine.path(machine::ESP));
+    let uki = esp
+        .images_of_versions()?
+        .into_iter()
+        .find_map(|(of, path)| (of == version).then_some(path))
+        .unwrap_or_default();
+    let [system, _] = slot.links().map(|link| machine.link(&link));
+    // Judged when it was written, and said then.
+    Ok(Written {
+        version,
+        hardware: Hardware::default(),
+        signer,
+        system,
+        uki,
+        untidy: Vec::new(),
+        braked: Passed::default(),
+    })
+}
+
 /// `manifest`, signed by `signer`, written into the free slot `slot` of
 /// `machine` from `source`: the partitions, then the UKI staged and put in
-/// place, then the version that runs ranked below it. What the machine's hardware and the brake said of
-/// it is the caller's to add: both were judged before this was asked.
+/// place. What the machine's hardware and the brake said of it is the
+/// caller's to add: both were judged before this was asked.
 ///
 /// # Errors
 ///
@@ -650,18 +687,6 @@ fn write_newer(
     untidy.extend(said(
         esp.tidied([running.as_str(), manifest.version.as_str()]),
     ));
-    // Then the version that runs ranked below the new one: a power cut
-    // before or in it leaves the new UKI whole beside it, the update ranked
-    // at the next pass. Where it fails, the new UKI is taken away and the
-    // running one's name given back, so that its next start is no trial.
-    esp.ranked_below(&running)
-        .map_err(Error::from)
-        .inspect_err(|error| {
-            let _ = std::fs::remove_file(&placed);
-            let _ = esp.unranked(&running);
-            let _ = esp.settled();
-            undone(error);
-        })?;
     Ok(Written {
         version: manifest.version,
         hardware: Hardware::default(),
@@ -669,41 +694,6 @@ fn write_newer(
         system: paths[0].clone(),
         uki: placed,
         untidy,
-        braked: Passed::default(),
-    })
-}
-
-/// The write of `version`, signed by `signer`, in `slot` of `machine` --
-/// its UKI in place, never started -- finished: the version that runs,
-/// `running`, ranked below it ([`Newest::Unranked`]).
-///
-/// # Errors
-///
-/// [`Error::Esp`] where an alias a cut power left is on the ESP, or the
-/// ranking is refused.
-fn ranked(
-    machine: &Machine,
-    slot: SlotName,
-    (version, signer): (String, String),
-    running: &str,
-) -> Result<Written, Error> {
-    let esp = Esp::at(&machine.path(machine::ESP));
-    clear_of_a_cut_rename(&esp, &version)?;
-    esp.ranked_below(running)?;
-    let uki = esp
-        .images_of_versions()?
-        .into_iter()
-        .find_map(|(of, path)| (of == version).then_some(path))
-        .unwrap_or_default();
-    let [system, _] = slot.links().map(|link| machine.link(&link));
-    // Judged when it was written, and said then.
-    Ok(Written {
-        version,
-        hardware: Hardware::default(),
-        signer,
-        system,
-        uki,
-        untidy: Vec::new(),
         braked: Passed::default(),
     })
 }

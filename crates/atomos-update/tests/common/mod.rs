@@ -229,25 +229,29 @@ pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
 /// The UKI of the image of `version` verified against `root_hash` that
 /// declares `declared`, as the build makes one: its command line names the
 /// root hash, its `.osrel` says the version and carries the declaration's
-/// digest.
+/// digest -- by the one maker of a test's UKIs, an entry systemd-boot makes
+/// of it ([`atomos_testkit::uki`]).
 pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared) -> Vec<u8> {
     let line = format!(
         "roothash={} systemd.verity_root_options=superblock=false",
         hex::encode(root_hash)
     );
-    uki_of(&[
-        (".osrel", os_release(version, declared).as_bytes()),
-        (".cmdline", line.as_bytes()),
-    ])
+    atomos_testkit::uki::with_release(&os_release(version, declared), &line)
 }
 
-/// The UKI of the version that runs, [`RUNNING`]: its command line names
+/// The UKI of the version that runs, [`RUNNING`]: its `.osrel` says the
+/// version, under the image's own name, `IMAGE_ID`, which every version of
+/// one machine's says alike ([`os_release`]) -- the sort key systemd-boot
+/// ranks by before the version -- and its command line names
 /// [`RUNNING_ROOT`].
 pub(crate) fn running_uki() -> Vec<u8> {
-    uki(&format!(
-        "quiet roothash={} systemd.verity_root_options=superblock=false",
-        hex::encode(RUNNING_ROOT)
-    ))
+    atomos_testkit::uki::with_release(
+        &format!("NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION={RUNNING}\n"),
+        &format!(
+            "quiet roothash={} systemd.verity_root_options=superblock=false",
+            hex::encode(RUNNING_ROOT)
+        ),
+    )
 }
 
 /// The hardware of the machine the tests run on: four gibibytes, two

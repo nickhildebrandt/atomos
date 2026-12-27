@@ -10,9 +10,9 @@
 //! | --- | --- | --- |
 //! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and the kernel was asked whether the clock is set -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and the clock's keeper did not set the clock: 1, said at the highest priority (decisions 0078 and 0094) |
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as its image says it, 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
-//! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]) where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the unit that starts the machine again is started on it once this ends -- 0; 0 where it is not counted, or renamed since; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
+//! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]) where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the unit that starts the machine again is started on it once this ends -- 0; 0 where it is not counted, or renamed since -- where it is not counted, started by a check that failed rather than by its timer (`$TRIGGER_UNIT`), and a version's UKI on the ESP has no try left, said at the highest priority, the versions named and what a person can do, nothing repaired; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
-//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]), which the unit its success starts is started on; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
+//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote, or found the version written and never started beside the running one counting no boots, writing nothing -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]), which the unit its success starts is started on; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
@@ -85,7 +85,22 @@ pub struct Context {
     /// How what the unit that runs the program held at most is read, as a
     /// part a unit starts ends: [`own_peak`] on a machine.
     pub peak: fn() -> Result<Option<Peak>, peak::Error>,
+    /// The unit that started the program's own by its activation, where
+    /// one did ([`TRIGGER_UNIT`]): the fallback's timer. None for a start
+    /// an `OnFailure=` makes -- the fallback's, which a check of the boot's
+    /// assessment that failed for good starts.
+    pub trigger: Option<String>,
 }
+
+/// Where systemd names the timer or path unit that started a unit
+/// (`$TRIGGER_UNIT`, systemd.exec(5)): kept for every later start of the
+/// unit in the boot, as systemd 257 keeps a unit's first activation
+/// details (`unit_start`, "older details object wins"). An `OnFailure=`
+/// start names nothing, and `$MONITOR_UNIT` neither, where more than one
+/// unit names the one started in its `OnFailure=`, as every check of the
+/// boot's assessment names the fallback (`service_get_triggering_service`:
+/// "multiple trigger source candidates").
+pub const TRIGGER_UNIT: &str = "TRIGGER_UNIT";
 
 /// What the unit the process runs in held at most until now, read on the
 /// machine: its group as `/proc` names it, its peak as `/sys/fs/cgroup`
@@ -116,6 +131,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,
         peak: own_peak,
+        trigger: std::env::var(TRIGGER_UNIT).ok(),
     };
     run_with(
         arguments,
@@ -247,7 +263,7 @@ pub const MODES: &[Mode] = &[
         words: &["trial"],
         starter: Starter::Unit,
         says_held: true,
-        run: |machine, _, _, _, _| trial(machine),
+        run: |machine, context, _, _, _| trial(machine, context.trigger.is_none()),
     },
     Mode {
         words: &["marked-good"],
@@ -496,15 +512,18 @@ fn hardware(machine: &Machine) -> u8 {
 /// ESP itself: where a version's UKI keeps a try -- so that a start again
 /// starts this version's next try or the version before -- the reason left
 /// for the unit that starts the machine again ([`Restart::Trial`]), 0;
-/// where the boot is not counted, or its file renamed since, nothing, 0;
-/// where no version keeps a try -- a start again would start this one
+/// where the boot is not counted, or its file renamed since, nothing, 0 --
+/// but where it is not counted, the run started by a check that failed --
+/// `by_a_failure`, as no timer started it -- and a version's UKI on the ESP
+/// has no try left, that is said at the highest priority, the versions
+/// named and what a person can do, and nothing repaired ([`stayed`]); where no version keeps a try -- a start again would start this one
 /// again, or one no better, for ever -- said at the highest priority, the
 /// machine left where it is and the unit failed, 1: a person decides. 1 as
 /// well where the ESP, the firmware's variable or the reason's file does
 /// not read or write, said. Every reason earlier runs left is taken away
 /// first ([`Machine::restart_cleared`]), and where it cannot be, nothing is
 /// decided, 1.
-fn trial(machine: &Machine) -> u8 {
+fn trial(machine: &Machine, by_a_failure: bool) -> u8 {
     use atomos_init::esp::trial::Trial;
 
     use crate::esp::Esp;
@@ -537,7 +556,13 @@ fn trial(machine: &Machine) -> u8 {
             say(Priority::Warning, SAID);
             0
         }
-        Ok(Trial::Uncounted | Trial::Good | Trial::Bad | Trial::Renamed) => 0,
+        Ok(Trial::Uncounted) => {
+            if by_a_failure {
+                stayed(machine, &esp);
+            }
+            0
+        }
+        Ok(Trial::Good | Trial::Bad | Trial::Renamed) => 0,
         Ok(Trial::Exhausted) => {
             say(
                 Priority::Critical,
@@ -556,6 +581,44 @@ fn trial(machine: &Machine) -> u8 {
             1
         }
     }
+}
+
+/// What [`trial`] says where the boot that runs counts nothing and a check
+/// of it failed, read on `machine`'s ESP `esp` ([`stayed_said`]); nothing
+/// where the ESP does not list.
+fn stayed(machine: &Machine, esp: &crate::esp::Esp) {
+    let Ok(spent) = esp.out_of_tries() else {
+        return;
+    };
+    if let Some((priority, line)) = stayed_said(machine.version().ok().as_deref(), &spent) {
+        say(priority, line);
+    }
+}
+
+/// What is said where `running` runs -- none where its image says no
+/// version -- its boot counted by nothing, a check of the boot's
+/// assessment failed, and the versions `spent` have a UKI on the ESP with
+/// no try left -- each written, and failed three times: the machine stays
+/// on the version before, which failed too, a fault of the machine's own
+/// as like as not -- at the highest priority, the versions named and what
+/// a person can do, and nothing repaired (decision 0067, amended
+/// 2026-12-27); nothing where `spent` is empty.
+fn stayed_said(running: Option<&str>, spent: &[String]) -> Option<(Priority, String)> {
+    let newest = spent.last()?;
+    let running = running.unwrap_or("the version, whose image says none,");
+    Some((
+        Priority::Critical,
+        format!(
+            "{running} runs, its boot counted by nothing, and a check of the boot failed, while \
+             {} ran out of its tries here: no version on the ESP completes a boot on this \
+             machine -- as a fault of the machine's own, a TPM that does not answer or a link \
+             down, fails every version -- so it stays where it is, nothing repaired. A person \
+             decides: `systemctl --failed` names the check and `journalctl -b -u <check>` says \
+             why it failed, and with that mended a version newer than {newest}, which is not \
+             tried again, is pushed",
+            spent.join(", ")
+        ),
+    ))
 }
 
 /// `marked-good`: whether the version that runs is marked good -- on this
@@ -1504,7 +1567,7 @@ mod tests {
 
     use super::{
         MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
-        passed_said, said_held, started_by, unconnected,
+        passed_said, said_held, started_by, stayed_said, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
 
@@ -1945,5 +2008,34 @@ mod tests {
         // A process with too many files open: what dup(2) says of the
         // descriptor it cannot copy.
         assert_eq!(unconnected(std::io::Error::from_raw_os_error(24)), 1);
+    }
+
+    /// Verifies: REQ-UPDATE-241. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_failed_uncounted_boot_beside_a_version_out_of_tries_is_said_at_the_highest_priority() {
+        // Decision 0067, amended 2026-12-27: the versions named, and what a
+        // person can do; nothing where no version's UKI is out of tries.
+        let spent = ["20261227T0800Z".to_owned(), "20261228T0800Z".to_owned()];
+        let (priority, said) = stayed_said(Some("20261226T0800Z"), &spent).expect("said");
+        assert_eq!(priority, Priority::Critical);
+        assert_eq!(
+            said,
+            "20261226T0800Z runs, its boot counted by nothing, and a check of the boot failed, \
+             while 20261227T0800Z, 20261228T0800Z ran out of its tries here: no version on the \
+             ESP completes a boot on this machine -- as a fault of the machine's own, a TPM that \
+             does not answer or a link down, fails every version -- so it stays where it is, \
+             nothing repaired. A person decides: `systemctl --failed` names the check and \
+             `journalctl -b -u <check>` says why it failed, and with that mended a version newer \
+             than 20261228T0800Z, which is not tried again, is pushed"
+        );
+        assert_eq!(stayed_said(Some("20261226T0800Z"), &[]), None);
+        // An image that says no version: said all the same.
+        let (_, unversioned) = stayed_said(None, &spent).expect("said");
+        assert!(
+            unversioned.starts_with(
+                "the version, whose image says none, runs, its boot counted by nothing"
+            ),
+            "{unversioned}"
+        );
     }
 }

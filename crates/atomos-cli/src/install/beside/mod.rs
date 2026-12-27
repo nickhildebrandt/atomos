@@ -1013,7 +1013,7 @@ pub(crate) mod tests {
     use crate::direct::Alignment;
     use crate::program::Where;
     use crate::reading;
-    use crate::slot::tests::{a_uki_of, stub};
+    use crate::slot::tests::a_uki_of;
 
     /// The ESP's first sector and size: a gibibyte, a mebibyte in.
     pub(crate) const ESP: (u64, u64) = (2048, 2_097_152);
@@ -2451,7 +2451,7 @@ pub(crate) mod tests {
         let ready = prepared_here(&place, &settings, &disk);
         let carrying = directory.path().join("carrying.efi");
         let (mut uki, opened) = open(
-            &stub(),
+            &atomos_testkit::uki::stub(),
             &[] as &[atomos_image::uki::Payload<'_>],
             Section::Cmdline,
             &[],

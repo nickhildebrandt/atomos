@@ -1,6 +1,6 @@
 # 0283 -- atomos Setup gives back its boot-counting try
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: that Setup's start
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22: that Setup's start
 counts against no version on trial is the owner's (storage design §9.2,
 Q-370 as amended, the night of 2026-12-18); the state machine, the rule
 that gives the try back from the name alone and where it runs the
@@ -9,7 +9,16 @@ builder's, within it · **Amends:**
 "Setup started while a version is on trial takes its tries", closed),
 [0067](0067-atomos-writes-its-own-updates.md) (the count of a version's
 UKI read and written in one place) · **Paragraphs:** §5a, §7 · roadmap
-M8.32
+M8.32 · **Amended by:** roadmap M9.84 (2026-12-27: `fallback` and
+`FALLBACK_TRIES` gone with the writer's rename, decision 0067 as amended
+that day)
+
+> **Amended 2026-12-27** (roadmap M9.84, decision 0067 as amended that
+> day): the update renames the version that runs no more, so `fallback`
+> (`+1`) and `FALLBACK_TRIES` are gone from `boot_count`; `+0-D` gives one
+> try back where `D` is `TRIES` alone. M8.24's refusal of `atomos machine
+> setup` is then that the running version's UKI counts its boots, read by
+> `boot_count`.
 
 ## Context
 
@@ -126,6 +135,9 @@ cannot be named by `LoaderEntryOneShot`: it is reached at the menu only.
   version's UKI counts at all, `!atomos_update::esp::Esp::counts_none`, not
   `Esp::on_trial` (a start counted since the count was written): the
   version a new one falls back to, `+1`, is not on trial and still counts.
+  *(2026-12-27, M9.84: `+1` and `Esp::counts_none` are gone with the
+  writer's rename; the refusal reads the running version's count by
+  `boot_count`, above.)*
 - **A counted file's system entry is ranked before its Setup's** on
   systemd-boot 257.13: the QEMU test starts the version on trial by
   default, as the system, every time.

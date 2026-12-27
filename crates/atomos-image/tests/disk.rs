@@ -536,7 +536,7 @@ fn a_disk_s_esp_holds_the_boot_loader_and_the_version_s_uki_alone() {
     // version's name, and nothing beside them.
     let image = vec![5; 4096];
     let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
-    let uki = vec![0xAB; 4096];
+    let uki = atomos_testkit::uki::of_version("20261209T0130Z", "the build's");
     let loader = b"MZ, systemd-boot";
     let layout = Layout {
         sector: Size::Bytes512,
@@ -562,7 +562,10 @@ fn a_disk_s_esp_holds_the_boot_loader_and_the_version_s_uki_alone() {
         std::path::Path::new("disk.qcow2"),
     )
     .expect("its ESP read back");
-    assert_eq!(esp.started, disk::boot_image("20261209T0130Z"));
+    assert_eq!(
+        esp.started().expect("one starts"),
+        disk::boot_image("20261209T0130Z")
+    );
     let mut files: Vec<(String, Vec<u8>)> = esp.files.clone();
     files.sort();
     let mut wanted = vec![

@@ -1592,3 +1592,102 @@ proptest::proptest! {
         }
     }
 }
+
+/// `image` as [`atomos_image::uki::menu_part`] reads it, a part at a time:
+/// the part, and how many bytes were asked for.
+fn read_for_the_menu(image: &[u8]) -> (Vec<u8>, usize) {
+    let mut asked = 0;
+    let length = u64::try_from(image.len()).expect("a length");
+    let part = atomos_image::uki::menu_part(length, |at, into: &mut [u8]| {
+        let at = usize::try_from(at).expect("an offset");
+        asked += into.len();
+        into.copy_from_slice(&image[at..at + into.len()]);
+        Ok::<(), std::convert::Infallible>(())
+    });
+    (part.expect("read"), asked)
+}
+
+/// A UKI of `release` whose stub's PE header is where `pe` says -- past
+/// the first page, where the headers of a UKI are read first -- and whose
+/// kernel, `.linux`, is `kernel`.
+fn a_uki_headed_at(pe: usize, release: &str, kernel: &[u8]) -> Vec<u8> {
+    let headers = (pe + 1024).next_multiple_of(512);
+    let mut stub = vec![0u8; headers];
+    stub[0..2].copy_from_slice(b"MZ");
+    stub[0x3C..0x40].copy_from_slice(&u32::try_from(pe).expect("an offset").to_le_bytes());
+    stub[pe..pe + 4].copy_from_slice(b"PE\0\0");
+    stub[pe + 4..pe + 6].copy_from_slice(&0x8664u16.to_le_bytes());
+    stub[pe + 20..pe + 22].copy_from_slice(&240u16.to_le_bytes());
+    stub[pe + 24..pe + 26].copy_from_slice(&0x20Bu16.to_le_bytes());
+    stub[pe + 56..pe + 60].copy_from_slice(&4096u32.to_le_bytes());
+    stub[pe + 60..pe + 64].copy_from_slice(&512u32.to_le_bytes());
+    stub[pe + 84..pe + 88].copy_from_slice(&u32::try_from(headers).expect("a size").to_le_bytes());
+    let payloads = [
+        Payload {
+            section: Section::OsRelease,
+            data: release.as_bytes(),
+        },
+        Payload {
+            section: Section::Linux,
+            data: kernel,
+        },
+    ];
+    let (image, open) =
+        atomos_image::uki::open(&stub, &payloads, Section::Cmdline, &[]).expect("a stub with room");
+    open.close(image).expect("closed")
+}
+
+/// Verifies: REQ-BOOT-216. Technique: metamorphic. Oracle: relation.
+#[test]
+fn what_the_menu_reads_of_a_uki_alone_makes_the_entries_the_whole_uki_makes() {
+    // Roadmap M9.84, the review's finding 6: a disk's UKIs are read for the
+    // menu without being held whole -- their headers, section tables,
+    // `.osrel`s and `.profile`s alone -- and make the same entries.
+    use atomos_image::boot_entries::of_uki;
+    use atomos_testkit::uki::{profiled, release_of, sectioned};
+    let release = release_of("20261227T0800Z");
+    let kernel = vec![7u8; 1 << 20];
+    let linux = [Payload {
+        section: Section::Linux,
+        data: &kernel,
+    }];
+    let large = sectioned(&release, &linux, (Section::Initrd, &kernel));
+    let profiles = profiled(
+        &release,
+        "line",
+        &[
+            ("ID=system\n", None),
+            (
+                "ID=setup\nTITLE=atomos Setup\n",
+                Some("NAME=setup\nID=atomos\n"),
+            ),
+        ],
+    );
+    let far = a_uki_headed_at(4088, &release, &kernel);
+    for (image, most) in [(&large, 8192), (&profiles, 8192), (&far, 16_384)] {
+        let (part, asked) = read_for_the_menu(image);
+        let whole = of_uki("atomos_20261227T0800Z.efi", image);
+        assert_ne!(whole, []);
+        assert_eq!(of_uki("atomos_20261227T0800Z.efi", &part), whole);
+        assert!(asked <= most, "{asked} bytes asked of {}", image.len());
+    }
+    // An `.osrel` the file holds less of than its table says: no entry, as
+    // of the whole file.
+    let mut cut = large.clone();
+    let pointer = 128 + 24 + 240 + 20;
+    cut[pointer..pointer + 4]
+        .copy_from_slice(&u32::try_from(large.len()).expect("a size").to_le_bytes());
+    let (part, _) = read_for_the_menu(&cut);
+    assert_eq!(of_uki("atomos_1.efi", &cut), []);
+    assert_eq!(of_uki("atomos_1.efi", &part), []);
+    // No PE image: as much of its start as is read first, or the whole of a
+    // shorter one -- a header that points past the file read to its end.
+    let mut pointing_past = vec![0u8; 5000];
+    pointing_past[0..2].copy_from_slice(b"MZ");
+    pointing_past[0x3C..0x40].copy_from_slice(&0xFFFF_FFF0u32.to_le_bytes());
+    assert_eq!(
+        read_for_the_menu(&pointing_past),
+        (pointing_past.clone(), 5000)
+    );
+    assert_eq!(read_for_the_menu(b"not a UKI"), (b"not a UKI".to_vec(), 9));
+}

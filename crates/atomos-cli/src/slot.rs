@@ -224,30 +224,19 @@ pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use atomos_image::uki::{Payload, Section, open};
+    use atomos_image::uki::Section;
 
     use super::{Slot, described, read};
 
-    /// A stub of systemd's at its least, with room in its headers for the
-    /// four sections a UKI's tests add.
-    pub(crate) fn stub() -> Vec<u8> {
-        let mut stub = vec![0u8; 1024];
-        stub[0..2].copy_from_slice(b"MZ");
-        stub[0x3C..0x40].copy_from_slice(&128u32.to_le_bytes());
-        stub[128..132].copy_from_slice(b"PE\0\0");
-        stub[148..150].copy_from_slice(&240u16.to_le_bytes());
-        stub[152..154].copy_from_slice(&0x20Bu16.to_le_bytes());
-        stub[184..188].copy_from_slice(&4096u32.to_le_bytes());
-        stub[188..192].copy_from_slice(&512u32.to_le_bytes());
-        stub[212..216].copy_from_slice(&1024u32.to_le_bytes());
-        stub
-    }
-
-    /// A UKI of nothing but `last`, a section saying `said`.
+    /// A UKI of the one test maker's ([`atomos_testkit::uki::sectioned`]):
+    /// an `.osrel` saying atomos and a version, as every image's does and
+    /// systemd-boot makes an entry of, and `last`, a section saying `said`.
     pub(crate) fn a_uki_of(last: Section, said: &str) -> Vec<u8> {
-        let (mut uki, opened) = open(&stub(), &[] as &[Payload<'_>], last, &[]).expect("opened");
-        uki.extend_from_slice(said.as_bytes());
-        opened.close(uki).expect("closed")
+        atomos_testkit::uki::sectioned(
+            &atomos_testkit::uki::release_of("20261222T0304Z"),
+            &[],
+            (last, said.as_bytes()),
+        )
     }
 
     #[test]

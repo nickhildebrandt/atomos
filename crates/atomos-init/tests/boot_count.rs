@@ -7,7 +7,7 @@
 //! the start on every state atomos writes and systemd-boot's starts reach,
 //! never with more tries than the version had (roadmap M8.32).
 
-use atomos_init::esp::boot_count::{Count, FALLBACK_TRIES, MOST, TRIES, read};
+use atomos_init::esp::boot_count::{Count, MOST, TRIES, read};
 use proptest::prelude::*;
 
 /// systemd-boot 257's reading of a UKI's count, transliterated from its C
@@ -95,14 +95,11 @@ fn counts() -> impl Strategy<Value = Count> {
 }
 
 /// Every state atomos writes or systemd-boot's starts reach from one: a
-/// new version's three tries or the fallback's one, started any number of
-/// times, without `systemd-bless-boot bad`, which atomos never runs.
+/// new version's three tries, started any number of times, without
+/// `systemd-bless-boot bad`, which atomos never runs.
 fn reached() -> impl Strategy<Value = Count> {
-    (
-        prop_oneof![Just(Count::new_version()), Just(Count::fallback())],
-        0..12_usize,
-    )
-        .prop_map(|(written, starts)| (0..starts).fold(written, |count, _| count.started()))
+    (0..12_usize)
+        .prop_map(|starts| (0..starts).fold(Count::new_version(), |count, _| count.started()))
 }
 
 proptest! {
@@ -179,9 +176,9 @@ proptest! {
             prop_assert_eq!(back.left(), before.left());
         }
         // A version that had no try is given one only where its done count
-        // is the last try's of a number of tries atomos gives.
+        // is the last try's of the tries atomos gives a new version.
         if before.left() == 0 && back.left() == 1 {
-            prop_assert!(started.done() == TRIES || started.done() == FALLBACK_TRIES);
+            prop_assert_eq!(started.done(), TRIES);
         }
     }
 

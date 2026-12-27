@@ -36,14 +36,14 @@
 //!   version whose tries ran out not tried again. Once one is written, the
 //!   machine restarts into it, and the report -- the same receiver, the
 //!   report's principal -- says whether it proved itself.
-//! - **The boots counted**: systemd-boot starts the newest version's UKI,
-//!   counting a try off its name on each start -- the running version's
-//!   given boots to count when a new one is written, as systemd-boot ranks
-//!   an uncounted entry of the same version above it; `systemd-bless-boot` takes
-//!   the count off once `boot-complete.target` is reached, which
-//!   `systemd-boot-check-no-failures` holds back while any unit failed. A
-//!   version whose three tries all end before that is sorted last, and the
-//!   machine starts the one before (`updates:blessed`).
+//! - **The boots counted**: systemd-boot starts the newest version's UKI
+//!   by the version its `.osrel` says (`atomos_image::boot_entries`, the
+//!   one model of its order), counting a try off its name on each start;
+//!   `systemd-bless-boot` takes the count off once `boot-complete.target` is
+//!   reached, which `systemd-boot-check-no-failures` holds back while any
+//!   unit failed. A version whose three tries all end before that is sorted
+//!   last, and the machine starts the one before, which counts no boots
+//!   (`updates:blessed`).
 //!
 //! What a package's script enabled and this module does not want, the
 //! image's preset disables (Q-398): `systemd-boot-update.service` above all,

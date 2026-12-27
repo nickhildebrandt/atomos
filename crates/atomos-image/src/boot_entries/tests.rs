@@ -1,0 +1,976 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of the one model of systemd-boot's menu: the cases measured
+//! on systemd-boot itself (`qemu::ranked`), a breaker for each order it
+//! replaced, and each rule of systemd-boot 257's entries, order and titles.
+//! A module of its own, as they outweigh the model.
+
+#![cfg(test)]
+
+use std::cmp::Ordering;
+
+use atomos_testkit::uki::{of_version, profiled, release_of, said, with_release};
+
+use super::{
+    Entry, Error, Kind, Tries, assignments, compare, described, of_conf, of_uki, ranked, sort_key,
+    started, titles, unified,
+};
+
+/// A moment of a build: the version of the UKI that runs.
+const BUILT: &str = "20261226T2259Z";
+
+/// A moment later than any build's.
+const LATER: &str = "20991231T2359Z";
+
+/// A moment earlier than any build's.
+const EARLIER: &str = "19700101T0000Z";
+
+/// One UKI as a measured case lays it on the ESP: its name, the version its
+/// `.osrel` says, and the word its command line is told apart by.
+type Laid = (&'static str, &'static str, &'static str);
+
+/// The cases systemd-boot 257 itself chose in (`qemu::ranked`, foldz,
+/// 2026-12-24): the UKIs as the ESP's directory lists them, and the word
+/// of the one it started.
+const MEASURED: &[(&str, &[Laid], &str)] = &[
+    (
+        "the later moment starts, whatever release built it",
+        &[
+            ("atomos_20261226T2259Z.efi", BUILT, "built"),
+            ("atomos_20991231T2359Z.efi", LATER, "later"),
+        ],
+        "later",
+    ),
+    (
+        "a name later whose .osrel says an earlier moment does not",
+        &[
+            ("atomos_20261226T2259Z.efi", BUILT, "built"),
+            ("atomos_20991231T2359Z.efi", EARLIER, "renamed"),
+        ],
+        "built",
+    ),
+    (
+        "of one moment the later name starts, counting its boots",
+        &[
+            ("atomos_20261226T2259Z.efi", BUILT, "uncounted"),
+            ("atomos_20991231T2359Z+3.efi", BUILT, "counted"),
+        ],
+        "counted",
+    ),
+    (
+        "of one moment the later name starts, counting none",
+        &[
+            ("atomos_20261226T2259Z+3.efi", BUILT, "counted"),
+            ("atomos_20991231T2359Z.efi", BUILT, "uncounted"),
+        ],
+        "uncounted",
+    ),
+    (
+        "of one name as atomos writes it the uncounted starts, listed first",
+        &[
+            ("atomos_20261226T2259Z.efi", BUILT, "uncounted"),
+            ("atomos_20261226T2259Z+3.efi", BUILT, "counted"),
+        ],
+        "uncounted",
+    ),
+    (
+        "of one name as atomos writes it the uncounted starts, listed second",
+        &[
+            ("atomos_20261226T2259Z+3.efi", BUILT, "counted"),
+            ("atomos_20261226T2259Z.efi", BUILT, "uncounted"),
+        ],
+        "uncounted",
+    ),
+    (
+        "of one name in lower case the first listed starts: the uncounted",
+        &[
+            ("atomos_20261226t2259z.efi", BUILT, "uncounted"),
+            ("atomos_20261226t2259z+3.efi", BUILT, "counted"),
+        ],
+        "uncounted",
+    ),
+    (
+        "of one name in lower case the first listed starts: the counted",
+        &[
+            ("atomos_20261226t2259z+3.efi", BUILT, "counted"),
+            ("atomos_20261226t2259z.efi", BUILT, "uncounted"),
+        ],
+        "counted",
+    ),
+    (
+        "one with no tries left starts after the uncounted, though listed first",
+        &[
+            ("atomos_20991231t2359z+0-3.efi", BUILT, "spent"),
+            ("atomos_20261226t2259z.efi", BUILT, "uncounted"),
+        ],
+        "uncounted",
+    ),
+];
+
+/// The entries of `laid`, as the directory lists them.
+fn listed(laid: &[Laid]) -> Vec<Entry> {
+    laid.iter()
+        .flat_map(|(name, version, word)| of_uki(name, &of_version(version, word)))
+        .collect()
+}
+
+/// The word of the UKI that `rule`'s insertion sort puts first of `laid`.
+fn first_by(rule: fn(&Entry, &Entry) -> Ordering, laid: &[Laid]) -> &'static str {
+    let mut entries = listed(laid);
+    for at in 1..entries.len() {
+        let mut to = at;
+        while to > 0 && rule(&entries[to - 1], &entries[at]) == Ordering::Greater {
+            to -= 1;
+        }
+        entries[to..=at].rotate_right(1);
+    }
+    let file = &entries[0].file;
+    laid.iter()
+        .find(|(name, ..)| name == file)
+        .map(|(.., word)| *word)
+        .expect("a file laid")
+}
+
+/// Verifies: REQ-BOOT-216. Technique: differential. Oracle: reference.
+#[test]
+fn the_menu_starts_what_systemd_boot_started_in_every_measured_case() {
+    // decision 0067 as amended 2026-12-24, roadmap M9.84 --
+    // the one model of systemd-boot's order starts what systemd-boot 257
+    // starts. Technique: the decision table of the QEMU cases. Oracle:
+    // systemd-boot itself, by the command line it handed each case's
+    // kernel (`qemu::ranked`), which runs the model beside it.
+    for (case, laid, measured) in MEASURED {
+        assert_eq!(first_by(compare, laid), *measured, "{case}");
+        let menu = ranked(listed(laid));
+        assert_eq!(
+            laid.iter()
+                .find(|(name, ..)| *name == menu[0].file)
+                .map(|(.., word)| *word),
+            Some(*measured),
+            "{case}"
+        );
+    }
+}
+
+/// Verifies: REQ-BOOT-216. Technique: differential. Oracle: reference.
+#[test]
+fn a_rank_by_the_name_alone_starts_what_systemd_boot_did_not() {
+    // Breaker of the test above: the order atomos_image::read had before
+    // M9.84, a file's name its version, is told apart by the measured
+    // cases -- the case whose later name says an earlier moment.
+    let by_name: fn(&Entry, &Entry) -> Ordering =
+        |one, other| super::version::compare(&one.identifier, &other.identifier).reverse();
+    let told: Vec<_> = MEASURED
+        .iter()
+        .filter(|(_, laid, measured)| first_by(by_name, laid) != *measured)
+        .map(|(case, ..)| *case)
+        .collect();
+    assert!(
+        told.contains(&"a name later whose .osrel says an earlier moment does not"),
+        "{told:?}"
+    );
+}
+
+/// Verifies: REQ-BOOT-216. Technique: differential. Oracle: reference.
+#[test]
+fn a_rank_of_the_count_above_the_version_starts_what_systemd_boot_did_not() {
+    // Breaker: decision 0067's sentence before 2026-12-24, an entry that
+    // counts no boots above one that does whatever their versions, is
+    // told apart by the measured cases.
+    let count_first: fn(&Entry, &Entry) -> Ordering = |one, other| {
+        one.tries
+            .is_some()
+            .cmp(&other.tries.is_some())
+            .then_with(|| compare(one, other))
+    };
+    let told: Vec<_> = MEASURED
+        .iter()
+        .filter(|(_, laid, measured)| first_by(count_first, laid) != *measured)
+        .map(|(case, ..)| *case)
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "of one moment the later name starts, counting its boots",
+            "of one name in lower case the first listed starts: the counted",
+        ],
+        "{told:?}"
+    );
+}
+
+/// Verifies: REQ-BOOT-217. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_tie_is_taken_only_where_both_files_hold_the_same_bytes() {
+    // roadmap M9.84 -- where only the directory's order
+    // decides, which a rename changes, the entry is taken only where both
+    // files hold the same bytes, and refused with both names otherwise.
+    // Technique: equivalence partition, the same bytes and others, and a
+    // menu with no tie. Oracle: the rule.
+    let tied = &[
+        ("atomos_20261226t2259z+3.efi", BUILT, "counted"),
+        ("atomos_20261226t2259z.efi", BUILT, "uncounted"),
+    ];
+    let menu = ranked(listed(tied));
+    assert_eq!(
+        started(&menu, |_, _| false),
+        Err(Error::Tie {
+            one: "atomos_20261226t2259z+3.efi".to_owned(),
+            other: "atomos_20261226t2259z.efi".to_owned(),
+        })
+    );
+    let mut asked = Vec::new();
+    let taken = started(&menu, |one, other| {
+        asked.push((one.to_owned(), other.to_owned()));
+        true
+    })
+    .expect("the same bytes");
+    assert_eq!(taken.map(|entry| entry.file.as_str()), Some(tied[0].0));
+    assert_eq!(
+        asked,
+        [(tied[0].0.to_owned(), tied[1].0.to_owned())],
+        "the two files asked of"
+    );
+    // A menu ranked by more than its directory asks nothing, and an empty
+    // one starts nothing.
+    let menu = ranked(listed(MEASURED[0].1));
+    let first = started(&menu, |_, _| panic!("no tie")).expect("no tie");
+    assert_eq!(
+        first.map(|entry| entry.version.as_deref()),
+        Some(Some(LATER))
+    );
+    assert_eq!(started(&[], |_, _| false), Ok(None));
+    assert!(
+        Error::Tie {
+            one: "a.efi".to_owned(),
+            other: "b.efi".to_owned()
+        }
+        .to_string()
+        .starts_with("systemd-boot ranks a.efi and b.efi the same"),
+    );
+}
+
+/// Verifies: REQ-BOOT-217. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_silent_tie_would_start_the_file_the_directory_lists_first_whatever_it_holds() {
+    // Breaker of the test above: a model that took the first of the menu
+    // without asking would start the counted copy of the lower-case pair
+    // as listed, and the uncounted one listed the other way -- two versions
+    // for one disk, by the order of a directory.
+    let firsts: Vec<_> = MEASURED[6..8]
+        .iter()
+        .map(|(_, laid, _)| first_by(compare, laid))
+        .collect();
+    assert_eq!(firsts, ["uncounted", "counted"]);
+    for (_, laid, _) in &MEASURED[6..8] {
+        assert!(started(&ranked(listed(laid)), |_, _| false).is_err());
+    }
+}
+
+/// An entry of the ID `identifier`, its file of that name, with a sort key
+/// and version 1: what a row of the order's table changes one step of.
+fn entry(identifier: &str) -> Entry {
+    Entry {
+        file: identifier.to_owned(),
+        kind: Kind::Unified,
+        identifier: identifier.to_owned(),
+        identifier_without_profile: None,
+        sort_key: Some("atomos".to_owned()),
+        machine_id: None,
+        version: Some("1".to_owned()),
+        profile: 0,
+        tries: None,
+        title: None,
+    }
+}
+
+/// `left` tries left and `done` done.
+fn tried(left: u32, done: u32) -> Tries {
+    Tries { left, done }
+}
+
+/// The rows of `boot_entry_compare`'s table: each step, and two entries
+/// equal up to it and apart there, the first ranked first.
+fn steps() -> Vec<(&'static str, Entry, Entry)> {
+    vec![
+        (
+            "no tries left last, before anything",
+            Entry {
+                tries: Some(tried(1, 0)),
+                version: Some("0".to_owned()),
+                ..entry("a")
+            },
+            Entry {
+                tries: Some(tried(0, 3)),
+                version: Some("9".to_owned()),
+                ..entry("z")
+            },
+        ),
+        (
+            "a sort key before none",
+            entry("a"),
+            Entry {
+                sort_key: None,
+                ..entry("z")
+            },
+        ),
+        (
+            "the sort key, by its code units",
+            Entry {
+                sort_key: Some("a".to_owned()),
+                ..entry("a")
+            },
+            Entry {
+                sort_key: Some("b".to_owned()),
+                ..entry("z")
+            },
+        ),
+        (
+            "no machine ID before one",
+            entry("a"),
+            Entry {
+                machine_id: Some("0".to_owned()),
+                ..entry("z")
+            },
+        ),
+        (
+            "the machine ID, by its code units",
+            Entry {
+                machine_id: Some("1".to_owned()),
+                ..entry("a")
+            },
+            Entry {
+                machine_id: Some("2".to_owned()),
+                ..entry("z")
+            },
+        ),
+        (
+            "the newer version first",
+            Entry {
+                version: Some("2".to_owned()),
+                ..entry("a")
+            },
+            entry("z"),
+        ),
+        ("the later ID first", entry("z"), entry("a")),
+        (
+            "of one UKI, the lower profile first",
+            Entry {
+                identifier_without_profile: Some("u.efi".to_owned()),
+                profile: 1,
+                ..entry("a")
+            },
+            Entry {
+                identifier_without_profile: Some("u.efi".to_owned()),
+                profile: 2,
+                ..entry("a")
+            },
+        ),
+        (
+            "both counted, the more tries left first",
+            Entry {
+                tries: Some(tried(2, 0)),
+                ..entry("a")
+            },
+            Entry {
+                tries: Some(tried(1, 0)),
+                ..entry("a")
+            },
+        ),
+        (
+            "both counted, as many left, the fewer done first",
+            Entry {
+                tries: Some(tried(2, 0)),
+                ..entry("a")
+            },
+            Entry {
+                tries: Some(tried(2, 1)),
+                ..entry("a")
+            },
+        ),
+    ]
+}
+
+/// Verifies: REQ-BOOT-216. Technique: decision-table. Oracle: specification.
+#[test]
+fn every_step_of_the_order_decides_where_those_before_it_are_equal() {
+    // systemd-boot 257's `boot_entry_compare`, step by step: each row two
+    // entries equal up to the step it tells, then apart there. Oracle: the
+    // function's source.
+    for (step, first, second) in &steps() {
+        assert_eq!(compare(first, second), Ordering::Less, "{step}");
+        assert_eq!(compare(second, first), Ordering::Greater, "{step}");
+    }
+    // Without a sort key on either, the version decides nothing; and one
+    // that counts none is equal to one that does.
+    let keyless = |version: &str, identifier| Entry {
+        sort_key: None,
+        version: Some(version.to_owned()),
+        ..entry(identifier)
+    };
+    assert_eq!(
+        compare(&keyless("2", "a"), &keyless("1", "a")),
+        Ordering::Equal
+    );
+    assert_eq!(
+        compare(
+            &entry("a"),
+            &Entry {
+                tries: Some(tried(3, 0)),
+                ..entry("a")
+            }
+        ),
+        Ordering::Equal
+    );
+}
+
+/// Verifies: REQ-BOOT-216. Technique: partition. Oracle: specification.
+#[test]
+fn a_uki_s_entries_are_read_from_its_osrel_and_its_profiles_as_systemd_boot_reads_them() {
+    // systemd-boot 257's `boot_entry_add_type2` and
+    // `bootspec_pick_name_version_sort_key`. Technique: equivalence
+    // partition of the fields each is picked from. Oracle: the functions'
+    // source.
+    let first = |release: &str| {
+        of_uki("atomos_1.efi", &with_release(release, ""))
+            .into_iter()
+            .next()
+    };
+    let picked =
+        |release: &str| first(release).map(|entry| (entry.title, entry.version, entry.sort_key));
+    let some = |text: &str| Some(text.to_owned());
+    assert_eq!(
+        picked("PRETTY_NAME=atomos 0.1.0\nNAME=n\nIMAGE_ID=i\nID=d\nIMAGE_VERSION=v\nVERSION=w\n"),
+        Some((some("atomos 0.1.0"), some("v"), some("i")))
+    );
+    assert_eq!(
+        picked("NAME=n\nID=d\nVERSION=w\nVERSION_ID=x\nBUILD_ID=y\n"),
+        Some((some("n"), some("w"), some("d")))
+    );
+    assert_eq!(
+        picked("ID=d\nVERSION_ID=x\nBUILD_ID=y\n"),
+        Some((some("d"), some("x"), some("d")))
+    );
+    assert_eq!(
+        picked("ID=d\nBUILD_ID=y\n"),
+        Some((some("d"), some("y"), some("d")))
+    );
+    assert_eq!(picked("NAME=n\n"), Some((some("n"), None, None)));
+    // Nothing that names the system: no entry; and an empty name is one.
+    assert_eq!(picked("IMAGE_VERSION=v\nVERSION_ID=1\n"), None);
+    assert_eq!(picked("NAME=\n"), Some((some(""), None, None)));
+    // The last assignment holds.
+    assert_eq!(
+        picked("ID=a\nID=b\n").and_then(|(.., key)| key),
+        Some("b".to_owned())
+    );
+    // An uncounted name folded; a counted one without its counter, its
+    // case kept, `.efi` after it.
+    let identifiers = |name: &str| {
+        of_uki(name, &of_version(BUILT, ""))
+            .into_iter()
+            .map(|entry| (entry.identifier, entry.tries))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        identifiers("atomos_20261226T2259Z.EFI"),
+        [("atomos_20261226t2259z.efi".to_owned(), None)]
+    );
+    assert_eq!(
+        identifiers("atomos_20261226T2259Z+2-1.EFI"),
+        [(
+            "atomos_20261226T2259Z.efi".to_owned(),
+            Some(Tries { left: 2, done: 1 })
+        )]
+    );
+}
+
+/// Verifies: REQ-BOOT-216. Technique: partition. Oracle: relation.
+#[test]
+fn the_sort_key_another_entry_is_given_is_the_one_the_uki_s_entry_ranks_by() {
+    // `bootspec_pick_name_version_sort_key`: the last assignment, an empty
+    // `IMAGE_ID` kept, and none where the system is named nowhere.
+    let cases: [(&str, Option<&str>); 6] = [
+        (
+            "NAME=\"atomos\"\nID=atomos\nIMAGE_ID=laptop\n",
+            Some("laptop"),
+        ),
+        ("ID=a\nID=b\n", Some("b")),
+        ("IMAGE_ID=a\nIMAGE_ID=b\nID=c\n", Some("b")),
+        ("IMAGE_ID=\nID=c\n", Some("")),
+        ("NAME=n\n", None),
+        ("IMAGE_VERSION=v\n", None),
+    ];
+    for (release, key) in cases {
+        let entry = of_uki("atomos_1.efi", &with_release(release, ""))
+            .into_iter()
+            .next();
+        assert_eq!(sort_key(release.as_bytes()).as_deref(), key, "{release}");
+        assert_eq!(
+            entry.and_then(|entry| entry.sort_key).as_deref(),
+            key,
+            "{release}"
+        );
+    }
+}
+
+/// Verifies: REQ-BOOT-216, REQ-BOOT-218. Technique: partition. Oracle: specification.
+#[test]
+fn every_profile_is_an_entry_of_its_own_titled_and_compared_as_systemd_boot_does() {
+    // systemd-boot 257 makes one entry of each profile of a
+    // UKI whose `.osrel` names the system: `<file>@<ID>`, or its number,
+    // titled by its `TITLE`, its ID or "Profile #<n>"; a profile above
+    // nought is compared by the whole name folded, its counter kept.
+    // Technique: equivalence partition of a profile's `.profile`. Oracle:
+    // `boot_entry_add_type2`.
+    let image = profiled(
+        &release_of(BUILT),
+        "",
+        &[
+            ("ID=system\n", None),
+            (
+                "ID=setup\nTITLE=atomos Setup\n",
+                Some("PRETTY_NAME=atomos 0.1.0\n"),
+            ),
+            ("ID=rescue\n", None),
+            ("# says nothing of itself\n", None),
+            ("ID=gone\n", Some("IMAGE_VERSION=1\n")),
+        ],
+    );
+    let entries = of_uki("atomos_20261226T2259Z+3.efi", &image);
+    let seen: Vec<_> = entries
+        .iter()
+        .map(|entry| {
+            (
+                entry.profile,
+                entry.title.clone().unwrap_or_default(),
+                entry.identifier.clone(),
+                entry.identifier_without_profile.clone(),
+                entry.sort_key.clone(),
+            )
+        })
+        .collect();
+    let counted = "atomos_20261226T2259Z.efi".to_owned();
+    let whole = Some("atomos_20261226t2259z+3.efi".to_owned());
+    assert_eq!(
+        seen,
+        [
+            (
+                0,
+                "atomos".to_owned(),
+                counted.clone(),
+                None,
+                Some("atomos".to_owned())
+            ),
+            (
+                1,
+                "atomos 0.1.0 (atomos Setup)".to_owned(),
+                counted.clone(),
+                whole.clone(),
+                None
+            ),
+            (
+                2,
+                "atomos (rescue)".to_owned(),
+                counted.clone(),
+                whole.clone(),
+                Some("atomos".to_owned())
+            ),
+            (
+                3,
+                "atomos (Profile #4)".to_owned(),
+                counted,
+                whole,
+                Some("atomos".to_owned())
+            ),
+        ],
+        "the fifth profile's .osrel names no system"
+    );
+    // Uncounted, a profile's ID is the name, folded, and its own ID.
+    let entries = of_uki("Atomos_1.efi", &image);
+    let identifiers: Vec<_> = entries
+        .iter()
+        .map(|entry| entry.identifier.as_str())
+        .collect();
+    assert_eq!(
+        identifiers,
+        [
+            "atomos_1.efi",
+            "atomos_1.efi@setup",
+            "atomos_1.efi@rescue",
+            "atomos_1.efi@3"
+        ]
+    );
+    // Setup's profile, which has no sort key, ranks after every other; the
+    // rest keep their order, as the file lists them.
+    let profiles: Vec<_> = ranked(entries).iter().map(|entry| entry.profile).collect();
+    assert_eq!(profiles, [0, 2, 3, 1]);
+}
+
+/// Verifies: REQ-BOOT-216. Technique: partition. Oracle: specification.
+#[test]
+fn a_file_systemd_boot_passes_over_is_no_entry() {
+    // systemd-boot 257 reads as UKIs only the files under
+    // `EFI/Linux` it lists (`config_load_type2_entries`) that are PE
+    // images for this machine (`pe_section_table_from_file`) and carry an
+    // `.osrel`. Technique: equivalence partition of each refusal. Oracle:
+    // the functions' source.
+    let image = of_version(BUILT, "");
+    for name in [
+        ".atomos_1.efi",
+        "auto-atomos.efi",
+        "AUTO-x.EFI",
+        "atomos_1.new",
+        "atomos_1.efi.doubled",
+    ] {
+        assert!(!unified(name), "{name}");
+        assert_eq!(of_uki(name, &image), [], "{name}");
+    }
+    assert!(unified("ATOMOS~1.EFI"));
+    // A PE32 optional header is taken as a PE32+ one is.
+    let mut pe32 = image.clone();
+    pe32[152..154].copy_from_slice(&0x10Bu16.to_le_bytes());
+    assert_eq!(of_uki("atomos_1.efi", &pe32).len(), 1);
+    // Another machine's image, no PE, no sections, and none with an `.osrel`.
+    let mut arm = image.clone();
+    arm[132..134].copy_from_slice(&0xAA64u16.to_le_bytes());
+    let mut no_optional = image.clone();
+    no_optional[152..154].copy_from_slice(&0x107u16.to_le_bytes());
+    let mut points_in = image.clone();
+    points_in[0x3C..0x40].copy_from_slice(&32u32.to_le_bytes());
+    let mut cut = image.clone();
+    cut.truncate(400);
+    for (why, file) in [
+        ("arm64", arm),
+        ("no optional header of PE32 or PE32+", no_optional),
+        ("pointing into the DOS header", points_in),
+        ("cut short in its table", cut),
+        ("no sections", atomos_testkit::uki::stub()),
+        ("not PE", b"MZ, the UKI the build wrote".to_vec()),
+    ] {
+        assert_eq!(of_uki("atomos_1.efi", &file), [], "{why}");
+    }
+    // A UKI with a command line and no `.osrel`.
+    let (mut lined, open) = crate::uki::open(
+        &atomos_testkit::uki::stub(),
+        &[],
+        crate::uki::Section::Cmdline,
+        &[],
+    )
+    .expect("opened");
+    lined.extend_from_slice(b"quiet");
+    let lined = open.close(lined).expect("closed");
+    assert_eq!(of_uki("atomos_1.efi", &lined), []);
+    assert_eq!(said(&lined), "quiet");
+}
+
+/// Verifies: REQ-BOOT-216, REQ-BOOT-218. Technique: partition. Oracle: specification.
+#[test]
+fn a_described_entry_is_read_as_systemd_boot_reads_a_conf() {
+    // systemd-boot 257's `boot_entry_add_type1` and
+    // `config_load_type1_entries`. Technique: equivalence partition of
+    // each key and refusal. Oracle: the functions' source.
+    let present = |path: &str| path == "/EFI/atomos/gw/atomos_1.efi";
+    let text = "title gw\nsort-key atomos-001\nversion 20261209T0130Z\nmachine-id 8f3a2c1d5e6b7a90\n\
+                efi /EFI/atomos/gw/atomos_1.efi\noptions quiet\n";
+    let entry = of_conf("gw.conf", text.as_bytes(), present).expect("an entry");
+    assert_eq!(
+        entry,
+        Entry {
+            file: "gw.conf".to_owned(),
+            kind: Kind::Described,
+            identifier: "gw.conf".to_owned(),
+            identifier_without_profile: None,
+            sort_key: Some("atomos-001".to_owned()),
+            machine_id: Some("8f3a2c1d5e6b7a90".to_owned()),
+            version: Some("20261209T0130Z".to_owned()),
+            profile: 0,
+            tries: None,
+            title: Some("gw".to_owned()),
+        }
+    );
+    // A counter: the ID anew from the name before it, `.conf` after.
+    let trial = of_conf(
+        "Trial+1.CONF",
+        b"linux /EFI/atomos/gw/atomos_1.efi\n",
+        present,
+    )
+    .expect("an entry");
+    assert_eq!(
+        (trial.identifier.as_str(), trial.tries),
+        ("Trial.conf", Some(Tries { left: 1, done: 0 }))
+    );
+    // An architecture of this machine's, in any case, is read on.
+    assert!(
+        of_conf(
+            "a.conf",
+            b"architecture X64\nefi /EFI/atomos/gw/atomos_1.efi\n",
+            present
+        )
+        .is_some()
+    );
+    for (why, file, text) in [
+        ("hidden", ".gw.conf", text),
+        ("auto-", "auto-gw.conf", text),
+        ("not .conf", "gw.cfg", text),
+        ("no program", "gw.conf", "title gw\n"),
+        ("its program not there", "gw.conf", "efi /EFI/other.efi\n"),
+        (
+            "another architecture",
+            "gw.conf",
+            "efi /EFI/atomos/gw/atomos_1.efi\narchitecture aa64\n",
+        ),
+    ] {
+        assert_eq!(of_conf(file, text.as_bytes(), present), None, "{why}");
+    }
+    assert!(described("GW.CONF"));
+}
+
+/// Verifies: REQ-BOOT-216. Technique: syntax. Oracle: specification.
+#[test]
+fn assignments_are_read_as_systemd_boot_reads_a_line() {
+    // systemd-boot 257's `line_get_key_value`, by which it
+    // reads an `.osrel`, a `.profile` and a `.conf`. Technique: one case
+    // per rule of the reader. Oracle: the function's source.
+    let read = |text: &str, separators: &[u8]| assignments(text.as_bytes(), separators);
+    let pairs = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        read(
+            "  A=1\t\r\n#B=2\n\nC==\"3 \"\nD='4'\nE=\"5'\nF=\"\nG\nH=\nI =6\n",
+            b"="
+        ),
+        pairs(&[
+            ("A", "1"),
+            ("C", "3 "),
+            ("D", "4"),
+            ("E", "\"5'"),
+            ("F", ""),
+            ("H", ""),
+            ("I ", "6"),
+        ])
+    );
+    // Up to the first NUL alone, and a `.conf`'s blanks between key and
+    // value.
+    assert_eq!(read("A=1\0B=2\n", b"="), pairs(&[("A", "1")]));
+    assert_eq!(
+        read("title  \t atomos Setup\n", b" \t"),
+        pairs(&[("title", "atomos Setup")])
+    );
+}
+
+/// Verifies: REQ-BOOT-218. Technique: decision-table. Oracle: specification.
+#[test]
+fn titles_that_are_the_same_are_told_apart_as_systemd_boot_tells_them() {
+    // the addendum of clarity round 5 (V10) -- the module
+    // knows each entry's shown title, by systemd-boot 257's
+    // `generate_boot_entry_titles`. Technique: one case per step of it.
+    // Oracle: the function's source.
+    // Each image's UKI as the build lays it: the system's profile and
+    // atomos Setup's, whose `.osrel` names no sort key.
+    let image = |version: &str| {
+        let setup = format!("PRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_VERSION={version}\n");
+        profiled(
+            &format!("PRETTY_NAME=\"atomos 0.1.0\"\nID=atomos\nIMAGE_VERSION={version}\n"),
+            "",
+            &[
+                ("ID=system\n", None),
+                ("ID=setup\nTITLE=atomos Setup\n", Some(setup.as_str())),
+            ],
+        )
+    };
+    // After an update: two versions, each's version after its title.
+    let menu = ranked(
+        [
+            of_uki("atomos_20261226T2259Z.efi", &image(BUILT)),
+            of_uki("atomos_20991231T2359Z+3-0.efi", &image(LATER)),
+        ]
+        .concat(),
+    );
+    assert_eq!(
+        titles(&menu),
+        [
+            "atomos 0.1.0 (20991231T2359Z)",
+            "atomos 0.1.0 (20261226T2259Z)",
+            "atomos 0.1.0 (atomos Setup) (20991231T2359Z)",
+            "atomos 0.1.0 (atomos Setup) (20261226T2259Z)",
+        ]
+    );
+    // One version under two names, a rename cut short: the version is the
+    // same, and the ID after it -- folded where uncounted, as written where
+    // counted, the `@setup` of a counted file's profile dropped with its
+    // counter.
+    let menu = ranked(
+        [
+            of_uki("atomos_20261226T2259Z.efi", &image(BUILT)),
+            of_uki("atomos_20261226T2259Z+3-0.efi", &image(BUILT)),
+        ]
+        .concat(),
+    );
+    assert_eq!(
+        titles(&menu),
+        [
+            "atomos 0.1.0 (20261226T2259Z) (atomos_20261226t2259z.efi)",
+            "atomos 0.1.0 (20261226T2259Z) (atomos_20261226T2259Z.efi)",
+            "atomos 0.1.0 (atomos Setup) (20261226T2259Z) (atomos_20261226T2259Z.efi)",
+            "atomos 0.1.0 (atomos Setup) (20261226T2259Z) (atomos_20261226t2259z.efi@setup)",
+        ]
+    );
+    // One version alone: its titles are its own.
+    let menu = ranked(of_uki("atomos_20261226T2259Z.efi", &image(BUILT)));
+    assert_eq!(
+        titles(&menu),
+        ["atomos 0.1.0", "atomos 0.1.0 (atomos Setup)"]
+    );
+    // A `.conf` without a title shows its ID; two of one title and version
+    // are told apart by their machine IDs' first eight characters, those
+    // without one by their IDs.
+    let conf = |file: &str, text: &str| of_conf(file, text.as_bytes(), |_| true).expect("an entry");
+    let menu = [
+        conf("Untitled.conf", "efi /a.efi\n"),
+        conf(
+            "a.conf",
+            "title gw\nversion 1\nmachine-id 8f3a2c1d5e6b7a90\nefi /a.efi\n",
+        ),
+        conf(
+            "b.conf",
+            "title gw\nversion 1\nmachine-id fedcba9876543210\nefi /a.efi\n",
+        ),
+        conf("c.conf", "title gw\nversion 1\nefi /a.efi\n"),
+        conf("d.conf", "title gw\nversion 1\nefi /a.efi\n"),
+        conf("e.conf", "title desk\nefi /a.efi\n"),
+    ];
+    assert_eq!(
+        titles(&menu),
+        [
+            "untitled.conf",
+            "gw (1) (8f3a2c1d)",
+            "gw (1) (fedcba98)",
+            "gw (1) (c.conf)",
+            "gw (1) (d.conf)",
+            "desk",
+        ]
+    );
+}
+
+/// Verifies: REQ-BOOT-216. Technique: decision-table. Oracle: specification.
+#[test]
+fn the_insertion_sort_leaves_what_the_order_leaves_unsettled_as_the_directory_lists_it() {
+    // systemd-boot 257 sorts its menu by an insertion sort
+    // (`sort_pointer_array`), which is stable: entries its order finds
+    // equal stay in the directory's order. Technique: equivalence
+    // partition, three equal entries and one apart. Oracle: the sort's
+    // source.
+    let laid = [
+        ("atomos_1.efi", "1", "first"),
+        ("atomos_1+2.efi", "1", "second"),
+        ("atomos_1+3.efi", "1", "third"),
+    ];
+    let menu = ranked(
+        laid.iter()
+            .flat_map(|(name, version, word)| {
+                of_uki(name, &with_release(&release_of(version), word))
+            })
+            .collect(),
+    );
+    let files: Vec<_> = menu.iter().map(|entry| entry.file.as_str()).collect();
+    // The uncounted `atomos_1.efi` is equal to both counted ones, which
+    // compare by their tries: the one with more left first. The sort
+    // compares each newcomer with those before it, from the last.
+    assert_eq!(files, ["atomos_1.efi", "atomos_1+3.efi", "atomos_1+2.efi"]);
+    assert_eq!(ranked(Vec::new()), Vec::new());
+}
+
+/// Verifies: REQ-BOOT-216, REQ-UPDATE-30. Technique: state-transition. Oracle: specification.
+#[test]
+fn every_state_a_cut_in_an_update_leaves_starts_the_version_that_ran_or_the_new_one_on_trial() {
+    // roadmap M9.84 item 4 -- the update renames the version
+    // that runs no more (decision 0067 as amended 2026-12-24): every state
+    // a power cut in a write, or in the trial after it, can leave starts a
+    // version proven here, counting no boots, or the new one on trial.
+    // Technique: decision table, a row per step of `atomos-update`'s
+    // writer and per name a cut in its one rename leaves, the version that
+    // runs never renamed. Oracle: systemd-boot 257's order, which the
+    // measured cases above hold this module to.
+    const RAN: &str = "20261226T2259Z";
+    const NEW: &str = "20261227T0600Z";
+    let ran = ("atomos_20261226T2259Z.efi", RAN, "ran");
+    let rows: &[(&str, &[Laid], &str, Option<u32>)] = &[
+        (
+            "before the write: the version that runs alone",
+            &[ran],
+            "ran",
+            None,
+        ),
+        (
+            "cut before the rename, the UKI staged: no entry beside the version that runs",
+            &[("20261227T0600Z.new", NEW, "new"), ran],
+            "ran",
+            None,
+        ),
+        (
+            "cut in the rename, both names left: the new one, on trial",
+            &[
+                ("20261227T0600Z.new", NEW, "new"),
+                ("atomos_20261227T0600Z+3-0.efi", NEW, "new"),
+                ran,
+            ],
+            "new",
+            Some(3),
+        ),
+        (
+            "the rename made: the new one, on trial",
+            &[("atomos_20261227T0600Z+3-0.efi", NEW, "new"), ran],
+            "new",
+            Some(3),
+        ),
+        (
+            "its last try",
+            &[("atomos_20261227T0600Z+1-2.efi", NEW, "new"), ran],
+            "new",
+            Some(1),
+        ),
+        (
+            "out of tries: the version that ran, listed after it",
+            &[("atomos_20261227T0600Z+0-3.efi", NEW, "new"), ran],
+            "ran",
+            None,
+        ),
+        (
+            "out of tries: the version that ran, listed before it",
+            &[ran, ("atomos_20261227T0600Z+0-3.efi", NEW, "new")],
+            "ran",
+            None,
+        ),
+        (
+            "blessed: the new one, counting none",
+            &[("atomos_20261227T0600Z.efi", NEW, "new"), ran],
+            "new",
+            None,
+        ),
+    ];
+    for (step, laid, word, left) in rows {
+        let menu = ranked(listed(laid));
+        let first = started(&menu, |_, _| false)
+            .expect("no tie")
+            .expect("an entry");
+        let image = laid
+            .iter()
+            .find(|(name, ..)| *name == first.file)
+            .map(|(_, version, word)| of_version(version, word))
+            .expect("laid");
+        assert_eq!(said(&image), *word, "{step}");
+        assert_eq!(first.tries.map(|tries| tries.left), *left, "{step}");
+    }
+    // The one cut whose start is no trial: the rename's long name lost,
+    // its alias left -- a name of no count, as a cut in any rename of a
+    // UKI that counts leaves -- which systemd-boot starts by its `.osrel`.
+    let alias = ranked(listed(&[("ATOMOS~1.EFI", NEW, "new"), ran]));
+    let first = started(&alias, |_, _| false)
+        .expect("no tie")
+        .expect("an entry");
+    assert_eq!((first.file.as_str(), first.tries), ("ATOMOS~1.EFI", None));
+}

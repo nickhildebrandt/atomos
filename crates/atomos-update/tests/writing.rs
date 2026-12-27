@@ -38,7 +38,14 @@ enum Left {
 
 /// The names of the files under the ESP's `EFI/Linux`, in order.
 fn on_the_esp(machine: &Machine) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(machine.path("efi/EFI/Linux"))
+    let mut names = listed_on_the_esp(machine);
+    names.sort();
+    names
+}
+
+/// The names in the ESP's `EFI/Linux`, as the directory lists them.
+fn listed_on_the_esp(machine: &Machine) -> Vec<String> {
+    std::fs::read_dir(machine.path("efi/EFI/Linux"))
         .expect("listed")
         .map(|entry| {
             entry
@@ -47,9 +54,26 @@ fn on_the_esp(machine: &Machine) -> Vec<String> {
                 .into_string()
                 .expect("text")
         })
+        .collect()
+}
+
+/// The UKI systemd-boot starts next of the ESP of `machine`, its path from
+/// the ESP's root: the one model of its menu asked
+/// ([`atomos_image::read::started_in`]).
+fn started_next(machine: &Machine) -> String {
+    let files: Vec<(String, Vec<u8>)> = listed_on_the_esp(machine)
+        .into_iter()
+        .map(|name| {
+            let path = format!("EFI/Linux/{name}");
+            let contents = std::fs::read(machine.path(&format!("efi/{path}"))).expect("read");
+            (path, contents)
+        })
         .collect();
-    names.sort();
-    names
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(path, contents)| (path.as_str(), contents.as_slice()))
+        .collect();
+    atomos_image::read::started_in(&files).expect("one UKI started")
 }
 
 /// `served` written onto a machine whose ESP holds the UKI of the version
@@ -157,16 +181,21 @@ fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() 
         assert_eq!(system[..update.system.len()], update.system[..]);
         assert_eq!(verity[..update.verity.len()], update.verity[..]);
         // The UKI in place with three tries, the version before's taken
-        // away, the running one's left -- given its fallback boot to count,
-        // so that systemd-boot ranks it below the new one
-        // (`esp::Esp::ranked_below`) -- nothing staged.
+        // away, the running one's left under its name, counting no boots --
+        // systemd-boot ranks it below the new one by the version each
+        // `.osrel` says -- nothing staged.
         assert_eq!(std::fs::read(&written.uki).expect("the UKI"), update.uki);
         assert_eq!(
             on_the_esp(&machine),
             [
-                format!("atomos_{RUNNING}+1.efi"),
+                format!("atomos_{RUNNING}.efi"),
                 format!("atomos_{NEWER}+3-0.efi"),
             ]
+        );
+        // And what systemd-boot starts next is the new one.
+        assert_eq!(
+            started_next(&machine),
+            format!("EFI/Linux/atomos_{NEWER}+3-0.efi")
         );
         assert!(machine.slot_a() == slot_a, "slot A changed");
         // The disk's table, not a byte of it written.
@@ -1128,89 +1157,71 @@ fn a_manifest_that_does_not_come_whole_is_tried_again() {
     );
 }
 
+/// Verifies: REQ-UPDATE-37. Technique: state-transition. Oracle: specification.
 #[test]
-fn a_running_uki_that_cannot_be_ranked_below_takes_the_new_one_away_and_clears_the_slot() {
-    // Where the running version's counted name goes, a name of its already
-    // -- put there as the UKI is asked for, the last part, once the ESP was
-    // read for the manifest's verdict: two names, which may share a chain.
-    let machine = Machine::new(None);
-    let blocking = format!("efi/EFI/Linux/atomos_{RUNNING}+1.efi/kept");
-    let asked = std::cell::Cell::new(0);
-    let handing = Handing::seeing(Update::of(NEWER, &machine.key).served(&machine.key), || {
-        asked.set(asked.get() + 1);
-        if asked.get() == 4 {
-            machine.write(&blocking, b"not to be renamed over");
-        }
-        String::new()
-    });
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("refused");
+fn a_version_in_place_never_started_beside_one_counting_none_is_started_into_nothing_written() {
+    // The write done, and the machine not started again since -- or a
+    // person who started the running version once at the boot loader's
+    // menu: the new UKI in place with all its tries, the running one
+    // counting no boots, never renamed. Nothing is written, and the machine
+    // is started again into it, as after the write (decision 0067).
+    let machine = Machine::new(Some(BEFORE));
+    let update = Update::of(NEWER, &machine.key);
+    let handing = Handing::of(update.served(&machine.key));
+    let first = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect("written");
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
+    let handing = Handing::of(update.served(&machine.key));
+    assert!(matches!(
+        written::newest(&machine.updater(), &handing, common::pass()),
+        Ok(Newest::Unstarted { ref version, ref running, .. })
+            if version == NEWER && running == RUNNING
+    ));
+    let again = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect("started into");
+    assert_eq!(again.version, NEWER);
+    assert_eq!((&again.system, &again.uki), (&first.system, &first.uki));
+    assert_eq!(again.signer, first.signer);
+    assert_eq!(again.untidy, Vec::<String>::new());
+    // Only the manifests asked, twice: nothing written again.
     assert!(
-        error.to_string().contains("a rename cut short"),
-        "{}",
-        atomos_error::said(&error)
+        handing.names().iter().all(|name| name == "manifest"),
+        "{:?}",
+        handing.names()
     );
-    let (system, verity) = machine.slot_b();
-    assert!(system.iter().chain(&verity).all(|byte| *byte == 0));
-    assert!(
-        machine
-            .path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"))
-            .is_file()
-    );
-    assert!(!machine.path(&format!("efi/EFI/Linux/{NEWER}.new")).exists());
-    assert!(
-        !machine
-            .path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"))
-            .exists()
+    assert_eq!(machine.esp_hashed(), esp);
+    assert!(machine.slot_b() == slot_b, "slot B written again");
+    assert_eq!(
+        started_next(&machine),
+        format!("EFI/Linux/atomos_{NEWER}+3-0.efi")
     );
 }
 
+/// Verifies: REQ-UPDATE-38. Technique: state-transition. Oracle: specification.
 #[test]
-fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_asked_again() {
-    // The write's last step not on the disk: the new UKI in place, never
-    // started, and the running one counting no boots, which systemd-boot
-    // ranks above it -- the machine started the running version again.
+fn a_version_in_place_never_started_beside_one_counted_is_written_already() {
+    // The running version's UKI under a count with no boot counted on it:
+    // no start of the version before is assured after the new one's, and
+    // the writer leaves the new one to the machine's next start, nothing
+    // asked again.
     let machine = Machine::new(Some(BEFORE));
     let update = Update::of(NEWER, &machine.key);
     let handing = Handing::of(update.served(&machine.key));
     written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
     let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
     moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
         Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
         Existing::Refused,
     )
-    .expect("the ranking undone");
-    let slot_b = machine.slot_b();
+    .expect("renamed");
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(update.served(&machine.key));
     assert!(matches!(
         written::newest(&machine.updater(), &handing, common::pass()),
-        Ok(Newest::Unranked { ref version, ref running, .. })
+        Ok(Newest::Passed { ref version, ref running, tried: false })
             if version == NEWER && running == RUNNING
     ));
-    let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect("ranked");
-    assert_eq!(
-        (written.version.as_str(), written.signer.as_str()),
-        (NEWER, "nick")
-    );
-    assert!(written.system.ends_with("dev/disk/atomos/b"));
-    assert_eq!(written.uki, linux(&format!("atomos_{NEWER}+3-0.efi")));
-    assert_eq!(
-        on_the_esp(&machine),
-        [
-            format!("atomos_{RUNNING}+1.efi"),
-            format!("atomos_{NEWER}+3-0.efi"),
-        ]
-    );
-    // Only the manifests asked, twice: the slot is not written again.
-    assert!(
-        handing.names().iter().all(|name| name == "manifest"),
-        "{:?}",
-        handing.names()
-    );
-    assert!(machine.slot_b() == slot_b, "slot B written again");
-    // Ranked, and the machine not started again since: written already.
     let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
         .expect_err("written already");
     assert!(
@@ -1218,22 +1229,13 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_asked_
         "{}",
         atomos_error::said(&error)
     );
-    // And an alias a cut power left beside: nothing is ranked.
-    moved(
-        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
-        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
-        Existing::Refused,
-    )
-    .expect("the ranking undone");
-    std::fs::write(linux("ATOMOS~1.EFI"), b"MZ").expect("an alias");
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("aliased");
     assert!(
-        error.to_string().contains("under the alias"),
-        "{}",
-        atomos_error::said(&error)
+        handing.names().iter().all(|name| name == "manifest"),
+        "{:?}",
+        handing.names()
     );
-    assert!(linux(&format!("atomos_{RUNNING}.efi")).is_file());
+    assert_eq!(machine.esp_hashed(), esp);
+    assert!(machine.slot_b() == slot_b, "slot B written again");
 }
 
 #[test]
@@ -1261,7 +1263,8 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     // The UKI of a version under its staged name and the one it was put in
     // place under, as a power cut while it was renamed leaves them: staging
     // it again, or taking either away, would give back the chain both may
-    // share. It is in place, so not written again.
+    // share. It is in place, so not written again: the machine is started
+    // again into it, whose start makes the two names one.
     let machine = Machine::new(None);
     let placed = format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi");
     let staged = format!("efi/EFI/Linux/{NEWER}.new");
@@ -1269,13 +1272,9 @@ fn a_version_a_cut_rename_left_under_two_names_is_never_staged_and_renamed_aside
     machine.write(&staged, b"the UKI");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("doubled");
-    assert!(
-        error.to_string().contains("is written already"),
-        "{}",
-        atomos_error::said(&error)
-    );
+    let started = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect("started into");
+    assert_eq!(started.uki, machine.path(&placed));
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
     // A later version written over its slot: its UKI renamed aside, so
@@ -1397,33 +1396,20 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
 
 #[test]
 fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
-    // Written, and the machine started the version before again -- chosen
-    // over it, as bootctl set-default or a person at the menu does: the
-    // next pass writes nothing, rather than write it and start the machine
-    // again for ever.
+    // Written, started, and the machine started the version before again
+    // -- chosen over it, as bootctl set-default or a person at the menu
+    // does: the next pass writes nothing, rather than write it and start
+    // the machine again for ever. Never started, it is started into
+    // (`a_version_in_place_never_started_beside_one_counting_none_...`).
     let machine = Machine::new(None);
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
     written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
-    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
-    // Never started: under the name it was put in place under.
-    assert_eq!(
+    assert!(matches!(
         written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
-        Newest::Passed {
-            version: NEWER.to_owned(),
-            running: RUNNING.to_owned(),
-            tried: false,
-        }
-    );
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("passed");
-    assert!(
-        error.to_string().contains("was never started"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert_eq!(machine.esp_hashed(), esp);
-    assert!(machine.slot_b() == slot_b, "slot B changed");
-    // Marked good, and passed over since: the same.
+        Newest::Unstarted { ref version, ref running, .. }
+            if version == NEWER && running == RUNNING
+    ));
+    // Marked good, and passed over since.
     let placed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"));
     let blessed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}.efi"));
     moved(Name::path(&placed), Name::path(&blessed), Existing::Refused).expect("blessed");

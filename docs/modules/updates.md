@@ -86,26 +86,29 @@ clock gone back begin an
 epoch -- each an entry saying why, every act but a response held for a day.
 
 systemd-boot starts the newest version, a try counted off its name at each
-start. Once the new UKI is in place, the writer renames the running
-version's UKI to `atomos_<version>+1.efi`, so that it counts boots too --
-one, its fallback boot. systemd-boot 257 ranks an entry that counts no
-boots above one that does when both say the same version; the rename was
-made when every UKI of atomos's said Debian's version, as atomos's own was
-not yet in its `.osrel`. Now each UKI's `.osrel` says its own version,
-`IMAGE_VERSION`, by which systemd-boot ranks the newer first, so the rename
-is redundant; its removal is a follow-up ([decision
+start: it ranks the entries by the version each UKI's `.osrel` says,
+`IMAGE_VERSION`, and one with no tries left last
+(`atomos_image::boot_entries`, the one model of its order, held to what
+systemd-boot itself was measured to start). The new UKI is put in place
+last, as `atomos_<version>+3-0.efi`; the running version's UKI keeps its
+name and counts no boots. A power cut before the new UKI is in place leaves
+the running version to start; one after it, the new version on trial. A
+version in place that was never started -- the machine not started again
+since, or a person who chose the version before at the boot loader's menu
+once -- is not written again: the next pass starts the machine again into
+it, as after a write; a choice that is to hold is `bootctl set-default`,
+which the writer honours. Once the
+boot is complete with no unit failed, `systemd-bless-boot` takes the count
+off and the version stays. A version whose three tries all end before that
+is started last, the machine starts the one before again, counting none,
+and that version is not written again. Where the version before fails too
+-- a fault of the machine's, such as a TPM that does not answer -- its
+start is no trial: the machine stays on it rather than start again, and the
+fallback the failed check starts says at the highest priority which
+versions ran out of their tries and what a person can do, repairing
+nothing ([decision
 0067](../decisions/0067-atomos-writes-its-own-updates.md), amended
-2026-12-23). The rename is the write's last
-step: a power cut before it leaves the new UKI whole beside the running
-one, and the next pass ranks it and starts the machine again, nothing
-written again. Once the boot is complete with no unit failed,
-`systemd-bless-boot` takes the count off and the version stays. A version
-whose three tries all end before that is started last, the machine starts
-the one before again, and that version is not written again. Where the
-version before fails its one boot too -- a fault of the machine's, such as
-a TPM that does not answer -- no version keeps a try, and the machine
-stays on it, said at the highest priority, rather than start again for
-ever ([decision 0067](../decisions/0067-atomos-writes-its-own-updates.md)).
+2026-12-27).
 
 Every machine counts a new version's boots, `installation` and `vm` alike:
 every one reads its system from a slot (decision 0063). Only a machine whose

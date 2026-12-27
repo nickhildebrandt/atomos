@@ -255,6 +255,35 @@ pub enum Unreadable {
     /// No file where the firmware looks.
     #[error("no {BOOT_FILE} on the EFI System Partition")]
     NoBootFile,
+    /// UKIs under `EFI/Linux` of which systemd-boot makes no entry -- no PE
+    /// image of this machine's, or no `.osrel` that names the system
+    /// ([`crate::boot_entries::of_uki`]) -- and no other: the boot loader
+    /// starts none of them.
+    #[error(
+        "systemd-boot makes no entry of {}, under {}: no UKI it reads names the system in an .osrel",
+        files.join(", "),
+        crate::boot_entries::UNIFIED
+    )]
+    NoEntry {
+        /// Their names.
+        files: Vec<String>,
+    },
+    /// Two entries systemd-boot ranks the same, first in its menu, of two
+    /// files of different bytes.
+    #[error(transparent)]
+    Tie(#[from] crate::boot_entries::Error),
+    /// systemd-boot starts a Type #1 entry, which names its own program:
+    /// what starts is no UKI under `EFI/Linux` a test's image is laid over.
+    #[error(
+        "systemd-boot starts {}/{file}, an entry that names its own program, before every UKI \
+         under {}",
+        crate::boot_entries::DESCRIBED,
+        crate::boot_entries::UNIFIED
+    )]
+    Described {
+        /// Its file.
+        file: String,
+    },
 }
 
 /// What a file a build or the installer wrote is, as a hypervisor tells the
@@ -307,11 +336,10 @@ pub struct Image {
 /// one does, so that the machine boots as it would from this one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Started {
-    /// The version, as the UKI's name says it: `20261209T0130Z`.
-    pub version: String,
     /// The UKI's name under `EFI/Linux/`, its boot counter with it where it
     /// has one -- `atomos_20261209T0130Z+2-1.efi` -- as systemd-boot reads
-    /// and renames it.
+    /// and renames it: the entry it starts first
+    /// ([`crate::boot_entries::started`]).
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
     /// `EFI/atomos/` on an ESP shared with another system
@@ -339,11 +367,164 @@ pub struct Esp {
     /// its own long names where they have them, in the order the
     /// directories list them.
     pub files: Vec<(String, Vec<u8>)>,
-    /// The path of the UKI the disk starts, as [`Image::uki`] is found: a
-    /// version's under `EFI/Linux/`, or the file at the fallback path.
-    pub started: String,
     /// What the volume records of how it was last let go.
     pub state: crate::fat::State,
+}
+
+impl Esp {
+    /// The entries systemd-boot makes of [`Self::files`], in the order it
+    /// ranks them ([`menu_of`]).
+    #[must_use]
+    pub fn menu(&self) -> Vec<crate::boot_entries::Entry> {
+        menu_of(&self.listed())
+    }
+
+    /// The path of the UKI the disk starts, as [`Image::uki`] is found
+    /// ([`started_in`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`started_in`].
+    pub fn started(&self) -> Result<String, Unreadable> {
+        started_in(&self.listed())
+    }
+
+    /// [`Self::files`], each path and its contents.
+    fn listed(&self) -> Vec<(&str, &[u8])> {
+        self.files
+            .iter()
+            .map(|(path, contents)| (path.as_str(), contents.as_slice()))
+            .collect()
+    }
+}
+
+/// The entries systemd-boot makes of `files`, an ESP's, each its path from
+/// the root and its contents, in the order it ranks them
+/// ([`crate::boot_entries::ranked`]): every UKI's under `EFI/Linux/`, then
+/// every `.conf`'s under `loader/entries/`, each directory as `files` lists
+/// it -- directories' names in any case, as FAT matches them.
+#[must_use]
+pub fn menu_of(files: &[(&str, &[u8])]) -> Vec<crate::boot_entries::Entry> {
+    use crate::boot_entries::{DESCRIBED, UNIFIED};
+    let unified: Vec<_> = in_directory(files, UNIFIED).collect();
+    let described: Vec<_> = in_directory(files, DESCRIBED).collect();
+    menu(&unified, &described, |path| listed_in(files, path))
+}
+
+/// The menu systemd-boot makes of the files `unified` under `EFI/Linux/`
+/// and `described` under `loader/entries/`, each its name and its
+/// contents, as the directories list them; `present` says whether a path
+/// on the ESP, as a `.conf` writes it, is a file. The one way every reader
+/// of a disk here asks [`crate::boot_entries`].
+fn menu(
+    unified: &[Named<'_>],
+    described: &[Named<'_>],
+    mut present: impl FnMut(&str) -> bool,
+) -> Vec<crate::boot_entries::Entry> {
+    use crate::boot_entries;
+    let entries = unified
+        .iter()
+        .flat_map(|(file, contents)| boot_entries::of_uki(file, contents))
+        .chain(described.iter().filter_map(|(file, contents)| {
+            boot_entries::of_conf(file, contents, |path| present(&from_the_root(path)))
+        }))
+        .collect();
+    boot_entries::ranked(entries)
+}
+
+/// A file of an ESP's directory: its name and its contents.
+type Named<'a> = (&'a str, &'a [u8]);
+
+/// A path a `.conf` writes, `\EFI\Linux\a.efi` or `/EFI/Linux/a.efi`, as a
+/// path from the ESP's root is written here: `EFI/Linux/a.efi`.
+fn from_the_root(path: &str) -> String {
+    path.trim_start_matches(['/', '\\']).replace('\\', "/")
+}
+
+/// Whether `files` hold one at `path`, from the root, in any case, as FAT
+/// matches a name.
+fn listed_in(files: &[(&str, &[u8])], path: &str) -> bool {
+    files
+        .iter()
+        .any(|(file, _)| file.eq_ignore_ascii_case(path))
+}
+
+/// The name of the UKI under `EFI/Linux/` that `menu` ([`menu`]) starts,
+/// `same` saying whether two of its files hold the same bytes; none where
+/// `unified`, the names under `EFI/Linux/`, holds no UKI.
+///
+/// # Errors
+///
+/// As [`started_in`].
+fn started_of(
+    unified: &[&str],
+    menu: &[crate::boot_entries::Entry],
+    same: impl FnMut(&str, &str) -> bool,
+) -> Result<Option<String>, Unreadable> {
+    match crate::boot_entries::started(menu, same)? {
+        Some(entry) if entry.kind == crate::boot_entries::Kind::Described => {
+            Err(Unreadable::Described {
+                file: entry.file.clone(),
+            })
+        }
+        Some(entry) => Ok(Some(entry.file.clone())),
+        None => {
+            let files: Vec<String> = unified
+                .iter()
+                .filter(|file| crate::boot_entries::unified(file))
+                .map(|file| (*file).to_owned())
+                .collect();
+            if files.is_empty() {
+                Ok(None)
+            } else {
+                Err(Unreadable::NoEntry { files })
+            }
+        }
+    }
+}
+
+/// The path of the UKI an ESP of `files` starts, as [`Image::uki`] is found:
+/// the one systemd-boot starts first of its menu ([`menu_of`],
+/// [`crate::boot_entries::started`]), or, where `EFI/Linux/` holds no UKI,
+/// the file at the fallback path.
+///
+/// # Errors
+///
+/// [`Unreadable::Tie`] where two files of different bytes rank the same
+/// first, [`Unreadable::Described`] where a `.conf` starts first, and
+/// [`Unreadable::NoEntry`] where `EFI/Linux/` holds UKIs systemd-boot makes
+/// no entry of.
+pub fn started_in(files: &[(&str, &[u8])]) -> Result<String, Unreadable> {
+    use crate::boot_entries::{DESCRIBED, UNIFIED};
+    let unified: Vec<_> = in_directory(files, UNIFIED).collect();
+    let described: Vec<_> = in_directory(files, DESCRIBED).collect();
+    let menu = menu(&unified, &described, |path| listed_in(files, path));
+    let bytes = |file: &str| {
+        unified
+            .iter()
+            .find(|(name, _)| *name == file)
+            .map(|(_, contents)| contents)
+    };
+    let names: Vec<&str> = unified.iter().map(|(name, _)| *name).collect();
+    match started_of(&names, &menu, |one, other| bytes(one) == bytes(other))? {
+        Some(name) => Ok(format!("{}/{name}", crate::disk::BOOT_IMAGES)),
+        None => Ok(crate::disk::BOOT_FILE.to_owned()),
+    }
+}
+
+/// The files of `files` directly in `directory`, matched in any case: each
+/// its name and its contents.
+fn in_directory<'a>(
+    files: &'a [(&'a str, &'a [u8])],
+    directory: &str,
+) -> impl Iterator<Item = (&'a str, &'a [u8])> {
+    let directory = directory.to_owned();
+    files.iter().filter_map(move |(path, contents)| {
+        let (within, file) = path.rsplit_once('/')?;
+        within
+            .eq_ignore_ascii_case(&directory)
+            .then_some((file, *contents))
+    })
 }
 
 impl Format {
@@ -506,7 +687,6 @@ fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
     let (esp, _) = esp_of(disk)?;
     let (at, partition, sector) = (esp.at, esp.size, esp.sector);
     let mut fat = Fat::open(esp)?;
-    let (_, started) = fat.boot_file()?;
     Ok(Esp {
         format,
         disk: size,
@@ -514,10 +694,6 @@ fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
         at,
         size: partition,
         files: fat.files()?,
-        started: started.map_or_else(
-            || crate::disk::BOOT_FILE.to_owned(),
-            |started| format!("{}/{}", crate::disk::BOOT_IMAGES, started.name),
-        ),
         state: fat.state,
     })
 }
@@ -1171,12 +1347,9 @@ impl<'a> Fat<'a> {
         Ok(clusters)
     }
 
-    /// The first `length` bytes of what is in these clusters.
+    /// The first `length` bytes of what is in these clusters, which hold
+    /// them ([`Self::file_chain`]).
     fn contents(&mut self, clusters: &[u32], length: u64) -> Result<Vec<u8>, Unreadable> {
-        let held = clusters.len() as u64 * self.cluster;
-        if length > held {
-            return Err(Unreadable::FileOverlong { length, held });
-        }
         let mut out = vec![0u8; addressed(length, Unreadable::Oversized { what: "a file" })?];
         let cluster = addressed(self.cluster, Unreadable::Oversized { what: "a cluster" })?;
         for (part, number) in out.chunks_mut(cluster).zip(clusters) {
@@ -1256,47 +1429,158 @@ impl<'a> Fat<'a> {
         }
     }
 
-    /// The UKI the disk starts: of the versions' under `EFI/Linux/`, the
-    /// one systemd-boot starts on a disk whose system is in a slot (decision
-    /// 0061, [`Entry::rank`]), with its name and that boot loader; where
-    /// there is none, the file at the fallback path itself.
-    fn boot_file(&mut self) -> Result<(Vec<u8>, Option<Started>), Unreadable> {
-        let (efi, _) = self.find(self.root, "EFI", true)?;
-        let versions = match self.find(efi, "Linux", true) {
-            Ok((linux, _)) => self.listed(linux)?,
-            Err(_) => Vec::new(),
-        };
-        let started = versions
+    /// The files of the directory at `path`, its directories each found as
+    /// [`Self::find`] finds one, as it lists them: none where it is not
+    /// there.
+    fn files_in(&mut self, path: &str) -> Result<Vec<Listed>, Unreadable> {
+        let mut directory = self.root;
+        for part in path.split('/').filter(|part| !part.is_empty()) {
+            match found(self.find(directory, part, true))? {
+                Some((cluster, _)) => directory = cluster,
+                None => return Ok(Vec::new()),
+            }
+        }
+        Ok(self
+            .listed(directory)?
             .into_iter()
             .filter(|entry| !entry.directory)
-            .filter_map(|entry| Some((Entry::named(entry.long.as_deref()?)?, entry)))
-            .max_by(|one, other| one.0.rank().cmp(&other.0.rank()));
-        let Some((version, entry)) = started else {
+            .collect())
+    }
+
+    /// Whether a file is at `path`, as [`Self::file`] finds one, unread.
+    fn exists(&mut self, path: &str) -> Result<bool, Unreadable> {
+        let (directories, name) = path.rsplit_once('/').unwrap_or(("", path));
+        Ok(self
+            .files_in(directories)?
+            .iter()
+            .any(|entry| entry.named(name)))
+    }
+
+    /// The UKI the disk starts: of the UKIs under `EFI/Linux/`, the one
+    /// systemd-boot starts on a disk whose system is in a slot (decision
+    /// 0061), as the one model of its menu says it
+    /// ([`crate::boot_entries`]) -- of every UKI only what the menu reads
+    /// of it ([`crate::uki::menu_part`]), and every `.conf` under
+    /// `loader/entries/` beside them; read whole, the one it starts, and
+    /// two that rank alike where their bytes are to be held the same --
+    /// with its name and that boot loader; where `EFI/Linux/` holds no UKI,
+    /// the file at the fallback path itself.
+    fn boot_file(&mut self) -> Result<(Vec<u8>, Option<Started>), Unreadable> {
+        use crate::boot_entries::{self, DESCRIBED, UNIFIED};
+        let mut parts = Vec::new();
+        for listed in self.files_in(UNIFIED)? {
+            let name = listed.name();
+            if boot_entries::unified(&name) {
+                let clusters = self.file_chain(listed.first, listed.length)?;
+                let part = crate::uki::menu_part(listed.length, |at, into| {
+                    self.part_of(&clusters, at, into)
+                })?;
+                parts.push((name, (listed.first, listed.length), part));
+            }
+        }
+        let mut texts = Vec::new();
+        for listed in self.files_in(DESCRIBED)? {
+            let name = listed.name();
+            if boot_entries::described(&name) {
+                texts.push((name, self.read_file(listed.first, listed.length)?));
+            }
+        }
+        let unified: Vec<Named<'_>> = parts
+            .iter()
+            .map(|(name, _, part)| (name.as_str(), part.as_slice()))
+            .collect();
+        let described: Vec<Named<'_>> = texts
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.as_slice()))
+            .collect();
+        let mut unread = None;
+        let menu = menu(&unified, &described, |path| {
+            self.exists(path).unwrap_or_else(|why| {
+                unread.get_or_insert(why);
+                false
+            })
+        });
+        let whole = |file: &str| {
+            parts
+                .iter()
+                .find(|(name, ..)| name == file)
+                .map(|(_, at, _)| *at)
+        };
+        let names: Vec<&str> = parts.iter().map(|(name, ..)| name.as_str()).collect();
+        // Read whole only here: two files ranked alike, held to the same
+        // bytes.
+        let mut unread_whole = Vec::new();
+        let started = started_of(&names, &menu, |one, other| {
+            let [one, other] = [one, other].map(|file| whole(file).unwrap_or_default());
+            let same = self.same_files(one, other);
+            let held = same.as_ref().is_ok_and(|same| *same);
+            unread_whole.extend(same.err());
+            held
+        });
+        if let Some(why) = unread.or(unread_whole.into_iter().next()) {
+            return Err(why);
+        }
+        let Some(name) = started? else {
             return self
                 .file(crate::disk::BOOT_FILE)?
                 .map(|uki| (uki, None))
                 .ok_or(Unreadable::NoBootFile);
         };
-        let uki = self.read_file(entry.first, entry.length)?;
+        let (first, length) = whole(&name).unwrap_or_default();
+        let uki = self.read_file(first, length)?;
         // The fallback path is read only where atomos's own loader is not
         // there: beside another system it is that system's.
         let loader = match self.file(crate::disk::BESIDE_LOADER)? {
             Some(beside) => Some(beside),
             None => self.file(crate::disk::BOOT_FILE)?,
         };
-        Ok((
-            uki,
-            loader.map(|loader| Started {
-                version: version.version,
-                name: version.name,
-                loader,
-            }),
-        ))
+        Ok((uki, loader.map(|loader| Started { name, loader })))
+    }
+
+    /// Whether the files `one` and `other`, each where its chain starts and
+    /// its length, hold the same bytes: each read whole.
+    fn same_files(&mut self, one: (u32, u64), other: (u32, u64)) -> Result<bool, Unreadable> {
+        Ok(self.read_file(one.0, one.1)? == self.read_file(other.0, other.1)?)
+    }
+
+    /// The clusters of the file of `length` bytes whose chain starts at
+    /// `first`, which hold it whole.
+    fn file_chain(&mut self, first: u32, length: u64) -> Result<Vec<u32>, Unreadable> {
+        let clusters = self.chain(first, length.div_ceil(self.cluster))?;
+        let held = clusters.len() as u64 * self.cluster;
+        if length > held {
+            return Err(Unreadable::FileOverlong { length, held });
+        }
+        Ok(clusters)
+    }
+
+    /// What the file in `clusters` -- as [`Self::file_chain`] found them --
+    /// holds from its byte `at`, as many bytes as `into` takes.
+    fn part_of(&mut self, clusters: &[u32], at: u64, into: &mut [u8]) -> Result<(), Unreadable> {
+        let mut done = 0;
+        while done < into.len() {
+            let offset = at + done as u64;
+            let within = offset % self.cluster;
+            let number = usize::try_from(offset / self.cluster)
+                .ok()
+                .and_then(|index| clusters.get(index))
+                .ok_or(Unreadable::FileOverlong {
+                    length: offset + 1,
+                    held: clusters.len() as u64 * self.cluster,
+                })?;
+            let take = usize::try_from(self.cluster - within)
+                .unwrap_or(usize::MAX)
+                .min(into.len() - done);
+            let from = self.data_at + (u64::from(*number) - 2) * self.cluster + within;
+            self.esp.read_at(from, &mut into[done..done + take])?;
+            done += take;
+        }
+        Ok(())
     }
 
     /// The file of `length` bytes whose chain starts at `first`.
     fn read_file(&mut self, first: u32, length: u64) -> Result<Vec<u8>, Unreadable> {
-        let clusters = self.chain(first, length.div_ceil(self.cluster))?;
+        let clusters = self.file_chain(first, length)?;
         self.contents(&clusters, length)
     }
 
@@ -1359,58 +1643,6 @@ impl<'a> Fat<'a> {
     }
 }
 
-/// A version's UKI under `EFI/Linux/`, as systemd-boot reads its name (the
-/// Boot Loader Specification's type #2 entry, with its automatic boot
-/// assessment): `atomos_<version>.efi`, the `.efi` in any case, and where
-/// its boots are counted `+<left>` or `+<left>-<done>` before it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Entry {
-    version: String,
-    name: String,
-    /// The tries left and done, where they are counted.
-    counted: Option<(u32, u32)>,
-}
-
-impl Entry {
-    /// The version a UKI named `name` is; nothing for a name of anybody
-    /// else's. A counter that is no number is no counter, as systemd-boot
-    /// reads one ([`atomos_init::esp::boot_count::read`]): the name is then
-    /// no version's.
-    fn named(name: &str) -> Option<Self> {
-        let named = atomos_init::esp::boot_count::read(name).ok()?;
-        Some(Self {
-            version: crate::disk::version_of(named.stem())?.to_owned(),
-            name: name.to_owned(),
-            counted: named.count().map(|count| (count.left(), count.done())),
-        })
-    }
-
-    /// Where systemd-boot ranks it, the greatest the one it starts: one
-    /// with no tries left last, then one that counts no boots above one
-    /// that does -- every UKI of atomos's says the same version to
-    /// systemd-boot, Debian's, and systemd-boot 257 ranks so before it
-    /// compares names (measured, 2026-12-14) -- then the newest version,
-    /// then the one with the most tries left and the fewest done.
-    fn rank(
-        &self,
-    ) -> (
-        bool,
-        bool,
-        &str,
-        Option<u32>,
-        std::cmp::Reverse<Option<u32>>,
-    ) {
-        let (left, done) = self.counted.unzip();
-        (
-            left != Some(0),
-            self.counted.is_none(),
-            &self.version,
-            left,
-            std::cmp::Reverse(done),
-        )
-    }
-}
-
 /// What [`Fat::find`] found, as something there or not: nothing where it
 /// found no entry of the name.
 fn found(found: Result<(u32, u64), Unreadable>) -> Result<Option<(u32, u64)>, Unreadable> {
@@ -1470,7 +1702,7 @@ impl Listed {
 mod tests {
     use std::io::Cursor;
 
-    use super::{Beneath, Disk, Entry, QCOW2_MAGIC, Qcow2, Raw, Unreadable};
+    use super::{Beneath, Disk, QCOW2_MAGIC, Qcow2, Raw, Unreadable};
 
     /// A cluster of the qcow2 below: 512 bytes, the smallest a qcow2 has, so
     /// that a second-level table is 64 entries and covers 32 KiB of disk.
@@ -1526,53 +1758,6 @@ mod tests {
         // A cluster flagged as zeroes, though it names one that is not, and
         // a cluster the file does not hold.
         assert_eq!(read(2 * 512, 1024), [0; 1024]);
-    }
-
-    #[test]
-    fn a_version_s_uki_is_named_and_ranked_as_systemd_boot_reads_it() {
-        let named = |name: &str| Entry::named(name).map(|entry| entry.counted);
-        assert_eq!(named("atomos_20261209T0130Z.efi"), Some(None));
-        assert_eq!(named("atomos_20261209T0130Z.EFI"), Some(None));
-        assert_eq!(named("atomos_20261209T0130Z+3.efi"), Some(Some((3, 0))));
-        assert_eq!(named("atomos_20261209T0130Z+2-1.efi"), Some(Some((2, 1))));
-        // No version of atomos's, or a counter that is no number.
-        for other in [
-            "efi",
-            "atomos_20261209T0130Z.img",
-            "another.efi",
-            "atomos_20261209T0130Z+x.efi",
-            "atomos_20261209T0130Z+1-y.efi",
-        ] {
-            assert_eq!(named(other), None, "{other}");
-        }
-        // Ranked: one with no tries left below every other, then one that
-        // counts its boots below one that does not, whatever its version
-        // -- the reason the writer counts the boots of the version that runs
-        // before it puts a new one in place -- then the newest version,
-        // then the most tries left and the fewest done.
-        let rank = |names: [&str; 2]| {
-            let [one, other] = names.map(|name| Entry::named(name).expect("a version"));
-            one.rank().cmp(&other.rank())
-        };
-        for lower in [
-            ["atomos_20261210T0800Z+0-3.efi", "atomos_20261209T0130Z.efi"],
-            ["atomos_20261210T0800Z+3-0.efi", "atomos_20261209T0130Z.efi"],
-            [
-                "atomos_20261209T0130Z+3.efi",
-                "atomos_20261210T0800Z+3-0.efi",
-            ],
-            ["atomos_20261209T0130Z.efi", "atomos_20261210T0800Z.efi"],
-            [
-                "atomos_20261209T0130Z+1-2.efi",
-                "atomos_20261209T0130Z+2-1.efi",
-            ],
-            [
-                "atomos_20261209T0130Z+2-2.efi",
-                "atomos_20261209T0130Z+2-1.efi",
-            ],
-        ] {
-            assert_eq!(rank(lower), std::cmp::Ordering::Less, "{lower:?}");
-        }
     }
 
     /// A qcow2 of `version` over another file, of 512-byte clusters and no

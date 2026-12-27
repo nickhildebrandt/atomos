@@ -17,7 +17,8 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::slots::{
     Laying, Started, Update, fell_back_after_three_tries, in_its_slot,
-    pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
+    pushed_started_and_marked_good, started_into_once_the_version_before_was_chosen, until_said,
+    updated, with_its_system_spoiled,
 };
 
 #[test]
@@ -179,6 +180,14 @@ fn a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_m
             Laying::ByTheInstaller,
         ),
     );
+}
+
+/// Verifies: REQ-UPDATE-37. Technique: scenario. Oracle: observation.
+#[test]
+fn a_version_written_and_passed_over_at_the_menu_once_is_started_into_by_the_next_pass() {
+    // Decision 0067 as amended 2026-12-27: the version before chosen at the
+    // boot loader's menu once after the write, then the pass.
+    started_into_once_the_version_before_was_chosen(&workspace());
 }
 
 #[test]
