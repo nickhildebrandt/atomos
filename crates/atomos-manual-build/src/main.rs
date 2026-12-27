@@ -505,38 +505,6 @@ fn run(
     }
 }
 
-/// `what` done with the oracles' packages of the workspace at `workspace`,
-/// laid under `target` where it is not told where: pinned from the archive
-/// the modules of `registry` describe, fetched with `download`.
-fn oracles_task(
-    what: &OraclesTask,
-    (workspace, target): (&Path, &Path),
-    output: &Output,
-    (registry, download): (&Registry, oracles::Download<'_>),
-) -> Result<(), Error> {
-    match what {
-        OraclesTask::Pin => {
-            let lock = oracles::pin(workspace, registry, download, std::time::SystemTime::now())?;
-            output.note(&format!(
-                "{} pins {} packages",
-                oracles::LOCK,
-                lock.packages().len()
-            ));
-        }
-        OraclesTask::Lay { lock, into } => {
-            let laid = oracles::lay(
-                &lock
-                    .clone()
-                    .unwrap_or_else(|| workspace.join(oracles::LOCK)),
-                &into.clone().unwrap_or_else(|| target.join(oracles::LAID)),
-                download,
-            )?;
-            atomos_output::say!("{}", laid.display());
-        }
-    }
-    Ok(())
-}
-
 /// `what` done with the Grundschutz++ catalogue's pin in the workspace at
 /// `workspace` and the data set's `rows`, the catalogue fetched with
 /// `download`.
