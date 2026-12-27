@@ -33,9 +33,12 @@ pub struct Cli {
     #[arg(short, long, global = true)]
     pub verbose: bool,
 
-    /// Nobody is there to ask: every confirmation counts as given, and every
-    /// answer comes from an argument, a file or standard input. What a run
-    /// without a person would lack is said before the first step. Writing
+    /// Nobody is there to ask: every confirmation counts as given, and
+    /// nothing is typed -- every answer comes from an argument, and a
+    /// secret from the file its `--<secret>-file <PATH|->` flag names,
+    /// standard input for `-`, which one secret of a run names at the most.
+    /// What a run without a person would lack is said before the first
+    /// step, naming the flag that gives it. Writing
     /// over a device a person would confirm by typing its name takes that
     /// name as the value, `--yes=sdc`: given for another disk, or not given,
     /// nothing is written. Locking an infrastructure machine is confirmed
@@ -218,6 +221,10 @@ pub enum Command {
         /// its own, and is refused this.
         #[arg(long, value_name = "BYTES", value_parser = a_sector_size)]
         sector_size: Option<atomos_image::sector::Size>,
+
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
 
     /// Make a project's first configuration (Q-223): named after the
@@ -353,6 +360,10 @@ pub enum Command {
             ]
         )]
         recipes_only: bool,
+
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
 
     /// Test an image: boot it beside a machine on every one of its networks,
@@ -901,7 +912,8 @@ pub enum Devices {
 }
 
 /// What every act of `atomos device` is told: the project, the machine it
-/// is of, and whether it is rehearsed.
+/// is of, whether it is rehearsed, and where the passphrase of the key that
+/// signs it comes from.
 #[derive(Debug, clap::Args)]
 pub struct DeviceArguments {
     /// The project: its file, or its directory. Defaults to the project in
@@ -917,6 +929,10 @@ pub struct DeviceArguments {
     /// The machine, by its name.
     #[arg(value_name = "MACHINE")]
     pub machine: String,
+
+    /// The passphrase of your administrator key, from a file.
+    #[command(flatten)]
+    pub unlocking: Unlocking,
 }
 
 /// What a machine `atomos device admit` admits is.
@@ -1011,13 +1027,19 @@ pub enum Administrators {
         /// with the key.
         #[arg(long)]
         sign_commits: bool,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Admit one who asked with `atomos admin init`, or whose public key is
     /// given, to the rights of atomos's catalogue each `--right` names: your
     /// key -- an owner's, which holds `full` -- signs their entry and its
     /// rights, and the vault is encrypted to theirs as well where they are
     /// granted `full`.
-    #[command(override_usage = "atomos admin add [OPTIONS] [CONFIG] <NAME>")]
+    #[command(
+        override_usage = "atomos admin add [OPTIONS] [CONFIG] <NAME>",
+        mut_arg("passphrase_file", |arg| arg.conflicts_with("recovery"))
+    )]
     Add {
         /// The project, or one of its machines -- left out where the working
         /// directory is a project's -- and their name.
@@ -1039,6 +1061,9 @@ pub enum Administrators {
         /// is left to admit them.
         #[command(flatten)]
         recovering: Recovering,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Confirm a use of the project's recovery key.
     ///
@@ -1058,6 +1083,9 @@ pub enum Administrators {
         /// Check everything and say what would be done.
         #[command(flatten)]
         rehearsal: Rehearsal,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Appoint an administrator anew, signed by your key, an owner's.
     ///
@@ -1082,11 +1110,19 @@ pub enum Administrators {
         /// Check everything and say what would be done.
         #[command(flatten)]
         rehearsal: Rehearsal,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Remove an administrator -- an owner removing another, or anyone
     /// themselves: where they held the vault, it is encrypted anew to those
     /// who stay, and every secret they could read said, to be changed.
-    #[command(override_usage = "atomos admin remove [CONFIG] <NAME>")]
+    #[command(
+        override_usage = "atomos admin remove [CONFIG] <NAME>",
+        mut_arg("recovery_key_output", |arg| arg.requires("rotate_recovery")),
+        mut_arg("blank_sheet_output", |arg| arg.requires("rotate_recovery")),
+        mut_arg("recovery_key_file", |arg| arg.requires("rotate_recovery"))
+    )]
     Remove {
         /// The project, or one of its machines -- left out where the working
         /// directory is a project's -- and their name.
@@ -1096,10 +1132,13 @@ pub enum Administrators {
         /// vouched for it, for they may hold its paper.
         #[arg(long)]
         rotate_recovery: bool,
-        /// Where the new recovery key's words and blank sheet go, with
-        /// `--rotate-recovery` only.
+        /// Where the new recovery key's words and blank sheet go, and
+        /// whence they are typed back: with `--rotate-recovery` only.
         #[command(flatten)]
         writing: RecoveryWriting,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Show every administrator the project lists, and when each key
     /// expires. No passphrase: the list is in the clear.
@@ -1124,13 +1163,17 @@ pub enum Secrets {
         /// vouches for the list with.
         #[arg(long)]
         fingerprint: Vec<String>,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
-    /// Put a secret in, or replace the one that is there: typed, read from
-    /// a file or standard input, or drawn from the machine's randomness.
+    /// Put a secret in, or replace the one that is there: typed on the
+    /// terminal, read from a file or standard input, or drawn from the
+    /// machine's randomness.
     ///
-    /// Typed where standard input is a terminal and nothing else is given.
-    /// A secret nobody chose, `--generate`, is letters and digits, never
-    /// shown: what needs it takes it from the vault.
+    /// Typed where standard input is a terminal, `--yes` is not given and
+    /// nothing else is. A secret nobody chose, `--generate`, is letters and
+    /// digits, never shown: what needs it takes it from the vault.
     ///
     /// The project may be left out where the working directory is one's: a
     /// configuration is always a machine of a project (Q-271).
@@ -1143,9 +1186,9 @@ pub enum Secrets {
         words: Vec<String>,
         /// A file whose content is the secret, as it is: a key, a
         /// certificate, a token somebody handed over in one. `-` is
-        /// standard input, to its end, after the answers asked before it --
-        /// never a terminal, which would show the secret as it is typed.
-        #[arg(long, conflicts_with = "generate")]
+        /// standard input, read to its end -- never a terminal, which would
+        /// show the secret as it is typed.
+        #[arg(long, value_name = "PATH", conflicts_with = "generate")]
         file: Option<PathBuf>,
         /// Draw the secret from the machine's randomness: letters and
         /// digits, `--length` of them. Never shown.
@@ -1154,6 +1197,9 @@ pub enum Secrets {
         /// How many characters a secret drawn is, 16 to 4096.
         #[arg(long, default_value_t = 32, requires = "generate")]
         length: usize,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Give an entry another name. What references the old one has to say
     /// the new one, which the command says where it finds one.
@@ -1167,6 +1213,9 @@ pub enum Secrets {
         /// and the name it is to have.
         #[arg(num_args = 2..=3, required = true, value_names = ["CONFIG", "FROM", "TO"], hide = true)]
         words: Vec<String>,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Open the vault and every entry in it, and say whether each opens.
     Verify {
@@ -1174,6 +1223,9 @@ pub enum Secrets {
         /// one of its machines' -- the one in the working directory where none
         /// is named.
         config: Option<PathBuf>,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Print one secret on this terminal -- with `--reveal`, which says that
     /// is what is wanted: a terminal's scrollback keeps it.
@@ -1190,6 +1242,9 @@ pub enum Secrets {
         /// Print it.
         #[arg(long)]
         reveal: bool,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Destroy an entry and the secret it holds.
     ///
@@ -1202,6 +1257,9 @@ pub enum Secrets {
         /// name, as `vault:<entry>` writes it.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Show what is in a vault. No passphrase: the names are in the clear.
     List {
@@ -1210,6 +1268,30 @@ pub enum Secrets {
         /// is named.
         config: Option<PathBuf>,
     },
+}
+
+/// The passphrase of your administrator key, read from a file rather than
+/// typed (CLI-030): one definition for every command that opens the key
+/// (CLI-035).
+#[derive(Debug, Clone, Default, clap::Args)]
+pub struct Unlocking {
+    /// Read the passphrase of your administrator key from this file, or
+    /// from standard input where it is `-`, rather than ask for it on the
+    /// terminal: its one line, a line's end after it not part of it.
+    #[arg(long, value_name = "PATH")]
+    pub passphrase_file: Option<PathBuf>,
+}
+
+/// The project's recovery key's words, read from a file rather than typed
+/// (CLI-025, CLI-030): one definition for every command that reads them --
+/// to act with the key, or typed back as a new key is made (CLI-035).
+#[derive(Debug, Clone, Default, clap::Args)]
+pub struct RecoveryKeyReading {
+    /// Read the recovery key's words from this file, or from standard
+    /// input where it is `-`, rather than ask for them on the terminal: as
+    /// the paper holds them.
+    #[arg(long, value_name = "PATH")]
+    pub recovery_key_file: Option<PathBuf>,
 }
 
 /// What `atomos init` is told.
@@ -1228,6 +1310,9 @@ pub struct InitArguments {
     /// Where the project's recovery key's words go, and its blank sheet.
     #[command(flatten)]
     pub writing: RecoveryWriting,
+    /// The passphrase of your administrator key, from a file.
+    #[command(flatten)]
+    pub unlocking: Unlocking,
     /// Whether the project's images take what is proprietary: processor
     /// microcode, non-free firmware, codecs under patent pools -- `true` or
     /// `false`. Asked where it is not given; under `--yes`, nobody is asked,
@@ -1286,8 +1371,11 @@ pub struct Standing {
 
 /// An act done with the project's recovery key in place of an
 /// administrator's (Q-384): one definition for `admin add` and `approve`
-/// (CLI-035).
+/// (CLI-035). Its words are read by the one definition of every command
+/// that reads them, [`RecoveryKeyReading`], given here with `--recovery`
+/// alone: a usage error without it (CLI-012).
 #[derive(Debug, clap::Args)]
+#[command(mut_arg("recovery_key_file", |arg| arg.requires("recovery")))]
 pub struct Recovering {
     /// Act with the project's recovery key rather than an administrator's
     /// key: its words typed in as the paper shows them, or read from
@@ -1296,9 +1384,9 @@ pub struct Recovering {
     #[arg(long)]
     pub recovery: bool,
 
-    /// Read the recovery key from this file rather than ask for it.
-    #[arg(long, requires = "recovery")]
-    pub recovery_key_file: Option<PathBuf>,
+    /// The recovery key's words, from a file: with `--recovery`.
+    #[command(flatten)]
+    pub recovery_key: RecoveryKeyReading,
 }
 
 /// The project a command acts on, by `-p/--project` (CLI-022): one
@@ -1359,6 +1447,10 @@ pub enum Keys {
         /// Check everything and say what would be done.
         #[command(flatten)]
         rehearsal: Rehearsal,
+        /// The passphrase of your administrator key, from a file: for
+        /// `recovery`.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Replace a key by a new one, the old recorded as replaced.
     ///
@@ -1391,6 +1483,9 @@ pub enum Keys {
         /// The recovery key's words and where they go.
         #[command(flatten)]
         writing: RecoveryWriting,
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
     /// Take away a replaced key once nothing needs it.
     ///
@@ -1406,23 +1501,33 @@ pub enum Keys {
         /// The project.
         #[command(flatten)]
         project: Project,
+        /// The passphrase of your administrator key, from a file: for
+        /// `administrator`.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
 }
 
-/// Where a new recovery key's words go, and its blank sheet: for every
-/// command that shows them -- `init`, `key create recovery`, `key rotate
+/// Where a new recovery key's words go, its blank sheet, and whence its
+/// words are typed back: one definition for every command that makes one
+/// (CLI-025, CLI-035) -- `init`, `key create recovery`, `key rotate
 /// recovery` and `admin remove --rotate-recovery`.
-#[derive(Debug, clap::Args)]
+#[derive(Debug, Clone, Default, clap::Args)]
 pub struct RecoveryWriting {
     /// Write the new recovery key's words to this file, which must not be
-    /// there, rather than show them: they are kept nowhere else.
-    #[arg(long)]
-    pub recovery_key_file: Option<PathBuf>,
+    /// there, rather than show them on the terminal: they are kept nowhere
+    /// else. Required where standard output is no terminal, and under
+    /// `--yes`.
+    #[arg(long, value_name = "PATH")]
+    pub recovery_key_output: Option<PathBuf>,
     /// Write the recovery key's blank sheet to this file, which must not be
     /// there, before its words are shown: its title and 27 numbered boxes,
     /// and no word -- for any printer, the words then written in by hand.
     #[arg(long, value_name = "FILE")]
     pub blank_sheet_output: Option<PathBuf>,
+    /// The new key's words typed back from the paper, from a file.
+    #[command(flatten)]
+    pub typed_back: RecoveryKeyReading,
 }
 
 /// A key `atomos key create` makes.
@@ -1526,6 +1631,10 @@ pub struct PublishArguments {
     /// turn, then holds the restart and says why (roadmap M5.244).
     #[arg(long)]
     pub risk_quorum: bool,
+
+    /// The passphrase of your administrator key, from a file.
+    #[command(flatten)]
+    pub unlocking: Unlocking,
 }
 
 /// What `atomos brake` can be asked.
@@ -1548,8 +1657,10 @@ pub enum Brakes {
     },
 }
 
-/// What `atomos approve` is told.
+/// What `atomos approve` is told: the passphrase of an administrator's key
+/// or the recovery key, whichever signs, never both.
 #[derive(Debug, clap::Args)]
+#[command(mut_arg("passphrase_file", |arg| arg.conflicts_with("recovery")))]
 pub struct ApproveArguments {
     /// A statement to approve: the SHA-256 of a manifest, as a machine that
     /// blocked it says it. Given again for each.
@@ -1589,6 +1700,10 @@ pub struct ApproveArguments {
     /// releases on its own, and that admits a second administrator.
     #[command(flatten)]
     pub recovering: Recovering,
+
+    /// The passphrase of your administrator key, from a file.
+    #[command(flatten)]
+    pub unlocking: Unlocking,
 }
 
 /// What `atomos doctor` is told.
@@ -1733,10 +1848,16 @@ pub struct TestArguments {
 
     /// For an image whose vault opens at boot: the vault it was built
     /// with, which the test opens a copy of under a passphrase of its own
-    /// -- the vault's own is asked for. A configuration's is the one
-    /// beside it.
+    /// -- the vault's own is asked for, or read from
+    /// `--vault-passphrase-file`. A configuration's is the one beside it.
     #[arg(long)]
     pub vault: Option<PathBuf>,
+
+    /// Read the passphrase of the vault `--vault` names from this file, or
+    /// from standard input where it is `-`, rather than ask for it: its one
+    /// line, a line's end after it not part of it.
+    #[arg(long, value_name = "PATH", requires = "vault")]
+    pub vault_passphrase_file: Option<PathBuf>,
 
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
@@ -1756,6 +1877,10 @@ pub struct TestArguments {
     /// be the one the image lets in for it. Given again for each device.
     #[arg(long, value_name = "NETWORK/NAME=FILE")]
     pub peer: Vec<Borrowed>,
+
+    /// The passphrase of your administrator key, from a file.
+    #[command(flatten)]
+    pub unlocking: Unlocking,
 }
 
 /// What `atomos scan` is told.
@@ -2014,6 +2139,10 @@ pub enum Pins {
         /// to no cap (Q-213).
         #[arg(long, value_parser = a_cache_size)]
         cache_size: Option<u64>,
+
+        /// The passphrase of your administrator key, from a file.
+        #[command(flatten)]
+        unlocking: Unlocking,
     },
 }
 

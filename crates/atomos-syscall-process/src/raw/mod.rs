@@ -481,6 +481,10 @@ mod tests {
         // `sigismember(3)`, a set's signal read, which the mask the
         // event loop's signals change is said by (decision 0149's
         // amendment of 2026-12-23).
+        // a secret's prompt that puts the terminal back on a signal
+        // (15-clisecrets, roadmap M3.45): a signal's disposition asked,
+        // and whether a mask held a signal before it was blocked.
+        "sigaction asked",
         "sigismember",
         // secret memory (the secretmemory block, decision 0156's
         // amendment of 2026-12-27; SC-17, SC-18): the call, the

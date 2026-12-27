@@ -33,20 +33,23 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_output::{Output, Summary};
 
-use crate::command_line::arguments::{Created, Keys, RecoveryWriting, Rehearsal, Retired, Rotated};
+use crate::command_line::arguments::{
+    Created, Keys, RecoveryWriting, Rehearsal, Retired, Rotated, Unlocking,
+};
 use crate::derived;
 use crate::vault::{self, Asking};
 use crate::{admin, material, reading, ssh_hosts};
 
 /// `atomos key <verb> <key>`: each verb, for the kind it names, in the
-/// project `-p/--project` names or the one in the working directory.
+/// project `-p/--project` names or the one in the working directory; the
+/// passphrase of the administrator's key typed, or read from the file
+/// `--passphrase-file` names (CLI-030), for a kind whose act opens it.
 ///
 /// # Errors
 ///
 /// A flag of another kind than the one named, no project, and whatever the
 /// act refuses.
 pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Error> {
-    let asking = Asking::new(yes);
     match what {
         Keys::Create {
             key,
@@ -55,32 +58,16 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
             keys,
             writing,
             rehearsal,
+            unlocking,
         } => {
             let project = reading::found(project.project.as_deref())?;
-            match key {
-                Created::Recovery => {
-                    alone(
-                        "recovery",
-                        &[("--machine", machine.is_some()), ("--keys", keys.is_some())],
-                    )?;
-                    admin::recovery::made(&project, written(writing), (*rehearsal, &asking), output)
-                }
-                Created::PcrPolicy => {
-                    alone("pcr-policy", &recovery_flags(writing))?;
-                    let machine = machine.as_deref().context(
-                        "a PCR policy key is a machine's own: name the machine with --machine",
-                    )?;
-                    pcr_policy(&project, (machine, keys.as_deref()), *rehearsal, output)
-                }
-                Created::SecureBootDb => {
-                    alone("secure-boot-db", &recovery_flags(writing))?;
-                    let machine = machine.as_deref().context(
-                        "a Secure Boot db key is kept with a machine's keys: name the machine \
-                         with --machine",
-                    )?;
-                    secure_boot_db(&project, (machine, keys.as_deref()), *rehearsal, output)
-                }
-            }
+            created(
+                *key,
+                (&project, machine.as_deref(), keys.as_deref()),
+                (writing, *rehearsal),
+                (yes, unlocking),
+                output,
+            )
         }
         Keys::Rotate {
             key,
@@ -88,13 +75,20 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
             of,
             at_once,
             writing,
+            unlocking,
         } => {
             let project = reading::found(project.project.as_deref())?;
             let derived_flags = [("--of", of.is_some()), ("--at-once", *at_once)];
+            let asking = Asking::new(yes, unlocking);
             match key {
                 Rotated::Recovery => {
                     alone("recovery", &derived_flags)?;
-                    admin::recovery::rotated(&project, written(writing), &asking, output)
+                    admin::recovery::rotated(
+                        &project,
+                        admin::recovery::written(writing),
+                        &asking.reading(&writing.typed_back),
+                        output,
+                    )
                 }
                 Rotated::Administrator => {
                     alone("administrator", &derived_flags)?;
@@ -115,30 +109,86 @@ pub(crate) fn command(what: &Keys, yes: bool, output: &Output) -> Result<(), Err
                 }
             }
         }
-        Keys::Retire { key, project } => {
+        Keys::Retire {
+            key,
+            project,
+            unlocking,
+        } => {
             let project = reading::found(project.project.as_deref())?;
             match key {
-                Retired::Administrator => admin::renew::renew(&project, true, &asking, output),
-                Retired::SshHostAuthority => ssh_hosts::retire(&project, output),
+                Retired::Administrator => {
+                    admin::renew::renew(&project, true, &Asking::new(yes, unlocking), output)
+                }
+                Retired::SshHostAuthority => {
+                    alone(
+                        "ssh-host-authority",
+                        &[("--passphrase-file", unlocking.passphrase_file.is_some())],
+                    )?;
+                    ssh_hosts::retire(&project, output)
+                }
             }
         }
     }
 }
 
-/// The flags of a new recovery key's words, each with whether it is given.
-fn recovery_flags(writing: &RecoveryWriting) -> [(&'static str, bool); 2] {
-    [
-        ("--recovery-key-file", writing.recovery_key_file.is_some()),
-        ("--blank-sheet-output", writing.blank_sheet_output.is_some()),
-    ]
+/// `atomos key create <key>`, in `project`: the recovery key made, its
+/// words written as `writing` says, or a machine's PCR policy key or the
+/// project's Secure Boot db key in the machine's keys directory -- which
+/// open no administrator's key, and refuse `--passphrase-file`.
+fn created(
+    key: Created,
+    (project, machine, keys): (&Path, Option<&str>, Option<&Path>),
+    (writing, rehearsal): (&RecoveryWriting, Rehearsal),
+    (yes, unlocking): (bool, &Unlocking),
+    output: &Output,
+) -> Result<(), Error> {
+    let unlocked = [("--passphrase-file", unlocking.passphrase_file.is_some())];
+    match key {
+        Created::Recovery => {
+            alone(
+                "recovery",
+                &[("--machine", machine.is_some()), ("--keys", keys.is_some())],
+            )?;
+            let asking = Asking::new(yes, unlocking).reading(&writing.typed_back);
+            admin::recovery::made(
+                project,
+                admin::recovery::written(writing),
+                (rehearsal, &asking),
+                output,
+            )
+        }
+        Created::PcrPolicy => {
+            alone("pcr-policy", &recovery_flags(writing))?;
+            alone("pcr-policy", &unlocked)?;
+            let machine = machine
+                .context("a PCR policy key is a machine's own: name the machine with --machine")?;
+            pcr_policy(project, (machine, keys), rehearsal, output)
+        }
+        Created::SecureBootDb => {
+            alone("secure-boot-db", &recovery_flags(writing))?;
+            alone("secure-boot-db", &unlocked)?;
+            let machine = machine.context(
+                "a Secure Boot db key is kept with a machine's keys: name the machine with \
+                 --machine",
+            )?;
+            secure_boot_db(project, (machine, keys), rehearsal, output)
+        }
+    }
 }
 
-/// Where a new recovery key's words go, and its blank sheet.
-fn written(writing: &RecoveryWriting) -> (Option<&Path>, Option<&Path>) {
-    (
-        writing.recovery_key_file.as_deref(),
-        writing.blank_sheet_output.as_deref(),
-    )
+/// The flags of a new recovery key's words, each with whether it is given.
+fn recovery_flags(writing: &RecoveryWriting) -> [(&'static str, bool); 3] {
+    [
+        (
+            "--recovery-key-output",
+            writing.recovery_key_output.is_some(),
+        ),
+        ("--blank-sheet-output", writing.blank_sheet_output.is_some()),
+        (
+            vault::RECOVERY_KEY_FILE,
+            writing.typed_back.recovery_key_file.is_some(),
+        ),
+    ]
 }
 
 /// Refused where a flag of `given` is given that the kind `kind` has no use
@@ -465,7 +515,7 @@ fn rotated(
 ) -> Result<(), Error> {
     let path: PathBuf = vault::existing(project)?;
     let (keys, machines) = chosen(project, (kind, of))?;
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
 
     let entries = keys
         .iter()
