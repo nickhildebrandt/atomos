@@ -170,7 +170,7 @@ entered by the block that adds it.
 | [0160](../decisions/0160-three-retention-classes.md) | amended 2026-12-23 | in force | REQ-CONFIG-106, REQ-CONFIG-189, REQ-CONFIG-190, REQ-CONFIG-191, REQ-CONFIG-192, REQ-CONFIG-193, REQ-CONFIG-611, REQ-CONFIG-634, REQ-CONFIG-636, REQ-NET-91, REQ-OBSERVE-12, REQ-OBSERVE-58, REQ-OBSERVE-59, REQ-OBSERVE-60, REQ-OBSERVE-61, REQ-OBSERVE-137, REQ-OBSERVE-297, REQ-OBSERVE-322, REQ-OBSERVE-323, REQ-OBSERVE-325, REQ-TIME-22, REQ-TIME-78, REQ-TIME-141, REQ-UPDATE-103 |
 | [0161](../decisions/0161-graded-containment.md) | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187, REQ-FLEET-31, REQ-OBSERVE-239, REQ-SEC-164, REQ-SEC-165, REQ-SEC-166, REQ-SEC-167 |
 | [0162](../decisions/0162-one-software-advisory-step.md) | - | in force | REQ-BUILD-270, REQ-BUILD-271, REQ-CLI-42, REQ-CLI-43, REQ-CLI-44, REQ-CLI-100, REQ-CLI-114, REQ-CONFIG-72, REQ-CONFIG-74, REQ-CONFIG-173, REQ-CONFIG-325, REQ-DEP-210, REQ-IMAGE-190, REQ-SCAN-6, REQ-SCAN-9, REQ-SCAN-41, REQ-SCAN-42, REQ-SCAN-43, REQ-SCAN-71, REQ-SCAN-72, REQ-SCAN-73, REQ-SCAN-74, REQ-SCAN-75, REQ-SCAN-105, REQ-SCAN-106 |
-| [0200](../decisions/0200-the-ci-in-rust.md) | amended by [0358](../decisions/0358-what-stops-a-landing.md) | in force | REQ-BUILD-602, REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-342, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-CI-523, REQ-CI-525, REQ-CI-597, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614, REQ-CI-622, REQ-CI-686, REQ-CI-716, REQ-CI-736, REQ-CI-749, REQ-CI-785, REQ-CI-787, REQ-DEP-1, REQ-DEP-10, REQ-DEP-188, REQ-DOCS-3, REQ-SYSCALL-69 |
+| [0200](../decisions/0200-the-ci-in-rust.md) | amended by [0358](../decisions/0358-what-stops-a-landing.md) | in force | REQ-BUILD-602, REQ-CI-4, REQ-CI-12, REQ-CI-13, REQ-CI-15, REQ-CI-21, REQ-CI-22, REQ-CI-23, REQ-CI-66, REQ-CI-68, REQ-CI-330, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-346, REQ-CI-347, REQ-CI-348, REQ-CI-349, REQ-CI-350, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-354, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-358, REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-363, REQ-CI-364, REQ-CI-365, REQ-CI-366, REQ-CI-367, REQ-CI-368, REQ-CI-369, REQ-CI-370, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-380, REQ-CI-381, REQ-CI-382, REQ-CI-383, REQ-CI-384, REQ-CI-386, REQ-CI-387, REQ-CI-388, REQ-CI-389, REQ-CI-390, REQ-CI-392, REQ-CI-393, REQ-CI-394, REQ-CI-397, REQ-CI-398, REQ-CI-523, REQ-CI-525, REQ-CI-597, REQ-CI-610, REQ-CI-611, REQ-CI-612, REQ-CI-613, REQ-CI-614, REQ-CI-622, REQ-CI-686, REQ-CI-716, REQ-CI-736, REQ-CI-749, REQ-CI-785, REQ-CI-787, REQ-DEP-1, REQ-DEP-10, REQ-DEP-188, REQ-DOCS-3, REQ-SYSCALL-69 |
 | [0201](../decisions/0201-the-location-service.md) | amended 2026-12-23 | in force | REQ-BUS-127, REQ-BUS-129, REQ-CONFIG-398, REQ-CONFIG-399, REQ-CONFIG-400, REQ-CONFIG-401, REQ-CONFIG-402, REQ-CONFIG-403, REQ-IMAGE-283, REQ-NET-721, REQ-PERM-102, REQ-PERM-103, REQ-PERM-104, REQ-PERM-105, REQ-PERM-106, REQ-PERM-107, REQ-PERM-108, R22.35, R1.4 |
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | amended 2026-12-23 | in force | REQ-BUS-132, REQ-IMAGE-200, REQ-IMAGE-201, REQ-PERM-149, REQ-POWER-1, REQ-POWER-5, REQ-POWER-21, REQ-SEC-210, REQ-SEC-211, R21.4 |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | amended by [0293](../decisions/0293-the-graphics-device-s-five-rules.md) | in force | REQ-IMAGE-220, REQ-PERIPHERAL-22, REQ-PERIPHERAL-30, REQ-PERIPHERAL-31, REQ-PERIPHERAL-86, REQ-PERIPHERAL-87, REQ-PERIPHERAL-89, REQ-PERIPHERAL-111, REQ-SEC-61, REQ-SEC-62, REQ-SEC-106, REQ-STORAGE-130, REQ-STORAGE-131 |
@@ -264,9 +264,9 @@ entered by the block that adds it.
 | [0357](../decisions/0357-the-archive-mirror-is-the-build-machine-s.md) | - | in force | none: no page states the archive mirror's requirements yet; owed to the build's and the documentation's pages (mirrorrace, M15.58) |
 | [0359](../decisions/0359-the-wave-plan-as-data.md) | - | in force | REQ-UPDATE-215, REQ-UPDATE-216, REQ-UPDATE-217, REQ-UPDATE-224, REQ-UPDATE-225 |
 | [0389](../decisions/0389-one-client-of-kubernetes-api.md) | - | in force | REQ-KUBERNETES-1, REQ-KUBERNETES-2, REQ-KUBERNETES-3, REQ-KUBERNETES-4, REQ-KUBERNETES-6, REQ-KUBERNETES-7 |
-| [0376](../decisions/0376-high-availability-in-the-application-one-replication-path-per-data-class.md) | amended 2026-12-26 | in force | owed: CLUSTER, STORAGE, BACKUP |
-| [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
-| [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
+| [0376](../decisions/0376-high-availability-in-the-application-one-replication-path-per-data-class.md) | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, STORAGE or BACKUP pages names it yet |
+| [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | none: no requirement of the VM, CLUSTER or IDENTITY pages names it yet |
+| [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, CONFIG or STORAGE pages names it yet |
 
 ## Settled questions
 
@@ -930,7 +930,7 @@ entered by the block that adds it.
 | decided.md "Logging" | - | in force | REQ-IDENTITY-63, REQ-IDENTITY-64, REQ-OBSERVE-50, REQ-OBSERVE-56, REQ-OBSERVE-144, REQ-OBSERVE-155, REQ-OBSERVE-156 |
 | decided.md "The exit from Debian" | - | in force | REQ-BUILD-38, REQ-BUILD-320, REQ-BUILD-321, REQ-BUILD-322, REQ-BUILD-406, REQ-BUILD-590, REQ-BUILD-596, REQ-DEP-60, REQ-DEP-61, REQ-DEP-169, REQ-IMAGE-122, REQ-IMAGE-123, REQ-IMAGE-124, REQ-IMAGE-125, REQ-IMAGE-126, REQ-IMAGE-256, REQ-SIGN-176, REQ-SIGN-177, REQ-SIGN-187, REQ-STORAGE-80 |
 | decided.md "The owner's decisions by their ids" | - | in force | REQ-BUILD-718 |
-| decided.md "High availability in the application" | amended 2026-12-26 | in force | owed: CLUSTER, STORAGE, VM |
+| decided.md "High availability in the application" | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, STORAGE or VM pages names it yet |
 
 ## Roadmap rows
 
@@ -1101,7 +1101,7 @@ entered by the block that adds it.
 | M0.182 | - | in force | REQ-CI-8 |
 | M0.189 | - | in force | none: the Text Editor's own defect |
 | M0.193 | - | in force | none: a row of the atomos Desktop, whose requirements are its rulebook's rules, no rule states this row's yet (M0.415) |
-| M0.250 | - | in force | REQ-CI-787 |
+| M0.250 | - | in force | REQ-CI-763, REQ-CI-764, REQ-CI-765, REQ-CI-787 |
 | M0.408 | - | in force | REQ-CI-785 |
 | M0.411 | - | in force | REQ-CI-778, REQ-CI-779, REQ-CI-780, REQ-CI-781 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
@@ -1384,7 +1384,7 @@ entered by the block that adds it.
 | M4.228 | - | in force | REQ-IMAGE-346, REQ-SEC-243 |
 | M4.118 | - | in force | REQ-SEC-153, REQ-SEC-154 |
 | M4.233 | - | in force | REQ-LOGIN-169 |
-| M4.202 | - | in force | owed: SEC, PERIPHERAL |
+| M4.202 | - | in force | none: no requirement of the SEC or PERIPHERAL pages names it yet |
 | M5.1 | amended 2026-12-21 | in force | REQ-CLUSTER-2, REQ-CLUSTER-74, REQ-CLUSTER-75, REQ-CLUSTER-87, REQ-CLUSTER-88, REQ-CONTAINER-24, REQ-SIGN-40 |
 | M5.2 | amended 2026-12-20 | superseded by M1.6 | REQ-CONTAINER-34 |
 | M5.3 | amended 2026-12-22 | in force | REQ-CLUSTER-89, REQ-CLUSTER-251, REQ-IDENTITY-67, REQ-IDENTITY-68, REQ-IDENTITY-71, REQ-IDENTITY-120, REQ-IDENTITY-161, REQ-IDENTITY-162, REQ-IDENTITY-163, REQ-MODULE-52 |
@@ -1548,9 +1548,9 @@ entered by the block that adds it.
 | M5.205 | - | in force | REQ-CONTAINER-92, REQ-CONTAINER-93, REQ-CONTAINER-94, REQ-CONTAINER-99, REQ-IMAGE-354, REQ-IMAGE-355 |
 | M5.206 | - | in force | REQ-CONTAINER-95, REQ-CONTAINER-96, REQ-CONTAINER-97, REQ-CONTAINER-98, REQ-SIGN-213, REQ-SIGN-214 |
 | M5.207 | - | in force | REQ-CONTAINER-99, REQ-TEST-868 |
-| M5.216 | - | in force | owed: SECRETS, CLUSTER |
-| M5.217 | - | in force | owed: SECRETS, CLUSTER |
-| M5.218 | amended 2026-12-26 | in force | owed: TEST, CLUSTER |
+| M5.216 | - | in force | none: no requirement of the SECRETS or CLUSTER pages names it yet |
+| M5.217 | - | in force | none: no requirement of the SECRETS or CLUSTER pages names it yet |
+| M5.218 | amended 2026-12-26 | in force | none: no requirement of the TEST or CLUSTER pages names it yet |
 | M6.1 | amended 2026-12-23 | superseded by M6.5 | REQ-BUILD-437, REQ-IDENTITY-180 |
 | M6.2 | amended 2026-12-23 | superseded by M6.9 | REQ-CLUSTER-207, REQ-IDENTITY-180 |
 | M6.3 | amended 2026-12-23 | superseded by M6.14 | REQ-IDENTITY-180, REQ-IDENTITY-181 |
@@ -1790,7 +1790,7 @@ entered by the block that adds it.
 | M10.41 | - | in force | none: the audit's blocks sorted into rows or the closing table, planning |
 | M10.42 | - | in force | REQ-BACKUP-155, REQ-CLUSTER-277 |
 | M10.43 | - | in force | REQ-TEST-516 |
-| M10.48 | - | in force | owed: DATABASE, BACKUP |
+| M10.48 | - | in force | none: no requirement of the DATABASE or BACKUP pages names it yet |
 | M11.1 | amended 2026-12-21 | in force | REQ-CLUSTER-3, REQ-CLUSTER-87, REQ-CLUSTER-88, REQ-CLUSTER-278, REQ-VM-35 |
 | M11.2 | amended 2026-12-25 | in force | REQ-CLUSTER-51, REQ-IMAGE-279, REQ-VM-36, REQ-VM-37 |
 | M11.3 | amended 2026-12-13 | in force | REQ-BOOT-2, REQ-VM-3 |
@@ -2178,7 +2178,7 @@ entered by the block that adds it.
 | M19.44 | amended 2026-12-22 | in force | REQ-BUILD-405, REQ-BUILD-577, REQ-SEC-170, REQ-STORAGE-204 |
 | M19.45 | amended 2026-12-22 | in force | REQ-STORAGE-168 |
 | M19.46 | amended 2026-12-23 | in force | REQ-STORAGE-99, REQ-STORAGE-205, REQ-STORAGE-206, REQ-STORAGE-207, REQ-STORAGE-208, REQ-TEST-261, REQ-TEST-262 |
-| M19.65 | amended 2026-12-26 | in force | owed: STORAGE, CRYPTO |
+| M19.65 | amended 2026-12-26 | in force | none: no requirement of the STORAGE or CRYPTO pages names it yet |
 | M20.1 | - | in force | REQ-BOOT-3, REQ-BOOT-4, REQ-BOOT-5, REQ-BOOT-25, REQ-CONFIG-457, REQ-IMAGE-47 |
 | M20.2 | - | in force | REQ-CONFIG-458, REQ-TEST-405 |
 | M20.3 | - | in force | REQ-TEST-406 |
