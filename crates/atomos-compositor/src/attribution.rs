@@ -21,9 +21,11 @@
 //! surface's, its callbacks with it. So is a changed pointer each head's
 //! next frame's.
 //!
-//! **What is said.** For each surface, its client -- by the role of the
-//! shell's it was granted, or the application's id its window gives --,
-//! the surface by its role and its protocol object, whether any of it was
+//! **What is said.** For each surface, its client by who named it
+//! ([`ClientName`]: the role of the shell's it was granted, the id its
+//! sandbox gave it, or the application's id its window claims, each under
+//! its own word, a name another gave quoted whole), the surface
+//! by its role and its protocol object, whether any of it was
 //! seen on the primary output -- the one whose occlusion the desktop
 //! reckons -- at a frame it was counted for, how many times it committed and
 //! the frames drawn and found unchanged for each cause; and the
@@ -40,6 +42,7 @@ use std::fmt::Write as _;
 use std::hash::Hash;
 
 use atomos_journal::entry::FieldName;
+use atomos_wayland::naming::ClientName;
 
 /// How long an entry's interval runs from its first frame or commit:
 /// ten seconds, so that a frame a second -- a clock's seconds, a graph's
@@ -106,13 +109,13 @@ pub enum Outcome {
     Unchanged,
 }
 
-/// A surface as an entry names it: its client, by the role of the shell's
-/// it was granted (`shell:panel`) or the application's id its window gives,
-/// and the surface itself, by its role and its protocol object. No title.
+/// A surface as an entry names it: its client, by who named it
+/// ([`ClientName`]), and the surface itself, by its role and its protocol
+/// object. No title.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Surface {
     /// Its client.
-    pub client: String,
+    pub client: ClientName,
     /// The surface: its role and its object, `xdg_toplevel wl_surface@12`.
     pub surface: String,
 }
@@ -154,30 +157,34 @@ pub struct Counted {
 
 impl Counted {
     /// The line as the field `ATOMOS_FRAME_SOURCE` carries it: its words, each
-    /// `name=value` and separated by a space, the client and the surface
-    /// first -- each white space of their values written `_`, as the
-    /// role's and the object's between them is -- and each cause's counts
-    /// by the cause's word.
+    /// `name=value` and separated by a space -- the surface, the space
+    /// between its role and its object written `_`, whether it was seen,
+    /// its commits and each cause's counts by the cause's word -- and its
+    /// client last, under the word of who named it ([`ClientName`]): a
+    /// name another gave is one quoted value, which may hold spaces, so
+    /// that the line's rest after its last count is the client's word
+    /// whatever the name.
     #[must_use]
     pub fn word(&self) -> String {
         let counts = &self.counts;
         let (damage, callback) = (Cause::Damage.word(), Cause::Callback.word());
         format!(
-            "client={} surface={} seen={} commits={} {damage}-drawn={} {damage}-unchanged={} \
-             {callback}-drawn={} {callback}-unchanged={}",
-            spaceless(&self.surface.client),
+            "surface={} seen={} commits={} {damage}-drawn={} {damage}-unchanged={} \
+             {callback}-drawn={} {callback}-unchanged={} {}",
             spaceless(&self.surface.surface),
             u8::from(self.seen),
             counts.commits,
             counts.damage_drawn,
             counts.damage_unchanged,
             counts.callback_drawn,
-            counts.callback_unchanged
+            counts.callback_unchanged,
+            self.surface.client
         )
     }
 }
 
-/// `text` with each white space as `_`: a value of a word of [`SOURCE`].
+/// The compositor's own `text` -- a surface's role and object -- with each
+/// white space as `_`: a value of a word of [`SOURCE`].
 fn spaceless(text: &str) -> String {
     text.chars()
         .map(|character| {
@@ -300,6 +307,9 @@ struct Tally {
 pub struct Attribution<K> {
     /// When the interval counted began, where it did.
     since_us: Option<i64>,
+    /// When the interval counted its last frame or commit: it ends no
+    /// earlier, whatever time it is said to end at.
+    latest_us: i64,
     /// What each surface committed that no frame answered yet.
     pending: HashMap<K, Pending>,
     /// Each surface counted in the interval.
@@ -324,6 +334,7 @@ impl<K> Default for Attribution<K> {
     fn default() -> Self {
         Self {
             since_us: None,
+            latest_us: i64::MIN,
             pending: HashMap::new(),
             tallies: HashMap::new(),
             changes: 0,
@@ -344,11 +355,13 @@ impl<K: Eq + Hash + Clone> Attribution<K> {
         Self::default()
     }
 
-    /// The interval counted from `now_us`, where none runs.
-    const fn begin(&mut self, now_us: i64) {
+    /// The interval counted from `now_us`, where none runs; `now_us` its
+    /// latest count.
+    fn begin(&mut self, now_us: i64) {
         if self.since_us.is_none() {
             self.since_us = Some(now_us);
         }
+        self.latest_us = self.latest_us.max(now_us);
     }
 
     /// The surface `key` committed at `now_us`: what it shows changed
@@ -507,9 +520,13 @@ impl<K: Eq + Hash + Clone> Attribution<K> {
     }
 
     /// The interval's summary at `now_us`, taken whether due or not -- as
-    /// the session stops --; none where nothing was counted.
+    /// the session stops --; none where nothing was counted. It ends at
+    /// `now_us` or at its last count, the later: a time from another clock's
+    /// reading, or from before the interval's first count -- a session's last
+    /// client dispatch where none came since -- never makes it negative.
     pub fn take(&mut self, now_us: i64) -> Option<Summary> {
         let since = self.since_us.take()?;
+        let ends_us = now_us.max(std::mem::replace(&mut self.latest_us, i64::MIN));
         let mut surfaces: Vec<Counted> = self
             .tallies
             .drain()
@@ -521,7 +538,7 @@ impl<K: Eq + Hash + Clone> Attribution<K> {
             .collect();
         surfaces.sort_by(|one, other| one.surface.cmp(&other.surface));
         Some(Summary {
-            interval_us: now_us.saturating_sub(since),
+            interval_us: ends_us.saturating_sub(since),
             drawn: std::mem::take(&mut self.drawn),
             unchanged: std::mem::take(&mut self.unchanged),
             surfaces,
@@ -533,17 +550,47 @@ impl<K: Eq + Hash + Clone> Attribution<K> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::fmt::Write as _;
 
+    use atomos_wayland::naming::{ClientName, ForeignName};
+    use atomos_wayland_protocols::role::ShellRole;
     use proptest::prelude::*;
 
     use super::{Attribution, Cause, Counted, Counts, INTERVAL_US, Outcome, Summary, Surface};
 
-    /// A surface of `client`, a toplevel of the object `id`.
+    /// A surface of the app that claims `client`, a toplevel of the object
+    /// `id`.
     fn named(client: &str, id: u32) -> Surface {
         Surface {
-            client: client.to_owned(),
+            client: ClientName::Claimed(ForeignName::new(client)),
             surface: format!("xdg_toplevel wl_surface@{id}"),
         }
+    }
+
+    /// A surface of the part of the shell in `role`, a toplevel of the
+    /// object `id`.
+    fn of_role(role: ShellRole, id: u32) -> Surface {
+        Surface {
+            client: ClientName::Role(role),
+            surface: format!("xdg_toplevel wl_surface@{id}"),
+        }
+    }
+
+    /// Verifies: M22.426. Technique: boundary value analysis. Oracle:
+    /// specification (an interval's length is never negative; the stop of a
+    /// headless compositor no client ever reached ended its interval at the
+    /// last dispatch, 0, and said -18845.2 s).
+    #[test]
+    fn an_interval_taken_at_a_time_before_its_last_count_ends_at_that_count() {
+        let mut attribution: Attribution<u32> = Attribution::new();
+        attribution.frame(0, Outcome::Drawn, false, |_| false, 18_845_000_000);
+        attribution.frame(0, Outcome::Drawn, false, |_| false, 18_845_500_000);
+        let summary = attribution.take(0).expect("an interval counted");
+        assert_eq!(summary.interval_us, 500_000);
+        // The next interval counts from its own first count alone.
+        attribution.frame(0, Outcome::Drawn, false, |_| false, 18_846_000_000);
+        let next = attribution.take(18_846_250_000).expect("counted");
+        assert_eq!(next.interval_us, 250_000);
     }
 
     /// Verifies: M22.426. Technique: scenario. Oracle: specification.
@@ -776,13 +823,13 @@ mod tests {
     #[test]
     fn a_commit_that_changes_and_asks_nothing_is_counted_and_wants_no_frame() {
         let mut attribution = Attribution::new();
-        attribution.committed(&8, || named("panel", 8), false, false, 0);
+        attribution.committed(&8, || of_role(ShellRole::Panel, 8), false, false, 0);
         attribution.frame(0, Outcome::Unchanged, false, |_| true, 1);
         let summary = attribution.take(2_000_000).expect("counted");
         assert_eq!(
             summary.surfaces,
             [Counted {
-                surface: named("panel", 8),
+                surface: of_role(ShellRole::Panel, 8),
                 seen: false,
                 counts: Counts {
                     commits: 1,
@@ -794,7 +841,7 @@ mod tests {
         assert_eq!(
             summary.said(),
             "frames in 2.0 s: 0 drawn, 1 found to change nothing; \
-             panel xdg_toplevel wl_surface@8 (not seen): 1 commits, for its damage 0 drawn \
+             role=panel xdg_toplevel wl_surface@8 (not seen): 1 commits, for its damage 0 drawn \
              and 0 unchanged, for its frame callbacks 0 drawn and 0 unchanged"
         );
     }
@@ -857,11 +904,11 @@ mod tests {
         assert_eq!(
             summary.said(),
             "frames in 10.0 s: 26 drawn, 600 found to change nothing; \
-             de.ts13.atomos.SystemMonitor xdg_toplevel wl_surface@12 (seen): 626 commits, for its \
-             damage 26 drawn and 0 unchanged, for its frame callbacks 0 drawn and 600 unchanged; \
-             de.ts13.atomos.Clocks xdg_toplevel wl_surface@9 (not seen): 1 commits, for its \
-             damage 0 drawn and 1 unchanged, for its frame callbacks 0 drawn and 0 unchanged; \
-             the compositor's own: 2 for its pointer"
+             claimed=\"de.ts13.atomos.SystemMonitor\" xdg_toplevel wl_surface@12 (seen): 626 \
+             commits, for its damage 26 drawn and 0 unchanged, for its frame callbacks 0 drawn \
+             and 600 unchanged; claimed=\"de.ts13.atomos.Clocks\" xdg_toplevel wl_surface@9 \
+             (not seen): 1 commits, for its damage 0 drawn and 1 unchanged, for its frame \
+             callbacks 0 drawn and 0 unchanged; the compositor's own: 2 for its pointer"
         );
         let fields: Vec<(String, String)> = summary
             .fields()
@@ -877,19 +924,111 @@ mod tests {
             ("ATOMOS_COMPOSITOR_SCENE", "0"),
             (
                 "ATOMOS_FRAME_SOURCE",
-                "client=de.ts13.atomos.Clocks surface=xdg_toplevel_wl_surface@9 seen=0 \
-                 commits=1 damage-drawn=0 damage-unchanged=1 callback-drawn=0 \
-                 callback-unchanged=0",
+                "surface=xdg_toplevel_wl_surface@9 seen=0 commits=1 damage-drawn=0 \
+                 damage-unchanged=1 callback-drawn=0 callback-unchanged=0 \
+                 claimed=\"de.ts13.atomos.Clocks\"",
             ),
             (
                 "ATOMOS_FRAME_SOURCE",
-                "client=de.ts13.atomos.SystemMonitor surface=xdg_toplevel_wl_surface@12 \
-                 seen=1 commits=626 damage-drawn=26 damage-unchanged=0 callback-drawn=0 \
-                 callback-unchanged=600",
+                "surface=xdg_toplevel_wl_surface@12 seen=1 commits=626 damage-drawn=26 \
+                 damage-unchanged=0 callback-drawn=0 callback-unchanged=600 \
+                 claimed=\"de.ts13.atomos.SystemMonitor\"",
             ),
         ]
         .map(|(name, value)| (name.to_owned(), value.to_owned()));
         assert_eq!(fields, expected);
+    }
+
+    /// The client a line of `ATOMOS_FRAME_SOURCE` names, as a reader of the
+    /// journal takes it: the line's rest after its seven counted words, its
+    /// word and its value read back -- a role by its word, a name another
+    /// gave by its quoted form, whole.
+    fn client_of(line: &str) -> Option<(String, Vec<u8>)> {
+        let mut rest = line;
+        for _ in 0..7 {
+            rest = rest.split_once(' ')?.1;
+        }
+        let (word, value) = rest.split_once('=')?;
+        match word {
+            "role" => Some((word.to_owned(), value.as_bytes().to_vec())),
+            "app" | "claimed" => Some((word.to_owned(), atomos_terminal_text::unquoted(value)?)),
+            _ => None,
+        }
+    }
+
+    /// Verifies: REQ-COMPOSITOR-4. Technique: partition (the shell's
+    /// panel; an app that claims the panel's old spelling, one whose id
+    /// breaks the line into a forged field, one whose id holds a control
+    /// and a bidirectional mark, white space alone, and the longest a
+    /// title may be (`quota::TITLE_BYTES`), whole; a sandboxed app). Oracle: specification (each client under the word
+    /// of who named it, one quoted value, and the entry's one line).
+    #[test]
+    fn an_app_s_own_name_reads_as_its_claim_in_the_message_and_the_field() {
+        let long = "x".repeat(atomos_wayland::quota::TITLE_BYTES);
+        let surfaces = [
+            of_role(ShellRole::Panel, 3),
+            named("shell:panel", 4),
+            named("Clocks\nATOMOS_FRAMES_DRAWN=0", 5),
+            named("\x1b]0;owned\x07\u{202e}lenap", 6),
+            named(" \t ", 7),
+            named(&long, 8),
+            Surface {
+                client: ClientName::Sandboxed(ForeignName::new("org.example.Boxed")),
+                surface: "xdg_toplevel wl_surface@9".to_owned(),
+            },
+        ];
+        let summary = Summary {
+            interval_us: 1_000_000,
+            drawn: 0,
+            unchanged: 0,
+            surfaces: surfaces
+                .iter()
+                .map(|surface| Counted {
+                    surface: surface.clone(),
+                    seen: false,
+                    counts: Counts::default(),
+                })
+                .collect(),
+            own: BTreeMap::new(),
+        };
+        let whole = format!("claimed=\"{long}\"");
+        let mut expected = String::from("frames in 1.0 s: 0 drawn, 0 found to change nothing");
+        for (client, id) in [
+            "role=panel",
+            "claimed=\"shell:panel\"",
+            "claimed=\"Clocks\\nATOMOS_FRAMES_DRAWN=0\"",
+            "claimed=\"\\x1b]0;owned\\x07\\u{202e}lenap\"",
+            "claimed=\" \\t \"",
+            &whole,
+            "app=\"org.example.Boxed\"",
+        ]
+        .into_iter()
+        .zip(3..)
+        {
+            let _ = write!(
+                expected,
+                "; {client} xdg_toplevel wl_surface@{id} (not seen): 0 commits, for its damage 0 \
+                 drawn and 0 unchanged, for its frame callbacks 0 drawn and 0 unchanged"
+            );
+        }
+        assert_eq!(summary.said(), expected);
+        let read: Vec<(String, Vec<u8>)> = summary
+            .fields()
+            .into_iter()
+            .filter(|(name, _)| name.word() == "ATOMOS_FRAME_SOURCE")
+            .map(|(_, line)| client_of(&line).expect("a client read back"))
+            .collect();
+        let expected = [
+            ("role", "panel".as_bytes()),
+            ("claimed", b"shell:panel".as_slice()),
+            ("claimed", b"Clocks\nATOMOS_FRAMES_DRAWN=0".as_slice()),
+            ("claimed", "\x1b]0;owned\x07\u{202e}lenap".as_bytes()),
+            ("claimed", b" \t ".as_slice()),
+            ("claimed", long.as_bytes()),
+            ("app", "org.example.Boxed".as_bytes()),
+        ]
+        .map(|(word, bytes)| (word.to_owned(), bytes.to_vec()));
+        assert_eq!(read, expected);
     }
 
     /// One step a session takes: a commit of one of three surfaces, or a
@@ -957,6 +1096,39 @@ mod tests {
                 prop_assert!(counted.counts.frames() <= frames);
                 prop_assert!(counted.counts.frames() <= wanting[key] * u64::try_from(HEADS).expect("a count"));
             }
+        }
+
+        /// Verifies: REQ-COMPOSITOR-4. Technique: property, over any id an
+        /// app or a sandbox may give and any counts. Oracle: relation (the
+        /// field reads back into the one client it was made for, under the
+        /// word of who named it, the id whole) and invariant (one
+        /// line, the counted words where they stand).
+        #[test]
+        fn any_id_reads_back_as_one_value_of_one_field(
+            id in prop_oneof![any::<String>(), "(?s).{1000,1024}"],
+            sandboxed in any::<bool>(),
+            commits in any::<u64>(),
+        ) {
+            let client = if sandboxed {
+                ClientName::Sandboxed(ForeignName::new(&id))
+            } else {
+                ClientName::Claimed(ForeignName::new(&id))
+            };
+            let counted = Counted {
+                surface: Surface { client, surface: "xdg_popup wl_surface@7".to_owned() },
+                seen: true,
+                counts: Counts { commits, ..Counts::default() },
+            };
+            let line = counted.word();
+            prop_assert!(!line.contains('\n'));
+            let prefix = format!(
+                "surface=xdg_popup_wl_surface@7 seen=1 commits={commits} damage-drawn=0 \
+                 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 "
+            );
+            prop_assert!(line.starts_with(&prefix), "{}", line);
+            let (word, read) = client_of(&line).expect("one client");
+            prop_assert_eq!(word, if sandboxed { "app" } else { "claimed" });
+            prop_assert_eq!(read, id.into_bytes());
         }
     }
 }
