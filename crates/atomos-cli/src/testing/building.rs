@@ -1506,6 +1506,7 @@ pub(super) mod tests {
         let config = temporary.path().join("prober").join("prober.atomos.yaml");
         let keys = super::own_keys(&config).expect("made");
         let image = crate::testing::enrolling::tests::an_image();
+        let system = || a_prober_s_system(temporary.path());
         let prober = super::under_its_own(system(), &image, &keys).expect("enrolled");
         assert_eq!(prober.system.loader(), b"MZ, systemd-boot");
         assert!(prober.uki.len() > image.len(), "a signature hangs from it");

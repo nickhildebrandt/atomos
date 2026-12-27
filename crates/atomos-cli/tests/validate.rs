@@ -408,7 +408,6 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
     let temporary = directory("settings-differential");
     let at = temporary.path();
     one(at, "gw", "networks:\n  - network: lte\n");
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     let said = |arguments: Vec<String>| {
         let out = atomos()
             .args(arguments)
@@ -448,11 +447,23 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
     ] {
         std::fs::write(at.join("gw.settings.yaml"), settings).expect("the settings");
         let given = ["--settings".to_owned(), "gw.settings.yaml".to_owned()];
+        // Every program its modules may run, and the init not there: a
+        // build that passed the binding stops at it, before it fetches.
+        let programs = common::stand_ins_but(at, &["atomos-init"]);
         let (built, by_the_build, whole) = said(
-            common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT])
-                .into_iter()
-                .chain(given.clone())
-                .collect(),
+            [
+                "--yes",
+                "build",
+                "gw.atomos.yaml",
+                "--programs",
+                &programs,
+                "--cache",
+                "cache",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(given.clone())
+            .collect(),
         );
         assert!(!built, "{case}: {whole}");
         assert!(!at.join("cache").exists(), "{case}: fetched: {whole}");

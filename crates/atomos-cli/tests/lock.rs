@@ -161,12 +161,14 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
         &["gw"],
         "users:\n  - name: nick\n    service: false\n",
     );
-    let programs = common::stand_ins(&alone, &["atomos-time"]);
+    let programs = common::stand_ins(&alone, &["atomos-time", "atomos-setup"]);
     let (code, said) = exited_and_said(
         &alone,
         &[
             "lock",
             "update",
+            "--programs",
+            &programs,
             "--cache",
             "cache",
         ],
@@ -187,7 +189,7 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
         "users:\n  - name: nick\n    service: false\n",
     );
     common::signing_keys(&at.join("atomos.project.keys/gw"));
-    let programs = common::stand_ins(&at, &["atomos-init", "atomos-time"]);
+    let programs = common::stand_ins(&at, &["atomos-init", "atomos-time", "atomos-setup"]);
     // A lock list of nothing: no state of the archive.
     std::fs::write(at.join("atomos.project.lock"), Lock::default().text()).expect("written");
     let (code, said) = exited_and_said(
@@ -196,6 +198,8 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
             "build",
             "gw.atomos.yaml",
             "--locked",
+            "--programs",
+            &programs,
             "--cache",
             "cache",
         ],
@@ -231,12 +235,14 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
     let (_, another) =
         atomos_engine::secure_boot::made_for_a_project("another").expect("another key");
     std::fs::write(keys.join("secure-boot-db.crt"), another).expect("written");
-    let programs = common::stand_ins(&at, &["atomos-init", "atomos-time"]);
+    let programs = common::stand_ins(&at, &["atomos-init", "atomos-time", "atomos-setup"]);
     let (code, said) = exited_and_said(
         &at,
         &[
             "build",
             "gw.atomos.yaml",
+            "--programs",
+            &programs,
             "--cache",
             "cache",
         ],

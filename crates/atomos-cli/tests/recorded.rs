@@ -106,9 +106,9 @@ fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
 
 /// [`build`], atomos given `options` before its command.
 fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String) {
-    // What passes for the init and the time service, for a build refused
+    // What passes for the init, the time service and Setup, for a build refused
     // before it fetches anything.
-    let programs = common::stand_ins(at, &["atomos-init", "atomos-time"]);
+    let programs = common::stand_ins(at, &["atomos-init", "atomos-time", "atomos-setup"]);
     let produced = common::atomos()
         .env(
             "ATOMOS_ADMIN_KEY",
@@ -120,6 +120,7 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
         .args(options)
         .args(["--yes", "build"])
         .args(arguments)
+        .args(["--programs", programs.as_str(), "--cache", "cache"])
         .current_dir(at)
         .timeout(Timeout::Start)
         .output()
