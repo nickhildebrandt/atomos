@@ -1433,6 +1433,10 @@ mod tests {
     /// `PASSWORD_AGENT_EXPOSURE`.
     #[test]
     #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn systemd_analyze_scores_the_keyring_under_its_ceiling() {
         use atomos_config::expectations::KEYRING_EXPOSURE;
         let early = atomos_config::schema::vault::EARLY_UNIT;
