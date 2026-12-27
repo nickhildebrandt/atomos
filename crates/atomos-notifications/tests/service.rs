@@ -690,7 +690,7 @@ fn the_shell_s_owner_is_followed_by_the_bus_s_word_alone() {
     assert_eq!(
         rule,
         "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',\
-         member='NameOwnerChanged',path='/org/freedesktop/DBus',arg0='de.ts13.atomos.Shell'"
+         member='NameOwnerChanged',path='/org/freedesktop/DBus',arg0='de.ts13.atomos.DesktopShell'"
     );
     let mut owner = None;
     assert!(service::follow_shell(

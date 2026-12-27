@@ -910,7 +910,7 @@ fn names_within_the_namespace_in_their_places_are_kept() {
         // An action's icon is the theme's, not the entry's own.
         (
             "crates/a/data/de.ts13.atomos.A.desktop.in",
-            "[Desktop Entry]\nIcon=de.ts13.atomos.A\nImplements=de.ts13.atomos.Shell.\
+            "[Desktop Entry]\nIcon=de.ts13.atomos.A\nImplements=de.ts13.atomos.DesktopShell.\
              LiveItems1;org.gnome.Shell.SearchProvider2;\n\n[Desktop Action new]\nIcon=window-new\n",
         ),
         (

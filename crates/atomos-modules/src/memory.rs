@@ -469,7 +469,9 @@ pub(crate) fn held(build: &mut Build<'_>, module: ModuleId, step: &Step) -> Resu
     // than a quarter of their own, none of it in swap (measurement 0193,
     // amendment of 2026-12-24).
     let session = [
-        format!("{account}'s session slice, the shell's parts': held as their account, within"),
+        format!(
+            "{account}'s session slice, the desktop shell's parts': held as their account, within"
+        ),
         "it, rather than to an account's own share, which reaches it by the".to_owned(),
         "prefix of its name (Q-229, measurement 0193).".to_owned(),
     ];

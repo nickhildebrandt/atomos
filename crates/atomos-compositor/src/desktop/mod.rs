@@ -497,7 +497,7 @@ pub struct Desktop {
     /// What the window manager holds beyond the windows: the workspaces,
     /// the overview, and what the shell is told.
     management: window::Management,
-    /// `atomos_shell_v1`'s global and what its components were told.
+    /// `atomos_desktop_shell_v1`'s global and what its components were told.
     shell: ShellState,
     /// A capture's flash over the scene, its area and its colour in the
     /// frame to draw ([`crate::capture::Flash`]).

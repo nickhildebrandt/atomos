@@ -271,9 +271,9 @@ pub(crate) struct Server {
     /// Whether DMA-BUFs are imported at all: where not, none is, and no
     /// refusal is said.
     pub(crate) importing: bool,
-    /// `atomos_shell_v1`'s global, shown by the access table as the
+    /// `atomos_desktop_shell_v1`'s global, shown by the access table as the
     /// compositor shows it: its protocol is tested with its own compositor
-    /// (`atomos_shell`).
+    /// (`desktop_shell`).
     pub(crate) shell: ShellState,
 }
 
