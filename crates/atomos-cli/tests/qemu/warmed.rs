@@ -678,9 +678,9 @@ fn build_records(checkout: &Path) -> Vec<PathBuf> {
 }
 
 /// The steps the record at `record` lists.
-fn recorded_steps(record: &Path) -> Vec<serde_json::Value> {
-    let read: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(record).expect("a record"))
+fn recorded_steps(record: &Path) -> Vec<atomos_json::Value> {
+    let read: atomos_json::Value =
+        atomos_json::from_str(&std::fs::read_to_string(record).expect("a record"))
             .expect("the record is JSON");
     read["steps"].as_array().expect("a list of steps").clone()
 }
