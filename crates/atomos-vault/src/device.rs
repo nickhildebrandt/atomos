@@ -230,6 +230,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-VAULT-284. Technique: property. Oracle:
         /// invariant. A master wrap's text of any length of key, changed in
         /// any one character or not, is read as what it is written as, or

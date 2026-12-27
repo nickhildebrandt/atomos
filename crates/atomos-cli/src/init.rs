@@ -119,7 +119,7 @@ pub(crate) fn init(
     keys_directory(&keys)?;
     let secure_boot = secure_boot_keys(&keys.join(&name), &name)?;
     let policy = policy_key(&keys.join(&name))?;
-    let ignored = ignored(directory, &[format!("/{}/", file_name(&keys))])?;
+    let ignored = keys_ignored(&project)?;
     let agents = agents_written(&agents_file, agents_planned(&agents_file)?)?;
 
     let mut summary = Summary::new("Project made");
@@ -331,6 +331,24 @@ fn held(names: impl IntoIterator<Item = String>, vault: &str) -> Vec<String> {
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned())
+}
+
+/// The project's keys directory, beside its file `project`, named in the
+/// `.gitignore` of the project's directory where it is not yet: the private
+/// halves in it are in the clear, and git takes none of them. The one writer
+/// of that line, for `atomos init` and for `atomos key create
+/// secure-boot-db` in a project begun by no `init`. The lines added, none
+/// where it said them already.
+///
+/// # Errors
+///
+/// A `.gitignore` that cannot be read or written.
+pub(crate) fn keys_ignored(project: &Path) -> Result<Vec<String>, Error> {
+    let keys = crate::material::beside(project);
+    ignored(
+        crate::program::directory_of(project),
+        &[format!("/{}/", file_name(&keys))],
+    )
 }
 
 /// `lines` in the `.gitignore` of `directory`, each once: those it did not
