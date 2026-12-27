@@ -36,7 +36,10 @@
 //!   This crate's program, `atomos-sysroot`, says the same of the sysroot
 //!   before anything compiles ([`verified`]): what `cargo xtask sysroot
 //!   check`, `cargo xtask setup --check` and the CI's driver run, at the cost
-//!   of compiling this crate alone.
+//!   of compiling this crate alone. Asked [`ANSWER`], it also answers, where
+//!   the sysroot is its pins, each component's release and the SHA-256 of
+//!   its pin ([`identified`]), which a binding generated from a
+//!   component's headers names (`cargo xtask binding`).
 //! - **Laid:** `cargo xtask setup` -- and with it every run of the CI's
 //!   driver and every release build, before they compile -- lays a sysroot
 //!   that is not its pins: each component that is not is built by the
@@ -287,6 +290,32 @@ pub fn verified(
     Ok(sysroot)
 }
 
+/// The word the program `atomos-sysroot` is given to answer, beside its
+/// check, each component's release and pin ([`identified`]).
+pub const ANSWER: &str = "components";
+
+/// What the program `atomos-sysroot components` answers of the sysroot at
+/// `sysroot` once it is every one of `pins` ([`verified`]), a line each:
+/// `sysroot <path>`, then, in the pins' order, `component <name> <release>
+/// <SHA-256 of its pin>`, the digest of the pin's text -- its file's bytes,
+/// which [`Pin::text`] writes again byte for byte -- in lowercase
+/// hexadecimal: what a binding generated from a component's headers names
+/// as the headers it was generated from (atomos-ci's `binding`, decision
+/// 0261), so that a pin that moves moves the binding with it.
+#[must_use]
+pub fn identified(sysroot: &Path, pins: &[Pin]) -> String {
+    let mut lines = vec![format!("sysroot {}", sysroot.display())];
+    lines.extend(pins.iter().map(|pin| {
+        format!(
+            "component {} {} {}",
+            pin.component,
+            pin.version,
+            hex::encode(atomos_cryptography::digest::sha256(pin.text().as_bytes()))
+        )
+    }));
+    lines.join("\n") + "\n"
+}
+
 /// What a build script says to cargo to link `libraries` -- `zfs` for
 /// `libzfs.so` -- against the sysroot [`VARIABLE`] names, its `OUT_DIR` as
 /// cargo gives it, each read with `variable`: the whole body of the
@@ -341,7 +370,34 @@ pub fn refusal(error: &Unlinkable) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMPONENTS, LIBRARIES, components, is_development};
+    use super::{COMPONENTS, LIBRARIES, components, identified, is_development};
+
+    #[test]
+    fn the_sysroot_and_each_component_are_said_with_its_release_and_its_pin_s_digest() {
+        // Requirement: a binding generated from a component's headers
+        // names the component's release and its pin (decision 0261, the
+        // generator's sysroot source). Technique: every component of the
+        // table said. Oracle: the pin's own first line and the SHA-256 of
+        // its text, as the digest's one crate computes it.
+        let pins = components().expect("every pin reads");
+        let said = identified(std::path::Path::new("/the/sysroot"), &pins);
+        let mut lines = said.lines();
+        assert_eq!(lines.next(), Some("sysroot /the/sysroot"));
+        for ((component, text), pin) in COMPONENTS.iter().zip(&pins) {
+            // The digest is the pin file's own: its text, as read, written
+            // again byte for byte.
+            assert_eq!(
+                lines.next().map(str::to_owned),
+                Some(format!(
+                    "component {component} {} {}",
+                    pin.version,
+                    hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()))
+                ))
+            );
+        }
+        assert_eq!(lines.next(), None);
+        assert!(said.ends_with('\n'), "{said:?}");
+    }
 
     #[test]
     fn every_component_s_pin_reads_and_is_named_as_its_recipe() {

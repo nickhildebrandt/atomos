@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The program `atomos-sysroot` as `cargo xtask sysroot check` and the CI's
-//! driver run it: its exit status and the one line it says.
+//! driver run it, and as `atomos-sysroot components` answers the generator
+//! of the bindings: its exit status, the one line it says and what it
+//! answers.
 
 use atomos_testkit::run::Run;
 
@@ -12,10 +14,14 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-sysroot");
 fn the_sysroot_is_said_as_its_pins_or_refused_by_one_sentence_naming_what_lays_it() {
     // Requirement: a missing or stale sysroot is said in one sentence that
     // names the command laying it, before anything compiles (zfssysroot,
-    // item 3). Technique: the program run with the sysroot cargo names
-    // (laid by the CI's driver), an empty one, none, and an argument.
-    // Oracle: the exit status and what is said.
+    // item 3); asked `components`, the sysroot and each component's
+    // release and pin are answered (decision 0261, the generator's sysroot
+    // source). Technique: the program run with the sysroot cargo names
+    // (laid by the CI's driver), an empty one, none, the word and another
+    // argument. Oracle: the exit status, what is said and what is
+    // answered.
     let said = |ran: &std::process::Output| String::from_utf8_lossy(&ran.stderr).into_owned();
+    let answered = |ran: &std::process::Output| String::from_utf8_lossy(&ran.stdout).into_owned();
     let run = |program: Run| {
         program
             .output()
@@ -29,10 +35,30 @@ fn the_sysroot_is_said_as_its_pins_or_refused_by_one_sentence_naming_what_lays_i
         "{}",
         said(&ran)
     );
+    assert_eq!(answered(&ran), "", "the check alone answers nothing");
+
+    let ran = run(Run::new(PROGRAM).args([atomos_sysroot::ANSWER]));
+    assert!(ran.status.success(), "{}", said(&ran));
+    let sysroot = std::env::var(atomos_sysroot::VARIABLE).expect("cargo names the sysroot");
+    assert_eq!(
+        answered(&ran),
+        atomos_sysroot::identified(
+            std::path::Path::new(&sysroot),
+            &atomos_sysroot::components().expect("every pin reads")
+        ),
+        "the sysroot and each component's release and pin answered"
+    );
 
     let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let ran = run(Run::new(PROGRAM).env(atomos_sysroot::VARIABLE, directory.path()));
+    let ran = run(Run::new(PROGRAM)
+        .args([atomos_sysroot::ANSWER])
+        .env(atomos_sysroot::VARIABLE, directory.path()));
     assert_eq!(ran.status.code(), Some(1), "{}", said(&ran));
+    assert_eq!(
+        answered(&ran),
+        "",
+        "nothing answered of a sysroot not its pins"
+    );
     assert!(
         said(&ran).contains("openzfs's ")
             && said(&ran).contains("`cargo xtask sysroot lay` lays it"),
@@ -48,7 +74,13 @@ fn the_sysroot_is_said_as_its_pins_or_refused_by_one_sentence_naming_what_lays_i
         said(&ran)
     );
 
-    let ran = run(Run::new(PROGRAM).args(["lay"]));
-    assert_eq!(ran.status.code(), Some(2), "{}", said(&ran));
-    assert!(said(&ran).contains("takes no arguments"), "{}", said(&ran));
+    for arguments in [&["lay"][..], &[atomos_sysroot::ANSWER, "again"]] {
+        let ran = run(Run::new(PROGRAM).args(arguments));
+        assert_eq!(ran.status.code(), Some(2), "{arguments:?}: {}", said(&ran));
+        assert!(
+            said(&ran).contains("takes no argument but `components`"),
+            "{}",
+            said(&ran)
+        );
+    }
 }
