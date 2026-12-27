@@ -9601,7 +9601,11 @@ grants nothing (§15) -- that names the list by its path, `ci/<name>.tsv`,
 and that the base's list cites on no row: a grant is given for what it
 comes with, and a figure rises by no more than the granted rows rose by. A list the tree before has not is new as a whole -- a new
 check lists its breaches as debts (decision 0279 §6) -- and only its grants
-are asked for.
+are asked for. A debt whose columns go is paid, no breach made data, only
+where its list's own rule proves from the step's tree that the breach is
+over: for `ci/generated.tsv`, that every file of the row carries the mark
+as C-GENERATED-1 reads it -- a proof that is the rule's own function, never
+a word of the row; a list without one holds a debt made data as before.
 
 What a list may do is judged by the **base's** declaration, never by the
 change's alone: a list that declares no longer a figure, a keyed column or
