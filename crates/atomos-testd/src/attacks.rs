@@ -50,16 +50,6 @@ pub(crate) struct Before {
 /// well, and what it printed where it did -- what it said, where not.
 pub(crate) type Runner = fn(&[&str], Duration) -> Result<(bool, String), String>;
 
-/// How the attack's units still holding processes are read: their groups'
-/// names, or why they could not be read.
-pub(crate) type Outlived = fn() -> Result<Vec<String>, String>;
-
-/// The machine's own: the attack's groups under [`GROUPS`] that hold a
-/// process ([`outlived_in`]).
-fn on_the_machine_outlived() -> Result<Vec<String>, String> {
-    outlived_in(std::path::Path::new(GROUPS))
-}
-
 /// The groups of an attack's units under `root` that still hold a process,
 /// by name, in order: each a slice's child or its child's -- the depths the
 /// prelude's `killed` kills at -- whose `cgroup.events` says it is
@@ -68,25 +58,35 @@ fn on_the_machine_outlived() -> Result<Vec<String>, String> {
 /// all left, is none of them; one whose events could not be
 /// read is said as it is, never taken to be empty.
 pub(crate) fn outlived_in(root: &std::path::Path) -> Result<Vec<String>, String> {
-    // A group gone while it is read -- a slice systemd removed meanwhile --
-    // has no child.
-    let children = |at: &std::path::Path| -> Result<Vec<std::path::PathBuf>, String> {
+    outlived_listed(root, &|at| {
         let mut found = Vec::new();
-        let entries = match std::fs::read_dir(at) {
-            Ok(entries) => entries,
-            Err(why) if why.kind() == std::io::ErrorKind::NotFound && at != root => {
-                return Ok(found);
-            }
-            Err(why) => return Err(format!("{}: {why}", at.display())),
-        };
-        for entry in entries {
-            let entry = entry.map_err(|why| format!("{}: {why}", at.display()))?;
+        for entry in std::fs::read_dir(at)? {
+            let entry = entry?;
             if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 found.push(entry.path());
             }
         }
-        found.sort();
         Ok(found)
+    })
+}
+
+/// [`outlived_in`], each group's child groups listed by `list`: the file
+/// system's, or a test's that finds a slice gone while it is read.
+fn outlived_listed(
+    root: &std::path::Path,
+    list: &dyn Fn(&std::path::Path) -> Result<Vec<std::path::PathBuf>, std::io::Error>,
+) -> Result<Vec<String>, String> {
+    // A group gone while it is read -- a slice systemd removed meanwhile --
+    // has no child.
+    let children = |at: &std::path::Path| -> Result<Vec<std::path::PathBuf>, String> {
+        match list(at) {
+            Ok(mut found) => {
+                found.sort();
+                Ok(found)
+            }
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound && at != root => Ok(Vec::new()),
+            Err(why) => Err(format!("{}: {why}", at.display())),
+        }
     };
     let mut outlived = Vec::new();
     for slice in children(root)? {
@@ -151,24 +151,26 @@ pub(crate) struct Round {
     gone: std::cell::RefCell<Option<String>>,
     /// What runs systemd's and k3s's programs.
     run: Runner,
-    /// What reads the attack's units that still hold a process.
-    outlived: Outlived,
+    /// The folder of the machine's control groups, where the attack's
+    /// units that still hold a process are read ([`outlived_in`]):
+    /// [`GROUPS`], or a test's.
+    groups: std::path::PathBuf,
 }
 
 impl Round {
     /// A round none of whose attacks was made yet, on the machine.
-    pub(crate) const fn begun() -> Self {
-        Self::run_by(on_the_machine, on_the_machine_outlived)
+    pub(crate) fn begun() -> Self {
+        Self::run_by(on_the_machine, std::path::PathBuf::from(GROUPS))
     }
 
     /// A round none of whose attacks was made yet, its programs run by
-    /// `run` and the attack's units outliving it read by `outlived`.
-    const fn run_by(run: Runner, outlived: Outlived) -> Self {
+    /// `run` and the attack's units outliving it read under `groups`.
+    const fn run_by(run: Runner, groups: std::path::PathBuf) -> Self {
         Self {
             before: std::cell::OnceCell::new(),
             gone: std::cell::RefCell::new(None),
             run,
-            outlived,
+            groups,
         }
     }
 
@@ -219,7 +221,7 @@ impl Round {
             ));
         }
         let answered = ask(claim);
-        let outlived = match (self.outlived)() {
+        let outlived = match outlived_in(&self.groups) {
             Ok(outlived) if outlived.is_empty() => None,
             Ok(outlived) => Some(format!(
                 "its attack's units outlived their kill, each still holding a process: {}",
@@ -426,23 +428,22 @@ mod tests {
     /// outlived it.
     const OUTLIVES: &str = "_outlives";
 
-    /// The attack's units the stand-in says outlived the claim made last:
+    /// The attack's units the stand-in leaves holding a process once the
+    /// claim `id` was made, as the kernel's groups under `groups` say it:
     /// two, where its id holds [`OUTLIVES`], and none where not.
-    fn stood_in_outlived() -> Result<Vec<String>, String> {
-        ASKED.with_borrow(|(asked, _)| {
-            let last = asked
-                .iter()
-                .rev()
-                .find_map(|(run, _)| run.strip_prefix(MADE));
-            Ok(if last.is_some_and(|id| id.contains(OUTLIVES)) {
-                vec![
-                    "atomos-attack-1.service".to_owned(),
-                    "atomos-attack-3.service".to_owned(),
-                ]
-            } else {
-                Vec::new()
-            })
-        })
+    fn stand_in_groups(groups: &std::path::Path, id: &str) {
+        let slice = groups.join("workload.slice");
+        if slice.exists() {
+            std::fs::remove_dir_all(&slice).expect("the last claim's groups gone");
+        }
+        if id.contains(OUTLIVES) {
+            for unit in ["atomos-attack-1.service", "atomos-attack-3.service"] {
+                let at = slice.join(unit);
+                std::fs::create_dir_all(&at).expect("a group");
+                std::fs::write(at.join("cgroup.events"), "populated 1\nfrozen 0\n")
+                    .expect("its events");
+            }
+        }
     }
 
     /// How the id of a claim the stand-in fails ends.
@@ -459,8 +460,24 @@ mod tests {
         answers: Vec<Answered>,
         ids: &[(&str, &str)],
     ) -> (Vec<Answer>, Vec<String>, Vec<Asked>) {
+        asked_in(answers, ids, true)
+    }
+
+    /// [`asked_of`], the machine's groups a folder of the stand-in's that
+    /// can be read where `readable`, and one that is not there where not.
+    fn asked_in(
+        answers: Vec<Answered>,
+        ids: &[(&str, &str)],
+        readable: bool,
+    ) -> (Vec<Answer>, Vec<String>, Vec<Asked>) {
         ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), answers));
-        let round = Round::run_by(stood_in, stood_in_outlived);
+        let folder = tempfile::tempdir().expect("a folder of the machine's groups");
+        let groups = if readable {
+            folder.path().to_owned()
+        } else {
+            folder.path().join("none")
+        };
+        let round = Round::run_by(stood_in, groups.clone());
         let made = RefCell::new(Vec::new());
         let answered = ids
             .iter()
@@ -474,6 +491,9 @@ mod tests {
                 };
                 round.asking(|claim: &Claim| {
                     made.borrow_mut().push(claim.id.clone());
+                    if readable {
+                        stand_in_groups(&groups, &claim.id);
+                    }
                     ASKED.with_borrow_mut(|(asked, _)| {
                         asked.push((format!("{MADE}{}", claim.id), Duration::ZERO));
                     });
@@ -788,6 +808,63 @@ mod tests {
         assert_eq!(
             answered,
             [Answer::Failed(format!("its own failure; and {outlived}"))]
+        );
+    }
+
+    /// Verifies: REQ-BOOT-211. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn an_attack_whose_groups_cannot_be_read_fails_and_none_after_it_is_judged() {
+        // The machine's groups not there to be read: the attack is not
+        // taken to have left nothing behind -- its claim fails, saying the
+        // folder, and the attacks after it are not made.
+        let listed = ("systemctl list-units", true, "web.service loaded\n");
+        let web = "Id=web.service\nSlice=workload.slice\nActiveState=active\nSubState=running\n";
+        let (answered, made, _) = asked_in(
+            vec![listed, ("systemctl show", true, web)],
+            &[
+                ("exhaustion:fork_bomb", "attack"),
+                ("exhaustion:thread_bomb", "attack"),
+            ],
+            false,
+        );
+        assert_eq!(made, ["exhaustion:fork_bomb"]);
+        let [Answer::Failed(why), Answer::Unjudged(after)] = answered.as_slice() else {
+            panic!("failed, then not judged: {answered:?}");
+        };
+        assert!(
+            why.starts_with("whether its attack's units outlived their kill could not be read: ")
+                && why.contains("/none: "),
+            "{why}"
+        );
+        assert!(
+            after.starts_with("not made: exhaustion:fork_bomb came before it"),
+            "{after}"
+        );
+    }
+
+    /// Verifies: REQ-BOOT-211. Technique: fault-injection. Oracle: the kernel's
+    /// cgroup-v2.rst (a slice systemd removes is gone while it is read).
+    #[test]
+    fn a_slice_gone_while_it_is_listed_has_no_group_and_the_root_gone_is_said() {
+        // A slice listed under the root and gone before its own groups are
+        // listed: none of its groups outlived anything; the root itself
+        // gone is no empty machine but an error.
+        let root = std::path::Path::new("/groups");
+        let slice = root.join("workload.slice");
+        let gone = |at: &std::path::Path| -> Result<Vec<std::path::PathBuf>, std::io::Error> {
+            if at == root {
+                Ok(vec![slice.clone()])
+            } else {
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+            }
+        };
+        assert_eq!(super::outlived_listed(root, &gone), Ok(Vec::new()));
+        let none = |_: &std::path::Path| -> Result<Vec<std::path::PathBuf>, std::io::Error> {
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        };
+        assert!(
+            super::outlived_listed(root, &none).is_err_and(|why| why.starts_with("/groups: ")),
+            "the root gone is said"
         );
     }
 
