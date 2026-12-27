@@ -14,9 +14,10 @@
 //! - **V2, the administrators' way in.** Every packet of an administrator's
 //!   way in -- its new connection and what follows on it, from every
 //!   address the plan lets an administrator come from -- is accepted below
-//!   every limit, **whatever every set filled at run time holds**: no
-//!   threat feed, list of countries or other set the machine fills itself
-//!   can cut the administrators off.
+//!   every limit, and every answer its service's socket sends on it leaves,
+//!   **whatever every set filled at run time holds**: no threat feed, list
+//!   of countries or other set the machine fills itself can cut the
+//!   administrators off, on the way in or on the way back.
 //!
 //! Both are proved of IPv4 alone (decision 0309): the classes asked of are
 //! IPv4 packets, and what the ruleset does with IPv6 is not proved here.
@@ -32,7 +33,8 @@ use std::fmt;
 use crate::evaluation::{Assumption, Evaluation, Fate, Included, Load, Outcome, Place, Unmodelled};
 use crate::rules::{Interval, Ruleset, families, protocols, states};
 use crate::space::{
-    Atoms, Boundaries, Class, Dimension, Interface, NO_INTERFACE, Space, destination, reverse_path,
+    Atoms, Boundaries, Class, Dimension, Interface, NO_INTERFACE, NO_SOCKET, Space, destination,
+    reverse_path,
 };
 
 /// Addresses no packet that arrives at a machine or crosses it has as
@@ -114,6 +116,9 @@ pub struct WayIn {
     pub sources: Vec<Interval>,
     /// The machine's IPv4 address there, where the plan fixes it.
     pub destination: Option<Interval>,
+    /// The account whose socket answers it -- `sshd`'s, root's -- or `None`
+    /// for one of the kernel's own, which no process opened: `WireGuard`'s.
+    pub answered_by: Option<String>,
     /// What it is, as a refutation says it: `ssh on private`.
     pub because: String,
 }
@@ -250,6 +255,7 @@ fn boundaries(intent: &Intent) -> Boundaries {
     let mut cut = Boundaries {
         names: intent.interfaces.clone(),
         intervals: Vec::new(),
+        accounts: Vec::new(),
     };
     for dimension in [Dimension::Ipv4Source, Dimension::Ipv4Destination] {
         cut.intervals
@@ -276,9 +282,11 @@ fn boundaries(intent: &Intent) -> Boundaries {
     }
     for way in &intent.ways_in {
         cut.names.push(way.interface.clone());
+        cut.accounts.extend(way.answered_by.iter().cloned());
         cut.intervals.extend([
             (Dimension::Protocol, Interval::of(way.protocol)),
             (Dimension::DestinationPort, Interval::of(way.port.into())),
+            (Dimension::SourcePort, Interval::of(way.port.into())),
             (
                 Dimension::OriginalDestinationPort,
                 Interval::of(way.port.into()),
@@ -315,6 +323,9 @@ const SYN: u128 = 2;
 
 /// The TCP flags of a packet on an established connection, `ack`.
 const ACK: u128 = 16;
+
+/// The TCP flags of the answer to a connection's first packet, `syn|ack`.
+const SYN_ACK: u128 = SYN | ACK;
 
 /// The evaluation, and what it is held to.
 struct Prover<'p> {
@@ -676,7 +687,109 @@ impl Prover<'_> {
                 break;
             }
         }
+        if findings.is_empty() {
+            findings.extend(self.answered(way, classes));
+        }
         findings
+    }
+
+    /// V2's way back for one way in: every answer its service sends on it
+    /// -- the answer to its first packet and what follows, from its port, by
+    /// the socket of the account that answers it, to every address an
+    /// administrator may come from, out by the interface it came in on --
+    /// leaves below the limits, whatever the sets hold. What the kernel
+    /// answers by itself, a reset or a SYN cookie's answer, is beyond it, as
+    /// what the limits refuse is. Its finding, where one does not.
+    fn answered(&self, way: &WayIn, classes: &mut usize) -> Option<Finding> {
+        let point = |dimension, value| self.covering(dimension, &[Interval::of(value)]);
+        let socket = way
+            .answered_by
+            .as_ref()
+            .map_or(NO_SOCKET, |account| self.space.account(account));
+        let back = self
+            .space
+            .everything()
+            .narrowed(
+                Dimension::OutputInterface,
+                &self.interface(Dimension::OutputInterface, &way.interface),
+            )
+            .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+            .narrowed(
+                Dimension::Protocol,
+                &point(Dimension::Protocol, way.protocol),
+            )
+            .narrowed(
+                Dimension::SourcePort,
+                &point(Dimension::SourcePort, way.port.into()),
+            )
+            .narrowed(
+                Dimension::OriginalDestinationPort,
+                &point(Dimension::OriginalDestinationPort, way.port.into()),
+            )
+            .narrowed(
+                Dimension::Ipv4Destination,
+                &self
+                    .covering(Dimension::Ipv4Destination, &way.sources)
+                    .and(&self.plausible(Dimension::Ipv4Destination)),
+            )
+            .narrowed(
+                Dimension::State,
+                &point(Dimension::State, states::ESTABLISHED),
+            )
+            .narrowed(Dimension::Direction, &point(Dimension::Direction, 1))
+            .narrowed(
+                Dimension::Destination,
+                &point(Dimension::Destination, destination::REMOTE),
+            )
+            .narrowed(Dimension::Source, &point(Dimension::Source, 0))
+            .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
+            .narrowed(
+                Dimension::SocketUser,
+                &Atoms::only(self.space.size(Dimension::SocketUser), socket),
+            );
+        // From the machine's own address there, where the plan fixes it.
+        let back = match &way.destination {
+            Some(address) => back
+                .narrowed(
+                    Dimension::Ipv4Source,
+                    &self.covering(Dimension::Ipv4Source, &[*address]),
+                )
+                .narrowed(
+                    Dimension::Ipv4Destination,
+                    &self
+                        .covering(Dimension::Ipv4Destination, &[*address])
+                        .complement(),
+                ),
+            None => back,
+        };
+        let flags: &[(u128, &str)] = if way.protocol == protocols::TCP {
+            &[
+                (SYN_ACK, "the answer to its first packet"),
+                (ACK, "an answer on its connection"),
+            ]
+        } else {
+            &[(0, "an answer on its connection")]
+        };
+        for (flags, what) in flags {
+            let class = back
+                .clone()
+                .narrowed(Dimension::Flags, &point(Dimension::Flags, *flags));
+            let outcomes = self.evaluation.sending(&class, Load::Within);
+            *classes += outcomes.len();
+            if let Some(refused) = outcomes
+                .iter()
+                .find(|outcome| outcome.fate != Fate::Accepted)
+            {
+                return Some(Finding {
+                    property: Property::WayIn,
+                    what: format!("{what} of {} does not leave", way.because),
+                    packet: refused.class.packet(self.space).to_string(),
+                    decided: self.fate(refused),
+                    assumed: assumed(refused),
+                });
+            }
+        }
+        None
     }
 
     /// Every pair of interfaces a class crosses between, in order.
