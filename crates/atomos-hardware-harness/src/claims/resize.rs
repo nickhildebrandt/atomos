@@ -122,7 +122,7 @@ use atomos_syscall_process::Errno;
 use super::renderer;
 use crate::capture::identifiers;
 use crate::command::Settings;
-use crate::injection::{self, Hardware, Placing, Timing, Typing, Watching};
+use crate::injection::{self, Blanks, Hardware, Placing, Timing, Typing, Watching};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
@@ -1027,7 +1027,7 @@ fn ran(
     screen: &Screen,
     drive: &mut impl Driving,
 ) -> Result<String, injection::Error> {
-    drive.record()?;
+    drive.record(Blanks::Every)?;
     let pressed_at = screen.edge().saturating_sub(BORDER);
     let row = screen.row();
     let swept = drive
@@ -1448,7 +1448,7 @@ mod tests {
     use crate::capture::identifiers::BUS;
     use crate::claims::renderer::{BOOT_ID, JOURNALS, MACHINE_ID};
     use crate::command::Settings;
-    use crate::injection::{self, Drive, Placing, Recording, Timing, Typing, Watching};
+    use crate::injection::{self, Blanks, Drive, Placing, Recording, Timing, Typing, Watching};
     use crate::machine::Machine;
     use crate::record::{Record, Verdict};
     use crate::session::COMPOSITOR;
@@ -1614,7 +1614,7 @@ mod tests {
     }
 
     impl Recording for Scripted {
-        fn record(&mut self) -> Result<(), injection::Error> {
+        fn record(&mut self, _blanks: Blanks) -> Result<(), injection::Error> {
             self.asked.push("record".to_owned());
             Ok(())
         }
