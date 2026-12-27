@@ -4,9 +4,10 @@
 //! 0086): `xdp-verdicts`, `xdp-attached` and `xdp-judged`; and the units
 //! around it -- each network's Kea serving what the program protects,
 //! `xdp-served`, held back where it does not, `dhcp-held-back`, after a
-//! card plugged in, `xdp-late-port`, and after a VLAN made again,
-//! `xdp-vlan-remade` -- and no process left holding the right to load it,
-//! `bpf-unheld` (docs/boot/testd.md).
+//! card plugged in, `xdp-late-port`, after a bond's card plugged in again,
+//! `xdp-card-returned`, and after a VLAN made again, `xdp-vlan-remade` --
+//! and no process left holding the right to load it, `bpf-unheld`
+//! (docs/boot/testd.md).
 //!
 //! `xdp-verdicts` and `xdp-attached` load the image's object themselves, an
 //! instance with maps of its own, through `atomos-ingress`'s own loader: the
@@ -16,8 +17,8 @@
 //! - [`frames`]: the frames, and a server's answer known when one is seen.
 //! - `units`: what the checks of the units ask of the machine, and how they
 //!   pace themselves.
-//! - `served`, `held`, `late`, `remade`, `judged` and `unheld`: those
-//!   checks.
+//! - `served`, `held`, `late`, `returned`, `remade`, `judged` and
+//!   `unheld`: those checks.
 //! - `stopped`: runs of the program stopped and continued while they run,
 //!   in a process of their own -- what `atomos_ingress::xdp::runs` relies
 //!   on, asked as part of `xdp-verdicts`.
@@ -30,6 +31,7 @@ mod judged;
 mod kernel;
 mod late;
 mod remade;
+mod returned;
 mod served;
 mod stopped;
 mod unheld;
@@ -37,11 +39,14 @@ mod units;
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
+use std::path::Path;
 use std::time::Duration;
 
+use atomos_error::said;
 use atomos_ingress::xdp::loader::source;
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_ingress_definition::layout::{OBJECT, OBJECT_SHA256};
+use atomos_ingress_definition::protected::{REFUSED, read_refusal};
 
 use crate::answer::Answer;
 use frames::{
@@ -139,6 +144,16 @@ pub(crate) trait Kernel {
     /// Why it says nothing.
     fn shown(&mut self, interface: &str) -> Result<String, String>;
 
+    /// Why the kernel refused the run of the card's unit whose card has the
+    /// index `card`, as the unit states it while it lasts
+    /// ([`atomos_ingress_definition::protected::CARDS`]); none where no
+    /// unit states a refusal of it.
+    ///
+    /// # Errors
+    ///
+    /// Why the statements are not read.
+    fn refused(&mut self, card: u32) -> Result<Option<String>, String>;
+
     /// Each frame run as often as it says, in order, as arriving on
     /// [`LOOPBACK`], on an instance of the image's program of its own,
     /// loaded afresh: every protection set for the network that arrives
@@ -186,6 +201,7 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
         held::KIND => held::about(fields, &mut kernel::Machine),
         served::KIND => served::about(fields, &mut kernel::Machine),
         late::KIND => late::about(fields, &mut kernel::Machine, &mut kernel::Machine),
+        returned::KIND => returned::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         judged::KIND => judged::about(fields, &mut kernel::Machine),
         unheld::KIND => unheld::about(fields, &mut kernel::Machine),
@@ -683,17 +699,56 @@ fn attached(interface: &str, asked: &mut dyn Kernel) -> Answer {
     units::answered(program_on(interface, asked))
 }
 
+/// How [`program_on`] names the kernel's refusal of a card's unit's run,
+/// before the kernel's reason: the card unjudged, and why.
+pub(crate) const REFUSAL_NAMED: &str = "its unit's run was refused by the kernel: ";
+
+/// Why the kernel refused the run of the card's unit whose card has the
+/// index `card`, as the unit states it in its directory beneath `cards`
+/// ([`REFUSED`]) -- what [`Kernel::refused`] reads in the booted machine's
+/// [`atomos_ingress_definition::protected::CARDS`]; none where `cards` is
+/// not there, or no unit states a refusal of it.
+///
+/// # Errors
+///
+/// Why `cards`, or a statement beneath it, is not read.
+pub(crate) fn refusal_in(cards: &Path, card: u32) -> Result<Option<String>, String> {
+    let unread =
+        |path: &Path, error: &dyn std::error::Error| format!("{}: {}", path.display(), said(error));
+    let entries = match std::fs::read_dir(cards) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(unread(cards, &error)),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|error| unread(cards, &error))?;
+        let path = entry.path().join(REFUSED);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(unread(&path, &error)),
+        };
+        let (index, reason) = read_refusal(&text).map_err(|error| unread(&path, &error))?;
+        if index == card {
+            return Ok(Some(reason));
+        }
+    }
+    Ok(None)
+}
+
 /// That the program on every interface the network of `interface` is
 /// judged on -- its port, or each card of the bond its port is -- is the
 /// image's, and the image's object the one its sources pin.
 ///
 /// # Errors
 ///
-/// What runs there instead, or why it was not asked.
+/// What runs there instead -- on a card whose unit's run the kernel
+/// refused, with the kernel's reason ([`REFUSAL_NAMED`]) -- or why it was
+/// not asked.
 pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<(), String> {
     let unasked = |why: String| format!("not asked: {why}");
     let port = asked.port(interface).map_err(unasked)?;
-    for (card, _) in asked.cards(&port).map_err(unasked)? {
+    for (card, index) in asked.cards(&port).map_err(unasked)? {
         let shown = asked.shown(&card).map_err(unasked)?;
         let on = match (card == interface, card == port) {
             (true, _) => interface.to_owned(),
@@ -701,7 +756,11 @@ pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<(), 
             (false, false) => format!("{interface}'s card {card} of the bond {port}"),
         };
         let Some((name, tag)) = program_shown(&shown) else {
-            return Err(format!("no XDP program runs on {on}"));
+            let why = asked
+                .refused(index)
+                .map_err(unasked)?
+                .map_or_default(|reason| format!(": {REFUSAL_NAMED}{reason}"));
+            return Err(format!("no XDP program runs on {on}{why}"));
         };
         let built = format!("{:016x}", asked.tag().map_err(unasked)?);
         if name != atomos_ingress_definition::layout::PROGRAM || tag != built {
@@ -746,10 +805,11 @@ mod tests {
     use atomos_ingress::xdp::loader::source;
     use atomos_ingress_definition::budgets::Class;
     use atomos_ingress_definition::layout::OBJECT_SHA256;
+    use atomos_ingress_definition::protected::{REFUSED, refusal};
 
     use super::{
         CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
-        hex, most_records, passing, program_shown, scenarios,
+        hex, most_records, passing, program_shown, refusal_in, scenarios,
     };
     use crate::answer::Answer;
     use crate::ingress::stopped::{STOPPED, Stopped};
@@ -774,6 +834,7 @@ mod tests {
         looked_at: Vec<String>,
         stopped: Result<Stopped, String>,
         stopped_frames: Vec<Vec<u8>>,
+        refusal: Result<Option<String>, String>,
     }
 
     impl Kernel for Stand {
@@ -803,6 +864,10 @@ mod tests {
         fn shown(&mut self, interface: &str) -> Result<String, String> {
             self.looked_at.push(interface.to_owned());
             self.shown.clone()
+        }
+
+        fn refused(&mut self, _: u32) -> Result<Option<String>, String> {
+            self.refusal.clone()
         }
 
         fn verdicts(
@@ -891,6 +956,7 @@ mod tests {
             looked_at: Vec::new(),
             stopped: Ok(stopped_right()),
             stopped_frames: Vec::new(),
+            refusal: Ok(None),
         }
     }
 
@@ -1090,6 +1156,106 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-221. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_card_whose_unit_s_run_the_kernel_refused_is_named_with_the_kernel_s_reason() {
+        let mut kernel = stand(Vec::new());
+        kernel.port = Ok("trunk".to_owned());
+        kernel.cards = Some(Ok(vec![("eth1".to_owned(), 5), ("eth2".to_owned(), 6)]));
+        kernel.refusal = Ok(Some("the kernel refused the program".to_owned()));
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Failed(
+                "no XDP program runs on voice's card eth1 of the bond trunk: its unit's run was \
+                 refused by the kernel: the kernel refused the program"
+                    .to_owned()
+            ))
+        );
+        kernel.refusal = Err("unstated".to_owned());
+        assert_eq!(
+            about_with("xdp-attached", &["voice"], &mut kernel),
+            Some(Answer::Failed("not asked: unstated".to_owned()))
+        );
+    }
+
+    /// A directory of the cards' directories `held`, each by its socket's
+    /// name and with the refusal it states, if any, as the cards' units
+    /// keep them.
+    fn cards(held: &[(&str, Option<&str>)]) -> tempfile::TempDir {
+        let cards = tempfile::Builder::new()
+            .prefix("atomos-testd-cards-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        for (socket, stated) in held {
+            let card = cards.path().join(socket);
+            std::fs::create_dir(&card).expect("a card's directory");
+            if let Some(stated) = stated {
+                std::fs::write(card.join(REFUSED), stated).expect("its refusal");
+            }
+        }
+        cards
+    }
+
+    /// Verifies: REQ-FIREWALL-221. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_card_s_refusal_is_read_beside_a_card_that_states_none_in_either_order() {
+        let stated = refusal(5, "Permission denied");
+        for held in [
+            [
+                ("pci-0000:00:10.0", None),
+                ("pci-0000:00:11.0", Some(stated.as_str())),
+            ],
+            [
+                ("pci-0000:00:10.0", Some(stated.as_str())),
+                ("pci-0000:00:11.0", None),
+            ],
+        ] {
+            let cards = cards(&held);
+            assert_eq!(
+                refusal_in(cards.path(), 5),
+                Ok(Some("Permission denied".to_owned())),
+                "{held:?}"
+            );
+            // A card no unit states a refusal of, every directory looked
+            // through.
+            assert_eq!(refusal_in(cards.path(), 7), Ok(None), "{held:?}");
+        }
+    }
+
+    /// Verifies: REQ-FIREWALL-221. Technique: partition. Oracle: specification.
+    #[test]
+    fn no_refusal_is_read_where_no_card_states_one_or_the_cards_directory_is_gone() {
+        let cards = cards(&[("pci-0000:00:10.0", None)]);
+        assert_eq!(refusal_in(cards.path(), 5), Ok(None));
+        assert_eq!(refusal_in(&cards.path().join("gone"), 5), Ok(None));
+    }
+
+    /// Verifies: REQ-FIREWALL-221. Technique: fault-injection. Oracle:
+    /// specification.
+    #[test]
+    fn a_cards_directory_or_a_refusal_that_cannot_be_read_says_which_and_why() {
+        let plain = cards(&[("pci-0000:00:10.0", None)]);
+        let file = plain.path().join("pci-0000:00:10.0").join("plain");
+        std::fs::write(&file, "x").expect("a file");
+        let why = refusal_in(&file, 5).expect_err("a file is no directory");
+        assert!(
+            why.starts_with(&format!("{}: ", file.display())) && why.ends_with("(os error 20)"),
+            "{why}"
+        );
+        let held = cards(&[("pci-0000:00:10.0", None)]);
+        let refused = held.path().join("pci-0000:00:10.0").join(REFUSED);
+        std::fs::create_dir(&refused).expect("a directory where the refusal is");
+        let why = refusal_in(held.path(), 5).expect_err("a directory is no refusal");
+        assert!(
+            why.starts_with(&format!("{}: ", refused.display())) && why.ends_with("(os error 21)"),
+            "{why}"
+        );
+        let unreasoned = cards(&[("pci-0000:00:10.0", Some("5\n"))]);
+        let why = refusal_in(unreasoned.path(), 5).expect_err("a refusal without its reason");
+        let stated = unreasoned.path().join("pci-0000:00:10.0").join(REFUSED);
+        assert!(why.starts_with(&format!("{}: ", stated.display())), "{why}");
+    }
+
     #[test]
     fn the_program_on_an_interface_is_the_image_s_by_its_name_tag_and_digest() {
         let mut kernel = stand(Vec::new());
@@ -1215,6 +1381,7 @@ mod tests {
             "dhcp-held-back",
             "xdp-served",
             "xdp-late-port",
+            "xdp-card-returned",
             "xdp-vlan-remade",
             "xdp-judged",
         ] {
