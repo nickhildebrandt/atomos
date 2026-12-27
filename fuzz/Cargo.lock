@@ -996,6 +996,7 @@ dependencies = [
  "atomos-acme",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-manager-model",
  "atomos-archive-read",
  "atomos-archive-reader",
