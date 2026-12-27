@@ -40,6 +40,14 @@
 //!   each name on standard input, as the shell script's test steps and
 //!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
 //!   histories replayed against the deadlines of the driver's jobs;
+//! - `cargo xtask stage-one <history>...` -- stage 1's processor time
+//!   over the whole runs of the commit tier the machines' stage histories
+//!   kept since its bound last stepped: their count, level and spread, and
+//!   the figure its bound's next step is written with ([`crate::times`]);
+//! - `cargo xtask keep <history> <tier> <tree> <seconds> <result> <name>`
+//!   -- a run the shell script timed, a test step's or an acceptance
+//!   test's, kept in its history as the driver keeps every row
+//!   ([`crate::history::append`]);
 //! - `cargo xtask control-groups lay|exec ...` -- the control groups
 //!   of a run of acceptance tests, its guests weighed above its builds
 //!   ([`crate::control_groups`]);
@@ -124,7 +132,7 @@ use atomos_syscall_process::file::{At, OpenHow};
 use crate::deadline;
 use crate::history::{self, Places};
 use crate::inputs::{self, Inputs};
-use crate::judging::{deadlines, judge};
+use crate::judging::{deadlines, judge, keep, stage_one_figure};
 use crate::machine::{self, Machine, Told};
 use crate::model::{Stage, Tier, kept_word};
 use crate::oracle_tools;
@@ -193,6 +201,8 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         JOB => job(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
+        "stage-one" => stage_one_figure(rest),
+        "keep" => keep(rest),
         "suites" => suites(rest),
         "programs" => crate::programs::main(rest),
         "control-groups" => crate::control_groups::main(rest),
@@ -278,6 +288,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    the deadline of each name on standard input, by its runs\n\
     \x20 deadlines --replay <history>...\n\
     \x20                    stage histories replayed against the deadlines of the jobs\n\
+    \x20 stage-one <history>...\n\
+    \x20                    stage 1's processor time over the histories' whole runs of the\n\
+    \x20                    commit tier since its bound stepped, against the bound\n\
+    \x20 keep <history> <tier> <tree> <seconds> <result> <name>\n\
+    \x20                    a run the shell script timed, kept in the history as a row\n\
     \x20 control-groups lay <shell> <processors>, exec <scope> <test> -- <program> [<argument>...]\n\
     \x20                    the control groups of a run of acceptance tests: its guests\n\
     \x20                    weighed above its builds, a test born in its own\n\
@@ -1148,13 +1163,33 @@ fn ran_again(
         },
     )
     .map_err(Error::Run)?;
-    let stages = history::read_file(&directory.join(STAGES))?;
+    // Read after the first run's rows were kept, of the one form: what was
+    // left behind was said as the run started.
+    let stages = history::read_file(&directory.join(STAGES))?.kept;
     let retimed = times::timed(&again, &redone.done, &stages, tree);
     times::kept_stages(&again, &retimed, directory, tree)?;
     let said = times::said_again(&timed, &retimed);
     let unread = unread_by_either(ran.unread, redone.unread);
     let (done, timed) = times::merged(plan, (ran.done, timed), &again, (redone.done, retimed));
     Ok((run::Ran { done, unread }, timed, said))
+}
+
+/// The rows of the machine's stage history in the directory `history`
+/// ([`STAGES`]), and what the run says once per program among the notes
+/// on its times where the file was of an older form, left behind: that a
+/// stage's level begins anew ([`history::begun_anew`]).
+///
+/// # Errors
+///
+/// The history is there and cannot be read.
+fn stages_kept(history: &Path) -> Result<(Vec<history::Row>, Option<String>), Error> {
+    let kept = history.join(STAGES);
+    let read = history::read_file(&kept)?;
+    let anew = read
+        .left_behind
+        .then(|| history::begun_anew(&[kept.as_path()]))
+        .flatten();
+    Ok((read.kept, anew))
 }
 
 /// The places a run and its second run could not read: the first's
@@ -1225,7 +1260,7 @@ fn pipeline(
     history::made(&history)?;
     // Each job's deadline, drawn as it starts from its stage's runs here in
     // the run's tier (decision 0144, point 4, and decision 0200).
-    let stages = history::read_file(&history.join(STAGES))?;
+    let (stages, anew) = stages_kept(&history)?;
     let work = deadline::Work::asked(plan.tier, |name| std::env::var(name).ok());
     let deadline_of =
         |job: &plan::Job| deadline::of_job(job.stage, kept_word(plan.kept), &stages, &work);
@@ -1280,7 +1315,9 @@ fn pipeline(
     let left = crate::obsolete::for_run(root, plan, named.as_deref())?;
     environment.extend(crate::obsolete::environment(&left));
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
-    let began = std::time::Instant::now();
+    // The machine's load a core as the run starts, kept with its end's
+    // beside a whole run's processor time, which rises with it.
+    let (opened_under, began) = (times::load_now(), std::time::Instant::now());
     let setting = Setting {
         root,
         driver: &driver,
@@ -1295,12 +1332,15 @@ fn pipeline(
     };
     let ran = run::execute(plan, &setting).map_err(Error::Run)?;
     crate::obsolete::written(&directory, plan, &left).map_err(Error::Run)?;
-    let took = began.elapsed();
+    // Its end's read as its jobs ended, with its time: before a stage of
+    // it is run again.
+    let (took, ran_under) = (began.elapsed(), times::load_since(opened_under));
     let (ran, timed, again) = timed_and_kept(plan, ran, &stages, &setting, (&history, &tree))?;
     drop(holder);
     let mut said = times::said(plan, &timed, &ran.done, took, bound.as_ref());
+    said.notes.extend(anew);
     said.notes.extend(again);
-    times::kept_whole(plan, &ran.done, &history, &tree, (took, &said))?;
+    times::kept_whole(plan, &ran.done, &history, &tree, (took, &said, ran_under))?;
     let signal = interrupted.load(Ordering::SeqCst);
     Ok(summarised(
         plan,

@@ -315,6 +315,7 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
         // the stage that asked: a row of the clock's alone.
         processor: None,
         work: None,
+        load: None,
     };
     history::append(history, &row).map_err(Error::Unkept)
 }
@@ -573,7 +574,7 @@ mod tests {
         let history = at.path().join("times/recipes.tsv");
         // `true` for atomos: each project's recipes built, nothing said.
         warmed(("true", &examples), (&shared, &history), &output).expect("warmed");
-        let rows = crate::history::read_file(&history).expect("kept");
+        let rows = crate::history::read_file(&history).expect("kept").kept;
         let [row] = rows.as_slice() else {
             panic!("one run kept: {rows:?}");
         };
@@ -599,7 +600,7 @@ mod tests {
         let warming = ["warm", "true", &examples, &named, &history_named, "feature"];
         assert_eq!(task(&warming), ExitCode::SUCCESS);
         assert_eq!(task(&["held", &named]), ExitCode::SUCCESS);
-        let rows = crate::history::read_file(&history).expect("kept");
+        let rows = crate::history::read_file(&history).expect("kept").kept;
         assert_eq!(rows.len(), 2, "a second run kept: {rows:?}");
         // A recipe a test built itself.
         let store = shared.join("acceptance-recipes/ab");

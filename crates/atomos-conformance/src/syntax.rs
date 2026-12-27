@@ -3,6 +3,7 @@
 //! A Rust file read as the compiler reads it, and what every rule that
 //! reads Rust asks of it: where a place is, and whether code is a test's.
 
+use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -93,6 +94,28 @@ thread_local! {
     static LEXED: Read<TokenStream> = const { RefCell::new(None) };
     /// The files parsed in the run, each once ([`read`]).
     static PARSED: Read<Rc<syn::File>> = const { RefCell::new(None) };
+    /// What the run derived once from the tree it reads whole
+    /// ([`derived`]).
+    static DERIVED: RefCell<Option<Derived>> = const { RefCell::new(None) };
+    /// What the run derived from each file's tokens, once a file and kind
+    /// ([`from_tokens`]).
+    static FROM_TOKENS: RefCell<Option<FromTokens>> = const { RefCell::new(None) };
+}
+
+/// What a run derived from each file's tokens ([`from_tokens`]): by the
+/// kind derived and the file's path, with the bytes it was read from.
+type FromTokens = HashMap<(TypeId, String), Kept<Rc<dyn Any>>>;
+
+/// What a run has derived from the tree it reads whole ([`derived`]): the
+/// tree, by its address alone -- never read through it -- and each index
+/// by its type.
+struct Derived {
+    /// The tree the run reads whole: borrowed for the whole run, so that
+    /// no other tree can stand at its address while the run lasts, and
+    /// what it holds cannot change.
+    whole: *const Tree,
+    /// Each index derived from it, by its type.
+    kept: HashMap<TypeId, Rc<dyn Any>>,
 }
 
 #[cfg(test)]
@@ -119,20 +142,144 @@ pub(crate) fn readings() -> std::collections::BTreeMap<(String, &'static str), u
 /// rule that hands in the same bytes, compared whole -- so that a rule
 /// that reads a text of its own making is never handed another's, and a
 /// rule's part of the tree ([`crate::Scope`]) is handed the whole tree's
-/// reading -- and it is let go when `run` ends, however it ends.
-pub(crate) fn memoised<T>(run: impl FnOnce() -> T) -> T {
+/// reading -- and it is let go when `run` ends, however it ends, as
+/// `ending` says. What the rules derive from `whole`, the tree the run reads
+/// whole, is derived once too ([`derived`]).
+pub(crate) fn memoised<T>(whole: &Tree, ending: Ending, run: impl FnOnce() -> T) -> T {
     /// Lets the run's files go when dropped.
-    struct Forget;
+    struct Forget(Ending);
     impl Drop for Forget {
         fn drop(&mut self) {
-            LEXED.with(|read| read.borrow_mut().take());
-            PARSED.with(|read| read.borrow_mut().take());
+            let lexed = LEXED.with(|read| read.borrow_mut().take());
+            let parsed = PARSED.with(|read| read.borrow_mut().take());
+            let derived = DERIVED.with(|derived| derived.borrow_mut().take());
+            let from_tokens = FROM_TOKENS.with(|kept| kept.borrow_mut().take());
+            if self.0 == Ending::WithTheProcess {
+                std::mem::forget((lexed, parsed, derived, from_tokens));
+            }
         }
     }
     LEXED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     PARSED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
-    let _forget = Forget;
+    FROM_TOKENS.with(|kept| *kept.borrow_mut() = Some(HashMap::new()));
+    DERIVED.with(|derived| {
+        *derived.borrow_mut() = Some(Derived {
+            whole: std::ptr::from_ref(whole),
+            kept: HashMap::new(),
+        });
+    });
+    let _forget = Forget(ending);
     run()
+}
+
+/// How what a run of the rules read is let go when it ends
+/// ([`crate::check_costed`]): it is kept by none either way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    /// Freed, a file at a time: a run in a program that goes on after it.
+    Freed,
+    /// Left to the process, which ends with the run and gives the system its
+    /// memory back whole: freeing a whole tree's tokens and syntax trees a
+    /// piece at a time cost the lint set's job 4 s of the processor, a
+    /// twelfth of all it spent (measurement 0220, "The reading's cost").
+    WithTheProcess,
+}
+
+/// What `derive` gives of `tree`, an index of the whole tree that more
+/// than one rule asks for (the crates' test code, [`crate::test_code`]):
+/// derived once in a run of [`memoised`], where `tree` is the very tree the
+/// run reads whole -- the one at its address, which the run borrows to its
+/// end -- and anew for any other tree: a rule's part of it
+/// ([`crate::Scope`]), a tree of a rule's own making, or outside a run.
+/// One index a type: `derive` must say all of what `T` is of the tree.
+pub(crate) fn derived<T: 'static>(tree: &Tree, derive: impl FnOnce(&Tree) -> T) -> Rc<T> {
+    let kept = DERIVED.with(|derived| {
+        derived
+            .borrow()
+            .as_ref()
+            .filter(|derived| std::ptr::eq(derived.whole, tree))
+            .map(|derived| {
+                derived
+                    .kept
+                    .get(&TypeId::of::<T>())
+                    .and_then(|kept| Rc::clone(kept).downcast::<T>().ok())
+            })
+    });
+    match kept {
+        // The run's whole tree, the index derived before.
+        Some(Some(index)) => index,
+        // The run's whole tree, the index not yet derived.
+        Some(None) => {
+            let index = Rc::new(derive(tree));
+            let kept: Rc<T> = Rc::clone(&index);
+            let kept: Rc<dyn Any> = kept;
+            // Kept where the lookup found the run's whole tree, which the
+            // run keeps to its end.
+            DERIVED.with(|derived| {
+                derived
+                    .borrow_mut()
+                    .as_mut()
+                    .map(|derived| derived.kept.insert(TypeId::of::<T>(), kept))
+            });
+            index
+        }
+        None => Rc::new(derive(tree)),
+    }
+}
+
+/// What `derive` makes of the tokens of the file at `path` of `bytes`
+/// ([`lexed`]), a `T`, or why it cannot -- a group nested past what it
+/// reads, said as [`Past`] says it: derived once in a run of [`memoised`]
+/// for every rule that asks it of the same bytes, as a file is lexed once,
+/// and anew outside a run; or the finding of `rule` that the file is no
+/// Rust the rule can read, said as [`lexed`] says it. One derivation a
+/// type: `derive` must say all of what `T` is of the tokens.
+pub(crate) fn from_tokens<T: 'static>(
+    path: &str,
+    bytes: &[u8],
+    rule: &'static str,
+    derive: impl FnOnce(TokenStream) -> Result<T, String>,
+) -> Result<Rc<T>, Finding> {
+    let key = (TypeId::of::<T>(), path.to_owned());
+    let kept = FROM_TOKENS.with(|kept| {
+        kept.borrow()
+            .as_ref()
+            .and_then(|kept| kept.get(&key))
+            .filter(|kept| *kept.bytes == *bytes)
+            .map(|kept| kept.read.clone())
+    });
+    let found = match kept.map(|read| read.map(Rc::downcast::<T>)) {
+        Some(Ok(Ok(derived))) => Ok(derived),
+        Some(Err(unread)) => Err(unread),
+        // Not derived yet in the run, or outside one.
+        Some(Ok(Err(_))) | None => {
+            let found = tokens(path, bytes)
+                .map_err(|Unreadable(why)| {
+                    Unreadable(format!("{why}; the compiler refuses it too"))
+                })
+                .and_then(|tokens| derive(tokens).map_err(Unreadable))
+                .map(Rc::new);
+            let read = found.clone().map(|derived| -> Rc<dyn Any> { derived });
+            // The first bytes read at a path the ones kept, as [`remembered`]
+            // keeps them.
+            FROM_TOKENS.with(|kept| {
+                if let Some(kept) = kept.borrow_mut().as_mut() {
+                    kept.entry(key).or_insert_with(|| Kept {
+                        bytes: bytes.into(),
+                        read,
+                    });
+                }
+            });
+            found
+        }
+    };
+    found.map_err(|Unreadable(why)| Finding {
+        path: path.to_owned(),
+        line: 0,
+        column: 0,
+        rule,
+        message: format!("is no Rust the rule can read ({why})"),
+    })
 }
 
 /// What `read` gives for the file at `path` of `bytes`: kept in `memory`
@@ -339,25 +486,22 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
                 group.attribute = 0;
             }
         }
-        let (line, column) = place(token.span());
+        // Where the token is, asked of the file's lines only where a bound
+        // is passed: once a file, never a token at a time.
+        let past = |deep| {
+            let (line, column) = place(token.span());
+            Past { line, column, deep }
+        };
         if group.run > LONGEST {
-            return Some(Past {
-                line,
-                column,
-                deep: false,
-            });
+            return Some(past(false));
         }
-        match token {
+        match &token {
             TokenTree::Punct(punct) if matches!(punct.as_char(), ',' | ';') => {
                 group.run = 0;
             }
             TokenTree::Group(inner) => {
                 if open.len() >= DEEPEST {
-                    return Some(Past {
-                        line,
-                        column,
-                        deep: true,
-                    });
+                    return Some(past(true));
                 }
                 open.push(Open {
                     tokens: inner.stream().into_iter(),
@@ -444,8 +588,14 @@ fn is_test_meta(meta: &syn::Meta) -> bool {
 }
 
 /// The attribute whose tokens within its brackets are `body`, where they
-/// are one.
+/// are one of a path or a list -- what every caller asks about: a test's
+/// path, a `cfg`'s list. A name and its value, `name = ...`, is neither,
+/// and is not parsed: every line of a documentation comment is one,
+/// `doc = "..."`, most of the attributes a file holds.
 fn meta(body: &[TokenTree]) -> Option<syn::Meta> {
+    if matches!(body, [_, TokenTree::Punct(equals), ..] if equals.as_char() == '=') {
+        return None;
+    }
     syn::parse2(body.iter().cloned().collect()).ok()
 }
 
@@ -512,8 +662,10 @@ pub(crate) fn is_test_attribute(body: &[TokenTree]) -> bool {
 /// `loop`.
 pub(crate) fn unraw(name: &proc_macro2::Ident) -> String {
     let name = name.to_string();
-    name.strip_prefix("r#")
-        .map_or_else(|| name.clone(), str::to_owned)
+    match name.strip_prefix("r#") {
+        Some(word) => word.to_owned(),
+        None => name,
+    }
 }
 
 /// The value of `token`, where it is a string literal: `"x"`, `r#"x"#`.
@@ -588,9 +740,12 @@ pub(crate) fn is_production(path: &str) -> bool {
 }
 
 /// Whether `bytes` hold `word` anywhere: a file's text looked through
-/// before it is read, where only a file that names `word` can break a rule.
+/// before it is read, where only a file that names `word` can break a rule,
+/// so that a file without a word every finding names is not lexed. Searched
+/// as a run of bytes is, never a window at a time, and an empty `word` is
+/// held by every text.
 pub(crate) fn holds(bytes: &[u8], word: &[u8]) -> bool {
-    bytes.windows(word.len()).any(|window| window == word)
+    memchr::memmem::find(bytes, word).is_some()
 }
 
 /// A test target of a crate, as Cargo finds it: its root file,
@@ -638,7 +793,8 @@ mod tests {
     use std::rc::Rc;
 
     use super::{
-        DEEPEST, LONGEST, is_production, is_rust, is_test, lexed, memoised, read, required_features,
+        DEEPEST, Ending, LONGEST, derived, from_tokens, holds, is_production, is_rust, is_test,
+        lexed, memoised, read, required_features,
     };
     use crate::{Scope, Set, Tree, check, of, owners};
 
@@ -672,6 +828,25 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-42. Technique: boundary value analysis over where a
+    /// word lies -- at the text's start, at its end, nowhere, longer than
+    /// the text, and empty. Oracle: specification (a word is held where its
+    /// bytes lie in a run; the empty word lies in every text, as
+    /// `str::contains("")` holds).
+    #[test]
+    fn a_text_holds_a_word_wherever_its_bytes_lie_in_a_run() {
+        for (text, word, held) in [
+            (&b"unsafe fn f() {}"[..], &b"unsafe"[..], true),
+            (b"fn f() { test }", b"test }", true),
+            (b"fn f() {}", b"unsafe", false),
+            (b"fn", b"fn f", false),
+            (b"", b"", true),
+            (b"fn", b"", true),
+        ] {
+            assert_eq!(holds(text, word), held, "{text:?} {word:?}");
+        }
+    }
+
     /// Verifies: REQ-CI-42. Technique: state transition (outside a run, in
     /// one, after it, after one that panicked). Oracle: invariant -- a file
     /// is read once within a run, by its path and its bytes, and a run keeps
@@ -683,7 +858,7 @@ mod tests {
         let first = read("a.rs", file, "\u{a7}0").expect("Rust");
         let second = read("a.rs", file, "\u{a7}0").expect("Rust");
         assert!(!Rc::ptr_eq(&first, &second));
-        memoised(|| {
+        memoised(&Tree::new(), Ending::Freed, || {
             let first = read("a.rs", file, "\u{a7}0").expect("Rust");
             let again = read("a.rs", file, "\u{a7}1").expect("Rust");
             assert!(Rc::ptr_eq(&first, &again));
@@ -710,7 +885,7 @@ mod tests {
         });
         // A run that panics keeps nothing either.
         let panicked = std::panic::catch_unwind(|| {
-            memoised(|| {
+            memoised(&Tree::new(), Ending::Freed, || {
                 let _ = read("a.rs", file, "\u{a7}0");
                 panic!("the run's own");
             })
@@ -719,6 +894,127 @@ mod tests {
         let after = read("a.rs", file, "\u{a7}0").expect("Rust");
         let again = read("a.rs", file, "\u{a7}0").expect("Rust");
         assert!(!Rc::ptr_eq(&after, &again));
+        // A run whose reading is left to the process keeps it within the
+        // run alone too.
+        let within = memoised(&Tree::new(), Ending::WithTheProcess, || {
+            let first = read("a.rs", file, "\u{a7}0").expect("Rust");
+            let again = read("a.rs", file, "\u{a7}1").expect("Rust");
+            assert!(Rc::ptr_eq(&first, &again));
+            first
+        });
+        let after = read("a.rs", file, "\u{a7}0").expect("Rust");
+        assert!(!Rc::ptr_eq(&within, &after));
+        let again = read("a.rs", file, "\u{a7}0").expect("Rust");
+        assert!(!Rc::ptr_eq(&after, &again));
+    }
+
+    /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: state transition
+    /// (outside a run, in one over its whole tree, over another tree in
+    /// it, after it). Oracle: invariant -- an index of the run's whole tree
+    /// is derived once, however often it is asked for, and anew for any
+    /// other tree and outside a run.
+    #[test]
+    fn an_index_of_the_run_s_whole_tree_is_derived_once() {
+        let mut whole = Tree::new();
+        whole.insert("crates/a/src/lib.rs", "fn f() {}\n");
+        let part = whole.clone();
+        let derivations = std::cell::Cell::new(0);
+        let count = |tree: &Tree| {
+            derivations.set(derivations.get() + 1);
+            tree.len()
+        };
+        // Outside a run, each asking derives.
+        let first = derived(&whole, count);
+        let second = derived(&whole, count);
+        assert!(!Rc::ptr_eq(&first, &second));
+        assert_eq!(derivations.get(), 2);
+        memoised(&whole, Ending::Freed, || {
+            let first = derived(&whole, count);
+            let again = derived(&whole, count);
+            assert!(Rc::ptr_eq(&first, &again));
+            assert_eq!(derivations.get(), 3);
+            // Another tree, though it holds the same, is derived anew, and
+            // kept nowhere.
+            let other = derived(&part, count);
+            let other_again = derived(&part, count);
+            assert!(!Rc::ptr_eq(&other, &other_again));
+            assert_eq!((*other, derivations.get()), (1, 5));
+            // An index of another type is one of its own.
+            let named = derived(&whole, |tree: &Tree| tree.holds("crates/"));
+            assert!(*named);
+            assert!(Rc::ptr_eq(&first, &derived(&whole, count)));
+            assert_eq!(derivations.get(), 5);
+        });
+        // After it, nothing is kept.
+        let after = derived(&whole, count);
+        assert!(!Rc::ptr_eq(&first, &after));
+        assert_eq!(derivations.get(), 6);
+    }
+
+    /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: state transition
+    /// (outside a run, in one, after it) and partition (the same bytes,
+    /// others at the path, another type, a file the lexer refuses, one the
+    /// derivation refuses). Oracle: invariant -- what is derived from a
+    /// file's tokens is derived once a run for the bytes first read at its
+    /// path, anew outside a run, and a file that cannot be read is each
+    /// rule's finding, said as the lexer's are.
+    #[test]
+    fn what_a_file_s_tokens_give_is_derived_once_a_run() {
+        let derivations = std::cell::Cell::new(0);
+        let count = |tokens: proc_macro2::TokenStream| {
+            derivations.set(derivations.get() + 1);
+            Ok::<usize, String>(tokens.into_iter().count())
+        };
+        let file = b"fn f() {}\n";
+        let first = from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust");
+        let second = from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust");
+        assert!(!Rc::ptr_eq(&first, &second));
+        assert_eq!((*first, derivations.get()), (4, 2));
+        memoised(&Tree::new(), Ending::Freed, || {
+            let first = from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust");
+            let again = from_tokens("a.rs", file, "\u{a7}1", count).expect("Rust");
+            assert!(Rc::ptr_eq(&first, &again));
+            assert_eq!(derivations.get(), 3);
+            // Other bytes at the path are read anew and kept nowhere.
+            let other = from_tokens("a.rs", b"fn g() {}\n", "\u{a7}0", count).expect("Rust");
+            assert_eq!((*other, derivations.get()), (4, 4));
+            assert!(Rc::ptr_eq(
+                &first,
+                &from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust")
+            ));
+            // Another type is a derivation of its own.
+            let named = from_tokens("a.rs", file, "\u{a7}0", |tokens| Ok(tokens.to_string()))
+                .expect("Rust");
+            assert_eq!(named.as_str(), "fn f () { }");
+            // Refused by the lexer, or by the derivation: each rule's
+            // finding, the refusal kept.
+            for rule in ["\u{a7}0", "\u{a7}1"] {
+                let unlexed = from_tokens("b.rs", b"fn f( {", rule, count).expect_err("refused");
+                assert_eq!(
+                    (unlexed.path.as_str(), unlexed.line, unlexed.rule),
+                    ("b.rs", 0, rule)
+                );
+                assert!(
+                    unlexed
+                        .message
+                        .starts_with("is no Rust the rule can read (line ")
+                        && unlexed.message.ends_with("; the compiler refuses it too)"),
+                    "{unlexed:?}"
+                );
+                let refused = from_tokens("c.rs", file, rule, |_| -> Result<u8, String> {
+                    Err("too deep".to_owned())
+                })
+                .expect_err("refused");
+                assert_eq!(
+                    (refused.rule, refused.message.as_str()),
+                    (rule, "is no Rust the rule can read (too deep)")
+                );
+            }
+            assert_eq!(derivations.get(), 4);
+        });
+        let after = from_tokens("a.rs", file, "\u{a7}0", count).expect("Rust");
+        assert!(!Rc::ptr_eq(&first, &after));
+        assert_eq!(derivations.get(), 5);
     }
 
     /// Verifies: REQ-CI-42 (the oneparse block). Technique: state-based,
@@ -730,7 +1026,7 @@ mod tests {
     fn a_file_is_parsed_from_the_tokens_the_run_lexed() {
         let file = b"fn f() {}\n";
         let _ = super::readings();
-        memoised(|| {
+        memoised(&Tree::new(), Ending::Freed, || {
             let (_, tokens) = lexed("a.rs", file, "\u{a7}0").expect("Rust");
             let parsed = read("a.rs", file, "\u{a7}0").expect("Rust");
             assert_eq!(parsed.items.len(), 1);
