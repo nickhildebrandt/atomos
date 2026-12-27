@@ -59,6 +59,7 @@ use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
     the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
+    the_undriven_graphics_rule_reads_in_udev,
 };
 use crate::acceptance::help::the_manual_and_its_browser_answered;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
@@ -770,6 +771,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // compositor (M22.8): one that floods it and one past its objects, each
     // ended alone, the compositor built to unwind serving on with the apps
     // on the screen -- every app then still running and drawing its picture.
+    // The rule that lets an NVIDIA card no driver takes sleep read by udev,
+    // the machine's own card left as the kernel has it (decision 0407).
     // An app killed leaves no picture on the screen: its window, unchanged
     // while its process is stopped, is gone once it is killed, the time
     // printed (REQ-COMPOSITOR-2, M22.320).
@@ -893,6 +896,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
     the_settings_show_the_sound_card(&machine, port, &key);
     the_graphics_device_is_the_compositor_s_alone(&machine, port, (&key, &root));
+    // The rule that lets an NVIDIA card sleep, as udev reads it, leaving
+    // the machine's own card as the kernel has it (decision 0407).
+    the_undriven_graphics_rule_reads_in_udev(&said, port, &root);
     // What the machine draws with found again as the compositor, killed,
     // is started again by its unit: last, as her apps go with it.
     acceptance::desktop_shell::the_drawing_unit_runs_again_as_the_session_restarts_by_itself(

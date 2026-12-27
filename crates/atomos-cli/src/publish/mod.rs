@@ -929,6 +929,9 @@ mod tests {
                 ports: (0..minimum.ports)
                     .map(|port| format!("eth{port}"))
                     .collect(),
+                // Its capabilities say whether it has a graphics card drawn
+                // on; which card is no part of what it is judged by.
+                graphics: Vec::new(),
             };
             let judged = atomos_update::judged::judged(
                 &signed,

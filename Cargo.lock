@@ -1770,6 +1770,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-hardware",
  "atomos-journal",
  "atomos-mounts",
  "atomos-namespace",

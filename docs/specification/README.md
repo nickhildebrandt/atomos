@@ -1226,6 +1226,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
 | crates/atomos-hardware/src/disk.rs | major | Q-507; REQ-STORAGE-341 to REQ-STORAGE-348 | each disk's class, sectors, write cache, zone model, error recovery, RAID, controller and place, read from the kernel -- input from outside the trust boundary; a wrong fact misplans a pool, said |
+| crates/atomos-hardware/src/graphics.rs | major | [0407](../decisions/0407-no-nvidia-graphics-in-atomos-1-0.md); [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-PLANE-30 | the graphics cards a machine has, read from the kernel's PCI functions; a wrong reading refuses or admits a desktop's installation, said |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |

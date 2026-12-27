@@ -28,6 +28,7 @@
 use serde::Serialize;
 
 use crate::capability::Capability;
+use crate::graphics::{Card, drawn_on, none_drawn_on, unsupported};
 use crate::inventory::Inventory;
 use crate::requirements::{
     Bound, Level, Requirements, gigabytes, gigabytes_down, mebibytes, mebibytes_down,
@@ -114,12 +115,20 @@ pub struct Shortfall {
     pub needed: String,
     /// What the machine has, as a person reads it.
     pub found: String,
+    /// The plain sentence a person is told in its place, where the
+    /// machine's own parts say it better: a machine whose only graphics
+    /// cards are NVIDIA's (decision 0407).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub told: Option<String>,
 }
 
 /// As a sentence: `memory: 2048 MiB at the minimum, and the machine has
-/// 1024 MiB`.
+/// 1024 MiB`, or the one it is told in its place.
 impl std::fmt::Display for Shortfall {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if let Some(told) = &self.told {
+            return formatter.write_str(told);
+        }
         write!(
             formatter,
             "{}: {} at the {}, and the machine has {}",
@@ -188,6 +197,11 @@ pub enum Unmet {
             .join(", ")
     )]
     Unacknowledged(Vec<Shortfall>),
+    /// It falls short of the minimum only where a plain sentence says it
+    /// better: its only graphics cards are NVIDIA's (decision 0407). The
+    /// sentence, alone.
+    #[error("{0}")]
+    Told(String),
 }
 
 /// A machine judged against an image, `judgement`, held as every place that
@@ -199,7 +213,8 @@ pub enum Unmet {
 ///
 /// # Errors
 ///
-/// [`Unmet::Minimum`] with every shortfall of the minimum, and
+/// [`Unmet::Minimum`] with every shortfall of the minimum --
+/// [`Unmet::Told`] where each of them is told in a plain sentence -- and
 /// [`Unmet::Unacknowledged`] with every one of the recommended level not
 /// acknowledged.
 pub fn held(
@@ -207,13 +222,21 @@ pub fn held(
     acknowledged: &std::collections::BTreeSet<Dimension>,
 ) -> Result<Vec<Shortfall>, Unmet> {
     if judgement.refuses() {
-        return Err(Unmet::Minimum(
-            judgement
+        let said = judgement
+            .below(Bound::Minimum)
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(
+            if judgement
                 .below(Bound::Minimum)
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("; "),
-        ));
+                .all(|shortfall| shortfall.told.is_some())
+            {
+                Unmet::Told(said)
+            } else {
+                Unmet::Minimum(said)
+            },
+        );
     }
     let (said, unacknowledged): (Vec<Shortfall>, Vec<Shortfall>) = judgement
         .below(Bound::Recommended)
@@ -231,7 +254,7 @@ pub fn held(
 /// in which it meets the minimum and not the recommended.
 #[must_use]
 pub fn judged(requirements: &Requirements, inventory: &Inventory) -> Judgement {
-    judged_against(requirements, &inventory.level())
+    judged_against(requirements, &inventory.level(), Some(&inventory.graphics))
 }
 
 /// A machine that has `has` -- as it was read, or nothing where it was
@@ -240,13 +263,15 @@ pub fn judged(requirements: &Requirements, inventory: &Inventory) -> Judgement {
 /// machine.
 #[must_use]
 pub fn judged_level(requirements: &Requirements, has: &Level) -> Judgement {
-    judged_against(requirements, has)
+    judged_against(requirements, has, None)
 }
 
-/// What a machine that has `has` falls short of in `requirements`.
-fn judged_against(requirements: &Requirements, has: &Level) -> Judgement {
-    let minimum = short_of(&requirements.minimum, has, Bound::Minimum);
-    let recommended = short_of(&requirements.recommended, has, Bound::Recommended)
+/// What a machine that has `has` falls short of in `requirements`; its
+/// graphics cards said where it lacks [`Capability::Graphics`] and they were
+/// read, `cards`.
+fn judged_against(requirements: &Requirements, has: &Level, cards: Option<&[Card]>) -> Judgement {
+    let minimum = short_of(&requirements.minimum, has, Bound::Minimum, cards);
+    let recommended = short_of(&requirements.recommended, has, Bound::Recommended, cards)
         .into_iter()
         .filter(|shortfall| {
             !minimum
@@ -257,13 +282,15 @@ fn judged_against(requirements: &Requirements, has: &Level) -> Judgement {
     Judgement { shortfalls }
 }
 
-/// Where a machine that has `has` falls short of `level`, by dimension.
-fn short_of(level: &Level, has: &Level, bound: Bound) -> Vec<Shortfall> {
+/// Where a machine that has `has` -- its graphics cards `cards`, where they
+/// were read -- falls short of `level`, by dimension.
+fn short_of(level: &Level, has: &Level, bound: Bound, cards: Option<&[Card]>) -> Vec<Shortfall> {
     let short = |dimension, needed: String, found: String| Shortfall {
         dimension,
         bound,
         needed,
         found,
+        told: None,
     };
     let mut shortfalls = Vec::new();
     if has.memory < level.memory {
@@ -280,11 +307,26 @@ fn short_of(level: &Level, has: &Level, bound: Bound) -> Vec<Shortfall> {
             processors(has.cores),
         ));
     }
-    let missing: Vec<Capability> = level
+    let mut missing: Vec<Capability> = level
         .capabilities
         .difference(&has.capabilities)
         .copied()
         .collect();
+    // A machine whose cards were read, every one of them NVIDIA's, is told
+    // so in a plain sentence of its own, naming them (decision 0407); the
+    // other capabilities it lacks are said beside it.
+    let undrawn = cards.filter(|cards| !drawn_on(cards) && missing.contains(&Capability::Graphics));
+    if let Some(cards) = undrawn {
+        missing.retain(|capability| *capability != Capability::Graphics);
+        shortfalls.push(Shortfall {
+            told: Some(unsupported(cards)),
+            ..short(
+                Dimension::Capabilities,
+                Capability::Graphics.to_string(),
+                none_drawn_on(cards),
+            )
+        });
+    }
     if !missing.is_empty() {
         shortfalls.push(short(
             Dimension::Capabilities,
@@ -414,6 +456,7 @@ mod tests {
                 plain("sdb", 30 * GB, Class::Ssd),
             ],
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
+            graphics: Vec::new(),
         }
     }
 
@@ -432,6 +475,7 @@ mod tests {
             secure_boot: SecureBoot::Absent,
             disks: vec![plain("sda", 40 * GB, Class::Ssd)],
             ports: vec!["eno1".to_owned()],
+            graphics: Vec::new(),
         };
         let judgement = judged(&requirements(), &short);
         assert!(judgement.refuses());
@@ -457,6 +501,118 @@ mod tests {
                 Dimension::Disks,
                 Dimension::Ports
             ]
+        );
+    }
+
+    /// Verifies: REQ-PLANE-30. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_machine_whose_only_graphics_card_is_nvidia_s_is_refused_a_drawn_session_naming_it() {
+        use std::collections::BTreeSet;
+
+        use super::{Unmet, held};
+        use crate::graphics::Card;
+        let card = |address: &str, vendor| Card {
+            address: address.to_owned(),
+            vendor,
+            device: 0x2520,
+            model: None,
+        };
+        let drawn = Requirements::new(
+            &Level {
+                capabilities: [Capability::Graphics].into(),
+                ..Level::default()
+            },
+            &Level::default(),
+        );
+        // NVIDIA's card alone (decision 0407): refused, in one plain
+        // sentence naming it by its model where udev's database named it,
+        // by its identifiers where not.
+        let nvidia = Inventory {
+            graphics: vec![Card {
+                model: Some("GeForce RTX 3060 Mobile".to_owned()),
+                ..card("0000:01:00.0", 0x10de)
+            }],
+            ..machine()
+        };
+        let judgement = judged(&drawn, &nvidia);
+        assert!(judgement.refuses());
+        let sentence = "This computer has only an NVIDIA graphics card (GeForce RTX 3060 Mobile, \
+                        10de:2520). atomos 1.0 does not support NVIDIA cards, so it cannot show a \
+                        desktop or a kiosk here.";
+        assert_eq!(judgement.said(), sentence);
+        assert_eq!(
+            held(&judgement, &BTreeSet::new()),
+            Err(Unmet::Told(sentence.to_owned()))
+        );
+        assert_eq!(
+            Unmet::Told(sentence.to_owned()).to_string(),
+            sentence,
+            "the sentence alone"
+        );
+        let json = serde_json::to_string(&judgement).expect("json");
+        assert!(
+            json.contains(
+                "\"found\":\"only NVIDIA's card 10de:2520 at 0000:01:00.0, and atomos 1.0 \
+                 supports no NVIDIA graphics\",\"told\":\"This computer"
+            ),
+            "{json}"
+        );
+        let unnamed = Inventory {
+            graphics: vec![card("0000:01:00.0", 0x10de)],
+            ..machine()
+        };
+        assert!(
+            judged(&drawn, &unnamed)
+                .said()
+                .starts_with("This computer has only an NVIDIA graphics card (10de:2520). ")
+        );
+        // Intel's beside it: drawn on Intel's, nothing short.
+        let mut hybrid = Inventory {
+            graphics: vec![card("0000:00:02.0", 0x8086), card("0000:01:00.0", 0x10de)],
+            ..machine()
+        };
+        hybrid.capabilities.insert(Capability::Graphics);
+        assert_eq!(judged(&drawn, &hybrid), Judgement::default());
+        // A machine judged by its level alone, where no card was read, and
+        // a record whose capability disagrees with no card listed: the
+        // capability is said missing, as any other.
+        let generic = "capabilities: graphics atomos 1.0 draws on (a card other than NVIDIA's, \
+                       or none) at the minimum, and the machine has none of them";
+        assert_eq!(judged_level(&drawn, &unnamed.level()).said(), generic);
+        assert_eq!(judged(&drawn, &machine()).said(), generic);
+        // Short of another capability too: the sentence, and the other
+        // beside it, and the hold says both as the minimum's.
+        let both = Requirements::new(
+            &Level {
+                capabilities: [Capability::MicroarchitectureLevel, Capability::Graphics].into(),
+                ..Level::default()
+            },
+            &Level::default(),
+        );
+        let bare = Inventory {
+            capabilities: BTreeSet::new(),
+            ..unnamed.clone()
+        };
+        let judgement = judged(&both, &bare);
+        assert_eq!(
+            judgement.said(),
+            "This computer has only an NVIDIA graphics card (10de:2520). atomos 1.0 does not \
+             support NVIDIA cards, so it cannot show a desktop or a kiosk here.; capabilities: \
+             x86-64-v3 at the minimum, and the machine has none of them"
+        );
+        assert_eq!(
+            held(&judgement, &BTreeSet::new()),
+            Err(Unmet::Minimum(judgement.said()))
+        );
+        // A machine short of another capability alone is said as one
+        // whose cards were never read.
+        let short = Inventory {
+            capabilities: [Capability::MicroarchitectureLevel].into(),
+            ..unnamed
+        };
+        assert_eq!(
+            judged(&requirements(), &short),
+            judged_level(&requirements(), &short.level())
         );
     }
 
@@ -555,6 +711,7 @@ mod tests {
                     bound: Bound::Minimum,
                     needed: "an NVMe disk of at least 256.0 GB".to_owned(),
                     found: found.to_owned(),
+                    told: None,
                 }]
             );
         }

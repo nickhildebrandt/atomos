@@ -709,7 +709,7 @@ mod tests {
             machine
                 .write(
                     &format!("/proc/2999/fdinfo/{descriptor}"),
-                    "drm-driver:\tnouveau\ndrm-client-id:\t4\ndrm-engine-gr:\t5 ns\n",
+                    "drm-driver:\tvmwgfx\ndrm-client-id:\t4\ndrm-engine-gr:\t5 ns\n",
                 )
                 .expect("written");
         }

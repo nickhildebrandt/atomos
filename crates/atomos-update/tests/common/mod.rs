@@ -282,6 +282,7 @@ pub(crate) static HARDWARE: std::sync::LazyLock<atomos_hardware::inventory::Inve
                 .expect("a plain disk's line"),
             ],
             ports: vec!["enp0s2".to_owned(), "enp0s3".to_owned()],
+            graphics: Vec::new(),
         }
     });
 
