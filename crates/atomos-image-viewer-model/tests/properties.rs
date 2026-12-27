@@ -24,7 +24,8 @@ use atomos_image_viewer_model::history::History;
 use atomos_image_viewer_model::picture::{self, Picture, Rectangle};
 use atomos_image_viewer_model::pipeline::{Error, Renderer, Source, render, suggestion};
 use atomos_image_viewer_model::style::{self, Applied, Builtin};
-use atomos_metadata::{Orientation, Record};
+use atomos_metadata::Orientation;
+use atomos_metadata::allowed::Record;
 use atomos_testkit::floats;
 use proptest::prelude::*;
 
