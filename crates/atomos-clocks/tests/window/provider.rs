@@ -20,6 +20,7 @@ use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_SHELL_LISTS_NOT_SERVED;
 use atomos_palette::Accent;
 use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_model::provided::{DATE_MENU, Item, LIVE_ITEMS, Time};
@@ -306,9 +307,7 @@ fn refused() {
     );
     own.set_strv(setting::WORLD_CLOCKS, [BERLIN])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let unserved = journal::awaited(Sought::Failure(
-        "the Clocks could not be served to the shell",
-    ));
+    let unserved = journal::awaited(Sought::Message(&CLOCKS_SHELL_LISTS_NOT_SERVED));
     assert_eq!(unserved.priority(), Priority::Error);
     let unregistered = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Unregistered"),

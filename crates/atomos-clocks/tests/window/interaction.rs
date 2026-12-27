@@ -16,6 +16,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{conformance, picture, warnings};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
 
 use crate::{registered, said, scratch, test, toasted, window};
 
@@ -63,7 +64,7 @@ fn help_said() {
         help::page(nowhere.path(), &PROGRAM),
     ));
     toasted(&window, "The manual is not installed");
-    let failure = journal::awaited(Sought::Failure("help"));
+    let failure = journal::awaited(Sought::Message(&APP_HELP_NOT_SHOWN));
     assert_eq!(failure.priority(), Priority::Warning);
     window.destroy();
 }

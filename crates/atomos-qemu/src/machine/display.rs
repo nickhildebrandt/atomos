@@ -210,7 +210,7 @@ mod tests {
         let mut machine = with_monitors(1, "/run/m/display.bus", Start::Running);
         machine.monitors.as_mut().expect("monitors").bus =
             PathBuf::from(std::ffi::OsStr::from_bytes(b"/run/m/\xffdisplay.bus"));
-        assert_eq!(display_told(&machine), "dbus,addr=unix:path=%ffdisplay.bus");
+        assert_eq!(display_told(&machine), "dbus,addr=unix:path=%FFdisplay.bus");
     }
 
     proptest! {

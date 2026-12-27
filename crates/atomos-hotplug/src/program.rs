@@ -454,14 +454,14 @@ mod tests {
         // Requirement: the system bus below any root is reached at its
         // socket. Technique: error guessing (a comma, which ends a value of
         // an address unescaped). Oracle: the D-Bus Specification's
-        // escaping, `%2c`.
+        // escaping, `%2C`.
         assert_eq!(
             super::system_bus(Path::new("/")),
             "unix:path=/run/dbus/system_bus_socket"
         );
         assert_eq!(
             super::system_bus(Path::new("/tmp/a,root")),
-            "unix:path=/tmp/a%2croot/run/dbus/system_bus_socket"
+            "unix:path=/tmp/a%2Croot/run/dbus/system_bus_socket"
         );
     }
 }
