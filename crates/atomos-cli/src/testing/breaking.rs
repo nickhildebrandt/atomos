@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use anyhow::Error;
 use atomos_output::{Output, Summary};
+use atomos_test_record::Verdict;
 use atomos_test_world::answer::Speaker;
 use atomos_test_world::refusal;
 
 use super::booting::{Again, Started, refusals};
 use super::qemu::{self, Asked};
 use super::record::Listening;
-use super::report::{Broken, BrokenClaim, Given};
+use super::report::{Broken, BrokenClaim};
 use super::telling::{
     Asking, Counting, Telling, asked_once, broken_told, last_said, operators_step,
 };
@@ -149,19 +150,19 @@ fn unheld(image_said: &str, prober_said: &str) -> String {
         }
     }
     last.into_values()
-        .filter_map(|claim| match claim.given {
-            Given::Failed(why) | Given::Unjudged(why) => {
+        .filter_map(|claim| match claim.answer.verdict {
+            Verdict::Failed | Verdict::Unjudged => {
                 Some(report::broken_line(&report::BrokenClaim {
                     id: claim.id,
                     origin: claim.origin,
-                    broken: Broken::Unheld(why),
+                    broken: Broken::Unheld(claim.answer.reason),
                     asked: None,
                     mended: None,
                     took: None,
                     at: None,
                 }))
             }
-            Given::Held | Given::Unbuilt(_) => None,
+            _ => None,
         })
         .fold(String::new(), |mut lines, line| {
             lines.push_str(&line);
@@ -610,14 +611,20 @@ fn horizons(claims: &str) -> BTreeSet<String> {
 /// wrong: one that held, or failed for another reason, which shows nothing
 /// of the horizon -- with `said`, what the prober answered beyond it.
 fn beyond(said: &str) -> Option<(Broken, Answered)> {
-    let came = match report::answered(said, Speaker::Prober).map(|claim| claim.given) {
-        Some(Given::Failed(why)) if why.contains("within its horizon of") => return None,
-        Some(Given::Held) => Broken::Held(
+    let came = match report::answered(said, Speaker::Prober).map(|claim| claim.answer) {
+        Some(answer)
+            if answer.verdict == Verdict::Failed
+                && answer.reason.contains("within its horizon of") =>
+        {
+            return None;
+        }
+        Some(answer) if answer.verdict == Verdict::Held => Broken::Held(
             "its horizon held one second past the last instant its certificate lasts".to_owned(),
         ),
-        Some(Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why)) => {
-            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}"))
-        }
+        Some(answer) => Broken::Unmended(format!(
+            "its horizon could not be asked beyond it: {}",
+            answer.reason
+        )),
         None => Broken::Unmended(format!("the prober said {said:?}")),
     };
     // What it answered beyond its horizon is what it answered broken.
