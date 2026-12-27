@@ -59,21 +59,24 @@ separated by a tab:
 <id>	<level>	<origin>	<kind>	<field>…
 ```
 
-For example, a claim at level 2 from line 17 of the configuration, that
-`/etc/hostname` holds `gw01` — the line both halves are tested against, read
-from this page:
+For example, a claim at level 2 from line 17, column 11 of the configuration,
+that `/etc/hostname` holds `gw01` — the line both halves are tested against,
+read from this page:
 
 ```
-area:facet	2	hostname:17	file-contains	/etc/hostname	gw01
+area:facet	2	hostname:17:11	file-contains	/etc/hostname	gw01
 ```
 
 - **id** — `<area>:<facet>`, the same string the build prints.
 - **level** — `1`, `2`, `3` or `4`.
-- **origin** — `<field path>:<line>`, or `<field path>:-` for a claim that came
-  from a default rather than from something somebody wrote. A line of the
-  project file rather than of the machine's own -- a machine of a project
-  takes its name, its domain, its clock and what is a network's own from there
-  -- is said with the file before it: `atomos.project.yaml: domain:9`.
+- **origin** — `<field path>:<line>:<column>`, the place the value is written
+  at as every error of a configuration names it, or `<field path>:-` for a
+  claim that came from a default rather than from something somebody wrote. A
+  place in the project file rather than in the machine's own -- a machine of a
+  project takes its name, its domain, its clock and what is a network's own
+  from there -- is said with the file before it:
+  `atomos.project.yaml: domain:9:9`. A claim that two declarations decide
+  names the other after a comma: `files.from:6:11, files.replaces_atomos:8:23`.
 - **kind** and its fields — the table below.
 
 Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`, a
@@ -301,7 +304,7 @@ the breaker is one that could not break, each saying how many of how
 many voters were reached, and why each voter it did not count was not:
 
 ```
-TESTD failed k3s:below_the_base [atomos.project.yaml: sites.cluster:14]	not made: this server's voter was not taken: the other voters did not keep the cluster's quorum without this one within 240 s -- 1 of the 2 other voters reached, of 3 voters, whose quorum is 2; member 144591e4d196a778: no raft stream of this member's reaches it
+TESTD failed k3s:below_the_base [atomos.project.yaml: sites.cluster:14:7]	not made: this server's voter was not taken: the other voters did not keep the cluster's quorum without this one within 240 s -- 1 of the 2 other voters reached, of 3 voters, whose quorum is 2; member 144591e4d196a778: no raft stream of this member's reaches it
 ```
 
 It never passes by being left out. A wait that ended so makes the next
@@ -500,8 +503,10 @@ interface and the prefix, which the prober's DHCP server aims its routes at
 while the disturbance `routes` has it answer as a hostile server would
 (attack-r7-1, TunnelVision): no route of a lease's may carry the prefix past
 the tunnel;
-for each WLAN it joins, `radio`, the network, the name it is broadcast under
-and the vault entry its passphrase is in -- never the passphrase -- whose
+for each WLAN it joins, `radio`, the network, the name it is broadcast under,
+the vault entry its passphrase is in -- never the passphrase -- and the place
+the configuration refers to it at, as a claim's origin is said, which a
+refusal of the passphrase names; whose
 access point [`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-wlan) stands for
 ([the test's own access points](#the-tests-own-access-points));
 and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
@@ -861,9 +866,9 @@ every line the daemon writes, and the answer's evidence: the claim's kind,
 what was asked, the raw answer of one that held and when -- and a summary:
 
 ```
-TESTD ok system:hostname/live [hostname:4]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134594123
-TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=2004	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
-TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0	kind=port-open	asked=private\t22	at=1798134596128
+TESTD ok system:hostname/live [hostname:4:11]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134594123
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12:14]	nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=2004	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
+TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20:20]	a port is answered from a network, not from here	took=0	kind=port-open	asked=private\t22	at=1798134596128
 TESTD unbuilt example:claim [example.field:-]	what it waits for	took=2	kind=unbuilt	asked=what it waits for\tpath-is\t/srv/x\tanything	at=1798134596130
 TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1	kind=file-equals	asked=/proc/sys/net/ipv4/ip_forward\t0	at=1798134596133
 TESTD ok networks:dns/lan [networks.dns:9]		took=12	kind=command-contains	asked=nameserver 10.0.0.1\tcat\t/etc/resolv.conf	raw-digest=57 sha256:99c6c08d24b77f11d7ad88454a3557c80f9caeb80b277d13524475ee895efd03	at=1798134596145
@@ -879,9 +884,9 @@ definition the daemon writes it by and `atomos test` reads it by):
   in whether the round passed, and by `atomos test` as a claim that did not
   hold;
 - the claim's id, which holds no space, and its origin in brackets, as the
-  claims file has it: `<field path>:<line>`, `<field path>:<line>:<column>`
-  where the column is known -- always for the operator's own tests -- or
-  `<field path>:-`;
+  claims file has it: `<field path>:<line>:<column>`, with the project's
+  file before it where the place is there, the other declarations after a
+  comma, or `<field path>:-`;
 - where anything follows, a tab and the reason, which may be empty, then
   each value the answer has, a tab before each, as `key=value`, at most once
   each and in this order:
@@ -1266,10 +1271,10 @@ another `took=`, how long the four took in whole milliseconds -- and a
 summary:
 
 ```
-TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test	took=212	at=1798134601123
+TESTD broken failed system:hostname/live [hostname:4:11]	nothing in the output of hostname matched "gw01": broken-by-a-test	took=212	at=1798134601123
 TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken	took=5310	at=1798134601240
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: root's password field holds a hash, which a password opens	took=30412	at=1798134601377
-TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot	took=0	at=1798134601380
+TESTD broken none dns:forwards [dns.upstream:12:14]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot	took=0	at=1798134601380
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 ```
 
@@ -1411,8 +1416,8 @@ two:
 
 ```
 TESTD round 2
-TESTD ok system:hostname/live [hostname:4]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134654123
-TESTD failed networks:up/private [networks.address:32]	nothing in the output matched "LOWER_UP"	took=4	kind=command-contains	asked=LOWER_UP\tip\tlink\tshow\tprivate	at=1798134654131
+TESTD ok system:hostname/live [hostname:4:11]		took=1	kind=file-equals	asked=/etc/hostname\tgw	raw=gw	at=1798134654123
+TESTD failed networks:up/private [networks.address:32:14]	nothing in the output matched "LOWER_UP"	took=4	kind=command-contains	asked=LOWER_UP\tip\tlink\tshow\tprivate	at=1798134654131
 TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged
 ```
 
@@ -1973,9 +1978,9 @@ fifteen seconds after the router took its lease):
 
 ```
 TESTD probing: on every wire, waiting for the machine
-TESTD probed ok ssh:reachable/private [ssh.reachable_from:47]		from=private	took=31	kind=port-open	asked=private\t22\tgw	raw=answers	at=1798134702311
+TESTD probed ok ssh:reachable/private [ssh.reachable_from:47:20]		from=private	took=31	kind=port-open	asked=private\t22\tgw	raw=answers	at=1798134702311
 TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]		from=uplink	took=3004	kind=port-closed	asked=uplink\t22\tprivate	raw=does not answer	at=1798134705320
-TESTD probed failed services:ntp/dmz [networks.role:31]	udp/123 at 172.16.20.1 does not answer from dmz	from=dmz	took=3002	kind=port-open	asked=dmz\tudp/123\tgw	at=1798134708324
+TESTD probed failed services:ntp/dmz [networks.role:31:11]	udp/123 at 172.16.20.1 does not answer from dmz	from=dmz	took=3002	kind=port-open	asked=dmz\tudp/123\tgw	at=1798134708324
 TESTD probed summary 45 answered, 1 failed
 ```
 
