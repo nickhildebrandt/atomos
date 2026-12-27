@@ -26,15 +26,17 @@ use std::time::Instant;
 
 use atomos_confinement::launch::{Ending, Helper, Program};
 use atomos_confinement::layers::{
-    self, Confinement, Limits, UNCONFINED, forbid_privileges, limit_resources, restrict_access,
-    restrict_system_calls,
+    self, Confinement, Limits, UNCONFINED, drop_capabilities, forbid_privileges, limit_resources,
+    restrict_access, restrict_system_calls,
 };
 use atomos_confinement::system_calls::{AllowList, Entry};
 use atomos_confinement::trace;
 use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
+use atomos_syscall::thread::{self, CapabilitySet, CapabilitySets};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::{Pid, Signal};
+use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_testkit::budget::held::{self, Count};
 use atomos_testkit::budget::{Absolute, Statistic};
 use atomos_testkit::golden::Judged;
@@ -92,7 +94,7 @@ const START: Absolute = Absolute {
 type Check = fn() -> Result<(), Failed>;
 
 /// The trials, each named for the function it runs.
-const CHECKS: [(&str, Check); 21] = [
+const CHECKS: [(&str, Check); 22] = [
     (
         "a_confined_helper_does_its_work_with_the_calls_its_list_allows",
         a_confined_helper_does_its_work_with_the_calls_its_list_allows,
@@ -157,6 +159,10 @@ const CHECKS: [(&str, Check); 21] = [
     (
         "a_confined_helper_has_no_new_privileges_and_no_dump",
         a_confined_helper_has_no_new_privileges_and_no_dump,
+    ),
+    (
+        "a_capability_held_inheritable_alone_is_dropped_and_without_the_layer_it_is_kept",
+        a_capability_held_inheritable_alone_is_dropped_and_without_the_layer_it_is_kept,
     ),
     (
         "a_helper_holds_the_descriptors_it_is_given_and_no_other",
@@ -239,6 +245,11 @@ fn probe(arguments: &[String]) -> ! {
     let laid = lay(layers);
     let took = started.elapsed();
     let said = match laid {
+        // Its capabilities, as the layers left them: asked apart from the
+        // attacks, which ask for nothing of them.
+        Ok(()) if arguments.get(1).map(String::as_str) == Some("capabilities") => {
+            capabilities_said()
+        }
         Ok(()) => attack(
             &mut channel,
             &arguments[1..],
@@ -387,8 +398,22 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
         }
         some => {
             let named: Vec<&str> = some.split(',').collect();
+            if named.contains(&"inheritable") {
+                // One capability held, and inheritable alone: the root of a
+                // user namespace of its own, its other sets emptied.
+                unshare(UnshareFlags::NEWUSER).map_err(layers::Error::Capabilities)?;
+                thread::set_capabilities(CapabilitySets {
+                    effective: CapabilitySet::empty(),
+                    permitted: CapabilitySet::empty(),
+                    inheritable: CapabilitySet::NET_RAW,
+                })
+                .map_err(layers::Error::Capabilities)?;
+            }
             if named.contains(&"limits") {
                 limit_resources(&LIMITS)?;
+            }
+            if named.contains(&"capabilities") {
+                drop_capabilities()?;
             }
             if named.contains(&"privileges") {
                 forbid_privileges()?;
@@ -591,6 +616,21 @@ fn attack(channel: &mut UnixStream, arguments: &[String], start: (u128, u128, u6
             format!(" {}", words.join(" "))
         })),
         other => format!("unknown attack {other:?}"),
+    }
+}
+
+/// The probe's capabilities, as it says them when asked for
+/// `capabilities`: its effective, permitted and inheritable sets, each by
+/// its bits.
+fn capabilities_said() -> String {
+    match thread::capabilities() {
+        Ok(held) => format!(
+            "ok {} {} {}",
+            held.effective.bits(),
+            held.permitted.bits(),
+            held.inheritable.bits()
+        ),
+        Err(error) => format!("unread {}", atomos_error::said(&error)),
     }
 }
 
@@ -1031,6 +1071,24 @@ fn a_confined_helper_has_no_new_privileges_and_no_dump() -> Result<(), Failed> {
     }
 }
 
+/// A helper that holds one capability, inheritable alone, has it taken
+/// out by the layer, though it holds none effective or permitted: the
+/// layer leaves a helper alone, without `capset`, only where every set is
+/// empty already. Its control, without the layer, keeps it.
+fn a_capability_held_inheritable_alone_is_dropped_and_without_the_layer_it_is_kept()
+-> Result<(), Failed> {
+    let (said, _) = run(&["inheritable,capabilities", "capabilities"], &[]);
+    if said.as_deref() != Some("ok 0 0 0") {
+        return Err(format!("dropped: {said:?}").into());
+    }
+    let (said, _) = run(&["inheritable", "capabilities"], &[]);
+    let kept = format!("ok 0 0 {}", CapabilitySet::NET_RAW.bits());
+    match said.as_deref() {
+        Some(said) if said == kept => Ok(()),
+        other => Err(format!("kept: {other:?}").into()),
+    }
+}
+
 fn a_helper_holds_the_descriptors_it_is_given_and_no_other() -> Result<(), Failed> {
     use atomos_syscall::fs::{Mode, OFlags};
     // A descriptor of the test's that a forked child would inherit: not
@@ -1408,11 +1466,12 @@ fn a_tracer_that_cannot_trace_says_why() -> Result<(), Failed> {
 }
 
 /// The layers' calls, in the order `confine` lays them: the five limits,
-/// the signal of the starting thread's end, the capabilities read and
-/// dropped (a probe started without any holds no `CAP_SETPCAP`, so its
-/// bounding set is not asked), `no_new_privs` and the dump, Landlock's ABI
-/// asked and its domain made and entered, the filter.
-const LAID: [&str; 14] = [
+/// the signal of the starting thread's end, the capabilities read -- and
+/// no `capset`, as a probe started without any holds none to drop, nor
+/// `CAP_SETPCAP`, so its bounding set is not asked --, `no_new_privs` and
+/// the dump, Landlock's ABI asked and its domain made and entered, the
+/// filter.
+const LAID: [&str; 13] = [
     "prlimit64",
     "prlimit64",
     "prlimit64",
@@ -1420,7 +1479,6 @@ const LAID: [&str; 14] = [
     "prlimit64",
     "prctl",
     "capget",
-    "capset",
     "prctl",
     "prctl",
     "landlock_create_ruleset",
@@ -1532,6 +1590,22 @@ fn keeps_to_the_mechanism(names: &[&str]) -> Result<(), String> {
 }
 
 fn the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits() -> Result<(), Failed> {
+    // The probe starts holding no capability, as a helper of a unit granted
+    // none does: this thread's sets emptied first, which its children take
+    // -- a host may hand its processes one inheritable (the build VMs hand
+    // CAP_WAKE_ALARM), which the layer drops with a `capset`.
+    let none = CapabilitySet::empty();
+    thread::set_capabilities(CapabilitySets {
+        effective: none,
+        permitted: none,
+        inheritable: none,
+    })
+    .map_err(|error| {
+        format!(
+            "the test's capabilities could not be dropped: {}",
+            atomos_error::said(&error)
+        )
+    })?;
     // The mechanism of SE-3's budget, which no load changes: the helper lays
     // its layers in their order and says its first word with nothing
     // between that waits -- no timer, no event, no other process.

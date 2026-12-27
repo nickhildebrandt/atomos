@@ -17,9 +17,11 @@
 //!    ambient set with them -- and, where it may (`CAP_SETPCAP`), out of
 //!    its bounding set: a helper started by a privileged process, or as the
 //!    root of a user namespace, holds none. One started without any holds
-//!    none already, and its bounding set stays as the kernel leaves it to
-//!    a process without `CAP_SETPCAP`; past `no_new_privs` and its list of
-//!    system calls it runs no program that could regain one.
+//!    none already: its sets are read and left as they are, with no
+//!    `capset` made -- a call a unit refusing `@privileged` refuses it --
+//!    and its bounding set stays as the kernel leaves it to a process
+//!    without `CAP_SETPCAP`; past `no_new_privs` and its list of system
+//!    calls it runs no program that could regain one.
 //! 3. [`forbid_privileges`]: `no_new_privs`, which Landlock and an
 //!    unprivileged seccomp filter require, and the process made
 //!    undumpable, so that no other process of its user can trace it or read
@@ -257,17 +259,30 @@ fn bounded(resource: &'static str, bytes: u64) -> Result<(), Error> {
 /// where the helper holds `CAP_SETPCAP`, and out of its own three sets,
 /// the ambient set with them.
 ///
+/// A helper that holds none is left as it is, with no `capset` made: its
+/// effective, permitted and inheritable sets are empty already; its
+/// ambient set is too, as the kernel keeps no capability ambient that is
+/// not both permitted and inheritable (capabilities(7)); and its bounding
+/// set is the one this layer leaves to a helper without `CAP_SETPCAP`: an
+/// empty effective set leaves it untouched, as it did before, and
+/// `no_new_privs` keeps what it still holds from ever mattering. A
+/// unit that refuses `@privileged`, `capset` among it, thus never ends a
+/// helper for a call that would change nothing.
+///
 /// # Errors
 ///
 /// [`Error::Capabilities`], with what the kernel answered.
 pub fn drop_capabilities() -> Result<(), Error> {
     let held = thread::capabilities().map_err(Error::Capabilities)?;
+    let none = CapabilitySet::empty();
+    if held.effective == none && held.permitted == none && held.inheritable == none {
+        return Ok(());
+    }
     if held.effective.contains(CapabilitySet::SETPCAP) {
         (0..u64::BITS)
             .try_for_each(out_of_bounds)
             .map_err(Error::Capabilities)?;
     }
-    let none = CapabilitySet::empty();
     thread::set_capabilities(CapabilitySets {
         effective: none,
         permitted: none,
