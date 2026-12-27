@@ -143,3 +143,10 @@ outputs:
       mode: "0644"
     - file: /usr/share/man/man5/netconfig.5
       mode: "0644"
+
+# The tree its tag names (roadmap M24.86): no host serves it as an
+# archive. The tag libtirpc-1-3-8 (commit b2a58e4ac15d, tree
+# b6684194a62c, read by git on 2026-12-27) differs from the tarball
+# by 19 added files.
+tag_tree:
+  absent: "no host serves the tag's tree as an archive: git.linux-nfs.org's cgit offers no snapshot (Unsupported snapshot format) and serves the tag libtirpc-1-3-8 over git:// only, which atomos does not fetch; checked 2026-12-27"
