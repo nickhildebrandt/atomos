@@ -326,6 +326,69 @@ fn a_machine_whose_run_s_broker_cannot_be_asked_is_not_prepared() {
     });
 }
 
+/// A broker at `socket` that answers its one request `answer`: the line
+/// it was asked.
+fn one_answer_broker(
+    socket: &std::path::Path,
+    answer: &'static str,
+) -> std::thread::JoinHandle<String> {
+    use std::io::{BufRead as _, Write as _};
+    let listener = std::os::unix::net::UnixListener::bind(socket).expect("a socket of its own");
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("a machine asks");
+        let mut asked = String::new();
+        std::io::BufReader::new(&stream)
+            .read_line(&mut asked)
+            .expect("its request");
+        (&stream).write_all(answer.as_bytes()).expect("answered");
+        asked
+    })
+}
+
+/// Verifies: REQ-CI-641. Technique: scenario. Oracle: specification: a
+/// machine reserves the whole memory it is given and QEMU's own beside it.
+#[test]
+fn a_machine_reserves_all_it_is_given_and_its_qemu_s_own() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let socket = temporary.path().join("broker");
+    let broker = one_answer_broker(&socket, "granted\n");
+    let described = described(temporary.path());
+    let prepared = prepared_in(&described, |variable| {
+        Some(match variable {
+            atomos_qemu::reservation::BROKER => socket.clone().into_os_string(),
+            _ => "3".into(),
+        })
+    });
+    assert!(prepared.reservation.held());
+    assert_eq!(
+        broker.join().expect("the broker ran"),
+        format!(
+            "reserve 3 {}\n",
+            atomos_qemu::reservation::needed(described.memory, described.display)
+        )
+    );
+}
+
+/// Verifies: REQ-CI-641. Technique: error guessing (a machine larger than
+/// the run's room). Oracle: specification: a machine refused is named, with
+/// what it is given and what it asked for.
+#[test]
+#[should_panic(
+    expected = "MiB reserved with its QEMU's own): the broker of the host's memory \
+                           refused"
+)]
+fn a_machine_its_run_refuses_is_named_and_not_started() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let socket = temporary.path().join("broker");
+    let _broker = one_answer_broker(&socket, "refused it never fits\n");
+    let _ = prepared_in(&described(temporary.path()), |variable| {
+        Some(match variable {
+            atomos_qemu::reservation::BROKER => socket.clone().into_os_string(),
+            _ => "3".into(),
+        })
+    });
+}
+
 #[test]
 #[should_panic(expected = "and a socket's address holds 107")]
 fn a_machine_whose_socket_has_no_address_is_not_prepared() {
