@@ -377,7 +377,7 @@ fn without_a_microphone() {
     provider::refuse(false);
     assert_eq!(window.unavailable(), Some(Unavailable::NoSoundServer));
     let unlisted = journal::awaited(Sought::Failure("the microphones cannot be listed"));
-    assert_eq!(unlisted.priority(), Priority::Notice);
+    assert_eq!(unlisted.priority, Priority::Notice);
     assert_eq!(enabled(&window), Vec::<&str>::new());
     let banner = part::<adw::Banner>(&window, "microphone_banner");
     assert!(banner.is_revealed());
@@ -406,7 +406,7 @@ fn failed() {
     act(&window, "recorder.start", None);
     toasted(&window, "The recording failed");
     let failure = journal::awaited(Sought::Failure("a recording failed"));
-    assert_eq!(failure.priority(), Priority::Error);
+    assert_eq!(failure.priority, Priority::Error);
     finished(&window);
     // Its file made and removed again: as a cancelled one's, heard of by
     // the list's monitor.

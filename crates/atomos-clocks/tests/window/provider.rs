@@ -311,7 +311,7 @@ fn refused() {
     own.set_strv(setting::WORLD_CLOCKS, [BERLIN])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let unserved = journal::awaited(Sought::Message(&CLOCKS_SHELL_LISTS_NOT_SERVED));
-    assert_eq!(unserved.priority(), Priority::Error);
+    assert_eq!(unserved.priority, Priority::Error);
     let other = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Provided"),
         gio::ApplicationFlags::empty(),

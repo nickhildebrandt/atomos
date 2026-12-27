@@ -114,16 +114,16 @@ fn wrong_passwords_are_counted_and_said() {
         // Judged, the line is emptied; asked again, the failure is said.
         until("asked again", || rig.warned() && rig.is_open());
         let guess = journal::awaited(Sought::Message(&LOGIN_GUESS_FAILED));
-        assert_eq!(guess.priority(), Priority::Notice);
-        assert_eq!(guess.message(), failed);
+        assert_eq!(guess.priority, Priority::Notice);
+        assert_eq!(guess.text, failed);
     }
     rig.answer("wrong");
     until("the third failure is read", || {
         rig.warned() && !rig.is_open()
     });
     let last = journal::awaited(Sought::Message(&LOGIN_GUESS_FAILED));
-    assert_eq!(last.priority(), Priority::Notice);
-    assert_eq!(last.message(), failed);
+    assert_eq!(last.priority, Priority::Notice);
+    assert_eq!(last.text, failed);
     assert_eq!(
         rig.message(),
         "Sorry, that didn\u{2019}t work. Please try again."
@@ -173,23 +173,23 @@ fn a_compromised_password_is_said_before_the_session() {
     // The daemon says the authentication, and the password's warning, to
     // the process's journal.
     let authenticated = journal::awaited(Sought::Message(&LOGIN_AUTHENTICATED));
-    assert_eq!(authenticated.priority(), Priority::Notice);
+    assert_eq!(authenticated.priority, Priority::Notice);
     assert_eq!(
-        authenticated.message(),
+        authenticated.text,
         "the greeter asked to authenticate alice: authenticated"
     );
     let compromised = journal::awaited(Sought::Message(&LOGIN_PASSWORD_COMPROMISED));
-    assert_eq!(compromised.priority(), Priority::Warning);
+    assert_eq!(compromised.priority, Priority::Warning);
     assert_eq!(
-        compromised.message(),
+        compromised.text,
         "the password of alice is on the list of compromised passwords: it is to be changed"
     );
     assert_eq!(daemon.sessions(), Vec::<String>::new(), "read first");
     rig.until_finished(Finish::Started);
     assert_eq!(daemon.sessions(), ["alice"]);
     let started = journal::awaited(Sought::Message(&LOGIN_SESSION_STARTED));
-    assert_eq!(started.priority(), Priority::Notice);
-    assert_eq!(started.message(), "the session of alice is started");
+    assert_eq!(started.priority, Priority::Notice);
+    assert_eq!(started.text, "the session of alice is started");
 }
 
 fn going_back_spends_no_guess() {

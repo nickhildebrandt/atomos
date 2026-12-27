@@ -300,7 +300,7 @@ fn remote_folder() {
         "the folder could not be opened"
     );
     let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_FOLDER_NOT_SHOWN));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     activate(&window, "win.toggle-properties");
     document.set_modified(false);
     window.destroy();
@@ -1137,11 +1137,11 @@ fn print_failed() {
         "the print's failure is not said by its cause: {body}"
     );
     let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_PRINTED));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert!(
-        failure.message().contains(": the print failed"),
+        failure.text.contains(": the print failed"),
         "{}",
-        failure.message()
+        failure.text
     );
     assert!(!scratch.path().join("missing").exists());
     page.document().set_modified(false);
@@ -1178,13 +1178,13 @@ fn print_unkept() {
         "the settings' failure is not said as printed, by its cause: {body}"
     );
     let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_PRINTED));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert!(
         failure
-            .message()
+            .text
             .contains(": the print settings could not be kept"),
         "{}",
-        failure.message()
+        failure.text
     );
     assert_eq!(
         files_in(output.path()).len(),

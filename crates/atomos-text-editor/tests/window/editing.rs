@@ -816,11 +816,11 @@ fn autosave_failed() {
     );
     assert_eq!(saves.get(), 1);
     let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_SAVED));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert!(
-        failure.message().contains("could not be saved by itself: "),
+        failure.text.contains("could not be saved by itself: "),
         "{}",
-        failure.message()
+        failure.text
     );
     document.insert_at_cursor("y");
     let edited = Instant::now();

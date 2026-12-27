@@ -212,7 +212,7 @@ fn a_refusal_is_said_and_the_overview_stays() {
         overview.launch_failure().is_visible()
     });
     let refusal = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
-    assert_eq!(refusal.priority(), Priority::Warning);
+    assert_eq!(refusal.priority, Priority::Warning);
     assert!(overview.is_visible());
     assert!(
         !asked.borrow().contains(&Request::SetOverview(false)),
@@ -261,7 +261,7 @@ fn a_failure_is_not_said_to_a_later_opening() {
     told_at_once(&state, &mut client, 1);
     drained();
     let failure = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert!(overview.is_visible());
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
@@ -304,7 +304,7 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
         overview.launch_failure().is_visible()
     });
     let failure = journal::awaited(Sought::Message(&SHELL_APP_NOT_STARTED));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     assert_eq!(overview.launch_failure().text(), "Failed to launch “Music”");
     assert!(app.activated().is_empty());
     assert!(overview.is_visible());

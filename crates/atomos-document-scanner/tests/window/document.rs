@@ -303,7 +303,7 @@ fn failed() {
         (text(advice::FAILED_TO_SAVE), text(advice::WRITE_FAILED))
     );
     let failure = journal::awaited(Sought::Message(&DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED));
-    assert_eq!(failure.priority(), Priority::Warning);
+    assert_eq!(failure.priority, Priority::Warning);
     dismissed(&window);
     assert!(window.changed());
     assert_eq!(

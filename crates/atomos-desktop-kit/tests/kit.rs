@@ -1087,12 +1087,12 @@ fn help_missing() {
 #[track_caller]
 fn unshown_help(cause: &str) {
     let entry = journal::awaited(Sought::Message(&APP_HELP_NOT_SHOWN));
-    assert_eq!(entry.priority(), Priority::Warning);
-    let page = entry
-        .message()
+    assert_eq!(entry.priority, Priority::Warning);
+    let text = entry.text;
+    let page = text
         .strip_prefix("the manual's page ")
-        .unwrap_or_else(|| panic!("the entry names the page: {entry}"));
-    assert!(page.contains(&format!(" {cause}: ")), "{entry}");
+        .unwrap_or_else(|| panic!("the entry names the page: {text}"));
+    assert!(page.contains(&format!(" {cause}: ")), "{text}");
 }
 
 fn help_unopened() {

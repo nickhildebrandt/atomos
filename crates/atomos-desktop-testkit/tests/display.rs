@@ -218,8 +218,8 @@ fn label(text: &str) -> gtk::gdk::Texture {
 /// alone, and waited for on the main loop: a failure said on the
 /// main thread, found by what failed, and an identified entry a worker says
 /// only once the wait has begun -- found as it is said, since its entry
-/// wakes the main loop, never at the wait's bound (oracle: the entries' own
-/// fields; state transition: kept, then found).
+/// wakes the main loop, never at the wait's bound (oracle: the journal's
+/// recording of each entry; state transition: kept, then found).
 fn journalled() {
     assert_eq!(journal::recorded(), [], "a test begins with nothing said");
     let gone = std::io::Error::new(std::io::ErrorKind::NotFound, "gone");
@@ -236,8 +236,8 @@ fn journalled() {
         journal::count(Sought::Failure("the test's file could not be read")),
         1
     );
-    assert_eq!(failure.priority(), Priority::Warning);
-    assert_eq!(failure.message(), "the test's file could not be read: gone");
+    assert_eq!(failure.priority, Priority::Warning);
+    assert_eq!(failure.text, "the test's file could not be read: gone");
     let (waiting, heard) = std::sync::mpsc::channel();
     let worker = std::thread::spawn(move || {
         if heard.recv_timeout(Timeout::Answer.duration()).is_ok() {
@@ -256,8 +256,9 @@ fn journalled() {
     worker
         .join()
         .unwrap_or_else(|_| panic!("the worker ended by a panic"));
-    assert_eq!(identified.message(), "said by a worker");
-    assert_eq!(identified.field("CODE_FILE"), Some(file!()));
+    assert_eq!(identified.text, "said by a worker");
+    assert_eq!(identified.message, Some(&ENTRIES_LEFT_OUT));
+    assert!(identified.line.is_some(), "the worker's line is kept");
     assert_eq!(journal::recorded(), [failure, identified]);
 }
 
