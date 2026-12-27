@@ -33,15 +33,6 @@ msgstr "Неуспешно действие. Опитайте отново."
 msgid "Login Window"
 msgstr "Екран за идентификация"
 
-msgid "Accessibility"
-msgstr "Достъпност"
-
-msgid "Large Text"
-msgstr "Едър текст"
-
-msgid "High Contrast"
-msgstr "Висок контраст"
-
 msgid "Power Off"
 msgstr "Изключване"
 

@@ -33,15 +33,6 @@ msgstr "Jammer, dit het nie gewerk nie. Probeer gerus weer."
 msgid "Login Window"
 msgstr "Aanmeldvenster"
 
-msgid "Accessibility"
-msgstr "Toeganklikheid"
-
-msgid "Large Text"
-msgstr "Groot teks"
-
-msgid "High Contrast"
-msgstr "Hoë kontras"
-
 msgid "Power Off"
 msgstr ""
 

@@ -93,9 +93,8 @@ carrying their own.
   `src/service/main.ts` (Copyright (c) 2012 Giovanni Campagna) and
   `data/ShellSearchProvider2.xml` -> `src/search_provider.rs`, served by
   the application itself.
-- `data/style.css`, `data/style-dark.css` and `data/style-hc.css` ->
-  `data/style.css`, the dark and high-contrast rules under the window's
-  `dark` and `high-contrast` classes.
+- `data/style.css` and `data/style-dark.css` -> `data/style.css`, the
+  dark rules under the window's `dark` class.
 - `data/org.gnome.Weather.gschema.xml`, `data/org.gnome.Weather.desktop.in.in`,
   `data/org.gnome.Weather.metainfo.xml.in.in` and
   `data/org.gnome.Weather.service.in` -> the files of `data/` named
@@ -124,6 +123,8 @@ carrying their own.
   desktop portal replaces it.
 - The temperature-unit menu and its settings key: the locale's measurement
   system decides (rules R23.10).
+- The high-contrast style (`data/style-hc.css`): atomos offers no
+  high-contrast style (the owner, 2026-12-26, D-20261226-1638).
 - The pictures of conditions MET Norway never forecasts
   (`weather-windy-*`, `weather-tornado-*`, `weather-severe-alert-*`) and
   `checkmark-symbolic.svg`, which nothing shows.
