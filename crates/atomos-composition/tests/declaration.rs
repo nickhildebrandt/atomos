@@ -128,7 +128,7 @@ fn written(footprint: &Footprint) -> (Vec<String>, Vec<String>, Vec<String>) {
     let needs = footprint
         .needs
         .iter()
-        .map(|need| Node::Interface(need.0.clone()).to_string())
+        .map(atomos_composition::Need::text)
         .collect();
     (claims, reads, needs)
 }
