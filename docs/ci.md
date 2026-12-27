@@ -1368,7 +1368,7 @@ file left unstaged and the reason said.
 
 | Tool | A line is keyed by | Both changed apart |
 | --- | --- | --- |
-| `rows` | a table row's first cell, or a `.tsv` line's, where it names one row in every version; any other line by its text | a row deleted on one side and left on the other is deleted, deleted and changed is a conflict, a row the base never had is added after the row it follows; a row both changed is merged cell by cell and a cell word by word; a table ordered by its keys stays ordered; lines both inserted where the base held nothing are both kept, ours first |
+| `rows` | a table row's first cell, or a `.tsv` line's, where it names one row in every version; any other line by its text | a row deleted on one side and left on the other is deleted, deleted and changed is a conflict, a row the base never had is added after the row it follows; a row both changed is merged cell by cell and a cell sentence by sentence -- item by item where it is a list of names -- never word by word; a table ordered by its keys stays ordered; lines both inserted where the base held nothing are both kept, ours first, each side's run of lines that are no rows whole and a run both inserted alike once |
 | `numbers` | its skeleton, its digits one placeholder, where no version holds that skeleton twice; any other line by its text | a line both changed only in its numbers is `ours + (theirs - base)` for each -- a count both raised alike raised twice -- and is said |
 | `locks` | -- (a package is its name, version and source) | every version of a name kept; a package merged field by field, its dependencies as a set of the packages they name, so a dependency each side added is kept; a version one side moved kept and the base's it left dropped; a name both sides moved apart, and a dependency on a package the merge took out, a conflict; the merged lock is staged only once `cargo metadata --locked` takes it for its workspace |
 
@@ -1400,6 +1400,24 @@ refused. Over the 112 picks that landed from 2026-12-18 to 2026-12-22 the
 check flagged six, one of them a change lost when it landed, fixed by QA
 in `01e568b97` ([measurement
 0177](measurements/0177-the-fold-check-over-landed-picks.md)).
+
+**A cell, sentence by sentence.** A cell both sides changed is merged by
+the same three-way merge over its units: its sentences, bounded as
+Unicode bounds them (UAX #29: after `.`, `!` or `?`, the marks closing
+it and the space after, unless a small letter follows), or -- where
+every version is names separated by commas or spaces, each with a digit
+or a mark no prose word holds -- the items of its list. Where a side
+holds the whole base cell and then, after a space, more, the base's end
+bounds a sentence too: an amendment's note appended to a source that
+ends without a full stop is a sentence of its own. Sentences both sides
+appended follow the base, ours first -- theirs first only where its run
+ends with what ours' begins with, joined there -- each side's run whole;
+a sentence both changed, or one deleted and the other changed, is a
+conflict with both rows whole. A word is never a unit: two sentences
+appended to one cell share words, and a merge that aligned them by their
+words kept of each only what the other did not match (escape ESC-n in
+[the ledger](escapes.md#the-entries): seven rows of
+`ci/dependency-direction.tsv`; decision 0252, amended 2026-12-27).
 
 **What every commit holds anyway.** Stage 1's `lint` refuses a conflict's
 marker in any file -- a line that begins with seven of `<`, `|` or `>` --
