@@ -32,9 +32,10 @@ use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use atomos_bus::broker::{Limits, Monitoring, Ownership, RESERVED_DESCRIPTORS, Unlisted};
-use atomos_bus::controller::{Command, Policy, Report};
+use atomos_bus::broker::{Limits, Monitoring, RESERVED_DESCRIPTORS, Scope};
+use atomos_bus::controller::{Command, Configuration, Report};
 use atomos_bus::identity::Identity;
+use atomos_bus::policy::Policy;
 use atomos_bus::program;
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{self, Confinement};
@@ -127,6 +128,11 @@ const SYSTEMD: &str = "org.freedesktop.systemd1";
 const SYSTEMD_PATH: &str = "/org/freedesktop/systemd1";
 const SYSTEMD_MANAGER: &str = "org.freedesktop.systemd1.Manager";
 
+/// The variable that names the root of the machine the played launcher
+/// reads its policy and its accounts under: the test's directory, never
+/// the machine the test runs on.
+const MACHINE: &str = "ATOMOS_BUS_TEST_MACHINE";
+
 /// The list's file, which a blessed run writes.
 const LIST_FILE: &str = "data/system-calls";
 
@@ -162,6 +168,14 @@ fn main() -> ExitCode {
         Trial::test(
             "a_sighup_and_a_reload_config_compile_the_policy_again",
             a_sighup_and_a_reload_config_compile_the_policy_again,
+        ),
+        Trial::test(
+            "the_machine_s_files_are_the_policy_the_broker_judges_by_and_a_reload_compiles_them_again",
+            the_machine_s_files_are_the_policy_the_broker_judges_by_and_a_reload_compiles_them_again,
+        ),
+        Trial::test(
+            "a_launcher_whose_policy_does_not_compile_refuses_to_start_and_names_the_line",
+            a_launcher_whose_policy_does_not_compile_refuses_to_start_and_names_the_line,
         ),
         Trial::test(
             "a_client_whose_process_ends_before_hello_is_refused_alone",
@@ -239,15 +253,18 @@ fn main() -> ExitCode {
 // The parts this binary plays.
 // ---------------------------------------------------------------------------
 
-/// The launcher, its service files and system bus the test's: those its
-/// variables name, an empty directory and a closed address where none.
+/// The launcher, its machine's root, service files and system bus the
+/// test's: those its variables name, an empty path, an empty directory
+/// and a closed address where none.
 fn launcher() -> ExitCode {
+    let machine = std::env::var_os(MACHINE).map_or_else(PathBuf::new, PathBuf::from);
     let services = std::env::var_os(SERVICES).map_or_else(PathBuf::new, PathBuf::from);
     let system_bus =
         std::env::var(SYSTEM_BUS).unwrap_or_else(|_| atomos_testkit::bus::CLOSED.to_owned());
     atomos_bus::launcher::main(
         Path::new(env!("CARGO_BIN_EXE_atomos-bus")),
         atomos_bus::launcher::Places {
+            machine: &machine,
             services: &services,
             system_bus: &system_bus,
             ..atomos_bus::launcher::Places::machine()
@@ -474,11 +491,13 @@ fn environment(role: &str) -> Vec<OsString> {
 /// A bus launched as systemd launches it: `systemd-socket-activate`
 /// listening on the bus's socket, which starts the launcher -- this
 /// binary, as `launcher` -- at the first connection, with the socket as
-/// `LISTEN_FDS` names it.
+/// `LISTEN_FDS` names it, on a machine of the test's: its directory's
+/// `machine`, whose `/proc` is the machine's own and whose policy and
+/// accounts the test writes.
 struct Launched {
     /// The launcher, once `systemd-socket-activate` became it.
     child: Child,
-    /// The directory of its socket.
+    /// The directory of its socket, and of its machine.
     directory: tempfile::TempDir,
     /// What the launcher says, line by line.
     said: mpsc::Receiver<String>,
@@ -491,20 +510,36 @@ impl Launched {
     /// yet but the socket. A person's bus has no service files, and no
     /// system bus to ask.
     fn start(arguments: &[&str]) -> Self {
+        Self::on(arguments, &[])
+    }
+
+    /// The same, on a machine that holds `files`, each by its path under
+    /// the machine's root and its text.
+    fn on(arguments: &[&str], files: &[(&str, &str)]) -> Self {
         let directory = atomos_testkit::shallow::directory("launched").expect("a directory");
+        let machine = directory.path().join("machine");
+        for (path, text) in files {
+            let path = machine.join(path);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("its directory");
+            std::fs::write(path, text).expect("written");
+        }
         let services = directory.path().join("services");
         std::fs::create_dir(&services).expect("an empty directory of service files");
         Self::starting(directory, arguments, &services, atomos_testkit::bus::CLOSED)
     }
 
-    /// A bus of `arguments` listening in `directory`, a person's bus's
-    /// service files in `services` and its system bus at `system_bus`.
+    /// A bus of `arguments` listening in `directory`, on the machine whose
+    /// root is its `machine` -- empty but for what the test wrote there --,
+    /// a person's bus's service files in `services` and its system bus at
+    /// `system_bus`.
     fn starting(
         directory: tempfile::TempDir,
         arguments: &[&str],
         services: &Path,
         system_bus: &str,
     ) -> Self {
+        let machine = directory.path().join("machine");
+        std::fs::create_dir_all(&machine).expect("the machine's root");
         let mut command = atomos_testkit::run::orphanless("systemd-socket-activate");
         command
             .arg(format!(
@@ -515,6 +550,7 @@ impl Launched {
         for variable in environment("launcher") {
             command.arg(format!("--setenv={}", variable.to_string_lossy()));
         }
+        command.arg(format!("--setenv={MACHINE}={}", machine.display()));
         command
             .arg(format!("--setenv={SERVICES}={}", services.display()))
             .arg(format!("--setenv={SYSTEM_BUS}={system_bus}"));
@@ -549,6 +585,11 @@ impl Launched {
     /// The bus's socket.
     fn path(&self) -> PathBuf {
         self.directory.path().join("bus")
+    }
+
+    /// `text` written to the machine's file at `path`, under its root.
+    fn write(&self, path: &str, text: &str) {
+        std::fs::write(self.directory.path().join("machine").join(path), text).expect("written");
     }
 
     /// Its address.
@@ -788,6 +829,142 @@ fn a_sighup_and_a_reload_config_compile_the_policy_again() -> Result<(), Failed>
     Ok(())
 }
 
+/// The file of the machine's system bus policy the tests write.
+const POLICY_FILE: &str = "etc/dbus-1/system.d/test.conf";
+
+/// A policy file that lets this process's user own [`TRACED`] and `verdict`
+/// -- `allow` or `deny` -- every call to it, the rule at its line 6.
+fn traced_policy(verdict: &str) -> String {
+    let uid = atomos_syscall::process::getuid().as_raw();
+    format!(
+        "<busconfig>\n  <policy user=\"{uid}\">\n    <allow own=\"{name}\"/>\n  </policy>\n  \
+         <policy context=\"default\">\n    <{verdict} send_destination=\"{name}\"/>\n  \
+         </policy>\n</busconfig>\n",
+        name = TRACED.word()
+    )
+}
+
+/// A call of `member` to [`TRACED`], whose answer is waited for.
+fn traced_call(member: &str) -> Message {
+    Message::method_call("/a", member)
+        .and_then(|call| call.with_interface(TRACED.word()))
+        .and_then(|call| call.with_destination(TRACED.word()))
+        .expect("a call")
+}
+
+/// Verifies: REQ-PERM-115. Technique: state transition, the machine's file written three times. Oracle: dbus-daemon(1), `<policy>` and "ReloadConfig": what the file allows passes, what it denies is refused `AccessDenied` naming the file's line, and a configuration that cannot be read keeps the last.
+/// The launcher compiles the machine's files into the policy the broker judges
+/// every call by, and a reload compiles them again; a file that no longer
+/// compiles leaves the policy that was, and the reload is refused with why
+/// (roadmap M22.37; decision 0228's amendment).
+fn the_machine_s_files_are_the_policy_the_broker_judges_by_and_a_reload_compiles_them_again()
+-> Result<(), Failed> {
+    let said = |error: ConnectionError| atomos_error::said(&error);
+    let mut launched = Launched::on(
+        &["system"],
+        &[
+            (POLICY_FILE, &traced_policy("allow")),
+            (
+                "etc/dbus-1/system.d/limits.conf",
+                "<busconfig>\n  <limit name=\"max_replies_per_connection\">128</limit>\n</busconfig>\n",
+            ),
+        ],
+    );
+    let mut service = launched.connect();
+    // What the compiler sets aside is said where it is compiled, as the
+    // first connection starts the launcher.
+    launched.heard_line(
+        "/etc/dbus-1/system.d/limits.conf, line 2: the limit max_replies_per_connection is set aside",
+    );
+    service.request_name(TRACED, 0, PATIENCE).map_err(said)?;
+    let mut client = launched.connect();
+    // Allowed: the call reaches the service, which answers it.
+    let serial = client
+        .send(&traced_call("Allowed"), PATIENCE)
+        .map_err(said)?;
+    let call = loop {
+        let came = service
+            .receive(PATIENCE)
+            .map_err(said)?
+            .ok_or("no call came")?;
+        if came.member().is_some_and(|member| **member == *"Allowed") {
+            break came;
+        }
+    };
+    let reply = Message::method_return(&call).expect("a reply");
+    service.send(&reply, PATIENCE).map_err(said)?;
+    loop {
+        let came = client
+            .receive(PATIENCE)
+            .map_err(said)?
+            .ok_or("no answer came")?;
+        if came.reply_serial() == Some(serial) {
+            break;
+        }
+    }
+    // Denied once the file says so and the bus compiles it again.
+    launched.write(POLICY_FILE, &traced_policy("deny"));
+    client
+        .call(&bus_call("ReloadConfig", Vec::new()), PATIENCE)
+        .map_err(said)?;
+    let denied = |client: &mut Connection| match client.call(&traced_call("Denied"), PATIENCE) {
+        Err(ConnectionError::Refused { name, text })
+            if name == "org.freedesktop.DBus.Error.AccessDenied" =>
+        {
+            Ok(text)
+        }
+        other => Err(format!("a call the file denies: {other:?}")),
+    };
+    let text = denied(&mut client)?;
+    let place = format!("/{POLICY_FILE}, line 6");
+    if !text.contains(&place) {
+        return Err(format!("the refusal names no rule's place: {text}").into());
+    }
+    // A file that no longer compiles: the reload refused, the policy kept.
+    launched.write(
+        POLICY_FILE,
+        "<busconfig>\n  <policy at_console=\"true\"/>\n</busconfig>\n",
+    );
+    match client.call(&bus_call("ReloadConfig", Vec::new()), PATIENCE) {
+        Err(ConnectionError::Refused { name, text })
+            if name == "org.freedesktop.DBus.Error.Failed"
+                && text.contains(&format!("/{POLICY_FILE}, line 2")) => {}
+        other => return Err(format!("a reload of a file that does not compile: {other:?}").into()),
+    }
+    launched
+        .heard_line("is not taken, and the bus keeps the one it has: its policy does not compile");
+    denied(&mut client)?;
+    Ok(())
+}
+
+/// Verifies: REQ-PERM-115. Technique: breaker -- a refused rule in the machine's file. Oracle: the status `EX_CONFIG` of sysexits(3) and the journal's line.
+/// A launcher whose machine's policy does not compile stops before its broker
+/// starts, and says the file, the line and why (roadmap M22.37: one compiler,
+/// which the launcher runs at its start).
+fn a_launcher_whose_policy_does_not_compile_refuses_to_start_and_names_the_line()
+-> Result<(), Failed> {
+    let mut launched = Launched::on(
+        &["system"],
+        &[(
+            POLICY_FILE,
+            "<busconfig>\n  <policy context=\"default\">\n    <allow eavesdrop=\"true\"/>\n  \
+             </policy>\n</busconfig>\n",
+        )],
+    );
+    // The first connection starts the launcher, which ends unstarted.
+    let _ = Connection::open(&launched.address(), PATIENCE);
+    let status = launched.ended();
+    let line = launched.heard_line("does not compile");
+    if status.code() != Some(i32::from(atomos_bus::launcher::POLICY_REFUSED))
+        || !line.contains(&format!(
+            "/{POLICY_FILE}, line 3, column 5: eavesdrop is refused"
+        ))
+    {
+        return Err(format!("{status}: {line}").into());
+    }
+    Ok(())
+}
+
 /// Requirement: a connection whose process ends between its connect and
 /// its `Hello` is refused alone, and the bus serves the next (decision
 /// 0228, CVE-2026-16730's rule). Technique: breaker -- the client is gone
@@ -920,14 +1097,14 @@ impl Played {
     /// The broker's program, or this binary as the broker traced where
     /// `traced`, told a bus of `policy`, its journal in `journal` where one
     /// is given.
-    fn start(traced: bool, policy: Policy, journal: Option<&std::fs::File>) -> Self {
+    fn start(traced: bool, policy: Configuration, journal: Option<&std::fs::File>) -> Self {
         let run = if traced { Run::Traced } else { Run::Program };
         Self::launched(run, policy, journal)
     }
 
     /// This binary as the broker's program, its descriptors limited to
     /// [`LIMITED`], told a bus of `policy`, its journal in `journal`.
-    fn limited(policy: Policy, journal: &std::fs::File) -> Self {
+    fn limited(policy: Configuration, journal: &std::fs::File) -> Self {
         Self::launched(Run::Limited, policy, Some(journal))
     }
 
@@ -937,7 +1114,7 @@ impl Played {
         clippy::disallowed_methods,
         reason = "the test's own standard error, handed to the broker as its journal's stream where no file is given: a channel handed to a child (CONTRIBUTING.md §6b)"
     )]
-    fn launched(run: Run, policy: Policy, journal: Option<&std::fs::File>) -> Self {
+    fn launched(run: Run, policy: Configuration, journal: Option<&std::fs::File>) -> Self {
         let directory = atomos_testkit::shallow::directory("played").expect("a directory");
         let listener = UnixListener::bind(directory.path().join("bus")).expect("listening");
         let (ours, theirs) = UnixStream::pair().expect("a pair");
@@ -979,7 +1156,7 @@ impl Played {
             listener: OwnedFd::from(listener),
             guid: Guid::new([4; 16]),
             machine_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
-            policy,
+            configuration: policy,
         };
         controller
             .send(&start.message().expect("Start"), PATIENCE)
@@ -1069,26 +1246,21 @@ enum Run {
     Limited,
 }
 
-/// A session bus's policy.
-fn session() -> Policy {
-    Policy {
+/// A session bus's configuration, its policy the session bus's defaults.
+fn session() -> Configuration {
+    Configuration {
         monitoring: Monitoring::Refused,
-        ownership: Ownership {
-            unlisted: Unlisted::Permitted,
-            grants: std::collections::BTreeMap::new(),
-        },
+        policy: Policy::of(Scope::Session),
         limits: Limits::session(),
         activatable: BTreeSet::new(),
     }
 }
 
-/// A policy that lets no connection own a name it does not grant: none.
-fn refusing() -> Policy {
-    Policy {
-        ownership: Ownership {
-            unlisted: Unlisted::Refused,
-            grants: std::collections::BTreeMap::new(),
-        },
+/// A configuration whose policy lets no connection own a name it does
+/// not grant -- none: the system bus's defaults.
+fn refusing() -> Configuration {
+    Configuration {
+        policy: Policy::of(Scope::System),
         ..session()
     }
 }
@@ -1135,13 +1307,10 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
     let Report::ReloadAsked = played.report() else {
         return Err("no reload asked".into());
     };
-    // The policy compiled again keeps every unlisted name: a request
-    // refused, which the journal says.
-    played.tell(Command::Configure(Policy {
-        ownership: Ownership {
-            unlisted: Unlisted::Refused,
-            grants: std::collections::BTreeMap::new(),
-        },
+    // The policy compiled again, the system bus's defaults, lets nobody
+    // own a name: a request refused, which the journal says.
+    played.tell(Command::Configure(Configuration {
+        policy: Policy::of(Scope::System),
         ..session()
     }));
     client
@@ -1754,7 +1923,7 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
         listener: OwnedFd::from(UnixStream::pair().expect("a pair").0),
         guid: Guid::new([1; 16]),
         machine_id: None,
-        policy: session(),
+        configuration: session(),
     });
     let twice = played
         .helper
@@ -1848,7 +2017,7 @@ fn a_broker_whose_controller_or_socket_fails_ends_and_says_why() -> Result<(), F
         listener: OwnedFd::from(listener),
         guid: Guid::new([4; 16]),
         machine_id: None,
-        policy: session(),
+        configuration: session(),
     };
     controller
         .send(&start.message().expect("Start"), PATIENCE)

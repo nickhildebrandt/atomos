@@ -79,6 +79,15 @@ name = "resolver_unit"
 # Debian's packages come from a mirror.
 required-features = ["network"]
 
+[[test]]
+# Every example image built whole, its bus policies -- Debian's packages'
+# files with atomos's own -- compiled as the build's audit compiles them:
+# both halves in one binary, as the apt test.
+harness = false
+name = "bus_policies"
+# Debian's packages come from a mirror.
+required-features = ["network"]
+
 [dependencies]
 # The lines of an image's /etc/passwd and /etc/group, read by the one
 # reader of them (decision 0290).
@@ -96,6 +105,8 @@ atomos-backup-moment = { workspace = true }
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.
 atomos-brake = { workspace = true }
+# The bus policies a module writes, compiled at plan time by the bus's one compiler.
+atomos-bus = { workspace = true }
 # The runtime catalogue's table of thresholds: the pool watch warns at the
 # fault of its row of a pool's allocated share (roadmap M7.18); and the
 # catalogue's kinds of what is known, a test's findings said as (decision
@@ -248,7 +259,8 @@ atomos-config = { features = ["recommended"], workspace = true }
 atomos-connection-table = { workspace = true }
 # The client the bus policies the modules write are held to on a running
 # bus with: each call a policy grants made, and refused to an account
-# outside it.
+# outside it; and the messages a test asks the compiled bus policy about,
+# built by the bus's one codec.
 atomos-dbus = { workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.

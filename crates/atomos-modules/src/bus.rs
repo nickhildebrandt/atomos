@@ -7,7 +7,13 @@
 //! happened to pull it in -- a machine whose bus is there because something
 //! else is, which is a dependency made in the shadow. Debian's own `dbus`,
 //! the reference daemon, on every image: one bus, one way.
+//!
+//! And the one way a module proves a policy file of the system bus it
+//! writes ([`compiled_policy`]): by the bus's own compiler, where its plan
+//! is made, so that `atomos validate` refuses what the build would.
 
+use atomos_bus::broker::Scope;
+use atomos_bus::policy::{Accounts, Compiled, Policy, compile_text};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -26,6 +32,41 @@ const PACKAGE: &str = "dbus";
 /// when its daemon dies -- it names no `Restart=` -- so that what talks over
 /// it orders itself after it, and stops before it.
 pub const UNIT: &str = "dbus.service";
+
+/// `text`, the policy file `file` of the system bus that `module` writes,
+/// compiled after the bus's defaults by the compiler the image build and
+/// the bus's launcher run (`atomos_bus::policy::compiler`): what a module
+/// asks in its `steps()` of every policy file a step it plans will write,
+/// so that the plan fails where the build would (decision 0309's
+/// precedent, the firewall's proof).
+///
+/// The accounts it is compiled with are base-passwd's, each with the id
+/// every Debian image gives it (`root` is 0): the ids of atomos's own
+/// service accounts are not known until the build makes them in the image
+/// -- each is the one its name leads to, or the next free one where a
+/// package's account holds that (`account::install`) -- so a `<policy>` of
+/// one of them is set aside here, as the compiler sets aside a user the
+/// machine does not have, and read whole all the same.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the text does not compile, naming the file,
+/// the line and why.
+pub fn compiled_policy(module: ModuleId, file: &str, text: &str) -> Result<Compiled, Error> {
+    let accounts = Accounts::of(
+        atomos_config::accounts::PASSWD,
+        atomos_config::accounts::GROUP,
+    );
+    compile_text(Policy::of(Scope::System), file, text, &accounts).map_err(|error| {
+        Error::Unsupported {
+            module,
+            problem: format!(
+                "{file}, the system bus's policy it would write, does not compile: {}",
+                atomos_error::said(&error)
+            ),
+        }
+    })
+}
 
 /// The module.
 #[derive(Debug)]

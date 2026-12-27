@@ -43,25 +43,57 @@
 //! budget, or the longest frame the input can make where that is longer --
 //! every byte and descriptor a connection reads is one its outbox counted,
 //! and every connection the bus ended is one of the four, replaced by a
-//! new one, as the event loop closes it. One name is the superuser's
-//! alone, which the connections, of another user, ask for and are refused;
-//! one is activatable ([`STARTED`]): what is sent to it waits for a
-//! connection to take it, or for its start to fail or pass its patience.
+//! new one, as the event loop closes it. The bus's policy, a session
+//! bus's with a file of the system's kinds after it ([`POLICY`]), gives
+//! one name to the superuser alone, which the connections, of another
+//! user, ask for and are refused, and denies one interface both to be sent
+//! and received, so that the policy's judgment is driven at every call,
+//! signal and broadcast. One name is activatable ([`STARTED`]): what is
+//! sent to it waits for a connection to take it, or for its start to fail
+//! or pass its patience.
 //!
 //! Checksums: none.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{
-    Broker, CONNECTION_DESCRIPTORS, Credentials, FRAME_COST, Limits, Monitoring, Options,
-    Ownership, PeerId, RESERVED_DESCRIPTORS, Unadmitted, Unlisted,
+    Broker, CONNECTION_DESCRIPTORS, Credentials, FRAME_COST, Limits, Monitoring, Options, PeerId,
+    RESERVED_DESCRIPTORS, Scope, Unadmitted,
 };
 use atomos_bus::identity::Identity;
+use atomos_bus::policy::{Accounts, Policy};
 use atomos_dbus::authentication::{GREETING, Guid};
 use atomos_dbus::message::Message;
 use atomos_peer::unit::Placement;
 use atomos_syscall::net::MAX_DESCRIPTORS;
+
+/// The bus's policy file: the superuser's name, and an interface no
+/// message of may be sent or received.
+const POLICY: &str = r#"<busconfig>
+  <policy context="default">
+    <deny own="de.ts13.atomos.Root"/>
+    <deny send_interface="de.ts13.atomos.Denied"/>
+    <deny receive_interface="de.ts13.atomos.Denied"/>
+  </policy>
+  <policy user="0">
+    <allow own="de.ts13.atomos.Root"/>
+  </policy>
+</busconfig>
+"#;
+
+/// [`POLICY`] compiled after a session bus's defaults, once.
+static COMPILED: LazyLock<Policy> = LazyLock::new(|| {
+    atomos_bus::policy::compile_text(
+        Policy::of(Scope::Session),
+        "/usr/share/dbus-1/session.d/fuzz.conf",
+        POLICY,
+        &Accounts::default(),
+    )
+    .expect("the target's policy compiles")
+    .policy
+});
 
 /// The connections the input drives.
 const PEERS: usize = 4;
@@ -194,7 +226,7 @@ fn principal(choice: u8, place: usize) -> (u32, Option<String>) {
 fn connected(broker: &mut Broker, (user, unit): (u32, Option<String>), alone: u32) -> PeerId {
     let made = |uid| Credentials {
         uid,
-        gids: Vec::new(),
+        gids: atomos_bus::policy::Groups::default(),
         pid: Some(2),
         pidfd: None,
     };
@@ -234,10 +266,7 @@ fn exercise(data: &[u8]) {
             guid: Guid::new([0x5a; 16]),
             machine_id: None,
             monitoring: Monitoring::Permitted,
-            ownership: Ownership {
-                unlisted: Unlisted::Permitted,
-                grants: BTreeMap::from([("de.ts13.atomos.Root".to_owned(), BTreeSet::from([0]))]),
-            },
+            policy: COMPILED.clone(),
             limits: LIMITS,
             activatable: BTreeSet::from([STARTED.to_owned()]),
             own_uid: 0,
@@ -277,7 +306,11 @@ fn exercise(data: &[u8]) {
         let peer = peers[which];
         if record & 0x80 != 0 {
             broker.hang_up(peer);
-            peers[which] = connected(&mut broker, principal(record >> 2, which), 3000 + which as u32);
+            peers[which] = connected(
+                &mut broker,
+                principal(record >> 2, which),
+                3000 + which as u32,
+            );
             streams[which].clear();
             rest = after;
         } else {

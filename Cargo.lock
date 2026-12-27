@@ -391,6 +391,7 @@ dependencies = [
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
@@ -404,6 +405,8 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-testkit",
  "atomos-version",
+ "atomos-xml",
+ "atomos-yaml",
  "bitflags",
  "hex",
  "libtest-mimic",
@@ -1348,6 +1351,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",
+ "atomos-bus",
  "atomos-cache",
  "atomos-cargo",
  "atomos-catalogue",
@@ -2340,6 +2344,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",
+ "atomos-bus",
  "atomos-cache",
  "atomos-catalogue",
  "atomos-composition",

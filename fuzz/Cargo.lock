@@ -285,6 +285,7 @@ dependencies = [
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-confinement",
  "atomos-dbus",
  "atomos-error",
@@ -295,6 +296,8 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-version",
+ "atomos-xml",
+ "atomos-yaml",
  "bitflags",
  "thiserror",
 ]
@@ -725,6 +728,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-read",
  "atomos-backup-moment",
+ "atomos-bus",
  "atomos-cache",
  "atomos-cargo",
  "atomos-catalogue",
