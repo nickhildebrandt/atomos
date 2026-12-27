@@ -732,10 +732,10 @@ fn debian(tree: &Tree, workspace: &Metadata, said: &mut Said) {
     if found {
         return;
     }
+    // Read by the one reader of a lock.
     let ring = tree.file("Cargo.lock").is_some_and(|lock| {
-        String::from_utf8_lossy(lock)
-            .lines()
-            .any(|line| line == "name = \"ring\"")
+        atomos_cargo::lock::read(&String::from_utf8_lossy(lock))
+            .is_ok_and(|lock| lock.packages.iter().any(|package| package.name == "ring"))
     });
     said.note(if ring {
         // Not a -sys crate, and C of its own all the same: under rustls,
@@ -1209,7 +1209,10 @@ mod tests {
         assert!(said.failed[1].starts_with("zstd-sys is not asked for pkg-config"));
         let mut said = Said::default();
         let mut lock = Tree::new();
-        lock.insert("Cargo.lock", "[[package]]\nname = \"ring\"\n");
+        lock.insert(
+            "Cargo.lock",
+            "version = 4\n\n[[package]]\nname = \"ring\"\nversion = \"0.17.14\"\n",
+        );
         debian(&lock, &graph(&[("zstd-sys", &["pkg-config"])]), &mut said);
         assert!(said.failed.is_empty() && said.noted[0].contains("ring still compiles its own C"));
         let mut said = Said::default();

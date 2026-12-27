@@ -300,6 +300,11 @@ const TESTS: &[common::Named] = &[
         "a child that is ending as its program ends is no finding",
         left::ending_children_are_no_finding,
     ),
+    (
+        "a plan's crates are laid read-only, every write a build script tries into one refused \
+         by the kernel, and a crate not the one pinned refused before anything runs",
+        realise::a_laid_crate_is_read_only_and_only_the_one_pinned,
+    ),
     ("a program asked a question answers it", answers),
     (
         "what a build hands its programs lasts from run to run and goes with it, and its pool \
@@ -397,6 +402,11 @@ const TESTS: &[common::Named] = &[
     (
         "a mount point that is a link in the image is refused",
         a_link_where_a_mount_goes,
+    ),
+    (
+        "a place the grant names read-only is read, and every write there is refused by the \
+         kernel, the crate as it was laid",
+        seen_read_only,
     ),
     (
         "the tree kept from run to run is the image at every run",
@@ -2120,6 +2130,87 @@ fn a_link_where_a_mount_goes(work: &Path) {
         "{}",
         atomos_error::said(&error)
     );
+}
+
+/// Verifies: REQ-ECOSYSTEM-11. Technique: fault-injection -- each write
+/// into a place named read-only. Oracle: specification -- `mount(2)`'s
+/// `MS_RDONLY`: every write refused with `EROFS`.
+///
+/// The crates a cargo build compiles, laid in the tree and named read-only
+/// for the run, as the facility's grant names them: read as laid; each
+/// write a build script could try -- a line appended, a file made, one
+/// taken away, a mode changed -- refused by the kernel, and the crate as
+/// it was laid, so that a crate
+/// changed between laying and building cannot occur. A place the tree does
+/// not hold is made for the run and gone after it; a name that is no place
+/// is refused before any program runs.
+fn seen_read_only(work: &Path) {
+    const LAID: &[u8] = b"pub fn a() {}\n";
+    let sandbox = sandbox_in(work);
+    let mut tree = with_a_shell();
+    tree.write("/crates/a-1.0.0/src/lib.rs", LAID, 0o644)
+        .expect("written");
+    let crates = ["/crates".to_owned()];
+    sandbox
+        .run_reading(
+            &mut tree,
+            &shell("cat /crates/a-1.0.0/src/lib.rs > /seen"),
+            (&path_only(), ROOM),
+            &crates,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(tree.read("/seen"), Some(LAID));
+    for script in [
+        "echo changed >> /crates/a-1.0.0/src/lib.rs",
+        "touch /crates/a-1.0.0/made-by-a-build-script",
+        "rm /crates/a-1.0.0/src/lib.rs",
+        "chmod 0777 /crates/a-1.0.0/src/lib.rs",
+    ] {
+        let error = sandbox
+            .run_reading(&mut tree, &shell(script), (&path_only(), ROOM), &crates)
+            .expect_err(script);
+        assert!(
+            atomos_error::said(&error).contains("Read-only file system"),
+            "{script}: {}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            tree.read("/crates/a-1.0.0/src/lib.rs"),
+            Some(LAID),
+            "{script}"
+        );
+        assert!(
+            tree.read("/crates/a-1.0.0/made-by-a-build-script")
+                .is_none()
+        );
+    }
+    sandbox
+        .run_reading(
+            &mut tree,
+            &shell("test -d /nowhere/deep"),
+            (&path_only(), ROOM),
+            &["/nowhere/deep".to_owned()],
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        !tree.entries().contains_key("nowhere"),
+        "a place made for the run is gone after it"
+    );
+    for named in ["crates", "/crates/../etc", "/crates//a", "/"] {
+        let error = sandbox
+            .run_reading(
+                &mut tree,
+                &shell("true"),
+                (&path_only(), ROOM),
+                &[named.to_owned()],
+            )
+            .expect_err(named);
+        assert!(
+            atomos_error::said(&error).contains("is no place of the tree to see read-only"),
+            "{named}: {}",
+            atomos_error::said(&error)
+        );
+    }
 }
 
 /// What a test wants of a run: the tree afterwards.
