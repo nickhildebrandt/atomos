@@ -1195,6 +1195,10 @@ const FORGED: &str = "a_root_s_stream_that_names_the_steerer_s_unit_records_noth
 /// retention.
 #[test]
 #[ignore = "an oracle: needs systemd-journald, journalctl, systemd-notify, unshare and timeout, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_root_s_stream_that_names_the_steerer_s_unit_records_nothing() {
     if std::env::var_os(FORGER).is_some() {
         eprintln!("<5>[clock-stepped] the clock stepped by 1000 nanoseconds");
