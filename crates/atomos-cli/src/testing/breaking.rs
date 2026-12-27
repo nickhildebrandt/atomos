@@ -644,6 +644,7 @@ mod tests {
         assert_eq!(broken_summary("gw.efi", &claims[..1]), passed);
     }
 
+    /// Verifies: REQ-TEST-863.
     #[test]
     fn a_claim_that_does_not_hold_in_the_breaking_boot_is_a_red_of_its_own_and_first() {
         // QA's effect of a474931de2 on 2026-12-27: a cluster member's
