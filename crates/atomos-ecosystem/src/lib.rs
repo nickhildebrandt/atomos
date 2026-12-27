@@ -255,14 +255,14 @@ impl Admitted {
 
 /// The `N` bytes `encoded` is, standard base64 as Subresource Integrity and
 /// `go.sum` write a hash (RFC 4648 section 4), read exactly: padded, and
-/// written back the same -- the last character's unused bits nought -- so
+/// the canonical text alone -- the last character's unused bits nought --
+/// which [`atomos_cryptography::base64::decode`] takes and nothing else, so
 /// that one hash has one spelling.
 fn exactly<const N: usize>(encoded: &str) -> Option<[u8; N]> {
-    let bytes = atomos_cryptography::base64::decode(encoded).ok()?;
-    if atomos_cryptography::base64::encode(&bytes) != encoded {
-        return None;
-    }
-    bytes.try_into().ok()
+    atomos_cryptography::base64::decode(encoded)
+        .ok()?
+        .try_into()
+        .ok()
 }
 
 /// `host` as one name is spelled once: in lower case, without the trailing
