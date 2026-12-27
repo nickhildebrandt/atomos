@@ -773,6 +773,91 @@ pub(super) mod tests {
         }]
     }
 
+    /// What the stand-in zlib defines ([`zlib`]): each symbol at its address
+    /// in its section, sized, bound and seen as its table says.
+    fn zlib_defined() -> Vec<Symbol> {
+        let sized = |mut symbol: Symbol, size, binding, visibility| {
+            symbol.size = size;
+            symbol.binding = binding;
+            symbol.visibility = visibility;
+            symbol
+        };
+        // A definition at its address in its section, the first.
+        let at = |mut symbol: Symbol, value| {
+            symbol.value = value;
+            symbol.section = 1;
+            symbol
+        };
+        let global = (Binding::Global, Visibility::Default);
+        vec![
+            at(
+                sized(
+                    symbol(
+                        "deflate",
+                        Some(("ZLIB_1.2.0", false, false)),
+                        Kind::Function,
+                    ),
+                    100,
+                    global.0,
+                    global.1,
+                ),
+                0x1000,
+            ),
+            at(
+                sized(
+                    symbol(
+                        "deflate_old",
+                        Some(("ZLIB_1.0", true, false)),
+                        Kind::Function,
+                    ),
+                    90,
+                    global.0,
+                    global.1,
+                ),
+                0x1000,
+            ),
+            at(
+                sized(
+                    symbol("z_errmsg", Some(("ZLIB_1.0", false, false)), Kind::Object),
+                    80,
+                    Binding::Global,
+                    Visibility::Protected,
+                ),
+                0x2008,
+            ),
+            at(
+                sized(
+                    symbol("z_slot", None, Kind::ThreadLocal),
+                    8,
+                    Binding::Weak,
+                    Visibility::Default,
+                ),
+                0x10,
+            ),
+            at(
+                sized(
+                    symbol("z_one", None, Kind::Indirect),
+                    0,
+                    Binding::Unique,
+                    Visibility::Default,
+                ),
+                0x1100,
+            ),
+            at(
+                sized(
+                    of(
+                        "libc.so.6",
+                        symbol("stdout", Some(("GLIBC_2.2.5", false, false)), Kind::Object),
+                    ),
+                    8,
+                    global.0,
+                    global.1,
+                ),
+                0x3000,
+            ),
+        ]
+    }
+
     /// Verifies: REQ-IMAGE-3. Technique: partition. Oracle: specification.
     /// A library's interface is every symbol another object may bind to, each
     /// at its version -- its default or a hidden one --, with what it is, how
@@ -789,83 +874,10 @@ pub(super) mod tests {
             symbol.visibility = visibility;
             symbol
         };
-        // A definition at its address in its section, the first.
-        let at = |mut symbol: Symbol, value| {
-            symbol.value = value;
-            symbol.section = 1;
-            symbol
-        };
-        let global = (Binding::Global, Visibility::Default);
         assert_eq!(
             read,
             Symbols {
-                defined: vec![
-                    at(
-                        sized(
-                            symbol(
-                                "deflate",
-                                Some(("ZLIB_1.2.0", false, false)),
-                                Kind::Function
-                            ),
-                            100,
-                            global.0,
-                            global.1
-                        ),
-                        0x1000
-                    ),
-                    at(
-                        sized(
-                            symbol(
-                                "deflate_old",
-                                Some(("ZLIB_1.0", true, false)),
-                                Kind::Function
-                            ),
-                            90,
-                            global.0,
-                            global.1
-                        ),
-                        0x1000
-                    ),
-                    at(
-                        sized(
-                            symbol("z_errmsg", Some(("ZLIB_1.0", false, false)), Kind::Object),
-                            80,
-                            Binding::Global,
-                            Visibility::Protected
-                        ),
-                        0x2008
-                    ),
-                    at(
-                        sized(
-                            symbol("z_slot", None, Kind::ThreadLocal),
-                            8,
-                            Binding::Weak,
-                            Visibility::Default
-                        ),
-                        0x10
-                    ),
-                    at(
-                        sized(
-                            symbol("z_one", None, Kind::Indirect),
-                            0,
-                            Binding::Unique,
-                            Visibility::Default
-                        ),
-                        0x1100
-                    ),
-                    at(
-                        sized(
-                            of(
-                                "libc.so.6",
-                                symbol("stdout", Some(("GLIBC_2.2.5", false, false)), Kind::Object)
-                            ),
-                            8,
-                            global.0,
-                            global.1
-                        ),
-                        0x3000
-                    ),
-                ],
+                defined: zlib_defined(),
                 undefined: vec![
                     of(
                         "libc.so.6",
