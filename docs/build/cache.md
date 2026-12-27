@@ -425,6 +425,7 @@ named with it, and kept. What names it is a signed list or a pin:
 | A recipe's source | Its module's pin, which the publisher's signed list of checksums names |
 | A toolchain's part, a crate | The toolchain's signed manifest; the crate's lock file |
 | A registry's blob | The manifest that names it, by its digest |
+| A file of a finished release a recipe keeps (`Facility::keep_file`), the firmware's | The recipe's result, its manifest, by its SHA-256 and size; the release by its pin ([kernel](../modules/kernel.md)) |
 | A package a project's command builds with, and a crate or module a program atomos itself ships is built with | The lock its ecosystem's tool wrote -- `package-lock.json` by the SHA-512 or SHA-256 of each entry, `Cargo.lock` by each crate's SHA-256, `go.sum` by each module's `h1:` ([decision 0326](../decisions/0326-a-project-s-build-time-commands.md) point 21; [the specification](../specification/ecosystem.md)) |
 
 Debian's packages are kept in `packages/pool`, as `<sha256>.deb` -- each its
@@ -626,8 +627,12 @@ before the record is put in place, so that a build killed between the two
 leaves the record before it, and that record's root, as they were. A step
 served from the cache brings what it used when it ran, kept beside its
 result, so a build all of whose steps are kept still reaches the packages
-and the recipe they were made of. A record kept is a build that can be made
-again from it ([built from a record](../../manual/src/concepts/building-from-a-record.md)): what
+and the recipe they were made of; a recipe served brings in the same way
+what it kept while it was built -- the firmware's manifest every file of
+the releases it names by hash, of which each machine takes a few -- so
+that what one machine leaves is still there for the next. A record kept is
+a build that can be made again from it
+([built from a record](../../manual/src/concepts/building-from-a-record.md)): what
 it reached is still there, and what was let go of it is fetched again from
 snapshot.debian.org.
 
