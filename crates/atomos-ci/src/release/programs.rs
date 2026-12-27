@@ -784,10 +784,11 @@ fn target_directory(cargo: &Program) -> Result<PathBuf, Error> {
             .clone()
             .args(["metadata", "--format-version", "1", "--no-deps", "--locked"]);
     let said = answered(&metadata)?;
-    let read: atomos_json::Value = atomos_json::from_str(&said).map_err(|source| Error::Message {
-        line: said.clone(),
-        why: atomos_error::said(&source),
-    })?;
+    let read: atomos_json::Value =
+        atomos_json::from_str(&said).map_err(|source| Error::Message {
+            line: said.clone(),
+            why: atomos_error::said(&source),
+        })?;
     read.get("target_directory")
         .and_then(atomos_json::Value::as_str)
         .map(PathBuf::from)
