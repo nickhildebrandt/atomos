@@ -1792,10 +1792,23 @@ it runs, until the machine has taken the address it hands; beyond a
 provider, until anything of the machine's session arrives; beside the
 machine at its fixed address, until the machine answers for that address on
 the wire -- one ARP request a second (`busybox arping`), which no firewall
-of the machine's filters. Where the machine does not come, every claim asked
-of it there fails saying so (`not asked: the machine was not there at
-10.9.0.20 on lab within 180s of the prober standing there`): that nothing
-answers, of a machine that is not there, is no answer. Before, it asked as
+of the machine's filters. On a network it is the machine's client on, the
+machine is there once it hands the prober an address: one exchange of
+busybox's DHCP client after another, for the same three minutes. Where the
+machine does not come, every claim asked of it there, or from there --
+through the machine to another network too -- fails saying so (`not asked:
+the machine was not there at 10.9.0.20 on lab within 180s of the prober
+standing there`; `not asked: the machine handed the prober no address on
+voice within 180s: 12 exchanges of DHCP brought none, the last saying
+"udhcpc: no lease, failing"; the prober's card there, wire in probe2, stood
+as "wire@if3 UP"`): that nothing answers, of a machine that is not there, is
+no answer. No route leaves a wire the prober holds no address on: the
+kernel would refuse the machine as a gateway no route of the namespace
+reaches. Before, a lease that never came was given up without a word, the
+first route from that wire was refused ("Nexthop has invalid gateway"), and
+that refusal stood instead of the cause, for every network at once (the
+threat feeds' gateway, 2026-12-25, whose DHCP server of `voice` never
+answered). And before that, it asked as
 soon as it stood beside a machine with a fixed address -- on one whose
 encrypted pool and vault took 95 s to its network, its window closed 150 ms
 before the card had its address, the receiver of pushed versions, listening
