@@ -2809,6 +2809,7 @@ mod tests {
             [
                 ("atomos-compositor".to_owned(), "smallvec".to_owned()),
                 ("atomos-init".to_owned(), "thiserror".to_owned()),
+                ("atomos-power".to_owned(), "rustix".to_owned()),
                 ("atomos-time".to_owned(), "serde".to_owned())
             ]
         );
