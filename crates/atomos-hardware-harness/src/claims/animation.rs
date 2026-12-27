@@ -97,13 +97,13 @@ use atomos_frametrace::marker::Marker;
 use atomos_frametrace::run::{self, Run};
 use atomos_frametrace::trace;
 use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Recording, Typing};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// The requirements the claims trace to.
@@ -342,7 +342,7 @@ enum Undriven {
 /// The claim asked of the machine: of the desktop it runs, and of none
 /// the claims do not know.
 #[must_use]
-pub fn run(animation: Animation, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(animation: Animation, machine: &Machine, settings: &Settings) -> Conclusion {
     let desktop = match desktop(machine) {
         Ok(desktop) => desktop,
         Err(error) => return refused(animation, &error),
@@ -358,7 +358,7 @@ pub fn run(animation: Animation, machine: &Machine, settings: &Settings) -> Reco
 
 /// The claim for `animation` not asked, for `error`: nothing pressed.
 #[must_use]
-pub fn refused(animation: Animation, error: &Error) -> Record {
+pub fn refused(animation: Animation, error: &Error) -> Conclusion {
     record(
         animation,
         Verdict::Unmet,
@@ -374,8 +374,8 @@ fn record(
     verdict: Verdict,
     measures: Vec<Measure>,
     evidence: Vec<String>,
-) -> Record {
-    Record {
+) -> Conclusion {
+    Conclusion {
         claim: animation.word().to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -396,7 +396,7 @@ pub fn measured(
     desktop: &Desktop,
     runs: u32,
     drive: &mut (impl Typing + Recording),
-) -> Record {
+) -> Conclusion {
     let failed = |verdict, why: String| record(animation, verdict, Vec::new(), vec![why]);
     let node = match drive.attach_keyboard() {
         Ok(node) => node,
@@ -482,7 +482,7 @@ fn ran(
 }
 
 /// The runs' traces, `texts`, judged one by one and together.
-fn judged(animation: Animation, desktop: &Desktop, node: &str, texts: &[String]) -> Record {
+fn judged(animation: Animation, desktop: &Desktop, node: &str, texts: &[String]) -> Conclusion {
     let settings = run::Settings {
         start: desktop.start,
         ..run::Settings::lasting(nanoseconds(animation.duration(desktop)))
@@ -606,12 +606,12 @@ mod tests {
     use atomos_frametrace::marker::Marker;
     use atomos_frametrace::scene::Scene;
     use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
+    use atomos_test_record::{Conclusion, Verdict};
 
     use super::{ATOMOS, Animation, Error, REQUIREMENTS, RUNS, desktop, measured, run};
     use crate::command::Settings;
     use crate::injection::{self, Blanks, Drive, Recording, Typing};
     use crate::machine::Machine;
-    use crate::record::{Record, Verdict};
 
     /// How the keyboard's attaching ends.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -716,7 +716,7 @@ mod tests {
         [format!("key {key} true"), format!("key {key} false")]
     }
 
-    fn measure(record: &Record, name: &str) -> Option<i64> {
+    fn measure(record: &Conclusion, name: &str) -> Option<i64> {
         record
             .measures
             .iter()
