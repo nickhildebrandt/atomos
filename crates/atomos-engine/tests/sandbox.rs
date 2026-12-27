@@ -492,6 +492,7 @@ const TESTS: &[common::Named] = &[
 ];
 
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
@@ -2519,6 +2520,7 @@ fn replaced_while_it_runs(work: &Path) {
 /// starts the outermost part itself -- and a program run in it. Succeeds
 /// where what the program wrote came back, and says why it did not.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
@@ -2724,6 +2726,7 @@ fn killed_leaves_nothing(work: &Path) {
 /// run once, leaving a tree of the range's ids, and runs a program that
 /// sleeps -- killed, `SIGKILL` by itself, once the program says it runs.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
@@ -2766,6 +2769,7 @@ fn killed_build(beside: &Path) -> ExitCode {
 /// anything else it left running are handed here as the build ends. Says
 /// how the build ended and how many it left; succeeds where it was killed.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"

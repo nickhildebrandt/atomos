@@ -50,7 +50,7 @@ pub(crate) fn padded(data: &[u8]) -> Vec<u8> {
 }
 
 /// `bytes` compressed by gzip, as a forge serves its archive, by the one
-/// encoder (C-FORMATS-1).
+/// encoder (C-TECHNOLOGIES-1).
 pub(crate) fn gzipped(bytes: &[u8]) -> Vec<u8> {
     let mut encoder = atomos_archive_encoder::Encoder::new(
         atomos_archive_encoder::Encoding::Gzip(atomos_archive_methods::Gzip(1)),

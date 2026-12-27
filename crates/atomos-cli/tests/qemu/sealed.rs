@@ -35,6 +35,10 @@ use crate::{
 };
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots() {
     // Decision 0065 on a booted machine with no pool, and so no vault that
     // keeps its host key: the first boot makes the key and seals it to the
@@ -494,6 +498,10 @@ fn first_without_a_tpm(at: &Path, firmware: &Firmware) {
 /// `atomos-modules`' `tests/ssh.rs`: the console's lines come by two ways,
 /// the journal's and systemd's own, and their order on it is no order of
 /// events.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn cut_while_sealing(at: &Path, firmware: &Firmware, tpm: Tpm<'_>) {
     const SEALING: &str = "the SSH host key made at this start may be sealed";
     let (machine, _port) = started_on(at, "cut-while-sealing", firmware, tpm, &[]);
@@ -761,6 +769,10 @@ fn started_on(
 /// and the one Ed25519 host key it showed a client before it was powered
 /// off -- none where it was to serve none, which one
 /// scan answers once the boot is over.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn booted_sealing(
     at: &Path,
     name: &str,
@@ -847,6 +859,10 @@ const IMA_PCR: u32 = 10;
 /// (roadmap M4.238): exact, not a count below its bound -- a session
 /// failed with any other code is red at its first, and so is one no
 /// unseal that succeeded follows.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn opened_once_every_failure_read_again(kept: &Path) {
     let given = std::fs::read_to_string(
         atomos_qemu::tpm::Tpm::named(kept, "tpm")
