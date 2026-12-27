@@ -1,0 +1,1957 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `sr@latin`:
+# 1952 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	\u{20} Ivan Petrovic https://launchpad.net/~ivanpetrovic\n  Kosava https://launchpad.net/~kosava\n  Launchpad Translations Administrators https://launchpad.net/~rosetta\n  Michael Hoth https://launchpad.net/~hoth-einbeck\n  Marko M. Kostić https://launchpad.net/~marko-m-kostic\n  Miroslav Nikolić https://launchpad.net/~lipek\n\nSrpski tim na Gnomovoj prevodilačkoj platformi:\n  Borisav Živanović <borisavzivanovic@gmail.com>\n  Marko M. Kostić <marko.m.kostic@gmail.com>\n  https://gnom.srb - prevod Gnoma na srpski jezik.
+360	%-d. %B %Y.
+360	%A, %R
+360	%A, %R:%S
+360	%A, %e. %B %Y.
+360,1024	%A, %e. %b, %R
+360	%A, %e. %b, %R:%S
+360	%A, %e. %b, %l:%M
+360	%A, %e. %b, %l:%M:%S
+360,980	%A, %e.%m.%Y. %l:%M %P
+360	%A, %l:%M
+360	%A, %l:%M:%S
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360,800	%a %l:%M %p
+360,800	%b %d %Y
+360,800	%b %d %l:%M %p
+360,1050	%b %e
+360	%d
+360,980	%d %%
+360,890	%d datoteka je premeštena u smeće
+360,890	%d datoteka je premešteno u smeće
+360,890	%d datoteke su premeštene u smeće
+360,800	%d tačaka po inču
+360,800	%d tačaka po inču (beleška)
+360,800	%d tačaka po inču (podrazumevano)
+360,800	%d tačaka po inču (visoka rezolucija)
+360	%d-bit
+360	%d-bita
+360	%d-bitova
+360,980	%e. %B %Y. %R
+360	%l:%M
+360	%l:%M:%S
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - uređivač teksta
+360,800	%s (LIB %u)
+360	%s (administrator)
+360	%s (nova)
+360,1050	%s / %s
+360,870	%s dana
+360,870	%s minut
+360,870	%s minuta
+360,870	%s sat kasnije
+360,870	%s sat ranije
+360,870	%s sata kasnije
+360,870	%s sata ranije
+360,870	%s sati kasnije
+360,870	%s sati ranije
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Uspavan do %s
+360	%u od %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%uw%ud
+360	06
+360,870	1 m
+360,870	1 minut
+360,870	1 č
+360,870	10 minuta
+360,800	10s
+360,870	15 m
+360,870	15 minuta
+360	16-bita
+360,870	2 m
+360,870	20 minuta
+360,870	3 m
+360,870	30 m
+360,870	30 minuta
+360	32-bita
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minuta
+360	64-bita
+360	8-bita
+360,980	;Network;Wireless;mreza;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;mreža;bežična;vaj-faj;ip;lan;širokopojasna;DNS;hotspot;mreža;bežična;vaj-faj;ip;lan;širokopojasna;
+360,720	<b>Nisam uspeo da pokrenem</b> — %s
+360,720	<b>Samo za čitanje</b> — Naredba je izašla
+360,720	<b>Samo za čitanje</b> — Naredba je izašla sa šifrom %i
+360	=
+360,980	AM / _PM
+360,960	ARHIVA
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	Administrator
+360,800	Ak_tivni procesi
+360,800	Ako je izabrano, Praćenje Sistema će raditi u Solarisovom režimu rada gde je procesorsko vreme zadatka podeljeno sa ukupnim brojem procesora. U suprotnom, radiće u Iriks režimu.
+360,800	Ako je izabrano, pratilac sistema će prikazati grafik procesora kao grafik naslagane oblasti umesto linijskog grafika.
+360,800	Ako je izabrano, pratilac sistema će prikazati grafik procesora, memorije, mreže i diska kao meki grafik umesto linijskog grafika.
+360,960	Ako je izabrano, prikazaće kolonu putanje u glavnom prozoru.
+360,960	Ako je izabrano, prikazaće kolonu veličine u glavnom prozoru.
+360,960	Ako je izabrano, prikazaće kolonu vremena u glavnom prozoru.
+360,960	Ako je izabrano, prikazaće kolonu vrste u glavnom prozoru.
+360	Ako je omogućeno onda će uređivač teksta pokušati da pronađe podešavanje datoteke iz modelines, editorconfig ili podrazumevanih podešavanja svakog jezika ponaosob.
+360	Ako je omogućeno, minijaturni pregled koda biće prikazan na strani uređivača.
+360	Ako je omogućeno, trenutni red biće istaknut.
+360,800	Ako ne sačuvate izmene će biti izgubljene zauvek.
+360	Akri
+360	Aktivnosti
+360,870	Al_arm
+360,720	Aplikacija
+360	Apsolutna vrednost
+360	Apsolutna vrednost [||]
+360	Argument nije definisan za nulu
+360,960	Arhiva
+360,960	Arhiva nije pronađena
+360	Astronomske jedinice
+360	Atomska i nuklearna
+360,800	Automatski
+360,980	Automatsko vreme i _datum
+360	Avogadrov broj
+360,1050	Ažurirano pre %d dan.
+360,1050	Ažurirano pre %d dana.
+360,1050	Ažurirano pre %d mesec.
+360,1050	Ažurirano pre %d meseca.
+360,1050	Ažurirano pre %d meseci.
+360,1050	Ažurirano pre %d minut.
+360,1050	Ažurirano pre %d minuta.
+360,1050	Ažurirano pre %d nedelja.
+360,1050	Ažurirano pre %d nedelje.
+360,1050	Ažurirano pre %d sat.
+360,1050	Ažurirano pre %d sata.
+360,1050	Ažurirano pre %d sati.
+360,1050	Ažurirano pre jedne nedelje.
+360,1050	Ažurirano pre jednog dana.
+360,1050	Ažurirano pre jednog meseca.
+360,1050	Ažurirano pre jednog minuta.
+360,1050	Ažurirano pre jednog sata.
+360,1050	Ažurirano upravo sada.
+360,720	B_eskonačna istorija
+360	Backspace
+360	Bajtova
+360	Bar
+360	Bar,bar,Bar,bar
+360,980	Baterija
+360,800	Bezbednosni kontekst
+360,980	Bežična
+360	Binarni logaritam
+360	Binarno
+360,960	Bira sve
+360	Bita
+360	Bitski I
+360	Bitski ILI
+360	Bitski NI
+360	Bitski NILI
+360	Bitsko NE
+360	Bitsko ekskluzivno ILI
+360	Bitsko ekskluzivno NILI
+360,980	Blutut
+360,980	Blutut je ugašen
+360,800	Boje procesora
+360	Bolcmanova konstanta
+360	Brisanje
+360	Britanska temperaturna jedinica
+360	Britanske pinte
+360	Britanski galoni
+360,960	Briše datoteke ili fascikle iz arhive
+360,890	Brišem %'d datoteke
+360,890	Brišem %'d datoteku
+360,960	Brišem datoteke iz „%s“
+360,890	Brišem datoteku
+360,890	Brišem „%s“
+360	Broj _decimala
+360	Broj cifara prikazan posle decimalnog zareza
+360,960	Broj datoteka
+360,980	Broj izdanja prikaza
+360,720	Broj linija i_storije
+360	Broj perioda
+360	Broj razmaka za uvlačenje ili -1 za korišćenje širine tabulatora.
+360	Bruma
+360	Bruto marža
+360	Brzina
+360,800	Brzina primanja
+360,800	Brzina slanja
+360	Brzina svetlosti
+360,870	Brzo pokretanje
+360,870	Budilnik
+360,870	Budilnik %s je propušten
+360,870	Budilnik je propušten
+360,870	Budilnik zvoni
+360,870	Budilnik će se uključiti za %s
+360	Buduća vrednost
+360	Buvre
+360,980	Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;kartica;mikrofon;jačina zvuka;iščezavanje;balans;ravnoteža;blutut;slušalice;zvuk;izlaz;ulaz;kartica;mikrofon;jačina zvuka;iščezavanje;balans;ravnoteža;blutut;slušalice;zvuk;izlaz;ulaz;
+360	Celobrojni deo
+360	Celzijusi
+360	Cena
+360	Centimetri
+360,980	Clock;Timezone;Location;sat;vremenska zona;mesto;
+360,800	Crtaj grafik procesora kao _umekšani grafik
+360,720	Ctrl-click da se otvori:\n%s
+360,720	DIRNAZIV
+360,890	Da izbacim smeće?
+360	Da li da se u prikazanoj vrednosti prikazuju prateće nule posle decimalnog zareza.
+360,890	Da li da trajno obrišem „%s“?
+360,890	Da li da upravljački prozor bude podrazumevano uvećan.
+360,1050	Da li je prozor uvećan
+360,870	Da li je prozor uvećan.
+360,890	Da li navigacioni prozor treba da bude uvećan
+360	Da li treba koristiti podrazumevani sistemski font utvrđene širine.
+360,800	Da li treba praviti video ili slike
+360	Da li treba prelamati tekst.
+360	Da li treba prikazati broj reda pored svakog reda.
+360	Da li treba prikazati liniju margine na desnoj strani uređivača.
+360,800	Da li treba prikazati vođice slaganja prilikom korišćenja kamere
+360,800	Da li treba pustiti zvuk škljocanja tokom fotografisanja
+360,800	Da li treba snimati zvuk tokom snimanja videa
+360,800	Da li treba čuvati slike kao png ili jpeg
+360	Da li uređivač treba ubacivati više znakova razmaka umesto tabulatora.
+360,960	Da li će biti prikazana bočna površ ili ne.
+360,800	Da li će biti prikazani podaci o svim sistemima datoteka
+360,800	Da li će biti prikazani podaci o svim sistemima datoteka, uključujući i vrste sistema datoteka „autofs“ i „procfs“. Korisno je za dobavljanje spiska svih trenutno priključenih sistema datoteka.
+360,960	Da li će stavke biti poređane po rastućem ili opadajućem redu. Moguće vrednosti su: „ascending“ — rastuće, „descending“ — opadajuće.
+360,890	Da li želite trajno da obrišete %'d izabrane stavke?
+360,890	Da li želite trajno da obrišete %'d izabranih stavki?
+360,890	Da li želite trajno da obrišete %'d izabranu stavku?
+360,890	Da li želite trajno da obrišete izabranu stavku?
+360	Da očistim datoteku sa istorijatom?
+360,800	Da sačuvam dokument pre nego što izađem?
+360,960	Da zamenim datoteku „%s“?
+360,720	Da zatvorim jezičak?
+360,720	Da zatvorim prozor?
+360	Daljina u znakovima na kojoj će desna margina biti prikazana.
+360,800	Danas u %l:%M %p
+360	Dani
+360	Danilo Šegan\nIgor Nestorović\nSlobodan D. Sredojević\nBranko Kokanović\nMiroslav Nikolić\nMarko M. Kostić\n\nhttps://gnom.srb — prevod Gnoma na srpski jezik
+360,890	Danilo Šegan <danilo@prevod.org>\nMiloš Popović <gpopac@gmail.com>\nMiroslav Nikolić <miroslavnikolic@rocketmail.com>\nMarko M. Kostić <marko.m.kostic@gmail.com>\nBorisav Živanović <borisavzivanovic@gmail.com>\n\nhttps://gnom.srb — prevod Gnoma na srpski jezik.
+360,960	Datoteka
+360	Datoteka na disku je promenjena
+360,960	Datoteka pod nazivom „%s" već postoji.\n\n%s
+360,960	Datoteka pod nazivom „%s“ već postoji.  Da li želite da je zamenite?
+360,800	Datoteka sa nazivom „%s“ već postoji.  Da li želite da je zamenite?
+360,890	Datoteka sa ovim nazivom već postoji
+360,960	Datoteka već postoji u „%s“.  Ukoliko je zamenite prepisaćete njen sadržaj.
+360	Datoteka: %s
+360,890	Datoteke
+360,890	Datoteke sa zvezdicom
+360,890	Datoteke čiji naziv počinje sa znakom „.“ su skrivene
+360,980	Datum i _vreme
+360,980	Datum i vreme
+360,890,960	Datum izmene
+360	Decimalno
+360	Definisane funkcije
+360	Definisane promenljive
+360	Dekade
+360	Dekadni logaritam
+360,800	Deljena memorija
+360	Deljenje (÷)
+360	Deljenje nulom nije definisano
+360	Deljenje po modulu
+360,800	Deljeno prljavo
+360,800	Deljeno čisto
+360	Dielektrična konstanta vakuuma
+360	Digitalno skladište
+360,800	Direktorijum
+360,800	Direktorijum za čuvanje datoteka
+360,800	Direktorijum za čuvanje datoteka. Ako nije postavljeno podrazumeva se direktorijum za dokumente.
+360,800	Disk
+360,1050	Dnevna prognoza
+360,960	Dobavljam spisak datoteka
+360,1050	Dobro došli u Vreme!
+360,870	Dod_aj svetski sat
+360,960	Dodaj
+360,870	Dodaj budi_lnik
+360,870	Dodaj budilnik
+360,960	Dodaj datoteke
+360,960	Dodaj datoteke u arhivu
+360	Dodaj funkciju
+360,780	Dodaj snimanja
+360,870	Dodaj svetski sat
+360,960	Dodaje datoteke pitajući za naziv arhive i izlazi iz programa
+360,960	Dodaje datoteke u zadatu arhivu i izlazi iz programa
+360,960	Dodajem datoteke u „%s“
+360	Dodatne funkcije
+360	Dok
+360	Dokument je obnovljen
+360	Dokumenti
+360,780	Dostupni kanali
+360,890	Došlo je do greške pri kopiranju datoteke u „%s“.
+360,890	Došlo je do greške pri premeštanju u „%s“.
+360,890	Došlo je do greške pri stvaranju fascikle u „%s“.
+360,870	Dremaj
+360,960	Druga datoteka sa ovim nazivom već postoji u „%s“.
+360,800	Držač papira je prazan
+360,800	Dušan Marjanović\nDanilo Šegan\nSlobodan D. Sredojević\nMiloš Popović\nBranko Kokanović\nMiroslav Nikolić\nMarko Kostić\nPrevod.org — prevod na srpski jezik.
+360	Dužina
+360	Dvojni komplement je definisan samo za pozitivne cele brojeve
+360	Dvostruko-opadajuće umanjenje
+360	Dvoum
+360	Džul
+360,980	Ekrani
+360	Eksabajta
+360	Eksabita
+360	Eksibibajta
+360	Eksibibita
+360	Eksponencijalna funkcija
+360	Eksponent [^ ili **]
+360,960	Ekstenzija
+360	Elektromagnetizam
+360	Elektron volta
+360	Elementarno naelektrisanje
+360	Energija
+360	Erg
+360,960	FASCIKLA
+360,780	FLAC
+360	Faktorijel [!]
+360	Faktorizacija
+360	Faktorišite [Ktrl+F]
+360	Farenhajti
+360,960	Fascikla
+360,890	Fascikla je prazna
+360	Fascikla koja je korišćena poslednji put u prozorčićima čuvanja.
+360,960	Fascikla pod nazivom „%s" već postoji.\n\n%s
+360,890	Fascikla sa ovim nazivom već postoji
+360,960	Fascikle
+360,890	Fascikle čiji naziv počinje sa znakom „.“ su skrivene
+360	Finansijski
+360	Finansijski izraz
+360	Finansijski režim podržava nekoliko izračunavanja, uključujući periodičnu kamatnu stopu, sadašnju i buduću vrednost, dvostruko opadanje i pravolinijsko umanjenje, i mnoge druge.
+360,960	Fokus na lokaciju
+360,720	Font
+360,720	Font nije postavljen
+360,800	Format datoteke koji se koristi za čuvanje slika
+360	Format rezultata
+360,800	Fotografija od {date}
+360,800	Funkcija grafika resursa vam pokazuje brzi pregled dešavanja na vašem računaru prikazujući nedavno korišćenje mreže, memorije i procesora.
+360	Funkcija zaokruživanja je definisana samo za cele brojeve
+360	Funkcija zaokruživanja naniže je definisana samo za cele brojeve
+360	Funkcija zaokruživanja naviše je definisana samo za cele brojeve
+360	Funkcija „%s“ nije određena
+360	Funkcija „%s“ prihvata %d argumenata
+360	Funkcija „%s“ prihvata %d argument
+360	Funkcija „%s“ prihvata %d argumenta
+360	Funkcija „%s“ prihvata 1 ili 2 argumenta
+360	Funkcija „%s“ prihvata jedan argument
+360	Funkcija „%s“ prihvata najmanje dva argumenta
+360	Funte
+360	Funti po kvadratnom inču
+360,800	Galerija
+360	Gibibajta
+360	Gibibita
+360	Gigabajta
+360	Gigabita
+360	Gigaherc
+360,720,780,800,870,890,960,980,1050	Glavni meni
+360	Glavnica
+360	Godine
+360,960	Gore
+360	Gornja traka
+360	Gradijani
+360	Grami
+360	Gravitacija
+360	Gravitaciona konstanta
+360	Greška potkoračenja
+360,1024	Greška potvrđivanja identiteta
+360	Greška prekoračenja
+360,890	Greška pri pravljenju fascikle „%s“.
+360,890	Greška prilikom brisanja.
+360,890	Greška prilikom kopiranja.
+360,890	Greška prilikom pomeranja.
+360,890	Greška prilikom premeštanja datoteka u smeće.
+360	Greška prilikom pretvaranja kodiranja, program će umetnuti zamenski znak.
+360,800	Greška u komunikaciji sa skenerom
+360	Greška: broj perioda mora biti pozitivan
+360	Grupa [()]
+360,800	Grupa upravljanja
+360	Hectopascal,hectopascal,hPa,Hektopaskali,hektopaskali,hpa
+360	Heksadecimalno
+360	Hektari
+360	Hektopaskal
+360	Herc
+360	Hiperbolični kosinus
+360	Hiperbolični sinus
+360	Hiperbolični tangens
+360,800	Hvatajte video ili slike na vašem računaru, tabletu ili telefonu.
+360	Hvati
+360,800	I-čvor
+360,800	IB
+360,800	IB koji predstavlja poslednje korišćenu kameru
+360,800	IB poslednje korišćene kamere
+360,800	IB procesa
+360,800	IPv4 mrežna veza
+360,800	IPv6 mrežna veza
+360	Identitet
+360	Idi
+360,870	Idi na odeljak „Budilnici“
+360,870	Idi na prethodni odeljak
+360	Idi na red
+360,870	Idite na odeljak „Odbrojavač“
+360,870	Idite na odeljak „Svet“
+360,870	Idite na odeljak „Štoperica“
+360,870	Idite na sledeći odeljak
+360	Imaginarni deo
+360	Imate nesačuvanih dokumenata
+360	Ime datoteke
+360	Impedansa vakuuma
+360	Inch of Mercury,inch of mercury,inHg,Inč žive,Inč živinog stuba,inč žive
+360	Inverzija (⁻¹)
+360	Inverzna funkcija [Shift]
+360	Inverzni hiperbolički kosinus nije definisan za vrednosti manje od jedan
+360	Inverzni hiperbolički tangens nije definisan za vrednosti izvan [-1, 1]
+360	Inverzni hiperbolični kosinus
+360	Inverzni hiperbolični sinus
+360	Inverzni hiperbolični tangens
+360	Inverzni kosinus
+360	Inverzni kosinus nije definisan za vrednosti izvan [-1, 1]
+360	Inverzni sinus
+360	Inverzni sinus nije definisan za vrednosti izvan [-1, 1]
+360	Inverzni tangens
+360	Inverzni tangens nije definisan za vrednosti i i -i
+360	Inči
+360	Inči živinog stuba
+360	Inž_enjerski
+360	Iseci izabrani tekst u ostavu
+360,800	Iseci izabranu stranicu
+360,980	Isključeno
+360,1024	Isključi
+360	Isključi…
+360,980	Ispisuje moguće nazive površi i izlazi
+360,720,780,800,870,1050	Ispisuje podatke o izdanju i izlazi
+360,960	Isprobavam „%s“
+360	Istakni poklopljene uglaste i vitičaste zagrade
+360	Istakni poklopljene zagrade
+360	Istakni tekući red
+360,720,890	Izaberi _sve
+360	Izaberi broj argumenata
+360,800	Izaberi kameru
+360	Izaberi sve
+360	Izaberi trenutni red
+360,980	Izaberi zvučnik
+360,800	Izaberite boju za „%s“
+360,870,1050	Izađi
+360	Izađi iz programa
+360,890	Izbaci s_meće
+360,890	Izbaci sme_će
+360,980	Izgled
+360,890	Izgleda da ovo mesto nije fascikla.
+360,720,780,800,890,960,980	Izlaz
+360,800	Izlazak
+360,980	Izlazni uređaj
+360,800	Izmena dokumenta
+360	Izmene nacrta su obnovljene
+360,980	Izmenite nivoe zvuka, ulaze, izlaze i zvuke upozorenja
+360,800	Izokreni
+360	Izračunajte amortizaciju proizvoda za određeni vremenski period koristeći metod dvostruko-opadajućeg umanjenja.
+360	Izračunajte broj perioda činioca potrebnih za povećanje vrednosti investicije sa trenutne na buduću vrednost po fiksnoj kamatnoj stopi po periodu činioca.
+360	Izračunajte neophodan broj perioda plaćanja za vreme anuiteta da bi se dobila buduća vrednost po periodičnoj kamatnoj stopi.
+360	Izračunajte rezultat
+360	Izračunava amortizaciono umanjenje za određeni period vremena koristeći metod zbira-cifara-godine. Ovaj metod amortizacije uvećava stopu amortizacije tako da su troškovi amortizacije veći u ranijim periodima vremena. Koristan život proizvoda je broj perioda, obično godina, za koje se proizvod amortizuje.
+360	Izračunava buduću vrednost investicije na osnovu niza jednakih plaćanja uz periodičnu kamatnu stopu nad određenim brojem perioda plaćanja.
+360	Izračunava cenu prodaje proizvoda na osnovu početne cene proizvoda i željene bruto marže.
+360	Izračunava periodičnu stopu kamate potrebnu za povećanje vrednosti investicije na buduću vrednost nad brojem perioda činioca.
+360	Izračunava pravolinijsko umanjenje proizvoda za zadati period. Metod pravolinijskog umanjenja deli amortizacioni trošak proizvoda na ceo koristan život proizvoda. Koristan život proizvoda je broj perioda, obično godina, posle koga je proizvod amortizovan.
+360	Izračunava trenutnu vrednost investicije zasnovanu na nizu jednakih otplata po periodičnoj kamatnoj stopi nad datim brojem perioda plaćanja.
+360	Izračunava vrednost periodičnog plaćanja zajma, gde se isplate obavljaju na kraju svakog perioda plaćanja.
+360	Izračunavam
+360,800	Izvezi
+360,960	Izvlačim datoteke iz „%s“
+360,980	Izvori ulaza
+360,800	Izvrni neparne stranice naglavačke
+360,800	Izvrni parne stranice naglavačke
+360	Izvršavajte aritmetičke, naučne ili finansijske proračune
+360,720	Izvrši argument ove opcije unutar terminala
+360,980	Iščezavanje
+360,800	JPEG (komprimovani)
+360	Jardi
+360,960	Javila se greška prilikom proveravanja arhive.
+360,960	Javila se greška prilikom raspakivanja datoteka.
+360,960	Javila se greška prilikom uklanjanja datoteka iz arhive.
+360,960	Javila se greška.
+360,980	Jačina zvuka
+360,980	Jačina zvuka na _izlazu
+360,980	Jačina zvuka na _ulazu
+360,870	Jedan sat kasnije
+360,870	Jedan sat ranije
+360	Jedinica atomske mase
+360	Jedinica ugla: %s
+360,890	Jedna datoteka je premeštena u smeće
+360	Jednačina
+360,870	Jednostavan i elegantan primerak sata. Sadrži svetske satove, budilnike, štopericu i odbrojavač.
+360,720	Jednostavan oponašavač terminala za Gnomovu radnu površ.
+360,800	Jedono_strano
+360,720	Jezičak %i
+360,720	Jezičci
+360	Jobibajta
+360	Jobibita
+360	Jotabajta
+360	Jotabita
+360	Joule,J,joule,joules,džul,džulovi
+360,800	Još radnji
+360,1050	Jutro
+360,780,870	Juče
+360,800	Juče u %l:%M %p
+360	KJ,kilojoules,kilojoule,kilodžulovi,kilodžul
+360,980	Kabal je isključen
+360	Kablovi
+360	Kada se uređivač teksta pokrene, obnovi prethodnu sesiju.
+360	Kalkulator
+360	Kalkulator je program za rešavanje matematičkih jednačina. Iako na prvi pogled liči na jednostavan kalkulator samo sa osnovnim aritmetičkim operacijama, možete da se prebacite na napredan, finansijski, ili programerski način rada i da otkrijete iznenađujući skup mogućnosti.
+360	Kalorije
+360	Kamen
+360,800	Kamera
+360,800	Kanal čekanja
+360	Kelvini
+360,800	Keš %s
+360	Kibibajta
+360	Kibibita
+360	Kilobajta
+360	Kilobita
+360	Kilodžula
+360	Kilogrami
+360	Kiloherc
+360	Kilokalorija
+360	Kilometara na sat
+360	Kilometri
+360	Kilopascal,kilopascal,kPa,Kilopaskal,kilopaskal
+360	Kilopaskal
+360	Kilovat-sati
+360,800	Kod je otkriven
+360,800	Kodiranje stranice %i nije moguće
+360,960	Koji kriterijum mora biti korišćen za organizovanje datoteka. Moguće vrednosti su: „name“ — naziv, „size“ — veličina, „type“ — vrsta, „time“ — vreme, „path“ — putanja.
+360	Kol.
+360,800	Kolona poretka u pregledu procesa
+360	Kombinacija
+360	Kombinacija je definisana samo na pozitivne cele brojeve
+360	Kombinacija nije definisana ukoliko je n manje od r
+360,800	Kombinuj stranice
+360,800	Kombinuj stranice (unazad)
+360	Kompleksni
+360	Kompleksni argument
+360	Komplement dvojke
+360	Konjugovano kompleksna vrednost
+360	Konstanta fine strukture
+360	Konstante
+360	Konverzija
+360,720	Konzola
+360,720,890	Kopiraj
+360,720	Kopiraj adresu _veze
+360	Kopiraj i ubaci
+360	Kopiraj izabrani tekst u ostavu
+360	Kopiraj sve u ostavu
+360,890	Kopiram %'d datoteka u „%s“
+360,890	Kopiram %'d datoteke u „%s“
+360,890	Kopiram %'d datoteku u „%s“
+360,890	Kopiram %zu
+360,890	Kopiram „%s“ u „%s“
+360,800	Kopirano u klipbord
+360,800	Kopirano u ostavu
+360,980	Korisnici
+360,800,1024	Korisnik
+360,720	Koristi _sistemski font
+360,960	Koristi sistem obaveštavanja da obavesti o obavljenoj radnji
+360	Koristi sistemski font
+360,780	Koristite dugme <b>Snimaj</b> da snimite zvuk
+360,960	Koristite neki drugi naziv.
+360,960	Koristite „all-files“ — sve datoteke, da vidite sve datoteke iz arhive na jednom spisku, koristite „as-folder“ — kao fascikla, da se krećete kroz arhiv kao kroz fasciklu.
+360	Kosinus
+360,800	Kraj VM
+360	Kretanja
+360,870	Krug %i
+360	Kubni metri
+360,960	Kuća
+360	Kvadrat [Ktrl+2]
+360	Kvadratne milje
+360	Kvadratne stope
+360	Kvadratni centimetri
+360	Kvadratni kilometri
+360	Kvadratni koren
+360	Kvadratni koren (√)
+360	Kvadratni koren [Ctrl+R]
+360	Kvadratni metri
+360	Kvadratni milimetri
+360,800	Kvalitet
+360,800	Kvalitet JPEG kompresije
+360,800	Linija naredbi
+360	Litri
+360,890	Lično
+360	Logaritam
+360	Logaritam nule nije definisan
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;prijava;ime;naziv;otisak;prsta;avatar;logo;lice;lozinka;roditeljska kontrola;nadzor;ograničenja;ograničenje korišćenja;dete;deca;prijava;ime;naziv;otisak;prsta;avatar;logo;lice;lozinka;roditeljska kontrola;nadzor;ograničenja;ograničenje korišćenja;dete;deca;
+360,1024	Lozinka
+360	MJ,megajoules,megajoule,megadžulovi,megadžul
+360,780	MP3
+360	Magnetna permeabilnost vakuuma
+360,800	Mape _memorije
+360,800	Mape memorije
+360,780	Mapira vrste medija do naziva pretpodešavanja kodera zvuka.
+360,780	Mapira vrste medija do naziva pretpodešavanja kodera zvuka. Ako nema podešenog mapiranja, biće korišćena osnovna podešavanja kodera.
+360,800	Marko M. Kostić\n\nhttps://gnom.srb — prevod Gnoma na srpski jezik
+360,720	Marko M. Kostić\n\n— prevod Gnoma na srpski jezik.
+360	Marko M. Kostić <marko.m.kostic@gmail.com>\n\nhttps://gnom.srb — prevod Gnoma na srpski jezik.
+360	Marža
+360	Masa
+360	Masa elektrona
+360	Masa protona
+360	Matematika
+360	Mebibajta
+360	Mebibita
+360	Medijana
+360	Medijana je definisana samo za realne brojeve
+360	Megabajta
+360	Megabita
+360	Megadžula
+360	Megaherc
+360	Mek OS klasični (CR)
+360,800	Memorija i razmenska memorija
+360,1024	Meni gašenja
+360,870	Meri proteklo vreme preciznom štopericom
+360	Meseci
+360,1050	Mesta
+360,960,980	Mesto
+360	Metara u sekundi
+360	Metri
+360	Metričke šolje
+360	Mikrofon
+360	Mikrogrami
+360	Mikrolitri
+360	Mikrometri
+360	Mikrosekunde
+360	Miligrami
+360	Mililitri
+360	Milimetri
+360	Milimetri živinog stuba
+360	Milisekunde
+360	Milja na sat
+360	Milje
+360	Millimetre of Mercury,millimetre of mercury,mmHg,Milimetri žive,milimetri žive,Milimetar živinog stuba,Milimetri živinog stuba,mmhg
+360	Minuti
+360,870	Miroslav Nikolić\nMarko M. Kostić\nhttps://gnom.srb — prevod Gnoma na srpski jezik
+360,780	Miroslav Nikolić\nMarko M. Kostić\n— prevod na srpski jezik
+360,1050	Miroslav Nikolić <miroslavnikolic@rocketmail.com>\nMarko M. Kostić <marko.m.kostic@gmail.com>\n\nhttps://gnom.srb — prevod Gnoma na srpski jezik
+360	Množenje (×)
+360	Modularno stepenovanje
+360,890	Mogućnosti pregleda
+360	Molarna gasna konstanta
+360,780	Mono
+360	Montažne jedinice
+360,960	Morate da navedete naziv arhive.
+360,800,980	Mreža
+360	N
+360	N-ti koren
+360,720	NAREDBA
+360,720	NASLOV
+360,980	Na_zad
+360	Nacrt
+360	Nacrt: %s
+360,980	Najbrži režim rada je privremeno onemogućen
+360,980	Najbrži režim rada je privremeno onemogućen zbog visoke radne temperature
+360,800	Najmanja veličina
+360	Najmanja vrednost
+360	Najmanja vrednost je definisana samo za realne brojeve
+360	Najmanji zajednički sadržalac
+360	Najmanji zajednički sadržaladž je definisan samo za cele brojeve
+360,890	Najveća veličina za sličice
+360	Najveća vrednost
+360	Najveća vrednost je definisana samo za realne brojeve
+360	Najveći zajednički delilac
+360	Najveći zajednički delilac je definisan samo za cele brojeve
+360	Nanometri
+360	Nanosekunde
+360,980	Napajanje
+360,960	Napravi _fasciklu
+360,800	Napravi sliku ili započni snimanje
+360,800	Napravite digitalne kopije vaših fotografija i dokumenata
+360,960	Napravite nove i raspakujte postojeće arhive
+360,890,960	Napred
+360	Napredni kalkulator podržava mnoge operacije, uključujući: logaritamske, faktorijelne, trigonometrijske i hiperboličke funkcije, deljenje modula, kompleksne brojeve, stvaranje nasumičnog broja i faktorizaciju prostog broja.
+360,720	Napusti _prikaz preko celog ekrana
+360	Napusti ceo ekran
+360,720	Naredba se idalje izvršava, zatvaranje ovog prozora će je okončati i to može dovesti do neočekivanih ishoda
+360	Naredna jednačina
+360	Naredno poklapanje
+360,800	Nasilno _zaustavi
+360,800	Nasilno zaustaviti „%s“?
+360,800	Nasilno zaustavljanje procesa može dovesti do gubitka podataka, padova i sistemskih grešaka
+360,890	Nautilus ne podržava ovu vrstu mesta.
+360	Nautičke milje
+360,890,960	Nazad
+360,800,870,890,960	Naziv
+360,890	Naziv _fascikle
+360,800	Naziv datoteke
+360,890	Naziv datoteke je predugačak
+360,890	Naziv datoteke ne sme da sadrži znak „/“
+360,890	Naziv fascikle je predugačak
+360,890	Naziv fascikle ne sme da sadrži znak „/“
+360	Naziv funkcije
+360	Naziv funkcije može da sadrži samo cifre, slova i donje crtice
+360	Naziv funkcije ne može da počinje cifrom
+360	Naziv promenljive
+360	Naziv promenljive može da sadrži samo cifre, slova i donje crtice
+360	Naziv promenljive ne može da počinje cifrom
+360,890	Naziv „%s“ je neispravan. Koristite neki drugi naziv.
+360,890	Naziv „%s“ je predug. Koristite neki drugi naziv.
+360,890	Naziv „%s“ je već u upotrebi na ovom mestu. Koristite neki drugi naziv.
+360,960	Naziv „%s“ nije ispravan zato što sadrži barem jedan od sledećih znakova: %s, molim upišite drugi naziv.
+360,960	Način ispisivanja
+360,960	Način ređanja
+360,960	Način ređanja datoteka
+360	Nađi i za_meni
+360	Nađi i zameni
+360,720	Nađi u terminalu
+360,960	Ne mogu da dodam datoteke u arhivu
+360	Ne mogu da koristim definisane funkcije ili nazive radnji
+360	Ne mogu da koristim definisane promenljive ili nazive konstanti
+360	Ne mogu da koristim ugrađene funkcije ili nazive radnji
+360	Ne mogu da koristim ugrađene nazive promenljivih ili konstanti
+360,720	Ne mogu da nalepim tekst
+360,960	Ne mogu da napravim arhivu
+360,890	Ne mogu da odredim prvobitno mesto za „%s“\u{20}
+360	Ne mogu da otvorim datoteku
+360,720	Ne mogu da otvorim fasciklu
+360,720	Ne mogu da otvorim vezu
+360,960	Ne mogu da otvorim „%s“
+360,960	Ne mogu da preimenujem datoteku
+360,960	Ne mogu da preimenujem fasciklu
+360,890	Ne mogu da preimenujem „%s“ u „%s“: %s
+360,890	Ne mogu da prikažem „%s“
+360,890	Ne mogu da pristupim datoteci „%s“
+360,890	Ne mogu da pronađem zatraženu datoteku. Proverite da li ste dobro ukucali i pokušajte ponovo.
+360,890	Ne mogu da pronađem „%s“. Proverite da li ste dobro ukucali i pokušajte ponovo.
+360,960	Ne mogu da sačuvam arhivu „%s“
+360,890	Ne mogu da ubacim datoteke u nedavno
+360,890	Ne mogu da ubacim datoteke u omiljeno
+360,890	Ne mogu da ubacim datoteke u smeće
+360,890	Ne mogu da vratim stavku iz smeća
+360,890	Ne mogu da vratim trajno obrisane stavke iz smeća
+360,890	Ne mogu preimenovati datoteku „%s“ jer se koristi u procesu. Ako je otvorena u drugom programu, zatvorite je pre preimenovanja.
+360,800	Ne mogu pustiti tok sa kamere
+360,890	Ne možete da kopirate fasciklu u istu fasciklu.
+360,960	Ne možete dodati arhivu u samu sebe.
+360,720	Ne možete koristiti --comand i položajne parametre u isto vreme
+360,960	Ne možete menjati ovu vrstu arhive
+360,890	Ne možete premestiti fasciklu u istu fasciklu.
+360	Ne obnavljaj sesiju pri pokretanju
+360,890	Ne postoji „%s“ na ovom mestu. Možda je upravo premešteno ili obrisano?
+360,980	Ne puni se
+360	Ne uznemiravaj
+360,870	Ned.
+360,890	Nedavno
+360,720	Nedostaje argument za --command
+360	Nedostaje oznaka za minut (′)
+360	Nedostaje oznaka za sekundu (″)
+360	Nedostaju argumenti za funkciju „%s“
+360	Nedostaju cifre nakon decimalnog zareza
+360	Nedostaju cifre nakon znaka minus
+360,800	Nedostaju ovlašćenja za kameru
+360,980	Nedostupno
+360	Neispravan izraz
+360,720	Neke naredbe se i dalje izvršavaju, zatvaranje ovog prozora će ih okončati i to može dovesti do neočekivanih ishoda
+360,890	Nema datoteka sa zvezdom
+360,980	Nema izlaznih uređaja
+360,890	Nema nedavnih datoteka
+360	Nema radnji opozivanja
+360	Nema radnji vraćanja
+360	Nema razumne vrednosti za čuvanje
+360,890	Nema rezultata
+360	Nema skorašnjih dokumenata
+360,980	Nema ulaznih uređaja
+360,960	Nemate dozvolu da napravite arhivu u ovoj fascikli
+360,960	Nemate odgovarajuća ovlašćenja.
+360,890	Nemate ovlašćenja za pristup zahtevanom mestu.
+360,960	Nemoj _prepisivati novije datoteke
+360	Nepoznata jedinica „%s“
+360	Nepoznata promenljiva „%s“
+360,980	Nepoznato
+360	Nepoznato pretvaranje
+360,980	Nepoznato stanje
+360,800	Neprekidiv
+360	Nesačuvane izmene biće trajno izgubljene.
+360	Nesačuvane izmene u dokumentu su obnovljene.
+360	Nesačuvani dokument je obnovljen.
+360,980	Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;mreža;IP;LAN;proksi;posrednik;VAN;broadbend;širokopojasni;modem;blutut;vpn;DNS;mreža;IP;LAN;proksi;posrednik;VAN;broadbend;širokopojasni;modem;blutut;mreza;sirokopojasni;
+360,980	Neupravljan
+360	Neznakovni pomak udesno [>>>]
+360,960	Neće prepisivati novije datoteke
+360	Nećete moći da opozovete ovu radnju
+360	Nije definisan logaritam sa osnovom 0 ili 1
+360,890	Nije instaliran program za otvaranje „%s“ datoteka
+360,800	Nije moguće kontaktirati skener
+360,800	Nije moguće početi skeniranje
+360,1024	Nije na spisku?
+360,960	Nije otvorena arhiva
+360,980	Nije pronađen blutut
+360,980	Nije pušten zvuk
+360,800	Nijedan skener nije pronađen
+360,960	Nisam mogao da izvedem radnju
+360,960	Nisam mogao da napravim odredišnu fasciklu: %s.
+360,800	Nisam mogao napraviti sliku
+360,800	Nisam mogao snimiti video
+360,800	Nisam našao kamericu
+360	Nisam uspeo da pokrenem „%s“
+360	Nisam uspeo da sačuvam dokument
+360,890	Niste ovlašćeni da preimenujete „%s“.
+360,980	Nivo baterije
+360,960	Nivo sažimanja
+360,960	Nivo sažimanja korišćenog prilikom dodavanja datoteka u arhivu. Moguće vrednosti su: „very-fast“ — vrlo brzo, „fast“ — brzo, „normal“ — obično, „maximum“ — maksimalno.
+360,980	Nivoi jačine zvuka
+360,800	Nizak
+360,800	Ništa
+360,800	Normalan
+360,890	Nova _fascikla
+360,960	Nova arhiva
+360,890	Nova fascikla
+360,890	Novi _jezičak
+360,890	Novi _prozor
+360,870	Novi budilnik
+360	Novi dokument
+360,720	Novi jezičak
+360,960	Novi naziv _datoteke:
+360,960	Novi naziv _fascikle:
+360,890	Novi naziv datoteke
+360,960	Novi naziv je isti kao i stari, molim upišite drugi naziv.
+360,960	Novi naziv je prazan, molim upišite naziv.
+360,870	Novi odbrojavač
+360,720,890	Novi prozor
+360,1050	Noć
+360	Nula na nultom stepenu nije definisana
+360	Nulti koren broja nije definisan
+360,720	O Kon_zoli
+360,800	O Skeneru dokumen_ata
+360,800	O pr_aćenju sistema
+360,800	OPK
+360	O_bnovi sesiju
+360	O_dbaci
+360,800	O_dbaci izmene
+360	O_dbaci izmene i ponovo učitaj
+360	O_dbaci sve
+360	O_znaka za kraj reda
+360	O_čisti istorijat
+360	O_čisti sve
+360,800	Obe strane
+360	Običan tekst
+360,800	Objekat
+360	Obnovi prethodno zatvoreni jezičak
+360	Obnovi prethodnu sesiju kada se uređivač teksta pokrene
+360	Obnovi sesiju
+360,780,870,960	Obriši
+360,800	Obriši izabranu stranicu
+360	Obriši od pokazivača do kraja reči
+360	Obriši od pokazivača do početka reči
+360	Obriši od pokazivača od kraja pasusa
+360	Obriši od pokazivača od početka pasusa
+360	Obriši trenutni red
+360	Obustavi
+360,890	Od _A do Š
+360,890	Od _Š do A
+360	Odabiri
+360	Odbaciti izmene u dokumentu „%s“?
+360,800	Odbrojavanje
+360,870	Odbrojavač
+360,870	Odbrojavač je završio
+360	Odjava…
+360,890	Odredišna fascikla je unutar polazne fascikle.
+360,960	Odredišna fascikla „%s" ne postoji.\n\nDa li želite da je napravite?
+360,980	Odrednik poslednje otvorene površi Podešavanja
+360,800	Određuje koji će procesi biti prikazani.
+360	Oduzmite [-]
+360	Ojlerov broj
+360,800	Okončanje procesa može dovesti do gubitka podataka, padova i sistemskih grešaka
+360,800	Okončati %d izabrana procesa?
+360,800	Okončati %d izabrani proces?
+360,800	Okončati %d izabranih procesa?
+360,800	Okončati „%s“?
+360	Oktalno
+360	Omogućavanje korišćenja isečaka registrovanih unutar GtkSourceView dela uređivača.
+360	Omogućena dopunjavanja
+360	Omogući isečke
+360,800	Omogući korišćenje kamere u podešavanjima
+360	Omogući prelom teksta
+360,800	Omogući snimanje zvuka
+360,800	Opcije skener
+360	Opcije za pretragu
+360,800	Operativna memorija
+360,890	Operativni sistem
+360,720	Oponašavač terminala
+360,890	Opozovi
+360	Opozovi i ponovi
+360	Opozovi prethodnu naredbu
+360,780	Opus
+360,720,780,800,870,890,960,980,1050	Opšte
+360	Osnova broja
+360,960	Osnovna širina kolone naziva u spisku datoteka.
+360	Osnovno
+360	Ostale vrste dokumenta
+360	Osvetljenost
+360,960	Osvežava
+360,1050	Osveži
+360,800	Osveži spisak uređaja
+360	Ot_vori
+360,890	Otkazano
+360,800,890,980,1024	Otkaži
+360	Otkrij podešavanja datoteke
+360,960	Otvara arhivu
+360	Otvara podešavanja svojstva dokumenta
+360,960	Otvaranje
+360,960	Otvor_i putanju stavke
+360	Otvorena dokumenta sadrže nesačuvane izmene. Nesačuvane izmene biće trajno izgubljene.
+360,800	Otvorene datoteke
+360,960	Otvori
+360,960	Otvori _programom
+360	Otvori dokument
+360	Otvori dostavljene datoteke u novom prozoru
+360	Otvori kao _administrator
+360,800	Otvori link
+360,890	Otvori ličnu fasciklu
+360,870	Otvori meni
+360	Otvori novi dokument
+360	Otvori novi prozor
+360,800	Otvori postavke
+360,890	Otvori smeće
+360,720	Otvori u konzoli
+360,890	Otvori u no_vom prozoru
+360,890	Otvori u novom _jezičku
+360	Otvori u upravniku datoteka
+360,960	Otvorite postojeću ili napravite novu arhivu.
+360,960	Otvorite, menjajte i pravite zapakovane datoteke arhive
+360,890	Ovaj pregled se koristi kada posetite fasciklu. Moguće vrednosti su „list-view“ i „icon-view“.
+360,890	Ovo će otvoriti %d zaseban jezičak i prozor.
+360,890	Ovo će otvoriti %d zaseban jezičak.
+360,890	Ovo će otvoriti %d zaseban prozor.
+360,890	Ovo će otvoriti %d zasebna jezička i prozora.
+360,890	Ovo će otvoriti %d zasebna jezička.
+360,890	Ovo će otvoriti %d zasebna prozora.
+360,890	Ovo će otvoriti %d zasebnih jezičaka i prozora.
+360,890	Ovo će otvoriti %d zasebnih jezičaka.
+360,890	Ovo će otvoriti %d zasebnih prozora.
+360,890	Ovo će otvoriti jedan zaseban jezičak i prozor.
+360,890	Ovo će otvoriti jedan zaseban jezičak.
+360,890	Ovo će otvoriti jedan zaseban prozor.
+360	Ovu datoteku je promenio drugi program.
+360	Označi razmake
+360	Očis_ti istorijat
+360	Očisti istorijat
+360	Očisti unos
+360	Očistit ekran
+360	Očistite ekran [Escape]
+360	P
+360,800	PDF (dokument sa više strana)
+360,800	PNG (bez gubitaka)
+360,890	P_reimenuj
+360	P_robaj ponovo
+360,800	P_romeni redosled stranica
+360,870	Panel trenutnog sata.
+360,800	Parametri
+360	Parseci
+360	Pascal,pascal,Pa,Paskal,paskal
+360	Paskal
+360,870	Pauziraj
+360,870	Pauziraj sve
+360	Pebibajta
+360	Pebibita
+360	Period
+360,800	Period _osvežavanja u sekundama
+360	Period plaćanja
+360	Periodična kamatna stopa
+360	Periodično plaćanje
+360	Permutacija
+360	Permutacija je definisana samo za pozitivne cele brojeve
+360	Permutacija nije definisana ukoliko je n manje od r
+360	Perpl
+360,870	Pet.
+360	Petabajta
+360	Petabita
+360	Pi
+360	Pi (π)
+360	Pi [Ktrl+P]
+360,800	Pisanje
+360,800	Pisanje diska
+360	Plankova konstanta
+360,980	Po_dešavanje
+360,800,890,960,980	Po_moć
+360,870	Po_četak
+360,980	Podaci o hardveru i verzijama softvera
+360	Podelite [/]
+360,870	Podesi odbrojavač
+360,720	Podesi radni direktorijum
+360,870	Podešava budilnike za ustajanje u cik zore
+360,870	Podešava odbrojavače da ispravno spreme vašu hranu
+360,980	Podešavanja
+360,980	Podešavanja su glavno sredstvo za podešavanje vašeg sistema.
+360,980	Podešavanje pretrage
+360,980	Podešavanje vremenske zone i sata
+360,1050	Podešeni gradovi za koje prikazivati vreme
+360,870	Podešeni svetski satovi
+360,800	Podrazumevana boja dolaznog mrežnog saobraćaja na grafiku
+360,800	Podrazumevana boja odlaznog mrežnog saobraćaja na grafiku
+360,800	Podrazumevana boja operativne memorije na grafiku
+360,800	Podrazumevana boja pisanja diska na grafiku
+360,800	Podrazumevana boja virtuelne memorije na grafiku
+360,800	Podrazumevana boja čitanja diska na grafiku
+360,960	Podrazumevana fascikla koja se koristi za naredbe „--add“ i „--extract“
+360,890	Podrazumevani poredak
+360,890	Podrazumevani pregledač fascikli
+360,780	Podržani zvučni zapisi:
+360	Pogledajte i uređujte tekstualne datoteke
+360,980	Pogledajte podatke o vašem sistemu
+360,980	Pogledajte stanje vaše baterije i izmenite podešavanja uštede napajanja
+360,1024	Pogrešili ste! Pokušajte ponovo.
+360,800	Pojedinosti
+360,870	Pokazuje vreme u raznim gradovima širom sveta
+360	Poklopi samo _cele reči
+360,870	Pokreni
+360	Pokreni novi primerak Uređivača teksta (implicira --ignore-session)
+360,800	Pokrenut
+360	Pokušajte drugačiju pretragu
+360,800	Polja sa podacima
+360	Položaj _margine
+360	Položaj desne margine
+360	Polubajta
+360	Pomak udesno [>>]
+360	Pomak ulevo [<<]
+360,800	Pomeraj VM
+360	Pomeranje je moguće samo za pozitivne cele brojeve
+360	Pomeri ispred prethodnog jezička
+360	Pomeri iza sledećeg jezička
+360,720	Pomeri jezičak udesno
+360,720	Pomeri jezičak ulevo
+360	Pomeri na kraj dokumenta
+360	Pomeri na kraj narednog pasusa
+360	Pomeri na početak dokumenta
+360	Pomeri na početak narednog pasusa
+360	Pomeri trenutnu ili izabrane redove nadole
+360	Pomeri trenutnu ili izabrane redove nagore
+360	Pomnožite [*]
+360,870	Pon.
+360,870	Ponavljanja
+360,870	Ponavljanje
+360,800	Ponašanje
+360,960	Poništava izbor svega
+360,980	Poništi utišavanje
+360	Ponovi
+360	Ponovi prethodnu naredbu
+360,1024	Ponovo pokreni
+360	Ponovo pokreni…
+360,960	Ponovo će stvoriti fascikle sačuvane u arhivi
+360,800	Poredak kolona u pregledu diska
+360,800	Poredak kolona u pregledu procesa
+360,890	Poređaj
+360	Poređenje (Kronekerova delta)
+360,890	Poruka greške: %s
+360,1050	Posle podne
+360	Poslednja fascikla čuvanja
+360,960	Poslednja izmena
+360,720	Postarajte se da razumete šta naredba radi: %s
+360,720	Postavi početni naslov prozora
+360,800	Postavke
+360,980	Potpuno puna
+360	Potraži
+360,1050	Potražite grad
+360,1050	Potražite grad ili državu
+360	Potrebna je prijava
+360	Potvrdi identitet
+360	Pound per Square Inch,pound per square inch,psi,Funti po kvadratnom inču,funti po kvadratnom inču,psi
+360,980	Povezani ste
+360,980	Povezivanje nije uspelo
+360,980	Povezujem se
+360	Povećaj broj na pokazivaču
+360,720	Povećaj tekst
+360,800	Povežite kameru
+360,870	Povrati
+360,720	Povrati veličinu
+360,980	Površ za prikaz
+360	Površina
+360,980	Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;napajanje;spavanje;obustava;zamrzavanje;baterija;osvetljaj;zatamnjenje;monitor;DPMS;mirovanje;Energija;napajanje;spavanje;obustava;zamrzavanje;baterija;osvetljaj;mirovanje;Energija;
+360,980	Pozadina
+360,800	Početak VM
+360	Počinje sa datom jednačinom
+360	Prateće _nule
+360,800	Pratilac sistema je pregledač procesa i pratilac sistema sa privlačnim sučeljem lak za korišćenje.
+360,870	Pratite vreme
+360	Praum
+360	Pravi novi dokument (Ctrl+N) ili otvara postojeći (Ctrl+O)
+360,960	Pravi novu arhivu
+360,960	Pravi odredišnu fasciklu bez potvrđivanja
+360	Pravolinijsko umanjenje
+360,980	Prazni se
+360,890	Praznim smeće
+360,800	Praćenje sistema
+360,780	Pre %d dan
+360,780	Pre %d dana
+360,780	Pre %d godina
+360,780	Pre %d godine
+360,780	Pre %d meseca
+360,780	Pre %d meseci
+360,780	Pre %d nedelja
+360,780	Pre %d nedelje
+360	Pre %u godina
+360	Pre %u godine
+360	Pre jedne godine
+360	Pre jednog sata
+360,890	Pre_mesti u smeće
+360	Prebaci na decimalni
+360	Prebaci na heksadecimalni
+360	Prebaci na logički
+360	Prebaci na oktalni
+360,800	Prednja strana
+360,980	Preferences;Settings;postavke;podešavanja;
+360,960	Pregled
+360,960	Pregled bočne površi
+360,890	Pregled sadržaja
+360,1050	Pregled sveta
+360,800	Pregledajte i upravljajte resursima sistema
+360,800	Pregledajte tekuće procese i pratite stanje sistema
+360,890	Prei_menuj
+360,960	Preimenuj
+360,890	Preimenuj datoteku
+360,890	Preimenuj fasciklu
+360,960	Preimenuje datoteku ili fasciklu unutar arhive
+360,960	Preimenujem datoteke u „%s“
+360	Preko celog ekrana
+360	Prekoračenje. Pokušajte sa većom dužinom reči
+360	Prelom reda
+360	Prelom teksta
+360,890	Prema _veličini
+360,890	Prema _vrsti
+360,890	Prema datumu _prve izmene
+360,890	Prema datumu poslednje iz_mene
+360,890	Premesti u _novi prozor
+360	Premesti u novi prozor
+360	Premesti u prethodni jezičak
+360	Premesti u sledeći jezičak
+360,890	Premeštam %'d datoteka u „%s“
+360,890	Premeštam %'d datoteke u „%s“
+360,890	Premeštam %'d datoteku u „%s“
+360,890	Premeštam datoteku u smeće
+360,890	Premeštam u smeće %'d datoteka
+360,890	Premeštam u smeće %'d datoteke
+360,890	Premeštam u smeće %'d datoteku
+360,890	Premeštam u smeće „%s
+360,890	Premeštam „%s“ u „%s“
+360,890	Preokreće uređenje u novim prozorima
+360	Preostala vrednost
+360,720	Prethodni jezičak
+360	Prethodni mesec
+360,720	Prethodno poklapanje
+360,890,980	Pretraga
+360,960	Pretraži
+360	Pretraži dokumente
+360	Pretraži i zameni unutar dokumenta
+360	Pretraži kodiranja
+360,800	Pretraži procese i korisnike
+360	Pretraži unutar dokumenta
+360	Pretvori u
+360,800	Prečice _tastature
+360	Prečice koje se koriste unutar uređivača teksta.
+360,800,980	Prečice na _tastaturi
+360,720,800,890	Prečice na ta_staturi
+360,960	Prečice na tastaturi
+360,720,780,800,870,890,980,1050	Prečice tastature
+360,720	Pređi na jezičak 1-9
+360,720	Pređi na jezičak 10
+360,800	Prikaz prečica
+360,960	Prikazivanje putanje
+360,960	Prikazivanje veličine
+360,960	Prikazivanje vremena
+360,960	Prikazivanje vrste
+360,800	Prikazuje grafik procesora kao grafik naslagane oblasti
+360,800	Prikazuje grafik procesora, memorije, mreže i diska kao meki grafik koristeći Bezjerove krive
+360,960	Prikazuje izdanje
+360	Prikazuje izdanje programa
+360,890	Prikazuje izdanje programa.
+360,800	Prikazuje memoriju u IEC-u
+360,800	Prikazuje memoriju u logaritamskoj skali
+360,800	Prikazuje međuzavisnost procesa u obliku stabla
+360,800	Prikazuje mrežni saobraćaj u bitima
+360,800	Prikazuje operativnu i virtuelnu memoriju i IEC-u
+360,960	Prikazuje osobine arhive
+360,960	Prikazuje pomoć
+360,960	Prikazuje pregled stablom sa fascikle u bočnoj površi
+360,960	Prikazuje sadržaj arhive kao fasciklu
+360,960	Prikazuje sadržaj arhive kao spisak datoteka
+360,800	Prikazuje upozorenje pre ubijanja procesa
+360	Prikaži _brojeve redova
+360,960	Prikaži _datoteke
+360	Prikaži _desnu marginu
+360	Prikaži _minijaturni pregled koda
+360,800	Prikaži _sve sisteme datoteka
+360,800	Prikaži _zavisnosti
+360,890	Prikaži bočnu površ
+360	Prikaži brojeve redova
+360	Prikaži desnu marginu
+360,800	Prikaži jezičak procesa
+360,800	Prikaži jezičak resursa
+360,800	Prikaži jezičak sistema datoteka
+360,960	Prikaži kao _fasciklu
+360,890	Prikaži kao spisak
+360,800	Prikaži memoriju u logaritamskoj skali
+360	Prikaži minijaturni pregled koda
+360,800	Prikaži operativnu i virtuelnu memoriju i IEC-u
+360	Prikaži podatke o izdanju i izađi
+360,720,780,800,870,890,980,1050	Prikaži pomoć
+360,720,780,800,870,890,960,980,1050	Prikaži postavke
+360	Prikaži prečice na tastaturi
+360,890	Prikaži s_krivene datoteke
+360,960	Prikaži sve _datoteke
+360,720	Prikaži sve jezičke
+360,720	Prikaži u _Datotekama
+360,800	Prikaži verziju
+360,800	Prikaži vođice slaganja
+360,800	Prikažite memoriju u IEC-u
+360,1050	Prikažite vremenske prilike i prognozu
+360	Primeni podešavanja na osnovu modelines, editorconfig ili podrazumevanih podešavanja
+360	Primoraj izlaz
+360,800	Prioritet
+360	Prirodni logaritam
+360,1024	Pristupačnost
+360,890	Pristupite datotekama i organizujte ih
+360	Pritisak
+360,800	Privatno prljavo
+360,800	Privatno čisto
+360,960	Pro_veri celovitost
+360	Procenat [%]
+360,800	Procesi
+360,800	Procesor
+360,800	Procesor %d
+360	Programerski
+360	Programerski režim
+360,1050	Programče koje vam omogućava da nadgledate trenutne vremenske prilike za vaš grad, ili bilo gde u svetu.
+360,720	Proizvoljni _font
+360	Proizvoljni font
+360	Proizvoljni font za korišćenje u uređivaču.
+360	Promena osnove
+360,800	Promena rasporeda stranica
+360	Promena veličine reči
+360	Promeni _kodiranje
+360,800	Promeni kameru
+360	Promeni kodiranje
+360,800	Promeni stanje prikaza vođica slaganja
+360	Promeni stanje vidljivosti znaka kucanja
+360	Promeni vrstu dokumenta
+360	Promeni znak
+360	Promenite jedinice pretvaranja
+360,980	Promenite prečice tastature i podesite vaše postavke kucanja, rasporede tastature i izvore ulaza
+360,980	Promenite sliku pozadine ili boje interfejsa
+360	Promenljive i konstante
+360,960	Pronalaženje
+360	Pronađen je neispravan znak
+360,720	Pronađi
+360	Pronađi dokument po nazivu
+360,720	Pronađi tekst
+360	Prosesk
+360,980	Proveri zvučnike
+360,800	Proverite da li je skener povezan i uključen
+360,1024	Prozor za prijavljivanje
+360	Prozori
+360,780	Prošle godine
+360,780	Prošle nedelje
+360,780	Prošlog meseca
+360,980	Puni se
+360,780	Pusti
+360,800	Pusti zvuk škljocanja
+360,720	Puštaj _zvuk
+360	Radijani
+360	Rankini
+360,960	Raspakivanje
+360,960	Raspakivanje je uspešno završeno
+360,960	Raspakivanje nije izvedeno
+360,960	Raspakuj datoteke
+360,960	Raspakuj datoteke iz arhive
+360,960	Raspakuje arhive pitajući za odredišnu fasciklu i izlazi iz programa
+360,960	Raspakuje arhive u navedenu fasciklu i izlazi iz programa
+360,960	Raspakuje sadržaj arhive u fasciklu sa arhivama i izlazi iz programa
+360,800	Raspoloživo
+360,870	Razlika
+360	Razlomljeni deo
+360	Razmak
+360,800	Razmak u milisekundama između stranica
+360,800	Razmak za skeniranje više strana
+360	Razmaka po _tabulatoru
+360	Razmaka po _uvlačenju
+360,960	Razmera pakovanja
+360	Razne vrste razmaka koje treba označiti u uređivaču.
+360	Razni
+360	Re_gularni izrazi
+360	Realni deo
+360	Recipročnost [Ktrl+I]
+360	Red
+360	Red %u, kol.: %u
+360	Redosled bajtova (endijans)
+360,800	Redosled ređanja u pregledu diska
+360,800	Redosled ređanja u pregledu procesa
+360	Redovi
+360,800	Resursi
+360,800	Rezidentna memorija
+360,800	Rezolucija _teksta
+360,800	Rezolucija skeniranja slika
+360,800	Rezolucija skeniranja teksta
+360,800	Rezolucija sl_ike
+360,800	Rezolucija u tačkama po inču za korišćenje prilikom skeniranja slika.
+360,800	Rezolucija u tačkama po inču za korišćenje prilikom skeniranja teksta.
+360	Rezultat je predugačak za prikaz u fiksnom formatu. Probajte drugi format rezultata
+360,960	Rezultat provere
+360	Reči
+360	Rešava datu jednačinu
+360,800	Režim hvatanja
+360	Režim indeksa [Alt]
+360	Režim izložioca [Ctrl]
+360,980	Režim napajanja
+360,800	Režim skeniranja kju-ar koda
+360,800	Režim slike
+360,800	Režim snimanja
+360,800	Ro_tiraj isečak
+360	Rok
+360,800	Rotiraj nalevo (suprotno kazaljci na satu)
+360,800	Rotiranje nadesno (smer kazaljke na satu)
+360	S
+360	SAD galoni
+360	SAD kvarti
+360	SAD pinte
+360	S_am _uvlačenje
+360	S_amostalno
+360,800	S_nimi zvuk
+360,890	Sa zvezdom
+360	Saberite [+]
+360,980	Sabvufer
+360,1050	Sada
+360,800	Sadržaj
+360	Sam p_relomi redove (Alt+W)
+360,1050	Samostalno mesto
+360	Samostalno uvlačenje
+360	Samostalno uvlači nove linije na osnovu uvučenosti prethodne linije.
+360,870	Sat
+360	Sati
+360,870	Satovi
+360,870	Satovi za svetska vremena, budilnici, štoperica i odbrojavač
+360	Sačekaj
+360,960	Sačuvaj
+360,960	Sačuvaj _kao
+360,800	Sačuvaj kao
+360	Sačuvajte vrednost u postojeću ili u novu promenljivu
+360	Sačuvati izmene u dokumentu „%s“?
+360	Sačuvati izmene?
+360,800	Sačuvati trenutni dokument?
+360,800	Sažimanje
+360	Sedmica %V
+360	Sedmice
+360	Sekunde
+360,980	Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;prečica;radni prostor;prozor;promeni veličinu;zum;kontrast;ulaz;izvor;zaključaj;volumen;taster;sastavljanje;znak;prečica;radni prostor;prozor;promeni veličinu;zum;kontrast;ulaz;izvor;zaključaj;volumen;taster;sastavljanje;znak
+360,890	Sigurno želite da otvorite sve datoteke?
+360	Sinus
+360,980	Sistem
+360,800	Sistemi datoteka
+360,980	Sistemski podaci
+360,800	Skener za dokumente
+360,800	Skeniraj jednu stranicu
+360,800	Skeniram
+360,800	Skenirani dokument
+360,800	Skeniranje
+360,800	Skeniranje _stranica
+360,800	Skeniranje nije uspelo
+360,800	Skeniranje više stranica
+360,890	Skorašnje datoteke
+360	Skoro korišćeni dokumenti
+360,720	Skupi tekst
+360,800	Sl_ika
+360	Sledeća jednačina
+360,720	Sledeće poklapanje
+360,720	Sledeći jezičak
+360	Sledeći mesec
+360,960	Slobodan D. Sredojević\nDanilo Šegan\nIgor Nestorović\nGoran Rakić\nMiroslav Nikolić\nMarko M. Kostić\n\n — prevod Gnoma na srpski jezik
+360,800	Slobodno
+360	Smanji broj na pokazivaču
+360,890	Smeće
+360,780	Snimaj
+360,780	Snimajte zvuk putem mikrofona i puštajte ga nakon toga
+360,800	Snimak od {date}
+360,800	Snimanje videa
+360,800	Snimanje videa i slika
+360,780	Snimač zvuka
+360,780	Snimač zvuka samostalno rukuje procesom čuvanja tako da ne morate da se brinete o slučajnom brisanju prethodnog snimka.
+360,980	Softverski podaci
+360,800	Solaris način rada za procenat procesora
+360,720	Spisak procesa
+360,870	Spisak svetskih satova za prikazivanje.
+360,800	Spreman za skeniranje
+360,870	Sre.
+360	Standard Atmoshphere,Standard atmoshphere,standard atmoshphere,Atm,atm,Standardna atmosfera,standardna atmosfera,Atm,atm
+360	Standardna atmosfera
+360	Standardni izlaz zatražen više puta. Zanemarujem zahtev.
+360	Standardno odstupanje populacije
+360	Standardno odstupanje uzorka
+360,800	Stanje
+360,870	Stanje panela
+360	Statistika
+360,890	Stavka se ne može preimenovati.
+360,890	Stavka „%s“ premeštena u smeće
+360	Stepen (°)
+360	Stepen (²)
+360	Stepen broja 10
+360	Stepen broja 2
+360	Stepeni
+360	Stepeni (S°M′S″)
+360	Stepeni (decimalni)
+360	Stepeni, minuti, sekunde
+360	Stepenovanje nule nije definisano za negativne izložioce
+360,780	Stereo
+360,980	Stil
+360	Stil uvlačenja
+360	Stopa
+360	Stopa u sekundi
+360	Stopa-funti
+360	Stope
+360,800	Strana papira za skeniranje
+360,800	Strana papira za skeniranje.
+360	Stranica %N od %Q
+360,960	Stvaram „%s“
+360,870	Sub.
+360,1050	Subjektivni osećaj %.0f°
+360,870	Sunce izlazi u
+360,870	Sunce zalazi u
+360,870	Sutra
+360,1050	Sva_kog časa
+360,1050	Svakog _dana
+360,960	Sve arhive
+360,960	Sve datoteke
+360,800	Sve pojedinosti
+360,890	Sve stavke iz smeća će biti trajno obrisane
+360,800	Sve stranice iz _fioke skenera
+360	Svetlosne godine
+360,870	Svetski satovi
+360,800	Svi pro_cesi
+360	Svi znakovi
+360,960	Svojstva
+360	Svojstva dokumenta
+360	Tab
+360,800	Tajmer
+360	Tangens
+360	Tangens nije definisan za uglove koji su umnošci broja π (180°) počevši od π∕2 (90°)
+360,980	Tastatura
+360	Tau
+360	Tačka objavljivanja radne površi
+360,800	Tačke podataka _grafika
+360	Tebibajta
+360	Tebibita
+360	Temperatura
+360	Terabajta
+360	Terabita
+360	Teraherc
+360,720	Terminal
+360	Termodinamika
+360	Tone
+360	Trajanje
+360,870	Trajanje dremke
+360,800	Trajanje tajmera za fotografisanje, u sekundama
+360,870	Trajanje zvona
+360,800	Traženje skenera…
+360,800	Traži
+360,980	Traži nisku
+360,890	Tražim…
+360	Trenutna vrednost
+360,870	Trenutna vremenska zona
+360	Trevr
+360	Trigonometrija
+360	Trojska unca,trojske unce,trojske unci,ozt,ozt
+360	Trojske unce
+360	U
+360	UTF-16 kodiranje
+360	UTF-8 kodiranje
+360,870	U_kloni budilnik
+360,980	U_lazni uređaj
+360,980	U_ravnoteženost
+360,980	U_tišavanje između numera
+360,980	U_šteda baterije
+360,720	Ubaci
+360	Ubaci emotivka u dokument
+360	Ubaci tekst iz ostave
+360,980	Ubacite USB blutut uređaj za korišćenje blututa
+360	Ubacite kod znaka
+360,720	Ubacujete naredbu koja se izvršava sa admin pravima
+360	Ubrzanje Zemlje
+360	Ugao
+360	Ugrađene ključne reči
+360,890	Uhhh! Nešto je pošlo naopako.
+360,800	Uhvati sliku
+360,800	Uključi _meko osvežavanje
+360,870	Uključi budilnik
+360	Uključi prepisivanje
+360	Uključi ton
+360,980	Uključite ili isključite blutut i povežite vaše uređaje
+360,800	Uključuje/isključuje precizno, meko osvežavanje
+360	Ukloni
+360,980	Ukloni pozadinu
+360,890	Uklonjena je zvezda sa %d datoteke
+360,890	Uklonjena je zvezda sa datoteke
+360,890	Uklonjena je zvezda sa stavke „%s“
+360,890	Ukoliko je postavljeno na tačno, datoteke u novim prozorima će biti poređane u obrnutom redosledu. Npr. ako su poređane prema nazivu, onda će se umesto ređanja od „a“ do „š“, ređati od „š“ do „a“; ukoliko su poređane prema veličini, umesto u rastućem, biće u opadajućem poretku.
+360,800	Ukupno
+360,800	Ukupno pisanje diska
+360,800	Ukupno poslato
+360,800	Ukupno primljeno
+360,800	Ukupno pročitano
+360,800	Ukupno upisano
+360,800	Ukupno čitanje diska
+360,980	Ulaz
+360,980	Ulazni uređaj
+360,980	Umanjena brzina procesora uz najmanje korišćenje energije
+360	Umanjenje dvostrukim opadanjem
+360	Umanjenje zbirom cifara godine
+360	Umanjenje zbirom-cifara-godine
+360	Umanji
+360	Umanjivanje
+360	Umzcg
+360	Unce
+360	Unikod kodna tačka
+360	Uniks/Linuks (LF)
+360	Unos brojeva kao eksponent
+360	Unos brojeva kao indeks
+360	Unos brojeva u naučnom formatu
+360	Unos tastaturom
+360	Unos znaka minus kao eksponent
+360	Unutrašnja tačnost
+360	Unutrašnja tačnost korišćena sa MPFR bibliotekom
+360,980	Uobičajena brzina procesora i umereno korišćenje energije
+360,980	Uočen rad na krilu: najbrži režim trenutno nije dostupan. Pomerite uređaj na neku stabilnu površinu za omogućavanje najbržeg rada.
+360,800	Upisiva memorija
+360	Upišite željeno
+360,800	Upotreba
+360,800	Upozori pre okončavanja ili nasilno_g zaustavljanja procesa
+360,980	Upravljajte povezivanjem na bežične mreže
+360,980	Upravljajte vašim povezivanjem na Internet
+360,800	Upravljanje dokumentima
+360,960	Upravljač arhivom
+360	Upravo sada
+360,980	Uravnoteženost
+360	Uredi
+360,870	Uredi budilnik
+360,800	Uređaj
+360,800	Uređaj za skeniranje
+360,980	Uređaji
+360	Uređivanje
+360	Uređivač teksta
+360	Uređujte tekstualne datoteke
+360,800	Uspavan
+360,870	Uspavan do %s
+360,980	Utišaj
+360,870	Uto.
+360	Uveličavanje
+360	Uvećaj
+360,870	Uvećan prozor
+360,1050	Uvećanje prozora
+360	Uvećavanje
+360	Uvlačenje
+360	Učestalost
+360,960	Učitavam „%s“
+360,890	Učitavam…
+360,980	Ušteda energije je uključena zato što je baterija skoro prazna. Prethodni režim rada će biti vraćen kada se baterija napuni.
+360	Varijansa populacije
+360	Varijansa uzorka
+360,980	Vaš nalog
+360,800	Važnost
+360	Vekovi
+360,1024	Veliki kontrast
+360,980	Veliki rad procesora uz veliku upotrebu energije
+360,1024	Veliki tekst
+360,890,960	Veličina
+360,800	Veličina VM
+360,960	Veličina raspakoanog
+360,800	Veličina st_ranice
+360,960	Veličina zapakovanog
+360,980	Veljko M. Stanojević <veljko@vms.homelinux.net>\nDanilo Šegan <danilo@gnome.org>,\nSlobodan D. Sredojević <slobo@akrep.be>\nMiloš Popović <gpopac@gmail.com>\nMarko M. Kostić <marko.m.kostic@gmail.com>\nBorisav Živanović <borisavzivanovic@gmail.com>\nMiroslav Nikolić <miroslavnikolic@rocketmail.com>\n\nhttps://gnom.srb/ – prevod na srpski jezik
+360,870	Već imate budilnik sa ovim vremenom
+360,1050	Veče
+360	Vindous (CR+LF)
+360,800	Virtuelna memorija
+360,1050	Visina glavnog prozora.
+360,800	Visina papira u desetim delovima milimetra
+360,800	Visina papira u desetim delovima milimetra (uneti 0 za automatsko prepoznavanje papira).
+360	Visina reda
+360	Visina reda za odabrani font.
+360,800	Visok
+360,800	Vođice sla_ganja
+360	Vrati
+360	Vrati uvećanje
+360	Vraćanje uveličavanja
+360,800	Vrednost kvaliteta za korišćenje prilikom JPEG kompresije.
+360	Vrednost tačnosti
+360,870,1050	Vreme
+360,870	Vreme je isteklo!
+360,800	Vreme procesora
+360,800	Vreme tačaka podataka u graficima izvorišta
+360,800	Vreme u milisekundama između osvežavanja grafika
+360,800	Vreme u milisekundama između osvežavanja spiska procesa
+360,800	Vreme u milisekundama između osvežavanja spiska uređaja
+360,1050	Vreme;prognoza;Weather;Forecast;vreme;prognoza;
+360,980	Vremenska z_ona
+360,800	Vrlo nizak
+360,800	Vrlo visok
+360,800,960	Vrsta
+360	Vrsta _dokumenta
+360,960	Vrsta arhive nije podržana.
+360	Vrsta dokumenta
+360	Vrsta predloga za dopunjavanje koji se prikazuju u spisku za samodopunjavanje.
+360,800	Vrsta skeniranog dokumenta
+360,800	Vrsta slike
+360,980	Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;pozadina;ekran;radna površ;stil;tamna;svetla;pozadina;ekran;radna;povrs;površ;stil;tamna;svetla;
+360	Za faktorisanje je potreban ceo broj
+360,1050	Za početak, izaberite mesto.
+360,890	Za slike koje prelaze ovu veličinu (u megabajtima) neće biti prikazana sličica. Svrha ovoga je da se izbegne pravljenje sličica velikih slika zato što to može zahtevati mnogo vremena ili memorije.
+360	Zamena redosleda bajtova je moguća samo na celim brojevima
+360	Zameni
+360,960	Zameni _sve
+360	Zaokruži
+360	Zaokruži [[]]
+360	Zaokruži naniže
+360	Zaokruži naviše
+360	Zaokruživanje
+360	Zaokruživanje naniže [Alt+[]]
+360	Zaokruživanje naviše (⌈⌉)
+360	Zaokruživanje naviše (⌊⌋)
+360	Zaokruživanje naviše [Ctrl+[]]
+360,980	Zapis _vremena
+360	Zapis broja
+360	Zapis u kome će se prikazivati brojevi
+360,800	Započni snimanje
+360	Zapremina
+360,780	Zastani
+360	Zastoj samostalnog čuvanja
+360,800	Zastoj u sekun_dama
+360	Zastoj u sekundama pre samostalnog čuvanja nacrta.
+360,890	Zatv_ori ostale jezičke
+360,960	Zatvara prozor
+360	Zatvori _ostale jezičke
+360	Zatvori dokument
+360,720,780,800,870,890,960,980,1050	Zatvori jezičak
+360	Zatvori pretragu
+360,720,780,800,870,890,980,1050	Zatvori prozor
+360,800	Zau_stavi
+360,800,870	Zaustavi
+360,800	Zaustavi snimanje
+360,800	Zaustavljen
+360,800	Zauzeto
+360	Zbir
+360	Zbir kvadrata
+360	Zebibajta
+360	Zebibita
+360	Zetabajta
+360	Zetabita
+360	Zlatni odnos
+360	Znak
+360	Znakova (bez razmaka)
+360,800	Zombi
+360,720	Zvonce terminala
+360,980	Zvuk
+360,800	Zvuk š_kljocanja
+360	Zvučni izlaz
+360	Zvučni ulaz
+360	[DATOTEKE…]
+360,890	[Putanja…]
+360,960	[samo za čitanje]
+360,980	_24-časovno
+360,800	_Crtaj grafik procesora kao grafik naslagane oblasti
+360,960	_Datoteke:
+360,980	_Datum i vreme
+360,870	_Dodaj
+360,980	_Dodaj sliku…
+360	_Fiksni
+360,870	_Gotovo
+360,890	_Iseci
+360	_Istakni trenutnu liniju
+360,960	_Izabrane datoteke
+360,980	_Izlazni uređaj
+360	_Izračunaj
+360	_Kodiranje
+360,720,890	_Kopiraj
+360,980	_Korisnici
+360,870	_Krug
+360,800	_Moji procesi
+360,980	_Najbrži rad
+360,890,960	_Napravi
+360,800,870	_Nastavi
+360	_Naučni
+360,980	_Naziv
+360,960	_Ne zamenjuj bilo šta
+360,800	_Ništa
+360,960	_Nova arhiva
+360	_Nova prazna datoteka
+360,720	_Novi prozor
+360	_O Kalkulatoru
+360,980	_O Podešavanjima
+360,870	_O Satovima
+360,1050	_O Vremenu
+360,800	_O kameri
+360,890,980	_O programu
+360	_O uređivaču teksta
+360,890,960	_Obriši
+360	_Odbaci izmene
+360,870	_Odbrojavač
+360,800	_Okončaj
+360,800	_Okončaj proces
+360,890,980	_Opozovi
+360,890	_Opozovi bacanje
+360,890	_Opozovi kopiranje
+360,890	_Opozovi kopiranje %d stavke
+360,890	_Opozovi kopiranje %d stavki
+360,890	_Opozovi kopiranje stavke
+360,890	_Opozovi potez
+360,890	_Opozovi preimenovanje
+360,890	_Opozovi premeštanje %d stavke
+360,890	_Opozovi premeštanje %d stavki
+360,890	_Opozovi premeštanje stavke
+360,890	_Opozovi stvaranje fascikle
+360,890	_Opozovi udvostručavanje
+360,890	_Opozovi udvostručavanje %'d stavke
+360,890	_Opozovi udvostručavanje %'d stavki
+360,890	_Opozovi udvostručavanje stavke
+360,800	_Osobine
+360,800	_Osveži
+360,720,800,870,890,960	_Otkaži
+360	_Otkrij podešavanja datoteke
+360,800	_Otvorene datoteke
+360,890,960	_Otvori
+360,960	_Otvori arhivu
+360,890	_Otvori sve
+360,720	_Otvori vezu
+360,870	_Očisti
+360,870	_Pauziraj
+360,800	_Pismo
+360,800	_Podeli iskorišćenost procesora brojem procesora
+360,980	_Podešavanje
+360,980	_Podrazumevani
+360,800,870	_Pomoć
+360,890	_Ponovi
+360,890	_Ponovi bacanje
+360,890	_Ponovi kopiranje
+360,890	_Ponovi kopiranje %d stavke
+360,890	_Ponovi kopiranje %d stavki
+360,890	_Ponovi kopiranje stavke
+360,890	_Ponovi potez
+360,890	_Ponovi preimenovanje
+360,890	_Ponovi premeštanje %d stavke
+360,890	_Ponovi premeštanje %d stavki
+360,890	_Ponovi premeštanje stavke
+360,890	_Ponovi stvaranje fascikle
+360,890	_Ponovi udvostručavanje
+360,890	_Ponovi udvostručavanje %'d stavke
+360,890	_Ponovi udvostručavanje %'d stavki
+360,890	_Ponovi udvostručavanje stavke
+360,720,800,890	_Postavke
+360,960	_Preimenuj
+360,960	_Preskoči
+360,870,960	_Prečice tastature
+360,720	_Prikaz preko celog ekrana
+360,800	_Prikaži brzinu mreže u bitovima
+360	_Prikaži postavke
+360,720	_Prikaži sve jezičke
+360,800	_Prikaži ukupnosti mreže u bitovima
+360,800	_Procesi
+360,800	_Proizvoljno
+360,960	_Raspakuj
+360	_Razlikuj velika i mala slova
+360,800	_Resursi
+360,980	_Sabvufer
+360,800	_Sačuvaj
+360,800	_Sistemi datoteka
+360,800	_Skeniraj
+360,960	_Sve datoteke
+360,870	_Svet
+360,960	_Svojstva
+360,980	_Tamni
+360,800	_Tekst
+360,980	_Test
+360,890	_Trajno obriši
+360,800	_US legal
+360,720,890	_Ubaci
+360	_Umetni
+360,980	_Uravnotežen rad
+360,720	_Vizuelna upozorenja
+360,800	_Više stranica sa položenog skenera
+360,890	_Vrati iz smeća
+360,960	_Zadrži strukturu fascikle
+360,800,960	_Zameni
+360,720,800,890,960	_Zatvori
+360,800	_Zatvori bez čuvanja
+360	_Znak
+360,870	_Štoperica
+360	aj
+360	akr,akra
+360	bajt,bajta,bajtova,V
+360	bit,bita,bitova,b
+360	btu,BTU
+360	calories,calorie,cal,kalorije,kalorija,kal
+360	centimetar,centimetra,centimetara,cm,cm
+360	cm²
+360,720	command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;komanda;naredba;linija;cmd;komandlajn;pokreni;šel;školjka;terminal;kgdž;kraljev krst;
+360	dan,dana
+360,800	datoteka
+360	dekada,dekade,dekada,dekade
+360,980	deljenje;blutut;obeks;deljenje;blutut;obeks;share;sharing;bluetooth;obex;
+360,980	device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;uređaj;sistem;informacija;podaci;detalji;domaćin;memorija;procesor;izdanje;verzija;softver;program;aplikacija;operativni;režim;jezik;region;država;zemlja;formati;brojevi;jedinice;sat;vremenska;zona;datum;mesto;lokacija;udaljeni;radna;površ;rdp;vnc;ssh;uređaj;sistem;informacija;podaci;detalji;domaćin;memorija;procesor;izdanje;verzija;softver;program;aplikacija;operativni;režim;jezik;region;država;zemlja;formati;brojevi;jedinice;sat;vremenska;zona;datum;mesto;lokacija;udaljeni;radna;površ;
+360	eksabajt,eksabajta,EB
+360	eksabit,eksabita,Eb
+360	eksbibajt,eksbibajta,EiB
+360	eksbibit,eksbibita,Eib
+360	electronvolt,electronvolts,ev,elektron-volt,ev
+360	ergs,erg,erg
+360	foot-pound,foot-pounds,ft-lb,ft-lbs,stopa-funta,stopa-funte,ft-lb,ft-lbs
+360	ft²
+360	funta,funte,funti,funta,funte,funti,lb,lbs
+360	galon,galona,gal
+360	galon,galona,gal,gal
+360	gibibajt,gibibajta,GiB
+360	gibibit,gibibita,Gib
+360	gigabajt,gigabajta,GB
+360	gigabit,gigabita,Gb
+360	gigaherc,gigaherc,gigahertz,GHz
+360	godina,godine,godina
+360	gradijan,gradijana,grad
+360	gram,grama,g,g
+360,960	gzip arhive (.tar.gz, .tgz)
+360	hektar,hektara, ha,ha
+360	herc,herc,hertz,Hz
+360	hvat,hvata,hvatova,hv,ftm
+360,960	iksz arhive (.tar.xz)
+360	inč,inča,in,in
+360	jard,jarda,jardi,yd
+360	jobibajt,jobibajta,YiB
+360	jobibit,jobibita,Yib
+360	jotabajt,jotabajta,YB
+360	jotabit,jotabita,Yb
+360	kabal,kabla,kablova,cb
+360	kamen,st,stone,stones,kamena
+360	kibibajt,kibibajta,KiB
+360	kibibit,kibibita,Kib
+360	kilobajt,kilobajta,kB,KB
+360	kilobit,kilobita,kb,Kb
+360	kilogram,kilograma,kg,kg
+360	kiloherc,kiloherc,kilohertz,kHZ
+360	kilokalorija,kilokalorije,kcal,kcal
+360	kilometar,kilometra,kilometara,km,km
+360	kilometara na sat,km/s,kms,k/s,kilometara na sat,km/h,kmh,k/h
+360	km²
+360	kt,kn,nd,knot,knots,čvorova,čv
+360	kvart,kvarta,kvartova,qt
+360	kwh,kWh,kilowatt-hour,kilowatthour,kilovat-sat
+360	litar,litra,litara,L,l
+360,800	lokalna utičnica
+360	mebibajt,mebibajta,MiB
+360	mebibit,mebibita,Mib
+360	megabajt,megabajta,MB
+360	megabit,megabita,Mb
+360	megaherc,megaherc,megahertz,MHz
+360	metar,metra,metara,m,m
+360	meters per second,mps,metara po sekundi,mps
+360	mikrogram,mikrogrami,mikrograma,mg,μg,ug
+360	mikrometar,mikrometra,mikrometara,um
+360	mikrosekunda,mikrosekunde,mikrosekundi,μs
+360	miligram,miligrami,miligrama,mg,mg
+360	mililitar,mililitra,mililitara,ml,ml,cm³
+360	milimetar,milimetra,milimetara,mm,mm
+360	milisekunda,milisekunde,milisendi,ms,ms
+360	milja,milje,milja,mi
+360	milja/s,milja na sat,mi/s,milja/h,mi/h
+360	minut,minuta
+360	mi²
+360	mm²
+360	mm³,μl,ul
+360	month,months,mesec,meseci
+360	m²
+360	m³
+360	nanometar,nanometra,nanometara,nm,nm
+360	nanosecond,nanoseconds,ns,nanosekunde,ns
+360,870	nedeljom
+360,800	nepoznata vrsta
+360,800	nije dostupan
+360	nmi
+360	parsek,parseka,pc
+360	pebibajt,pebibajta,PiB
+360	pebibit,pebibita,Pib
+360	petabajt,petabajta,PB
+360	petabit,petabita,Pb
+360,870	petkom
+360,800	picture;photos;camera;webcam;snapshot;slika;fotografije;kamera;vebkam;snepšot;slika;fotografije;kamera;vebkam;snepsot;
+360	pinta,pinte,pinti,pt,pt
+360	polubajt,polubajta
+360,870	ponedeljkom
+360,800	praćenje;sistem;proces;monitor;procesor;memorija;mreža;istorijat;upotreba;zadatak;upravnik;aktivnost;Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;
+360	radijan,radijana,rad
+360,870	radnim danima
+360	računanje;aritmetika;nauka;finansije;proračun;
+360	sat,sata,sati
+360	sedmica,sedmice,sedmica,sedmice,week,weeks
+360	sekunda,sekunde,sekundi,s,s
+360,800	spojka
+360,870	sredom
+360	stepen,stepena,stepeni,st
+360	stepenCelzijusa,˚C,Celzijus,celzijus,celzijusa,C,c,c
+360	stepenFarenhajta,˚F,Farenhajt,farenhajt,fatenhajta,F,f,f
+360	stepenKelvina,K,Kelvin,kelvin,K,k,k
+360	stepenRankina,˚R,˚Ra,Rankin,rankin,rankina,R,r,Ra,R,r
+360	stopa,stope,stopa,ft
+360,870	subotom
+360	sus,stopa u sekundi,stopa/s,stopa/sekundi,stopa u sekundi,stopa/sek,s/sek
+360,870	svakog dana
+360	svetlosnagodina,svetlosnegodine,svetlosnihgodina,ly
+360	tebibajt,tebibajta,TiB
+360	tebibit,tebibita,Tib
+360	terabajt,terabajta,TB
+360	terabit,terabita,Tb
+360	teraherc,teraherc,terahertz,THz
+360	tona,tone,t,t
+360,870	u
+360	unca,unce,unci,oz,oz
+360,870	utorkom
+360	vek,vekovi,vekova,vek,veka,vekovi,vekova
+360,870	vikendom
+360,870	vreme;odbrojavač;alarm;budilnik;svetski sat;štoperica;vremenska zona;time;timer;alarm;world clock;stopwatch;time zone;
+360	write;notepad;pisanje;notepad;gedit;pisanje;notepad;gedit;tekst;tekst;text;
+360	x
+360	zebibajt,zebibajta,ZiB
+360	zebibit,zebibita,Zib
+360	zetabajt,zetabajta,ZB
+360	zetabit,zetabita,Zb
+360,960	zip arhive (.zip)
+360,960	zip;tar;izvuci;raspakuj;zip;tar;extract;unpack;izvuci;raspakuj;
+360,780	zvuk;program;snimanje;
+360	Č
+360,1050	Časovna prognoza
+360,870	Čet.
+360	Činilac sastava
+360	Čisas
+360,800	Čitanje
+360,800	Čitanje diska
+360,960	Čuva pod drugim nazivom
+360,800	Čuva trenutno pregledani jezičak
+360,960	Čuvam „%s“
+360,800	Čuvanje datoteke nije uspelo
+360	Čvorova
+360,870	četvrtkom
+360,1050	Širina glavnog prozora.
+360,960	Širina kolone naziva
+360,800	Širina papira u desetim delovima milimetra
+360,800	Širina papira u desetim delovima milimetra (uneti 0 za automatsko prepoznavanje papira).
+360	Širina tabulatora
+360	Širina tabulatora u razmacima.
+360	Širina uvlačenja
+360	Štam_paj
+360	Štefan–Bolcmanova konstanta
+360,870	Štoperica
+360	šolja,šolje,šlj,šolja,šolje,šlj
+360,980	Žičana
+360,980	„%s“ je uključio najbrži režim rada
+360,980	„%s“ je uključio režim uštede energije
+360,960	„%s“ je uspešno napravljena
+360,890	„%s“ mesta nisu podržana.
