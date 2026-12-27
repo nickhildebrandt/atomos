@@ -838,7 +838,7 @@ note[no-vault-to-check-against]: the secrets' names would be checked against a v
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
-warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
 ```
@@ -1470,7 +1470,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
-warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
 ┌─ Cache pruned ───────────────────────────────────────────────────────────────────────────────────┐
@@ -3415,13 +3415,14 @@ out for no disk in particular. Building it and writing it are two acts, so
 this is a command and nothing in a configuration.
 
 ```text
-atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--cache DIR] [--sector-size BYTES]
+atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--settings MACHINE=FILE]... [--cache DIR] [--sector-size BYTES]
 ```
 
 ```text
-$ atomos build office/atomos.project.yaml
-$ sudo atomos installer write /dev/sdb office/atomos.project.yaml
-$ atomos installer write office-medium.img office --sector-size 4096
+$ atomos build office/gw01.atomos.yaml --settings gw01.yaml
+$ atomos build office/files.atomos.yaml --settings files.yaml
+$ sudo atomos installer write /dev/sdb office/atomos.project.yaml --settings gw01=gw01.yaml --settings files=files.yaml
+$ atomos installer write office-medium.img office --settings gw01=gw01.yaml --settings files=files.yaml --sector-size 4096
 $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images build
 ```
 
@@ -3431,6 +3432,7 @@ $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images buil
 | `[config]` | The project, its directory, or one of its machines, whose project is meant -- but a virtual machine, which names its own disk; the project in the working directory where none is named |
 | `--images <dir>` | Where the machines' finished builds are, each `<machine>.efi` with its system and record beside it, as `atomos build` writes them; the working directory where none is named |
 | `--keys <dir>` | Where the project's db certificate is found; each machine's own keys, `atomos.project.keys/<machine>/`, where none is named |
+| `--settings <machine>=<file>` | A machine's [settings](settings.md) -- its name, its wiring, each pool's disks by their serials -- which atomos Setup installs it onto; given again for each machine the medium carries, and for every one. A virtual machine's disk carries none |
 | `--cache <dir>` | Where the image written onto a device is laid out first; the user cache where none is named |
 | `--sector-size <bytes>` | For a file: 512, where it is not given, or 4096 for a 4Kn disk the file is written onto later, or for a hypervisor told to present a virtual machine's disk in 4096-byte sectors. A device answers for itself and is refused it |
 
@@ -3439,6 +3441,19 @@ $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images buil
   order; naming one machine names its project. A virtual machine is no
   machine a medium carries: naming one writes its disk, and a project of
   virtual machines alone has no medium -- the command says to name one.
+- **Each machine with its settings.** `--settings <machine>=<file>` gives
+  each machine the medium carries its settings, which name the disks
+  Setup installs it onto by their serials. Each is held to what of the
+  machine's configuration Setup holds it to without its disks -- a single
+  machine's name it, a class's device's name nothing, every socket carries
+  what the socket rule says (Q-121), each pool is given as many disks as it
+  declares (Q-370) -- before anything is opened; whether each disk is
+  there and large enough, Setup sees on the machine. A machine given none
+  or one not carried is refused, naming the machines it carries, and one
+  given twice is refused too. The machine's
+  networks come up on the sockets its settings name where its build was
+  bound by the same settings (`atomos build --settings`): the start reads no
+  network from the settings on the ESP until roadmap M8.2.
 - **What each build is, is held to its record** before anything is
   written, as [`atomos install`](#atomos-install-config---settings-file)
   holds it: the record beside the UKI is the machine's, every file it names
@@ -3456,19 +3471,30 @@ $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images buil
 - **What is on it.** The partition table; an ESP of a gibibyte, larger
   where the machines' UKIs need it, holding systemd-boot at the fallback
   path, its `loader/loader.conf`, an entry for each machine,
-  `loader/entries/<machine>.conf`, titled by the machine and listed in the
-  project's order (`sort-key`), and each machine's UKI under
+  `loader/entries/<machine>.conf`, titled `atomos Setup: <machine>` and
+  listed in the project's order (`sort-key`), and each machine's UKI and
+  its `settings.yml` under
   `EFI/atomos/<machine>/`; and each machine's system and verity partition
   beside the ESP, `medium-<n>` and `medium-<n>-verity`, as large as they
   hold to the mebibyte, copied from their build files as the medium is
   written and never held in memory. A medium carries one version of each
   machine and no second slot: the versions a machine keeps are an installed machine's
   ([`docs/output/disks.md`](output/disks.md#the-installer-medium)).
-- **It starts the machine chosen.** systemd-boot shows its menu for ten
-  seconds and starts the entry chosen there, or the project's first machine
-  where none is. atomos Setup, which every image carries (M8.24), will
-  install the chosen machine from it; until Setup is built, the medium
-  starts the chosen machine's system and installs nothing.
+- **It installs the machine chosen, and nothing by itself.** systemd-boot
+  shows its menu and waits for a choice however long it is left (`timeout
+  menu-force`): a medium left in a machine that starts from it writes no
+  disk, and choosing a machine there is the consent to write over the disks
+  its settings name. The entry chosen starts the machine's UKI in atomos
+  Setup's profile (`options @1`,
+  [decision 0260](decisions/0260-atomos-setup-the-uki-s-second-profile.md)),
+  never its system. Setup installs the machine onto the disks its settings
+  name, the disk it started from refused as in use, writes a boot entry for
+  them first in the firmware's boot order and starts the machine again from
+  them ([the setup module](modules/setup.md)). A machine chosen in another
+  machine, whose disks its settings do not name, installs nothing: Setup
+  waits a minute for them and stops, saying which. Setup saying what each
+  disk holds before it writes, and refusing one that holds another
+  machine's installation, is roadmap M8.50.
 - **In the destination's own sectors.** A device is laid out in the
   logical sectors the kernel says of it (`BLKSSZGET`), 512 bytes or 4096
   (4Kn), and refused `--sector-size`. A file is a disk of 512-byte sectors,

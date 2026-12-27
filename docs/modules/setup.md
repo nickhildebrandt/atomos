@@ -32,7 +32,20 @@ atomos Setup's install program, `/usr/lib/atomos/atomos-setup`, which every
 image carries (roadmap M8.29). Asking nobody, it installs the image the
 machine started onto the disks the settings on its ESP name, by the
 installer's two entry points (`atomos_installer::installation::admitted`,
-then `installed`), the very sequence `atomos install` runs:
+then `installed`), the very sequence `atomos install` runs. It is started
+from the project's installer medium -- each machine's entry there starts
+its UKI in this profile ([decision
+0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
+`atomos installer write`) -- or from an installed disk's own entry; the
+entry systemd-boot says it started (`LoaderEntrySelected`) tells which:
+`<machine>.conf`, the medium's entry of the machine the image declares,
+keeps its UKI and its settings in the machine's directory there, `EFI/atomos/<machine>/` (the version the
+name of the UKI that names the root, `atomos_<version>.efi`, which Setup
+judges neither by its signer nor by its version before it writes: the
+firmware judges the signer at the machine's next start, and Setup's own
+admission is roadmap M8.51, not built); a version's
+entry, `atomos_<version>.efi@setup`, keeps them where an installation puts
+them. Any other entry is refused, nothing written:
 
 1. what the image declares its installation lays out, read from
    `/usr/lib/atomos/installation` -- this module writes it, derived from the
@@ -49,7 +62,8 @@ then `installed`), the very sequence `atomos install` runs:
    (decision 0258), and it does not yet (roadmap M8.30) -- installed, the
    machine would find no seal at its first start;
 2. what the machine started from, as `atomos-init` found it: the UKI on
-   the ESP it started from whose signed command line names the root hash
+   the ESP it started from, where its entry says, whose signed command
+   line names the root hash
    the kernel keeps as the identifier of the root `atomos-init` verified
    (`dm/uuid`), the version systemd-boot says it started, the
    boot loader it was started as, and the system read whole through the kernel's
@@ -58,7 +72,9 @@ then `installed`), the very sequence `atomos install` runs:
    partition made again from it -- byte for byte the build's -- with the
    salt the UKI names and held to that root hash: a system that is not the
    one that runs is refused;
-3. the settings on that ESP (`EFI/ATOMOS/SETTINGS.YML`), held to the image:
+3. the settings on that ESP (`EFI/ATOMOS/SETTINGS.YML`, or on a medium
+   the machine's `settings.yml`, which `atomos installer write` held to
+   the same rules before it wrote them), held to the image:
    a single machine's name it, a class's device's name none (its image
    does), and a socket with no network untagged carries the image's PPPoE
    sessions alone (Q-121);
@@ -174,15 +190,19 @@ there; two hours at most.
 | `setup::tests::a_member_is_named_as_the_claim_of_its_partition_finds_it` | L1 | A pool's member is one name in the image crate, `atomos-pools` and the configuration |
 | `tests/setup.rs` | L2 | What an image declares is its configuration's machine and pools, as the build writes the file; the install program's service in every image, wanted by the target; every unit of a pool's and every mount of its datasets kept out of Setup |
 | `atomos_installer::*` and `atomos-setup`'s own | L1 | The library's steps and the program's reading of what the machine started; property and fuzz (`read_installation`) of what it reads |
-| `installed_by_setup::atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name` | QEMU | A medium started into Setup installs onto the blank disk its settings name, reaches nothing past the system's initialisation, writes a boot entry first, and the disk it wrote starts, every claim holding |
+| `installed_by_setup::atomos_setup_installs_the_image_it_started_onto_the_disk_its_settings_name` | QEMU | The medium `atomos installer write` wrote of the machine's build and settings starts Setup by the machine's entry; Setup installs onto the blank disk its settings name, reaches nothing past the system's initialisation, writes a boot entry first, and the disk it wrote starts alone, the version built, every claim holding -- among them `updates:slot` (its `IMAGE_VERSION` the started UKI's) and `identity:image_id` (the machine it is) |
 | `installed_by_setup::atomos_setup_refuses_the_disk_it_started_from_before_anything_is_written` | QEMU | The breaker: settings that name the disk Setup runs from are refused as in use, the disk's table as it was |
+| `installed_by_setup::a_medium_left_in_a_machine_starts_nothing_until_a_machine_is_chosen` | QEMU | The medium started with nothing chosen: its menu shows every machine and no countdown, and the disk its settings name stays blank |
 
 ## Pitfalls
 
 - **Setup installs onto the disks its settings name, and nothing asks
-  first**: a medium whose settings name a machine's disks writes them over
-  once started into Setup. The settings are the operator's word; the disk
-  Setup runs from is refused, every other is written.
+  first once a machine is chosen**: the medium's menu waits for the choice
+  and starts nothing by itself (`timeout menu-force`, decision 0133 as
+  amended 2026-12-27), the choice the consent; once chosen, the settings
+  are the operator's word -- the disk Setup runs from is refused, every
+  other is written. Saying what each disk holds first, and refusing one
+  that holds another machine's installation, is roadmap M8.50.
 - **The writer lays each disk out in memory first**: the program's
   directory of `/run`, on a tmpfs of a fifth of the RAM, holds a disk's
   image before it is written, and the system is held whole in memory. A

@@ -5,12 +5,14 @@ supported, every delivery through the installer and `write-image` removed
 with no alias, by the owner's voice; the project's medium (Q-324, held to by
 the coordinator the same day, Q-534), the typed device name as confirmation,
 the destination opened once, by the coordinator; the command's name, the one
-parametric path and the build PC's warning the builder's, within it. Built
-but for (2): every delivery goes through the installer only once atomos
-Setup installs from the medium (M8.24); a virtual machine's disk is laid out
-by it since [decision
+parametric path and the build PC's warning the builder's, within it. Built:
+a virtual machine's disk is laid out by the installer since [decision
 0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md) (M8.28), which
-removes `VIRTUAL_DISK_SECTOR` and the build's disks · **Amends:**
+removes `VIRTUAL_DISK_SECTOR` and the build's disks, and atomos Setup
+installs the machine chosen from the medium since 2026-12-26 (M8.29, below),
+the menu waiting for that choice since 2026-12-27; an image larger than
+Setup's memory holds (M8.44) and stage 3 wait
+· **Amends:**
 [0027](0027-every-disk-from-one-layout.md)'s `raw` of a machine that is not
 virtual and `atomos write-image`, [0028](0028-one-way-of-speaking.md)'s
 example of `write-image`, [the requirements](../requirements.md)' boot disk
@@ -29,6 +31,41 @@ CLI](../cli.md#atomos-installer-write-destination-config) · **Amended by:**
 > write over a disk are the ones that read `--yes`'s name; every other
 > refuses it. The code follows with M3.45 (26-clicontract's tiers); until
 > then `install` keeps the typed name and a plain `--yes`.
+
+> **Amended 2026-12-26** (the block mediumsetup; the makeshift register's
+> C2-03 and the owner's D-20261223-0720-2, "every makeshift in what atomos
+> ships goes"): the medium installs. Each machine's entry starts its UKI in
+> atomos Setup's profile -- `options @1`, which systemd's stub takes as the
+> profile to start ([decision 0260](0260-atomos-setup-the-uki-s-second-profile.md))
+> -- titled `atomos Setup: <machine>`, and never its system: the live start
+> of the chosen machine's system from the medium goes, with its code and
+> tests. `atomos installer write` takes each machine's settings,
+> `--settings <machine>=<file>`, for every machine the medium carries, holds
+> them to the machine's configuration as Setup holds them, where that needs
+> no disk, before anything is opened, and lays them beside the machine's UKI,
+> `EFI/atomos/<machine>/settings.yml`. Setup, started by a machine's entry,
+> knows the medium by that entry (`<machine>.conf`, the machine its image
+> declares), takes its UKI and its settings from the machine's directory
+> there, and installs the machine
+> onto the disks the settings name (roadmap M8.29), as it installs from an
+> installed disk. Decision (2) is delivered but for two things that still
+> wait: Setup installing an image larger than its memory holds (roadmap
+> M8.44; until then it refuses one in words before it writes) and stage 3,
+> its look on real hardware. The paragraphs below say so in place.
+
+> **Amended 2026-12-27** (the coordinator's ruling on the review of
+> mediumsetup, finding 1, (a)): a medium never begins an installation by
+> itself. Its menu waits for a choice -- `timeout menu-force` -- and the
+> person's choice of a machine there is the consent to write over the
+> disks its settings name. `LoaderEntryOneShot` does not choose under
+> `menu-force` -- it highlights the entry, and the menu still waits (seen in
+> QEMU on 2026-12-27) -- so a test chooses as a person does: Enter on the
+> entry the variable highlights.
+> The disk's side of the ruling -- Setup saying, before it writes, which
+> disks it writes over and what each holds, and refusing a disk that holds
+> another machine's installation -- needs a disk's table and ESP read,
+> which the admission (`WholeDiskExclusive`) does not read; it is a dated
+> row of roadmap M8.24.
 
 ## Context
 
@@ -130,7 +167,7 @@ out in the logical sectors of what it is written onto
 
 | On the medium | |
 | --- | --- |
-| The ESP | A gibibyte, larger where the machines' UKIs need it: systemd-boot at the fallback path; `loader/loader.conf`, `timeout 10` and the project's first machine the default; one entry a machine, `loader/entries/<machine>.conf`, titled by the machine and sorted by its place in the project (`sort-key atomos-001` onwards, as systemd-boot otherwise orders entries by their file names), which starts its UKI as an EFI program; each machine's UKI and the manifest that proves its version under `EFI/atomos/<machine>/` |
+| The ESP | A gibibyte, larger where the machines' UKIs need it: systemd-boot at the fallback path; `loader/loader.conf`, `timeout menu-force` -- the menu waits for a choice and starts nothing by itself, amended 2026-12-27 -- and the project's first machine where it begins; one entry a machine, `loader/entries/<machine>.conf`, titled `atomos Setup: <machine>` and sorted by its place in the project (`sort-key atomos-001` onwards, as systemd-boot otherwise orders entries by their file names), which starts its UKI as an EFI program in atomos Setup's profile (`options @1`, amended 2026-12-26); each machine's UKI and its settings (`settings.yml`, amended 2026-12-26) under `EFI/atomos/<machine>/` |
 | `medium-<n>`, `medium-<n>-verity` | Each machine's system and its verity partition, in the project's order, as large as what they hold to the mebibyte, the verity partition where its system ends |
 
 A medium holds one version of each machine and no second slot: the
@@ -206,9 +243,10 @@ above: and under `--yes` by `--yes=<machine>`): it writes one machine
 onto the disks that machine's configuration names, where the medium is
 written onto whatever stick is named.
 
-atomos Setup, which every image carries (M8.24), will install the chosen
-machine from the medium; until Setup is built, the medium starts the chosen
-machine's system and installs nothing.
+atomos Setup, which every image carries (M8.24), installs the chosen
+machine from the medium: the machine's entry starts its UKI in Setup's
+profile, and Setup installs it onto the disks its settings, carried beside
+its UKI, name (*amended 2026-12-26*, above).
 
 **The name.** The command-line standard (Q-501, M3.39) is noun-verb under a
 closed list of nouns and verbs. The noun is `installer`, as the medium is
@@ -286,8 +324,8 @@ kernel's own FAT, so neither write counts sectors of its own.
   and the shipped `atomos`, as root in a guest, writes the medium of a
   project of two machines onto a block device of each size -- refusing it
   first under `--yes` given another disk's name -- and each medium then
-  starts a machine: the first where nobody chooses, the other chosen
-  through systemd-boot's `LoaderEntryOneShot`
+  starts a machine's atomos Setup, its profile's line read back, each
+  highlighted by systemd-boot's `LoaderEntryOneShot` and chosen by Enter
   (`atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts`).
   `atomos-qemu` presents a disk in the logical block it is said to answer
   in, in bytes (`Disk::block`, QEMU's `logical_block_size`), not in a type
@@ -295,23 +333,30 @@ kernel's own FAT, so neither write counts sectors of its own.
   this project ([CONTRIBUTING](../../CONTRIBUTING.md)).
 - A medium is the ESP and each machine's system: a gibibyte and a little
   more than each system, a stick of 8 GB for a project of a few machines.
-- **Every delivery goes through the installer only in part.** The 4Kn
-  layout, the project's medium and the installation from the build PC are
-  built; the medium installs nothing until atomos Setup does (M8.24), and a
-  virtual machine's disk is still its build's output (M8.28). Decision (2)
-  is not delivered until both are.
+- **Every delivery goes through the installer.** The 4Kn layout, the
+  project's medium and the installation from the build PC are built; a
+  virtual machine's disk is the installer's since decision 0141 (M8.28),
+  and the medium installs through atomos Setup since 2026-12-26 (M8.29),
+  proven in QEMU by `installed_by_setup`: a medium `atomos installer write`
+  wrote starts Setup, which installs onto a blank disk that then starts
+  alone, every claim holding. Decision (2) is delivered but for Setup
+  installing an image larger than its memory holds (M8.44) and stage 3.
 - **Caveats.** A hypervisor told to present a 4Kn virtual disk gets the
   build's 512-byte image, which it cannot start; the `vm` target has no
   sector option, and gets none: a virtual machine's sectors follow from its
-  disk being laid out by the installer (M8.28). A virtual machine's disk is
-  still delivered as the build's output, not through the installer: a
-  medium carries no `vm` machine -- a departure from the owner's decision
-  this block leaves open, as moving the disk formats out of the build and
-  its record is a change of its own (roadmap M8.28). A system started from
-  a medium does not know its version -- systemd-boot names the entry,
-  `laptop.conf`, not a version's UKI, which `atomos-init` says as a warning
-  -- and what it writes to the medium's ESP as it starts is Setup's to
-  settle (M8.24). `atomos install
+  disk being laid out by the installer (M8.28). A medium carries no `vm`
+  machine: a virtual machine's disk is the installer's own delivery
+  (decision 0141). Setup started from a medium takes the version from the
+  name of the UKI that names its root, in the machine's directory there,
+  as on an installed disk -- the UKI is signed, and the version is inside
+  it; the firmware judges the signer at the machine's next start, and
+  Setup judges neither the signer nor the version before it writes
+  (roadmap M8.51, not built); `atomos-init` itself is not
+  told a version by the entry, `laptop.conf`, and says so as a warning. What
+  `atomos-init` writes to the medium's ESP at a Setup start -- the machine
+  ID of the Setup session, `EFI/atomos/machine.id`, which no installation
+  takes (the installer draws each machine's own) -- is Setup's to settle
+  (M8.24). `atomos install
   --beside` on a 4Kn disk goes the same path, read and written in the
   disk's sectors, and has no QEMU test of its own yet. `atomos install`
   confirms writing over its disks by the machine's name, as decided for it

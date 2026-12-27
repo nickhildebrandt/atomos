@@ -12,14 +12,16 @@
 //! project's: every machine of it whose target is an installation, each its
 //! finished build -- held to its record, and its UKI to the project's db
 //! certificate, before a byte is written -- its system on partitions of its
-//! own beside the ESP, its UKI on the ESP, and an entry of its own in
-//! systemd-boot's menu, which starts
-//! the machine chosen ([`atomos_image::installer`]). It is laid out in the
-//! logical sectors of the disk it goes onto, 512 bytes or 4096, as the
-//! kernel says them of the device, or as `--sector-size` says them of a
-//! file. atomos Setup, which every image carries (M8.24), will install the
-//! chosen machine from it; until Setup is built, the medium starts the
-//! chosen machine's system and installs nothing.
+//! own beside the ESP, its UKI and its settings on the ESP, and an entry
+//! of its own in systemd-boot's menu ([`atomos_image::installer`]). The
+//! entry chosen starts the machine's UKI in atomos Setup's profile
+//! (decision 0260), and Setup installs the machine onto the disks its
+//! settings name, by their serials (M8.29): the settings `--settings` gives
+//! each machine, held to its configuration as Setup holds them
+//! ([`atomos_installer::installation::settings_read`]) before anything is
+//! opened. It is laid out in the logical sectors of the disk it goes onto,
+//! 512 bytes or 4096, as the kernel says them of the device, or as
+//! `--sector-size` says them of a file.
 //!
 //! **One boot loader trusted by every machine.** The firmware starts one
 //! systemd-boot from the medium, and each machine's firmware trusts what
@@ -36,6 +38,7 @@
 //!
 //! [decision 0133]: ../../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
@@ -69,12 +72,13 @@ pub(crate) fn command(
             config,
             images,
             keys,
+            settings,
             cache,
             sector_size,
         } => write(
             destination,
             (config.as_deref(), images.as_deref(), keys.as_ref()),
-            (cache.as_ref(), *sector_size),
+            (settings, cache.as_ref(), *sector_size),
             yes,
             output,
         ),
@@ -87,6 +91,8 @@ struct Read {
     name: String,
     /// Its build, its system found and measured but not read.
     built: crate::slot::Described,
+    /// Its settings, as they were held to its configuration.
+    settings: String,
 }
 
 /// The installer medium of the project `config` names, every machine of it
@@ -97,27 +103,37 @@ struct Read {
 /// # Errors
 ///
 /// Why it was not written, said before anything was: no project, no machine
-/// to install, what is at `destination`, a device not confirmed, a build
-/// its record or the db certificate does not hold, machines whose db
-/// certificates differ -- or what went wrong while it was written, naming
-/// how far it got.
+/// to install, a machine's settings not given or not fitting it, what is at
+/// `destination`, a device not confirmed, a build its record or the db
+/// certificate does not hold, machines whose db certificates differ -- or
+/// what went wrong while it was written, naming how far it got.
 fn write(
     destination: &Path,
     (config, images, keys): (Option<&Path>, Option<&Path>, Option<&PathBuf>),
-    (cache, files): (Option<&PathBuf>, Option<sector::Size>),
+    (settings, cache, files): (&[String], Option<&PathBuf>, Option<sector::Size>),
     yes: (bool, Option<&str>),
     output: &Output,
 ) -> Result<(), Error> {
-    let (project, machines) = match delivered(config)? {
+    let (project, machines, settings) = match delivered(config)? {
         Delivered::Medium(project, machines) => {
             // Each installed onto a computer's disks, as `atomos install`
             // installs one: refused where nothing would seal its vault.
             for machine in &machines {
                 crate::install::sealed_by_setup_alone(&machine.name, &machine.config)?;
             }
-            (project, machines)
+            let settings = settings_of(&machines, settings)?;
+            (project, machines, settings)
         }
         Delivered::Virtual(machine) => {
+            if let Some(given) = settings.first() {
+                anyhow::bail!(
+                    "--settings {given} names a machine a medium installs, and {} is a virtual \
+                     machine, whose disk carries no settings: its build binds them -- `atomos \
+                     build {} --settings <file>` -- and nothing has been written",
+                    machine.name,
+                    machine.name
+                );
+            }
             // Named as a raw disk's file, before the destination is opened:
             // a device's name -- which is none -- is refused as no raw
             // disk's file, never asked root for.
@@ -142,9 +158,9 @@ fn write(
     )?;
     let images = images.unwrap_or(Path::new("."));
     let mut read = Vec::with_capacity(machines.len());
-    for machine in &machines {
+    for (machine, settings) in machines.iter().zip(settings) {
         read.push(read_of(
-            machine,
+            (machine, settings),
             (images, keys),
             (&onto, destination),
             output,
@@ -177,6 +193,7 @@ fn laid_out_and_written(
             uki: &machine.built.uki,
             version: &machine.built.version,
             loader: &machine.built.loader,
+            settings: machine.settings.as_bytes(),
             image: machine.built.image.bytes,
             verity: machine.built.verity.bytes,
         })
@@ -347,6 +364,75 @@ struct Installed {
     config: atomos_config::schema::Config,
 }
 
+/// Each machine of `machines`' settings, in their order, from `given` --
+/// `--settings <machine>=<file>`, each machine once -- read and held to the
+/// machine's configuration as atomos Setup holds them when it installs it,
+/// where that needs no disk
+/// ([`atomos_installer::installation::settings_read`]): the disks Setup,
+/// started from the medium for that machine, installs it onto.
+///
+/// # Errors
+///
+/// A value that is no `<machine>=<file>`, a machine named twice or one the
+/// medium does not carry, a machine it carries named by none, or settings
+/// that do not read or do not fit their machine: said before anything is
+/// opened.
+fn settings_of(machines: &[Installed], given: &[String]) -> Result<Vec<String>, Error> {
+    let carried = || {
+        machines
+            .iter()
+            .map(|machine| machine.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut named: BTreeMap<&str, &Path> = BTreeMap::new();
+    for one in given {
+        let (machine, file) = one
+            .split_once('=')
+            .filter(|(machine, file)| !machine.is_empty() && !file.is_empty())
+            .with_context(|| {
+                format!("--settings {one:?}: it is <machine>=<file> -- nothing has been written")
+            })?;
+        if !machines.iter().any(|installed| installed.name == machine) {
+            anyhow::bail!(
+                "--settings names {machine}, which is no machine this medium carries -- it \
+                 carries {} -- and nothing has been written",
+                carried()
+            );
+        }
+        if named.insert(machine, Path::new(file)).is_some() {
+            anyhow::bail!("--settings names {machine} twice, and nothing has been written");
+        }
+    }
+    machines
+        .iter()
+        .map(|machine| {
+            let Some(at) = named.get(machine.name.as_str()) else {
+                anyhow::bail!(
+                    "{} is given no settings, and atomos Setup installs a machine from the medium \
+                     onto the disks its settings name: give --settings <machine>=<file> for each \
+                     of {} -- nothing has been written",
+                    machine.name,
+                    carried()
+                );
+            };
+            let whose = || {
+                format!(
+                    "the settings of {}, which the medium carries -- nothing has been written",
+                    machine.name
+                )
+            };
+            let text = crate::reading::hand_written(at).with_context(whose)?;
+            atomos_installer::installation::settings_read(
+                atomos_installer::installation::Settings { at, text: &text },
+                &atomos_modules::setup::declared(&machine.config),
+            )
+            .with_context(whose)?;
+            Ok(text)
+        })
+        .collect()
+}
+
 /// A medium's destination, `destination`, held to its ending: a medium is a
 /// raw disk, so it is never named for another disk image's format
 /// ([`atomos_image::raw::named_for_another`], decision 0141).
@@ -421,9 +507,9 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
 /// The machine `installed`, read from its finished build in `images` --
 /// held to its record, and its UKI to the db certificate in `keys` or its
 /// own -- and refused where it is the file the medium is written over,
-/// `onto` at `destination`.
+/// `onto` at `destination`; carrying `settings`, held to it already.
 fn read_of(
-    Installed { place, name, .. }: &Installed,
+    (Installed { place, name, .. }, settings): (&Installed, String),
     (images, keys): (&Path, Option<&PathBuf>),
     (onto, destination): (&Onto, &Path),
     output: &Output,
@@ -434,6 +520,7 @@ fn read_of(
     Ok(Read {
         name: name.clone(),
         built: crate::slot::described(&image, built)?,
+        settings,
     })
 }
 
@@ -494,8 +581,9 @@ fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<(), Er
 }
 
 /// The medium at `at` read back (§7) through `written`, what it was written
-/// through: systemd-boot of the first machine where the firmware looks, and
-/// every machine's UKI and menu entry where it starts them.
+/// through: systemd-boot of the first machine where the firmware looks, its
+/// menu, and every machine's UKI, the entry that starts its Setup and its
+/// settings where Setup reads them.
 fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Result<(), Error> {
     let length = std::io::Seek::seek(&mut &*written, std::io::SeekFrom::End(0))
         .and_then(|length| {
@@ -511,21 +599,26 @@ fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Res
             .find(|(name, _)| name.eq_ignore_ascii_case(path))
             .map(|(_, contents)| contents.as_slice())
     };
+    let menu = atomos_image::installer::Menu::of(carried);
     let loader = carried.first().map(|first| first.loader);
-    if file(atomos_image::disk::BOOT_FILE) != loader {
+    if file(atomos_image::disk::BOOT_FILE) != loader
+        || file(atomos_image::installer::LOADER_CONF) != Some(menu.conf.as_bytes())
+    {
         anyhow::bail!(
-            "{} does not start systemd-boot where the firmware looks",
+            "{} does not start systemd-boot where the firmware looks, or not with the menu of \
+             its machines",
             at.display()
         );
     }
-    for one in carried {
+    for (one, entry) in carried.iter().zip(&menu.entries) {
         let image = atomos_image::installer::boot_image(one.machine, one.version);
         if file(&image) != Some(one.uki)
-            || file(&atomos_image::installer::entry(one.machine)).is_none()
+            || file(&atomos_image::installer::entry(one.machine)) != Some(entry.as_bytes())
+            || file(&atomos_image::installer::settings(one.machine)) != Some(one.settings)
         {
             anyhow::bail!(
-                "{} does not start what was built of {}: its ESP holds another UKI at {image}, or \
-                 no entry for it",
+                "{} does not start what was built of {}: its ESP holds another UKI at {image}, \
+                 another entry than the one starting its Setup, or settings other than its own",
                 at.display(),
                 one.machine
             );
@@ -567,8 +660,9 @@ fn written(
     summary.row(["Took", &atomos_output::duration(took)]);
     let first = carried.first().map_or("", |first| first.machine);
     let menu = format!(
-        "systemd-boot's menu of the machines, {first} after {} seconds where none is chosen",
-        atomos_image::installer::TIMEOUT
+        "systemd-boot's menu of the machines, each starting atomos Setup, which installs it onto \
+         the disks its settings name -- the one chosen, {first} highlighted, and none where \
+         none is: the menu waits"
     );
     summary.row([
         "Starts".to_owned(),
@@ -615,10 +709,13 @@ mod tests {
              organisation: Example Studio\ntitle: The office's machines\nlanguage: en\n",
         )
         .expect("a project");
+        // A machine installed is its disks: a pool on one, each.
+        let pool = "file_cache: 50%\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+                    datasets:\n      - name: srv\n        path: /srv\n";
         for (machine, target) in [
-            ("laptop", "target: installation\n"),
-            ("desk", "target: installation\n"),
-            ("runner", "target: vm\n"),
+            ("laptop", format!("target: installation\n{pool}")),
+            ("desk", format!("target: installation\n{pool}")),
+            ("runner", "target: vm\n".to_owned()),
         ] {
             std::fs::write(
                 at.join(format!("{machine}.atomos.yaml")),
@@ -629,6 +726,35 @@ mod tests {
             )
             .expect("a machine");
         }
+        for machine in ["laptop", "desk"] {
+            std::fs::write(
+                at.join(format!("{machine}.settings.yaml")),
+                settled(machine),
+            )
+            .expect("its settings");
+        }
+    }
+
+    /// The settings the office gives `machine`: its name, and its pool on
+    /// the one disk of its serial.
+    fn settled(machine: &str) -> String {
+        format!(
+            "hostname: {machine}\npools:\n  - pool: data\n    disks: [{}-1]\n",
+            machine.to_uppercase()
+        )
+    }
+
+    /// The settings of the office in `at` as `--settings` gives them: the
+    /// laptop's and the desk's, each in its file.
+    fn settings(at: &Path) -> Vec<String> {
+        ["laptop", "desk"]
+            .map(|machine| {
+                format!(
+                    "{machine}={}",
+                    at.join(format!("{machine}.settings.yaml")).display()
+                )
+            })
+            .to_vec()
     }
 
     /// The finished build of `machine` in `images`, its UKI `uki`.
@@ -661,6 +787,7 @@ mod tests {
                 config: Some(at.join("laptop.atomos.yaml")),
                 images: Some(at.to_owned()),
                 keys,
+                settings: settings(at),
                 cache: None,
                 sector_size: files,
             },
@@ -706,7 +833,12 @@ mod tests {
             let read = machines
                 .iter()
                 .map(|machine| {
-                    super::read_of(machine, (at, Some(&keys)), (&onto, &medium), &output)
+                    super::read_of(
+                        (machine, settled(&machine.name)),
+                        (at, Some(&keys)),
+                        (&onto, &medium),
+                        &output,
+                    )
                 })
                 .collect::<Result<Vec<_>, anyhow::Error>>()?;
             replaced();
@@ -768,6 +900,119 @@ mod tests {
     }
 
     #[test]
+    fn each_machine_a_medium_carries_is_given_its_settings_once_held_to_it_before_anything() {
+        // Requirement: atomos Setup, started from the medium for a machine,
+        // installs it onto the disks its settings name (M8.29, decision 0133
+        // as amended 2026-12-26): every machine the medium carries is given
+        // its settings, held to its configuration as Setup holds them where
+        // that needs no disk, before anything is opened (§6b). Technique:
+        // partition of `--settings`' values -- well formed or not, a machine
+        // carried or not, once or twice, every machine named or one not,
+        // settings that read or not, that fit their machine or not -- and a
+        // virtual machine's disk, which carries none. Oracle: the refusal's
+        // words, and nothing written.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        an_office_built(at);
+        let medium = at.join("medium.img");
+        let with = |config: &str, given: Vec<String>| {
+            refused(command(
+                &Medium::Write {
+                    destination: medium.clone(),
+                    config: Some(at.join(config)),
+                    images: Some(at.to_owned()),
+                    keys: Some(at.join("keys")),
+                    settings: given,
+                    cache: None,
+                    sector_size: None,
+                },
+                (true, None),
+                &Output::new(false),
+            ))
+        };
+        let [laptop, desk] = [0, 1].map(|one| settings(at)[one].clone());
+        let runner = format!("runner={}", at.join("laptop.settings.yaml").display());
+        for (given, says) in [
+            (
+                vec![laptop.clone(), "desk".to_owned()],
+                "--settings \"desk\": it is <machine>=<file>",
+            ),
+            (
+                vec![laptop.clone(), "=desk.yaml".to_owned()],
+                "--settings \"=desk.yaml\": it is <machine>=<file>",
+            ),
+            (
+                vec![laptop.clone(), "desk=".to_owned()],
+                "--settings \"desk=\": it is <machine>=<file>",
+            ),
+            (
+                vec![laptop.clone(), desk.clone(), runner.clone()],
+                "--settings names runner, which is no machine this medium carries -- it carries \
+                 laptop, desk --",
+            ),
+            (
+                vec![laptop.clone(), laptop.clone(), desk.clone()],
+                "--settings names laptop twice",
+            ),
+            (vec![laptop.clone()], "desk is given no settings"),
+            (Vec::new(), "laptop is given no settings"),
+        ] {
+            let said = with("atomos.project.yaml", given);
+            assert!(
+                said.contains(says) && said.contains("nothing has been written"),
+                "{said}"
+            );
+            assert!(!medium.exists(), "nothing written: {said}");
+        }
+        // Settings that do not read: said as the machine's.
+        let missing = format!("desk={}", at.join("missing.yaml").display());
+        let said = with("atomos.project.yaml", vec![laptop.clone(), missing]);
+        assert!(
+            said.starts_with(
+                "the settings of desk, which the medium carries -- nothing has \
+                 been written"
+            ) && said.contains("missing.yaml"),
+            "{said}"
+        );
+        assert!(!medium.exists(), "nothing written: {said}");
+        // Settings that do not fit their machine: a single machine's that
+        // do not name it, refused as Setup would refuse them.
+        std::fs::write(at.join("desk.settings.yaml"), "layout: none-yet\n").expect("written");
+        let said = with("atomos.project.yaml", vec![laptop.clone(), desk.clone()]);
+        assert!(
+            said.starts_with("the settings of desk, which the medium carries")
+                && said.contains("hostname is not written, and this is a single machine's"),
+            "{said}"
+        );
+        assert!(!medium.exists(), "nothing written: {said}");
+        // Settings that put the machine on no disk, or on a pool it does
+        // not declare: refused as Setup would refuse them on the machine.
+        for (text, says) in [
+            ("hostname: desk\n", "the settings put no pool on a disk"),
+            (
+                "hostname: desk\npools:\n  - pool: cache\n    disks: [DESK-1]\n",
+                "the configuration declares no pool called cache",
+            ),
+        ] {
+            std::fs::write(at.join("desk.settings.yaml"), text).expect("written");
+            let said = with("atomos.project.yaml", vec![laptop.clone(), desk.clone()]);
+            assert!(
+                said.starts_with("the settings of desk, which the medium carries")
+                    && said.contains(says),
+                "{said}"
+            );
+            assert!(!medium.exists(), "nothing written: {said}");
+        }
+        // A virtual machine's disk carries none: its build binds them.
+        let said = with("runner.atomos.yaml", vec![runner]);
+        assert!(
+            said.contains("runner is a virtual machine, whose disk carries no settings"),
+            "{said}"
+        );
+        assert!(!medium.exists(), "nothing written: {said}");
+    }
+
+    #[test]
     fn a_medium_carries_every_machine_the_project_installs_in_the_sectors_it_stands_for() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
@@ -794,6 +1039,16 @@ mod tests {
                 assert!(
                     names.contains(&format!("loader/entries/{machine}.conf").as_str()),
                     "{names:?}"
+                );
+                let carried = esp
+                    .files
+                    .iter()
+                    .find(|(name, _)| *name == atomos_image::installer::settings(machine))
+                    .map(|(_, contents)| contents.as_slice());
+                assert_eq!(
+                    carried,
+                    Some(settled(machine).as_bytes()),
+                    "{machine}'s settings, beside its UKI"
                 );
             }
             assert!(
@@ -830,39 +1085,62 @@ mod tests {
                     "partition {number} in {sector} sectors"
                 );
             }
-            let carried = atomos_image::installer::Carried {
-                machine: "laptop",
-                uki: &uki,
-                version: crate::slot::tests::RECORDED.0,
-                loader: b"MZ, systemd-boot",
-                image: system.len() as u64,
-                verity: verity.len() as u64,
-            };
-            read_back(&opened, &medium, &[carried]).expect("it starts the build");
-            let other = atomos_image::installer::Carried {
-                uki: b"another UKI",
-                ..carried
-            };
-            let said = atomos_error::said(
-                read_back(&opened, &medium, &[other])
-                    .expect_err("not what was built")
-                    .as_ref(),
-            );
-            assert!(
-                said.contains("does not start what was built of laptop"),
-                "{said}"
-            );
-            let loader = atomos_image::installer::Carried {
-                loader: b"another loader",
-                ..carried
-            };
-            let said = atomos_error::said(
-                read_back(&opened, &medium, &[loader])
-                    .expect_err("another loader")
-                    .as_ref(),
-            );
-            assert!(said.contains("does not start systemd-boot"), "{said}");
+            reads_back((&opened, &medium), &uki, (&system, &verity));
         }
+    }
+
+    /// The medium at `medium`, opened as `opened`, read back as laptop's --
+    /// `uki`, its system and its verity -- and refused as another UKI's,
+    /// other settings' and another loader's.
+    fn reads_back(
+        (opened, medium): (&std::fs::File, &Path),
+        uki: &[u8],
+        (system, verity): (&[u8], &[u8]),
+    ) {
+        let settings = settled("laptop");
+        let carried = atomos_image::installer::Carried {
+            machine: "laptop",
+            uki,
+            version: crate::slot::tests::RECORDED.0,
+            loader: b"MZ, systemd-boot",
+            settings: settings.as_bytes(),
+            image: system.len() as u64,
+            verity: verity.len() as u64,
+        };
+        read_back(opened, medium, &[carried]).expect("it starts the build");
+        let other = atomos_image::installer::Carried {
+            uki: b"another UKI",
+            ..carried
+        };
+        let said = atomos_error::said(
+            read_back(opened, medium, &[other])
+                .expect_err("not what was built")
+                .as_ref(),
+        );
+        assert!(
+            said.contains("does not start what was built of laptop"),
+            "{said}"
+        );
+        let unsettled = atomos_image::installer::Carried {
+            settings: b"hostname: another\n",
+            ..carried
+        };
+        let said = atomos_error::said(
+            read_back(opened, medium, &[unsettled])
+                .expect_err("other settings")
+                .as_ref(),
+        );
+        assert!(said.contains("settings other than its own"), "{said}");
+        let loader = atomos_image::installer::Carried {
+            loader: b"another loader",
+            ..carried
+        };
+        let said = atomos_error::said(
+            read_back(opened, medium, &[loader])
+                .expect_err("another loader")
+                .as_ref(),
+        );
+        assert!(said.contains("does not start systemd-boot"), "{said}");
     }
 
     #[test]
@@ -876,6 +1154,7 @@ mod tests {
             uki: b"a UKI",
             version: crate::slot::tests::RECORDED.0,
             loader: b"MZ, systemd-boot",
+            settings: b"hostname: laptop\n",
             image: 1,
             verity: 1,
         };
@@ -1035,6 +1314,7 @@ mod tests {
                     config: Some(at.join(config)),
                     images: None,
                     keys: None,
+                    settings: Vec::new(),
                     cache: None,
                     sector_size: None,
                 },
@@ -1067,6 +1347,7 @@ mod tests {
                 config: Some(at.join("built.efi")),
                 images: None,
                 keys: None,
+                settings: Vec::new(),
                 cache: None,
                 sector_size: None,
             },
@@ -1099,6 +1380,7 @@ mod tests {
                 config: Some(at.join("atomos.project.yaml")),
                 images: None,
                 keys: None,
+                settings: Vec::new(),
                 cache: None,
                 sector_size: None,
             },
@@ -1236,6 +1518,7 @@ mod tests {
                 config: Some(at.join("laptop.atomos.yaml")),
                 images: Some(at.to_owned()),
                 keys: None,
+                settings: settings(at),
                 cache: None,
                 sector_size: None,
             },
@@ -1261,6 +1544,7 @@ mod tests {
                 config: Some(at.join("laptop.atomos.yaml")),
                 images: Some(at.to_owned()),
                 keys: Some(at.join("keys")),
+                settings: settings(at),
                 cache: None,
                 sector_size: None,
             },
@@ -1352,6 +1636,7 @@ mod tests {
             uki: b"MZ",
             version: "20261220T0900Z",
             loader: b"MZ",
+            settings: b"hostname: laptop\n",
             image: 4096,
             verity: 4096,
         };
@@ -1378,8 +1663,9 @@ mod tests {
         expected.row(["Took", &atomos_output::duration(std::time::Duration::ZERO)]);
         expected.row([
             "Starts",
-            "systemd-boot's menu of the machines, gw after 10 seconds where none is chosen; \
-             flushed, it may be removed now",
+            "systemd-boot's menu of the machines, each starting atomos Setup, which installs it \
+             onto the disks its settings name -- the one chosen, gw highlighted, and none \
+             where none is: the menu waits; flushed, it may be removed now",
         ]);
         assert_eq!(
             summary(
@@ -1399,9 +1685,11 @@ mod tests {
         expected.row([
             "Starts".to_owned(),
             format!(
-                "systemd-boot's menu of the machines, gw after 10 seconds where none is chosen, \
-                 from a disk of exactly {} -- the table's backup at its end: write a stick or a \
-                 disk by naming its device, which the medium is laid out for",
+                "systemd-boot's menu of the machines, each starting atomos Setup, which installs \
+                 it onto the disks its settings name -- the one chosen, gw highlighted, and \
+                 none where none is: the menu waits, from a disk of exactly {} -- the table's \
+                 backup at its end: write a stick or a disk by naming its device, which the \
+                 medium is laid out for",
                 atomos_output::size(20 << 30)
             ),
         ]);

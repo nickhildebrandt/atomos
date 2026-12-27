@@ -203,6 +203,25 @@ read, no longer "by role".
 > (roadmap M9.69) stays for projects without a plane, whose machines read
 > the image's list.
 
+> **Amended 2026-12-27** (mediumsetup, roadmap M8.29; the coordinator's
+> ruling of the same day on D-20261223-0641-3): an installer medium trusts
+> what every installed machine trusts -- the UKI's signature and the
+> version it carries. It holds no manifest beside a machine's UKI: atomos
+> Setup, started from the medium, takes the version from the name of the
+> signed UKI whose command line names the root the kernel verified, as on
+> an installed disk, and nothing on the medium proves it otherwise.
+>
+> What holds today, and no more: the firmware judges the UKI's signer, by
+> Secure Boot's db, at the machine's next start; atomos Setup judges
+> neither the signer nor the version before it writes -- it writes an
+> image signed by another key, or older than the project's newest, as it
+> is, and only that next start refuses the one, and the TPM's minimum
+> (above) the other once the machine holds one. The anchor for Setup's
+> own judgement is the project's certificate inside the running, verified
+> image, the version being the signed image's own, not a file's name; that admission, for
+> Setup and the update alike, is roadmap M8.51 (02-imageadmission), not
+> built.
+
 ## Context
 
 Q-383 (the owner, 2026-12-12): once a new image has passed its boot
