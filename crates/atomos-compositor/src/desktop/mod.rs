@@ -63,6 +63,7 @@ pub mod handover;
 mod input_method;
 mod liveness;
 mod lock;
+mod motion;
 mod occlusion;
 mod outputs;
 mod overview;
@@ -87,6 +88,7 @@ use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Tex
 use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
+use atomos_wayland::alpha_modifier::{self, AlphaModifierState};
 use atomos_wayland::compositor::{
     Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
     buffer_size, layers, role, surface_tree, with_state,
@@ -96,6 +98,7 @@ use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
+use atomos_wayland::motion::{MotionHandler, MotionState};
 use atomos_wayland::output::{Output, Scale};
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
@@ -105,6 +108,7 @@ use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;
 use atomos_wayland::shell::ShellState;
 use atomos_wayland::shm::{self, ShmState};
+use atomos_wayland::single_pixel_buffer::{SinglePixel, SinglePixelBufferState};
 use atomos_wayland::text_input::TextInputState;
 use atomos_wayland::viewporter::{self, ViewporterState};
 use atomos_wayland::virtual_keyboard::VirtualKeyboardManagerState;
@@ -112,11 +116,11 @@ use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
-    delegate_activation, delegate_compositor, delegate_data_device, delegate_fractional_scale,
-    delegate_input_method, delegate_linux_dmabuf, delegate_output, delegate_presentation,
-    delegate_primary_selection, delegate_seat, delegate_security_context, delegate_session_lock,
-    delegate_shm, delegate_text_input, delegate_viewporter, delegate_virtual_keyboard,
-    delegate_xdg_shell,
+    delegate_activation, delegate_alpha_modifier, delegate_compositor, delegate_data_device,
+    delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf, delegate_motion,
+    delegate_output, delegate_presentation, delegate_primary_selection, delegate_seat,
+    delegate_security_context, delegate_session_lock, delegate_shm, delegate_single_pixel_buffer,
+    delegate_text_input, delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -224,6 +228,9 @@ struct Content {
     /// another, never more than the region holds ([`opaque_rectangles`]).
     opaque_from: Option<atomos_wayland::compositor::Region>,
     opaque: Vec<Rect>,
+    /// The factor it was drawn at at its last commit
+    /// (`wp_alpha_modifier_surface_v1`): nought before its first.
+    multiplier: u32,
 }
 
 /// How a surface's level of the tree is laid out: its window geometry, its
@@ -469,6 +476,11 @@ pub struct Desktop {
     /// The clients asked whether they answer, and those that did not
     /// (`liveness`).
     unanswered: liveness::Unanswered,
+    /// `atomos_motion_manager_v1`'s global and the repeating motions each
+    /// client holds.
+    motion: MotionState,
+    /// The motions apps' layers run (`motion`).
+    motions: motion::Motions,
 }
 
 /// Whose windows a desktop lays out.
@@ -581,6 +593,12 @@ impl Desktop {
         let _viewporter = ViewporterState::new::<Self>(display).global();
         let _fractional_scale = FractionalScaleState::new::<Self>(display).global();
         let _presentation = PresentationState::new::<Self>(display).global();
+        // A layer of one colour, the factor a surface is drawn at, and the
+        // desktop's motions run on an app's layers while it sleeps: public
+        // globals the atomos user interface library uses (decision 0393).
+        let _single_pixel_buffer = SinglePixelBufferState::new::<Self>(display).global();
+        let _alpha_modifier = AlphaModifierState::new::<Self>(display).global();
+        let motion = MotionState::new::<Self>(display);
         let mut said = Vec::new();
         let image = cursor
             .map_err(|error| {
@@ -658,6 +676,8 @@ impl Desktop {
             close_button: chrome::CloseButton::default(),
             profile: Profile::Desktop,
             unanswered: liveness::Unanswered::default(),
+            motion,
+            motions: motion::Motions::default(),
         };
         // The primary selection: public, offered as the clipboard is
         // (`transfer`, D-10). Made last, so that every global before it is
@@ -876,6 +896,7 @@ impl Desktop {
             .into_iter()
             .chain(self.overview_deadline())
             .chain(self.suspension_deadline())
+            .chain(self.motion_deadline())
             .min()
     }
 
@@ -887,15 +908,24 @@ impl Desktop {
         self.advance_switcher(now_us);
         self.advance_overview(now_us);
         self.advance_suspension(now_us);
+        self.advance_motions(now_us);
     }
 
     /// Whether something moves at the frame being drawn, or is to start
     /// moving with the next: the overview's passage, a window of it lifting
     /// or settling, moving to a new slot or fading as it closes, the
-    /// switcher's component fading out, or the handover frame revealing or
-    /// concealing the content (decision 0269).
+    /// switcher's component fading out, the handover frame revealing or
+    /// concealing the content (decision 0269), or an app's layer whose
+    /// motion a person sees changing (`motion`).
     #[must_use]
     pub fn is_animating(&self) -> bool {
+        self.is_animating_own() || self.motion_moving()
+    }
+
+    /// Whether something of the compositor's own moves at the frame being
+    /// drawn, or is to start moving with the next: [`Self::is_animating`]
+    /// but the apps' layers.
+    fn is_animating_own(&self) -> bool {
         self.management
             .overview
             .passage
@@ -913,13 +943,15 @@ impl Desktop {
     /// passage runs, every output, which it covers. Each frame of a head
     /// that shows any of it asks for that head's next, as Clutter's
     /// timelines keep their stage's frame clock ticking while they run; a
-    /// head that shows none of it draws nothing for it.
+    /// head that shows none of it draws nothing for it. An app's layer in
+    /// motion asks where its window's tree is drawn.
     #[must_use]
     pub fn moving_areas(&self) -> Vec<Rectangle<Logical>> {
-        if !self.is_animating() {
-            return Vec::new();
+        let mut areas = self.motion_areas();
+        if !self.is_animating_own() {
+            return areas;
         }
-        let mut areas = vec![self.output_rect()];
+        areas.push(self.output_rect());
         if self.handover_moving() {
             areas.extend(self.areas());
         }
@@ -960,6 +992,7 @@ impl Desktop {
             .passage
             .is_moving(self.management.frame_us);
         self.management.frame_us = at_us;
+        self.start_motions(frame, area);
         if area.intersection(self.output_rect()).is_some() {
             self.management.overview.passage.start(frame);
             self.start_overview_motion(frame);
@@ -977,7 +1010,10 @@ impl Desktop {
     /// each of gnome-shell's durations to 0. An animation under way goes
     /// on as it was asked.
     pub fn set_reduced_motion(&mut self, reduced: bool) {
-        self.management.reduced_motion = reduced;
+        if self.management.reduced_motion != reduced {
+            self.management.reduced_motion = reduced;
+            self.reduced_motion_changed();
+        }
     }
 
     /// `duration_us`, or none where the person asked for reduced motion.
@@ -1530,20 +1566,26 @@ impl Desktop {
             .into_iter()
             .filter_map(|(surface, offset)| {
                 let (texture, size) = self.drawn(&surface)?;
-                let natural = Rectangle::new(origin.offset(offset), size);
+                // Its motion and those of the layers above it, at the frame's
+                // time, and the factor its client set (`alpha_modifier`).
+                let moved = self.motion_effect(&surface);
+                let multiplier = with_state(&surface, |state| state.alpha_multiplier)
+                    .unwrap_or(alpha_modifier::OPAQUE);
+                let natural = Rectangle::new(origin.offset(offset).offset(moved.offset), size);
                 // A window in the overview is drawn scaled into its slot,
                 // each of its surfaces resampled anyway: placed as a region,
                 // its edges where its slot's outline has them.
                 let (anchor, place) = into.map_or((Some(origin), natural), |into| {
                     (None, scaled(natural, window, into))
                 });
+                let factor = moved.factor(multiplier);
                 Some(Drawn::Texture {
                     texture,
                     source: self.source_of(&surface, texture),
                     anchor,
                     place,
                     shown,
-                    alpha,
+                    alpha: alpha * factor,
                     opaque: self.opaque_of(&surface, size),
                     surface: Some(surface.id()),
                 })
@@ -1564,6 +1606,15 @@ impl Desktop {
     #[must_use]
     pub fn cursor_image(&self, scale: Scale) -> Option<Cursor<'_>> {
         self.pointer.shows(|surface| self.drawn(surface), scale)
+    }
+
+    /// Whether `surface` has something to draw at the frame being drawn:
+    /// its texture, or a buffer committed since, which the frame reads
+    /// before it draws ([`Desktop::upload`]).
+    fn has_pixels(&self, surface: &WlSurface) -> bool {
+        self.contents
+            .get(&surface.id())
+            .is_some_and(|content| content.texture.is_some() || content.pending.is_some())
     }
 
     /// The texture `surface` shows and its size in logical pixels: the
@@ -1841,6 +1892,9 @@ fn refresh(
         content.texture = Some(Rc::clone(texture));
         return Ok(true);
     }
+    if let Some(pixel) = buffer.data::<SinglePixel>() {
+        return single_pixel(renderer, content, pixel, holding);
+    }
     let layout = buffer
         .data::<shm::BufferData>()
         .ok_or(Refused::Foreign)?
@@ -1893,11 +1947,43 @@ fn refresh(
     Ok(false)
 }
 
+/// Makes a single-pixel buffer `content`'s texture: one pixel of its
+/// colour, uploaded once and drawn scaled to the surface's size -- the
+/// pixel of four bytes the renderer samples, its colour rounded to them
+/// (Mutter's and wlroots' single-pixel buffers hold the same), and without
+/// alpha where its alpha is full, so that the scene takes it for opaque.
+/// `holding` is what its client's textures hold, kept up to date:
+/// `Ok(false)`, the buffer done with.
+fn single_pixel(
+    renderer: &mut Renderer,
+    content: &mut Content,
+    pixel: &SinglePixel,
+    holding: &mut u64,
+) -> Result<bool, Refused> {
+    let colour = pixel.colour();
+    let format = if colour.is_opaque() {
+        Format::Xbgr8888
+    } else {
+        Format::Abgr8888
+    };
+    let one = atomos_graphics::Size {
+        width: 1,
+        height: 1,
+    };
+    let old = content.texture.as_deref().map_or(0, uploaded_bytes);
+    let texture = renderer.upload(format, one, 4, &colour.bytes())?;
+    *holding = holding
+        .saturating_sub(old)
+        .saturating_add(uploaded_bytes(&texture));
+    content.texture = Some(Rc::new(texture));
+    Ok(false)
+}
+
 /// Why a buffer was not shown.
 #[derive(Debug, thiserror::Error)]
 enum Refused {
     /// It is of no protocol the compositor serves buffers of.
-    #[error("it is neither a shared-memory nor a DMA-BUF buffer")]
+    #[error("it is neither a shared-memory, a DMA-BUF nor a single-pixel buffer")]
     Foreign,
     /// Its client destroyed it, a DMA-BUF buffer, before a frame showed it:
     /// what was imported of it went with it.
@@ -1972,6 +2058,26 @@ fn committed_size(buffer: Option<&BufferAssignment>, shown: Size<Buffer>) -> Siz
     }
 }
 
+impl Desktop {
+    /// What a commit of `surface` applied of how it is drawn, not of what:
+    /// a motion run with it, which runs from it (`motion`); the factor it
+    /// is drawn at and its opaque region, whose change changes its pixels,
+    /// as the scene finds -- and where it is seen anew.
+    fn commit_drawing(&mut self, surface: &WlSurface) {
+        if let Some(running) = with_state(surface, |state| state.motion.take()).flatten() {
+            self.apply_motion(surface, running);
+        }
+        let multiplier =
+            with_state(surface, |state| state.alpha_multiplier).unwrap_or(alpha_modifier::OPAQUE);
+        let opaque_from = with_state(surface, |state| state.opaque_region.clone()).flatten();
+        let content = self.contents.entry(surface.id()).or_default();
+        let factor_changed = mem::replace(&mut content.multiplier, multiplier) != multiplier;
+        if content.take_opaque(opaque_from) || factor_changed {
+            self.changed = self.changed.max(Changed::Pixels);
+        }
+    }
+}
+
 impl CompositorHandler for Desktop {
     fn commit(&mut self, surface: &WlSurface) {
         // A surface is always the compositor's own here: the module calls
@@ -1987,6 +2093,7 @@ impl CompositorHandler for Desktop {
             )
         })
         .unwrap_or_default();
+        self.commit_drawing(surface);
         // A committing surface's client is alive; the key holds it as the
         // module hands it.
         let client = surface.client().map(|client| client.id());
@@ -1998,15 +2105,9 @@ impl CompositorHandler for Desktop {
                 .window_of(surface)
                 .is_some_and(|index| self.windows[index].location.is_some());
         let drew = matches!(buffer, Some(BufferAssignment::New(_)));
-        let opaque_from = with_state(surface, |state| state.opaque_region.clone()).flatten();
         let content = self.contents.entry(surface.id()).or_default();
         content.scale = scale;
         content.client = client;
-        if content.take_opaque(opaque_from) {
-            // Drawn anew where pixels changed, which the scene finds, and
-            // seen anew.
-            self.changed = self.changed.max(Changed::Pixels);
-        }
         let pixels = committed_size(buffer.as_ref(), content.size);
         let layout = Layout::of(surface, scale, pixels);
         if layout != content.layout {
@@ -2112,6 +2213,7 @@ impl CompositorHandler for Desktop {
 
     fn destroyed(&mut self, surface: &WlSurface) {
         self.pointer_lost(surface);
+        self.stop_motion(&surface.id());
         for shown in &self.outputs {
             shown.output.forget(surface);
         }
@@ -2267,6 +2369,16 @@ impl Answer {
     }
 }
 
+impl MotionHandler for Desktop {
+    fn motion_state(&mut self) -> &mut MotionState {
+        &mut self.motion
+    }
+
+    fn motion_stopped(&mut self, surface: &WlSurface) {
+        self.stop_motion(&surface.id());
+    }
+}
+
 impl SeatHandler for Desktop {
     fn cursor_image(&mut self, image: CursorImage) {
         self.set_cursor(image);
@@ -2363,6 +2475,9 @@ delegate_security_context!(Desktop);
 delegate_presentation!(Desktop);
 delegate_viewporter!(Desktop);
 delegate_fractional_scale!(Desktop);
+delegate_single_pixel_buffer!(Desktop);
+delegate_alpha_modifier!(Desktop);
+delegate_motion!(Desktop);
 atomos_wayland::delegate_shell!(Desktop);
 
 #[cfg(test)]

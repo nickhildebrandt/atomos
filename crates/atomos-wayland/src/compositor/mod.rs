@@ -69,8 +69,10 @@ use wayland_server::{Client, DisplayHandle, GlobalDispatch, Resource};
 use crate::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
 use crate::linux_dmabuf::Dmabuf;
 use crate::locking::locked;
+use crate::motion::Running;
 use crate::quota;
 use crate::shm::BufferData;
+use crate::single_pixel_buffer::SinglePixel;
 use crate::viewporter::Viewport;
 use crate::xdg::RoleState;
 
@@ -140,8 +142,8 @@ impl BufferAssignment {
 /// committed is not held: one attached again before its commit was never
 /// the compositor's, and is not released (wlroots locks at the commit
 /// too). The count is the buffer's own, in what its `wl_buffer` carries
-/// ([`BufferData`], [`Dmabuf`]); a buffer of neither has none, and each of
-/// its holds is its last.
+/// ([`BufferData`], [`Dmabuf`], [`SinglePixel`]); a buffer of none of them
+/// has none, and each of its holds is its last.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Held {
     buffer: WlBuffer,
@@ -203,6 +205,7 @@ fn holds_of(buffer: &WlBuffer) -> Option<&AtomicUsize> {
         .data::<BufferData>()
         .map(BufferData::holds)
         .or_else(|| buffer.data::<Dmabuf>().map(Dmabuf::holds))
+        .or_else(|| buffer.data::<SinglePixel>().map(SinglePixel::holds))
 }
 
 /// One hold on `buffer` let go: whether it was the last.
@@ -211,16 +214,18 @@ fn let_go(buffer: &WlBuffer) -> bool {
 }
 
 /// `buffer`'s size in its own pixels, where it is one of this crate's
-/// kinds: a shared-memory buffer's, as its pool holds it, or a DMA-BUF
-/// buffer's, as its client made it. Every rule that measures a surface by
-/// its buffer reads it -- a viewport's bounds, a lock surface's size, the
-/// compositor's texture -- so that both kinds are measured alike.
+/// kinds: a shared-memory buffer's, as its pool holds it, a DMA-BUF
+/// buffer's, as its client made it, or a single pixel's, one by one.
+/// Every rule that measures a surface by its buffer reads it -- a
+/// viewport's bounds, a lock surface's size, the compositor's texture --
+/// so that every kind is measured alike.
 #[must_use]
 pub fn buffer_size(buffer: &WlBuffer) -> Option<Size<Buffer>> {
     buffer
         .data::<BufferData>()
         .map(|data| data.layout().size)
         .or_else(|| buffer.data::<Dmabuf>().map(Dmabuf::size))
+        .or_else(|| buffer.data::<SinglePixel>().map(|_| Size::new(1, 1)))
 }
 
 /// The buffer one commit attached, held, and the callbacks
@@ -317,6 +322,12 @@ pub struct SurfaceState {
     /// Feedback to send once a frame drawn with this state is shown, or
     /// its content replaced unseen (`wp_presentation.feedback`).
     pub presentation_feedback: Vec<WpPresentationFeedback>,
+    /// The factor the surface is drawn at, from nought to `u32::MAX`
+    /// (`wp_alpha_modifier_surface_v1`).
+    pub alpha_multiplier: u32,
+    /// A motion run and not yet taken by the compositor
+    /// (`atomos_motion_v1`): the latest of the commits it waited for.
+    pub motion: Option<Running>,
 }
 
 impl Default for SurfaceState {
@@ -336,6 +347,8 @@ impl Default for SurfaceState {
             max_size: Size::default(),
             viewport: Viewport::default(),
             presentation_feedback: Vec::new(),
+            alpha_multiplier: crate::alpha_modifier::OPAQUE,
+            motion: None,
         }
     }
 }
@@ -361,6 +374,8 @@ impl SurfaceState {
             max_size: self.max_size,
             viewport: self.viewport,
             presentation_feedback: std::mem::take(&mut self.presentation_feedback),
+            alpha_multiplier: self.alpha_multiplier,
+            motion: self.motion.take(),
         }
     }
 
@@ -402,6 +417,10 @@ impl SurfaceState {
             &mut into.presentation_feedback,
             self.presentation_feedback,
         );
+        into.alpha_multiplier = self.alpha_multiplier;
+        if let Some(change) = self.motion {
+            into.motion = Some(change);
+        }
     }
 }
 
@@ -519,6 +538,13 @@ pub(crate) struct Inner {
     /// The scale the compositor prefers for the surface, and its
     /// `wp_fractional_scale_v1` while one lives.
     pub(crate) scale: crate::fractional_scale::ScaleState,
+    /// The surface's `wp_alpha_modifier_surface_v1`, while one lives.
+    pub(crate) alpha_modifier: Option<
+        atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_surface_v1::WpAlphaModifierSurfaceV1,
+    >,
+    /// The surface's `atomos_motion_v1`, while one lives.
+    pub(crate) motion:
+        Option<atomos_wayland_protocols::atomos_motion::server::atomos_motion_v1::AtomosMotionV1>,
 }
 
 impl Default for Inner {
@@ -541,6 +567,8 @@ impl Default for Inner {
             viewport: None,
             attached_size: None,
             scale: crate::fractional_scale::ScaleState::default(),
+            alpha_modifier: None,
+            motion: None,
         }
     }
 }

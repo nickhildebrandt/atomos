@@ -126,6 +126,15 @@ pub const INPUT_POPUPS: usize = 8;
 /// seat.
 pub const VIRTUAL_KEYBOARDS: usize = 4;
 
+/// Motion objects of repeating motions one client may hold at a time
+/// (`atomos_motion_v1`'s pulse): each keeps the compositor drawing a
+/// frame a refresh while its window is seen, so their number is the work
+/// one client may hand the compositor without waking itself (the user
+/// interface library's review, A10). A view pulses one paused time; a few
+/// paused timers side by side, each its own layer, are the most an app
+/// shows. Past it, the client is ended with `too_many_repeating`.
+pub const REPEATING_MOTIONS: usize = 8;
+
 /// Objects one client may hold -- every object of its connection the
 /// backend keeps, those it made and those the compositor made for it;
 /// past it, the client is ended with `wl_display.no_memory`

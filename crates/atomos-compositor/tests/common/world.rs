@@ -195,6 +195,9 @@ pub(crate) struct Told {
     /// The pings told, in order: the `xdg_wm_base` asking and the serial,
     /// for a silent client to answer late.
     pub(crate) pings: Vec<(xdg_wm_base::XdgWmBase, u32)>,
+    /// Each motion's end told (`atomos_motion_v1.done`), in order: the
+    /// motion object's protocol id and the time, in microseconds.
+    pub(crate) motions_ended: Vec<(u32, u64)>,
 }
 
 /// What a presentation feedback was told.

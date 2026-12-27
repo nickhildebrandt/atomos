@@ -1835,6 +1835,9 @@ impl<S: Screen> Session<S> {
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
+        if self.desktop.take_motion_woken() {
+            self.statistics.record_motion_wakeup();
+        }
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
@@ -2200,6 +2203,9 @@ impl<S: Screen> Session<S> {
         }
         self.statistics
             .record_drawn(done_us - started_us, output, painted.damaged, painted.drawn);
+        if self.desktop.take_motion_frame(view.area()) {
+            self.statistics.record_motion_frame();
+        }
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
         self.heads[index].waiting.push_back(Waiting {

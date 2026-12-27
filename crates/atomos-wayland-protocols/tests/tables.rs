@@ -73,6 +73,18 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "primary_selection",
         &protocols::primary_selection::interfaces::INTERFACES,
     ),
+    (
+        "single_pixel_buffer",
+        &protocols::single_pixel_buffer::interfaces::INTERFACES,
+    ),
+    (
+        "alpha_modifier",
+        &protocols::alpha_modifier::interfaces::INTERFACES,
+    ),
+    (
+        "atomos_motion",
+        &protocols::atomos_motion::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -171,8 +183,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // layer shell's removal (M22.295) takes one protocol of 2 interfaces and
     // the 12 messages its tables held away. The shell's close dialog adds
     // three requests: its window shown to the close dialog, the wait for it
-    // and its forced quit.
-    assert_eq!((sources.len(), interfaces, messages), (15, 59, 326));
+    // and its forced quit. Block uimotionprotocol adds three protocols:
+    // single-pixel-buffer (1 interface, 2 messages), alpha-modifier (2, 4)
+    // and atomos-motion (2, 4), by the same `grep -c` over their XML.
+    assert_eq!((sources.len(), interfaces, messages), (18, 64, 336));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -217,6 +231,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // fields typed `WEnum<..>` and 40 parameters of an enumeration's type,
     // each sent as `WEnum::Value(..)`. The layer shell's removal (M22.295)
     // takes its 4 side files away, with 10 of those fields and 5 of those
-    // parameters.
-    assert_eq!((files, typed), (90, 91));
+    // parameters. Block uimotionprotocol adds 10 side files, two sides of
+    // its 5 interfaces, and 2 such fields and 1 such parameter: the motion
+    // `atomos_motion_manager_v1.run` names, by the same grep.
+    assert_eq!((files, typed), (100, 94));
 }
