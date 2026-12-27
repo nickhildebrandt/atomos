@@ -7,15 +7,29 @@
 //! Whatever the bytes, the reader answers events or refuses, and what it
 //! answers is a complete event each, none beginning before the command
 //! nor lasting less than nothing, and the phases sum to what their events
-//! took.
+//! took; read whole, the same events, and each counter's numbers and moment
+//! nought or more (a QEMU test's record, `atomos_testkit::evidence`).
 //!
 //! Checksums: none.
 
-use atomos_ci::bench::timeline::{by_phase, read};
+use atomos_ci::bench::timeline::{by_phase, read, read_whole};
 
 /// One run: the input read as a timeline.
 fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
+    if let Ok(whole) = read_whole(&text) {
+        for counted in &whole.counted {
+            assert!(
+                counted.at >= 0.0 && counted.values.iter().all(|(_, value)| *value >= 0.0),
+                "no counter before the command or below nought: {counted:?}"
+            );
+        }
+        assert_eq!(
+            read(&text).ok(),
+            Some(whole.timed),
+            "the events read whole are the events read"
+        );
+    }
     let Ok(timed) = read(&text) else {
         return;
     };
