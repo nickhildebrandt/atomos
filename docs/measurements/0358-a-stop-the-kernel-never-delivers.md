@@ -274,3 +274,46 @@ line after it, so init's named waits before it are not the stop's: Setup's
 15.03 s above is a stop of 2 ms. The breaker is a boot of the same
 machine with the minimum's unit stopped by `SIGTERM` again, through a
 drop-in handed as a credential, whose halt the claim refuses.
+
+## Amended 2026-12-27: the vault test asks the trial without a clock instead
+
+**What went.** Decision 0152 §7 had taken the halt away, so the vault
+test's breaker became a power-off of the machine handed a wrong
+passphrase while the minimum's unit still waited for the clock, the
+clock kept unset by drop-ins the test image lays over the root at boot
+(train D's `test(vault): the opened vault is powered off while the floor
+still waits`). The base the train was folded onto then brought
+d3aca3df14f, `fix(update): a new version proves itself without a time
+server` (decision 0078 as amended 2026-12-26, REQ-UPDATE-230): the check of
+the minimum waits for the clock only for a version of an earlier day than
+the minimum, in its own process (`atomos-update floor held`), and its unit
+has no step `atomos-time wait 120` any more. In the effect run of pin
+a474931de2 (2026-12-27, `wrong/serial.log`) the unit started at 13.32 s
+and finished at 14.69 s, the keyring said its reason at 19.35 s and the
+power button was pressed at 19.52 s: the wait this measurement found
+holding every halt and shutdown is gone from every start whose version is
+of the minimum's day or later, and the test refused its own premise ("the
+minimum's unit had ended before the machine powered off").
+
+**What the test asks now** (the coordinator's ruling, 2026-12-27): the
+promise d3aca3df14f made. The vaulted machine, handed a wrong passphrase
+and with nothing to set its clock, holds its version to the minimum with
+no wait for the clock called while the check ran; powered off as soon as
+the check ended -- a power cut between the verdict and a clock -- its stop
+is still held to this measurement's claim (`stopped_within`,
+`STOP_BOUND`), unchanged; and started again on the same TPM, its clock set
+by the hypervisor's, it raises its minimum to its version's day at that
+first start that knows the time, so the cut lost nothing.
+
+**What no longer breaks the mend in QEMU.** No unit of that boot is made
+the stop's hold any more, so no boot with the mend taken back is left in
+the vault test. The mend stays held by the audit's rule
+(`every_stop_reaches_its_service`, broken by its own tests in
+`crates/atomos-engine/tests/audit.rs`), by the claim
+`hardening:stops_reach_their_services` on the running machine, and by the
+unit module's tests. Seen in the same run, not asked by the test: the
+raise of the minimum (`atomos-update-raise.service`) still runs
+`atomos-time wait 300` as its condition, the first process of a PID
+namespace of its own, and was killed by `SIGKILL` at the power-off
+(`Control process exited, code=killed, status=9/KILL`) -- a stop the
+mend still decides.
