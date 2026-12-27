@@ -109,7 +109,10 @@ their corpora (below); and beside the contract stage's script,
 chooses cryptography (CONTRIBUTING §4) on what `cargo metadata` resolved
 for both workspaces, and `contract/toolchain` holds the index's
 `rust-toolchain.toml` to the current stable release the toolchain snapshot
-names (§2), since CI-5c (M0.86). Every job is a program in a process group
+names (§2), since CI-5c (M0.86), and `contract/canonical` builds `atomos`
+and holds every project of the index -- each example, fixture and listing,
+and the reference -- to its one canonical form by `atomos format --check`
+(the configuration rulebook's S-FORM-1, roadmap M3.183). Every job is a program in a process group
 of its own, the driver's own work among them -- the driver's own program,
 `cargo xtask job <stage>/<name>`, as the run's plan names the job -- so
 that every job can be ended, and what every job spent of the processor is

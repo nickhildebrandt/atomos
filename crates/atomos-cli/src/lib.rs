@@ -31,6 +31,7 @@ mod direct;
 mod dns;
 mod doctor;
 mod fetching;
+mod format;
 mod git_signing;
 mod init;
 mod install;

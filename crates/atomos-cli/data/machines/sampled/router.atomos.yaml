@@ -3,10 +3,13 @@
 
 target: vm
 
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
 networks:
   - network: lan
     role: provider
-    socket: "52:54:00:00:37:01"
+    socket: '52:54:00:00:37:01'
     tagged: false
 
 # A machine that serves a network says where it asks about names it does
@@ -24,6 +27,5 @@ acknowledge:
   - warning: state-in-memory
     digest: 7699ab765d7418ee9d7504f2c2dc83c3f4cbf005b8053cf4eb61cbdcaa5839b4
     because: a test machine, started for its claims and thrown away with all it handed out
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [lan]

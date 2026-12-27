@@ -615,6 +615,20 @@ fn project_file(name: &str, proprietary: bool, people: Option<u32>) -> String {
          \x20   timezone: UTC\n\
          {people}\
          \n\
+         # Every network, once: a machine says only that it is on one.\n\
+         # networks:\n\
+         #   - name: uplink\n\
+         #     internet: exposed\n\
+         #   - name: office\n\
+         #     range: 192.168.10.0/24\n\
+         #     vlan: 10\n\
+         \n\
+         # Every machine: one of its own, or `instances: many` for a class of\n\
+         # devices alike. Its file is <name>.atomos.yaml beside this one.\n\
+         machines:\n\
+         \x20 - name: {name}\n\
+         \x20   instances: one\n\
+         \n\
          # Whether the images take what is proprietary: processor microcode, the\n\
          # firmware most wireless, graphics and audio hardware needs, and codecs\n\
          # under patent pools (H.264, HEVC, AAC). false keeps them out, but for\n\
@@ -632,20 +646,6 @@ fn project_file(name: &str, proprietary: bool, people: Option<u32>) -> String {
          # the project's key; none asks nobody. A project with a desktop chooses.\n\
          # location:\n\
          #   lookup: beacondb\n\
-         \n\
-         # Every network, once: a machine says only that it is on one.\n\
-         # networks:\n\
-         #   - name: uplink\n\
-         #     internet: exposed\n\
-         #   - name: office\n\
-         #     range: 192.168.10.0/24\n\
-         #     vlan: 10\n\
-         \n\
-         # Every machine: one of its own, or `instances: many` for a class of\n\
-         # devices alike. Its file is <name>.atomos.yaml beside this one.\n\
-         machines:\n\
-         \x20 - name: {name}\n\
-         \x20   instances: one\n\
          \n\
          # The secrets the blocks name as vault:<entry> are in atomos.project.vault\n\
          # beside this file -- `atomos vault set <entry>` puts one in.\n"
@@ -674,6 +674,13 @@ fn machine_file(name: &str) -> String {
          # that must stay up.\n\
          sleep: allowed\n\
          \n\
+         # packages: [htop]\n\
+         \n\
+         # users:\n\
+         #   - name: ada\n\
+         #     shell: /bin/bash\n\
+         #     service: false\n\
+         \n\
          # The project's networks this machine is on, and what it is on each.\n\
          # networks:\n\
          #   - network: uplink\n\
@@ -683,20 +690,12 @@ fn machine_file(name: &str) -> String {
          # dns:\n\
          #   upstream: [9.9.9.9, 149.112.112.112]\n\
          \n\
-         # users:\n\
-         #   - name: ada\n\
-         #     service: false\n\
-         #     shell: /bin/bash\n\
-         \n\
          # ssh:\n\
          #   reachable_from: [office]\n\
          #   users:\n\
          #     - user: ada\n\
          #       keys:\n\
          #         - ssh-ed25519 AAAA... ada@laptop\n\
-         \n\
-         # packages:\n\
-         #   - htop\n\
          \n\
          # How the machine opens the project's secrets it is given, at boot: by\n\
          # its TPM where nothing says otherwise.\n\
@@ -1186,6 +1185,31 @@ mod tests {
         );
         assert!(named(Path::new("/home/ada/---")).is_err());
         assert!(named(Path::new("/")).is_err());
+    }
+
+    /// Verifies: S-FORM-1. Technique: partition -- each file `atomos init`
+    /// writes, with and without a headcount, with and without consent.
+    /// Oracle: the canonical form's writer.
+    /// What `atomos init` writes is already in the one canonical form:
+    /// `atomos format` changes nothing of it.
+    #[test]
+    fn what_init_writes_is_in_its_canonical_form() {
+        use atomos_config::schema::registry::File;
+        let written = [
+            (File::Project, project_file("office", true, Some(12))),
+            (File::Project, project_file("office", false, None)),
+            (File::Machine, machine_file("office")),
+        ];
+        for (file, text) in written {
+            let formed = atomos_config::canonical::written(file, &text)
+                .expect("init's file reads")
+                .into_text();
+            assert_eq!(
+                atomos_config::canonical::difference(&text, &formed),
+                None,
+                "{formed}"
+            );
+        }
     }
 
     #[test]

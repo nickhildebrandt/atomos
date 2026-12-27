@@ -344,7 +344,7 @@ fn changed(root: &Path, named: Option<&str>, today: Day) -> Result<(String, Chan
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_conformance::{Day, Set};
@@ -352,8 +352,9 @@ mod tests {
     use super::{changed, judged, run, today};
     use crate::run::Outcome;
 
-    /// Git asked in `root`.
-    fn git(root: &Path, arguments: &[&str]) {
+    /// Git asked in `root`, its own variables left out: the one the
+    /// crate's tests of a repository share.
+    pub(crate) fn git(root: &Path, arguments: &[&str]) {
         let said = atomos_testkit::run::Run::new("git")
             .args(arguments)
             .current_dir(root)

@@ -2,19 +2,19 @@
 # machine, on a network somebody else runs, which the internet is not on.
 
 name: mirrored
+sites:
+  - name: mirrored
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
 
 networks:
   - name: lan
     internet: none
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: mirrored
     instances: one
-sites:
-  - name: mirrored
-    timezone: UTC  # the machines' clocks: the zone they stand in
-    people: 10
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

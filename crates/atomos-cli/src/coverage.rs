@@ -40,7 +40,7 @@ pub(crate) fn command(what: &Coverages, output: &Output) -> Result<(), Error> {
 /// surface and what asks it, said; the proposals of all of them answered.
 fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error> {
     let CoverageShowArguments {
-        project,
+        scope,
         machines,
         record,
     } = arguments;
@@ -50,7 +50,7 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
     };
     let reading::Located {
         places, reminders, ..
-    } = reading::located(project.as_deref())?;
+    } = reading::located(scope.project.as_deref())?;
     let places = chosen(places, machines)?;
     let mut proposals = String::new();
     let mut hosts = Vec::new();

@@ -16,6 +16,7 @@
 
 pub mod accounts;
 pub mod advisories;
+pub mod canonical;
 pub mod caveats;
 pub mod choices;
 mod coherence;

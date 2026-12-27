@@ -118,6 +118,10 @@ pub enum Work {
     /// a path of its own, with the configuration the table generates for it
     /// ([`crate::refusals`]).
     Refusals,
+    /// Every project of the index held to its canonical form by `atomos
+    /// format --check`, the program built from the tree first
+    /// ([`crate::canonical`]).
+    Canonical,
 }
 
 impl Work {
@@ -275,6 +279,9 @@ impl Job {
                                refuses a path of its own, with the configuration it generates \
                                for it"
                 .to_owned(),
+            Work::Canonical => {
+                "atomos built, and atomos format --check over every project of the index".to_owned()
+            }
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -550,7 +557,8 @@ fn jobs_of(
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, its job of the toolchain's currency, which reads
         // the pin and the snapshot, and every test target in the stages of
-        // its suite, which reads what Cargo says and builds nothing.
+        // its suite, which reads what Cargo says and builds nothing; and
+        // the configuration's canonical form, by the program built.
         Stage::Contract => vec![
             job(
                 "legacy",
@@ -560,6 +568,19 @@ fn jobs_of(
             job("cryptography", Work::Cryptography, OWN),
             job("toolchain", Work::Toolchain, OWN),
             job("suites", Work::Suites, OWN),
+            // The program a person formats with, built into cargo's own
+            // directory as the documentation's stage builds it, and run
+            // over every project of the index (decision 0282, S-FORM-1).
+            job(
+                "canonical",
+                Work::Canonical,
+                Need {
+                    cores: 1,
+                    memory: 8 * GIB,
+                    tests: false,
+                    build: Some(TARGET),
+                },
+            ),
         ],
         _ => vec![job(
             "legacy",

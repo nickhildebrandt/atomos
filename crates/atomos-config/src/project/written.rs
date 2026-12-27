@@ -307,19 +307,19 @@ impl Described for Project {
                     "For a human reader.",
                 ),
                 Field::of(
+                    domain,
+                    "domain",
+                    Kind::Fact,
+                    Absence::Nothing("none"),
+                    "The one name the instance answers to, inside and out.",
+                ),
+                Field::of(
                     variables,
                     "variables",
                     Kind::List,
                     Absence::Nothing("none"),
                     "Values looked up before the file is read, for each `${name}` in this file and \
                         in every machine's file of the project.",
-                ),
-                Field::of(
-                    domain,
-                    "domain",
-                    Kind::Fact,
-                    Absence::Nothing("none"),
-                    "The one name the instance answers to, inside and out.",
                 ),
                 Field::of(
                     sites,
@@ -346,6 +346,80 @@ impl Described for Project {
                     "Every machine: its name, file, site and how many there are.",
                 ),
                 Field::of(
+                    threats,
+                    "threats",
+                    Kind::List,
+                    Absence::Nothing(
+                        "choice-not-written: where a machine of the project resolves upstream or \
+                            forwards for others; the free feeds are recommended, and one left out \
+                            is `threat-feed-left-out`; refused where no machine would take one",
+                    ),
+                    "The threat feeds the project takes, for the resolver and the firewall alike \
+                        -- a choice written where a machine of it resolves upstream or forwards \
+                        (Q-496, Q-518, decision 0100).",
+                ),
+                Field::of(
+                    time,
+                    "time",
+                    Kind::Part,
+                    Absence::Unwritten(
+                        "choice-not-written: where a machine of the project reaches the internet, \
+                            its `servers`; nothing elsewhere",
+                    ),
+                    "Whose clocks the project trusts: the servers every machine of it that takes \
+                        time from the internet keeps time from, over NTS -- a choice written where \
+                        one does (Q-150, Q-518).",
+                ),
+                Field::of(
+                    dns,
+                    "dns",
+                    Kind::Part,
+                    Absence::Nothing("none: no name let through"),
+                    "What holds for the resolver of every machine of the project: the names the \
+                        threat feeds never block (decision 0089).",
+                ),
+                Field::of(
+                    proprietary,
+                    "proprietary",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: in every project, whether its images take processor \
+                            microcode, non-free firmware and codecs under patent pools; `true` is \
+                            recommended, and `false` is `proprietary-left-out` wherever a machine \
+                            would take any of it, which names what stays: Mesa's Vulkan Video \
+                            decoders",
+                    ),
+                    "Whether the project's images take what is proprietary -- codecs under patent \
+                        pools, non-free firmware, processor microcode -- or none of it: the \
+                        project's one consent, a choice written in every project (the owner, \
+                        2026-12-18; Q-521, `crate::proprietary`).",
+                )
+                .recommending(crate::choices::recommended_proprietary),
+                Field::of(
+                    retention,
+                    "retention",
+                    Kind::Part,
+                    Absence::Unwritten(
+                        "choice-not-written: in every project, with the period of each class of \
+                            data it keeps a kind of (decision 0160) -- the security evidence's in \
+                            every one, its machines keeping their journals",
+                    ),
+                    "How long the project keeps each class of the data its machines hold \
+                        (decision 0160): choices, each written where the project keeps a kind of \
+                        data of its class (Q-518).",
+                ),
+                Field::of(
+                    location,
+                    "location",
+                    Kind::Part,
+                    Absence::Unwritten(
+                        "choice-not-written: where a machine of the project has a desktop session, \
+                            its `lookup`; refused where none has (decision 0201)",
+                    ),
+                    "Whom the project's desktops ask where they are: a choice written where a \
+                        machine of it has a desktop session (decision 0201).",
+                ),
+                Field::of(
                     plane,
                     "plane",
                     Kind::Choice,
@@ -363,22 +437,6 @@ impl Described for Project {
                     "The machine the project's atomos Management Plane runs on, whole: a single \
                         machine of `machines`, by its name -- written in a managed project, and \
                         making one of a project that writes it (Q-511, Q-621).",
-                ),
-                Field::of(
-                    acknowledge,
-                    "acknowledge",
-                    Kind::List,
-                    Absence::Nothing("none"),
-                    "What the project knows it is warned of: each a warning raised at a line of \
-                        this file, for any of its machines -- what a machine's own lines raise is \
-                        acknowledged in its file.",
-                ),
-                Field::of(
-                    tests,
-                    "tests",
-                    Kind::List,
-                    Absence::Nothing("none"),
-                    "Tests of its machines, each saying which with `on` (round 15).",
                 ),
                 Field::of(
                     links,
@@ -399,46 +457,6 @@ impl Described for Project {
                     "How often the project's machines are backed up, and how long their hub keeps \
                         a backup (Q-454): choices, written where a pool of the project holds \
                         backups (Q-518).",
-                ),
-                Field::of(
-                    administrators,
-                    "administrators",
-                    Kind::Record,
-                    Absence::Nothing("none"),
-                    "The project's administrators, each with their key: the one list of who is one \
-                        (decision 0057).",
-                ),
-                Field::of(
-                    recovery,
-                    "recovery",
-                    Kind::Record,
-                    Absence::Nothing("none, before `atomos admin init` makes the recovery key"),
-                    "The project's one recovery key (Q-384): its public half, who vouched for it, \
-                        and every use of it.",
-                ),
-                Field::of(
-                    host_keys,
-                    "host_keys",
-                    Kind::List,
-                    Absence::Nothing(
-                        "none: no machine is certified, and every client that trusts the project's \
-                            SSH host authority refuses its key -- the project's machines, and each \
-                            administrator's computer `atomos ssh trust` wrote for; a client \
-                            without the authority asks about it, as OpenSSH's default does",
-                    ),
-                    "Each single machine's SSH host key, as an administrator vouched for it: what \
-                        the project's SSH host authority certifies (decision 0268).",
-                ),
-                Field::of(
-                    revoked_host_keys,
-                    "revoked_host_keys",
-                    Kind::Fact,
-                    Absence::Nothing(
-                        "none: no key revoked; `atomos ssh revoke` moves a machine's key here \
-                            (decision 0268)",
-                    ),
-                    "The SSH host keys the project revoked: every machine and every \
-                        administrator's client refuses each, certified or not (decision 0268).",
                 ),
                 Field::of(
                     passwords,
@@ -467,78 +485,6 @@ impl Described for Project {
                         a day before the next waits for an approval.",
                 ),
                 Field::of(
-                    usage,
-                    "use",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: the feeds a project takes, under \
-                            their terms, are its `threats` (Q-496, Q-518, decision 0100)",
-                    ),
-                    "What the project's machines were used for: removed, and refused where written \
-                        (`crate::schema::removed::UseOfFeeds`).",
-                ),
-                Field::of(
-                    dns,
-                    "dns",
-                    Kind::Part,
-                    Absence::Nothing("none: no name let through"),
-                    "What holds for the resolver of every machine of the project: the names the \
-                        threat feeds never block (decision 0089).",
-                ),
-                Field::of(
-                    time,
-                    "time",
-                    Kind::Part,
-                    Absence::Unwritten(
-                        "choice-not-written: where a machine of the project reaches the internet, \
-                            its `servers`; nothing elsewhere",
-                    ),
-                    "Whose clocks the project trusts: the servers every machine of it that takes \
-                        time from the internet keeps time from, over NTS -- a choice written where \
-                        one does (Q-150, Q-518).",
-                ),
-                Field::of(
-                    threats,
-                    "threats",
-                    Kind::List,
-                    Absence::Nothing(
-                        "choice-not-written: where a machine of the project resolves upstream or \
-                            forwards for others; the free feeds are recommended, and one left out \
-                            is `threat-feed-left-out`; refused where no machine would take one",
-                    ),
-                    "The threat feeds the project takes, for the resolver and the firewall alike \
-                        -- a choice written where a machine of it resolves upstream or forwards \
-                        (Q-496, Q-518, decision 0100).",
-                ),
-                Field::of(
-                    proprietary,
-                    "proprietary",
-                    Kind::Choice,
-                    Absence::Unwritten(
-                        "choice-not-written: in every project, whether its images take processor \
-                            microcode, non-free firmware and codecs under patent pools; `true` is \
-                            recommended, and `false` is `proprietary-left-out` wherever a machine \
-                            would take any of it, which names what stays: Mesa's Vulkan Video \
-                            decoders",
-                    ),
-                    "Whether the project's images take what is proprietary -- codecs under patent \
-                        pools, non-free firmware, processor microcode -- or none of it: the \
-                        project's one consent, a choice written in every project (the owner, \
-                        2026-12-18; Q-521, `crate::proprietary`).",
-                )
-                .recommending(crate::choices::recommended_proprietary),
-                Field::of(
-                    location,
-                    "location",
-                    Kind::Part,
-                    Absence::Unwritten(
-                        "choice-not-written: where a machine of the project has a desktop session, \
-                            its `lookup`; refused where none has (decision 0201)",
-                    ),
-                    "Whom the project's desktops ask where they are: a choice written where a \
-                        machine of it has a desktop session (decision 0201).",
-                ),
-                Field::of(
                     cache,
                     "cache",
                     Kind::Part,
@@ -555,38 +501,6 @@ impl Described for Project {
                     "Where the project's telemetry is received: the OTLP/HTTP receiver every \
                         machine of it ships its journal to (roadmap M7.5). Without it, nothing \
                         leaves a machine.",
-                ),
-                Field::of(
-                    retention,
-                    "retention",
-                    Kind::Part,
-                    Absence::Unwritten(
-                        "choice-not-written: in every project, with the period of each class of \
-                            data it keeps a kind of (decision 0160) -- the security evidence's in \
-                            every one, its machines keeping their journals",
-                    ),
-                    "How long the project keeps each class of the data its machines hold \
-                        (decision 0160): choices, each written where the project keeps a kind of \
-                        data of its class (Q-518).",
-                ),
-                Field::of(
-                    firewall,
-                    "firewall",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: the threat feeds a machine that \
-                            forwards takes are the project's `threats` (Q-518, decision 0100)",
-                    ),
-                    "The firewall's threat protection's switch: removed, and refused where written \
-                        (`crate::schema::removed::ProjectFirewall`).",
-                ),
-                Field::of(
-                    workloads,
-                    "workloads",
-                    Kind::List,
-                    Absence::Nothing("none: the project runs nothing in a cluster"),
-                    "The applications the project runs in its cluster, each referring by name \
-                        to the entries that keep its data.",
                 ),
                 Field::of(
                     database_clusters,
@@ -618,6 +532,92 @@ impl Described for Project {
                     Absence::Nothing("none"),
                     "The volumes: each a dataset of a machine's pool that a workload mounts, for \
                         an application that cannot keep its state in the platform's services.",
+                ),
+                Field::of(
+                    workloads,
+                    "workloads",
+                    Kind::List,
+                    Absence::Nothing("none: the project runs nothing in a cluster"),
+                    "The applications the project runs in its cluster, each referring by name \
+                        to the entries that keep its data.",
+                ),
+                Field::of(
+                    tests,
+                    "tests",
+                    Kind::List,
+                    Absence::Nothing("none"),
+                    "Tests of its machines, each saying which with `on` (round 15).",
+                ),
+                Field::of(
+                    acknowledge,
+                    "acknowledge",
+                    Kind::List,
+                    Absence::Nothing("none"),
+                    "What the project knows it is warned of: each a warning raised at a line of \
+                        this file, for any of its machines -- what a machine's own lines raise is \
+                        acknowledged in its file.",
+                ),
+                Field::of(
+                    host_keys,
+                    "host_keys",
+                    Kind::List,
+                    Absence::Nothing(
+                        "none: no machine is certified, and every client that trusts the project's \
+                            SSH host authority refuses its key -- the project's machines, and each \
+                            administrator's computer `atomos ssh trust` wrote for; a client \
+                            without the authority asks about it, as OpenSSH's default does",
+                    ),
+                    "Each single machine's SSH host key, as an administrator vouched for it: what \
+                        the project's SSH host authority certifies (decision 0268).",
+                ),
+                Field::of(
+                    revoked_host_keys,
+                    "revoked_host_keys",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none: no key revoked; `atomos ssh revoke` moves a machine's key here \
+                            (decision 0268)",
+                    ),
+                    "The SSH host keys the project revoked: every machine and every \
+                        administrator's client refuses each, certified or not (decision 0268).",
+                ),
+                Field::of(
+                    administrators,
+                    "administrators",
+                    Kind::Record,
+                    Absence::Nothing("none"),
+                    "The project's administrators, each with their key: the one list of who is one \
+                        (decision 0057).",
+                ),
+                Field::of(
+                    recovery,
+                    "recovery",
+                    Kind::Record,
+                    Absence::Nothing("none, before `atomos admin init` makes the recovery key"),
+                    "The project's one recovery key (Q-384): its public half, who vouched for it, \
+                        and every use of it.",
+                ),
+                Field::of(
+                    usage,
+                    "use",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: the feeds a project takes, under \
+                            their terms, are its `threats` (Q-496, Q-518, decision 0100)",
+                    ),
+                    "What the project's machines were used for: removed, and refused where written \
+                        (`crate::schema::removed::UseOfFeeds`).",
+                ),
+                Field::of(
+                    firewall,
+                    "firewall",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: the threat feeds a machine that \
+                            forwards takes are the project's `threats` (Q-518, decision 0100)",
+                    ),
+                    "The firewall's threat protection's switch: removed, and refused where written \
+                        (`crate::schema::removed::ProjectFirewall`).",
                 ),
             ],
         }
@@ -1178,11 +1178,19 @@ impl Described for Entry {
                     "Its name: the host name of a single machine, a class's name.",
                 ),
                 Field::of(
-                    file,
-                    "file",
+                    instances,
+                    "instances",
                     Kind::Fact,
-                    Absence::Derived("`<name>.atomos.yaml`, the file named after the machine"),
-                    "Its file, `<name>.atomos.yaml` unless written.",
+                    Absence::Refused(
+                        "`one`, `many` or `pair` -- a router pair, two machines `<name>-a` and \
+                            `<name>-b` from one file (Q-378, decision 0128), read and assembled \
+                            but refused where it would be built until roadmap M21.11; a member's \
+                            name may be no other machine's or network's, the pair provides only \
+                            networks with a `range`, and its virtual address lies outside the \
+                            `dhcp` run and is no other machine's: a wrong guess silently clones \
+                            one identity or renames a server (D4)",
+                    ),
+                    "One, many or a pair -- no default (round 15, 1.5).",
                 ),
                 Field::of(
                     site,
@@ -1214,19 +1222,11 @@ impl Described for Entry {
                         supply of its own, where that differs from its room or site.",
                 ),
                 Field::of(
-                    instances,
-                    "instances",
+                    file,
+                    "file",
                     Kind::Fact,
-                    Absence::Refused(
-                        "`one`, `many` or `pair` -- a router pair, two machines `<name>-a` and \
-                            `<name>-b` from one file (Q-378, decision 0128), read and assembled \
-                            but refused where it would be built until roadmap M21.11; a member's \
-                            name may be no other machine's or network's, the pair provides only \
-                            networks with a `range`, and its virtual address lies outside the \
-                            `dhcp` run and is no other machine's: a wrong guess silently clones \
-                            one identity or renames a server (D4)",
-                    ),
-                    "One, many or a pair -- no default (round 15, 1.5).",
+                    Absence::Derived("`<name>.atomos.yaml`, the file named after the machine"),
+                    "Its file, `<name>.atomos.yaml` unless written.",
                 ),
             ],
         }
@@ -1238,7 +1238,7 @@ impl Entry {
     #[must_use]
     pub fn file(&self) -> String {
         self.file.as_ref().map_or_else(
-            || format!("{}.atomos.yaml", self.name.value),
+            || super::machine_file(&self.name.value),
             |file| file.value.clone(),
         )
     }
@@ -1499,6 +1499,17 @@ impl Described for MachineFile {
                         the system, atomos, M24.56).",
                 ),
                 Field::of(
+                    target,
+                    "target",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: on every machine; installation is recommended",
+                    ),
+                    "How the image reaches the machine it runs on, `installation` or `vm`: a \
+                        choice.",
+                )
+                .recommending(crate::choices::recommended_target),
+                Field::of(
                     variables,
                     "variables",
                     Kind::List,
@@ -1538,18 +1549,24 @@ impl Described for MachineFile {
                 )
                 .recommending(crate::choices::recommended_sleep),
                 Field::of(
+                    file_cache,
+                    "file_cache",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: on every machine with a pool, the share of the memory \
+                            ZFS's file cache may take; 50% is recommended; refused on a machine \
+                            without one",
+                    ),
+                    "The share of the memory left once what the machine runs has its share that \
+                        its file cache may take: a choice on a machine with a pool (Q-518).",
+                )
+                .recommending(crate::choices::recommended_file_cache),
+                Field::of(
                     packages,
                     "packages",
                     Kind::Fact,
                     Absence::Nothing("none"),
                     "Debian packages to install. Recommends are never pulled in.",
-                ),
-                Field::of(
-                    files,
-                    "files",
-                    Kind::List,
-                    Absence::Nothing("none"),
-                    "Files copied into the image at build time.",
                 ),
                 Field::of(
                     users,
@@ -1559,11 +1576,11 @@ impl Described for MachineFile {
                     "Accounts and their groups.",
                 ),
                 Field::of(
-                    networks,
-                    "networks",
+                    files,
+                    "files",
                     Kind::List,
-                    Absence::Nothing("none, and no network at all"),
-                    "The project's networks the machine is on, and what is its own on each.",
+                    Absence::Nothing("none"),
+                    "Files copied into the image at build time.",
                 ),
                 Field::of(
                     bonds,
@@ -1571,6 +1588,13 @@ impl Described for MachineFile {
                     Kind::List,
                     Absence::Nothing("none"),
                     "Sockets bundled into one, for a network's `socket` to name (Q-119).",
+                ),
+                Field::of(
+                    networks,
+                    "networks",
+                    Kind::List,
+                    Absence::Nothing("none, and no network at all"),
+                    "The project's networks the machine is on, and what is its own on each.",
                 ),
                 Field::of(
                     hardware,
@@ -1598,27 +1622,6 @@ impl Described for MachineFile {
                     "What one network may reach of another through the machine.",
                 ),
                 Field::of(
-                    tests,
-                    "tests",
-                    Kind::List,
-                    Absence::Nothing("none"),
-                    "The operator's own tests (Q-186).",
-                ),
-                Field::of(
-                    kiosk,
-                    "kiosk",
-                    Kind::Feature,
-                    Absence::Nothing("nothing"),
-                    "One page or program, shown on the machine's screen as one user.",
-                ),
-                Field::of(
-                    desktop,
-                    "desktop",
-                    Kind::Feature,
-                    Absence::Nothing("nothing"),
-                    "A desktop session, for the people it names (Q-465).",
-                ),
-                Field::of(
                     ssh,
                     "ssh",
                     Kind::Feature,
@@ -1631,24 +1634,6 @@ impl Described for MachineFile {
                     Kind::Feature,
                     Absence::Nothing("none"),
                     "The instance's domain kept pointing at the machine (Q-135).",
-                ),
-                Field::of(
-                    postgres,
-                    "postgres",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written -- PostgreSQL runs only through \
-                            `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; \
-                            roadmap M5.9), and the native module is removed",
-                    ),
-                    "Refused: PostgreSQL runs only through `CloudNativePG` in k3s (Q-362).",
-                ),
-                Field::of(
-                    services,
-                    "services",
-                    Kind::List,
-                    Absence::Nothing("none"),
-                    "Programs run as services of the operator's own (M3.22, Q-314).",
                 ),
                 Field::of(
                     vault,
@@ -1676,42 +1661,41 @@ impl Described for MachineFile {
                     "Filesystems that exist already, mounted by their UUID or their label.",
                 ),
                 Field::of(
-                    journal,
-                    "journal",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: the journal is security evidence, \
-                         kept for the period the project's `retention.security_evidence` writes \
-                         once for every machine (decision 0160), and its share of the pool, a \
-                         tenth at most 4 GiB, is the standard's bound (Q-518)",
-                    ),
-                    "The journal's block: removed, and refused where written; the project's \
-                     `retention` says how long the journal keeps (decision 0160).",
+                    services,
+                    "services",
+                    Kind::List,
+                    Absence::Nothing("none"),
+                    "Programs run as services of the operator's own (M3.22, Q-314).",
                 ),
                 Field::of(
-                    file_cache,
-                    "file_cache",
-                    Kind::Choice,
-                    Absence::Unwritten(
-                        "choice-not-written: on every machine with a pool, the share of the memory \
-                            ZFS's file cache may take; 50% is recommended; refused on a machine \
-                            without one",
-                    ),
-                    "The share of the memory left once what the machine runs has its share that \
-                        its file cache may take: a choice on a machine with a pool (Q-518).",
-                )
-                .recommending(crate::choices::recommended_file_cache),
+                    kiosk,
+                    "kiosk",
+                    Kind::Feature,
+                    Absence::Nothing("nothing"),
+                    "One page or program, shown on the machine's screen as one user.",
+                ),
                 Field::of(
-                    target,
-                    "target",
-                    Kind::Choice,
-                    Absence::Unwritten(
-                        "choice-not-written: on every machine; installation is recommended",
-                    ),
-                    "How the image reaches the machine it runs on, `installation` or `vm`: a \
-                        choice.",
-                )
-                .recommending(crate::choices::recommended_target),
+                    desktop,
+                    "desktop",
+                    Kind::Feature,
+                    Absence::Nothing("nothing"),
+                    "A desktop session, for the people it names (Q-465).",
+                ),
+                Field::of(
+                    tests,
+                    "tests",
+                    Kind::List,
+                    Absence::Nothing("none"),
+                    "The operator's own tests (Q-186).",
+                ),
+                Field::of(
+                    acknowledge,
+                    "acknowledge",
+                    Kind::List,
+                    Absence::Nothing("none"),
+                    "The warnings the file's lines raise that it knows of, each with why the \
+                        machine is right anyway (Q-225).",
+                ),
                 Field::of(
                     updates,
                     "updates",
@@ -1726,12 +1710,28 @@ impl Described for MachineFile {
                         its receiver answers on, a choice where it applies.",
                 ),
                 Field::of(
-                    acknowledge,
-                    "acknowledge",
-                    Kind::List,
-                    Absence::Nothing("none"),
-                    "The warnings the file's lines raise that it knows of, each with why the \
-                        machine is right anyway (Q-225).",
+                    postgres,
+                    "postgres",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written -- PostgreSQL runs only through \
+                            `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; \
+                            roadmap M5.9), and the native module is removed",
+                    ),
+                    "Refused: PostgreSQL runs only through `CloudNativePG` in k3s (Q-362).",
+                ),
+                Field::of(
+                    journal,
+                    "journal",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: the journal is security evidence, \
+                         kept for the period the project's `retention.security_evidence` writes \
+                         once for every machine (decision 0160), and its share of the pool, a \
+                         tenth at most 4 GiB, is the standard's bound (Q-518)",
+                    ),
+                    "The journal's block: removed, and refused where written; the project's \
+                     `retention` says how long the journal keeps (decision 0160).",
                 ),
             ],
         }

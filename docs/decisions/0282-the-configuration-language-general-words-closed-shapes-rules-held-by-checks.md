@@ -8,7 +8,9 @@ section 9 are the owner's) · **Amends, once built:** the rulebook
 E1, G1, C1, D9; the glossary's rows for `socket`, `way_out`, `range`,
 `routes`, `target`), Q-270's `${name}` (made precise, roadmap M3.1),
 [decision 0017](0017-the-whole-template-language.md) (marked reversed for
-the YAML by Q-270) · **Rows:** M3.176-M3.180, M3.183, M3.1 amended ·
+the YAML by Q-270) · **Amends:**
+[0101](0101-the-configuration-editor.md) (C1, built by M3.183 on
+2026-12-27: the style of a collection the editor writes anew) · **Rows:** M3.176-M3.180, M3.183, M3.1 amended ·
 **Paragraphs:** §5b, §5d, §6a, §11b, §11c, §14b
 
 ## Context

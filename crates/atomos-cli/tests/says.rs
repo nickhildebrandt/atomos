@@ -732,6 +732,9 @@ const UNATTENDED: &[&[&str]] = &[
     // Ends at the project, a machine of no project: coverage is of a
     // project's machines, refused before anything is read of a record.
     &["coverage", "show", "-p", "gw.atomos.yaml"],
+    // Ends at the project, a machine of no project: a project's files are
+    // formatted, refused before any file is read.
+    &["format", "-p", "gw.atomos.yaml"],
     // Ends at the configuration, a machine of no project: a version is
     // published to a machine of a project, refused before any key is
     // asked for or the machine reached.

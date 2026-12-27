@@ -126,6 +126,12 @@ atomos doctor
     --image <IMAGE>
     --json
 
+atomos format
+    [MACHINE]...
+    -p, --project <PATH>
+    -n, --dry-run
+    --check
+
 atomos init
     [DIRECTORY]
     --administrator <ADMINISTRATOR>
