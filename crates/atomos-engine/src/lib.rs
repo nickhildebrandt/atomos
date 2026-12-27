@@ -62,6 +62,7 @@ pub mod snapshot;
 pub mod standalone;
 pub mod store;
 pub(crate) mod supply;
+pub mod tagged;
 mod threads;
 pub mod tooling;
 mod tree;
