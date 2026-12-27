@@ -266,6 +266,11 @@ serde_json = { workspace = true }
 # The object path an app's name makes, which the QEMU desktop test asks
 # Files at as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# The recipe list every program an image carries is held to by its
+# DT_NEEDED in the effect stage (roadmap M24.8), the base line's, and the
+# bound of what it leaves unbuilt: a development dependency only (§5d
+# rule 3).
+atomos-base-line = { workspace = true }
 # The client a machine's Bluetooth is driven by in its acceptance test, over
 # the machine's own system bus (decision 0226).
 atomos-bluetooth = { workspace = true }

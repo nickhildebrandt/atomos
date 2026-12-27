@@ -580,6 +580,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atomos-activation",
+ "atomos-base-line",
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-cache",
@@ -3021,6 +3022,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-error",
  "atomos-graph",
  "atomos-hardware",
@@ -4272,10 +4274,12 @@ dependencies = [
 name = "atomos-xtask"
 version = "0.1.0"
 dependencies = [
+ "atomos-base-line",
  "atomos-ci",
  "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-recipe",
  "atomos-syscall-process",
  "atomos-testkit",
  "serde_json",

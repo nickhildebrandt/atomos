@@ -476,6 +476,14 @@ fn spdx_identifier(word: &str) -> bool {
 #[serde(try_from = "String")]
 pub struct ImagePath(String);
 
+impl ImagePath {
+    /// The path as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 impl TryFrom<String> for ImagePath {
     type Error = Malformed;
 
