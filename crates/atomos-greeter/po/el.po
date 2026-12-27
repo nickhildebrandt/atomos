@@ -33,15 +33,6 @@ msgstr "Συγγνώμη, αυτό δεν λειτούργησε. Παρακαλ
 msgid "Login Window"
 msgstr "Παράθυρο σύνδεσης"
 
-msgid "Accessibility"
-msgstr "Προσιτότητα"
-
-msgid "Large Text"
-msgstr "Μεγάλο κείμενο"
-
-msgid "High Contrast"
-msgstr "Υψηλή αντίθεση"
-
 msgid "Power Off"
 msgstr "Τερματισμός"
 
