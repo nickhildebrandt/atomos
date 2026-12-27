@@ -114,7 +114,7 @@ impl FromStr for VaultRef {
         // for the entries atomos keeps itself -- `ca_root`,
         // `wireguard_<network>` -- which no reference can then name by
         // mistake.
-        if atomos_brake::kept::is_name(entry, LONGEST) {
+        if atomos_dns::name::is_name(entry, LONGEST) {
             Ok(Self {
                 entry: entry.to_owned(),
             })
