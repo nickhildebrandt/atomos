@@ -30,9 +30,10 @@ use atomos_display_scale::Scale;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
-use wayland_server::{DisplayHandle, Resource};
+use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::activation::{ActivationHandler, ActivationState, TokenData};
+use crate::clipboard_history::ClipboardHistoryState;
 use crate::compositor::{CompositorHandler, CompositorState};
 use crate::data_control::DataControlState;
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
@@ -117,6 +118,8 @@ pub struct Harness {
     pub primary_selection: PrimarySelectionState,
     /// `ext_data_control_manager_v1`, the clipboard history's.
     pub data_control: DataControlState,
+    /// `atomos_clipboard_history_v1`, the clipboard history's own.
+    pub clipboard_history: ClipboardHistoryState,
     /// The one output.
     pub output: Output,
     /// `seat0`.
@@ -214,8 +217,9 @@ impl Harness {
             now_us: 0,
             drag_moves: 0,
             sensitive_field: false,
-            // Made last, so that the names of the globals before it stay.
+            // Made last, so that the names of the globals before them stay.
             data_control: DataControlState::new::<Self>(handle),
+            clipboard_history: ClipboardHistoryState::new::<Self>(handle),
         })
     }
 
@@ -398,6 +402,12 @@ impl SelectionHandler for Harness {
     fn grants_control(&self) -> bool {
         !self.session_lock.is_locked()
     }
+
+    /// Every copy may outlive its program: the harness's one client is
+    /// none the compositor tells apart.
+    fn stands_in_for(&self, _client: &Client) -> bool {
+        true
+    }
 }
 
 /// A drag granted for the latest serial alone, as for a press; it goes on
@@ -433,6 +443,7 @@ crate::delegate_xdg_shell!(Harness);
 crate::delegate_data_device!(Harness);
 crate::delegate_primary_selection!(Harness);
 crate::delegate_data_control!(Harness);
+crate::delegate_clipboard_history!(Harness);
 crate::delegate_seat!(Harness);
 crate::delegate_activation!(Harness);
 crate::delegate_presentation!(Harness);

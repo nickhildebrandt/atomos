@@ -465,6 +465,20 @@ pub const GREETER_UNIT: &str = "atomos-greeter.service";
 /// room a systemd update moving a weight needs, as the other ceilings do.
 pub const GREETER_EXPOSURE: u32 = 11;
 
+/// The clipboard history's unit (D-20261224-1413-13, roadmap M22.161),
+/// which the desktop module lays in the person's session beside the
+/// shell's parts.
+pub const CLIPBOARD_HISTORY_UNIT: &str = "atomos-clipboard-history.service";
+
+/// The ceiling for [`CLIPBOARD_HISTORY_UNIT`], in tenths: a unit of
+/// atomos's own, written through the unit module and so under its
+/// baseline, scoring 0.8 -- the person's own account, no capability, no
+/// device, local sockets alone and no network, its memory kept out of
+/// swap and no core written (systemd 257, `systemd-analyze security
+/// --offline`, 2026-12-26, atomos-build8). 1.1 leaves the room a systemd
+/// update moving a weight needs, as the other ceilings do.
+pub const CLIPBOARD_HISTORY_EXPOSURE: u32 = 11;
+
 /// The power service's unit (decision 0202), which the sleep module lays
 /// on every machine, whatever its image (Q-631, roadmap M12.104), and which
 /// starts at boot.
@@ -1711,6 +1725,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(SESSION_MANAGER_UNIT),
     unprofiled(GREETER_SESSION_UNIT),
     unprofiled(GREETER_UNIT),
+    unprofiled(CLIPBOARD_HISTORY_UNIT),
     unprofiled(POWER_UNIT),
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
@@ -2257,6 +2272,11 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         // by the boot to the login screen (M22.366).
         daemons.push((GREETER_SESSION_UNIT.to_owned(), GREETER_SESSION_EXPOSURE));
         daemons.push((GREETER_UNIT.to_owned(), GREETER_EXPOSURE));
+        // And the clipboard history, a unit of the person's session.
+        daemons.push((
+            CLIPBOARD_HISTORY_UNIT.to_owned(),
+            CLIPBOARD_HISTORY_EXPOSURE,
+        ));
     }
     // And the unit that lays the cluster's authorities down, on a member
     // of a site's cluster; k3s's own is held by its grant ([`Excepted`]).

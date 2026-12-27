@@ -1753,6 +1753,7 @@ can test.
 | `atomos-shell-model` | The atomos Desktop shell's engine, without a screen: gnome-shell's top bar, overview, dock and window switcher state ported |
 | `atomos-shell-interface` | What the atomos Desktop's shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run |
 | `atomos-shell` | The atomos Desktop's shell: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own |
+| `atomos-clipboard-history` | The atomos Desktop's clipboard history: the text a program copied kept in memory and handed to the compositor as the copy's stand-in, so that it is still pasted after the program has closed |
 | `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the shell, and the sound server's volumes for the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
@@ -3502,6 +3503,16 @@ inherited from the workspace, each by the crate it is:
   `atomos-palette`, whose accent is the colour an item may carry, alone. The shell,
   every provider and every app that offers the file actions depend on
   both, and no provider on the shell.
+  The clipboard history, `atomos-clipboard-history`, a program of its own
+  that draws nothing, depends on `atomos-wayland-protocols`, whose
+  data-control and `atomos_clipboard_history_v1` clients it speaks to the
+  compositor through `wayland-client`'s pure-Rust backend (decision 0112),
+  on `atomos-secret`, whose buffer, made once at the bound and wiped when
+  it goes, holds what was copied (decision 0156), on `atomos-syscall` and
+  `atomos-syscall-process`, by which it makes itself undumpable and waits
+  on its descriptors, and on `atomos-error`, `atomos-journal` and
+  `atomos-version`, as every program does; on no toolkit, and nothing
+  depends on it.
   The greeter, `atomos-greeter`, depends on its model,
   `atomos-greeter-model` -- the login screen's state machine, the login
   daemon's replies read and bounded, on `atomos-gettext` alone -- on

@@ -9,9 +9,8 @@
 //! named by that role's word; this program plays four of them, so a
 //! component is the role's part this program has a window for, and the
 //! roles of other programs -- notifications, the lock screen, the greeter,
-//! the launcher, the input method -- are none of its; nor, until its
-//! component is built with its window, is the clipboard history's (roadmap
-//! M22.161).
+//! the launcher, the input method, and the clipboard history, a program of
+//! its own (`atomos-clipboard-history`, roadmap M22.161) -- are none of its.
 
 use std::fmt;
 use std::str::FromStr;
