@@ -201,18 +201,29 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // with
     // nothing refused in its journal, and every claim the machine makes
     // holds, the media stack's among them; her session's apps autoplug none
-    // of the decoders R22.18 refuses. Then the fault: PipeWire killed
-    // by SIGKILL, started again as a new process, and the tone plays again.
+    // of the decoders R22.18 refuses. Before any of that, her PulseAudio
+    // server's socket is bound before her session's first client starts
+    // (measurement 0232). Then the faults: PipeWire, then WirePlumber,
+    // killed by SIGKILL under a player that goes on or says why it ended,
+    // each started again as a new process, and the tone plays again;
+    // PipeWire ended by her own SIGTERM, a clean exit, started again all
+    // the same. Then, her session's unit stopped and her login held, PipeWire
+    // killed again leaves her shared memory as it was. Last, her login
+    // ended leaves no process of hers.
     use crate::acceptance::media::{
         a_desktop_with_a_sound_card, a_killed_sound_server_comes_back,
-        a_tone_plays_through_the_card, no_player_autoplugs_the_refused_decoders,
-        the_card_is_hers_by_her_seat, the_card_is_the_default, the_card_records,
-        the_idle_graph_suspends, the_sound_services_run_confined,
+        a_sound_server_its_person_ended_comes_back, a_tone_plays_through_the_card,
+        her_pulse_server_listens_before_her_session_s_first_client,
+        her_shared_memory_outlives_a_crashed_sound_server,
+        no_player_autoplugs_the_refused_decoders, the_card_is_hers_by_her_seat,
+        the_card_is_the_default, the_card_records, the_idle_graph_suspends,
+        the_person_s_processes_end_with_her_session, the_sound_services_run_confined,
     };
 
     let at = workspace();
-    let desktop = a_desktop_with_a_sound_card(&at);
+    let mut desktop = a_desktop_with_a_sound_card(&at);
     the_card_is_hers_by_her_seat(&desktop);
+    her_pulse_server_listens_before_her_session_s_first_client(&desktop);
     the_card_is_the_default(&desktop);
     acceptance::sound_cards::the_card_is_initialised_by_the_drivers_rule(&desktop);
     a_tone_plays_through_the_card(&desktop);
@@ -221,6 +232,9 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     the_sound_services_run_confined(&desktop);
     no_player_autoplugs_the_refused_decoders(&desktop);
     a_killed_sound_server_comes_back(&desktop);
+    a_sound_server_its_person_ended_comes_back(&desktop);
+    her_shared_memory_outlives_a_crashed_sound_server(&desktop);
+    the_person_s_processes_end_with_her_session(&mut desktop);
 }
 
 #[test]

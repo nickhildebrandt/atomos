@@ -42,7 +42,7 @@
 //! session opens, and the pidfd names that one process, whatever reuses its
 //! number.
 
-use atomos_peer::{InSession, SessionKind};
+use atomos_peer::{DESKTOP_SESSION, InSession, SessionKind};
 
 use crate::people::Account;
 
@@ -53,12 +53,6 @@ pub const GREETER_ACCOUNT: &str = "atomos-greeter";
 pub const GREETER_SESSION: SessionKind<'static> = SessionKind {
     class: "greeter",
     service: "atomos-greeter",
-};
-
-/// A person's desktop sessions.
-pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
-    class: "user",
-    service: "atomos-desktop",
 };
 
 /// The sessions whose leaders are answered, in the order [`of`] reads

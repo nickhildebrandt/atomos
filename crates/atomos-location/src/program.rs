@@ -682,7 +682,7 @@ fn accepted(
     let callers: Vec<atomos_peer::UserUnit<'_>> = running
         .callers
         .iter()
-        .map(|caller| atomos_peer::UserUnit {
+        .map(|caller| atomos_peer::UserUnit::Manager {
             slice: SLICE,
             name: &caller.unit,
         })

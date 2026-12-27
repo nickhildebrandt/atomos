@@ -37,12 +37,9 @@ use std::path::{Path, PathBuf};
 use atomos_peer::unit;
 use atomos_peer::{Roots, SessionKind};
 
-/// The kind of session the agent belongs to: a person's desktop session,
-/// opened through the PAM service of `atomos-desktop@.service`.
-pub const KIND: SessionKind<'static> = SessionKind {
-    class: "user",
-    service: "atomos-desktop",
-};
+/// The kind of session the agent belongs to: a person's desktop session
+/// ([`atomos_peer::DESKTOP_SESSION`]).
+pub const KIND: SessionKind<'static> = atomos_peer::DESKTOP_SESSION;
 
 /// Where the agent reads who is where.
 #[derive(Debug, Clone, PartialEq, Eq)]

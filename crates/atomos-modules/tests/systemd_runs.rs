@@ -19,15 +19,7 @@ use atomos_program_manifest::{
     SystemCalls, User,
 };
 
-use common::units::{plain, unit_of};
-
-/// The lines of `unit` that set `directive`, each value as written.
-fn values_of<'a>(unit: &'a str, directive: &str) -> Vec<&'a str> {
-    let prefix = format!("{directive}=");
-    unit.lines()
-        .filter_map(|line| line.strip_prefix(prefix.as_str()))
-        .collect()
-}
+use common::units::{plain, unit_of, values_of};
 
 /// What `install` says as it refuses `service`, once it is clear that
 /// nothing was written.

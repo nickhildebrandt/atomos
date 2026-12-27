@@ -22,7 +22,7 @@ pub const SLICE: &str = "session.slice";
 
 /// The one unit of a person's own service manager the broker allows to ask:
 /// [`SERVICE`] in [`SLICE`].
-pub const UNIT: UserUnit<'static> = UserUnit {
+pub const UNIT: UserUnit<'static> = UserUnit::Manager {
     slice: SLICE,
     name: SERVICE,
 };

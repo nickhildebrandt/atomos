@@ -517,7 +517,7 @@ there is `systemfile::install_unit`, which takes a `Builder`: a value whose
 one field is private to this module, so that nothing outside it can make
 one. Every unit and drop-in this module renders -- services and their
 sockets, mounts, timers, deadlines, targets, a person's units, the drop-ins of
-`condition`, `change`, `harden`, `harden_user`, `run_as`, `bound`,
+`condition`, `change`, `harden`, `run_as`, `bound`,
 `boot_critical` and the
 rest -- reaches the image through its one private function `write_unit`,
 and every link it

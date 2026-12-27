@@ -9,9 +9,9 @@ mod common;
 
 use std::path::Path;
 
-use atomos_peer::{Roots, group_of};
+use atomos_peer::{DESKTOP_SESSION, Roots, group_of};
 use atomos_realtime::caller::{
-    Asker, COMPOSITOR_PRIORITY, DESKTOP_SESSION, PULSE_SERVER, Refusal, SOUND_SERVER, asker,
+    Asker, COMPOSITOR_PRIORITY, PULSE_SERVER, Refusal, SOUND_SERVER, asker,
 };
 use atomos_testkit::peers::{own_uid, written};
 
@@ -76,17 +76,26 @@ fn the_sound_server_of_the_person_at_a_seat_s_screen_may_ask() {
             "{unit:?}"
         );
     }
+    // Judged by the one name of each that the media module writes its unit
+    // by, checked as the build makes it.
+    assert_eq!(
+        [SOUND_SERVER, PULSE_SERVER],
+        [
+            atomos_peer::UserUnit::Session(atomos_peer::unit::PIPEWIRE),
+            atomos_peer::UserUnit::Session(atomos_peer::unit::PIPEWIRE_PULSE),
+        ]
+    );
     assert_eq!(Asker::SoundServer.who(), "the sound server");
     assert_eq!(Asker::SoundServer.most_priority(), 20);
     assert_eq!(
         group_of(uid, &PULSE_SERVER),
         format!(
-            "/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/pipewire-pulse.service"
+            "/user.slice/user-{uid}.slice/user-{uid}-session.slice/pipewire-pulse@{uid}.service"
         )
     );
     assert_eq!(
         group_of(uid, &SOUND_SERVER),
-        format!("/user.slice/user-{uid}.slice/user@{uid}.service/session.slice/pipewire.service")
+        format!("/user.slice/user-{uid}.slice/user-{uid}-session.slice/pipewire@{uid}.service")
     );
 }
 
@@ -115,15 +124,12 @@ fn anybody_else_is_refused_and_said() {
     let directory = tempfile::tempdir().expect("a directory");
     let uid = own_uid();
     let pid = std::process::id();
-    let other = atomos_peer::UserUnit {
+    let other = atomos_peer::UserUnit::Manager {
         slice: "app.slice",
         name: "app-org.example.Player.service",
     };
     // WirePlumber, which asks as well and moves no sound.
-    let wireplumber = atomos_peer::UserUnit {
-        slice: "session.slice",
-        name: "wireplumber.service",
-    };
+    let wireplumber = atomos_peer::UserUnit::Session(atomos_peer::unit::WIREPLUMBER);
     let neither = format!(
         "process {pid} of user {uid} is neither the compositor of a session at a seat's screen \
          nor that person's sound server"
@@ -143,6 +149,56 @@ fn anybody_else_is_refused_and_said() {
     std::fs::remove_file(roots.users.join(uid.to_string())).expect("removed");
     let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
     assert_eq!(atomos_error::said(&refused), neither);
+}
+
+#[test]
+fn a_unit_named_as_the_sound_server_outside_its_root_owned_group_is_refused() {
+    // Requirement (R22.35, decision 0216; the brief sessionunits: "a client
+    // in a same-named unit outside the slices is refused by atomos-peer"):
+    // realtime is granted to a process of the sound server's own group,
+    // root's in the person's session slice, and never by a unit's name --
+    // the person's own manager still runs, and the person may write a
+    // `pipewire.service` of her own for it. Technique: equivalence
+    // partitioning of where a unit of the sound server's name runs: in
+    // each slice of the person's own manager and directly below it, beside
+    // the session slice in her user slice, in the session slice by the
+    // template's bare name, and another person's instance; the server's
+    // own group the control. Oracle: systemd.special(7) and user@.service(5)
+    // -- a person's manager and its slices are groups the person owns;
+    // decision 0216 -- the grant is the root-owned group's alone.
+    let directory = tempfile::tempdir().expect("a directory");
+    let uid = own_uid();
+    let other = uid.wrapping_add(1);
+    let pid = std::process::id();
+    let neither = format!(
+        "process {pid} of user {uid} is neither the compositor of a session at a seat's screen \
+         nor that person's sound server"
+    );
+    for server in [SOUND_SERVER, PULSE_SERVER] {
+        let name = server.name();
+        let stem = name.trim_end_matches(".service");
+        let manager = format!("/user.slice/user-{uid}.slice/user@{uid}.service");
+        for group in [
+            format!("{manager}/session.slice/{name}"),
+            format!("{manager}/app.slice/{name}"),
+            format!("{manager}/{name}"),
+            format!("/user.slice/user-{uid}.slice/{stem}@{uid}.service"),
+            format!("/user.slice/user-{uid}.slice/user-{uid}-session.slice/{name}"),
+            format!(
+                "/user.slice/user-{other}.slice/user-{other}-session.slice/{stem}@{other}.service"
+            ),
+        ] {
+            let roots = rooted(directory.path(), &group, SEATED);
+            let refused = asker(&own_pidfd(), pid, uid, &roots).expect_err("refused");
+            assert_eq!(atomos_error::said(&refused), neither, "{group}");
+        }
+        let roots = rooted(directory.path(), &group_of(uid, &server), SEATED);
+        assert_eq!(
+            asker(&own_pidfd(), pid, uid, &roots).ok(),
+            Some(Asker::SoundServer),
+            "{name}"
+        );
+    }
 }
 
 #[test]

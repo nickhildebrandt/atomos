@@ -717,7 +717,10 @@ fn every_packaged_daemon_under_a_ceiling_cites_its_dated_research() {
 /// runs unconfined is its own debt row). Technique: every configuration a
 /// module's page shows and every example; every unit `holding` knows --
 /// under a ceiling, run as shipped, a debt row of `UNHELD` -- but those of
-/// a desktop's or a kiosk's session, which the server half does not ask.
+/// a desktop's or a kiosk's session, or of a person's login -- the sound
+/// stack's units, which run while a person is logged in, as the same
+/// programs ran inside `user@<uid>.service` before (D-20261223-0822) --,
+/// which the server half does not ask.
 /// Oracle: `unprofiled_on`, what the machine's claim lets through as debt.
 #[test]
 fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
@@ -734,6 +737,9 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
         "atomos-shell-*.service",
         // The holder of a desktop's or a kiosk's session's console.
         "atomos-*-console.service",
+        "pipewire@*.service",
+        "wireplumber@*.service",
+        "pipewire-pulse@*.service",
     ];
     // A pattern run as shipped is a row of its own, or split into rows of
     // the units of it a server runs: `systemd-*.service` into journald's,
@@ -773,6 +779,12 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
                 .map(|(_, row)| *row)
         };
         for (unit, _) in ceilings(config) {
+            if session
+                .iter()
+                .any(|pattern| atomos_config::expectations::pattern_matches(pattern, &unit))
+            {
+                continue;
+            }
             assert!(
                 row(&unit).is_some(),
                 "{unit}, under a ceiling in {name}, is no debt row"

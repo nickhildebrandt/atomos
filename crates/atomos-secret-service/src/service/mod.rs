@@ -125,8 +125,8 @@ impl Caller {
     #[must_use]
     pub fn is_front_end(&self) -> bool {
         matches!(&self.program, Program::Unit(placement)
-            if placement.slices == [portal::FRONT_END.slice]
-                && placement.unit == portal::FRONT_END.name)
+            if placement.slices == [portal::FRONT_END_SLICE]
+                && placement.unit == portal::FRONT_END.name())
     }
 }
 

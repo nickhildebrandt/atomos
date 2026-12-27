@@ -52,8 +52,6 @@ mod user;
 
 mod escaping;
 mod sayable;
-// A package's services of a person's, confined by a drop-in.
-mod user_daemon;
 
 use std::fmt::Write as _;
 
@@ -97,7 +95,6 @@ pub use timers::{
     Deadline, First, Marked, Timer, Watch, deadline, marked, timer, watch, written_by_deadline,
 };
 pub use user::run_as;
-pub use user_daemon::{UserDaemon, harden_user};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("systemd-unit");

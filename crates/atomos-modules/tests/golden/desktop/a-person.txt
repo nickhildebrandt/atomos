@@ -1,9 +1,3 @@
-== /etc/environment.d/60-atomos-desktop.conf  file, 0644, 0:0
-# Written by atomos: what the desktop's apps find the compositor and their settings by (desktop).
-# Changes here are replaced on the next build; change the configuration instead.
-WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
-XDG_SESSION_TYPE=wayland
-GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 == /etc/fonts/conf.d/59-atomos-desktop.conf  file, 0644, 0:0
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
@@ -188,8 +182,9 @@ DevicePolicy=closed
 [Unit]
 Description=The atomos Desktop, ada's session
 Requires=atomos-drawing.service
+Wants=pipewire-pulse@36398.service
 Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service
-After=atomos-drawing.service
+After=atomos-drawing.service pipewire-pulse@36398.service
 OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
@@ -512,14 +507,17 @@ Before=atomos-desktop.service
 
 [Service]
 Type=notify
-Slice=user-36398.slice
+Slice=user-36398-session.slice
 ExecStart=/usr/lib/atomos/atomos-session-manager
 Restart=on-failure
 WatchdogSec=120s
 User=ada
 Group=ada
-OOMPolicy=kill
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-session-manager/bus
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
 RuntimeDirectory=atomos-session-manager
 
 # Decided by atomos, not by the service (§12).
@@ -576,6 +574,7 @@ User=ada
 Group=ada
 OOMScoreAdjust=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
@@ -638,6 +637,7 @@ User=ada
 Group=ada
 OOMScoreAdjust=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
@@ -700,6 +700,7 @@ User=ada
 Group=ada
 OOMScoreAdjust=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
@@ -762,6 +763,7 @@ User=ada
 Group=ada
 OOMScoreAdjust=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 Environment=XDG_SESSION_TYPE=wayland
 EnvironmentFile=/run/atomos-drawing/drawing.env
@@ -943,6 +945,11 @@ enable atomos-time-retain-journal.timer
 enable console-setup.service
 enable keyboard-setup.service
 
+# The units the media module runs:
+enable pipewire-pulse@.service 36398
+enable pipewire@.service 36398
+enable wireplumber@.service 36398
+
 # The units the systemd-unit module runs:
 enable getty@.service tty1
 enable remote-fs.target
@@ -969,6 +976,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.ArchiveManager
 ExecStart=/usr/bin/atomos-archive-manager
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -990,6 +1001,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.Calculator
 ExecStart=/usr/bin/atomos-calculator
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1011,6 +1026,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.Camera
 ExecStart=/usr/bin/atomos-camera
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1032,6 +1051,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.Clocks
 ExecStart=/usr/bin/atomos-clocks
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1053,6 +1076,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.Console
 ExecStart=/usr/bin/atomos-console
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1074,6 +1101,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.Files
 ExecStart=/usr/bin/atomos-files
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1095,6 +1126,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.SoundRecorder
 ExecStart=/usr/bin/atomos-sound-recorder
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1116,6 +1151,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.SystemMonitor
 ExecStart=/usr/bin/atomos-system-monitor
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1137,6 +1176,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.SystemSettings
 ExecStart=/usr/bin/atomos-system-settings
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1158,6 +1201,10 @@ PartOf=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.TextEditor
 ExecStart=/usr/bin/atomos-text-editor
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Slice=app.slice
 Restart=always
 RestartSec=2s
@@ -1180,6 +1227,10 @@ After=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.Clocks.Alarms
 ExecStart=/usr/lib/atomos/atomos-clocks-alarms
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 # The session's infrastructure, where the broker that wakes the
 # machine looks for it (decision 0138).
 Slice=session.slice
@@ -1204,6 +1255,10 @@ ConditionUser=ada
 Type=dbus
 BusName=de.ts13.atomos.ConsoleHost
 ExecStart=/usr/lib/atomos/atomos-console-host
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1239,6 +1294,10 @@ After=graphical-session.target
 Type=dbus
 BusName=de.ts13.atomos.Search
 ExecStart=/usr/lib/atomos/atomos-search serve
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 # The session's infrastructure: the person's index of names, and the
 # shell's provider of file names (decision 0205, roadmap M22.48).
 Slice=session.slice
@@ -1267,6 +1326,10 @@ After=graphical-session.target
 Type=dbus
 BusName=org.freedesktop.secrets
 ExecStart=/usr/lib/atomos/atomos-secret-service
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 # The session's infrastructure, beside the Secret portal's front end
 # it answers (decision 0242).
 Slice=session.slice

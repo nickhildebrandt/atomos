@@ -15,6 +15,7 @@
 //! - **The codecs under patent pools** -- GStreamer's "bad", "ugly" and
 //!   libav sets -- with the project's consent alone ([`crate::proprietary`]).
 
+use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE, SessionService, WIREPLUMBER};
 use atomos_yaml::Spanned;
 
 use crate::error::Location;
@@ -116,23 +117,63 @@ pub fn consented_codecs(config: &Config) -> bool {
     framework(config) && crate::proprietary::parts(config).codecs
 }
 
-/// The sound stack's services, each a unit of the person's own service
-/// manager as PipeWire's packages ship them: the server, its session
-/// manager, and its PulseAudio server.
-pub const SOUND_UNITS: [&str; 3] = [
-    "pipewire.service",
-    "wireplumber.service",
-    "pipewire-pulse.service",
-];
+/// The sound stack's session services, as upstream names them: the
+/// server, its session manager, and its PulseAudio server. Each runs for a
+/// person as the person's instance of it, `<name>@<uid>.service`, a unit of
+/// the system's service manager in the person's session slice
+/// (D-20261223-0822; the media module's `sound_units`): a name each a
+/// person's instance can be named of for every user, which the build
+/// checks as it makes each constant ([`SessionService::named`]), the
+/// realtime grant's caller judging by the same constants.
+pub const SOUND_UNITS: [SessionService; 3] = [PIPEWIRE, WIREPLUMBER, PIPEWIRE_PULSE];
 
-/// The socket units that start two of [`SOUND_UNITS`], PipeWire and its
-/// PulseAudio server, by the services' own names: each held to the people's
-/// accounts as its service is.
-pub const SOUND_SOCKETS: [&str; 2] = ["pipewire.socket", "pipewire-pulse.socket"];
+/// The units of the sound stack for user `uid`: the person's instance of
+/// each of [`SOUND_UNITS`], `<name>@<uid>.service`, by the one writer of
+/// a person's instance's name, as the media module writes them.
+#[must_use]
+pub fn sound_units(uid: u32) -> Vec<String> {
+    SOUND_UNITS
+        .iter()
+        .map(|service| service.instance(uid))
+        .collect()
+}
 
-/// The ceiling for each of [`SOUND_UNITS`] confined, in tenths, as
-/// `systemd-analyze security --offline=true --user` scores it: Debian's
-/// units score 6.9 to 7.6; confined, 1.5 to 2.0 (measurement 0157).
-/// 2.5 leaves the room a systemd update moving a weight needs, and is far
-/// under Debian's own, so a drop-in that did not apply fails.
-pub const SOUND_EXPOSURE: u32 = 25;
+/// The PulseAudio server of user `uid`, `pipewire-pulse@<uid>.service`,
+/// whose socket the apps' sound libraries look for once, as they start:
+/// what a session whose apps play starts after.
+#[must_use]
+pub fn pulse_server(uid: u32) -> String {
+    PIPEWIRE_PULSE.instance(uid)
+}
+
+/// The persons the sound stack runs for on a machine of `config` that
+/// carries it ([`sound`]): every account it declares that is no
+/// service's, with the user ID it is planned with.
+#[must_use]
+pub fn sound_persons(config: &Config) -> Vec<(String, u32)> {
+    if sound(config).is_none() {
+        return Vec::new();
+    }
+    let planned = crate::accounts::planned(&config.users);
+    config
+        .users
+        .iter()
+        .filter(|user| !user.service.value)
+        .filter_map(|user| {
+            planned
+                .get(&user.name.value)
+                .map(|uid| (user.name.value.clone(), *uid))
+        })
+        .collect()
+}
+
+/// The ceiling for each of [`SOUND_UNITS`]' instances, in tenths, as
+/// `systemd-analyze security --offline=true` scores the system unit: the
+/// baseline every unit of atomos's carries, with the devices and the
+/// person's own each is given. PipeWire and its PulseAudio server score
+/// 0.8, WirePlumber 1.2 -- netlink, and its state in the home -- and
+/// Debian's units of them, read as the system's, 6.9, 7.6 and 6.9
+/// (systemd 257, the oracle in `hardened.rs`, 2026-12-27; measurement
+/// 0157's amendment). 1.5 leaves the room a systemd update moving a weight
+/// needs, as the other ceilings do.
+pub const SOUND_EXPOSURE: u32 = 15;

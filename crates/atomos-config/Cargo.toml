@@ -122,6 +122,9 @@ atomos-oci = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }
+# The one writer of a person's units' names (D-20261223-0822): the sound
+# stack's instances the claims name, as the media module writes them.
+atomos-peer = { workspace = true }
 # One manifest per program (decision 0323): the facts a unit and its
 # claims share.
 atomos-program-manifest = { workspace = true }
