@@ -97,9 +97,10 @@ const HOW_LONG: &str = "durations";
 /// configuration, and why: how the step ran, and nothing of what went into
 /// it.
 ///
-/// - `cost`: its time on the clock, and what its programs spent of the
-///   processor and held of the memory (roadmap M15.107), which the
-///   machine's load decides.
+/// - `cost`: what its programs spent of the processor and held of the
+///   memory where it ran (roadmap M15.107), which the machine's load
+///   decides; a step from the cache has none. Its time is in
+///   [`HOW_LONG`].
 const HOW_IT_RAN: &str = "cost";
 
 /// The record of the build at `at`, without [`WHEN_IT_RAN`], [`HOW_LONG`]
@@ -123,9 +124,11 @@ pub(crate) fn what_was_built(at: &Path) -> serde_json::Value {
     record[HOW_LONG] = serde_json::Value::Null;
     let steps = record["steps"].as_array_mut().expect("a list of steps");
     for step in steps {
-        assert!(
+        let ran = step["from_cache"] == serde_json::json!(false);
+        assert_eq!(
             step[HOW_IT_RAN].is_object(),
-            "each step names its {HOW_IT_RAN}: {step}"
+            ran,
+            "each step that ran names its {HOW_IT_RAN}, and no other: {step}"
         );
         step[HOW_IT_RAN] = serde_json::Value::Null;
     }
