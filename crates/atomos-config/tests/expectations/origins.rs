@@ -438,11 +438,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
         "reference.atomos.yaml backup:endpoint",
         "pools.holds:274:13",
     ),
-    (
-        "base",
-        "reference.atomos.yaml base:microcode/intel",
-        "atomos.project.yaml: proprietary:269:14",
-    ),
+    ("base", "reference.atomos.yaml base:firmware", "target:40:9"),
     (
         "boot",
         "reference.atomos.yaml boot:machine_id_kept",
