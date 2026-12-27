@@ -486,6 +486,7 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         name: "outstanding".to_owned(),
         processor: None,
         work: None,
+        load: None,
     }];
     let bounds = Bounds::new(floor, Timeout::Start.duration());
     let rule =

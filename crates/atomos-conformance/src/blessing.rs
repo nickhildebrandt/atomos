@@ -442,8 +442,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
         // Every place the rule finds holds one of the words: a file with
         // none has none.
-        let mentions = |word: &[u8]| bytes.windows(word.len()).any(|window| window == word);
-        if !WORDS.iter().any(|word| mentions(word)) {
+        if !WORDS.iter().any(|word| syntax::holds(bytes, word)) {
             continue;
         }
         let file = match syntax::read(path, bytes, ID) {

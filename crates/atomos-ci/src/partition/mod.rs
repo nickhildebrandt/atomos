@@ -777,7 +777,8 @@ fn append(path: &Path, line: &str) -> Result<(), Error> {
 /// answered, from the histories of the targets named -- the effect stage's,
 /// as `cargo xtask suites effect` lists them -- in the directory `history`,
 /// `acceptance-<crate>-<target>.tsv` as the stage keeps them, in `tier`.
-/// A target with no history yet has no times.
+/// A target with no history yet has no times, nor one whose history is of
+/// an older form, left behind ([`crate::history::Read::left_behind`]).
 fn times(history: &Path, tier: &str, targets: &[String]) -> Result<(), Error> {
     let mut rows = Vec::new();
     for target in targets {
@@ -785,7 +786,8 @@ fn times(history: &Path, tier: &str, targets: &[String]) -> Result<(), Error> {
             return Err(Error::Target(target.clone()));
         };
         let kept =
-            crate::history::read_file(&history.join(format!("acceptance-{krate}-{name}.tsv")))?;
+            crate::history::read_file(&history.join(format!("acceptance-{krate}-{name}.tsv")))?
+                .kept;
         rows.push((target.clone(), kept));
     }
     atomos_output::answer(&measured(&rows, tier).written().map_err(Error::Unwritable)?);
@@ -1151,6 +1153,7 @@ mod tests {
             name: name.to_owned(),
             processor: None,
             work: None,
+            load: None,
         }
     }
 

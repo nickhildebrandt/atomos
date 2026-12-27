@@ -561,7 +561,7 @@ fn marked(bytes: &[u8]) -> bool {
 
 /// Whether `line` holds the mark.
 fn has_mark(line: &[u8]) -> bool {
-    line.windows(MARK.len()).any(|window| window == MARK)
+    crate::syntax::holds(line, MARK)
 }
 
 /// A row of the registry, as the driver's `cargo xtask generate` reads it:

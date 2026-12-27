@@ -497,8 +497,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
         // Every place the rule reads is named by `prop` or `Strategy`: a
         // file with neither has none.
-        let named = |word: &[u8]| bytes.windows(word.len()).any(|window| window == word);
-        if !named(b"prop") && !named(b"Strategy") {
+        if !syntax::holds(bytes, b"prop") && !syntax::holds(bytes, b"Strategy") {
             continue;
         }
         let file = match syntax::read(path, bytes, ID) {

@@ -9630,7 +9630,12 @@ stage 1 was measured at on the build VMs, idle and loaded, with that
 spread ([measurement
 0220](docs/measurements/0220-the-processor-time-of-stage-1.md)), so that
 load alone never reddens it, and roadmap M0.213 steps it down to the
-goal -- the owner's grant of 2026-12-23 (0279 section 5).
+goal -- the owner's grant of 2026-12-23 (0279 section 5). Each step is
+written with the figure of `cargo xtask stage-one` over the build VMs'
+histories since the last one -- the level and three robust spreads of
+every whole run of the commit tier kept since, with their count by
+machine, and in each band of the load a core they started under, which a
+whole run's row keeps -- never with one run.
 
 **What the tiers set.** Outside the release
 tier -- the `effect` stage named alone -- an acceptance test leaves out
@@ -12370,8 +12375,9 @@ does not have is refused at its line.
 **A format of ours names itself, and nothing more** (Q-535, C-FORMATS-3):
 its first line or its magic is the format's name alone --
 `atomos-brake-record`, `atomos-cache` -- one constant its writer writes and
-its reader compares. A text format's reader refuses any other first line at
-line 1 by that name; a binary one takes a file with another magic for none
+its reader compares; a table's first line is its column header, naming its
+columns and no version. A text format's reader refuses any other first line
+at line 1 by that name; a binary one takes a file with another magic for none
 of its own. A JSON document of ours has no member naming the version of its
 form, and a release's version is never written to decide whether a file is
 read.
