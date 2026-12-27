@@ -29,7 +29,7 @@
 //! ([`crate::mirror`]): an answer is taken only signed by the keys the
 //! module carries, of the suite its path names, inside its own dates, and
 //! no older than the newest this machine verified of it or the lock list
-//! names -- a mirror that froze or withholds is passed over for Debian's
+//! or record names -- a mirror that froze or withholds is passed over for Debian's
 //! network, and named ([`Heard::passed_over`]).
 
 use std::collections::BTreeMap;
@@ -173,8 +173,8 @@ pub enum Error {
         until: SystemTime,
     },
     /// A release file older than one of its path this build machine
-    /// verified before, or the lock list names: a mirror that froze or
-    /// withholds what Debian published since, or a rollback.
+    /// verified before, or the lock list or record names: a mirror that
+    /// froze or withholds what Debian published since, or a rollback.
     #[error(
         "{path} is dated {}, older than the {} {held}: a mirror that froze or withholds what \
          Debian published since",
@@ -658,6 +658,26 @@ pub fn ask(
     fetch: Fetch<'_>,
     now: SystemTime,
 ) -> Heard {
+    ask_held(
+        (registry, cache),
+        installs,
+        (mirrors, held_to, "the lock list names"),
+        fetch,
+        now,
+    )
+}
+
+/// As [`ask`], each release file held to be no older than `held_to`'s,
+/// which `by` names: the lock list, or a record whose state a build is to
+/// have again ([`crate::lock::in_state`]).
+#[must_use]
+pub fn ask_held(
+    (registry, cache): (&Registry, &Cache),
+    installs: bool,
+    (mirrors, held_to, by): (&Mirrors, &[ReleaseFile], &'static str),
+    fetch: Fetch<'_>,
+    now: SystemTime,
+) -> Heard {
     let nothing = || Heard {
         asked: Asked::Nothing,
         unkept: None,
@@ -681,7 +701,7 @@ pub fn ask(
                 .map_or(&[][..], |remembered| &remembered.releases),
             "this build machine verified before",
         )
-        .raised(held_to, "the lock list names");
+        .raised(held_to, by);
     let get = |path: &str, taken: &dyn Fn(&[u8]) -> Result<(), String>| {
         mirrors.fetched(path, fetch, taken)
     };
