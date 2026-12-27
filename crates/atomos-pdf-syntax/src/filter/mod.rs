@@ -19,7 +19,7 @@
 //!
 //! `LZWDecode`, `FlateDecode` and `BrotliDecode` are decoded by
 //! `atomos-archive-decoder`, the one decoder of every compressed stream of
-//! atomos (C-FORMATS-1), into the same budgeted output. The predictors of
+//! atomos (C-TECHNOLOGIES-1), into the same budgeted output. The predictors of
 //! section 7.4.4.4 follow the three, on what they decoded, even where they
 //! stopped early.
 //!

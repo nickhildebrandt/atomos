@@ -416,6 +416,10 @@ impl Socket {
     }
 
     /// Sends one message, and returns its answer, nothing of it read yet.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the network manager's requests to the kernel's route family, netlink (ci/raw-datagram-senders.tsv)"
+    )]
     fn send<T: NetlinkSerializable>(&mut self, message: T, flags: u16) -> Result<Answer, Error> {
         let request = self.requests.framed(message, flags);
         atomos_syscall::net::sendto(&self.fd, request.bytes(), &SocketAddrNetlink::new(0, 0))

@@ -80,7 +80,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # Layers written as a registry serves them, gzip-compressed, by the one
-# encoder (C-FORMATS-1).
+# encoder (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); a
 # port held where nothing listens; and the loopback server the registry a
