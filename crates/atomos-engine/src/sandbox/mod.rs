@@ -889,6 +889,17 @@ impl Sandbox {
         // Where the inside says it has a namespace: open before it starts, so
         // that its saying so never waits for a reader.
         let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
+        // Its standard input, one of a pair of sockets rather than a pipe:
+        // the build tells it on its end to go on and hands it its
+        // commands, as through a pipe, and it hands the build a socket of
+        // the programs' network back on the same, which a pipe cannot
+        // carry ([`action::hand_the_network_out`]).
+        let (told_here, its_input) = atomos_syscall::net::socketpair(
+            atomos_syscall::net::AddressFamily::UNIX,
+            atomos_syscall::net::SocketType::STREAM,
+            None,
+        )
+        .or_unavailable("the sandbox's standard input could not be made")?;
 
         let mut child = started(Start {
             program: &self.helper,
@@ -919,7 +930,7 @@ impl Sandbox {
             // is what a person working out a build wants; a person watching
             // one wants the plan going by (decision 0023).
             streams: Streams {
-                input: Stdio::piped(),
+                input: Stdio::from(its_input),
                 output: Stdio::piped(),
                 errors: Stdio::piped(),
             },
@@ -936,23 +947,20 @@ impl Sandbox {
             accounting.place(helper);
         }
 
-        let mapped = map_the_ids(&ready, &child, shape.ids());
-        // Whatever happened, the inside is waiting for a byte: a sandbox that
-        // is never told to go on is a process that never ends.
-        let go: &[u8] = if matches!(mapped, Ok(Mapping::Mapped)) {
-            b"g"
-        } else {
-            b"n"
-        };
-        // Then the commands: an inside told not to go on reads none of
-        // them, and is gone, which is no failure of the telling.
+        // Its ids given, then its programs' loopback raised through the
+        // socket of their network it hands over on its standard input
+        // ([`action::loopback_raised`]): both before it is told to go on.
+        let mapped = map_the_ids(&ready, &child, shape.ids()).and_then(|mapping| match mapping {
+            Mapping::Mapped => action::loopback_raised(&told_here).map(|()| Mapping::Mapped),
+            Mapping::Ended => Ok(Mapping::Ended),
+        });
         // Held until the inside has ended, as every part holds the next
         // one's ([`handed_on`]).
-        let mut pipe = child.stdin.take();
-        let told = pipe.as_mut().map(|pipe| {
-            pipe.write_all(go)?;
-            framed(pipe, encoded(shape, commands, order).expose_secret())
-        });
+        let told = told_to_go_on(
+            told_here,
+            matches!(mapped, Ok(Mapping::Mapped)),
+            encoded(shape, commands, order).expose_secret(),
+        );
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
         let ended = atomos_syscall_process::process::Pid::from_child(child.id());
@@ -963,7 +971,7 @@ impl Sandbox {
         }) {}
         self.running_now().remove(&helper);
         let status = self.reaped(ended).map_err(at)?;
-        drop(pipe);
+        drop(told);
         let heard = listening.heard();
         self.note_what_was_left();
 
@@ -986,11 +994,6 @@ impl Sandbox {
                 });
             }
             Err(other) => return Err(other),
-        }
-        if told.is_none() {
-            return Err(Error::Unavailable {
-                why: format!("the sandbox could not be spoken to{}", heard.own()),
-            });
         }
         if status.success() {
             return Ok(());
@@ -1441,6 +1444,26 @@ enum Mapping {
     Ended,
 }
 
+/// The inside told on `told_here`, the build's end of the pair of sockets
+/// that is its standard input, whether to go on (`go`) -- whatever
+/// happened, it waits for a byte: a sandbox that is never told to go on is
+/// a process that never ends -- and then handed its commands, `encoded`:
+/// an inside told not to go on reads none of them, and is gone, which is no
+/// failure of the telling. The socket, which the caller holds until the
+/// inside has ended.
+fn told_to_go_on(
+    told_here: std::os::fd::OwnedFd,
+    go: bool,
+    encoded: &[u8],
+) -> std::os::unix::net::UnixStream {
+    let mut told = std::os::unix::net::UnixStream::from(told_here);
+    let byte: &[u8] = if go { b"g" } else { b"n" };
+    let _ = told
+        .write_all(byte)
+        .and_then(|()| framed(&mut told, encoded));
+    told
+}
+
 /// Wait for the sandbox to have a namespace, and give it the `ids`: the
 /// builder's own alone ([`own`]), or a range of subordinate ids through the
 /// two set-user-ID helpers.
@@ -1662,6 +1685,10 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     )
     .write_all(b"u")
     .map_err(at)?;
+    // A socket of the network made here, for the build to raise its
+    // loopback through: after the byte, so that a part started otherwise
+    // than by a build has said it has a namespace before it fails here.
+    action::hand_the_network_out(std::io::stdin())?;
     let mut go = [0u8; 1];
     std::io::stdin().read_exact(&mut go).map_err(at)?;
     if go[0] != b'g' {
@@ -2046,11 +2073,12 @@ fn runner(work: &Path, handed: &Handed<Vec<Vec<String>>>) -> Result<(), Error> {
         path: "/dev".to_owned(),
         source,
     })?;
-    // The loopback up, while this process may still change its network:
-    // a program action's network is the loopback alone (roadmap M15.93).
-    action::loopback_up()?;
-    // After the namespaces, the mounts, the root, the name and the
-    // loopback, which take what is withheld from here on.
+    // The loopback, which the build raised before this sandbox went on:
+    // up before the first program starts, a program action's network
+    // being the loopback alone (roadmap M15.93).
+    action::loopback_is_up()?;
+    // After the namespaces, the mounts, the root and the name, which take
+    // what is withheld from here on.
     withhold_from_the_programs(Path::new(USER_NAMESPACES))?;
     // Under the profile atomos ships, what it runs is not atomos: the
     // programs run under the profile without `userns`, `mount` or the
