@@ -4,21 +4,24 @@
 // the MIT licence, whose notice is in this crate's ATTRIBUTION.md; adopted
 // and changed for atomos as decision 0149 records.
 
-//! atomos's event loop: descriptors, timers and signals waited for on one
-//! epoll instance, each source's events handed to the callback it was
-//! inserted with (decision 0149). The compositor, its Wayland frontend
-//! atomos-wayland, atomos-notifications, atomos-reflect and atomos-reactor
-//! each wait on one, and the socket services do as they move onto
-//! atomos-serving.
+//! atomos's event loop: descriptors, timers, signals, wakeups and the file
+//! system's changes waited for on one epoll instance, each source's events
+//! handed to the callback it was inserted with (decision 0149). The
+//! compositor, its Wayland frontend atomos-wayland, atomos-notifications,
+//! atomos-reflect and atomos-reactor each wait on one, and the socket
+//! services do as they move onto atomos-serving.
 //!
 //! It is calloop adopted: its design -- an [`EventLoop`] of sources, each an
 //! [`EventSource`] with a callback, composed sources telling their parts
 //! apart by [`Token`]s, timers kept by the loop rather than the kernel --
-//! cut down to what those programs use, and made over [`atomos_syscall`]'s
-//! safe calls: `epoll_pwait2(2)`; one `timerfd_create(2)` descriptor every
-//! timed wait ends by, as epoll's own timeout is stretched by the timer
-//! slack (measurement 0137); and `signalfd(2)`; and `eventfd(2)` for a
-//! wakeup. There is no `unsafe` here, no thread and no logging.
+//! cut down to what atomos uses, and made over [`atomos_syscall`]'s safe
+//! calls: `epoll_pwait2(2)`; one `timerfd_create(2)` descriptor every timed
+//! wait ends by, as epoll's own timeout is stretched by the timer slack
+//! (measurement 0137); `signalfd(2)`; `eventfd(2)` for a wakeup; and for
+//! the file system `inotify(7)`, with `getdents64(2)`, `open(2)` and
+//! `statx(2)` to wait a rename out and look a watched file up, and
+//! `/proc/self/mountinfo` read by its one reader, [`atomos_mounts`]. There
+//! is no `unsafe` here, no thread and no logging.
 //!
 //! A program runs its loop to its end by [`EventLoop::run`], which a
 //! [`Stop`] a callback holds ends; [`EventLoop::dispatch`] is one wait of it.
@@ -29,7 +32,7 @@
 //! ([`Error::Ended`]), so that the timers due in the failed one are never
 //! silently lost.
 //!
-//! Six sources are here:
+//! Eight sources are here:
 //!
 //! - [`Generic`]: a descriptor waited for until it is ready for its
 //!   [`Interest`] -- something to read, room to write, both, or its hang-up
@@ -49,7 +52,20 @@
 //!   between two dispatches, and the source gone once every [`Ping`] is;
 //! - [`Channel`]: values sent from any thread through a [`channel`] of a
 //!   bound, woken by a ping -- a send into a full channel refused and the
-//!   value handed back, never waited for.
+//!   value handed back, never waited for;
+//! - [`FileWatch`]: a directory's names, or one file through its
+//!   directory, watched by inotify(7) and told as [`FileChange`]s -- a
+//!   rename's halves told as one move, a burst of writes told once, a file
+//!   renamed over the watched one told as replaced, the kernel's queue
+//!   overflowing told as changes lost;
+//! - [`MountWatch`]: the mount table, told whole each time the kernel says
+//!   it changed, or why it could not be read then.
+//!
+//! The last two are the one watch of the file system atomos has, and the
+//! rule is that a program that waits for a file, a directory or a mount
+//! takes them, never an inotify descriptor or a poll of its own. The
+//! programs that still hold one of their own move onto them as roadmap
+//! M22.622 names each with the block that moves it.
 //!
 //! ```
 //! use std::time::Duration;
@@ -82,6 +98,7 @@ mod signals;
 mod source;
 mod timer;
 mod token;
+mod watch;
 
 pub use channel::{Channel, Received, Refused, Sender, channel};
 pub use duplex::{Duplex, DuplexSource};
@@ -94,3 +111,4 @@ pub use signals::Signals;
 pub use source::{EventSource, PostAction};
 pub use timer::{TimeoutAction, Timer};
 pub use token::{RegistrationToken, Token, TokenFactory};
+pub use watch::{FileChange, FileWatch, MountWatch, Unread};

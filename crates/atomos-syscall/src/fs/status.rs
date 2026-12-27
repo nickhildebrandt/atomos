@@ -13,6 +13,7 @@ use atomos_syscall_process::Errno;
 use super::{AtFlags, Directory, StatxFlags};
 use crate::path::Argument;
 use crate::raw;
+use crate::time::Timespec;
 
 /// A file's status, `struct stat`, its fields named as stat(2) names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -102,6 +103,10 @@ pub struct Statx {
     pub stx_dev: u64,
     /// Its inode number in that file system (`STATX_INO`).
     pub stx_ino: u64,
+    /// When it was made (`STATX_BTIME`), zero where the file system keeps
+    /// no such time: with its inode number, the file -- which a number
+    /// freed and given again does not tell apart.
+    pub stx_btime: Timespec,
 }
 
 /// A file system's status as statfs(2) says it: its type, by its magic
@@ -211,6 +216,10 @@ pub fn statx(
         stx_mnt_id: status.stx_mnt_id,
         stx_dev: libc::makedev(status.stx_dev_major, status.stx_dev_minor),
         stx_ino: status.stx_ino,
+        stx_btime: Timespec {
+            tv_sec: status.stx_btime.tv_sec,
+            tv_nsec: i64::from(status.stx_btime.tv_nsec),
+        },
     })
 }
 
@@ -293,6 +302,46 @@ mod tests {
             inner.stx_attributes & mount_root,
             0,
             "a directory inside one is not"
+        );
+    }
+
+    #[test]
+    fn a_file_s_birth_is_answered_where_its_file_system_keeps_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"").expect("made");
+        let asked = super::statx(
+            CWD,
+            &path,
+            AtFlags::empty(),
+            StatxFlags::BTIME | StatxFlags::INO,
+        )
+        .expect("asked");
+        assert_eq!(
+            asked.stx_ino,
+            std::fs::metadata(&path).expect("its status").ino()
+        );
+        if asked.stx_mask & StatxFlags::BTIME.bits() == 0 {
+            assert_eq!(
+                asked.stx_btime,
+                Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0
+                }
+            );
+            return;
+        }
+        let created = std::fs::metadata(&path)
+            .and_then(|metadata| metadata.created())
+            .expect("its birth")
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after the epoch");
+        assert_eq!(
+            asked.stx_btime,
+            Timespec {
+                tv_sec: i64::try_from(created.as_secs()).expect("in range"),
+                tv_nsec: i64::from(created.subsec_nanos()),
+            }
         );
     }
 
