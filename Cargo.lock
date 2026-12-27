@@ -4105,6 +4105,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-testkit",
+ "hex",
  "proptest",
  "thiserror",
 ]

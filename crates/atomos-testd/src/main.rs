@@ -84,6 +84,7 @@ mod scanners;
 mod service_manager;
 mod settling;
 mod signer;
+mod sources;
 mod ssh;
 mod systemd;
 mod threads;

@@ -226,6 +226,10 @@ pub struct Sources {
     root: PathBuf,
 }
 
+/// A tree's entries as a walk gives them: each named relative to the
+/// tree's root, in path order, with what is there.
+pub type Entries = Vec<(String, Source)>;
+
 impl Sources {
     /// A handle on the directory the configuration is in.
     #[must_use]
@@ -292,9 +296,27 @@ impl Sources {
     /// # Errors
     ///
     /// [`Error`], naming the path as the configuration wrote it.
-    pub fn walk(&self, path: &str, dot_files: bool) -> Result<Vec<(String, Source)>, Error> {
+    pub fn walk(&self, path: &str, dot_files: bool) -> Result<Entries, Error> {
+        self.walk_leaving(path, dot_files).map(|(found, _)| found)
+    }
+
+    /// [`walk`](Self::walk), and the names it leaves out: without dot
+    /// files, each name beginning with a dot in a directory it walks,
+    /// relative to the root and in path order, never read and never
+    /// walked into -- what a copy of the tree does not lay, which a test
+    /// holds the copy to (roadmap M3.227). None with them.
+    ///
+    /// # Errors
+    ///
+    /// As [`walk`](Self::walk).
+    pub fn walk_leaving(
+        &self,
+        path: &str,
+        dot_files: bool,
+    ) -> Result<(Entries, Vec<String>), Error> {
         let root = self.resolve(path)?;
         let mut out = Vec::new();
+        let mut left = Vec::new();
         let mut pending = vec![(String::new(), root)];
 
         while let Some((prefix, directory)) = pending.pop() {
@@ -324,14 +346,15 @@ impl Sources {
                         path: format!("{here}/{}", name.as_encoded_bytes().escape_ascii()),
                         why: NOT_TEXT,
                     })?;
-                if !dot_files && name.starts_with('.') {
-                    continue;
-                }
                 let relative = if prefix.is_empty() {
                     name
                 } else {
                     format!("{prefix}/{name}")
                 };
+                if !dot_files && entry.file_name().as_encoded_bytes().starts_with(b".") {
+                    left.push(relative);
+                    continue;
+                }
                 children.push((relative, entry.path()));
             }
             children.sort_by(|(a, _), (b, _)| a.cmp(b));
@@ -349,7 +372,8 @@ impl Sources {
         }
 
         out.sort_by(|(a, _), (b, _)| a.cmp(b));
-        Ok(out)
+        left.sort();
+        Ok((out, left))
     }
 
     /// Where the configuration is, for a message that has to say.
