@@ -1,0 +1,36 @@
+== /usr/lib/atomos  directory, 0755, 0:0
+== /usr/lib/atomos/firmware  file, 0644, 0:0
+2fb5bf780bd6f9f1673df083b4fc5096107cbf4104c7638eeb6a08c952b40b13  /usr/lib/firmware/amd-ucode/microcode_amd.bin
+13f54e2421129220a492e17ef2aff28b12e561c03d4c54fb61e53283448aa8c2  /usr/lib/firmware/intel-ucode/06-00-00
+9246060f8cfc9fecd93f791e212801ac17a7bc2bebd038dc3eee415774d129cb  /usr/share/doc/intel-microcode/files.tsv
+cc1d3b0234846714b0aeda6cc34b057b4305bb83dd447fb88f816efeb59a4e96  /usr/share/doc/intel-microcode/license
+6730a52fe340f6f6469cf67d6917d2451029234ca6cebd1182349bff69369eb3  /usr/share/doc/linux-firmware/LICENSES/LICENSE.amd-ucode
+badd4372cf5b9014fb6632e4c9bc0a411a2bf90432865ad54d12f507b8b3a31d  /usr/share/doc/linux-firmware/files.tsv
+== /usr/lib/firmware  directory, 0755, 0:0
+== /usr/lib/firmware/amd-ucode  directory, 0755, 0:0
+== /usr/lib/firmware/amd-ucode/microcode_amd.bin  file, 0644, 0:0
+amd-ucode/microcode_amd.bin
+(no newline at the end)
+== /usr/lib/firmware/intel-ucode  directory, 0755, 0:0
+== /usr/lib/firmware/intel-ucode/06-00-00  file, 0644, 0:0
+intel-ucode/06-00-00
+(no newline at the end)
+== /usr/share/doc  directory, 0755, 0:0
+== /usr/share/doc/intel-microcode  directory, 0755, 0:0
+== /usr/share/doc/intel-microcode/files.tsv  file, 0644, 0:0
+# intel-microcode 20261110 989a5cd345808babee491da69ed80ae5741697bc87743a71d0ba611f3fd6afa5: the files of the release this image holds, each with its licence
+# proprietary: true: every file the image's drivers ask for was taken, its vendors' own terms among them
+/usr/lib/firmware/intel-ucode/06-00-00	LicenseRef-intel-microcode
+== /usr/share/doc/intel-microcode/license  file, 0644, 0:0
+license
+(no newline at the end)
+== /usr/share/doc/linux-firmware  directory, 0755, 0:0
+== /usr/share/doc/linux-firmware/LICENSES  directory, 0755, 0:0
+== /usr/share/doc/linux-firmware/LICENSES/LICENSE.amd-ucode  file, 0644, 0:0
+LICENSES/LICENSE.amd-ucode
+(no newline at the end)
+== /usr/share/doc/linux-firmware/files.tsv  file, 0644, 0:0
+# linux-firmware 20261124 2cabe10253005f55bf4bbc0ebb25c0964d66f7c4121ffa47853ff1e70ea1aa54: the files of the release this image holds, each with its licence
+# proprietary: true: every file the image's drivers ask for was taken, its vendors' own terms among them
+# NVIDIA's files are never taken: atomos does not support NVIDIA's graphics (D-20261227-1051)
+/usr/lib/firmware/amd-ucode/microcode_amd.bin	LicenseRef-LICENSE.amd-ucode
