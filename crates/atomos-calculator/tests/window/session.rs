@@ -17,6 +17,7 @@ use atomos_calculator_model::workspace::worksheet::{self, KeptWindow};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_journal::Priority;
+use atomos_journal::message::calculator::CALCULATOR_SESSION_NOT_READ;
 
 use super::{drained, fresh_settings, keyed, on, registered, said, scratch, toasted, until};
 
@@ -160,9 +161,7 @@ pub(crate) fn set_aside() {
     let (window, was_kept) = application::reopened(&registered(), &fresh_settings(), &session);
     assert!(!was_kept);
     toasted(&window, "\u{201c}windows.unreadable\u{201d}");
-    let unread = journal::awaited(Sought::Failure(
-        "the windows of the last session could not be read",
-    ));
+    let unread = journal::awaited(Sought::Message(&CALCULATOR_SESSION_NOT_READ));
     assert_eq!(unread.priority(), Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),
@@ -177,9 +176,7 @@ pub(crate) fn set_aside() {
     let (window, _) =
         application::reopened(&registered(), &fresh_settings(), &Session::kept_in(file));
     toasted(&window, "\u{201c}windows.unreadable.2\u{201d}");
-    let unread = journal::awaited(Sought::Failure(
-        "the windows of the last session could not be read",
-    ));
+    let unread = journal::awaited(Sought::Message(&CALCULATOR_SESSION_NOT_READ));
     assert_eq!(unread.priority(), Priority::Warning);
     assert_eq!(
         std::fs::read_to_string(directory.path().join("windows.unreadable")).ok(),

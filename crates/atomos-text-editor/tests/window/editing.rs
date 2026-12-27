@@ -17,6 +17,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_journal::Priority;
+use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;
 use atomos_text_editor::page::Page;
@@ -814,15 +815,20 @@ fn autosave_failed() {
         "{title}"
     );
     assert_eq!(saves.get(), 1);
-    let failure = journal::awaited(Sought::Failure("saving a document by itself"));
+    let failure = journal::awaited(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_SAVED));
     assert_eq!(failure.priority(), Priority::Warning);
+    assert!(
+        failure.message().contains("could not be saved by itself: "),
+        "{}",
+        failure.message()
+    );
     document.insert_at_cursor("y");
     let edited = Instant::now();
     ran_for((pause() + pause()).saturating_sub(edited.elapsed()));
     assert_eq!(saves.get(), 1, "no second save by itself");
     assert_eq!(revealed_banners(&page), vec![title], "said once");
     assert_eq!(
-        journal::count(Sought::Failure("saving a document by itself")),
+        journal::count(Sought::Message(&TEXT_EDITOR_DOCUMENT_NOT_SAVED)),
         1,
         "said once to the journal"
     );

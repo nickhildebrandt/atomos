@@ -18,6 +18,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{conformance, layout, picture, warnings};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_HELP_NOT_SHOWN;
 use atomos_text_editor::application::PROGRAM;
 use atomos_text_editor::window::Window;
 
@@ -108,7 +109,7 @@ fn help_said() {
             .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
             .any(|label| label.label().contains("The manual is not installed"))
     });
-    let failure = journal::awaited(Sought::Failure("help"));
+    let failure = journal::awaited(Sought::Message(&APP_HELP_NOT_SHOWN));
     assert_eq!(failure.priority(), Priority::Warning);
     window.destroy();
 }
