@@ -116,11 +116,12 @@ fn character(code: CharacterCode) -> char {
     char::from_u32(code.value).unwrap()
 }
 
-/// Verifies: REQ-PDF-45, REQ-PDF-38. Technique: partition. Oracle: reference
-/// (pdf.js issue 2537: a subset whose `head` gives `indexToLocFormat` 256,
-/// whose `hhea` counts more metrics than glyphs, and whose `ToUnicode` maps
-/// nothing; fontTools reads its long `loca`, its glyphs' boxes and their
-/// `post` names, which spell `LINE UP`).
+/// Verifies: REQ-PDF-45, REQ-PDF-38, REQ-PDF-210. Technique: partition.
+/// Oracle: reference (pdf.js issue 2537: a subset whose `head` gives
+/// `indexToLocFormat` 256, whose `hhea` counts more metrics than glyphs, and
+/// whose `ToUnicode` maps nothing; fontTools reads its long `loca`, its
+/// glyphs' boxes and their `post` names, which spell `LINE UP`; the format
+/// read by the table's length is said).
 #[test]
 fn a_program_of_an_undefined_loca_format_and_an_empty_to_unicode_draws_and_reads_its_text() {
     let document = open(include_bytes!("fixtures/strand-c/issue2537r.pdf").to_vec());
@@ -164,13 +165,16 @@ fn a_program_of_an_undefined_loca_format_and_an_empty_to_unicode_draws_and_reads
         let (_, width) = widths.iter().find(|(id, _)| *id == code.value).unwrap();
         assert_eq!(font.code_advance(code), Vec2::new(*width, 0.0));
     }
-    assert!(!codes(&document).contains(&Code::FontProgramBroken));
+    let said = codes(&document);
+    assert!(said.contains(&Code::FontLocaFormatUndefined));
+    assert!(!said.contains(&Code::FontProgramBroken));
 }
 
-/// Verifies: REQ-PDF-45. Technique: partition. Oracle: reference (pdf.js
-/// issue 11131: a subset whose `loca` offsets are out of order, each glyph's
-/// data running to the next greater offset; fontTools reads each shown
-/// glyph's box there, and the file's `/W` its width).
+/// Verifies: REQ-PDF-45, REQ-PDF-209. Technique: partition. Oracle:
+/// reference (pdf.js issue 11131: a subset whose `loca` offsets are out of
+/// order, each glyph's data as long as its own data says; fontTools reads
+/// each shown glyph's box there, and the file's `/W` its width; the glyphs
+/// moved are said).
 #[test]
 fn a_program_whose_loca_offsets_are_out_of_order_draws_each_glyph_from_its_own_data() {
     let document = open(include_bytes!("fixtures/strand-c/issue11131_reduced.pdf").to_vec());
@@ -206,7 +210,9 @@ fn a_program_whose_loca_offsets_are_out_of_order_draws_each_glyph_from_its_own_d
         assert!(is_glyph(drawn, *glyph, 2048.0), "{code:?}: {drawn:?}");
         assert_eq!(font.code_advance(code), Vec2::new(*width, 0.0));
     }
-    assert!(!codes(&document).contains(&Code::FontProgramBroken));
+    let said = codes(&document);
+    assert!(said.contains(&Code::FontGlyphRelocated));
+    assert!(!said.contains(&Code::FontProgramBroken));
 }
 
 /// Verifies: REQ-PDF-35, REQ-PDF-38. Technique: partition. Oracle: reference
