@@ -12,7 +12,9 @@
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 
-use super::{Breaker, Check, DropIn, Expectation, Level, Origin, Section, quoted, reading};
+use super::{
+    Breaker, Check, DropIn, Expectation, Level, Origin, Section, fresh_run, quoted, reading,
+};
 use crate::schema::Config;
 use crate::schema::backup::{
     ALLOWED_SIGNERS, Backup, DATASETS, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Holding,
@@ -70,6 +72,29 @@ fn script(text: String) -> Check {
         argv: vec!["sh".to_owned(), "-c".to_owned(), text],
     }
 }
+
+/// A script that starts a backup unit for a run of its own
+/// ([`fresh_run::started`]) and reads the run's lines, under a `timeout` of
+/// its own -- the step's [`RUNS_WITHIN`], [`reading::LATE`] for the lines
+/// and [`REST_WITHIN`] for the rest -- which the test daemon gives that and
+/// ten seconds more (`atomos_test_world::patience`): the step's deadline
+/// said by the step, never cut off by the daemon's minute.
+fn started_script(text: String) -> Check {
+    Check::CommandSucceeds {
+        argv: vec![
+            "timeout".to_owned(),
+            (RUNS_WITHIN + reading::LATE + REST_WITHIN).to_string(),
+            "sh".to_owned(),
+            "-c".to_owned(),
+            text,
+        ],
+    }
+}
+
+/// What a script that starts a backup unit does besides the run and its
+/// lines, in seconds: a few calls of `zfs` and `ssh-keygen` for each
+/// dataset of a pool, each well under a second on a loaded host.
+const REST_WITHIN: u32 = 30;
 
 /// The endpoint a hub reaches the machine through, up: its own SSH server,
 /// running as its account with no capability, listening on [`PORT`], and
@@ -137,11 +162,11 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
         id: format!("backup:snapshotted/{pool}"),
         level: Level::Three,
         origin: sent(backup),
-        // The run's lines waited for, as journald reads them from its stream
-        // after the run has ended, and read whole.
-        check: script(format!(
-            "systemctl start {unit} && run=$(systemctl show --property=InvocationID --value \
-             {unit}) && {said} && said=$({read}) \
+        // A run of its own, begun after any the timer began, and its lines
+        // waited for, as journald reads them from its stream after the run
+        // has ended, and read whole.
+        check: started_script(format!(
+            "{started} && {said} && said=$({read}) \
              && taken=$(printf '%s\\n' \"$said\" | sed -n 's/.*@\\({SNAPSHOT_PREFIX}[0-9TZ]*\\) \
              {SNAPSHOTTED}.*/\\1/p') && [ -n \"$taken\" ] && while read -r name _; do \
              case $name in '#'*|'') continue ;; esac; \
@@ -154,6 +179,7 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
              \"{NAMESPACE} $machine {pool}/$name@$taken $guid\" | ssh-keygen -q -Y verify -f \
              {ALLOWED_SIGNERS} -I \"$machine\" -n {NAMESPACE} -s \"$signature\" >/dev/null || exit 1; \
              done < {DATASETS}/{pool}",
+            started = fresh_run::started(&unit, RUNS_WITHIN),
             said = reading::says(RUN, &[&quoted(SNAPSHOTTED)], reading::LATE),
             read = reading::read(RUN),
         )),
@@ -161,8 +187,18 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
 }
 
 /// The lines of the run whose invocation is `$run`, as a script asks the
-/// journal for them.
+/// journal for them: the run [`fresh_run::started`] named.
 const RUN: &str = "--quiet --output=cat \"_SYSTEMD_INVOCATION_ID=$run\"";
+
+/// How long a claim waits, in seconds, for a backup unit's run of its own
+/// ([`fresh_run::started`]): a run its timer began, waited out, and the
+/// claim's own -- a snapshot, a pull, a thinning or a check of a test's
+/// pool. As measured on the machines of the backup's QEMU test on a loaded
+/// build host (2026-12-27, the guest's systemd from start to end of each
+/// run): a pull up to 23.5 s (most of 105 under a second, some 7 to 12 s),
+/// a snapshot up to 1.0 s, a thinning and a check up to 0.4 s -- the
+/// slowest given more than twice its time.
+const RUNS_WITHIN: u32 = 60;
 
 /// What the endpoint's account may do with a pool's datasets, as the kernel
 /// holds it: send a snapshot raw, and nothing that is not -- a stream in
@@ -295,7 +331,8 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
          [ \"$(date +%s)\" -lt \"$deadline\" ] || {{ printf 'the hub held no backup of {pool} \
          as of %s within {HUB_CATCHES_UP} s, the newest fetched: %s\\n' \"$taken\" \
          \"${{fetched:-none}}\" >&2; exit 1; }}; sleep 3; done && \
-         {{ systemctl start {check} 2>/dev/null || {{ {refused} 2>/dev/null; printf 'the check \
+         {{ {started} || {{ case $run in *InvocationID=*) ;; *) exit 1 ;; esac; {refused} \
+         2>/dev/null; printf 'the check \
          refused it: %s\\n' \"$({refusal} | head -n 1)\" >&2; exit 1; }}; }} && \
          {{ {said} || {{ printf 'the check said: %s\\n' \"$({read})\" >&2; exit 1; }}; }} && \
          systemctl start {}",
@@ -311,12 +348,12 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
         refusal = reading::read(&own_error),
         fetched_said = reading::read(&after(&fetch)),
         snapshot = snapshot_unit(pool),
-        check = check_unit(pool),
+        started = fresh_run::started(&check_unit(pool), RUNS_WITHIN),
     );
     Check::CommandSucceeds {
         argv: vec![
             "timeout".to_owned(),
-            (HUB_CATCHES_UP + 3 * reading::LATE + 120).to_string(),
+            (HUB_CATCHES_UP + RUNS_WITHIN + 3 * reading::LATE + 120).to_string(),
             "sh".to_owned(),
             "-c".to_owned(),
             text,
@@ -522,12 +559,12 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         // How long it keeps a backup is the project's `backup.keep`, which
         // the settings the thinning reads say.
         origin: Origin::in_the_project("backup.keep", Some(backup.keep_at.line)),
-        check: script(format!(
+        check: started_script(format!(
             "grep -qx {keep} {SETTINGS} && {{ zfs destroy -r {probe} 2>/dev/null || true; }} && \
              zfs create -u -p {earlier} && zfs create -u {current} && zfs snapshot \
-             {current}@{SNAPSHOT_PREFIX}2 && zfs snapshot {earlier}@{SNAPSHOT_PREFIX}1 \
-             {current}@{SNAPSHOT_PREFIX}0 && zfs set {RECEIVED_AT}=1 {earlier}@{SNAPSHOT_PREFIX}1 \
-             {current}@{SNAPSHOT_PREFIX}0 && systemctl start {thin}; ran=$?; left=$(zfs list -H \
+              {current}@{SNAPSHOT_PREFIX}2 && zfs snapshot {earlier}@{SNAPSHOT_PREFIX}1 \
+              {current}@{SNAPSHOT_PREFIX}0 && zfs set {RECEIVED_AT}=1 {earlier}@{SNAPSHOT_PREFIX}1 \
+              {current}@{SNAPSHOT_PREFIX}0 && {started}; ran=$?; left=$(zfs list -H \
              -o name -t all -r {part} | tr '\\n' ' '); dated=$(zfs get -H -p -o value -s local \
              {RECEIVED_AT} {current}@{SNAPSHOT_PREFIX}2 2>/dev/null); zfs destroy -r {probe}; [ \
              \"$ran\" = 0 ] || exit 1; case $left in *{earlier}*) echo \"the thinning left what is \
@@ -536,7 +573,7 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
              current generation: $left\" >&2; exit 1 ;; esac; case $dated in ''|*[!0-9]*) echo \
              \"the thinning dated nothing it received with no time: $dated\" >&2; exit 1 ;; esac",
             keep = quoted(&format!("keep={}", backup.keep)),
-            thin = quoted(THIN_UNIT)
+            started = fresh_run::started(&quoted(THIN_UNIT), RUNS_WITHIN),
         )),
     }
 }
@@ -561,17 +598,17 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
         id: pulled_claim(source),
         level: Level::Four,
         origin: held(holding),
-        check: script(format!(
+        check: started_script(format!(
             "was=$(systemctl show --property=ActiveState --value {unit}) && \
              result=$(systemctl show --property=Result --value {unit}) && \
              if [ ! -e {mark} ]; then : > {mark}; [ \"$result\" != start-limit-hit ] || {{ echo \
              \"{unit} hit its start limit before this start's first ask of the claim, by \
              itself: $was, its last result $result\" >&2; exit 1; }}; fi && {{ systemctl \
-             reset-failed {unit} && systemctl start {unit} || {{ echo \"{unit} did not pull; \
-             {before}\" >&2; exit 1; }}; }} && run=$(systemctl show --property=InvocationID \
-             --value {unit}) && {{ {} || {{ echo \"{unit} pulled nothing it said; {before}\" >&2; \
+             reset-failed {unit} && {started} || {{ echo \"{unit} did not pull; {before}\" >&2; \
+             exit 1; }}; }} && {{ {} || {{ echo \"{unit} pulled nothing it said; {before}\" >&2; \
              exit 1; }}; }}",
-            reading::says(RUN, &[&quoted(PULLED)], reading::LATE)
+            reading::says(RUN, &[&quoted(PULLED)], reading::LATE),
+            started = fresh_run::started(&unit, RUNS_WITHIN),
         )),
     }
 }
