@@ -23,17 +23,28 @@ pub(crate) const WEIGHT: i16 = 0;
 /// after it ([`weighed_run`]).
 pub(crate) const WEIGHED: &str = "weighed";
 
-/// What the daemon starts its programs through: itself, as [`WEIGHED`] --
-/// told once, by the daemon's own run, before it starts any
-/// ([`weighing_by`]). A process never told, a test of the daemon's parts,
-/// starts its programs at its own weight.
-static WEIGHER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+/// What the daemon starts its programs through: itself, as [`WEIGHED`].
+/// The path is the kernel's link to the program a process runs, read in
+/// the child the daemon forks before it becomes another program -- the
+/// daemon's own binary, with no lookup that could fail (proc(5)'s
+/// `/proc/[pid]/exe`).
+const ITSELF: &str = "/proc/self/exe";
 
-/// Every program from here on started through `itself` as [`WEIGHED`], at
+/// Whether this process starts its programs through [`ITSELF`]: told once,
+/// by the daemon's own run, before it starts any ([`weighing`]). A process
+/// never told, a test of the daemon's parts, starts its programs at its own
+/// weight.
+static WEIGHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Every program from here on started through [`ITSELF`] as [`WEIGHED`], at
 /// [`WEIGHT`].
-pub(crate) fn weighing_by(itself: std::path::PathBuf) {
-    // Told once, by the daemon's own run: there is no second teller.
-    let _ = WEIGHER.set(itself);
+pub(crate) fn weighing() {
+    WEIGHING.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether this process was told to weigh what it starts ([`weighing`]).
+fn weighs() -> bool {
+    WEIGHING.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// `program` with `arguments`, as the daemon starts it ([`weighed_by`]). An
@@ -53,27 +64,22 @@ fn weighed(program: &str, arguments: &[&str]) -> Result<Command, std::io::Error>
     if !found {
         return Err(atomos_syscall_process::Errno::NOENT.into());
     }
-    Ok(weighed_by(
-        WEIGHER.get().map(std::path::PathBuf::as_path),
-        program,
-        arguments,
-    ))
+    Ok(weighed_by(weighs(), program, arguments))
 }
 
-/// `program` with `arguments`, started through `weigher` as [`WEIGHED`] at
-/// [`WEIGHT`] -- or as it is, by a process told no weigher.
+/// `program` with `arguments`, started through [`ITSELF`] as [`WEIGHED`] at
+/// [`WEIGHT`] where `weighed` -- or as it is.
 #[expect(
     clippy::disallowed_methods,
     reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
 )]
-fn weighed_by(weigher: Option<&std::path::Path>, program: &str, arguments: &[&str]) -> Command {
-    let mut command = match weigher {
-        Some(weigher) => {
-            let mut command = Command::new(weigher);
-            command.args([WEIGHED, &WEIGHT.to_string(), program]);
-            command
-        }
-        None => Command::new(program),
+fn weighed_by(weighed: bool, program: &str, arguments: &[&str]) -> Command {
+    let mut command = if weighed {
+        let mut command = Command::new(ITSELF);
+        command.args([WEIGHED, &WEIGHT.to_string(), program]);
+        command
+    } else {
+        Command::new(program)
     };
     command.args(arguments);
     command
@@ -321,11 +327,7 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
 /// Weighed as every program the daemon starts ([`weighed_by`]).
 pub(super) fn dated(zone: Option<&str>) -> Command {
     // Seconds are deliberately absent: the two runs are not simultaneous.
-    let mut date = weighed_by(
-        WEIGHER.get().map(std::path::PathBuf::as_path),
-        "date",
-        &["+%z %Z"],
-    );
+    let mut date = weighed_by(weighs(), "date", &["+%z %Z"]);
     match zone {
         Some(zone) => date.env("TZ", zone),
         None => date.env_remove("TZ"),
@@ -338,32 +340,24 @@ mod tests {
     /// Requirement: the daemon starts every program through itself as
     /// `weighed`, at [`super::WEIGHT`], its arguments after the program's
     /// name -- the daemon out of the killer's reach, what it starts not
-    /// (the coordinator's mend of 2026-12-27); a process told no weigher
-    /// starts the program as it is. Technique: partition (a weigher, none).
+    /// (the coordinator's mend of 2026-12-27); a process not told to weigh
+    /// starts the program as it is. Technique: partition (weighed, not).
     /// Oracle: the command's own program and arguments, as `Command` keeps
     /// them; what the subcommand does is the daemon's `tests/weighed.rs`.
     #[test]
-    fn a_program_is_started_through_the_weigher_at_its_weight() {
+    fn a_program_is_started_through_the_daemon_itself_at_its_weight() {
         let words = |command: &std::process::Command| {
             std::iter::once(command.get_program())
                 .chain(command.get_args())
                 .map(|word| word.to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
         };
-        let weigher = std::path::Path::new("/usr/lib/atomos/atomos-testd");
         assert_eq!(
-            words(&super::weighed_by(Some(weigher), "cat", &["-A", "a file"])),
-            [
-                "/usr/lib/atomos/atomos-testd",
-                "weighed",
-                "0",
-                "cat",
-                "-A",
-                "a file"
-            ]
+            words(&super::weighed_by(true, "cat", &["-A", "a file"])),
+            ["/proc/self/exe", "weighed", "0", "cat", "-A", "a file"]
         );
         assert_eq!(
-            words(&super::weighed_by(None, "cat", &["-A", "a file"])),
+            words(&super::weighed_by(false, "cat", &["-A", "a file"])),
             ["cat", "-A", "a file"]
         );
         assert_eq!(super::WEIGHT, 0, "every program at any process's weight");

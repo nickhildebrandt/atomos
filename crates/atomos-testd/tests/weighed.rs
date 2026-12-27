@@ -38,6 +38,33 @@ fn a_weighed_program_runs_at_the_weight_it_is_told() {
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 
+/// Requirement: a program the daemon starts carries its own name, not the
+/// weigher's: the kernel names a process by the file it last became, and
+/// the daemon's child becomes the daemon as `/proc/self/exe` -- the name
+/// `exe` -- before it becomes the program; whatever reads a process's name
+/// or its arguments (a claim, a kill line of the journal) reads the
+/// program's. Technique: the daemon started under the name `exe`, as the
+/// link it is started through gives it, the program reading its own name
+/// and arguments. Oracle: proc(5)'s `comm` and `cmdline`.
+#[test]
+fn a_weighed_program_carries_its_own_name_and_arguments() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let exe = directory.path().join("exe");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_atomos-testd"), &exe).expect("linked");
+    let own = own_weight().to_string();
+    for (file, said) in [
+        ("/proc/self/comm", "cat\n"),
+        ("/proc/self/cmdline", "cat\0/proc/self/cmdline\0"),
+    ] {
+        let out = Run::new(&exe)
+            .args(["weighed", &own, "cat", file])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(out.status.success(), "{out:?}");
+        assert_eq!(String::from_utf8_lossy(&out.stdout), said, "{file}");
+    }
+}
+
 /// Requirement: told too little, a weight that is none or the kernel
 /// refuses, or a program that is not there, `weighed` runs nothing and says
 /// why. Technique: partition (the program not there told the test's own
