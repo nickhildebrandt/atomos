@@ -72,9 +72,12 @@ way back.
   of the command's work.
 - **Nothing secret is typed on the command line.** An argument is visible in
   the process list to every account on the computer. A passphrase and a
-  secret are read from the terminal with the echo off or, where nobody is
-  there to type them, from standard input, one line each, in the order they
-  would have been asked. That is what a script uses. Under `--yes`, a
+  secret are read from the terminal with the echo off. Where nobody is
+  there to type them, a passphrase is read from standard input, one line
+  each, in the order they would have been asked, and a secret with `atomos
+  vault set --file -`, standard input to its end after those lines. That is
+  what a script uses. A secret is typed only at a terminal: without one,
+  `atomos vault set` names where it is to come from. Under `--yes`, a
   standard input that is the terminal is refused before anything is asked,
   and the refusal names the answers that would have been read from it.
 - **The names are in the clear, on purpose.** `atomos vault list` shows the
@@ -87,7 +90,7 @@ way back.
   only with `--reveal`, which says that this is what you want. It prints the
   secret as it was put in, with nothing added; a secret that is not text is
   printed in base64, and the command says so.
-- **A check opens everything.** `atomos vault check` opens the vault and
+- **A check opens everything.** `atomos vault verify` opens the vault and
   every entry in it, names any entry that does not open and says how many
   administrators' keys the vault is sealed for.
 
@@ -97,13 +100,18 @@ Some entries are keys atomos derives for the project rather than secrets a
 person chooses. Among them are the root of the project's internal
 certificate authority, `ca_root`; a WireGuard key, `wireguard_<network>`
 for a network reached by WireGuard and `wireguard_<link>_<end>` for each
-end of a link; and the SSH host authority, `ssh_host_authority`. The names
-of these entries contain an underscore, which no name a person gives can,
+end of a link; a router pair's authority; the key a machine's receiver of
+pushed versions answers with; the backup's SSH keys; and the SSH host
+authority, `ssh_host_authority`. The names of these entries contain an underscore, which no name a person gives can,
 so the two never meet. A build makes such an entry where it is missing.
 
-`atomos vault rotate` makes one of them anew, in place of the one the vault
-holds. You name it by its entry, by the network it gives access to or by the
-link it is an end of, which rotates both ends' keys at once. The new secret
+`atomos key rotate` makes one of them anew, in place of the one the vault
+holds. You name it by its kind -- `ca-root`, `wireguard`,
+`pair-authority`, `receiver`, `backup` or `ssh-host-authority` -- and, with
+`--of`, by the network, link, pair, machine or entry it is of, where the
+project derives more than one key of the kind. A link's two ends' keys are
+rotated at once. Rotating the internal certificate authority's root issues
+the certificates under it anew as well. The new secret
 goes into the vault, and its public part into the project's keys directory,
 over the one there. The summary names the machines to build again: each of
 them trusts or carries the old one until it is built again. A device or a
@@ -112,8 +120,8 @@ machine that issues the internal certificate authority's certificates, the
 keyring says every day, from sixty days before the root expires, that it is
 time to rotate it.
 
-An entry a person put in is not derived, and `atomos vault rotate` refuses
-it before it asks for anything: replace it with `atomos vault set`. The SSH
+An entry a person put in is no kind of key: `atomos vault set` replaces
+it. What is missing is not rotated but made, by the build. The SSH
 host authority rotates through a transition, as [The project's SSH host
 authority](#the-projects-ssh-host-authority) explains.
 
@@ -192,13 +200,17 @@ runs later cannot ask the TPM for the key.
 
 Each machine's keys directory, `atomos.project.keys/<machine>/`, holds the
 two keys its images are signed with. `atomos init` makes them for the
-project's first machine:
+project's first machine. `atomos key create secure-boot-db` makes the db
+key and its certificate for a project none of whose machines holds them,
+and `atomos key create pcr-policy --machine <name>` makes the PCR policy
+key for another machine of the project:
 
 - **The Secure Boot db key and its certificate**, `secure-boot-db.key` and
   `secure-boot-db.crt`. The key is RSA-2048, stored as PKCS #8. The
   certificate is self-signed and named after the project. It has no expiry
   date of its own, because the firmware compares no time with it. The
-  firmware trusts what the certificate's key signed.
+  firmware trusts what the certificate's key signed. A project has one db
+  key, made once, and every other machine of it takes a copy.
 - **The PCR policy key**, `pcr-policy.key`, an RSA-2048 key with the
   exponent 65537, stored as PKCS #8. It is the machine's own and never
   copied to another machine. It signs the PCR policy each image carries:
@@ -354,19 +366,19 @@ retired.
 
 ### Rotating the authority
 
-`atomos vault rotate ssh_host_authority` makes a new authority through a
+`atomos key rotate ssh-host-authority` makes a new authority through a
 transition. The old authority's public half is kept as
 `ssh-host-authority.previous.pub` and trusted beside the new one, by every
 machine built and by every client `atomos ssh trust` writes for, so that a
-machine not yet built again stays reachable. `atomos ssh retire` ends the
-transition: from then on, the next build of each machine and `atomos ssh
-trust` trust the old authority no longer. It is refused while a machine
+machine not yet built again stays reachable. `atomos key retire
+ssh-host-authority` ends the transition: from then on, the next build of
+each machine and `atomos ssh trust` trust the old authority no longer. It is refused while a machine
 whose keys are kept beside the project still carries a certificate of the
 old authority -- build that machine first -- and where no rotation is in its
 transition.
 
-Where the authority's key left with somebody, `atomos vault rotate
-ssh_host_authority --at-once` trusts the old authority no longer from the
+Where the authority's key left with somebody, `atomos key rotate
+ssh-host-authority --at-once` trusts the old authority no longer from the
 next build on, with no transition. Either way, the summary tells you to run
 `atomos ssh trust`.
 
