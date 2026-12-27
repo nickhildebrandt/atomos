@@ -226,23 +226,12 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
     )
 }
 
-<<<<<<< HEAD
 /// [`a_desktop_to_log_in_to`], its configuration saying `also` besides, on
 /// the `hardware` the caller gives -- its card plugged into the network the
 /// test reaches SSH through, the disk it starts from on the bus the caller
 /// puts it on, beside whatever else is plugged in at power-on -- its disk to
 /// start from changed by `fitted` once it is built, given the workspace and
 /// the configuration's path.
-||||||| 342d21d3e4d
-/// [`a_desktop_to_log_in_to`], its configuration saying `also` besides,
-/// on the `hardware` the caller gives -- with no disk yet, its card
-/// plugged into the network the test reaches SSH through.
-=======
-/// [`a_desktop_to_log_in_to`], its configuration saying `also` besides,
-/// on the `hardware` the caller gives -- its disks beside the one the
-/// machine starts from, which goes first, its card
-/// plugged into the network the test reaches SSH through.
->>>>>>> 6465ca1304e
 pub(crate) fn a_desktop_with(
     at: &Path,
     also: &str,
@@ -267,27 +256,12 @@ pub(crate) fn a_desktop_with(
     built_with_its_desktop(at, &configuration.display().to_string());
     fitted(at, &configuration);
     let (machine, port) = with_ssh_forwarded(|network| {
-        let given = hardware(network);
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-<<<<<<< HEAD
-||||||| 342d21d3e4d
-                disks: vec![booted_from(&started_from(at))],
-=======
-                disks: std::iter::once(booted_from(&started_from(at)))
-                    .chain(given.disks)
-                    .collect(),
->>>>>>> 6465ca1304e
                 ports: vec![asked(at)],
-<<<<<<< HEAD
                 ..hardware(network, booted_from(&started_from(at)))
-||||||| 342d21d3e4d
-                ..hardware(network)
-=======
-                ..given
->>>>>>> 6465ca1304e
             },
         )
     });
