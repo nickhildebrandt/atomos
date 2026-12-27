@@ -459,6 +459,7 @@ pub(crate) fn packet_socket() -> Result<OwnedFd, std::io::Error> {
 /// many discoveries were sent, how many offers and leases answered them,
 /// and how long that took by the world's clock ([`Starved`]).
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -574,6 +575,10 @@ fn heard(
 /// drawn from `randomness`, and its answers heard on a thread of its own --
 /// how long that lasted read off `now`, the world's clock, from before its
 /// first frame to after its last answer was counted.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the probe floods a card with frames on a packet socket, the starvation its claim judges (ci/raw-datagram-senders.tsv)"
+)]
 fn flooded(
     socket: &OwnedFd,
     mut randomness: impl Read + Send,

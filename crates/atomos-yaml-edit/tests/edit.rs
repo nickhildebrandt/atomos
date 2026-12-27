@@ -847,6 +847,10 @@ fn every_file_of_the_corpus_reads_and_writes_itself_unchanged() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn every_operation_at_every_place_of_the_corpus_reads_as_intended() {
     let mut tally = Tally::default();
     let documents = documents();
@@ -1177,6 +1181,10 @@ proptest! {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when the editor's cost is in question"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn an_operation_on_the_largest_file_costs_under_a_millisecond() {
     let (name, text) = corpus()
         .into_iter()
@@ -1265,6 +1273,10 @@ fn an_operation_on_the_largest_file_costs_under_a_millisecond() {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when the editor's cost is in question"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn reading_a_mapping_of_many_entries_costs_time_linear_in_them() {
     // The pathological input of the review: one mapping of many keys, as a
     // block and as one line of a flow mapping, beside the reader alone.
