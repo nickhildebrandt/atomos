@@ -36,9 +36,14 @@
 //! ([`Command::Status`]) is accepted and answered only by the loop that
 //! runs with the configuration read again (`daemon/remote.c`, `do_reload`;
 //! `daemon/unbound.c`, `run_daemon`).
+//!
+//! A list of authority zones is the one answer that may be nothing at all:
+//! Unbound writes a line for each zone it holds and no `ok` after them
+//! (`do_list_auth_zones`), so where it holds none it closes the connection
+//! without a byte ([`answers_nothing_where_none`]).
 
 use std::fmt::Write as _;
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_dns::name::Name;
 
@@ -69,6 +74,20 @@ pub enum Command {
     /// file, as the threat feeds' loader asks once the fetcher changed it
     /// (decision 0089).
     AuthZoneReload(Name),
+    /// `flush_infra all` or `flush_infra <address>`: what Unbound learnt of
+    /// the servers it asks -- how long each took to answer, and which it
+    /// found out of reach and stopped asking for a while -- forgotten, of
+    /// every server or of the one at an address ([`Servers`]), so that a
+    /// resolver it found out of reach is asked again at once, as the claim
+    /// that nothing leaves in the clear asks once it is done
+    /// (`dns:nothing_in_the_clear`). Unbound answers `ok`, and `error
+    /// parsing ip addr` to a word that is neither (`do_flush_infra`).
+    FlushInfra(Servers),
+    /// `list_auth_zones`: each authority zone Unbound holds, a line each --
+    /// its name, and its serial or that it has none or expired -- which
+    /// [`crate::reply::auth_zones`] reads; nothing at all where it holds
+    /// none ([`answers_nothing_where_none`]).
+    ListAuthZones,
     /// `local_datas`: each record added to what Unbound answers itself, as
     /// the names of the leases are told it (decision 0076). Unbound answers
     /// `added <n> datas`, after a line for each record it refused.
@@ -232,6 +251,34 @@ impl LocalZoneType {
     }
 }
 
+/// Whose of what Unbound learnt of the servers it asks
+/// [`Command::FlushInfra`] forgets: every server's, or the one's at an
+/// address -- an address, never a text, written as [`IpAddr`] writes it,
+/// which Unbound reads back with its reader of an address
+/// (`ipstrtoaddr`), at DNS's port 53: Unbound forgets what it learnt of a
+/// server asked at that address and port alone (`infra_del_host` compares
+/// the port too), so a server asked at another port -- DNS over TLS's 853,
+/// as a router asks its resolvers -- is forgotten with every server's
+/// alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Servers {
+    /// `all`: every server's.
+    All,
+    /// The server's at the address and port 53.
+    At(IpAddr),
+}
+
+impl Servers {
+    /// The argument as Unbound reads it: `all`, or the address.
+    #[must_use]
+    pub fn word(self) -> String {
+        match self {
+            Self::All => "all".to_owned(),
+            Self::At(address) => address.to_string(),
+        }
+    }
+}
+
 /// A record Unbound answers itself: its name, how long a resolver may keep
 /// it, and what it holds -- always of class IN.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,6 +306,8 @@ pub enum Data {
 pub fn line(command: &Command) -> String {
     match command {
         Command::AuthZoneReload(zone) => format!("auth_zone_reload {}", written(zone)),
+        Command::FlushInfra(servers) => format!("flush_infra {}", servers.word()),
+        Command::ListAuthZones => "list_auth_zones".to_owned(),
         Command::LocalDatas(_) => "local_datas".to_owned(),
         Command::LocalDatasRemove(_) => "local_datas_remove".to_owned(),
         Command::Reload => "reload".to_owned(),
@@ -283,6 +332,8 @@ pub fn line(command: &Command) -> String {
 pub fn carried(command: &Command) -> Vec<String> {
     match command {
         Command::AuthZoneReload(_)
+        | Command::FlushInfra(_)
+        | Command::ListAuthZones
         | Command::Reload
         | Command::Status
         | Command::ViewLocalZone(..)
@@ -316,16 +367,20 @@ pub fn request(command: &Command) -> Vec<u8> {
 /// What `reply` says of `command`, judged by what the command asked: for a
 /// command that carries records, done only where Unbound took every one --
 /// its answer `added <n> datas` or `removed <n> datas`, `<n>` all it was
-/// given, and nothing else; for a reload and a view's zone, done only where
-/// it answered `ok` -- `no view with name: <view>`, which Unbound's own
-/// client calls done, is a refusal here; each refused with its whole
-/// answer otherwise, whichever line said why. A zone read again and the
-/// status, as Unbound gave them.
+/// given, and nothing else; for a reload, a flush of what it learnt of the
+/// servers it asks and a view's zone, done only where it answered `ok` --
+/// `no view with name: <view>`, which Unbound's own client calls done, is a
+/// refusal here; each refused with its whole answer otherwise, whichever
+/// line said why. A zone read again, the list of the zones and the status,
+/// as Unbound gave them.
 #[must_use]
 pub fn judged(command: &Command, reply: Reply) -> Reply {
     let taken = match command {
-        Command::AuthZoneReload(_) | Command::Status => return reply,
-        Command::Reload | Command::ViewLocalZone(..) | Command::ViewLocalZoneRemove(_) => {
+        Command::AuthZoneReload(_) | Command::ListAuthZones | Command::Status => return reply,
+        Command::FlushInfra(_)
+        | Command::Reload
+        | Command::ViewLocalZone(..)
+        | Command::ViewLocalZoneRemove(_) => {
             return match reply {
                 Reply::Done => Reply::Done,
                 Reply::Said(text) | Reply::Refused(text) => Reply::Refused(text),
@@ -339,6 +394,16 @@ pub fn judged(command: &Command, reply: Reply) -> Reply {
         Reply::Said(text) | Reply::Refused(text) => Reply::Refused(text),
         Reply::Done => Reply::Refused("ok\n".to_owned()),
     }
+}
+
+/// Whether Unbound answers `command` with nothing at all where it has
+/// nothing to say -- [`Command::ListAuthZones`] where it holds no authority
+/// zone, as it writes a line for each zone and no `ok` -- so that an empty
+/// answer is the said one of no lines ([`crate::tell`]), and for every
+/// other command no answer.
+#[must_use]
+pub const fn answers_nothing_where_none(command: &Command) -> bool {
+    matches!(command, Command::ListAuthZones)
 }
 
 /// `record` as the line Unbound reads: `<name>. <ttl> IN <type> <data>`.
@@ -391,7 +456,8 @@ mod tests {
 
     use super::{
         Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, NotAView,
-        Record, View, carried, judged, line, record_line, request, written,
+        Record, Servers, View, answers_nothing_where_none, carried, judged, line, record_line,
+        request, written,
     };
     use crate::reply::Reply;
 
@@ -516,6 +582,43 @@ mod tests {
         assert_eq!(carried(&Command::Status), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-UNBOUND-1, REQ-UNBOUND-22. Technique: partition. Oracle:
+    /// specification.
+    #[test]
+    fn a_flush_of_the_servers_names_all_or_an_address_and_a_list_of_zones_is_its_word() {
+        assert_eq!(
+            request(&Command::FlushInfra(Servers::All)),
+            b"UBCT1 flush_infra all\n"
+        );
+        assert_eq!(
+            request(&Command::FlushInfra(Servers::At(
+                "192.0.2.53".parse().expect("an address")
+            ))),
+            b"UBCT1 flush_infra 192.0.2.53\n"
+        );
+        assert_eq!(
+            request(&Command::FlushInfra(Servers::At(
+                "2001:db8::53".parse().expect("an address")
+            ))),
+            b"UBCT1 flush_infra 2001:db8::53\n"
+        );
+        assert_eq!(request(&Command::ListAuthZones), b"UBCT1 list_auth_zones\n");
+        for command in [Command::FlushInfra(Servers::All), Command::ListAuthZones] {
+            assert_eq!(carried(&command), Vec::<String>::new());
+        }
+        // The list alone may be answered with nothing at all.
+        assert!(answers_nothing_where_none(&Command::ListAuthZones));
+        for command in [
+            Command::FlushInfra(Servers::All),
+            Command::Status,
+            Command::Reload,
+            Command::AuthZoneReload(named("a.lan")),
+            Command::LocalDatas(Vec::new()),
+        ] {
+            assert!(!answers_nothing_where_none(&command), "{command:?}");
+        }
+    }
+
     /// Verifies: REQ-UNBOUND-1. Technique: partition. Oracle: specification.
     #[test]
     fn a_view_s_zone_is_the_view_the_zone_and_its_type_on_one_line() {
@@ -636,12 +739,13 @@ mod tests {
 
     /// Verifies: REQ-UNBOUND-2. Technique: decision-table. Oracle: specification.
     #[test]
-    fn a_reload_and_a_view_s_zone_are_done_only_where_unbound_said_ok() {
+    fn a_reload_a_flush_and_a_view_s_zone_are_done_only_where_unbound_said_ok() {
         let zone = InView::new(View::new("lan").expect("a view"), named("a.lan")).expect("a zone");
         let said = |text: &str| Reply::Said(text.to_owned());
         let refused = |text: &str| Reply::Refused(text.to_owned());
         for command in [
             Command::Reload,
+            Command::FlushInfra(Servers::All),
             Command::ViewLocalZone(zone.clone(), LocalZoneType::AlwaysNxdomain),
             Command::ViewLocalZoneRemove(zone),
         ] {
@@ -660,9 +764,12 @@ mod tests {
                 refused("error could not find next argument after lan\n")
             );
         }
-        // The status as Unbound said it.
+        // The status and the list of zones as Unbound said them.
         for reply in [said("version: 1.26.3\n"), refused("error x\n"), Reply::Done] {
             assert_eq!(judged(&Command::Status, reply.clone()), reply);
+        }
+        for reply in [said("a.lan.\tserial 1\n"), said(""), refused("error x\n")] {
+            assert_eq!(judged(&Command::ListAuthZones, reply.clone()), reply);
         }
     }
 
@@ -726,7 +833,7 @@ mod tests {
 
         use super::super::{
             Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, Record,
-            View, carried, line, request, written,
+            Servers, View, carried, line, request, written,
         };
 
         fn labels() -> impl Strategy<Value = Vec<Vec<u8>>> {
@@ -844,6 +951,18 @@ mod tests {
                     prop_assert_eq!(words.len(), arguments, "{:?}", line);
                     prop_assert_eq!(words[1], view.as_str());
                 }
+            }
+
+            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: relation.
+            #[test]
+            fn any_server_s_flush_is_one_argument_that_reads_back_as_its_address(
+                address in any::<std::net::IpAddr>(),
+            ) {
+                let line = line(&Command::FlushInfra(Servers::At(address)));
+                let words: Vec<&str> = line.split(' ').collect();
+                prop_assert_eq!(words.len(), 2, "{:?}", line);
+                prop_assert_eq!(words[0], "flush_infra");
+                prop_assert_eq!(words[1].parse::<std::net::IpAddr>().ok(), Some(address));
             }
 
             /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
