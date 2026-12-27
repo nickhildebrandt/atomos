@@ -92,6 +92,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(answering(config));
     out.extend(flood_and_forgery(config));
     out.extend(reputation(config));
+    out.extend(resolver_walled(config));
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
@@ -1618,4 +1619,97 @@ fn flushed() -> Breaker {
 
 fn nft_ruleset() -> Vec<String> {
     vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
+}
+
+/// That what the resolver would ask in the clear of a server its
+/// configuration does not name is held at the firewall's wall behind it
+/// (block routerplainwall, roadmap M4.215; [`crate::filtering::walled`]):
+/// with a zone of a policy's told it without its cover -- the hole of
+/// rootleak, the mend taken out -- Unbound asked a name beneath it resolves
+/// the name from the root's servers in the clear, and every such question
+/// is counted at the wall and said in the kernel's log with the resolver's
+/// unit's name, while a chain of the claim's own after the firewall's, which
+/// counts and drops what passed the wall to a server the configuration does
+/// not name, counts nothing: nothing left.
+/// Held only where the wall counted and said something, so that a question
+/// never asked is no claim. Broken by the wall's drop taken out: what the
+/// resolver asks then passes it, and the claim's own chain keeps it from
+/// the wire. Where the machine forwards, which a zone of a policy's needs.
+fn resolver_walled(config: &Config) -> Option<Expectation> {
+    use super::dns::{BENEATH_UNCOVERED, COUNTED, UNCOVERED};
+    use super::{BROKEN_RESOLVER, RESOLVER};
+    use crate::filtering::{ASKED_IN_THE_CLEAR, IN_THE_CLEAR_SAID, RESOLVER_ACCOUNT, walled};
+    let walled = walled(config)?;
+    let block = config.forwards_to()?;
+    // What passed the wall to a server the configuration does not name, of
+    // each family: what it lets through to those it names is no leak.
+    let passed: Vec<String> = [("ipv4", "ip", false), ("ipv6", "ip6", true)]
+        .into_iter()
+        .map(|(family, field, six)| {
+            let named: Vec<&str> = walled
+                .named
+                .iter()
+                .map(String::as_str)
+                .filter(|address| address.contains(':') == six)
+                .collect();
+            let elsewhere = if named.is_empty() {
+                String::new()
+            } else {
+                format!("{field} daddr != '{{ {} }}' ", named.join(", "))
+            };
+            format!(
+                "nft add rule inet {COUNTED} out meta skuid {RESOLVER_ACCOUNT} oifname != lo meta \
+                 nfproto {family} {elsewhere}meta l4proto '{{ tcp, udp }}' th dport 53 counter \
+                 name passed drop"
+            )
+        })
+        .collect();
+    let told: Vec<String> = UNCOVERED.iter().map(|line| quoted(line)).collect();
+    let said = quoted(IN_THE_CLEAR_SAID);
+    Some(Expectation {
+        breaker: without_rules("output", &format!("counter name \"{ASKED_IN_THE_CLEAR}\"")),
+        id: "firewall:resolver_walled".to_owned(),
+        level: Level::Four,
+        origin: Origin::declared("dns.upstream", block.defined.line()),
+        check: Check::CommandSucceeds {
+            // Bounded as a whole, a name by `dig`'s own wait: the daemon
+            // gives the command what its `timeout` gives it.
+            argv: [
+                "timeout",
+                "--kill-after=10",
+                "120",
+                "sh",
+                "-c",
+                // The claim's table and the zone taken away, and the
+                // resolver read again, on every way out, ended by `timeout`
+                // too. The kernel's log read from its own buffer, where a
+                // line stands once the packet is dropped -- only the lines
+                // since the claim began, so that earlier ones, or ones the
+                // buffer lets go meanwhile, count neither way. The moment
+                // is said in UTC on both sides, which no change to or from
+                // summer time makes ambiguous; a step of the clock within
+                // the claim's two minutes would still move it.
+                &format!(
+                    "trap 'nft delete table inet {COUNTED}; rm -f {BROKEN_RESOLVER}; systemctl \
+                     reload {RESOLVER}' EXIT; trap 'exit 1' TERM; counted() {{ nft list counter \
+                     inet \"$1\" \"$2\" | sed -n 's/.*packets \\([0-9]*\\).*/\\1/p'; }}; nft add \
+                     table inet {COUNTED} && nft add counter inet {COUNTED} passed && nft add \
+                     chain inet {COUNTED} out '{{ type filter hook output priority 10; }}' && \
+                     {passed} && held=$(counted atomos {ASKED_IN_THE_CLEAR}) && since=$(TZ=UTC0 date \
+                     '+%Y-%m-%d %H:%M:%S.%6N') && printf '%s\\n' {told} > {BROKEN_RESOLVER} && chmod 0644 \
+                     {BROKEN_RESOLVER} && systemctl reload {RESOLVER} && {{ dig +time=5 \
+                     +tries=1 {BENEATH_UNCOVERED} > /dev/null || :; }} && held=$(( \
+                     $(counted atomos {ASKED_IN_THE_CLEAR}) - held )) && passed=$(counted \
+                     {COUNTED} passed) && said=$(TZ=UTC0 dmesg --since \"$since\" | grep -cF -- \
+                     {said} || :) && printf 'held at the wall %s, passed it %s, said %s\\n' \"$held\" \
+                     \"$passed\" \"$said\" >&2 && [ \"$held\" -gt 0 ] && [ \"$passed\" -eq 0 ] && [ \
+                     \"$said\" -gt 0 ]",
+                    told = told.join(" "),
+                    passed = passed.join(" && "),
+                ),
+            ]
+            .map(str::to_owned)
+            .into(),
+        },
+    })
 }

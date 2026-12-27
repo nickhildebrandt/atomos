@@ -74,6 +74,7 @@ fn intent(crossings: Vec<Crossing>) -> Intent {
             port: 22,
             sources: vec![prefix(0xc0a8_0a00, 24)],
             destination: Some(Interval::of(0xc0a8_0a01)),
+            answered_by: Some("root".to_owned()),
             because: "ssh on private".to_owned(),
         }],
     }

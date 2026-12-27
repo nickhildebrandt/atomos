@@ -708,7 +708,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  434                                                                                │
+│ Expectations  435                                                                                │
 │ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -2193,26 +2193,26 @@ directory left out of the paths:
 $ atomos test applied
 ...
 Test applied/router.atomos.yaml · 5 steps
-note: 387 claims, each said as it is answered
- ✓ [1/5] Start the prober on 2 wires                                                          56.1 s
+note: 388 claims, each said as it is answered
+ ✓ [1/5] Start the prober on 2 wires                                                      1 min 03 s
  ✓ [2/5] Start applied/router.atomos.yaml                                                      0.1 s
-     ✓ identity:image_id [atomos.project.yaml: machines.name:30] 1 of 387
+     ✓ identity:image_id [atomos.project.yaml: machines.name:30] 1 of 388
      ...
-     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:103:14] 340 of 387
-     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:107:14] 341 of 387
-     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:112:14] 342 of 387
+     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:103:14] 341 of 388
+     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:107:14] 342 of 388
+     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:112:14] 343 of 388
      ...
- ✓ [3/5] Wait for its answers to what is asked from inside                                2 min 36 s
+ ✓ [3/5] Wait for its answers to what is asked from inside                                5 min 03 s
      ...
  ✓ [4/5] Wait for the prober's answers from every network                                      0.0 s
-     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:41:11] 376 of 387
-     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:47:11] 377 of 387
-     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:53:11] 378 of 387
-     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:61:11] 379 of 387
-     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:66:11] 380 of 387
-     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:75:11] 381 of 387
-     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:82:11] 382 of 387
-     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:91:10] 383 of 387
+     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:41:11] 377 of 388
+     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:47:11] 378 of 388
+     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:53:11] 379 of 388
+     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:61:11] 380 of 388
+     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:66:11] 381 of 388
+     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:75:11] 382 of 388
+     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:82:11] 383 of 388
+     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:91:10] 384 of 388
  ✓ [5/5] Ask the prober the operator's tests it asks, once each                                2.0 s
 ...
 ```
