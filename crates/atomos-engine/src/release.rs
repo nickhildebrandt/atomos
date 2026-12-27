@@ -622,4 +622,33 @@ mod tests {
             })
         );
     }
+
+    /// A writer that fails for a reason of its own, as a full disk would.
+    #[derive(Debug)]
+    struct Full;
+
+    impl std::io::Write for Full {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("no space left"))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Requirement: what neither the decoder nor the check refuses is said
+    /// with its own reason. Technique: fault injection at the writer.
+    /// Oracle: the writer's own words, behind what the release is.
+    #[test]
+    fn a_writer_failing_of_its_own_is_said_with_its_reason() {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        encoder.write_all(&[0; 100]).expect("written");
+        let gzip = encoder.finish().expect("compressed");
+        assert!(matches!(
+            decompress_into(&gzip, "u", 100, &mut Full),
+            Err(Unverified::Disagrees { url, why })
+                if url == "u" && why == "it does not decompress: no space left"
+        ));
+    }
 }

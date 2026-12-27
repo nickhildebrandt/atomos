@@ -447,6 +447,11 @@ fn the_register_s_words_say_each_value() {
     assert_eq!(Profile::RawKey(32).primary(), "256 random bits");
     assert_eq!(Profile::RawKey(32).parameters(), None);
     assert_eq!(
+        Profile::RawKey(32).algorithm(),
+        Some(Algorithm::Symmetric(32)),
+        "a raw key is a symmetric one of its length"
+    );
+    assert_eq!(
         Profile::Key(Kind::Rsa(RsaBits::B3072))
             .parameters()
             .as_deref(),

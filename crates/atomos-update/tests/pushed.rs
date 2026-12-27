@@ -455,6 +455,29 @@ fn brake_metrics_published(machine: &Machine) {
         values.values().copied().collect::<Vec<_>>(),
         [atomos_metrics::Number::from(true)]
     );
+    // The time service not answering: the families answered all the same,
+    // the clock taken as not set, as monitoring asks every minute.
+    let unanswered = Context {
+        clock: |_, within| {
+            Err(atomos_update::clock::Error::Unanswered {
+                at: "/run/atomos-time/io.atomos.Time".into(),
+                within,
+            })
+        },
+        ..pushed_context(machine)
+    };
+    let mut answers = Vec::new();
+    assert_eq!(
+        run_with(
+            arguments.clone(),
+            &unanswered,
+            &mut &calls[..],
+            &mut answers
+        ),
+        0
+    );
+    atomos_metrics::record::read(atomos_brake::metrics::INTERFACE, &answers)
+        .expect("a reading without the time service");
     // A connection that carries what is no call: ended, 1.
     assert_eq!(
         run_with(

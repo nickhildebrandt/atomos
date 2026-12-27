@@ -822,23 +822,13 @@ pub(crate) fn build(
     )?;
     let cached = cache.used();
     if afterwards == Afterwards::Told {
-        told(
-            output,
-            &Done {
-                path: place.home(),
-                display: &display,
-                named: &named,
-                read: &read,
-                built: &built,
-                kept_in: &kept_in,
-                derived: &derived,
-                held: &held,
-                written: &written,
-                why: ran_because(earlier.as_ref(), &built),
-                lock,
-            },
-            &route,
+        let done = finished(
+            (place.home(), &display, &named),
+            (&read, &built),
+            (&kept_in, &derived, &held, &written),
+            (earlier.as_ref(), lock),
         );
+        told(output, &done, &route);
     }
     Ok(Made::of((config, place), &named, (built, cached)).carrying(vaulted, output))
 }
@@ -916,6 +906,36 @@ struct Done<'a> {
     why: Option<Summary>,
     /// What the build changed in the project's lock list, when it did.
     lock: Option<Summary>,
+}
+
+/// What a finished build says, made from what it holds: where it was asked
+/// and what it read, what it built and where it keeps its key material,
+/// what it made for the project, and why its steps ran, as the record of
+/// the build before explains it ([`told`] says it).
+fn finished<'a>(
+    (path, display, named): (&'a Path, &'a str, &'a placing::Named),
+    (read, built): (&'a Read, &'a atomos_engine::build::Built),
+    (kept_in, derived, held, written): (
+        &'a Path,
+        &'a [crate::derived::Made],
+        &'a [PathBuf],
+        &'a [PathBuf],
+    ),
+    (earlier, lock): (Option<&atomos_engine::recorded::Recorded>, Option<Summary>),
+) -> Done<'a> {
+    Done {
+        path,
+        display,
+        named,
+        read,
+        built,
+        kept_in,
+        derived,
+        held,
+        written,
+        why: ran_because(earlier, built),
+        lock,
+    }
 }
 
 /// The files [`beside_the_images`] names, written whole before the images
@@ -1476,25 +1496,35 @@ mod tests {
                 )
                 .expect("a key");
             }
-            let done = super::Done {
-                path: &file,
-                display: &display,
-                named: &named,
-                read: &read,
-                built: &built,
-                kept_in: std::path::Path::new("keys"),
-                derived: &[],
-                written: &[],
-                why: None,
-                lock: None,
-                held: &[],
+            // An anchor held where the build made key material, none where
+            // it made none.
+            let held = if material {
+                vec![std::path::PathBuf::from("authorities/example.pem")]
+            } else {
+                Vec::new()
             };
+            let done = super::finished(
+                (&file, &display, &named),
+                (&read, &built),
+                (std::path::Path::new("keys"), &[], &held, &[]),
+                (None, None),
+            );
             let tables = super::tables(&done, &route);
-            // The summary, the key material where it was made, and what a
-            // machine needs last.
-            assert_eq!(tables.len(), 2 + usize::from(material));
+            // The summary, why its step ran -- no build before it -- the key
+            // material where it was made, and what a machine needs last.
+            assert_eq!(tables.len(), 3 + usize::from(material));
+            assert!(format!("{:?}", tables[1]).contains("\"Why steps ran\""));
             assert_eq!(tables.last(), Some(&expected));
-            assert!(!format!("{:?}", tables[0]).contains("\"Processors\""));
+            let summary = format!("{:?}", tables[0]);
+            assert!(!summary.contains("\"Processors\""));
+            assert_eq!(
+                summary.contains(
+                    "an anchor holding an organisation's authority to the project's domain and \
+                     its cross-certificate, made now and kept in authorities/example.pem"
+                ),
+                material,
+                "{summary}"
+            );
         }
     }
 

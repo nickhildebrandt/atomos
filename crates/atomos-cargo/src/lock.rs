@@ -412,6 +412,10 @@ mod tests {
             Error::Unversioned.to_string(),
             "it says no version of its form, as Cargo writes it at its top"
         );
+        // A refusal of the whole lock stands on none of its lines.
+        for whole in [Error::Unversioned, Error::Version("2".to_owned())] {
+            assert_eq!(whole.line(), 0, "{whole}");
+        }
         for (text, line) in [
             ("version = 4\n[[package]]\nname = \"open\n", 3),
             ("version = 4\n[[package]]\nname = \"a\"\nname = \"b\"\n", 4),
@@ -470,6 +474,11 @@ mod tests {
              and '_', a version ASCII letters, digits, '.', '-' and '+', so that each names one \
              folder and one address"
         );
+        let unnamed = Error::Unnamed {
+            name: "a/b".to_owned(),
+            version: "1".to_owned(),
+        };
+        assert_eq!(unnamed.line(), 0);
     }
 
     proptest::proptest! {
