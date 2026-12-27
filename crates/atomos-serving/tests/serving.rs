@@ -29,7 +29,7 @@ use atomos_event_loop::{
 };
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_serving::accepting::{AT_ONCE, FIRST_PAUSE, Said};
+use atomos_serving::accepting::{AT_ONCE, Accepted, Accepting, FIRST_PAUSE, Said};
 use atomos_serving::{
     Caps, Connection, Conversation, Ended, HighWater, Queued, Served, Service, Serving, Turn,
 };
@@ -98,6 +98,13 @@ fn main() -> ExitCode {
             "a_failure_to_accept_pauses_the_socket_while_the_open_connections_are_answered",
             || {
                 a_failure_to_accept_pauses_the_socket_while_the_open_connections_are_answered();
+                Ok(())
+            },
+        ),
+        Trial::test(
+            "a_close_ends_a_holder_s_pause_before_its_time_and_its_bound_holds",
+            || {
+                a_close_ends_a_holder_s_pause_before_its_time_and_its_bound_holds();
                 Ok(())
             },
         ),
@@ -984,4 +991,77 @@ fn a_failure_to_accept_pauses_the_socket_while_the_open_connections_are_answered
         line.starts_with("echo: accepting again, after ") && line.ends_with(" failure(s) in a row"),
         "{line}"
     );
+}
+
+/// What a holder of its own [`Accepting`] keeps: the connections, and the
+/// pauses its failures were given.
+#[derive(Default)]
+struct Held {
+    streams: Vec<UnixStream>,
+    paused: Vec<Duration>,
+}
+
+/// Verifies: REQ-SERVING-2. Technique: fault-injection. Oracle:
+/// specification.
+///
+/// A holder's bounds, as atomos-reactor sets its own (decision 0381): ten
+/// connections waiting, one readiness takes four; `EMFILE` injected, the
+/// socket pauses for the holder's pause, longer than the test's bound,
+/// during which nothing is accepted -- and once a close is told, the
+/// waiting client is held within the bound.
+fn a_close_ends_a_holder_s_pause_before_its_time_and_its_bound_holds() {
+    let directory = directory();
+    let path = directory.path().join("held");
+    let listener = UnixListener::bind(&path).expect("bound");
+    listener.set_nonblocking(true).expect("not waiting");
+    let long = Timeout::Answer.duration() * 4;
+    let accepting = Accepting::new(listener, "held")
+        .at_once(4)
+        .pausing(long, long);
+    let closing = accepting.closing();
+    let mut event_loop = EventLoop::<Held>::new().expect("a loop");
+    let token = event_loop
+        .handle()
+        .insert_source(accepting, |accepted, held: &mut Held| match accepted {
+            Accepted::Connection(stream) => held.streams.push(stream),
+            Accepted::Refused { pause, .. } => held.paused.push(pause),
+            Accepted::Resumed(_) | Accepted::Shut(_) => {}
+        })
+        .expect("inserted");
+    let mut held = Held::default();
+    let turned =
+        |event_loop: &mut EventLoop<Held>, held: &mut Held, done: &dyn Fn(&Held) -> bool| {
+            let deadline = Instant::now() + Timeout::Answer.duration();
+            while !done(held) {
+                let left = deadline.saturating_duration_since(Instant::now());
+                assert!(!left.is_zero(), "not within the answer's bound");
+                event_loop.dispatch(Some(left), held).expect("dispatched");
+            }
+        };
+    // A close with nothing paused asks nothing of the holder.
+    assert!(!closing.closed());
+    let _clients: Vec<UnixStream> = (0..10)
+        .map(|_| UnixStream::connect(&path).expect("connected"))
+        .collect();
+    event_loop
+        .dispatch(Some(Timeout::Answer.duration()), &mut held)
+        .expect("dispatched");
+    assert_eq!(held.streams.len(), 4);
+    turned(&mut event_loop, &mut held, &|held| held.streams.len() == 10);
+    let mut exhausted = Exhausted::new();
+    let _waiting = exhausted.connect(&path);
+    turned(&mut event_loop, &mut held, &|held| !held.paused.is_empty());
+    assert_eq!(held.paused, [long]);
+    drop(exhausted);
+    // Paused: a turn accepts nothing, descriptors free or not.
+    event_loop
+        .dispatch(Some(Duration::ZERO), &mut held)
+        .expect("dispatched");
+    assert_eq!(held.streams.len(), 10);
+    // A close told -- once for two -- and the socket registered again.
+    assert!(closing.closed());
+    assert!(!closing.closed());
+    event_loop.handle().update(token).expect("registered again");
+    turned(&mut event_loop, &mut held, &|held| held.streams.len() == 11);
+    assert_eq!(held.paused, [long]);
 }
