@@ -218,7 +218,10 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
                 .all(|(path, _)| !path.starts_with(disk::BOOT_IMAGES)),
             "no version under EFI/Linux, which systemd-boot would offer untitled"
         );
-        assert_eq!(esp.started, installer::boot_image("gw", "20261220t0900z"));
+        assert_eq!(
+            esp.started().expect("one starts"),
+            installer::boot_image("gw", "20261220t0900z")
+        );
         starts_the_first_machine_s_uki(&path);
     }
 }
@@ -231,7 +234,6 @@ fn starts_the_first_machine_s_uki(path: &std::path::Path) {
     assert_eq!(
         read.started,
         Some(atomos_image::read::Started {
-            version: "20261220t0900z".to_owned(),
             name: "atomos_20261220t0900z.efi".to_owned(),
             loader: b"MZ, systemd-boot".to_vec(),
         })
