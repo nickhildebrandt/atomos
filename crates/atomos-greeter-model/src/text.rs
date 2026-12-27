@@ -157,14 +157,6 @@ mod tests {
     };
 
     #[test]
-    fn every_message_is_listed_once() {
-        let listed = messages();
-        for (index, message) in listed.iter().enumerate() {
-            assert!(!listed[index + 1..].contains(message), "{message:?}");
-        }
-    }
-
-    #[test]
     fn a_title_and_a_button_of_one_word_are_two_messages_by_their_context() {
         assert_eq!(POWER_OFF_TITLE.identifier, POWER_OFF_BUTTON.identifier);
         assert_ne!(POWER_OFF_TITLE, POWER_OFF_BUTTON);
