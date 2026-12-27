@@ -13,7 +13,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use atomos_dns::name::Name;
 use atomos_testkit::timeout::Timeout;
 use atomos_unbound_control::command::{
-    self, Command, Data, InView, LocalZoneType, Record, Servers, View,
+    self, Command, Data, InView, LocalZoneType, Record, RecordInView, Servers, View,
 };
 use atomos_unbound_control::reply::{Reply, ZoneState, auth_zones};
 use atomos_unbound_control::tell;
@@ -325,13 +325,14 @@ fn expected(command: &Command) -> Reply {
             _ => Reply::Done,
         },
         Command::LocalDatas(_) | Command::LocalDatasRemove(_) => Reply::Done,
-        // Not among them: a view's zone, the reload, a flush and the list
-        // of zones have a test of their own, and a status changes from one
-        // asking to the next.
+        // Not among them: a view's zone and its record, the reload, a flush
+        // and the list of zones have a test of their own, and a status
+        // changes from one asking to the next.
         Command::FlushInfra(_)
         | Command::ListAuthZones
         | Command::Reload
         | Command::Status
+        | Command::ViewLocalData(_)
         | Command::ViewLocalZone(..)
         | Command::ViewLocalZoneRemove(_) => panic!("{command:?} is not among the commands"),
     }
@@ -396,21 +397,22 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
         .expect("a directory of the test's own");
     let at = directory.path();
     viewed(at);
-    let view = |name: &str| View::new(name).expect("a view");
-    let printer = InView::new(view("lan"), "printer.club.example".parse().expect("a name"))
-        .expect("within a line");
-    let nowhere = InView::new(
-        view("nowhere"),
-        "printer.club.example".parse().expect("a name"),
-    )
-    .expect("within a line");
-    let hidden = Command::ViewLocalZone(printer.clone(), LocalZoneType::AlwaysNxdomain);
-    let shown = Command::ViewLocalZoneRemove(printer);
-    let unviewed = Command::ViewLocalZone(nowhere, LocalZoneType::AlwaysNxdomain);
+    let Viewed {
+        hidden,
+        alone,
+        moved,
+        shown,
+        unviewed,
+        unviewed_record,
+    } = viewed_commands();
     let replayed_commands = [
         &hidden,
         &shown,
+        &alone,
+        &moved,
+        &shown,
         &unviewed,
+        &unviewed_record,
         &Command::Status,
         &Command::Reload,
         &Command::ListAuthZones,
@@ -419,6 +421,8 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
         asked("before", "printer.club.example", "A"),
         "echo ready\nread go\n".to_owned(),
         asked("hidden", "printer.club.example", "A"),
+        "echo ready\nread go\n".to_owned(),
+        asked("moved", "printer.club.example", "A"),
         "echo ready\nread go\n".to_owned(),
         asked("shown", "printer.club.example", "A"),
     ]
@@ -443,10 +447,20 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
     // ... and hidden by the view's.
     assert_eq!(told(&hidden), Reply::Done, "{}", log());
     assert_eq!(lines(&mut input), ["hidden=\n"], "{}", log());
-    // Shown again; a view Unbound has not, refused; the status; a reload.
+    // Shown again, then at another address alone by a zone of its own.
+    assert_eq!(told(&shown), Reply::Done, "{}", log());
+    assert_eq!(told(&alone), Reply::Done, "{}", log());
+    assert_eq!(told(&moved), Reply::Done, "{}", log());
+    assert_eq!(lines(&mut input), ["moved=192.0.2.77\n"], "{}", log());
+    // Shown again, the record with its zone; a view Unbound has not,
+    // refused, for a zone and a record alike; the status; a reload.
     assert_eq!(told(&shown), Reply::Done, "{}", log());
     assert_eq!(
         told(&unviewed),
+        Reply::Refused("no view with name: nowhere\n".to_owned())
+    );
+    assert_eq!(
+        told(&unviewed_record),
         Reply::Refused("no view with name: nowhere\n".to_owned())
     );
     let Reply::Said(status) = told(&Command::Status) else {
@@ -470,24 +484,77 @@ fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
         Some("shown=192.0.2.5\n"),
         "{rest:?}"
     );
-    // Debian's client, told the same: the same words -- and done where
-    // Unbound has no such view, which this client refuses.
-    let debian = replies(&rest[1..], replayed_commands.len());
+    held_by_debian(&rest, replayed_commands.len(), &status, &log());
+    assert!(child.wait().expect("it ends").success(), "{}", log());
+    read_as_written(&log(), replayed_commands);
+}
+
+/// The commands of a view told by
+/// [`unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client`].
+struct Viewed {
+    /// The printer hidden in `lan`'s view.
+    hidden: Command,
+    /// The printer a zone of its own there, static ...
+    alone: Command,
+    /// ... and the one record in it: at another address alone.
+    moved: Command,
+    /// The printer's zone taken out of the view, with its record.
+    shown: Command,
+    /// A zone in a view Unbound has not.
+    unviewed: Command,
+    /// A record in a view Unbound has not.
+    unviewed_record: Command,
+}
+
+/// The commands of [`Viewed`].
+fn viewed_commands() -> Viewed {
+    let view = |name: &str| View::new(name).expect("a view");
+    let named: Name = "printer.club.example".parse().expect("a name");
+    let printer = InView::new(view("lan"), named.clone()).expect("within a line");
+    let nowhere = InView::new(view("nowhere"), named.clone()).expect("within a line");
+    let elsewhere = Record {
+        name: named,
+        ttl: 60,
+        data: Data::A("192.0.2.77".parse().expect("an address")),
+    };
+    let in_view = |name: &str| {
+        Command::ViewLocalData(
+            RecordInView::new(view(name), elsewhere.clone()).expect("within a line"),
+        )
+    };
+    Viewed {
+        hidden: Command::ViewLocalZone(printer.clone(), LocalZoneType::AlwaysNxdomain),
+        alone: Command::ViewLocalZone(printer.clone(), LocalZoneType::Static),
+        moved: in_view("lan"),
+        shown: Command::ViewLocalZoneRemove(printer),
+        unviewed: Command::ViewLocalZone(nowhere, LocalZoneType::AlwaysNxdomain),
+        unviewed_record: in_view("nowhere"),
+    }
+}
+
+/// That Debian's client, told [`Viewed`]'s commands, a status, a reload and
+/// the list of zones as this client told them -- `rest`, what the script
+/// said after the printer was shown again, and [`replayed`]'s output for
+/// each of `count` -- said the same words: and was done where Unbound has
+/// no such view, which this client refuses. `status` is this client's.
+fn held_by_debian(rest: &[String], count: usize, status: &str, log: &str) {
+    let debian = replies(&rest[1..], count);
     assert_eq!(
-        debian[..3],
+        debian[..7],
         [
             ("ok\n".to_owned(), true),
             ("ok\n".to_owned(), true),
+            ("ok\n".to_owned(), true),
+            ("ok\n".to_owned(), true),
+            ("ok\n".to_owned(), true),
+            ("no view with name: nowhere\n".to_owned(), true),
             ("no view with name: nowhere\n".to_owned(), true),
         ],
-        "{rest:?}\n{}",
-        log()
+        "{rest:?}\n{log}"
     );
-    assert_eq!(lasting(&debian[3].0), lasting(&status), "{rest:?}");
-    assert_eq!(debian[4], ("ok\n".to_owned(), true), "{rest:?}\n{}", log());
-    assert_eq!(debian[5], (String::new(), true), "{rest:?}\n{}", log());
-    assert!(child.wait().expect("it ends").success(), "{}", log());
-    read_as_written(&log(), replayed_commands);
+    assert_eq!(lasting(&debian[7].0), lasting(status), "{rest:?}");
+    assert_eq!(debian[8], ("ok\n".to_owned(), true), "{rest:?}\n{log}");
+    assert_eq!(debian[9], (String::new(), true), "{rest:?}\n{log}");
 }
 
 /// Unbound's configuration in `at` as a router's asks its resolvers: two
