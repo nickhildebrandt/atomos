@@ -755,6 +755,25 @@ fn the_frame_records_switch_the_attribution_on_and_the_stop_switches_it_off() {
     );
 }
 
+/// Verifies: REQ-COMPOSITOR-11. Technique: scenario. Oracle: observation.
+///
+/// The program, serving, is kept off transparent huge pages: the kernel's
+/// own word of it, `proc_pid_status(5)`'s `THP_enabled`, is 0, as for a
+/// process that `PR_SET_THP_DISABLE` kept off them.
+#[test]
+fn the_running_program_keeps_its_memory_off_transparent_huge_pages() {
+    let program = started();
+    let status = std::fs::read_to_string(format!("/proc/{}/status", program.child.0.id()))
+        .expect("the program's status");
+    let enabled = status
+        .lines()
+        .find_map(|line| line.strip_prefix("THP_enabled:"))
+        .map(str::trim);
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert_eq!(enabled, Some("0"), "{status}");
+}
+
 #[test]
 fn a_hang_up_stops_it_cleanly_as_sigterm_does() {
     // logind's scope of a session sends SIGHUP right after SIGTERM: its
