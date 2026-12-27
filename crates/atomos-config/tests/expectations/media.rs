@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The media stack's claims (decision 0220): the sound server starting for
-//! a person, each sound service under its ceiling, none of them run by a
-//! system account, and GStreamer's plugins by the project's consent.
+//! The media stack's claims (decision 0220): the sound stack starting for
+//! each person, a unit of the system's manager in the person's session
+//! slice (D-20261223-0822), each under its ceiling as the hardening holds
+//! every unit, and GStreamer's plugins by the project's consent.
 
-use atomos_config::expectations::{Breaker, Check, Level, PathKind};
+use atomos_config::expectations::{Breaker, Check, Level, PathKind, under_its_ceiling};
 use atomos_config::media::{
-    CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_SOCKETS,
-    SOUND_UNITS,
+    CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, sound_units,
 };
 
 use super::common::claims::{claim, claims, claims_on};
@@ -16,10 +16,11 @@ use super::common::claims::{claim, claims, claims_on};
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
                        desktop:\n  users: [ada]\n";
 
-/// How many claims the sound stack makes wherever it is: its start, its
-/// three services' confinement, the two kinds of account it is not for, the
-/// graph's clock's three settings and its silence.
-const SOUND: usize = 10;
+/// How many claims the sound stack makes for a configuration of one
+/// person: its start for the person, the person's own manager hidden from
+/// each of the three units, the graph's clock's three settings and its
+/// silence.
+const SOUND: usize = 8;
 
 /// The ids of the media stack's claims.
 fn media(claims: &[atomos_config::expectations::Expectation]) -> Vec<&str> {
@@ -39,26 +40,80 @@ fn a_machine_that_makes_no_sound_claims_no_media_stack() {
     );
 }
 
+/// A machine with a sound card, of the person `ada`.
+const SOUNDING: &str = "description: a box\nhardware: [intel_graphics, audio]\nusers:\n  - name: \
+                        ada\n    service: false\n";
+
+/// The user ID `ada` is planned with on a machine of `source`.
+fn ada(claimed: &[atomos_config::expectations::Expectation]) -> u32 {
+    let starts = claim(claimed, "media:sound/starts_for_a_person/ada");
+    let Check::SymlinkTargetEndsWith { suffix, .. } = &starts.check else {
+        panic!("a link: {:?}", starts.check);
+    };
+    suffix
+        .strip_prefix("pipewire@")
+        .and_then(|rest| rest.strip_suffix(".service"))
+        .and_then(|uid| uid.parse().ok())
+        .expect("ada's instance")
+}
+
 #[test]
-fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
-    let claimed = claims("description: a box\nhardware: [intel_graphics, audio]\n");
+fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() {
+    // Requirement (decision 0220, D-20261223-0822): the sound stack starts
+    // for each person who logs in, by the unit logind starts at the first
+    // login; no person, no start claimed -- the graph's clock and its
+    // silence are claimed wherever the stack is (measurement 0447).
+    // Technique: partition by persons, none and one. Oracle:
+    // systemd.unit(5): a unit in `<unit>.wants/` is started with it.
     assert_eq!(
-        media(&claimed),
+        media(&claims(
+            "description: a box\nhardware: [intel_graphics, audio]\n"
+        )),
         [
-            "media:sound/starts_for_a_person",
-            "media:sound/confined/pipewire.service",
-            "media:sound/confined/wireplumber.service",
-            "media:sound/confined/pipewire-pulse.service",
-            "media:sound/not_for_system_accounts/daemon",
-            "media:sound/not_for_system_accounts/nobody",
             "media:sound/clock/rate",
             "media:sound/clock/allowed_rates",
             "media:sound/clock/quantum",
             "media:sound/suspended_after_silence",
         ]
     );
+    let claimed = claims(SOUNDING);
+    let uid = ada(&claimed);
+    let hidden: Vec<String> = ["pipewire", "wireplumber", "pipewire-pulse"]
+        .iter()
+        .map(|name| format!("media:sound/manager_hidden/{name}@{uid}.service"))
+        .collect();
+    assert_eq!(
+        media(&claimed),
+        [
+            "media:sound/starts_for_a_person/ada",
+            &hidden[0],
+            &hidden[1],
+            &hidden[2],
+            "media:sound/clock/rate",
+            "media:sound/clock/allowed_rates",
+            "media:sound/clock/quantum",
+            "media:sound/suspended_after_silence",
+        ]
+    );
+    // Each sound unit says, as written, that the person's own service
+    // manager's sockets are hidden from it below the runtime directory it
+    // sees (the coordinator, 2026-12-29: the line held by a claim).
+    for (id, name) in hidden
+        .iter()
+        .zip(["pipewire", "wireplumber", "pipewire-pulse"])
+    {
+        let held = claim(&claimed, id);
+        assert_eq!(
+            held.check,
+            Check::FileContains {
+                path: format!("/etc/systemd/system/{name}@{uid}.service"),
+                needle: format!("\nInaccessiblePaths=-/run/{name}-{uid}/runtime/systemd\n"),
+            }
+        );
+        assert_eq!(held.level, Level::One);
+    }
     // Pointed at the hardware's line, the one a sound card is named on.
-    let starts = claim(&claimed, "media:sound/starts_for_a_person");
+    let starts = claim(&claimed, "media:sound/starts_for_a_person/ada");
     assert_eq!(
         (
             starts.origin.field.as_str(),
@@ -71,34 +126,24 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
     assert_eq!(
         starts.check,
         Check::SymlinkTargetEndsWith {
-            path: "/usr/lib/systemd/user/sockets.target.wants/pipewire.socket".to_owned(),
-            suffix: "pipewire.socket".to_owned(),
+            path: format!(
+                "/etc/systemd/system/user-runtime-dir@{uid}.service.wants/pipewire@{uid}.service"
+            ),
+            suffix: format!("pipewire@{uid}.service"),
         }
     );
-    for unit in SOUND_UNITS {
-        let confined = claim(&claimed, &format!("media:sound/confined/{unit}"));
-        assert_eq!(
-            confined.check,
-            Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "runtime=$(mktemp -d) && XDG_RUNTIME_DIR=$runtime systemd-analyze \
-                         security --offline=true --user --threshold=25 {unit}; scored=$?; rm \
-                         -rf \"$runtime\"; exit $scored"
-                    ),
-                ],
-            }
-        );
-        let drop_in = format!("/usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf");
-        let aside = format!("/run/atomos-broken-{unit}.conf");
-        assert_eq!(
-            confined.breaker,
-            Breaker::Commands {
-                breaks: format!("mv {drop_in} {aside}"),
-                mends: format!("mv {aside} {drop_in}"),
-            }
+    // Each of the person's units held under its ceiling, as every unit of
+    // the machine's is, and asked running by none: it runs while she is
+    // logged in.
+    for unit in sound_units(uid) {
+        let confined = claim(&claimed, &format!("hardening:confined/{unit}"));
+        assert_eq!(confined.level, Level::Three, "{unit}");
+        assert_eq!(confined.check, under_its_ceiling(&unit), "{unit}");
+        assert!(
+            claimed
+                .iter()
+                .all(|other| other.id != format!("hardening:running/{unit}")),
+            "{unit}"
         );
     }
 }
@@ -224,286 +269,30 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
 #[test]
 fn the_claims_say_the_line_that_brought_the_stack() {
     // The sound card's own line, not the first piece of hardware's.
-    let claimed = claims("hardware:\n  - intel_graphics\n  - audio\n");
-    let started = claim(&claimed, "media:sound/starts_for_a_person");
+    let claimed = claims(
+        "hardware:\n  - intel_graphics\n  - audio\nusers:\n  - name: ada\n    service: false\n",
+    );
+    let started = claim(&claimed, "media:sound/starts_for_a_person/ada");
     assert_eq!(
         (started.origin.field.as_str(), started.origin.line),
         ("hardware", Some(3))
     );
 }
 
-/// The claim that no account of `account`'s kind runs the sound stack, on
-/// a machine with a sound card.
-fn not_for(account: &str) -> atomos_config::expectations::Expectation {
-    claim(
-        &claims("hardware: [audio]\n"),
-        &format!("media:sound/not_for_system_accounts/{account}"),
-    )
-    .clone()
-}
-
-/// The sound stack's units, its services and their socket units.
-fn sound_units() -> impl Iterator<Item = &'static str> {
-    SOUND_UNITS.into_iter().chain(SOUND_SOCKETS)
-}
-
-/// What the claim's script, run as `runuser -l` runs it for `nobody`, says of a
-/// service manager that answers `is-system-running` with each of `states`
-/// in turn (the last for good) -- an empty one as `systemctl` answers where
-/// the manager's socket is not there: nothing on its standard output -- and
-/// `ActiveState` with `active` for the units named there, `inactive` for
-/// the rest: whether it holds, what it said, and how often it asked the
-/// state.
-fn asked_of(states: &[&str], active: &[(&str, &str)]) -> (bool, String, usize) {
-    use std::fmt::Write as _;
-    let claim = not_for("nobody");
-    let Check::CommandSucceeds { argv } = &claim.check else {
-        panic!("a script: {:?}", claim.check);
-    };
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-people-only-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the call's own");
-    let at = temporary.path();
-    std::fs::write(at.join("states"), states.join("\n") + "\n").expect("written");
-    let mut units = String::new();
-    for (unit, state) in active {
-        let _ = writeln!(units, "  '{unit}') echo '{state}' ;;");
-    }
-    // `systemctl --user`, as the manager answers: each state asked takes
-    // the first line off, the last kept, and an empty one is said on
-    // standard error alone; any other question refused.
-    let fake = format!(
-        "#!/bin/sh\n\
-         [ \"$1\" = --user ] || {{ echo \"not the person's manager: $*\" >&2; exit 2; }}\n\
-         case \"$2 $3 $4\" in\n\
-         'is-system-running --wait ') echo asked >> {asked}; state=$(head -n 1 {states}); \
-         [ $(wc -l < {states}) -gt 1 ] && sed -i 1d {states}; \
-         if [ -z \"$state\" ]; then echo 'Failed to connect to bus' >&2; exit 1; fi; \
-         echo \"$state\"; [ \"$state\" = running ] ;;\n\
-         'show -P ActiveState') case \"$5\" in\n{units}  *) echo inactive ;;\n  esac ;;\n\
-         '--failed --no-legend --plain') echo 'wireplumber.service loaded failed failed' ;;\n\
-         *) echo \"unasked: $*\" >&2; exit 2 ;;\n\
-         esac\n",
-        asked = at.join("asked").display(),
-        states = at.join("states").display(),
-    );
-    atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
-    let out = atomos_testkit::run::command("/bin/sh")
-        .args(["-c", &argv[5]])
-        .env(
-            "PATH",
-            format!(
-                "{}:{}",
-                at.display(),
-                std::env::var("PATH").unwrap_or_default()
-            ),
-        )
-        .output()
-        .expect("sh runs");
-    let asked = std::fs::read_to_string(at.join("asked"))
-        .unwrap_or_default()
-        .lines()
-        .count();
-    (
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-        asked,
-    )
-}
-
+/// Requirement: a kiosk's account, which a kiosk runs as only where it is
+/// a service's (Q-226), is no person the sound stack runs for: a kiosk
+/// with a sound card starts no sound unit of its account, so no unit of
+/// its needs an order after one (review of 01-sessionunits, finding 1).
+/// Technique: equivalence partitioning -- the kiosk's account beside a
+/// person on the same machine. Oracle: `sound_persons`, the claims.
 #[test]
-fn each_kind_of_account_that_is_no_person_s_is_asked_in_a_session_of_its_own() {
-    // `@system` asked of base-passwd's `daemon`, and `nobody` of itself:
-    // the same script, in a session `runuser -l` opens for the account.
-    let claimed = claims("hardware: [audio]\n");
-    let script = |account: &str| {
-        let claim = claim(
-            &claimed,
-            &format!("media:sound/not_for_system_accounts/{account}"),
-        );
-        assert_eq!(
-            (claim.level, claim.origin.field.as_str()),
-            (Level::Three, "hardware")
-        );
-        let Check::CommandSucceeds { argv } = &claim.check else {
-            panic!("a script: {:?}", claim.check);
-        };
-        assert_eq!(
-            argv.iter()
-                .enumerate()
-                .filter(|(at, _)| *at != 5)
-                .map(|(_, word)| word.as_str())
-                .collect::<Vec<_>>(),
-            ["runuser", "-l", "-s", "/bin/sh", "-c", account]
-        );
-        argv[5].clone()
-    };
-    assert_eq!(script("daemon"), script("nobody"));
-}
-
-#[test]
-fn a_system_account_s_session_holds_when_its_manager_runs_no_sound_unit() {
-    // Up, nothing failed, every unit inactive.
-    assert_eq!(asked_of(&["running"], &[]), (true, String::new(), 1));
-    // Its socket not yet there, then starting: asked again until it is up.
-    let (held, said, asked) = asked_of(&["", "", "running"], &[]);
-    assert!(held, "{said}");
-    assert_eq!(asked, 3);
-}
-
-#[test]
-fn a_system_account_s_session_fails_on_a_unit_failed_or_a_sound_unit_run() {
-    // A unit of its manager's failed: said, with the failed units listed.
-    let (held, said, _) = asked_of(&["degraded"], &[]);
-    assert!(!held);
-    assert!(said.starts_with("the service manager of "), "{said}");
-    assert!(
-        said.ends_with(" is degraded\nwireplumber.service loaded failed failed\n"),
-        "{said}"
-    );
-    // Each of the sound stack's units, run or failed: said by name -- and
-    // an answer that is none, as one.
-    for unit in sound_units() {
-        for (state, said_as) in [
-            ("active", "active"),
-            ("activating", "activating"),
-            ("failed", "failed"),
-            ("", "unknown"),
-        ] {
-            let (held, said, _) = asked_of(&["running"], &[(unit, state)]);
-            assert!(!held, "{unit} {state}");
-            assert!(
-                said.starts_with(&format!("{unit} is {said_as} for ")),
-                "{said}"
-            );
-        }
-    }
-}
-
-#[test]
-fn a_system_account_whose_manager_never_comes_up_fails_after_its_last_asking() {
-    // Its socket never there: asked a hundred times and once more, 0.2 s
-    // apart, and said as unreachable.
-    let (held, said, asked) = asked_of(&[""], &[]);
-    assert!(!held);
-    assert_eq!(asked, 101);
-    assert!(said.starts_with("the service manager of "), "{said}");
-    assert!(
-        said.ends_with(" is unreachable\nwireplumber.service loaded failed failed\n"),
-        "{said}"
-    );
-}
-
-/// Whether `command`, a breaker's or a mender's, succeeds run with `at` for
-/// the machine's root -- the image's units and `/run` below it -- and the
-/// test's own `systemctl` and `id` of `at` first on the path.
-fn ran_under(at: &std::path::Path, command: &str) -> bool {
-    let command = command
-        .replace("/usr/lib/", &format!("{}/usr/lib/", at.display()))
-        .replace("/run/", &format!("{}/run/", at.display()));
-    atomos_testkit::run::command("sh")
-        .args(["-c", &command])
-        .env(
-            "PATH",
-            format!(
-                "{}:{}",
-                at.display(),
-                std::env::var("PATH").unwrap_or_default()
-            ),
-        )
-        .status()
-        .expect("sh runs")
-        .success()
-}
-
-#[test]
-fn each_breaker_takes_its_condition_out_and_puts_it_back_byte_for_byte() {
-    // Run as written against a copy of the drop-ins: only the line of the
-    // condition the claim asks taken out, each file put back as it was, and
-    // the account's service manager stopped both times, so that its next
-    // session reads them anew.
-    for (account, condition, kept) in [
-        ("daemon", "@system", "nobody"),
-        ("nobody", "nobody", "@system"),
-    ] {
-        let claim = not_for(account);
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("broken by commands: {:?}", claim.breaker);
-        };
-        assert!(
-            breaks.contains(&format!("sed -i '/^ConditionUser=!{condition}$/d' ")),
-            "{breaks}"
-        );
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-people-only-breaker-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        let at = temporary.path();
-        let stopped = at.join("stopped");
-        atomos_testkit::executable::write(
-            at.join("systemctl"),
-            format!("#!/bin/sh\necho \"$*\" >> {}\n", stopped.display()),
-            0o755,
-        );
-        atomos_testkit::executable::write(
-            at.join("id"),
-            "#!/bin/sh\n[ \"$*\" = \"-u daemon\" ] && echo 1 || echo 65534\n",
-            0o755,
-        );
-        let run = |command: &str| ran_under(at, command);
-        let drop_in = |unit: &str| {
-            at.join(format!(
-                "usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf"
-            ))
-        };
-        let laid = |unit: &str| {
-            format!(
-                "[Unit]\n# {unit} serves a person\nConditionUser=!@system\n\
-                 ConditionUser=!nobody\n\n[Service]\nPrivateUsers=yes\n"
-            )
-        };
-        std::fs::create_dir_all(at.join("run")).expect("made");
-        for unit in sound_units() {
-            std::fs::create_dir_all(drop_in(unit).parent().expect("a directory")).expect("made");
-            std::fs::write(drop_in(unit), laid(unit)).expect("written");
-        }
-        assert!(run(breaks), "{breaks}");
-        for unit in sound_units() {
-            assert_eq!(
-                std::fs::read_to_string(drop_in(unit)).expect("readable"),
-                format!(
-                    "[Unit]\n# {unit} serves a person\nConditionUser=!{kept}\n\n\
-                     [Service]\nPrivateUsers=yes\n"
-                ),
-                "{account}"
-            );
-        }
-        assert!(run(mends), "{mends}");
-        for unit in sound_units() {
-            assert_eq!(
-                std::fs::read_to_string(drop_in(unit)).expect("readable"),
-                laid(unit)
-            );
-        }
-        assert_eq!(
-            std::fs::read_dir(at.join("run")).expect("readable").count(),
-            0,
-            "nothing left aside"
-        );
-        let uid = if account == "daemon" { 1 } else { 65534 };
-        assert_eq!(
-            std::fs::read_to_string(&stopped).expect("readable"),
-            format!("stop user@{uid}.service\nstop user@{uid}.service\n")
-        );
-        // Mended after a breaking that failed before it took anything
-        // aside: nothing to put back, and the manager stopped all the same.
-        assert!(run(mends), "{mends}");
-        for unit in sound_units() {
-            assert_eq!(
-                std::fs::read_to_string(drop_in(unit)).expect("readable"),
-                laid(unit)
-            );
-        }
-    }
+fn a_kiosk_s_account_is_no_person_the_sound_stack_runs_for() {
+    let source = "hardware: [audio]\nusers:\n  - name: kiosk\n    service: true\n  - name: ada\n    \
+                  service: false\nkiosk:\n  user: kiosk\n  url: \"https://example.com/lobby\"\n";
+    let claimed = claims(source);
+    let starting: Vec<&str> = media(&claimed)
+        .into_iter()
+        .filter(|id| id.starts_with("media:sound/starts_for_a_person/"))
+        .collect();
+    assert_eq!(starting, ["media:sound/starts_for_a_person/ada"]);
 }

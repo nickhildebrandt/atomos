@@ -12,6 +12,7 @@ mod common;
 use atomos_config::layers::Layer;
 
 use common::built;
+use common::units::values_of;
 
 /// Every golden case's text, by its path under `tests/golden/`.
 fn goldens() -> Vec<(String, String)> {
@@ -154,28 +155,111 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-setup", false, Layer::Agent),
 ];
 
+/// A kiosk's program, which runs in its account's slice, not in a
+/// person's session slice.
+const KIOSK_PROGRAM: &str = "atomos-kiosk-program.service";
+
+/// The login screen, which runs in its account's session slice, where its
+/// compositor and the login daemon know it by its unit (Q-652, answered
+/// 2026-12-25): the greeter's session, no person's.
+const GREETER: &str = "atomos-greeter.service";
+
 /// Whether `unit` is one of the units of a person's session that run in
 /// their account's slice, `user-<uid>.slice`, below no layer: the owner's
 /// decision that a person's session's programs run there (2026-12-23,
 /// 07:20 and 08:22; decision 0209), which decision 0152's table does not
 /// place: her session manager, the four parts of her desktop shell, named
-/// for the program and the part, and her clipboard history, each a unit of
-/// the system run as her; a kiosk's program, which its seat session runs as
-/// the kiosk's account, counted and bounded as a person's programs are
-/// (D-20261223-0720-3); and the login screen, in its account's session
-/// slice, where its compositor and the login daemon know it by its unit
-/// (Q-652, answered 2026-12-25).
+/// for the program and the part, her clipboard history, and her instance
+/// of each of the sound stack's services, `<name>@<uid>.service` (decision
+/// 0220, D-20261223-0822), each a unit of the system run as her; and a
+/// kiosk's program, which its seat session runs as the kiosk's account,
+/// counted and bounded as a person's programs are (D-20261223-0720-3).
 fn personal(unit: &str) -> bool {
     [
-        "atomos-greeter.service",
         "atomos-clipboard-history.service",
         "atomos-session-manager.service",
-        "atomos-kiosk-program.service",
+        KIOSK_PROGRAM,
     ]
     .contains(&unit)
         || atomos_programs::SHELL_PARTS
             .iter()
             .any(|part| unit == format!("{}-{part}.service", atomos_programs::SHELL.name))
+        || atomos_config::media::SOUND_UNITS.iter().any(|service| {
+            unit.strip_suffix(".service")
+                .and_then(|name| name.rsplit_once('@'))
+                .is_some_and(|(stem, uid)| {
+                    uid.parse::<u32>()
+                        .is_ok_and(|uid| service.instance_stem(uid) == format!("{stem}@{uid}"))
+                })
+        })
+}
+
+/// The user ID of the person whose runtime directory `body`, a unit's
+/// text, binds to (`BindsTo=user-runtime-dir@<uid>.service`): whose
+/// session a unit of a person's session is.
+fn bound_person(body: &str) -> Option<u32> {
+    body.lines()
+        .filter_map(|line| line.strip_prefix("BindsTo="))
+        .flat_map(str::split_whitespace)
+        .find_map(|unit| {
+            unit.strip_prefix("user-runtime-dir@")?
+                .strip_suffix(".service")?
+                .parse()
+                .ok()
+        })
+}
+
+/// Where `body`, the text of a unit of a person's session, departs from
+/// what every one is (the brief 01-sessionunits; D-20261223-0720-3,
+/// D-20261223-0822): stopped with the person's runtime directory
+/// (`BindsTo=`), in that person's session slice alone, run as one named
+/// account other than root, and told every variable of the session's one
+/// environment ([`atomos_modules::desktop::session_environment`]). `None`
+/// where it departs from none.
+fn departs(body: &str) -> Option<String> {
+    let Some(uid) = bound_person(body) else {
+        return Some("binds to no person's runtime directory (BindsTo=)".to_owned());
+    };
+    let slice = atomos_peer::unit::session_slice(uid);
+    if values_of(body, "Slice") != [slice.as_str()] {
+        return Some(format!(
+            "is not in {slice} alone: {:?}",
+            values_of(body, "Slice")
+        ));
+    }
+    match values_of(body, "User").as_slice() {
+        [user] if *user != "root" && !user.is_empty() => {}
+        users => return Some(format!("runs as no one person: {users:?}")),
+    }
+    let told = values_of(body, "Environment");
+    atomos_modules::desktop::session_environment()
+        .variables()
+        .into_iter()
+        .find(|(name, value)| !told.contains(&format!("{name}={value}").as_str()))
+        .map(|(name, _)| format!("is not told the session's {name}"))
+}
+
+/// Whether `unit`, of `body`, is one of a person's session's that runs in
+/// her session slice: one of [`personal`]'s but a kiosk's program, or any
+/// unit but the login screen that says a session slice.
+fn of_her_session_slice(unit: &str, body: &str) -> bool {
+    (personal(unit) && unit != KIOSK_PROGRAM)
+        || (unit != GREETER
+            && values_of(body, "Slice")
+                .iter()
+                .any(|slice| slice.ends_with("-session.slice")))
+}
+
+/// The programs a golden case's text starts in a person's own manager:
+/// each unit's `ExecStart=` under [`atomos_config::expectations::PERSON_UNITS`].
+fn of_her_manager(text: &str) -> Vec<String> {
+    text.split(&format!(
+        "== {}/",
+        atomos_config::expectations::PERSON_UNITS
+    ))
+    .skip(1)
+    .flat_map(|entry| values_of(entry, "ExecStart").into_iter().map(str::to_owned))
+    .collect()
 }
 
 /// The layer [`ASSIGNED`] gives `unit`, and [`Layer::Workload`] for any
@@ -209,14 +293,33 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
                 .lines()
                 .filter_map(|line| line.strip_prefix("Slice="))
                 .collect();
-            if personal(&unit) {
+            if unit == KIOSK_PROGRAM {
+                // Its account's slice, `user-<uid>.slice`.
                 assert!(
-                    matches!(said.as_slice(), [slice] if slice.starts_with("user-")
-                        && std::path::Path::new(slice)
-                            .extension()
-                            .is_some_and(|extension| extension == "slice")),
+                    matches!(said.as_slice(), [slice] if slice
+                        .strip_prefix("user-")
+                        .and_then(|rest| rest.strip_suffix(".slice"))
+                        .is_some_and(|uid| uid.parse::<u32>().is_ok())),
                     "{case}: {unit}:\n{body}"
                 );
+                continue;
+            }
+            if unit == GREETER {
+                // Its account's session slice, `user-<uid>-session.slice`.
+                assert!(
+                    matches!(said.as_slice(), [slice] if slice
+                        .strip_prefix("user-")
+                        .and_then(|rest| rest.strip_suffix("-session.slice"))
+                        .is_some_and(|uid| uid.parse::<u32>().is_ok())),
+                    "{case}: {unit}:\n{body}"
+                );
+                continue;
+            }
+            if personal(&unit) {
+                // Her session slice, of the person whose runtime directory
+                // it is bound to.
+                let slice = bound_person(&body).map(atomos_peer::unit::session_slice);
+                assert_eq!(said.as_slice(), slice.as_slice(), "{case}: {unit}:\n{body}");
                 continue;
             }
             let layer = assigned(&unit);
@@ -242,6 +345,91 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
             placed.values().any(|placed| *placed == layer),
             "no case places a service in the {} layer: {placed:?}",
             layer.word()
+        );
+    }
+}
+
+/// Requirement: every program of a person's session is one unit of the
+/// system's manager, in the person's session slice, with `BindsTo=` her
+/// runtime directory, `User=` her and the session's one environment (the
+/// brief 01-sessionunits; D-20261223-0720-3, D-20261223-0822) -- and no
+/// unit of her own manager runs it besides. Technique: a property over
+/// every golden case's services. Oracle: [`departs`], written from the
+/// decisions; systemd.unit(5) for `BindsTo=`.
+#[test]
+fn every_program_of_a_person_s_session_is_one_unit_of_the_system_in_her_session_slice() {
+    let mut held = 0;
+    for (case, text) in goldens() {
+        let theirs = of_her_manager(&text);
+        let mut programs = std::collections::BTreeSet::new();
+        for (unit, body) in services(&text) {
+            if !of_her_session_slice(&unit, &body) {
+                continue;
+            }
+            if let Some(departure) = departs(&body) {
+                panic!("{case}: {unit} {departure}:\n{body}");
+            }
+            for program in values_of(&body, "ExecStart") {
+                assert!(
+                    programs.insert((bound_person(&body), program.to_owned())),
+                    "{case}: {unit} runs {program}, which another unit of her session runs"
+                );
+                assert!(
+                    !theirs.iter().any(|theirs| theirs == program),
+                    "{case}: {unit} runs {program}, which her own manager runs too"
+                );
+            }
+            held += 1;
+        }
+    }
+    // The desktop's units and the sound stack's, at least.
+    assert!(held >= 8, "{held} units of a person's session held");
+}
+
+/// Requirement: the property above refuses a unit of a person's session
+/// written otherwise -- the breaker of its every clause. Technique: error
+/// guessing, each clause of a real unit's text undone in turn. Oracle:
+/// [`departs`] names the clause.
+#[test]
+fn a_unit_of_a_person_s_session_written_otherwise_departs() {
+    let (_, text) = goldens()
+        .into_iter()
+        .find(|(case, _)| case == "desktop/a-person.txt")
+        .expect("the desktop's golden case");
+    let (_, body) = services(&text)
+        .into_iter()
+        .find(|(unit, _)| unit == "atomos-shell-panel.service")
+        .expect("the panel's unit");
+    assert_eq!(departs(&body), None, "{body}");
+    let without = |prefix: &str| -> String {
+        body.lines()
+            .filter(|line| !line.starts_with(prefix))
+            .flat_map(|line| [line, "\n"])
+            .collect()
+    };
+    for (written, departure) in [
+        (
+            without("BindsTo="),
+            "binds to no person's runtime directory (BindsTo=)",
+        ),
+        (
+            without("Slice="),
+            "is not in user-36398-session.slice alone",
+        ),
+        (without("User="), "runs as no one person"),
+        (
+            without("Environment=WAYLAND_DISPLAY="),
+            "is not told the session's WAYLAND_DISPLAY",
+        ),
+        (
+            body.replace("User=ada", "User=root"),
+            "runs as no one person",
+        ),
+    ] {
+        let said = departs(&written).unwrap_or_default();
+        assert!(
+            said.starts_with(departure),
+            "{departure}: {said}\n{written}"
         );
     }
 }

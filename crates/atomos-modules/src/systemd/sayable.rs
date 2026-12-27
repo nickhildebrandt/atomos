@@ -1064,8 +1064,12 @@ pub(super) fn sayable_value(value: &str) -> bool {
 /// ([`atomos_program_manifest::PersonsOwn`]) cannot be
 /// said: one that runs as another than a named account -- the person --,
 /// that has no runtime directory of its own or more than one to see the
-/// person's own below, or that sets one of the variables it is told what
-/// it sees by itself, which would say two things.
+/// person's own below, one whose runtime directory's name holds a byte a
+/// D-Bus address must escape -- the person's bus is told by its path below
+/// it, unescaped, and the specification leaves unescaped only
+/// `[-0-9A-Za-z_/.*]` ("Server Addresses"): an instance's `@` and a `\`
+/// among those it escapes --, or that sets one of the variables it is told what it
+/// sees by itself, which would say two things.
 fn unsayable_persons_own(service: &Service) -> Option<String> {
     let own = service.program.persons_own.as_ref()?;
     if !matches!(service.program.user, User::Fixed(_)) {
@@ -1079,6 +1083,17 @@ fn unsayable_persons_own(service: &Service) -> Option<String> {
             "{} sees a person's own below its runtime directory, and has {} of them: it has one",
             service.program.name,
             service.program.directories.runtime.len()
+        ));
+    }
+    if let Some(runtime) = service.program.directories.runtime.first()
+        && !runtime
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_/.*".contains(&byte))
+    {
+        return Some(format!(
+            "{} sees a person's own below its runtime directory {runtime}, whose name a D-Bus \
+             address must escape: name it of letters, digits and `-_/.*` alone",
+            service.program.name
         ));
     }
     own.environment("")

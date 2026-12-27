@@ -1064,6 +1064,7 @@ dependencies = [
  "atomos-output",
  "atomos-packet",
  "atomos-password-policy",
+ "atomos-peer",
  "atomos-pppoe",
  "atomos-program-manifest",
  "atomos-programs",

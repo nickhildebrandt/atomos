@@ -542,6 +542,10 @@ intranet.service 1.6
     RestrictAddressFamilies_AF_UNIX
     IPAddressDeny
     AmbientCapabilities
+pipewire-pulse@40907.service 0.5
+    RestrictAddressFamilies_AF_UNIX
+pipewire@40907.service 0.5
+    RestrictAddressFamilies_AF_UNIX
 smartmontools.service 2.2
     UserOrDynamicUser
     PrivateNetwork
@@ -562,6 +566,10 @@ unbound.service 1.7
     RestrictAddressFamilies_AF_NETLINK
     IPAddressDeny
     AmbientCapabilities
+wireplumber@40907.service 0.9
+    PrivateNetwork
+    RestrictAddressFamilies_AF_UNIX
+    RestrictAddressFamilies_AF_NETLINK
 wpa_supplicant.service 2.2
     PrivateNetwork
     CapabilityBoundingSet_CAP_NET_ADMIN

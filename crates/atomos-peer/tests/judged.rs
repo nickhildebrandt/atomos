@@ -238,7 +238,7 @@ fn a_unit_allowed_that_is_none_is_refused_before_the_process_is_asked() {
     let accepted = atomos_syscall::net::accept(&listener).expect("the child's connection");
     let roots = place.roots(uid, std::process::id(), &ASKING, Some("active"));
     let unnamed = UserUnit {
-        slice: ASKING.slice,
+        slice: "session.slice",
         name: "../escape.service",
     };
     assert_eq!(

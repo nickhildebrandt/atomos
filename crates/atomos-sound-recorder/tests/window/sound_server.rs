@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The sound server as the person's session has it: its socket listening
-//! before any app runs, the server started by the first connection
-//! (systemd.socket(5), `Accept=no`), and the Sound Recorder's microphones
-//! found on the provider's first start.
+//! The sound server's socket listening before any app runs, and the
+//! Sound Recorder's microphones found on the provider's first start: here
+//! with the server started by the first connection (systemd.socket(5),
+//! `Accept=no`), the latest the server may come.
 //!
-//! The person's manager listens on `pipewire-pulse.socket` from
-//! `sockets.target`, which every app's unit is ordered after, and starts
-//! `pipewire-pulse` on the first connection, handing it the listening
-//! socket. The test plays both parts with the programs that implement
+//! Until 2026-12-27 the person's manager listened on
+//! `pipewire-pulse.socket` from `sockets.target`, which every app's unit is
+//! ordered after, and started `pipewire-pulse` on the first connection,
+//! handing it the listening socket; since then the session's unit starts
+//! after the person's PulseAudio server, `pipewire-pulse@<uid>.service`,
+//! which serves before any app (measurement 0232, amended 2026-12-27). The
+//! test plays both parts of the socket's form with the programs that implement
 //! them: `systemd-socket-activate`, systemd's own of the activation
 //! protocol, listens on the `PulseAudio` protocol's socket, and on the
 //! first connection executes a `PipeWire` daemon with its `PulseAudio`

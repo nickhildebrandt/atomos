@@ -64,18 +64,12 @@
 //! which of its processes speaks for the greeter -- falls away: the
 //! compositor no longer connects for anybody, and starts no program.
 
-use atomos_peer::{Role, Rule, SessionKind};
+use atomos_peer::{DESKTOP_SESSION, Role, Rule, SessionUnit};
 
 use crate::people::Account;
 
 /// The greeter's account, a service user of its own (CONTRIBUTING §12b).
 pub const GREETER_ACCOUNT: &str = "atomos-greeter";
-
-/// A person's desktop sessions.
-pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
-    class: "user",
-    service: "atomos-desktop",
-};
 
 /// The user whose processes are answered as [`Caller::Root`]: root's.
 pub const ROOT: u32 = 0;
@@ -98,7 +92,7 @@ pub const DESKTOP_RULE: usize = 2;
 pub fn rules(root: u32, greeter: &str) -> [Rule<'_>; 3] {
     [
         Rule::User(root),
-        Rule::SessionUnit(greeter),
+        Rule::SessionUnit(SessionUnit::Own(greeter)),
         Rule::Session(DESKTOP_SESSION, Role::Leader),
     ]
 }
@@ -197,7 +191,7 @@ pub fn of(rule: usize, uid: u32, greeter: Option<u32>, people: &[Account]) -> Ca
 
 #[cfg(test)]
 mod tests {
-    use atomos_peer::{Role, Rule};
+    use atomos_peer::{Role, Rule, SessionUnit};
 
     use super::{
         Caller, DESKTOP_RULE, DESKTOP_SESSION, GREETER_RULE, ROOT_RULE, greeter_unit, of, rules,
@@ -227,7 +221,7 @@ mod tests {
             rules(0, &screen),
             [
                 Rule::User(0),
-                Rule::SessionUnit("atomos-greeter.service"),
+                Rule::SessionUnit(SessionUnit::Own("atomos-greeter.service")),
                 Rule::Session(DESKTOP_SESSION, Role::Leader),
             ]
         );

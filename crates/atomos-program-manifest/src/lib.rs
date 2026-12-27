@@ -68,7 +68,7 @@ pub use paths::{
 pub use resources::Limits;
 pub use session::{
     MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
-    Screen, Session, UNKILLED, console_held,
+    Screen, Session, SessionEnvironment, UNKILLED, console_held,
 };
 pub use walls::{
     A_BROWSER, AddressFamily, Capability, ClockAccess, Departure, Device, Exception, Mounting,
@@ -310,6 +310,14 @@ pub struct ProgramManifest {
     /// machine has plugged in. Never beside a grant or a session, whose
     /// devices it would hide.
     pub private_devices: bool,
+    /// A user namespace and an IPC namespace of its own (`PrivateUsers=yes`,
+    /// `PrivateIPC=yes`): every user of the machine's but root and its own
+    /// shown to it as nobody, no capability in the machine's namespace held
+    /// whatever it runs, and no System V IPC object or POSIX message queue
+    /// shared with any other process, another program of its user's among
+    /// them. A root case says its user namespace itself where it opens a
+    /// local socket (decision 0327).
+    pub private_users_and_ipc: bool,
     /// What it may reach over the network.
     pub network: Network,
     /// Whether it asks the kernel over netlink (rtnetlink(7)): an
@@ -396,6 +404,7 @@ impl ProgramManifest {
             dev: DevSeen::AsItsDevicesAllow,
             devices: Vec::new(),
             private_devices: false,
+            private_users_and_ipc: false,
             network: Network::None,
             netlink: false,
             capabilities: Vec::new(),

@@ -143,6 +143,57 @@ pub struct SessionKind<'a> {
     pub service: &'a str,
 }
 
+/// A person's desktop session: of class `user`, opened through the PAM
+/// service of the desktop module's session unit, `atomos-desktop`. The one
+/// identity of it every service that judges a desktop's caller reads -- the
+/// login daemon, the polkit agent and the realtime grant (archreview-r38
+/// addendum to the brief sessionunits) -- so that a change of its class is
+/// one line.
+pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
+    class: "user",
+    service: "atomos-desktop",
+};
+
+/// A unit of the system's manager run directly in a user's session slice
+/// ([`unit::session_slices`]), a group of root's that no process of the
+/// user's can join (D-20261223-0720-3, D-20261223-0822): what a
+/// [`Rule::SessionUnit`] admits a process of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionUnit<'a> {
+    /// A system unit of its own run as its user -- the login screen:
+    /// `user-<uid>-session.slice/<name>`. Its name is one component of a
+    /// path, as a [`UserUnit`]'s are, or refused before any file is read
+    /// ([`Refusal::Unnamable`]).
+    Own(&'a str),
+    /// The person's instance of a session service:
+    /// `user-<uid>-session.slice/<name>@<uid>.service`
+    /// ([`unit::SessionService::instance`]). Its name was checked as it was
+    /// made, as the build makes each constant of it ([`unit::PIPEWIRE`]).
+    Person(unit::SessionService),
+}
+
+impl<'a> SessionUnit<'a> {
+    /// Its name, as `atomos-greeter.service`, or the session service's, as
+    /// `pipewire.service`.
+    #[must_use]
+    pub const fn name(&self) -> &'a str {
+        match self {
+            Self::Own(name) => name,
+            Self::Person(service) => service.word(),
+        }
+    }
+
+    /// Its control group for user `uid`, as [`unit::session_group`] writes
+    /// it: the person's instance for a session service.
+    #[must_use]
+    pub fn group(&self, uid: u32) -> String {
+        match self {
+            Self::Own(name) => unit::session_group(uid, name),
+            Self::Person(service) => unit::session_group(uid, &service.instance(uid)),
+        }
+    }
+}
+
 /// A process found in a session that may ask.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InSession {
@@ -176,10 +227,11 @@ pub enum Rule<'a> {
     PersonUnit(UserUnit<'a>),
     /// A process of an open logind session of this kind, in this role.
     Session(SessionKind<'a>, Role),
-    /// A process of this system unit, run directly in its own user's
-    /// session slice ([`unit::session_group`]): a part of a session the
-    /// image runs as a unit of its own -- the login screen.
-    SessionUnit(&'a str),
+    /// A process of this unit of the system's, run directly in its own
+    /// user's session slice ([`SessionUnit::group`]): a part of a session
+    /// the image runs as a unit of its own -- the login screen -- or the
+    /// person's instance of a session service -- the sound server.
+    SessionUnit(SessionUnit<'a>),
     /// A process of the person in front of the machine: its session in
     /// the foreground of a seat, opened at the machine.
     ActiveLocalSession,
@@ -793,8 +845,8 @@ mod tests {
     use atomos_testkit::peers::written;
 
     use super::{
-        Caller, InSession, Refusal, Roots, Rule, SessionKind, User, UserUnit, absent, group_of,
-        judged_session_process, manager_group, present,
+        Caller, InSession, Refusal, Roots, Rule, SessionKind, SessionUnit, User, UserUnit, absent,
+        group_of, judged_session_process, manager_group, present, unit,
     };
 
     /// Verifies: REQ-PERM-172. Technique: fault-injection. Oracle: specification.
@@ -1173,6 +1225,72 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn a_session_service_s_group_is_its_person_s_instance_in_her_session_slice() {
+        assert_eq!(
+            SessionUnit::Person(unit::PIPEWIRE).group(1000),
+            "/user.slice/user-1000.slice/user-1000-session.slice/pipewire@1000.service"
+        );
+        assert_eq!(
+            SessionUnit::Person(unit::PIPEWIRE).name(),
+            "pipewire.service"
+        );
+        assert_eq!(SessionUnit::Own(SCREEN).name(), SCREEN);
+    }
+
+    #[test]
+    fn a_unit_named_as_a_session_service_outside_its_root_owned_group_is_refused() {
+        // Requirement (D-20261223-0822; the brief sessionunits: "a client
+        // in a same-named unit outside the slices is refused by
+        // atomos-peer"): a session service is judged by the person's
+        // instance's group in her root-owned session slice alone, never by
+        // its name. Technique: equivalence partitioning of where a unit of
+        // the service's name runs -- each slice of the person's own manager
+        // and directly below it, her user slice beside the session slice,
+        // the session slice by the template's bare name, another person's
+        // instance -- the instance's own group the control. Oracle:
+        // systemd.special(7), user@.service(5): the person's manager and
+        // its slices are groups the person owns.
+        let at = tempfile::tempdir().expect("a directory");
+        let at = at.path().join("roots");
+        for service in [unit::PIPEWIRE, unit::PIPEWIRE_PULSE] {
+            let allowed = [Rule::SessionUnit(SessionUnit::Person(service))];
+            let name = service.word();
+            let stem = name.trim_end_matches(".service");
+            let manager = "/user.slice/user-1000.slice/user@1000.service";
+            for group in [
+                format!("{manager}/session.slice/{name}"),
+                format!("{manager}/app.slice/{name}"),
+                format!("{manager}/{name}"),
+                format!("/user.slice/user-1000.slice/{stem}@1000.service"),
+                format!("/user.slice/user-1000.slice/user-1000-session.slice/{name}"),
+                format!("/user.slice/user-1001.slice/user-1001-session.slice/{stem}@1001.service"),
+            ] {
+                let roots = rooted(&at, Some("active"), &[&group]);
+                assert!(
+                    matches!(
+                        super::judged_process(1000, 42, &roots, &allowed),
+                        Err(Refusal::Unadmitted {
+                            uid: 1000,
+                            pid: Some(42),
+                            ..
+                        })
+                    ),
+                    "{group}"
+                );
+            }
+            let roots = rooted(
+                &at,
+                Some("active"),
+                &[&SessionUnit::Person(service).group(1000)],
+            );
+            assert!(
+                super::judged_process(1000, 42, &roots, &allowed).is_ok(),
+                "{name}"
+            );
+        }
+    }
+
     // Requirement: a caller whose process the kernel cannot name is judged
     // by nothing of its process (R22.35). Technique: each answer of
     // getsockopt(SO_PEERPIDFD) a connection can have; oracle: socket(7)
@@ -1359,7 +1477,7 @@ mod tests {
         let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
         Caller::of(&near)
             .expect("named by the kernel")
-            .admitted(roots, &[Rule::SessionUnit(unit)])
+            .admitted(roots, &[Rule::SessionUnit(SessionUnit::Own(unit))])
     }
 
     /// Writes that the group of [`SCREEN`] in user `uid`'s session slice

@@ -71,6 +71,14 @@ impl Drop for Desktop {
 }
 
 impl Desktop {
+    /// Ends the login that keeps `ada`'s session there, as dropping the
+    /// value does -- its program hung up with its terminal --: for a step
+    /// that asks what is left once her session ends.
+    pub(crate) fn ended_her_held_login(&mut self) {
+        let _ = self.session.kill();
+        let _ = self.session.wait();
+    }
+
     /// What `script` says, run by `user`; the test fails where it fails.
     fn run(&self, user: &str, script: &str) -> String {
         let key = if user == "root" {
@@ -283,8 +291,12 @@ pub(crate) fn a_desktop_with(
         )]
         std::thread::sleep(Duration::from_secs(3));
     }
+    // On a terminal of its own (`-tt`), so that its program is hung up as
+    // its connection ends: a session's processes outlive its end
+    // otherwise (`KillUserProcesses=no`, logind's default), and her session
+    // with them.
     let session = atomos_testkit::run::command("ssh")
-        .args(["-q", "-n", "-i"])
+        .args(["-q", "-n", "-tt", "-i"])
         .arg(&key)
         .args([
             "-o",

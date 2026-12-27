@@ -9,6 +9,208 @@ context.properties = {
     # Where no client asks for another: at most some 47 cycles a second.
     default.clock.quantum       = 1024
 }
+== /etc/systemd/system/pipewire-pulse@36398.service  file, 0644, 0:0
+# Written by atomos: the pipewire-pulse@36398 service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=PipeWire's PulseAudio server of the person
+BindsTo=user-runtime-dir@36398.service pipewire@36398.service
+Wants=user@36398.service
+After=user-runtime-dir@36398.service user@36398.service pipewire@36398.service
+
+[Service]
+Type=exec
+Slice=user-36398-session.slice
+ExecStart=/usr/bin/pipewire-pulse
+Restart=always
+User=ada
+Group=ada
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_RUNTIME_DIR=/run/pipewire-pulse-36398/runtime
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/pipewire-pulse-36398/runtime/bus
+RuntimeDirectory=pipewire-pulse-36398
+RuntimeDirectoryMode=0700
+BindPaths=/run/user/36398:/run/pipewire-pulse-36398/runtime
+InaccessiblePaths=-/run/pipewire-pulse-36398/runtime/systemd
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateUsers=yes
+PrivateIPC=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.5
+
+[Install]
+WantedBy=pipewire@36398.service
+X-AtomosStartedBecause=a client of the person's sound server starts with it, after a crash too
+== /etc/systemd/system/pipewire@36398.service  file, 0644, 0:0
+# Written by atomos: the pipewire@36398 service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=PipeWire, the person's sound and video server
+BindsTo=user-runtime-dir@36398.service
+Wants=user@36398.service
+After=user-runtime-dir@36398.service user@36398.service
+
+[Service]
+Type=exec
+Slice=user-36398-session.slice
+ExecStart=/usr/bin/pipewire
+Restart=always
+User=ada
+Group=ada
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_RUNTIME_DIR=/run/pipewire-36398/runtime
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/pipewire-36398/runtime/bus
+RuntimeDirectory=pipewire-36398
+RuntimeDirectoryMode=0700
+BindPaths=/run/user/36398:/run/pipewire-36398/runtime
+InaccessiblePaths=-/run/pipewire-36398/runtime/systemd
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=char-alsa rw
+DeviceAllow=char-video4linux rw
+DeviceAllow=char-media rw
+PrivateUsers=yes
+PrivateIPC=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.5
+
+[Install]
+WantedBy=user-runtime-dir@36398.service
+X-AtomosStartedBecause=the person's sound server runs from their first login to their last
+== /etc/systemd/system/pipewire@36398.service.wants/pipewire-pulse@36398.service  link to ../pipewire-pulse@36398.service, 0777, 0:0
+== /etc/systemd/system/pipewire@36398.service.wants/wireplumber@36398.service  link to ../wireplumber@36398.service, 0777, 0:0
+== /etc/systemd/system/user-runtime-dir@36398.service.wants/pipewire@36398.service  link to ../pipewire@36398.service, 0777, 0:0
+== /etc/systemd/system/wireplumber@36398.service  file, 0644, 0:0
+# Written by atomos: the wireplumber@36398 service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=WirePlumber, the person's sound and video session manager
+BindsTo=user-runtime-dir@36398.service pipewire@36398.service
+Wants=user@36398.service atomos-session-places-ada.service
+After=user-runtime-dir@36398.service user@36398.service pipewire@36398.service atomos-session-places-ada.service
+
+[Service]
+Type=exec
+Slice=user-36398-session.slice
+ExecStart=/usr/bin/wireplumber
+Restart=always
+User=ada
+Group=ada
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
+Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_RUNTIME_DIR=/run/wireplumber-36398/runtime
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/wireplumber-36398/runtime/bus
+Environment=XDG_STATE_HOME=/run/wireplumber-36398/state
+RuntimeDirectory=wireplumber-36398
+RuntimeDirectoryMode=0700
+BindPaths=/run/user/36398:/run/wireplumber-36398/runtime
+BindPaths=-/home/ada/.local/state/wireplumber:/run/wireplumber-36398/state/wireplumber
+InaccessiblePaths=-/run/wireplumber-36398/runtime/systemd
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=char-alsa rw
+DeviceAllow=char-video4linux rw
+DeviceAllow=char-media rw
+PrivateUsers=yes
+PrivateIPC=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.9
+
+[Install]
+WantedBy=pipewire@36398.service
+X-AtomosStartedBecause=a client of the person's sound server starts with it, after a crash too
 == /etc/wireplumber/wireplumber.conf.d/60-atomos-media.conf  file, 0644, 0:0
 # Written by atomos: what WirePlumber is told of the image: no portal's permission store, and Bluetooth where PipeWire's plugin is (media).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -30,164 +232,64 @@ monitor.alsa.rules = [
     actions = { update-props = { session.suspend-timeout-seconds = 5 } }
   }
 ]
-== /usr/lib/systemd/user/default.target.wants/pipewire-pulse.service  link to ../pipewire-pulse.service, 0777, 0:0
-== /usr/lib/systemd/user/default.target.wants/pipewire.service  link to ../pipewire.service, 0777, 0:0
-== /usr/lib/systemd/user/pipewire-pulse.service.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of the user unit pipewire-pulse.service.
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-# pipewire-pulse.service serves a person: no system account's service manager -- root's,
-# nobody's -- starts it. A unit skipped for a condition is no failure.
-ConditionUser=!@system
-ConditionUser=!nobody
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
 
-[Service]
-# PipeWire's PulseAudio server, for programs that speak PulseAudio's protocol, on a
-# unix socket in the person's runtime directory, with no network.
-#
-# The unit is a package's, run by the person's own service manager; this is
-# what such a manager can lay on it that the service lives with (decision 0220).
-NoNewPrivileges=yes
-PrivateUsers=yes
-ProtectSystem=strict
-ProtectHome=read-only
-PrivateTmp=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RestrictRealtime=yes
-PrivateIPC=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-MemoryDenyWriteExecute=yes
-CapabilityBoundingSet=
-UMask=0077
-KeyringMode=private
-InaccessiblePaths=-%t/systemd
-ReadWritePaths=%t/pulse
-SystemCallArchitectures=
-SystemCallArchitectures=native
-SystemCallFilter=
-SystemCallFilter=@system-service
-SystemCallFilter=~@privileged
-SystemCallErrorNumber=EPERM
-RestrictAddressFamilies=
-RestrictAddressFamilies=AF_UNIX
-PrivateNetwork=yes
-== /usr/lib/systemd/user/pipewire-pulse.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of the user unit pipewire-pulse.socket.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-# pipewire-pulse.socket serves a person: no system account's service manager -- root's,
-# nobody's -- starts it. A unit skipped for a condition is no failure.
-ConditionUser=!@system
-ConditionUser=!nobody
-== /usr/lib/systemd/user/pipewire.service.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of the user unit pipewire.service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-# pipewire.service serves a person: no system account's service manager -- root's,
-# nobody's -- starts it. A unit skipped for a condition is no failure.
-ConditionUser=!@system
-ConditionUser=!nobody
+# The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
+enable fstrim.timer
 
-[Service]
-# PipeWire moves every stream of sound and video between the person's programs and
-# the devices, on unix sockets in the person's runtime directory, with no network.
-#
-# The unit is a package's, run by the person's own service manager; this is
-# what such a manager can lay on it that the service lives with (decision 0220).
-NoNewPrivileges=yes
-PrivateUsers=yes
-ProtectSystem=strict
-ProtectHome=read-only
-PrivateTmp=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RestrictRealtime=yes
-PrivateIPC=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-MemoryDenyWriteExecute=yes
-CapabilityBoundingSet=
-UMask=0077
-KeyringMode=private
-InaccessiblePaths=-%t/systemd
-SystemCallArchitectures=
-SystemCallArchitectures=native
-SystemCallFilter=
-SystemCallFilter=@system-service
-SystemCallFilter=~@privileged
-SystemCallErrorNumber=EPERM
-RestrictAddressFamilies=
-RestrictAddressFamilies=AF_UNIX
-PrivateNetwork=yes
-== /usr/lib/systemd/user/pipewire.service.wants/wireplumber.service  link to ../wireplumber.service, 0777, 0:0
-== /usr/lib/systemd/user/pipewire.socket.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of the user unit pipewire.socket.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-# pipewire.socket serves a person: no system account's service manager -- root's,
-# nobody's -- starts it. A unit skipped for a condition is no failure.
-ConditionUser=!@system
-ConditionUser=!nobody
+# The units the firewall module runs:
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
+enable nftables.service
 
-[Socket]
-# pipewire.service locks each of its sockets by a file beside it,
-# which it cannot make in its read-only runtime directory: made here,
-# by the person's manager, with the sockets (decision 0220).
-ExecStartPre=/usr/bin/touch %t/pipewire-0.lock %t/pipewire-0-manager.lock
-== /usr/lib/systemd/user/sockets.target.wants/pipewire-pulse.socket  link to ../pipewire-pulse.socket, 0777, 0:0
-== /usr/lib/systemd/user/sockets.target.wants/pipewire.socket  link to ../pipewire.socket, 0777, 0:0
-== /usr/lib/systemd/user/wireplumber.service.d/90-atomos-hardening.conf  file, 0644, 0:0
-# Written by atomos: the hardening of the user unit wireplumber.service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-# wireplumber.service serves a person: no system account's service manager -- root's,
-# nobody's -- starts it. A unit skipped for a condition is no failure.
-ConditionUser=!@system
-ConditionUser=!nobody
+# The units the health module runs:
+enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
+enable smartmontools.service
 
-[Service]
-# WirePlumber, PipeWire's session manager, finds the devices as udev announces them
-# (AF_NETLINK) and keeps the person's choices of devices and volumes in its state.
-# Bluetooth headsets, and the family they need, are M22.20's to add.
-#
-# The unit is a package's, run by the person's own service manager; this is
-# what such a manager can lay on it that the service lives with (decision 0220).
-NoNewPrivileges=yes
-PrivateUsers=yes
-ProtectSystem=strict
-ProtectHome=read-only
-PrivateTmp=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RestrictRealtime=yes
-PrivateIPC=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-MemoryDenyWriteExecute=yes
-CapabilityBoundingSet=
-UMask=0077
-KeyringMode=private
-InaccessiblePaths=-%t/systemd
-SystemCallArchitectures=
-SystemCallArchitectures=native
-SystemCallFilter=
-SystemCallFilter=@system-service
-SystemCallFilter=~@privileged
-SystemCallErrorNumber=EPERM
-RestrictAddressFamilies=
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
-StateDirectory=wireplumber
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
+enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
+enable keyboard-setup.service
+
+# The units the media module runs:
+enable pipewire-pulse@.service 36398
+enable pipewire@.service 36398
+enable wireplumber@.service 36398
+
+# The units the setup module runs:
+enable atomos-setup.service
+
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
+# The units the storage module runs:
+enable atomos-session-places-ada.service
+
+# The units the systemd-unit module runs:
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
+enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
+enable atomos-time.service
+
+# The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
+enable systemd-boot-check-no-failures.service
+
+disable *

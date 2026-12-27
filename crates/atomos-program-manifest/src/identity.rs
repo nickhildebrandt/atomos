@@ -624,9 +624,8 @@ pub enum Slice {
     Layer,
     /// The slice of the account of this id that it runs as,
     /// `user-<uid>.slice` under `user.slice` (`systemd.special(7)`): a
-    /// program a seat session runs as its account -- a kiosk's -- or a
-    /// unit of a person's session run by the system manager -- the session
-    /// manager's --, which is that account's work, counted and bounded with
+    /// program a seat session runs as its account -- a kiosk's --, which is
+    /// that account's work, counted and bounded with
     /// everything else of it, as a person's programs live in the person's
     /// user slice (D-20261223-0720-3). Where that bound kills a process of it, the
     /// kernel kills every other process of it in the same act
@@ -642,7 +641,7 @@ pub enum Slice {
     /// `user-<uid>-session.slice` inside that account's own slice
     /// (`atomos_peer::unit::session_slice`): a program of a person's
     /// session the system's manager starts as the person -- the shell's
-    /// parts -- held as the person's work with the rest of it
-    /// (D-20261223-0720-3, D-20261223-0822).
+    /// parts, the session manager, the sound stack -- held as the person's
+    /// work with the rest of it (D-20261223-0720-3, D-20261223-0822).
     Session(u32),
 }

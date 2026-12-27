@@ -195,9 +195,10 @@ impl Device {
         Self::Gpio,
     ];
 
-    /// Its row of the vocabulary.
+    /// Its row of the vocabulary: what a unit granted it is given, which
+    /// a module that grants it reads in a constant too.
     #[must_use]
-    pub fn grant(self) -> &'static Grant {
+    pub const fn grant(self) -> &'static Grant {
         match self {
             Self::Gpu => &GPU,
             Self::Audio => &AUDIO,

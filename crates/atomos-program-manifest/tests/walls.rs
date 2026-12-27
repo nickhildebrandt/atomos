@@ -14,8 +14,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Command, Device, Exception, Group,
-    GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonBus, ProgramManifest, RENDER_NODES,
-    Restart, Root, Screen, Session, SystemCalls, User, facts,
+    GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonBus, PersonsOwn, ProgramManifest,
+    RENDER_NODES, Restart, Root, Screen, Session, SessionEnvironment, SystemCalls, User, facts,
 };
 
 use common::plain;
@@ -246,6 +246,64 @@ fn netlink_is_added_to_what_the_network_opens_and_said_once() {
     );
 }
 
+/// Requirement (decision 0220, D-20261223-0822): a program of a person's
+/// session talks on the person's bus, a local socket, whatever else it
+/// reaches -- the sound stack's session manager hears udev by netlink in
+/// the machine's namespace and talks on the bus. Technique: partition by
+/// network, with and without the person's own. Oracle: the person's bus is
+/// a socket bound to a path (dbus-daemon(1)), opened as `AF_UNIX`.
+#[test]
+fn a_program_of_a_person_s_session_opens_a_local_socket_beside_its_network_s() {
+    let own = |network| ProgramManifest {
+        network,
+        user: User::Fixed("ada".to_owned()),
+        persons_own: Some(PersonsOwn {
+            uid: 1000,
+            home: "/home/ada".to_owned(),
+            places: &[],
+            runtime: true,
+        }),
+        ..plain()
+    };
+    assert_eq!(
+        own(Network::Kernel).walls().families(),
+        [AddressFamily::Netlink, AddressFamily::Unix]
+    );
+    assert_eq!(own(Network::Unix).walls().families(), [AddressFamily::Unix]);
+    assert_eq!(own(Network::None).walls().families(), [AddressFamily::Unix]);
+    // The control: without the person's own, the kernel's view alone.
+    let kernel = ProgramManifest {
+        network: Network::Kernel,
+        ..plain()
+    };
+    assert_eq!(kernel.walls().families(), [AddressFamily::Netlink]);
+}
+
+/// Requirement (01-sessionunits item 4): the session's environment is one
+/// typed list, each variable once, in a fixed order. Technique: one list
+/// read back whole. Oracle: the variables' own documents --
+/// `WAYLAND_DISPLAY` (wayland-client), `XDG_SESSION_TYPE` (`pam_systemd(8)`),
+/// `GSETTINGS_SCHEMA_DIR` (GIO's `GSettingsSchemaSource`) and
+/// `GST_PLUGIN_FEATURE_RANK` (GStreamer's running guide).
+#[test]
+fn the_session_s_environment_says_each_variable_once_in_its_order() {
+    let session = SessionEnvironment {
+        display: "/run/desk/wayland-1".to_owned(),
+        schemas: "/usr/share/schemas".to_owned(),
+        decoder_ranks: "vp8dec:NONE".to_owned(),
+    };
+    assert_eq!(
+        session.variables(),
+        [
+            ("WAYLAND_DISPLAY", "/run/desk/wayland-1"),
+            ("XDG_SESSION_TYPE", "wayland"),
+            ("GSETTINGS_SCHEMA_DIR", "/usr/share/schemas"),
+            ("GST_PLUGIN_FEATURE_RANK", "vp8dec:NONE"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    );
+}
+
 /// A session on console 2 through the PAM service `kiosk`, drawn by
 /// `screen`.
 fn session(screen: Screen) -> Session {
@@ -439,6 +497,24 @@ fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
         ]
     );
     assert_eq!(values(&reach, "PrivateDevices"), ["yes"]);
+}
+
+#[test]
+fn a_user_namespace_and_an_ipc_namespace_of_its_own_are_written_where_asked_alone() {
+    // Requirement (archreview-r129 R129-2): a program granted a user
+    // namespace and an IPC namespace of its own says both, and one that
+    // asks for none says neither. Technique: partition of the switch.
+    // Oracle: systemd.exec(5)'s `PrivateUsers=` and `PrivateIPC=`.
+    for on in [false, true] {
+        let program = ProgramManifest {
+            private_users_and_ipc: on,
+            ..plain()
+        };
+        let reach = program.walls().reach();
+        let written = if on { vec!["yes"] } else { Vec::new() };
+        assert_eq!(values(&reach, "PrivateUsers"), written, "{on}");
+        assert_eq!(values(&reach, "PrivateIPC"), written, "{on}");
+    }
 }
 
 #[test]

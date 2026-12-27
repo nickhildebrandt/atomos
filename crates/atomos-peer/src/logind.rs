@@ -108,9 +108,10 @@ pub fn display(text: &str) -> Option<&str> {
 /// The display session of person `uid`, as logind's record of them under
 /// `users` (`/run/systemd/users` on a machine) names it: none where it
 /// names none, or the record is not there or cannot be read -- as
-/// `sd_uid_get_display(3)` answers no session then. The one way a program
-/// of atomos's finds a person's graphical session: the settings daemon, and
-/// polkitd's placement of a subject ([`crate::admission::placed_session`]).
+/// `sd_uid_get_display(3)` answers no session then. For showing alone --
+/// the settings daemon's own session --, never for deciding access: a
+/// judge reads the record so that one that does not read is said
+/// ([`crate::admission::placed_session`]).
 #[must_use]
 pub fn display_of(users: &std::path::Path, uid: u32) -> Option<String> {
     std::fs::read_to_string(users.join(uid.to_string()))

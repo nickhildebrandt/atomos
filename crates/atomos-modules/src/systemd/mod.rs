@@ -54,8 +54,6 @@ mod timers;
 
 pub mod exposure;
 mod sayable;
-// A package's services of a person's, confined by a drop-in.
-mod user_daemon;
 
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS, STOP_ANSWERED};
 use atomos_config::expectations::GENERATORS;
@@ -101,7 +99,6 @@ pub use timers::{
     Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, timer, watch,
     watched_by, written_by_deadline,
 };
-pub use user_daemon::{UserDaemon, harden_user};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("systemd-unit");

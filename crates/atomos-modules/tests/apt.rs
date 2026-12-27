@@ -531,10 +531,11 @@ fn whose_policy_names_the_supplicant(
 }
 
 /// What maintainer scripts decide, as the image keeps it: an identity they
-/// made is not kept, a user unit they enabled is.
+/// made is not kept, and a user unit whose file is left unpacked is
+/// enabled by none.
 fn what_scripts_decide(
     for_identity: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    for_user_units: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    for_user_units: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> Vec<(String, bool)> {
     let mut claims = Vec::new();
@@ -561,23 +562,42 @@ fn what_scripts_decide(
     }
 
     // A package that enables a *user* unit. §12a says whether a shipped unit
-    // starts is this project's decision, for every person's manager as for
-    // the system's (Q-398): `pipewire`'s maintainer script runs
-    // `deb-systemd-helper --user enable` inside the sandbox, and the link it
-    // makes under `/etc/systemd/user` is taken back as a system unit's is --
-    // the unit itself stays, for the media module to enable through the unit
-    // builder. It is the cheapest package that does it.
-    match install_of(for_user_units, sandbox, &["pipewire"]) {
-        Ok(tree) => claims.push((
-            "a package's script does not decide that a user unit starts: its link is taken \
-             back and the unit kept"
-                .to_owned(),
-            tree.entry("/etc/systemd/user/sockets.target.wants/pipewire.socket")
-                .is_none()
-                && tree
-                    .entry("/usr/lib/systemd/user/pipewire.socket")
-                    .is_some(),
-        )),
+    // starts is this project's decision: `pipewire`'s maintainer script runs
+    // `deb-systemd-helper --user enable` for its units of a person's own
+    // service manager, which dpkg's settings leave unpacked -- the media
+    // module runs the sound stack as units of the system's manager
+    // (D-20261223-0822). What the script makes of units that are not there
+    // is measured here, inside a sandbox as on a build: the person's unit
+    // directories hold what they held before, nothing of the package's.
+    match install_of(for_user_units.clone(), sandbox, &["pipewire"]) {
+        Ok(tree) => {
+            let person_s = |entries: &std::collections::BTreeMap<
+                String,
+                atomos_modulekit::rootfs::Entry,
+            >|
+             -> Vec<String> {
+                entries
+                    .keys()
+                    .map(|path| format!("/{path}"))
+                    .filter(|path| {
+                        path.starts_with("/etc/systemd/user/")
+                            || path.starts_with("/usr/lib/systemd/user/")
+                    })
+                    .collect()
+            };
+            let before = person_s(for_user_units);
+            let added: Vec<String> = person_s(tree.entries())
+                .into_iter()
+                .filter(|path| !before.contains(path))
+                .collect();
+            claims.push((
+                format!(
+                    "a package whose units of a person's own manager are left unpacked adds \
+                     these to that manager: {added:?}"
+                ),
+                added.is_empty(),
+            ));
+        }
         Err(error) => claims.push((format!("installing pipewire: {}", said(&error)), false)),
     }
     claims
@@ -1883,7 +1903,7 @@ fn run() -> ExitCode {
         check(claim, ok);
     }
 
-    for (claim, ok) in what_scripts_decide(for_identity, for_user_units, &given)
+    for (claim, ok) in what_scripts_decide(for_identity, &for_user_units, &given)
         .into_iter()
         .chain(what_owners_debian_gives(for_owners, &given))
         .chain(who_the_answers_say(for_answers, &sandbox))

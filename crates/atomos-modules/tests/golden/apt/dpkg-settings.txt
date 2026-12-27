@@ -100,6 +100,18 @@ path-exclude /usr/lib/systemd/system/alsa-state.service
 path-exclude /usr/lib/systemd/system/sound.target.wants/alsa-restore.service
 path-exclude /usr/lib/systemd/system/sound.target.wants/alsa-state.service
 
+# PipeWire's, WirePlumber's and the PulseAudio server's units for a
+# person's own service manager, and PipeWire's filter chain beside them,
+# which Debian enables for every person and nothing configures a chain of:
+# the system's manager runs the sound stack as each person, one unit of
+# atomos's for each program in the person's session slice (the media
+# module, D-20261223-0822), so that one unit runs each program and the
+# person's manager runs none. Without their files, their packages' scripts
+# enable nothing.
+path-exclude /usr/lib/systemd/user/pipewire*
+path-exclude /usr/lib/systemd/user/wireplumber*
+path-exclude /usr/lib/systemd/user/filter-chain.service
+
 # Files of packages that stay which no atomos machine runs, or whose work
 # atomos does itself (the owner, D-20261226-1707). Each package keeps the
 # rest.

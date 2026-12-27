@@ -247,7 +247,8 @@ impl PersonsOwn {
     /// The variables a program of the session finds what it sees by, below
     /// `at`, the unit's own runtime directory: its runtime directory and its
     /// bus, where it sees them, and the base directory of each place's,
-    /// once.
+    /// once. The bus's address holds `at` as it is, which the unit writer
+    /// holds to the bytes a D-Bus address carries unescaped.
     #[must_use]
     pub fn environment(&self, at: &str) -> Vec<(String, String)> {
         let mut variables = Vec::new();
@@ -294,5 +295,46 @@ impl PersonsOwn {
                 )
             }))
             .collect()
+    }
+}
+
+/// What every program of a person's graphical session is told of the
+/// session by its environment (environ(7)): one typed list, rendered into
+/// each unit that runs a program of the session -- a unit of the system's
+/// manager in the person's session slice
+/// ([`crate::ProgramManifest::environment`]) and, until the apps leave it,
+/// a unit of the person's own manager; the compositor's unit, the session
+/// itself, which makes the display, is told none of it -- so that the session
+/// says each variable once and in one place, and no file the person's
+/// manager alone reads (`environment.d(5)`) says it beside them. Where the
+/// program runs and what of the person's it sees is told by
+/// [`PersonsOwn::environment`]; this is what the session is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionEnvironment {
+    /// The compositor's socket, by its path (`WAYLAND_DISPLAY`).
+    pub display: String,
+    /// Where the session's settings schemas are, the kit's beside
+    /// Debian's (`GSETTINGS_SCHEMA_DIR`).
+    pub schemas: String,
+    /// GStreamer's ranks of the features no player may autoplug
+    /// (`GST_PLUGIN_FEATURE_RANK`, R22.18).
+    pub decoder_ranks: String,
+}
+
+impl SessionEnvironment {
+    /// Each variable and its value, in a fixed order: the display, the
+    /// session's type -- Wayland, the one atomos's sessions are --, the
+    /// schemas and the ranks.
+    #[must_use]
+    pub fn variables(&self) -> Vec<(String, String)> {
+        [
+            ("WAYLAND_DISPLAY", self.display.as_str()),
+            ("XDG_SESSION_TYPE", "wayland"),
+            ("GSETTINGS_SCHEMA_DIR", self.schemas.as_str()),
+            ("GST_PLUGIN_FEATURE_RANK", self.decoder_ranks.as_str()),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .collect()
     }
 }

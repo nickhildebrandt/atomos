@@ -796,34 +796,38 @@ done
 echo uuids: $uuids
 ";
 
-/// A session's PipeWire as `ada` starts it, WirePlumber told to hold
-/// Bluetooth whatever seat the session is on -- an SSH session is on none
-/// --; then [`ENDPOINTS_AWAITED`], and [`PIPEWIRE_SAID`].
-const PIPEWIRE: &str = "\
-mkdir -p ~/.config/wireplumber/wireplumber.conf.d
+/// WirePlumber told to hold Bluetooth whatever seat the session is on --
+/// an SSH session is on none --, in the machine's own configuration, which
+/// its unit reads (it sees no home): written by root, and ada's WirePlumber
+/// started again where it runs still, so that it reads it; where it does
+/// not, her next login starts it with it.
+const SEATLESS: &str = "\
+mkdir -p /etc/wireplumber/wireplumber.conf.d
 printf 'wireplumber.profiles = {\\n  main = {\\n    monitor.bluez.seat-monitoring = disabled\\n  }\\n}\\n' \\
-  > ~/.config/wireplumber/wireplumber.conf.d/80-atomos-test.conf
-export XDG_RUNTIME_DIR=/run/user/$(id -u)
-systemctl --user start pipewire.socket pipewire.service wireplumber.service 2>&1
+  > /etc/wireplumber/wireplumber.conf.d/80-atomos-test.conf
+systemctl try-restart wireplumber@$(id -u ada).service
 ";
 
-/// The sound services' states and their journal, once PipeWire's
-/// endpoints are awaited.
+/// The sound services' states and their journal -- ada's units of the
+/// system's manager --, once PipeWire's endpoints are awaited.
 const PIPEWIRE_SAID: &str = "\
-echo pipewire: $(systemctl --user show -P ActiveState pipewire.service)
-echo wireplumber: $(systemctl --user show -P ActiveState wireplumber.service)
-journalctl --user -b --no-pager -o short-monotonic -u wireplumber.service -u pipewire.service | tail -n 60
+echo pipewire: $(systemctl show -P ActiveState pipewire@$(id -u).service)
+echo wireplumber: $(systemctl show -P ActiveState wireplumber@$(id -u).service)
+journalctl -b --no-pager -o short-monotonic -u wireplumber@$(id -u).service -u pipewire@$(id -u).service | tail -n 60
 ";
 
 /// PipeWire's media endpoints held by the confined `bluetoothd`, once a
-/// session's PipeWire runs: what [`PIPEWIRE`], [`ENDPOINTS_AWAITED`] and
-/// [`PIPEWIRE_SAID`] say, as `ada` by `key`.
-pub(crate) fn pipewire_s_endpoints_held(port: u16, key: &Path) {
+/// session's PipeWire runs: WirePlumber told [`SEATLESS`] by root's `root`,
+/// then what [`ENDPOINTS_AWAITED`] and [`PIPEWIRE_SAID`] say, as `ada` by
+/// `key`: her login starts her sound stack's units.
+pub(crate) fn pipewire_s_endpoints_held(port: u16, root: &Path, key: &Path) {
+    let (told, said) = super::login::logged_in_as("root", port, root, SEATLESS);
+    assert!(told, "WirePlumber was not told to hold Bluetooth:\n{said}");
     let (_, said) = super::login::logged_in_as(
         "ada",
         port,
         key,
-        &within_a_start(&format!("{PIPEWIRE}{ENDPOINTS_AWAITED}{PIPEWIRE_SAID}")),
+        &within_a_start(&format!("{ENDPOINTS_AWAITED}{PIPEWIRE_SAID}")),
     );
     println!("{said}");
     let uuids = words_after(&said, "uuids:");
@@ -915,7 +919,7 @@ fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairin
     invited_over_the_machine_s_bus(port, &root);
     let (_, monitoring) = logged_in_as("root", port, &root, MONITOR);
     says(&monitoring, "monitoring: active");
-    pipewire_s_endpoints_held(port, &ada);
+    pipewire_s_endpoints_held(port, &root, &ada);
     // BLE-MIDI (M4.179): WirePlumber's server is off, its device
     // enumeration not -- registered on each controller and read back by
     // `bluetoothd`, which answered none of it with an error -- so a

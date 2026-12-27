@@ -540,6 +540,17 @@ pub const COMPOSITOR_HOME_PLACES: [HomePlace; 1] = [HomePlace {
 /// person's and `0700`, before the session starts.
 pub const SESSION_HOME_PLACES: [&[HomePlace]; 2] = [&SHELL_HOME_PLACES, &COMPOSITOR_HOME_PLACES];
 
+/// The places of the person's home the sound stack's session manager,
+/// WirePlumber, sees: its state -- the devices and volumes the person
+/// chose -- written, and no other (decision 0220). Its unit's binds and the
+/// rule that makes the place, the person's and `0700`, before the person's
+/// first login are each written from this list, as [`SHELL_HOME_PLACES`]'.
+pub const SOUND_HOME_PLACES: [HomePlace; 1] = [HomePlace {
+    base: HomeBase::State,
+    name: "wireplumber",
+    writes: true,
+}];
+
 impl Program {
     /// Whether the effect stage builds it for a machine's test, the way it
     /// ships: every program an image carries, and one not carried yet that
@@ -735,8 +746,9 @@ pub fn every_image() -> [&'static Program; 5] {
 mod tests {
     use super::{
         CLOCKS, COMPOSITOR_HOME_PLACES, Datum, HomeBase, POWER, Program, Reach, Role, SETTINGSD,
-        SHELL, SHELL_HOME_PLACES, SHELL_PARTS, SHELL_UNITS, SYSTEM_SETTINGS, TEXT_EDITOR, UNITS,
-        applications, beside, closure, desktop, desktop_of, every_image, joined, program,
+        SHELL, SHELL_HOME_PLACES, SHELL_PARTS, SHELL_UNITS, SOUND_HOME_PLACES, SYSTEM_SETTINGS,
+        TEXT_EDITOR, UNITS, applications, beside, closure, desktop, desktop_of, every_image,
+        joined, program,
     };
 
     /// A program of the test's own: an internal service of the session with
@@ -847,6 +859,20 @@ mod tests {
         assert_eq!(
             state.seen_below("/run/atomos-desktop"),
             "/run/atomos-desktop/state/atomos-compositor"
+        );
+        assert_eq!(
+            SOUND_HOME_PLACES.map(|place| (
+                place.path("/home/ada"),
+                place.base.variable(),
+                place.base.word(),
+                place.writes
+            )),
+            [(
+                "/home/ada/.local/state/wireplumber".to_owned(),
+                "XDG_STATE_HOME",
+                "state",
+                true
+            )]
         );
     }
 

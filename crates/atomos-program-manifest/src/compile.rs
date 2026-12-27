@@ -75,7 +75,10 @@ impl Walls<'_> {
     /// ready (`sd_notify`) from the machine's own network namespace -- the
     /// drawing unit, whose wait for a card hears udev there:
     /// [`Network::Unix`] would give it a namespace of its own, cut off from
-    /// udev's uevents, and no netlink. Any other
+    /// udev's uevents, and no netlink; and a local socket for a program of a
+    /// person's session ([`crate::PersonsOwn`]), which the person's bus is
+    /// -- the sound stack's session manager, which hears udev in the
+    /// machine's namespace by [`Network::Kernel`], talks on it. Any other
     /// program that tells systemd says what it reaches by its network, the
     /// socket among it.
     fn also(self) -> Vec<AddressFamily> {
@@ -84,8 +87,11 @@ impl Walls<'_> {
             (false, true) => vec![AddressFamily::Netlink],
             (false, false) => Vec::new(),
         };
-        // One that holds tells systemd it is ready over a local socket.
-        if self.program.kind == Kind::Holding && !also.contains(&AddressFamily::Unix) {
+        // One that holds tells systemd it is ready over a local socket, and
+        // a program of a person's session talks on the person's bus, one.
+        if (self.program.kind == Kind::Holding || self.program.persons_own.is_some())
+            && !also.contains(&AddressFamily::Unix)
+        {
             also.push(AddressFamily::Unix);
         }
         also
@@ -192,6 +198,10 @@ impl Walls<'_> {
         }
         if self.program.private_devices {
             lines.push(Line::directive("PrivateDevices", "yes"));
+        }
+        if self.program.private_users_and_ipc {
+            lines.push(Line::directive("PrivateUsers", "yes"));
+            lines.push(Line::directive("PrivateIPC", "yes"));
         }
         // Its profile, by name, without `-`: where it is not loaded,
         // systemd refuses the start rather than run it unconfined.
