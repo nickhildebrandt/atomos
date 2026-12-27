@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The devices a test stands behind a machine -- the scanners of
-//! `serve-scanners` ([`crate::scanners`]) -- on one network of the test's:
+//! `serve-scanners` ([`crate::scanners`]) and the printers of
+//! `serve-printers` ([`crate::printers`]) -- on one network of the test's:
 //! a namespace at the far end of a virtual wire whose near end is the
 //! machine's own card, made by the test with `ip`. The daemon runs in that
 //! namespace and is told its end of the wire, the card; each device puts
@@ -79,7 +80,7 @@ mod tests {
     // stands the devices, saying the command and what it complained of; one
     // that did says nothing. Technique: partition -- it worked, it did not.
     // Oracle: specification, the module's "a card that could not be
-    // changed" of `serve-scanners`.
+    // changed" of `serve-scanners` and `serve-printers`.
     #[test]
     fn a_card_ip_could_not_change_is_said_with_the_command_and_its_complaint() {
         let argv = ["ip", "link", "set", "dev", "scan0", "up"];
