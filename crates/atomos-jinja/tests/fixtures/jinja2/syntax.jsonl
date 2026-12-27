@@ -788,3 +788,6 @@
 {"t": "{{ ** }}", "err": "syntax error: unexpected `**` (in case:1)"}
 {"t": "{{ 'a' 1 }}", "err": "syntax error: unexpected integer, expected end of variable block (in case:1)"}
 {"t": "{{ x.y( }}", "err": "syntax error: unexpected `}` (in case:1)"}
+{"t": "a {b} c {{ 1 }} {d", "out": "a {b} c 1 {d"}
+{"t": "{% set x = 1, 2, 3 %}{{ x }}", "out": "[1, 2, 3]", "j2": "(1, 2, 3)", "why": "tuple-is-list"}
+{"t": "{{ dict(*[], x=1) }}", "out": "{'x': 1}"}

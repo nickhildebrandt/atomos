@@ -11,7 +11,7 @@
 use std::{fmt, io};
 
 use crate::bounds::{MAX_TEXT, too_long};
-use crate::error::{Error, ErrorKind};
+use crate::error::{Error, ErrorKind, defect};
 use crate::escaping::AutoEscape;
 use crate::value::Value;
 
@@ -48,17 +48,21 @@ impl<'a> Output<'a> {
         self.capture_stack.push(String::new());
     }
 
-    /// Ends capturing and returns the captured string as value.
-    pub(crate) fn end_capture(&mut self, auto_escape: AutoEscape) -> Value {
-        let captured = self
-            .capture_stack
-            .pop()
-            .unwrap_or_else(|| unreachable!("a capture ends only after it began"));
-        if matches!(auto_escape, AutoEscape::None) {
+    /// Ends the innermost capture and returns what it captured as a value:
+    /// safe text where `auto_escape` escapes.
+    ///
+    /// # Errors
+    ///
+    /// The engine's [`defect`] where no capture began.
+    pub(crate) fn end_capture(&mut self, auto_escape: AutoEscape) -> Result<Value, Error> {
+        let Some(captured) = self.capture_stack.pop() else {
+            return Err(defect("a capture ends only after it began"));
+        };
+        Ok(if matches!(auto_escape, AutoEscape::None) {
             Value::from(captured)
         } else {
             Value::from_safe_string(captured)
-        }
+        })
     }
 
     /// Writes `s` where the text goes now.
@@ -137,5 +141,40 @@ impl<W: io::Write> fmt::Write for WriteWrapper<W> {
             self.error = Some(error);
             fmt::Error
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Output;
+    use crate::ErrorKind;
+    use crate::escaping::AutoEscape;
+
+    /// A capture ends only after it began: what it captured is its value,
+    /// safe where the template escapes, and a capture ended that never began
+    /// is the engine's defect, naming the rule.
+    ///
+    /// Technique: state-transition (begun and ended, ended alone). Oracle:
+    /// specification.
+    #[test]
+    fn a_capture_ends_only_after_it_began() {
+        let mut text = String::new();
+        let mut out = Output::new(&mut text);
+        out.begin_capture();
+        assert!(out.write_str("<b>").is_ok());
+        let captured = out.end_capture(AutoEscape::Html).ok();
+        assert_eq!(
+            captured.as_ref().map(ToString::to_string).as_deref(),
+            Some("<b>")
+        );
+        assert!(captured.is_some_and(|value| value.is_safe()));
+        assert!(out.write_str("after").is_ok());
+        let error = out.end_capture(AutoEscape::None).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Defect);
+        assert_eq!(
+            error.to_string(),
+            "defect of the engine: a capture ends only after it began"
+        );
+        assert_eq!(text, "after");
     }
 }
