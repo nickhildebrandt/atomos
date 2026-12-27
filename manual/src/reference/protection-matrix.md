@@ -9,10 +9,10 @@ Every protection layer, for every topology the reference projects build, and the
 
 | Topology | Admission | Isolation | Firewall | Threat lists | Ingress program | Intrusion detection | Decoys | Rate limits | Destination host | Encryption | DNS validation | NTS | Mandatory access control |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| A machine on a network it joins | planned, M5.72 | does not apply | 2 claims | does not apply | 2 claims | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
+| A machine on a network it joins | planned, M5.72 | does not apply | 2 claims | does not apply | 2 claims | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 2 claims | does not apply | 1 claim | planned, M4.9 |
 | A router with networks, the internet reaching in | planned, M5.72 | 3 claims | 23 claims | 9 claims | 7 claims | planned, M5.58 | planned, M5.128 | 30 claims | 3 claims | 9 claims | 3 claims | 8 claims | planned, M4.9 |
 | A router going out by several ways | planned, M5.72 | 1 claim | 15 claims | 9 claims | 5 claims | planned, M5.58 | planned, M5.128 | 13 claims | 1 claim | 8 claims | 3 claims | 4 claims | planned, M4.9 |
-| A machine dialling its provider (PPPoE) | planned, M5.72 | does not apply | 2 claims | does not apply | does not apply | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 1 claim | does not apply | 1 claim | planned, M4.9 |
+| A machine dialling its provider (PPPoE) | planned, M5.72 | does not apply | 2 claims | does not apply | does not apply | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 2 claims | does not apply | 1 claim | planned, M4.9 |
 | Two sites linked by WireGuard | 1 claim | 1 claim | 8 claims | 5 claims | 3 claims | planned, M5.58 | planned, M5.128 | 10 claims | does not apply | 5 claims | 3 claims | 4 claims | planned, M4.9 |
 | A router pair | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 |
 | A cluster | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 | planned, M5.1 |
@@ -32,7 +32,7 @@ The machine of `crates/atomos-cli/data/machines/neighbours/desk.atomos.yaml`, bo
 | Decoys | planned, roadmap row M5.128 |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table` |
 | Destination host | does not apply: every flow it is the end of meets its own input chain, the firewall's cell, and it runs no service that refuses beyond it by itself: the destination is this machine |
-| Encryption | `traffic:encrypted` |
+| Encryption | `system:openssl-policy`, `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver; the one of the network it joins validates, which is its router's cell |
 | NTS | `time:steerer_alone` |
 | Mandatory access control | planned, roadmap row M4.9 |
@@ -52,7 +52,7 @@ The machine of `crates/atomos-cli/data/machines/gateway/gateway.atomos.yaml`, bo
 | Decoys | planned, roadmap row M5.128 |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (23), `ingress:judged` (3), `reflect:rate` |
 | Destination host | `ssh:unreachable` (3) |
-| Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `ssh:audited`, `ssh:policy`, `time:nts_audited` (3), `traffic:encrypted` |
+| Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `ssh:audited`, `ssh:policy`, `system:openssl-policy`, `time:nts_audited` (3), `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts` (3), `time:nts_given`, `time:nts_served` (3), `time:steerer_alone` |
 | Mandatory access control | planned, roadmap row M4.9 |
@@ -72,7 +72,7 @@ The machine of `crates/atomos-cli/data/machines/uplinks/router.atomos.yaml`, boo
 | Decoys | planned, roadmap row M5.128 |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (8), `ingress:judged` |
 | Destination host | `ssh:unreachable` |
-| Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `ssh:audited` (2), `ssh:policy`, `time:nts_audited`, `traffic:encrypted` |
+| Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `ssh:audited` (2), `ssh:policy`, `system:openssl-policy`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts`, `time:nts_given`, `time:nts_served`, `time:steerer_alone` |
 | Mandatory access control | planned, roadmap row M4.9 |
@@ -92,7 +92,7 @@ The machine of `crates/atomos-cli/data/machines/dialing/dialing.atomos.yaml`, bo
 | Decoys | planned, roadmap row M5.128 |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table` |
 | Destination host | does not apply: every flow it is the end of meets its own input chain, the firewall's cell, and it runs no service that refuses beyond it by itself: the destination is this machine |
-| Encryption | `traffic:encrypted` |
+| Encryption | `system:openssl-policy`, `traffic:encrypted` |
 | DNS validation | does not apply: it runs no resolver and asks the one its provider names (Q-053); whether that one validates is the provider's, not atomos's |
 | NTS | `time:steerer_alone` |
 | Mandatory access control | planned, roadmap row M4.9 |
@@ -112,7 +112,7 @@ The machine of `crates/atomos-cli/data/machines/linked/gw-berlin.atomos.yaml`, b
 | Decoys | planned, roadmap row M5.128 |
 | Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:limit` (6), `ingress:judged` |
 | Destination host | does not apply: every flow it is the end of meets its own input chain, the firewall's cell, and it runs no service that refuses beyond it by itself: the destination is this machine |
-| Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `dns:tls_protocol`, `time:nts_audited`, `traffic:encrypted` |
+| Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `system:openssl-policy`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts`, `time:nts_given`, `time:nts_served`, `time:steerer_alone` |
 | Mandatory access control | planned, roadmap row M4.9 |
