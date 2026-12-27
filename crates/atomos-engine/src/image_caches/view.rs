@@ -270,6 +270,19 @@ mod tests {
         assert_eq!(top, ["lib", "usr"]);
     }
 
+    /// Verifies: REQ-BUILD-714. Technique: boundary, the root, which
+    /// the tree holds no entry for, and a directory asked for as a file.
+    /// Oracle: specification.
+    #[test]
+    fn the_root_is_a_directory_and_a_directory_is_no_file() {
+        let tree = tree();
+        let view = View::of(&tree, &[], &["/lib".to_owned()]).expect("resolves");
+        assert_eq!(view.is("/"), Is::Directory);
+        assert_eq!(view.directory("/").as_deref(), Some(""));
+        assert_eq!(view.file("/lib"), None);
+        assert_eq!(view.read("/usr/lib"), None);
+    }
+
     /// Verifies: REQ-BUILD-714. Technique: partition. Oracle: specification.
     #[test]
     fn a_directory_asked_for_that_is_a_file_is_held_without_children() {
