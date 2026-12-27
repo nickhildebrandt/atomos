@@ -591,6 +591,10 @@ mod tests {
 
     /// Verifies: REQ-SYSCALL-2. Technique: partition. Oracle: observation.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests send datagrams through the socket filters they judge (ci/raw-datagram-senders.tsv)"
+    )]
     fn a_group_s_filter_hands_each_datagram_to_the_socket_its_answer_places() {
         // The kernel is the oracle: four sockets bound in order, a program
         // answering the payload's first byte modulo four, and each
@@ -644,6 +648,10 @@ mod tests {
 
         /// Verifies: REQ-SYSCALL-2. Technique: property. Oracle: specification.
         #[test]
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "its tests send datagrams through the socket filters they judge (ci/raw-datagram-senders.tsv)"
+        )]
         fn a_filter_keeps_a_datagram_whose_byte_it_matches_and_drops_the_rest(
             payload in prop::collection::vec(any::<u8>(), 1..24),
             at in 0_u16..32,

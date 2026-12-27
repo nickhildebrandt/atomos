@@ -1,0 +1,39 @@
+# The senders of a datagram by the system call itself,
+# atomos_syscall::net::sendto: each file that lifts Clippy's refusal of it,
+# and why -- the netlink requests, the frames on packet sockets and the
+# uevents a test plays. ci/owners.tsv's row of the function grants by this
+# list's path column (§7a rule 17): a datagram to a named socket of the
+# machine -- the service manager's readiness and its watchdog's beats among
+# them -- is sent by atomos-journal's notify module, so a hand READY= or
+# WATCHDOG= by the system call needs a row here in its diff
+# (ci/technologies.tsv: service readiness and the watchdog).
+# Data: each row states a grant the owner table makes by this list, and why.
+# kind: data
+# columns:	path	why
+crates/atomos-compositor/src/kms/udev.rs	its tests play udev's monitor, a kernel uevent sent to the compositor's filtered socket
+crates/atomos-dyndns/src/address.rs	asks the kernel's route family for the machine's addresses, a netlink request
+crates/atomos-feeds/src/conntrack.rs	tells the kernel's conntrack family over netlink which tracked connections to forget
+crates/atomos-mdns/src/browse.rs	asks the kernel's route family for the links to browse on, a netlink request
+crates/atomos-netlink/tests/kernel.rs	its test asks the kernel over netlink, the crate's own family
+crates/atomos-network-manager/src/netlink/mod.rs	the network manager's requests to the kernel's route family, netlink
+crates/atomos-network-manager/tests/common/mod.rs	its tests load a table into nftables as nft does, a netlink batch
+crates/atomos-network-manager/tests/engine.rs	its test sends a raw LLDP frame by sendto beside sendmsg, the forms a card's slot is judged by
+crates/atomos-network-manager/tests/kernel.rs	its test plays udev's monitor, a kernel uevent sent to the manager's filtered socket
+crates/atomos-network-pppoe/tests/interoperability.rs	its test's wire sends a frame on a packet socket to the card the client listens on
+crates/atomos-syscall/src/net/filter.rs	its tests send datagrams through the socket filters they judge
+crates/atomos-syscall/src/net/mod.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
+crates/atomos-syscall/src/net/netlink/audit.rs	asks the kernel's audit family for its status, a netlink request
+crates/atomos-syscall/src/net/netlink/mod.rs	its tests ask the kernel's route family over netlink
+crates/atomos-syscall/src/net/sockopt.rs	its tests send datagrams through the socket filter they judge
+crates/atomos-syscall/tests/processes/adversarial.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
+crates/atomos-syscall/tests/processes/net.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
+crates/atomos-syscall/tests/processes/wire.rs	its tests send the datagrams, netlink requests and frames the module's calls are judged by
+crates/atomos-testd/src/probe/announcing.rs	the probe's LLDP agents send their frames on a packet socket, the neighbours its claims judge
+crates/atomos-testd/src/probe/forged.rs	the probe sends a forged packet on a raw socket, the attack its claim judges
+crates/atomos-testd/src/probe/starvation.rs	the probe floods a card with frames on a packet socket, the starvation its claim judges
+crates/atomos-testd/src/sockets/machine.rs	the test daemon asks the kernel's netlink families for the machine's sockets, a netlink request
+crates/atomos-testd/src/sockets/unowned.rs	the test daemon makes and takes away a VXLAN device over route netlink, a netlink request
+crates/atomos-testd/src/wireguard/kernel.rs	the test daemon asks the kernel's WireGuard family over generic netlink for a card's state, a netlink request
+crates/atomos-testkit/src/network_namespace.rs	the test kit asks the kernel's route family of its namespace over netlink
+crates/atomos-testkit/src/sockets.rs	the test kit asks the kernel's socket diagnostics over netlink
+crates/atomos-testkit/tests/card.rs	its test sends a frame out of one end of a wire

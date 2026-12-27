@@ -350,12 +350,12 @@ atomos-search-feed-interface = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }
-# The one definition of a median the measured layings of an environment
-# are said in (decision 0343).
-atomos-statistics = { workspace = true }
 # The machine's memory, read by the one parser of /proc/meminfo, which the
 # bounds a unit's memory takes are shares of (§5d rule 28).
 atomos-syscall-process = { workspace = true }
+# The one definition of a median the measured layings of an environment
+# are said in (decision 0343).
+atomos-statistics = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }

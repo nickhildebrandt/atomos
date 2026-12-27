@@ -203,6 +203,7 @@ const CONNECTED_WITHIN: Duration = Duration::from_secs(2);
 /// address takes, in microseconds, the middle of [`TIMED`] -- said on a line
 /// of its own -- or, where one is not made, why.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"

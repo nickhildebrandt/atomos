@@ -84,6 +84,10 @@ fn packet_socket(name: &str) -> (OwnedFd, SocketAddrLink) {
 /// gives: once [`card::transmitting`] has answered, it transmits as the
 /// kernel says it, its state up, and a frame sent out of it arrives at the
 /// other end -- the frame a test sends at once, never dropped.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test sends a frame out of one end of a wire (ci/raw-datagram-senders.tsv)"
+)]
 fn a_wire_s_end_brought_up_first_transmits_once_waited_for_and_its_frame_arrives() {
     card::wire("first0", "second0").expect("the wire made");
     for end in ["first0", "second0"] {
