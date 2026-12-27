@@ -110,6 +110,9 @@ pub enum Ended {
 /// [`Route::timings`] answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timing {
+    /// Its place on the route, counting from nought, as
+    /// [`Route::begin`] and [`Route::end`] name it.
+    pub at: usize,
     /// What it is called, as it was given: not escaped for a terminal.
     pub name: String,
     /// Its phase and module, as the timeline names them.
@@ -417,8 +420,10 @@ impl Route {
             .state()
             .steps
             .iter()
-            .filter_map(|step| match step.phase {
+            .enumerate()
+            .filter_map(|(at, step)| match step.phase {
                 Phase::Done { took, cached } => Some(Timing {
+                    at,
                     name: step.given.clone(),
                     timed: step.timed,
                     took,
