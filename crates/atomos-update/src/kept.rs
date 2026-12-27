@@ -9,7 +9,7 @@
 //! reporter, which reach no TPM, read it; counted up to the version marked
 //! good ([`Kept::raise`]) and recorded ([`Kept::record`]) by the raise's
 //! unit. atomos Setup defines both as it installs the machine
-//! (`atomos_tpm::nv::provision`): nothing here defines, takes away or
+//! (`atomos_tpm::nv::lay`): nothing here defines, takes away or
 //! begins an index -- one that is missing, never counted or another's is
 //! said, and the check fails closed (D-20261223-0423-2).
 //!

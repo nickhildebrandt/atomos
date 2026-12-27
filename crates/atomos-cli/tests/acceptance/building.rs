@@ -441,7 +441,7 @@ fn answering(build: Run, typed: &[&str]) -> Run {
 /// project as it is built, which a test may have admitted somebody to.
 fn passphrase_typed<'a>(configuration: &str, typed: &'a [&'a str]) -> &'a [&'a str] {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
-    if typed.is_empty() && takes_updates(&source) {
+    if typed.is_empty() && admits_an_administrator(&source) {
         &[super::vaulted::PASSPHRASE]
     } else {
         typed
@@ -450,7 +450,7 @@ fn passphrase_typed<'a>(configuration: &str, typed: &'a [&'a str]) -> &'a [&'a s
 
 /// Whether the machine of the configuration at `source` is of a project
 /// that admits an administrator, who pushes its versions (decision 0098).
-fn takes_updates(source: &Path) -> bool {
+fn admits_an_administrator(source: &Path) -> bool {
     std::fs::read_to_string(source.with_file_name(atomos_config::project::FILE))
         .is_ok_and(|text| text.contains("\nadministrators:"))
 }
@@ -529,26 +529,62 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
 
 /// The test image made from the UKI `bytes` the build in `at` wrote of the
 /// configuration at `source`, signed as the build was: the daemon, and --
-/// where its TPM opens its vault -- the stand-in for atomos Setup, as
-/// `atomos test` makes it (decision 0258); and `laid` laid over its root at
+/// where its TPM opens its vault, or where the machine takes updates -- the
+/// stand-in for atomos Setup, as `atomos test` makes it (decisions 0258 and
+/// 0094), installing the version built; and `laid` laid over its root at
 /// boot ([`atomos_test_image::fitting::Fitting::Laid`]).
-fn fitted_for_a_test(
+pub(crate) fn fitted_for_a_test(
     at: &Path,
     source: &Path,
     bytes: &[u8],
     laid: &[atomos_test_image::fitting::Laid],
 ) -> Vec<u8> {
+    fitted_as_installed(at, source, bytes, (laid, None))
+}
+
+/// [`fitted_for_a_test`], the stand-in for atomos Setup installing the
+/// version `installed` where one is given -- a version the machine was
+/// installed with before the one built came as its update -- and the
+/// version built otherwise.
+fn fitted_as_installed(
+    at: &Path,
+    source: &Path,
+    bytes: &[u8],
+    (laid, installed): (&[atomos_test_image::fitting::Laid], Option<&str>),
+) -> Vec<u8> {
     // Where its TPM opens its vault, the test stands in for atomos Setup, as
     // `atomos test` does, with the program a release lays beside atomos
-    // (decision 0258 as amended 2026-12-23).
-    let setup = atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(source))
+    // (decision 0258 as amended 2026-12-23); where it takes updates, for
+    // Setup's definition of atomos's NV indices as well, the minimum
+    // counted to the day of the version installed (decision 0094 as
+    // amended 2026-12-26).
+    let sealed = atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(source));
+    let updated = takes_updates(bytes);
+    let stand_in = (sealed || updated)
         .then(|| std::fs::read(shipped("atomos-test-setup")).expect("the stand-in"));
+    let installed = || {
+        installed.map_or_else(
+            || {
+                let record = std::fs::read_to_string(at.join("image.manifest.json"))
+                    .expect("the record is beside the image");
+                installed_count(
+                    &atomos_engine::manifest::version(&record)
+                        .unwrap_or_else(|| panic!("a record that names its version: {record}")),
+                )
+            },
+            installed_count,
+        )
+    };
     signed_as_built(
         at,
         &atomos_test_image::tested(
             bytes,
             &atomos_test_image::fitting::TestFitting {
-                setup: setup.as_deref(),
+                setup: stand_in.as_deref().filter(|_| sealed),
+                provisioning: stand_in
+                    .as_deref()
+                    .filter(|_| updated)
+                    .map(|program| (program, installed())),
                 laid,
                 ..atomos_test_image::fitting::TestFitting::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
@@ -565,8 +601,29 @@ fn fitted_for_a_test(
 /// starts from ([`started_from`]) laid out around that image afresh: what a
 /// test that sets a part of the image aside for itself starts from.
 pub(crate) fn laying(at: &Path, configuration: &Path, laid: &[atomos_test_image::fitting::Laid]) {
+    laid_afresh(at, configuration, (laid, None));
+}
+
+/// The virtual machine built in `at` for a test ([`built`]) of the
+/// configuration at `configuration`, its disk laid out afresh around its
+/// test image made again as the machine atomos Setup installed with the
+/// version `installed` ([`fitted_as_installed`]): the minimum counted to
+/// that version's day, as on a machine that took the version built as an
+/// update since (decision 0094 as amended 2026-12-26).
+pub(crate) fn installed_with(at: &Path, configuration: &Path, installed: &str) {
+    laid_afresh(at, configuration, (&[], Some(installed)));
+}
+
+/// The disk the machine built in `at` starts from ([`started_from`]) laid
+/// out afresh around its test image made again
+/// ([`fitted_as_installed`]).
+fn laid_afresh(
+    at: &Path,
+    configuration: &Path,
+    fitting: (&[atomos_test_image::fitting::Laid], Option<&str>),
+) {
     let bytes = std::fs::read(output(at, "efi")).expect("the UKI the build wrote");
-    let fitted = fitted_for_a_test(at, configuration, &bytes, laid);
+    let fitted = fitted_as_installed(at, configuration, &bytes, fitting);
     let disk = its_raw_disk(at);
     std::fs::remove_file(started_from(at)).expect("the build's own overlay removed");
     around(
@@ -1381,6 +1438,26 @@ pub(crate) fn db_certificate(keys: &Path) -> Vec<u8> {
     .expect("a certificate in PEM")
     .der()
     .expect("DER")
+}
+
+/// Whether the machine of the UKI `uki` takes updates, by the claims it
+/// carries, as `atomos test` decides it
+/// ([`atomos_test_image::fitting::takes_updates`]).
+pub(crate) fn takes_updates(uki: &[u8]) -> bool {
+    let claims = atomos_image::uki::carried(uki, atomos_image::uki::Section::Claims)
+        .unwrap_or_else(|why| panic!("the image's claims: {why}"));
+    atomos_test_image::fitting::takes_updates(
+        std::str::from_utf8(claims).expect("the image's claims are text"),
+    )
+}
+
+/// The count of the day of `version`, which atomos Setup counts the
+/// minimum to as it installs a machine of it (decision 0094 as amended
+/// 2026-12-26).
+pub(crate) fn installed_count(version: &str) -> u64 {
+    let day =
+        atomos_update::floor::day_of(version).unwrap_or_else(|| panic!("{version} is of a day"));
+    atomos_image::floor::count(day.number())
 }
 
 /// A virtual machine with nothing else to it, written as a disk and as its
