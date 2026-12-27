@@ -242,6 +242,10 @@ fn native(named: Option<&str>, socket: &Path) -> Option<UnixDatagram> {
 }
 
 /// A datagram socket connected to `path`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the journal's own writer connects to journald's native socket, journal logging's one sender (ci/datagram-senders.tsv)"
+)]
 fn connected(path: &Path) -> Result<UnixDatagram, io::Error> {
     let socket = UnixDatagram::unbound()?;
     socket.connect(path)?;
