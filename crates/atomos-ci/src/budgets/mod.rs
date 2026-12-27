@@ -92,6 +92,9 @@ pub enum Error {
     /// The workspace's crates could not be read.
     #[error("the workspace's crates could not be read")]
     Workspace(#[source] flakes::Error),
+    /// What a test program is handed could not be said.
+    #[error("what a test program is handed")]
+    Unplaced(#[from] crate::admission::Unplaced),
     /// cargo could not be run to its end.
     #[error("cargo could not build the budgets' test programs")]
     Cargo(#[source] crate::process::Error),
@@ -234,6 +237,10 @@ fn ran(
     if let Err(error) = quiet::waited(first.min(until), say, &mut window) {
         return failed(say, &error.into());
     }
+    let placed = match crate::admission::placed(root, &|name| std::env::var_os(name)) {
+        Ok(placed) => placed,
+        Err(error) => return failed(say, &error.into()),
+    };
     let units = match build(root, cargo, until, say) {
         Ok(units) => units,
         Err(error) => return failed(say, &error),
@@ -264,11 +271,8 @@ fn ran(
             return failed(say, &error.into());
         }
         let started = Instant::now();
-        let said = Program::new(&unit.program)
-            .args(["--exact", &row.test, "--nocapture", "--test-threads=1"])
-            .env(RESERVED_MACHINE, "1")
-            .current_dir(&unit.directory)
-            .output(until.saturating_duration_since(Instant::now()));
+        let said =
+            alone(unit, &row.test, &placed).output(until.saturating_duration_since(Instant::now()));
         let said = match said {
             Ok(said) => said,
             Err(error) => {
@@ -305,6 +309,21 @@ fn ran(
         say(&format!("  FAIL  budgets: {why}"));
     }
     Outcome::Failed(format!("budgets: {}", failures.join("; ")))
+}
+
+/// The test `test` of `unit`'s program, to run alone on a machine
+/// reserved for it, in its crate's directory, handed what every test
+/// program the driver starts itself is handed (`placed`,
+/// [`crate::admission::placed`]).
+fn alone(unit: &Unit, test: &str, placed: &[(&'static str, std::ffi::OsString)]) -> Program {
+    placed
+        .iter()
+        .fold(Program::new(&unit.program), |program, (name, value)| {
+            program.env(name, value)
+        })
+        .args(["--exact", test, "--nocapture", "--test-threads=1"])
+        .env(RESERVED_MACHINE, "1")
+        .current_dir(&unit.directory)
 }
 
 /// The test programs of the workspace at `root`, built by `cargo` as the

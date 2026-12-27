@@ -62,6 +62,21 @@
 //! driver links nothing of the product (decision 0200), the baseline's
 //! crate among it -- so this reader is told the baseline, never linked to it.
 //!
+//! `[env] ATOMOS_SYSROOT` is read by its one value: the sysroot beneath
+//! the workspace, `target/sysroot` whatever target directory cargo builds
+//! into (`atomos-sysroot`, roadmap M24.8). It is left out of what a build
+//! that runs cargo from `/` is written ([`Settings::written`]), whose
+//! environment does not hold the sysroot: a crate that links a library of
+//! the sysroot is refused there by its build script, naming what lays it,
+//! until the environment carries the sysroot -- never linked against what
+//! the environment's packages happen to hold.
+//!
+//! What cargo gives every program it runs from the file's `[env]` -- a
+//! build script, a test program, what `cargo run` runs -- is said here too,
+//! as cargo resolves it ([`Settings::environment`]): for a program of the
+//! workspace started otherwise than by cargo, such as the CI's flakes
+//! stage's test programs, which are so given what cargo would give them.
+//!
 //! A setting the workspace needs beyond these is added here, on purpose,
 //! with what it may say -- never passed on unread.
 //!
@@ -70,6 +85,9 @@
 //! `atomos-toolchain-file`, the one reader of the toolchain's pin, and of
 //! `atomos-engine`'s readers of the lock and the members' manifest, which
 //! take them from here.
+
+use std::ffi::OsString;
+use std::path::Path;
 
 /// The table of the target's settings, as the file heads it.
 const TARGET_TABLE: &str = "[target.x86_64-unknown-linux-gnu]";
@@ -93,6 +111,24 @@ const RUSTDOCFLAGS: &str = "rustdocflags";
 
 /// The variable of the flags the `cc` crate compiles C for the target with.
 const CFLAGS: &str = "CFLAGS_x86_64_unknown_linux_gnu";
+
+/// The variable that names atomos's sysroot (`atomos_sysroot::VARIABLE`),
+/// and the one value it is read with: [`SYSROOT_BENEATH`], relative to the
+/// workspace.
+const SYSROOT: (&str, &str) = (
+    "ATOMOS_SYSROOT",
+    "{ value = \"target/sysroot\", relative = true }",
+);
+
+/// Where [`SYSROOT`]'s value lays the sysroot: beneath the workspace, the
+/// directory that holds `.cargo/`, which cargo resolves a value of
+/// `relative = true` against.
+const SYSROOT_BENEATH: &str = "target/sysroot";
+
+/// Every variable the file's `[env]` may name, which cargo gives every
+/// program it runs ([`Settings::environment`]): the C compiler's flags and
+/// the sysroot.
+pub const ENVIRONMENT: [&str; 2] = [CFLAGS, SYSROOT.0];
 
 /// The codegen settings a `-C` is read with: those that choose the
 /// processor, of which only the baseline's `target-cpu` is passed on.
@@ -142,6 +178,9 @@ pub struct Settings {
     /// The flags the `cc` crate compiles C for the target with, where the
     /// file names any.
     pub cflags: Option<String>,
+    /// Where the sysroot lies beneath the workspace, where the file names
+    /// it (its `[env]` key `ATOMOS_SYSROOT`).
+    pub sysroot: Option<&'static str>,
 }
 
 /// Why a `.cargo/config.toml` is refused: each says the line, counting
@@ -275,6 +314,10 @@ pub fn read(text: &str, processor: Processor) -> Result<Settings, Malformed> {
                 rustflags(&settings.rustdocflags, number, processor)?;
                 RUSTDOCFLAGS
             }
+            (Table::Env, Some((name, value))) if (name, value) == SYSROOT => {
+                settings.sysroot = Some(SYSROOT_BENEATH);
+                SYSROOT.0
+            }
             (Table::Env, Some((CFLAGS, value))) => {
                 let flags = basic_string(value).ok_or_else(unpassed)?;
                 for flag in flags.split(' ') {
@@ -350,6 +393,25 @@ pub fn basic_string(value: &str) -> Option<&str> {
 }
 
 impl Settings {
+    /// The variables cargo gives every program it runs in the workspace at
+    /// `workspace` -- the directory that holds the file's `.cargo/` -- as
+    /// the file's `[env]` names them and cargo resolves them: the C
+    /// compiler's flags as written, and the sysroot beneath the workspace.
+    /// cargo gives each only where the environment it runs in has none of
+    /// that name (`[env]`'s `force`, which the file sets for none): which
+    /// of them a program is given is so its caller's to say.
+    #[must_use]
+    pub fn environment(&self, workspace: &Path) -> Vec<(&'static str, OsString)> {
+        let mut given = Vec::new();
+        if let Some(cflags) = &self.cflags {
+            given.push((CFLAGS, OsString::from(cflags)));
+        }
+        if let Some(beneath) = self.sysroot {
+            given.push((SYSROOT.0, workspace.join(beneath).into_os_string()));
+        }
+        given
+    }
+
     /// cargo's home's `config.toml`: crates.io answered from `crates`, a
     /// directory of them, nothing fetched, and these settings.
     #[must_use]
@@ -578,6 +640,44 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-6121. Technique: scenario, the workspace's own file,
+    /// and settings of nothing. Oracle: specification, cargo's resolution
+    /// of `[env]` -- a value as written, and one of `relative = true`
+    /// beneath the directory that holds `.cargo/`, whatever target
+    /// directory cargo builds into; nothing where the file names nothing.
+    #[test]
+    fn the_variables_cargo_gives_what_it_runs_are_said_as_cargo_resolves_them() {
+        let settings = read(OURS).expect("ours reads");
+        let workspace = std::path::Path::new("/w/atomos");
+        assert_eq!(
+            settings.environment(workspace),
+            [
+                (
+                    "CFLAGS_x86_64_unknown_linux_gnu",
+                    std::ffi::OsString::from(on_the_baseline("-march=BASELINE"))
+                ),
+                (
+                    "ATOMOS_SYSROOT",
+                    std::ffi::OsString::from("/w/atomos/target/sysroot")
+                ),
+            ]
+        );
+        assert_eq!(
+            super::SYSROOT.1,
+            format!(
+                "{{ value = \"{}\", relative = true }}",
+                super::SYSROOT_BENEATH
+            )
+        );
+        let names: Vec<&str> = settings
+            .environment(workspace)
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        assert_eq!(names, super::ENVIRONMENT);
+        assert_eq!(Settings::default().environment(workspace), []);
+    }
+
     /// Verifies: REQ-DEP-2. Technique: boundary value -- settings of
     /// nothing. Oracle: specification -- written with the sources alone.
     #[test]
@@ -783,6 +883,11 @@ mod tests {
                 "[env]\nCFLAGS_x86_64_unknown_linux_gnu=\"-march=BASELINE\"\n",
                 2,
             ),
+            ("[env]\nATOMOS_SYSROOT = \"/usr\"\n", 2),
+            (
+                "[env]\nATOMOS_SYSROOT = { value = \"/\", relative = true }\n",
+                2,
+            ),
         ] {
             let text = on_the_baseline(text);
             let refused = read(&text).expect_err(&text);
@@ -946,6 +1051,7 @@ mod tests {
                     rustflags: rustflags.into_iter().map(str::to_owned).collect(),
                     rustdocflags: Vec::new(),
                     cflags: cflags.map(str::to_owned),
+                    sysroot: None,
                 }),
                 "{text}"
             );
@@ -995,6 +1101,11 @@ mod tests {
             (
                 "[env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n\
                  CFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"\n",
+                3,
+            ),
+            (
+                "[env]\nATOMOS_SYSROOT = { value = \"target/sysroot\", relative = true }\n\
+                 ATOMOS_SYSROOT = { value = \"target/sysroot\", relative = true }\n",
                 3,
             ),
         ] {
