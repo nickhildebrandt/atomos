@@ -23,13 +23,9 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::SendFlags;
 use atomos_syscall_process::Errno;
 
-use common::fake::{ANSWER, Fake, OWN_CLIENT, Peer, SOCKET, VERSION, event, global, graph, word};
-
-/// A client of `fake`, its handshake answered by the script.
-fn opened(fake: &Fake) -> Connection {
-    Connection::open(fake.directory(), SOCKET, &Properties::new(), ANSWER)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-}
+use common::fake::{
+    ANSWER, Fake, OWN_CLIENT, Peer, SOCKET, VERSION, event, global, graph, refusal_of, word,
+};
 
 /// Verifies: REQ-PIPEWIRE-5. Technique: scenario. Oracle: specification.
 #[test]
@@ -38,7 +34,7 @@ fn an_opened_connection_holds_the_registry_whole_and_knows_its_own_client() {
         peer.welcome(&graph());
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     assert_eq!(connection.client(), Some(OWN_CLIENT));
     assert_eq!(
         connection
@@ -83,7 +79,7 @@ fn a_ping_is_answered_with_a_pong_of_its_object_and_sequence() {
         peer.send(&event(0, 1, sync));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     connection.roundtrip(ANSWER).expect("synchronised");
     drop(connection);
     fake.ended();
@@ -103,7 +99,7 @@ fn a_done_of_another_object_with_the_sync_s_sequence_does_not_end_the_sync() {
         peer.send(&event(0, 1, sync));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     connection.roundtrip(ANSWER).expect("synchronised");
     assert!(
         connection.registry().get(40).is_some(),
@@ -156,7 +152,7 @@ fn a_client_is_bound_and_given_its_permissions_in_one_message_and_a_sync() {
         );
         peer.synchronise(Footer::default());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let client = connection.bind_client(36, ANSWER).expect("bound");
     assert_eq!(client.global(), 36);
     connection
@@ -191,7 +187,7 @@ fn a_refusal_of_the_permissions_set_is_the_call_s_error_and_another_s_is_handed_
         peer.synchronise(Footer::default());
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let client = connection.bind_client(36, ANSWER).expect("bound");
     let refused = connection.update_permissions(&client, &grants(), ANSWER);
     match refused {
@@ -242,7 +238,7 @@ fn permissions_are_read_from_each_index_until_a_reply_comes_short() {
         peer.send(&global(37, "PipeWire:Interface:Node", &[]));
         peer.send(&permissions_event(1024, &[(31, 0), (36, 0o710)]));
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let client = connection.bind_client(36, ANSWER).expect("bound");
     let held = connection.permissions(&client, ANSWER).expect("read");
     assert_eq!(held.default, Some(Permissions::READ));
@@ -280,7 +276,7 @@ fn a_refused_reading_of_permissions_is_the_call_s_error() {
             ],
         ));
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let client = connection.bind_client(36, ANSWER).expect("bound");
     let refused = connection.permissions(&client, ANSWER);
     assert!(
@@ -316,7 +312,7 @@ fn the_registry_s_generation_read_is_told_once_in_the_next_message_s_footer() {
             peer.send(&event(0, 1, fields));
         }
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     loop {
         let event = connection.receive(ANSWER).expect("received");
         if matches!(event, Some(Event::Global(global)) if global.id == 41) {
@@ -357,7 +353,7 @@ fn only_a_seen_global_of_the_interface_asked_for_is_bound() {
         ));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     assert!(matches!(
         connection.bind_client(99, ANSWER),
         Err(Error::Unseen(99))
@@ -422,7 +418,7 @@ fn a_released_proxy_s_events_are_passed_over_and_its_id_is_given_out_once_given_
         assert_eq!(peer.method(2, 1)[3], Value::Int(3), "3 given back");
         peer.synchronise(Footer::default());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     while connection
         .receive(Duration::ZERO)
         .expect("received")
@@ -460,7 +456,7 @@ fn memory_and_its_descriptor_and_a_bound_id_are_answered_by_the_connection_alone
         peer.send(&event(0, 5, vec![Value::Int(3), Value::Int(31)]));
         peer.synchronise(Footer::default());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     while connection
         .receive(Duration::ZERO)
         .expect("received")
@@ -477,7 +473,7 @@ fn memory_and_its_descriptor_and_a_bound_id_are_answered_by_the_connection_alone
 fn a_daemon_that_closes_ends_the_call_as_closed() {
     // Closed before the call is written: the write finds it.
     let fake = Fake::serve(|peer| peer.welcome(&[]));
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     fake.ended();
     let closed = connection.roundtrip(ANSWER);
     assert!(matches!(closed, Err(Error::Closed)), "{closed:?}");
@@ -486,7 +482,7 @@ fn a_daemon_that_closes_ends_the_call_as_closed() {
         peer.welcome(&[]);
         peer.method(0, 2);
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let closed = connection.roundtrip(ANSWER);
     assert!(matches!(closed, Err(Error::Closed)), "{closed:?}");
     fake.ended();
@@ -502,7 +498,7 @@ fn a_reading_of_permissions_that_does_not_come_ends_at_its_bound() {
         peer.method(3, 3);
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let client = connection.bind_client(36, ANSWER).expect("bound");
     let within = Duration::from_millis(200);
     let silent = connection.permissions(&client, within);
@@ -525,7 +521,7 @@ fn a_call_not_written_whole_in_time_ends_at_its_bound_and_the_stream_with_it() {
         // Nothing more read until the client's call has ended.
         waits.recv().expect("told");
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let client = connection.bind_client(36, ANSWER).expect("bound");
     let within = Duration::from_millis(200);
     let blocked = connection.update_permissions(&client, &many(), within);
@@ -565,7 +561,7 @@ fn a_call_longer_than_the_socket_s_buffer_is_written_whole_as_the_daemon_reads_i
         peer.synchronise(Footer::default());
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let client = connection.bind_client(36, ANSWER).expect("bound");
     connection
         .update_permissions(&client, &many(), ANSWER)
@@ -626,7 +622,7 @@ fn a_daemon_that_does_not_answer_ends_the_wait_at_its_bound() {
         peer.method(0, 2);
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let within = Duration::from_millis(200);
     let silent = connection.roundtrip(within);
     assert!(
@@ -653,7 +649,7 @@ fn a_frame_that_breaks_the_layout_ends_the_connection_for_good() {
         peer.send_bytes(&bytes);
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let broken = connection.roundtrip(ANSWER);
     assert!(matches!(broken, Err(Error::Message(_))), "{broken:?}");
     assert!(matches!(connection.roundtrip(ANSWER), Err(Error::Broken)));
@@ -674,7 +670,7 @@ fn an_event_not_of_its_shape_ends_the_connection_for_good() {
         peer.send(&event(2, 0, vec![Value::Int(1)]));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let broken = connection.roundtrip(ANSWER);
     assert!(matches!(broken, Err(Error::Event(_))), "{broken:?}");
     assert!(matches!(connection.roundtrip(ANSWER), Err(Error::Broken)));
@@ -697,7 +693,7 @@ fn descriptors_a_message_says_and_that_do_not_come_end_the_connection() {
         peer.send(&memory);
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let broken = connection.roundtrip(ANSWER);
     assert!(matches!(broken, Err(Error::Descriptors)), "{broken:?}");
     assert!(matches!(connection.roundtrip(ANSWER), Err(Error::Broken)));
@@ -724,7 +720,7 @@ fn more_descriptors_than_the_daemon_s_bound_waiting_end_the_connection() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let broken = connection.roundtrip(ANSWER);
     assert!(matches!(broken, Err(Error::Descriptors)), "{broken:?}");
     drop(connection);
@@ -742,7 +738,7 @@ fn the_connection_s_descriptor_is_readable_once_the_daemon_sent_something() {
         peer.send(&global(40, "PipeWire:Interface:Node", &[]));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     // A release waits for no answer: the global comes after it, while
     // nothing of the connection's reads the socket.
     let client = connection.bind_client(36, ANSWER).expect("bound");
@@ -784,25 +780,6 @@ fn a_name_that_is_no_one_name_in_the_directory_is_refused_before_a_connection() 
     );
 }
 
-/// `Core::Error` of the object `id` for the message of `sequence`.
-fn refusal_of(
-    id: u32,
-    sequence: u32,
-    result: i32,
-    text: &str,
-) -> atomos_pipewire::message::Message {
-    event(
-        0,
-        3,
-        vec![
-            Value::Int(word(id)),
-            Value::Int(word(sequence)),
-            Value::Int(result),
-            common::fake::string(text),
-        ],
-    )
-}
-
 /// Verifies: REQ-PIPEWIRE-5, REQ-PIPEWIRE-6. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_bind_the_daemon_refuses_is_the_call_s_error_and_its_id_given_out_once_given_back() {
@@ -820,7 +797,7 @@ fn a_bind_the_daemon_refuses_is_the_call_s_error_and_its_id_given_out_once_given
         peer.synchronise(Footer::default());
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let refused = connection.bind_client(36, ANSWER);
     assert!(
         matches!(&refused, Err(Error::Refused { refusal }) if refusal.result == -2 && refusal.id == 3),
@@ -851,7 +828,7 @@ fn a_proxy_whose_object_went_is_gone_and_no_call_reaches_the_proxy_its_id_went_t
         peer.synchronise(Footer::default());
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let first = connection.bind_client(36, ANSWER).expect("bound");
     connection.roundtrip(ANSWER).expect("synchronised");
     let second = connection.bind_client(36, ANSWER).expect("bound");
@@ -894,7 +871,7 @@ fn a_call_on_a_proxy_the_daemon_no_longer_knows_is_refused_by_the_core() {
         peer.send(&event(0, 1, sync));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let client = connection.bind_client(36, ANSWER).expect("bound");
     let refused = connection.update_permissions(&client, &grants(), ANSWER);
     assert!(
@@ -932,7 +909,7 @@ fn an_object_s_event_that_does_not_read_is_handed_on_as_unreadable_and_the_conne
         );
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     while connection
         .receive(Duration::ZERO)
         .expect("received")
@@ -974,7 +951,7 @@ fn a_daemon_that_never_stops_sending_ends_the_wait_at_its_bound() {
                 .expect("short");
             while std::io::Write::write_all(&mut peer.stream, &bytes).is_ok() {}
         });
-        let mut connection = opened(&fake);
+        let mut connection = fake.opened();
         let within = Duration::from_millis(200);
         let flooded = connection.roundtrip(within);
         assert!(
@@ -999,7 +976,7 @@ fn a_proxy_that_goes_before_its_bind_is_done_is_gone() {
         peer.send(&event(0, 1, sync));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     let gone = connection.bind_client(36, ANSWER);
     assert!(matches!(gone, Err(Error::Gone { global: 36 })), "{gone:?}");
     drop(connection);
@@ -1035,7 +1012,7 @@ fn the_generation_beside_an_event_that_does_not_read_is_read_all_the_same() {
         peer.send(&event(0, 1, fields));
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     connection.bind_object(31, ANSWER).expect("bound");
     loop {
         match connection.receive(ANSWER).expect("received") {
@@ -1065,7 +1042,7 @@ fn a_bind_not_written_in_time_leaves_its_id_free_for_the_next() {
         peer.synchronise(Footer::default());
         assert!(peer.closed());
     });
-    let mut connection = opened(&fake);
+    let mut connection = fake.opened();
     // The socket filled to the last message with pongs, each written whole,
     // so that the bind finds no room at all.
     let pong = CoreMethod::Pong { id: 0, sequence: 0 }
