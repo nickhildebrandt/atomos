@@ -3,6 +3,10 @@
 # which disk is the pool's in the settings beside it.
 
 target: installation
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
+file_cache: 50%  # of the memory left once what the machine runs has its share
 
 networks:
   - network: lan
@@ -20,7 +24,3 @@ acknowledge:
   - warning: data-without-backup
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
     because: a test of the installation, whose disk is thrown away with it
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
-file_cache: 50%  # of the memory left once what the machine runs has its share
