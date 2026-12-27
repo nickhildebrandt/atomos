@@ -12,7 +12,11 @@ description = "Unbound's reload as its unit runs it (decision 0313): the resolve
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+domain = "network"
 role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
 
 [dependencies]
 atomos-error = { workspace = true }

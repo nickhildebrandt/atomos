@@ -1750,8 +1750,8 @@ fn kea_reads_every_file_this_build_writes_for_it() {
 /// it, and the naming service still running would see what it is to find
 /// when it starts again.
 fn serving_router_script(image: &Rootfs, at: &std::path::Path) -> String {
-    laid(at, &atomos_programs::LEASE_NAMES);
-    laid(at, &atomos_programs::UNBOUND_RELOAD);
+    program_laid(at, &atomos_programs::LEASE_NAMES);
+    program_laid(at, &atomos_programs::UNBOUND_RELOAD);
     let unbound = confined(image, UNBOUND_UNIT, &at.join("unbound.bpf"));
     let kea = confined(
         image,
@@ -1923,7 +1923,7 @@ fn a_client_s_lease_is_named_as_kea_hands_it_out() {
 /// `program` of atomos's laid in `at` where the image carries it -- the
 /// service that names the leases, the resolver's reload: built from this
 /// checkout as the oracle starts (`atomos_testkit::workspace`).
-fn laid(at: &std::path::Path, program: &atomos_programs::Program) {
+fn program_laid(at: &std::path::Path, program: &atomos_programs::Program) {
     let built = atomos_testkit::workspace::program(
         program.package,
         program.name,
@@ -2587,7 +2587,7 @@ fn a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold() {
     laid_out(&built.image, &["etc/unbound/"], at);
     // The breakers tell the resolver by the test daemon, as on a machine
     // (decision 0313): built from this checkout and laid where it stands.
-    laid(at, &atomos_programs::TESTD);
+    program_laid(at, &atomos_programs::TESTD);
     let unbound = confined(&built.image, UNBOUND_UNIT, &at.join("unbound.bpf"));
     let serving = format!(
         "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router up \
