@@ -27,8 +27,16 @@
 //!
 //! [`framed`] makes a chunk for writing. No chunk's data is copied when
 //! one is read: a chunk is slices of the bytes read.
+//!
+//! [`picture`] reads and writes the pixels of the pictures atomos makes
+//! itself on that framing -- eight bits of RGB, with opacity or without --
+//! its rows inflated by the one bounded decoder and deflated by zlib
+//! (decision 0251 as amended 2026-12-27); a picture from anyone else is the
+//! decode helper's (decision 0247).
 
 #![forbid(unsafe_code)]
+
+pub mod picture;
 
 /// The signature every PNG begins with (section 5.2).
 pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];
@@ -190,19 +198,29 @@ impl<'a> Iterator for Chunks<'a> {
 /// not four ASCII letters, or data longer than [`LONGEST_CHUNK`].
 #[must_use]
 pub fn framed(kind: [u8; 4], data: &[u8]) -> Option<Vec<u8>> {
-    if !kind.iter().all(u8::is_ascii_alphabetic) {
+    if !kind.iter().all(u8::is_ascii_alphabetic) || data.len() > LONGEST_CHUNK {
         return None;
     }
-    let length = u32::try_from(data.len())
-        .ok()
-        .filter(|length| usize::try_from(*length).is_ok_and(|length| length <= LONGEST_CHUNK))?;
     let mut chunk = Vec::with_capacity(data.len() + FRAMING);
-    chunk.extend_from_slice(&length.to_be_bytes());
-    chunk.extend_from_slice(&kind);
-    chunk.extend_from_slice(data);
-    let sum = atomos_crc::IEEE.checksum(&chunk[4..]);
-    chunk.extend_from_slice(&sum.to_be_bytes());
+    frame(&mut chunk, kind, data);
     Some(chunk)
+}
+
+/// The chunk of type `kind` holding `data` written at the end of `into`:
+/// its length, its type, the data and their CRC-32. Its caller holds the
+/// type to four ASCII letters and the data to [`LONGEST_CHUNK`] bytes.
+fn frame(into: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+    let start = into.len();
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "at most LONGEST_CHUNK, 2^31 - 1, by every caller"
+    )]
+    let length = data.len() as u32;
+    into.extend_from_slice(&length.to_be_bytes());
+    into.extend_from_slice(&kind);
+    into.extend_from_slice(data);
+    let sum = atomos_crc::IEEE.checksum(&into[start + 4..]);
+    into.extend_from_slice(&sum.to_be_bytes());
 }
 
 #[cfg(test)]
