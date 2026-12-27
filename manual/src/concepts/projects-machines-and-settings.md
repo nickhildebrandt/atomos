@@ -110,7 +110,8 @@ vault is refused. It makes the following:
   login's where that is a valid name. You hold `full`, and you vouch for
   the project's recovery key, whose 27 words are shown once, for you to
   write on paper by hand and type back before the key is derived into the
-  project or its vault. [Administrators and their
+  project or its vault. `--blank-sheet-output <file>` writes their blank
+  sheet to a file first, for any printer. [Administrators and their
   rights](administrators-and-rights.md) explains both.
 - **The vault**, encrypted to your key and to the recovery key.
 - **The keys directory**, with the machine's Secure Boot db key and
@@ -123,7 +124,7 @@ vault is refused. It makes the following:
   yet; one that is a symbolic link, no file or no text is left as it is, and
   the summary says that the loop and the limits are not in it.
 
-Two facts in the project file are the project's to state, so `atomos init`
+Some facts in the project file are the project's to state, so `atomos init`
 asks for them rather than assuming them:
 
 - **The consent for what is proprietary**: processor microcode, non-free
@@ -138,6 +139,16 @@ asks for them rather than assuming them:
   site is written with a comment in place of the line, `atomos validate`
   refuses the project until you write it, and the summary names it as the
   next thing to do.
+- **The organisation the project is of, and its title**, `--organisation`
+  and `--title`. Only the person knows them, and the document of every
+  release begins with them. The configuration editor writes them, quoted
+  where they must be. Without the options they are written as comments,
+  which `atomos validate` asks for until you write them, and the summary
+  names them as the next thing to do. The project's language, a BCP 47 tag,
+  is written as atomos recommends it: `en`. A project that does not say
+  whose it is has no release document: `atomos doc show`, which prints
+  [the document's model](../reference/release-document.md), refuses it as
+  `atomos validate` does.
 
 If your administrator key cannot be made, `atomos init` leaves nothing
 behind, so you can run it again.
@@ -168,8 +179,8 @@ lives on the machine's disk, outside the image, and every update keeps it: a
 new image replaces the system, never the machine's bindings. A machine whose
 wiring is known before it is built -- a virtual machine, a test's machine --
 can have its settings written by hand and given to `atomos build
---settings`. `atomos settings check` reads such a file and refuses one that
-contradicts itself. It says what the file means rather than repeating what
+--settings`. `atomos validate --settings` reads such a file and refuses one
+that contradicts itself. It says what the file means rather than repeating what
 it says: the host name, each bond with its mode and its sockets, each
 network with the socket it is on, and each pool with its disks and whether
 it is created there. A tagged network names the socket it sits on top of,
@@ -178,7 +189,7 @@ which is its VLAN's parent and usually the thing you are checking.
 ## How atomos changes the project's files
 
 Several commands write the project file for you: `atomos admin`, `atomos
-ssh` and `atomos init` among them. They change it with the configuration
+key`, `atomos ssh` and `atomos init` among them. They change it with the configuration
 editor, which keeps the file's comments, its order and its indentation as
 they were. Each change is read back and compared with what it was meant to
 change, and the whole file is read as a project before it is written: atomos
