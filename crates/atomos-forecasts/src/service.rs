@@ -816,16 +816,16 @@ impl Service {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex, PoisonError};
+    use std::cell::RefCell;
+    use std::sync::{Arc, mpsc};
 
     use atomos_forecasts_interface::forecast::Forecast;
     use atomos_forecasts_interface::reply::Cause;
-    use atomos_journal::entry::Entry;
     use atomos_journal::message::Message;
     use atomos_journal::message::forecasts::{
         FORECASTS_CACHE_NOT_SWEPT, FORECASTS_FETCH_REFUSED, FORECASTS_NOT_FETCHED,
     };
-    use atomos_journal::{Priority, Recording};
+    use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
 
@@ -843,24 +843,40 @@ mod tests {
     /// A moment of the tests', in seconds since 1970.
     const NOW: i64 = 1_797_816_664;
 
-    /// A journal a test reads back, by the messages' identities.
-    #[derive(Clone, Default)]
-    struct Said(Arc<Mutex<Recording>>);
+    /// What a service's journal said, read back by the messages'
+    /// identities: heard as it was said, on whichever thread, and kept, so
+    /// that each read is everything said so far.
+    struct Said {
+        /// The end a service's journal sends its entries to.
+        sender: mpsc::Sender<Recorded>,
+        /// Where the test hears them.
+        heard: mpsc::Receiver<Recorded>,
+        /// What was heard so far.
+        kept: RefCell<Recording>,
+    }
 
-    impl atomos_journal::Journal for Said {
-        fn record(&mut self, entry: &Entry<'_>) {
-            let mut recording = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            atomos_journal::Journal::record(&mut *recording, entry);
+    impl Default for Said {
+        fn default() -> Self {
+            let (sender, heard) = mpsc::channel();
+            Self {
+                sender,
+                heard,
+                kept: RefCell::default(),
+            }
         }
     }
 
     impl Said {
-        /// What was said.
+        /// A journal that says here.
+        fn sending(&self) -> Sending {
+            Sending(self.sender.clone())
+        }
+
+        /// What was said so far.
         fn recording(&self) -> Recording {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
+            let mut kept = self.kept.borrow_mut();
+            kept.entries.extend(self.heard.try_iter());
+            kept.clone()
         }
 
         /// The texts of the entries of `message` said, each asserted said
@@ -880,7 +896,10 @@ mod tests {
     /// The service's journal names itself, and nothing it holds.
     #[test]
     fn the_journal_is_debugged_by_its_name() {
-        assert_eq!(format!("{:?}", Journal::new(Said::default())), "Journal");
+        assert_eq!(
+            format!("{:?}", Journal::new(Recording::default())),
+            "Journal"
+        );
     }
 
     /// A service of the cache in `directory`, asking `fetcher`, at
@@ -893,7 +912,7 @@ mod tests {
             ),
             fetcher,
             Arc::new(|| NOW),
-            Journal::new(said.clone()),
+            Journal::new(said.sending()),
         )
     }
 
