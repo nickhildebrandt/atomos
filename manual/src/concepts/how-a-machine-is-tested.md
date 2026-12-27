@@ -496,6 +496,8 @@ what it disturbs:
 | `dhcp` | The DHCP server of every network it joins by DHCP is gone for a minute and a half, longer than the prober's one-minute lease, and comes back with the leases it kept | A machine that joins a network by DHCP |
 | `dns` | The world's resolvers, and the one each such network names, are gone for half a minute, and come back | A machine that joins a network by DHCP or PPPoE |
 | `disk` | Each place it writes to is filled until a write is refused, held full for five seconds and emptied (see [a full disk](#a-full-disk)) | Every machine |
+| `member` | Another member of its cluster booted beside it is stopped where it is for a minute while every claim is asked -- two voters of three keep the quorum -- and goes on; the machine's daemon then has to say the quorum is whole again before anything else is done | A member of a cluster, another booted beside it |
+| `alone` | It starts again with every other member of its cluster booted beside it stopped where it is: its start has to reach its targets, `multi-user.target` and `boot-complete.target`, and lay k3s's authorities down, while k3s waits for a quorum, neither failed nor given up. Then one member goes on, and the start's round has to hold every claim that held before but its cluster's, which its daemon leaves and says so; k3s has to have started by the round's end or within the 262 seconds after it that a claim that takes the voter waits for the quorum. Then every member goes on, the quorum whole again, and every claim is asked again. The summary says how many of its cluster's claims were left, and at most how long after the member was back k3s had started | A member of a cluster with every other member booted beside it, none the hub that pulls it |
 | `reset` | Its reset button is pressed: it starts again at once and nothing shuts down, as a machine that lost its power for a moment | Every machine |
 | `reboot` | A clean reboot, as an operator restarts it | Every machine |
 
@@ -765,7 +767,7 @@ What is measured, and what is not:
 A service that was stopped is not started again: the run asks each last,
 once every claim was asked, and the breaking run that follows boots the
 image again and measures nothing. A coverage run leaves out the
-disturbances that start the machine again, `reset` and `reboot`, and its
+disturbances that start the machine again, `alone`, `reset` and `reboot`, and its
 summary names them: each ends the services without the exit their runtimes
 write their coverage at, and takes what was written with the memory it lies
 in -- a measure of a part, said as the whole, is none. Their claims are
