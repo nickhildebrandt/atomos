@@ -1099,6 +1099,7 @@ mod tests {
             result: result.to_owned(),
             name: name.to_owned(),
             processor: None,
+            work: None,
         }
     }
 
