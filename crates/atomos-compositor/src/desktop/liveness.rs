@@ -73,6 +73,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{self, Access, ClientAccess};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland::naming::{ClientName, ForeignName};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::{ClientId, DisconnectReason};
@@ -579,10 +580,19 @@ impl Desktop {
     }
 
     /// How a journal line names the client of the identity `client`: by a
-    /// window of it ([`named`]), or as one with no window.
+    /// window of it ([`named`]), or, with none, by who named it as any
+    /// line does ([`ClientName`]) -- a claim no window makes is the empty
+    /// one --: `claimed="" (no window)`.
     fn named_client(&self, client: &ClientId) -> String {
-        self.window_of_client(client)
-            .map_or_else(|| "an app with no window".to_owned(), named)
+        self.window_of_client(client).map_or_else(
+            || {
+                let access = self
+                    .connected(client)
+                    .map_or(Access::Public, |client| access::access_of(&client));
+                format!("{} (no window)", ClientName::of(&access, None))
+            },
+            named,
+        )
     }
 
     /// What a change of who answers changes: the frame, where windows are
@@ -605,23 +615,31 @@ impl Desktop {
     }
 }
 
-/// How a journal line names the client of `window`: by its application's
-/// identifier and the number of its window, or by its window's title where
-/// it set no identifier.
+/// How a journal line names the client of `window`: by who named it
+/// ([`ClientName`]) and the number of its window, and, for an app that
+/// claims no application id, by its window's title too, quoted as any name
+/// another gave is ([`ForeignName`]): `claimed="" titled "Notes" (window
+/// 3)`.
 fn named(window: &super::Window) -> String {
-    let name = window
+    let access = window
+        .toplevel
+        .wl_surface()
+        .client()
+        .map_or(Access::Public, |client| access::access_of(&client));
+    let claimed = window
         .toplevel
         .app_id()
         .map(|app_id| app_id.as_str().to_owned())
-        .filter(|app_id| !app_id.is_empty())
-        .or_else(|| {
-            window
-                .toplevel
-                .title()
-                .map(|title| format!("{:?}", title.as_str()))
-        })
-        .unwrap_or_else(|| "an app without a name".to_owned());
-    format!("{name} (window {})", window.number.0)
+        .filter(|app_id| !app_id.is_empty());
+    let name = ClientName::of(&access, claimed.as_deref());
+    let number = window.number.0;
+    match (&name, window.toplevel.title()) {
+        (ClientName::Claimed(_), Some(title)) if claimed.is_none() => format!(
+            "{name} titled {} (window {number})",
+            ForeignName::new(title.as_str())
+        ),
+        _ => format!("{name} (window {number})"),
+    }
 }
 
 /// The colour a window of a client that does not answer is darkened with.
