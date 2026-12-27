@@ -695,7 +695,14 @@ fn accepted(
                 }
                 stream
             }
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return,
+            // Nothing waits: Linux answers so only where it had a
+            // descriptor to give, which ends a run of failures.
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                if let Some((priority, line)) = accepting.backoff.nothing_waiting(SOCKET) {
+                    say(journal, priority, line);
+                }
+                return;
+            }
             Err(error) => {
                 let (pause, line) = accepting.backoff.failed(SOCKET, &error);
                 if let Some((priority, line)) = line {
@@ -884,7 +891,7 @@ mod tests {
 
     use atomos_varlink::connection::{Connection, Descriptors};
 
-    use super::{CONNECTIONS, Held, Role, Running, act, has_room};
+    use super::{Accepting, CONNECTIONS, Held, Role, Running, accepted, act, has_room};
     use crate::accuracy::{Accuracy, Grant};
     use crate::interface::LONGEST;
     use crate::service::Out;
@@ -964,5 +971,78 @@ mod tests {
         // listener of another person.
         assert_eq!(queued, [true, false, false, true]);
         assert_eq!(String::from_utf8_lossy(&journal), "");
+    }
+
+    /// The test that runs alone in a child, its table of descriptors full.
+    const CHILD: &str = "ATOMOS_LOCATION_PROGRAM_CHILD";
+
+    #[test]
+    fn a_run_out_of_descriptors_ends_when_nothing_waits_with_a_descriptor_to_be_had() {
+        let name = "program::tests::a_run_out_of_descriptors_ends_when_nothing_waits_with_a_descriptor_to_be_had";
+        if std::env::var_os(CHILD).is_none() {
+            let output =
+                atomos_testkit::run::Run::new(std::env::current_exe().expect("the test binary"))
+                    .args(["--exact", name, "--test-threads=1"])
+                    .env(CHILD, "1")
+                    .timeout(atomos_testkit::timeout::Timeout::Answer)
+                    .stderr_to_stdout()
+                    .output()
+                    .expect("the test again");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a directory");
+        let listener =
+            std::os::unix::net::UnixListener::bind(directory.path().join("socket")).expect("bound");
+        listener.set_nonblocking(true).expect("made not to wait");
+        let nowhere = std::path::PathBuf::from("/nonexistent");
+        let running = Running {
+            offset: nowhere.clone(),
+            look: None,
+            idle: Duration::ZERO,
+            callers: Vec::new(),
+            peers: atomos_peer::Roots {
+                groups: nowhere.clone(),
+                users: nowhere.clone(),
+                sessions: nowhere,
+            },
+        };
+        let (mut held, mut next) = (BTreeMap::new(), 0);
+        let mut accepting = Accepting::default();
+        let mut journal: Vec<u8> = Vec::new();
+        // Out of descriptors, nothing waiting: a failure, said.
+        let mut full = atomos_testkit::descriptors::Full::held();
+        accepted(
+            &listener,
+            (&mut held, &mut next),
+            (&running, &mut accepting),
+            &mut journal,
+        );
+        // A descriptor free, and nothing waiting: the run's end, said.
+        full.free();
+        accepted(
+            &listener,
+            (&mut held, &mut next),
+            (&running, &mut accepting),
+            &mut journal,
+        );
+        drop(full);
+        let said = String::from_utf8(journal).expect("text");
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(lines.len(), 2, "{said}");
+        assert!(
+            lines[0].contains(": a connection could not be accepted, 1 time(s) in a row: ")
+                && lines[0].contains("(os error 24)"),
+            "{said}"
+        );
+        assert!(
+            lines[1].ends_with(": accepting again, after 1 failure(s) in a row"),
+            "{said}"
+        );
+        assert!(held.is_empty());
     }
 }

@@ -81,7 +81,7 @@ use std::fs::File;
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
@@ -235,6 +235,10 @@ pub trait Waiting {
         watched: &[(BorrowedFd<'_>, PollFlags)],
         longest: Option<Duration>,
     ) -> Result<Woken, Error>;
+
+    /// The monotonic time now: what the socket's pause after a failure to
+    /// accept is counted on.
+    fn now(&self) -> Instant;
 }
 
 /// Whether an announcement of the kernel's is of a power supply's: only
@@ -376,6 +380,10 @@ impl Waiting for Kernel {
         } else {
             Ok(Woken::Supply)
         }
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
     }
 }
 
@@ -949,7 +957,9 @@ pub fn serve(
         // What changed since the last round without a cause of its own --
         // a lap, the heat -- is sent before a new subscriber is told it.
         server.publish(&state);
-        service.chose |= server.serve(&mut service.policy, &state, &seat).chose;
+        service.chose |= server
+            .serve(&mut service.policy, &state, &seat, waiting.now())
+            .chose;
         service.enforce(journal);
         server.publish(&service.state());
         for (priority, note) in server.notes() {
@@ -961,16 +971,22 @@ pub fn serve(
         for id in server.flush() {
             released |= service.policy.release(id);
         }
+        // A pause of the socket's after a failure to accept is waited out
+        // with the socket out of the wait.
+        let now = waiting.now();
         let longest = if released || server.ready() {
             Some(Duration::ZERO)
         } else {
-            [service.longest(), beat].into_iter().flatten().min()
+            [service.longest(), beat, server.paused(now)]
+                .into_iter()
+                .flatten()
+                .min()
         };
         // The round that read the battery went round.
         if beat.is_some() {
             supervisor.tell("WATCHDOG=1");
         }
-        let mut watched = server.watched();
+        let mut watched = server.watched(now);
         watched.extend(service.watched());
         announced = match waiting.wait(&watched, longest) {
             Ok(Woken::Stop) => {

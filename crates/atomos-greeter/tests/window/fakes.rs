@@ -22,6 +22,7 @@ use atomos_greeter::program;
 use atomos_greeter::window::{Journal, Window};
 use atomos_greeter_model::conversation::Finish;
 use atomos_journal::Priority;
+use atomos_journal::accepting::Listening;
 use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
 use atomos_login::server::{self, Daemon as Served};
@@ -589,10 +590,13 @@ impl Daemon {
             served: AtomicUsize::new(0),
             running: Arc::default(),
         });
-        let listener = UnixListener::bind(root.join("socket"))
+        let socket = root.join("socket");
+        let listener = UnixListener::bind(&socket)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut listening = Listening::new(listener, &socket.display().to_string())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let serving = Arc::clone(&daemon);
-        std::thread::spawn(move || server::serve(&listener, &serving));
+        std::thread::spawn(move || server::serve(&mut listening, &serving, &mut server::Polled));
         Self {
             directory,
             started,

@@ -17,7 +17,7 @@
 //! a person came to the machine changes nothing of either.
 
 use std::io::{Read as _, Write as _};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -25,6 +25,7 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
+use atomos_journal::accepting::Listening;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::normalisation;
 use atomos_password_policy::policy::Policy;
@@ -190,60 +191,128 @@ fn accounts(passwd: &Path) -> (Vec<Account>, Option<u32>) {
     (people::read(&text), greeter)
 }
 
-/// Serves `listener` for as long as the daemon runs.
+/// How the serving thread waits: the clock a pause after a failure to
+/// accept is counted on, and the wait for the socket.
+pub trait Waiting {
+    /// The monotonic time now.
+    fn now(&self) -> Instant;
+
+    /// Waits at `now` until a connection waits on `listening`, or its
+    /// pause has passed ([`Listening::wait`]).
+    ///
+    /// # Errors
+    ///
+    /// Where the socket cannot be waited on: the end of the serving.
+    fn wait(&mut self, listening: &Listening, now: Instant) -> Result<(), std::io::Error>;
+}
+
+/// The machine's waiting: the monotonic clock, and `poll(2)`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Polled;
+
+impl Waiting for Polled {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn wait(&mut self, listening: &Listening, now: Instant) -> Result<(), std::io::Error> {
+        listening.wait(now)
+    }
+}
+
+/// Serves `listening` for as long as `waiting` can wait on it, on a thread
+/// that does nothing else: why it could not, the end.
 ///
-/// A connection the kernel could not hand over is passed by: `accept`
-/// fails only for one its client aborted, or where the process has no
-/// descriptor left, which [`MOST_CONNECTIONS`] keeps it far from.
-pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
-    for stream in listener.incoming().flatten() {
-        let (people, greeter) = accounts(&daemon.passwd);
-        let caller = (daemon.identify)(&stream, &people, greeter);
-        if caller == Caller::Other {
-            continue;
+/// A connection the kernel could not hand over -- one its client aborted,
+/// or the process out of descriptors, which a person's many lock screens or
+/// a leak bring near -- pauses the socket as `atomos_journal::accepting`
+/// decides: the thread waits the pause out with the socket out of its
+/// wait, the pause the wait's bound, and says the run at each doubling.
+pub fn serve(
+    listening: &mut Listening,
+    daemon: &Arc<Daemon>,
+    waiting: &mut dyn Waiting,
+) -> std::io::Error {
+    loop {
+        let now = waiting.now();
+        loop {
+            let (stream, line) = listening.accept(now);
+            if let Some((priority, line)) = line {
+                say!(priority, "{line}");
+            }
+            let Some(stream) = stream else {
+                break;
+            };
+            served(stream, daemon);
         }
-        // The last place is the greeter's alone: lock screens that hold
-        // every other never keep the machine's screen from its greeter.
-        let most = if caller == Caller::Greeter {
-            MOST_CONNECTIONS
-        } else {
-            MOST_CONNECTIONS - 1
-        };
-        if daemon.served.fetch_add(1, Ordering::SeqCst) >= most {
-            daemon.served.fetch_sub(1, Ordering::SeqCst);
-            say!(
-                Priority::Warning,
-                "a connection of {} refused: {most} are served already",
-                caller.who()
-            );
-            continue;
+        let now = waiting.now();
+        if let Err(error) = waiting.wait(listening, now) {
+            return error;
         }
-        // Who is answered, as who is not is: once a connection, at the
-        // level of a trace, as root's every `verify` is one.
+    }
+}
+
+/// The end of the daemon whose socket can no longer be waited on, `error`
+/// said: the process ends with status 1, as a daemon that cannot serve.
+pub fn unserved(error: &std::io::Error) -> ! {
+    say!(
+        Priority::Critical,
+        "the socket can no longer be waited on, and the daemon ends: {}",
+        atomos_error::said(error)
+    );
+    std::process::exit(1)
+}
+
+/// The connection `stream`, taken: identified, and served on a thread of
+/// its own where it is the greeter's, a lock screen's or root's, within
+/// [`MOST_CONNECTIONS`]; closed at once otherwise.
+fn served(stream: UnixStream, daemon: &Arc<Daemon>) {
+    let (people, greeter) = accounts(&daemon.passwd);
+    let caller = (daemon.identify)(&stream, &people, greeter);
+    if caller == Caller::Other {
+        return;
+    }
+    // The last place is the greeter's alone: lock screens that hold
+    // every other never keep the machine's screen from its greeter.
+    let most = if caller == Caller::Greeter {
+        MOST_CONNECTIONS
+    } else {
+        MOST_CONNECTIONS - 1
+    };
+    if daemon.served.fetch_add(1, Ordering::SeqCst) >= most {
+        daemon.served.fetch_sub(1, Ordering::SeqCst);
         say!(
-            Priority::Debug,
-            "a connection of {} is answered",
+            Priority::Warning,
+            "a connection of {} refused: {most} are served already",
             caller.who()
         );
-        let serving = Arc::clone(daemon);
-        let spawned = std::thread::Builder::new()
-            .name("connection".to_owned())
-            .spawn(move || {
-                Connection {
-                    daemon: &serving,
-                    caller,
-                    people,
-                    state: State::Idle,
-                }
-                .serve(&stream);
-                serving.served.fetch_sub(1, Ordering::SeqCst);
-            });
-        // A thread that could not be made ends the connection, which the
-        // closure owned, and gives its place back.
-        daemon
-            .served
-            .fetch_sub(usize::from(spawned.is_err()), Ordering::SeqCst);
+        return;
     }
+    // Who is answered, as who is not is: once a connection, at the
+    // level of a trace, as root's every `verify` is one.
+    say!(
+        Priority::Debug,
+        "a connection of {} is answered",
+        caller.who()
+    );
+    let serving = Arc::clone(daemon);
+    let spawned = std::thread::Builder::new()
+        .name("connection".to_owned())
+        .spawn(move || {
+            Connection {
+                daemon: &serving,
+                caller,
+                people,
+                state: State::Idle,
+            }
+            .serve(&stream);
+            serving.served.fetch_sub(1, Ordering::SeqCst);
+        });
+    // A thread that could not be made ends the connection, which the
+    // closure owned, and gives its place back.
+    daemon
+        .served
+        .fetch_sub(usize::from(spawned.is_err()), Ordering::SeqCst);
 }
 
 /// A connection's frames, read into a buffer that is wiped when it goes:

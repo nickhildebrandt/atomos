@@ -40,8 +40,8 @@ use atomos_network_manager::scope::{
 use atomos_network_manager::server::{Asked, Asking, CALLS, Server, wire};
 use atomos_network_plan::Plan;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall::time::Timespec;
+use atomos_testkit::descriptors::Full;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
@@ -132,7 +132,7 @@ fn awaited(server: &Server, deadline: Instant) {
     if server.ready() {
         return;
     }
-    let watched = server.watched();
+    let watched = server.watched(Instant::now());
     let mut polled: Vec<PollFd<'_>> = watched
         .iter()
         .map(|(descriptor, events)| PollFd::new(descriptor, *events))
@@ -193,7 +193,7 @@ impl Socket {
     /// One round: what came read and answered, what is queued sent; the
     /// calls handed on.
     fn turn(&mut self) -> Vec<Asked> {
-        let asked = self.server.serve(&self.model, &self.plan);
+        let asked = self.server.serve(&self.model, &self.plan, Instant::now());
         self.server.flush();
         asked
     }
@@ -226,17 +226,18 @@ impl Socket {
     /// forks holds a copy of it until its `exec`.
     fn settled(&mut self, callers: usize) {
         let deadline = Instant::now() + ANSWER;
-        while self.server.watched().len() != callers + 1 && Instant::now() < deadline {
+        while self.server.watched(Instant::now()).len() != callers + 1 && Instant::now() < deadline
+        {
             awaited(&self.server, deadline);
             self.turn();
         }
-        assert_eq!(self.server.watched().len(), callers + 1);
+        assert_eq!(self.server.watched(Instant::now()).len(), callers + 1);
     }
 
     /// The flags each watched descriptor is waited on for.
     fn watched(&self) -> Vec<PollFlags> {
         self.server
-            .watched()
+            .watched(Instant::now())
             .into_iter()
             .map(|(_, flags)| flags)
             .collect()
@@ -1292,12 +1293,12 @@ fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
 const CHILD: &str = "ATOMOS_NETWORK_MANAGER_TEST_CHILD";
 
 #[test]
-fn a_connection_that_cannot_be_taken_is_said() {
+fn a_connection_that_cannot_be_taken_pauses_the_socket_and_is_said() {
     if std::env::var_os(CHILD).is_none() {
         let output = Run::new(std::env::current_exe().expect("the test binary"))
             .args([
                 "--exact",
-                "a_connection_that_cannot_be_taken_is_said",
+                "a_connection_that_cannot_be_taken_pauses_the_socket_and_is_said",
                 "--test-threads=1",
             ])
             .env(CHILD, "1")
@@ -1314,28 +1315,42 @@ fn a_connection_that_cannot_be_taken_is_said() {
     }
     let mut socket = Socket::of(ANYONE);
     let _client = socket.client();
-    let before = getrlimit(Resource::Nofile).expect("the limit");
-    // No descriptor past the standard three.
-    setrlimit(
-        Resource::Nofile,
-        Rlimit {
-            current: Some(3),
-            maximum: before.maximum,
-        },
-    )
-    .expect("lowered");
-    socket.server.serve(&socket.model, &socket.plan);
-    setrlimit(Resource::Nofile, before).expect("restored");
+    let full = Full::held();
+    let start = Instant::now();
+    socket.server.serve(&socket.model, &socket.plan, start);
     assert_eq!(
         socket.server.notes(),
         [(
             Priority::Error,
-            "a connection could not be taken: Too many open files (os error 24)".to_owned()
+            format!(
+                "{}: a connection could not be accepted, 1 time(s) in a row: Too many open files \
+                 (os error 24); asked again in 10 ms",
+                socket.path.display()
+            )
         )]
     );
-    // Taken once descriptors are free again.
-    socket.turn();
-    assert_eq!(socket.watched().len(), 2);
+    // Out of the wait while its pause runs, and the pause the wait's bound.
+    assert_eq!(socket.server.watched(start).len(), 0);
+    assert_eq!(
+        socket.server.resumes(start),
+        Some(start + Duration::from_millis(10))
+    );
+    drop(full);
+    // Taken once descriptors are free again and the pause has passed, and
+    // the run's end said.
+    let after = start + Duration::from_millis(10);
+    socket.server.serve(&socket.model, &socket.plan, after);
+    assert_eq!(socket.server.watched(after).len(), 2);
+    assert_eq!(
+        socket.server.notes(),
+        [(
+            Priority::Info,
+            format!(
+                "{}: accepting again, after 1 failure(s) in a row",
+                socket.path.display()
+            )
+        )]
+    );
 }
 
 #[test]
@@ -1685,7 +1700,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         std::thread::spawn(move || {
             let deadline = Instant::now() + Timeout::Answer.duration();
             while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
-                server.serve(&model, &plan);
+                server.serve(&model, &plan, Instant::now());
                 server.flush();
                 awaited(&server, deadline);
             }
