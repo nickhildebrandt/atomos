@@ -184,13 +184,20 @@ pub fn lacking(kept: &std::collections::BTreeSet<String>) -> Vec<(&'static str, 
 /// daemon `testd` is kept under in the cache
 /// (`atomos_cache::places::TESTS`), standing in for atomos Setup with the
 /// program `setup` where one is given (decision 0258 as amended
-/// 2026-12-23: another image, and a newer stand-in another again): by the
-/// inputs and by the epoch of the code that fits an image for a test, this
-/// crate's and what it reaches, so that a change to it is a test image made
-/// again, never one of the old code served.
+/// 2026-12-23: another image, and a newer stand-in another again), and
+/// holding its copies to the record `sources` where it carries one
+/// (roadmap M3.227): by these inputs and by the epoch of the code that
+/// fits an image for a test, this crate's and what it reaches, so that a
+/// change to it is a test image made again, never one of the old code
+/// served.
 #[must_use]
-pub fn kept_as(shipped: &[u8], testd: &[u8], setup: Option<&[u8]>) -> String {
-    atomos_engine::store::test_image_name(&epoch::TESTED, shipped, testd, setup)
+pub fn kept_as(
+    shipped: &[u8],
+    testd: &[u8],
+    setup: Option<&[u8]>,
+    sources: Option<&str>,
+) -> String {
+    atomos_engine::store::test_image_name(&epoch::TESTED, (shipped, testd), setup, sources)
 }
 
 #[cfg(test)]
