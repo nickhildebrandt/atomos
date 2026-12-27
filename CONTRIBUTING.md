@@ -1802,9 +1802,11 @@ can test.
 | `atomos-password-policy` | The one password policy (decision 0270): NIST SP 800-63B-4's rules for a password a person chooses, its normal form, the shipped lists of compromised passwords looked up by fingerprint, and the per-account wait after failed attempts, kept on disk |
 | `atomos-pam` | Linux-PAM's binding, the login daemon's alone: a transaction started, authenticated and its account checked through a conversation, over declarations bindgen generated from Linux-PAM's headers -- the one crate that links libpam (decision 0039) |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
+| `atomos-dyndns-interface` | What the dynamic DNS client and the build that sets it up share (decision 0367): where the build writes its settings, and the name of the credential the keyring gives its unit |
 | `atomos-ntp` | The Network Time Protocol as atomos keeps time by it (decision 0153): NTPv4's packets, NTS's key exchange and cookies, and the filter, selection and clock control of ntp-proto adopted, pure, with no process, socket or clock of its own |
 | `atomos-time` | The time service (decision 0207): the clock kept over NTS from servers of independent operators, and from the hypervisor's clock on a virtual machine, by a process with the network and no privilege, and set by one that holds CAP_SYS_TIME alone and every step and slew to its bounds; and served, over NTS and plain NTP, by a fourth process with an account of its own where the machine runs networks; and the journal kept for its days by the clock as it set it (decision 0295) |
 | `atomos-time-record` | The time service's status record (decision 0207), its one definition -- its types, its place, its reader and its writer: what the synchroniser knows of the clock and of each source, which `atomos-time status` and its server read, and which atomos-testd writes for the world's time servers; and the one wait for the clock, which the time service's wait and the updater's check of the minimum version wait by |
+| `atomos-time-interface` | What the time service and the build that sets it up share (decisions 0207 and 0367): where the build writes the service's configuration |
 | `atomos-node` | The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base; and the networks kept apart that the machine is a client of, observed without privilege for a device that reaches it directly past their provider |
 | `atomos-node-health` | The health part of the agent every machine runs (roadmap M7.16, decision 0256 §6): the hardware monitors' alarms and temperatures against their critical marks, and the memory controllers' counts of corrected and uncorrected errors, watched by the kernel's notifications and announcements and read again each minute, each change said once in the journal as a message of the catalogue, and its verdict told to systemd; a program of its own beside atomos-node, which links no TLS for it |
 | `atomos-device-plugin` | The core of the kubelet's device plugin that hands /dev/kvm to a cluster's pods where KubeVirt does not (decision 0386, roadmap M9.54), to be a program of its own beside atomos-node: the resource's name chosen by one function, the device as the kernel has it, the devices advertised, a container's allocation of the device node alone and never a mount, and the kubelet's directory of plugins reconciled -- its messages and its gRPC transport to come on atomos-protobuf and atomos-http |
@@ -1959,7 +1961,7 @@ can test.
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
 | `atomos-crc` | The CRCs atomos's own code computes: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, a non-cryptographic hash the cache epochs, a cache root's file, a USB device's mark and a test's directory are named by |
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
-| `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing |
+| `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
@@ -2466,9 +2468,14 @@ inherited from the workspace, each by the crate it is:
   yet (roadmap M12.65), its writer the tests' alone. No program has a
   reader of its own, and the place of each file is one constant, the
   program's, which the build links it for: `atomos-config` links
-  `atomos-dyndns` for its file's place and its credential's name, which
-  the dyndns block's claims name, and `atomos-modules` for its type of the
-  settings and both names -- pure functions and data.
+  `atomos-dyndns-interface` for the client's file's place and its
+  credential's name, which the dyndns block's claims name, and
+  `atomos-modules` links `atomos-dyndns` for its type of the settings and
+  both names -- pure functions and data. `atomos-dyndns-interface` and
+  `atomos-time-interface` depend on nothing of this project: the place of
+  the dynamic DNS client's file and its credential's name, and the place of
+  the time service's configuration, each a constant the program and the
+  build both link in place of the program's library (§5d rule 4).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, and `atomos-http-agent`, the policy, bounded read and failures it
   fetches with (decision 0405), on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
@@ -2707,8 +2714,9 @@ inherited from the workspace, each by the crate it is:
   machine its units name -- the socket, the status record, the lists it
   reads (`program::Context::of_the_machine`) -- pure functions and data,
   so that what the build writes and what the program reads are one format;
-  `atomos-config` reads where that file is (`configuration::FILE`), which
-  its claims and the project's coherence name (decision 0367).
+  `atomos-config` reads where that file is from `atomos-time-interface`
+  (`CONFIGURATION`), which its claims and the project's coherence name
+  (decision 0367).
   `atomos-testd` links none of it, as a program's library is no other
   program's dependency (§5d rule 4): it reads the hypervisor's clock and
   sets and marks the prober's through `atomos-syscall`, marks a machine's
@@ -3903,15 +3911,16 @@ inherited from the workspace, each by the crate it is:
   hardware the requirements page ends with (Q-318), on `atomos-programs`,
   the one table of atomos's own programs (decision 0264), on
   `atomos-yaml`, which reads a page's front matter and the terminology
-  (decision 0126), and on `atomos-syscall-process`, whose move lays a tree
-  into its name; of the libraries, on `png`, the workspace's PNG codec,
-  which reads and writes the website's pictures (decisions 0235 and 0251).
-  Its `rust verify` task believes a release of Rust's through the engine's
-  reader and the release key it pins (Q-283), for the CI's toolchain
-  snapshot, whose scheduled job runs a copy of it beside the task program
-  (roadmap M0.279); nothing depends on it. It runs in the repository or,
-  that one task, as that copy on a machine that runs the gates -- never on
-  a machine atomos builds -- and nothing it links is shipped.
+  (decision 0126), on `atomos-syscall-process`, whose move lays a tree into
+  its name, and on `atomos-png`, the one owner of a PNG's framing and of
+  the pixels of atomos's own pictures, which reads and writes the website's
+  pictures (decision 0251 as amended 2026-12-27). Its `rust verify` task
+  believes a release of Rust's through the engine's reader and the release
+  key it pins (Q-283), for the CI's toolchain snapshot, whose scheduled job
+  runs a copy of it beside the task program (roadmap M0.279); nothing
+  depends on it. It runs in the repository or, that one task, as that copy
+  on a machine that runs the gates -- never on a machine atomos builds --
+  and nothing it links is shipped.
 - `atomos-cyclonedx` depends on `atomos-uri` alone of this project, the
   one percent-decoder a reference's fragment is read by (decision 0366),
   and nothing

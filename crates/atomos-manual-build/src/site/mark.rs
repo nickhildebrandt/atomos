@@ -7,7 +7,7 @@
 //! and the icon a phone keeps. No font and no image program is used: the
 //! name's letters are strokes of the same geometry, each pixel covered as
 //! far as its distance from the stroke says, and the pixels are written as
-//! PNG (RFC 2083) as the site's every picture is.
+//! PNG (RFC 2083) by `atomos-png`, as the site's every picture is.
 
 use std::fmt::Write as _;
 
