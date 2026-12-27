@@ -20,7 +20,7 @@ pub static INTERFACES: [&Interface; 2] = [
 /// The table of `zwp_text_input_v3`, which the backend reads its messages by.
 pub static ZWP_TEXT_INPUT_V3_INTERFACE: Interface = Interface {
     name: "zwp_text_input_v3",
-    version: 1u32,
+    version: 2u32,
     requests: &[
         MessageDesc {
             name: "destroy",
@@ -95,6 +95,30 @@ pub static ZWP_TEXT_INPUT_V3_INTERFACE: Interface = Interface {
             child_interface: None,
             arg_interfaces: &[],
         },
+        MessageDesc {
+            name: "set_available_actions",
+            signature: &[ArgumentType::Array],
+            since: 2u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "show_input_panel",
+            signature: &[],
+            since: 2u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "hide_input_panel",
+            signature: &[],
+            since: 2u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
     ],
     events: &[
         MessageDesc {
@@ -149,6 +173,30 @@ pub static ZWP_TEXT_INPUT_V3_INTERFACE: Interface = Interface {
             child_interface: None,
             arg_interfaces: &[],
         },
+        MessageDesc {
+            name: "action",
+            signature: &[ArgumentType::Uint, ArgumentType::Uint],
+            since: 2u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "language",
+            signature: &[ArgumentType::Str(AllowNull::No)],
+            since: 2u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
+        MessageDesc {
+            name: "preedit_hint",
+            signature: &[ArgumentType::Uint, ArgumentType::Uint, ArgumentType::Uint],
+            since: 2u32,
+            is_destructor: false,
+            child_interface: None,
+            arg_interfaces: &[],
+        },
     ],
     c_ptr: None,
 };
@@ -156,7 +204,7 @@ pub static ZWP_TEXT_INPUT_V3_INTERFACE: Interface = Interface {
 /// The table of `zwp_text_input_manager_v3`, which the backend reads its messages by.
 pub static ZWP_TEXT_INPUT_MANAGER_V3_INTERFACE: Interface = Interface {
     name: "zwp_text_input_manager_v3",
-    version: 1u32,
+    version: 2u32,
     requests: &[
         MessageDesc {
             name: "destroy",
