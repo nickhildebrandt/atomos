@@ -126,6 +126,15 @@ msgstr "Detais hardware e versions software"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "Aspiet"
+
+msgid "Change your background image or the UI colors"
+msgstr "Cambie la imagjin di fonts o i colôrs de interface utent"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Fonts;Fondâl;Rivestiment;Schermi;Scritori;Scrivanie;Desktop;Stîl;Clâr;Scûr;Aspiet;"
+
 msgid "Battery Level"
 msgstr "Nivel batarie"
 
@@ -438,6 +447,39 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Stîl"
+
+msgid "_Default"
+msgstr "Pre_definît"
+
+msgid "Da_rk"
+msgstr "Scû_r"
+
+msgid "Background"
+msgstr "Fondâl"
+
+msgid "_Add Picture…"
+msgstr "_Zonte imagjin…"
+
+msgid "Select Picture"
+msgstr "Selezione imagjin"
+
+msgid "Remove Background"
+msgstr "Gjave fonts"
+
+msgid "Background removed"
+msgstr "Fonts gjavât"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d fonts gjavât"
+msgstr[1] "%d fonts gjavâts"
+
+msgid "_Undo"
+msgstr "_Disfe"
 
 msgid "This setting is not available yet."
 msgstr ""
