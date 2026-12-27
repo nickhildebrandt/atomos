@@ -27,7 +27,12 @@ of a second at 128 MiB" holds on this machine; the time is near-linear in
 - **Software:** the atomos image `20261223T1625Z` (Debian 13), kernel
   `6.12.122+deb13-amd64`, OpenSSL 3.5.10 (`libcrypto.so.3` of the
   image), the derivation OpenSSL's `ARGON2ID` KDF with its lanes computed
-  one after another (no thread pool, as `atomos-cryptography` says).
+  one after another (no thread pool, as `atomos-cryptography` said then).
+  **Amended 2026-12-27:** since roadmap M4.245 the lanes are computed at
+  once, a thread each ([measurement
+  0462](0462-argon2id-s-lanes-on-threads.md)); the times below are of
+  the lanes one after another, and the laptop's with threads waits for
+  the harness's next `capture kdf`.
 - **Program:** `atomos-hardware-harness` built in release on a build
   machine from block laptopcapture2b's fix round 1 (sha256
   `7d9f1a56...8fab9`), the workspace's release profile.
