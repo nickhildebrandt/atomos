@@ -316,9 +316,17 @@ impl Legacy for Hardening {
         } else {
             step
         };
-        Ok(vec![VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
+        let step = VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
             step.writes(systemd::for_root_at(socket.unit))
-        })])
+        });
+        // Where a person sits at it, the sleep's wait is a unit the preset
+        // enables: the step adds its line to the preset as the steps before
+        // it left it.
+        Ok(vec![if seated {
+            systemd::presets::deciding(step)
+        } else {
+            step
+        }])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
