@@ -34,7 +34,9 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported_at};
 use crate::acceptance::building::{built_with_its_desktop, its_raw_disk, signing_keys};
-use crate::acceptance::desktop::{a_desktop_project, a_desktop_started, until_logged_in};
+use crate::acceptance::desktop::{
+    DesktopMachine, a_desktop_project, a_desktop_started, until_logged_in,
+};
 use crate::acceptance::login::logged_in_as;
 
 /// The project's domain, which the authority counts for.
@@ -214,7 +216,7 @@ fn an_organisation_s_authority_opens_its_domain_s_sites_and_no_other_in_browser_
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = a_desktop_project(&at, &public);
+    let configuration = a_desktop_project(&at, &public, "");
     let machine = std::fs::read_to_string(&configuration).expect("the machine's file");
     std::fs::write(
         &configuration,
@@ -232,7 +234,9 @@ fn an_organisation_s_authority_opens_its_domain_s_sites_and_no_other_in_browser_
     signing_keys(&at.join("keys"));
     built_with_its_desktop(&at, &configuration.display().to_string());
     its_raw_disk(&at);
-    let (mut machine, port) = a_desktop_started(&at, &at);
+    let DesktopMachine {
+        mut machine, port, ..
+    } = a_desktop_started(&at, &at, &ada).session();
     // Every claim the machine makes of itself holds -- the authority's
     // among them: trusted by the people's bundle, refused by atomos's own
     // store, lasting, and the browser told -- and ada can log in.
