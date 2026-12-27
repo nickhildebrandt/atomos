@@ -4,9 +4,10 @@
 //! 0150](../../../docs/decisions/0150-atomos-dbus.md)): its types and
 //! signatures, values written and read in either byte order and held to the
 //! wire's rules in full, messages and their headers, the grammars of names,
-//! paths, match rules and bus addresses, and SASL's `EXTERNAL`
-//! authentication from both ends -- the codec atomos's own broker and its
-//! clients share -- and a synchronous client ([`connection`]) for every
+//! paths, match rules and bus addresses, SASL's `EXTERNAL` authentication
+//! from both ends -- the codec atomos's own broker and its clients share
+//! --, a bus's service files, which make a name activatable ([`service`]),
+//! and a synchronous client ([`connection`]) for every
 //! atomos program that links no GLib, with its connection to a peer
 //! without a bus ([`peer_to_peer`]).
 //!
@@ -48,5 +49,6 @@ pub mod matching;
 pub mod message;
 pub mod names;
 pub mod peer_to_peer;
+pub mod service;
 pub mod signature;
 pub mod value;

@@ -82,6 +82,7 @@ impl Transcript {
                 grants: BTreeMap::new(),
             },
             limits: Limits::default(),
+            activatable: std::collections::BTreeSet::new(),
             own_uid: self.uid,
             own_pid: self.pid,
         }

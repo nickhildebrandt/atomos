@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # The session bus starts the Console's host service on the first call to
-# its name, through the person's service manager.
+# its name, as the person's instance of its unit, a unit of the system's
+# manager (decision 0228, amended 2026-12-26).
 [D-BUS Service]
 Name=de.ts13.atomos.ConsoleHost
 Exec=/bin/false

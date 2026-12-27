@@ -56,6 +56,8 @@ const fn named(command: &Command) -> &'static str {
         Command::Configure(_) => "Configure",
         Command::Identified { .. } => "Identified",
         Command::Unidentified { .. } => "Unidentified",
+        Command::ActivationStarted { .. } => "ActivationStarted",
+        Command::ActivationFailed { .. } => "ActivationFailed",
     }
 }
 
