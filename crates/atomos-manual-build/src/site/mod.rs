@@ -1446,11 +1446,12 @@ pub(crate) fn pin(workspace: &Path, output: &Output) -> Result<(), Error> {
 pub(crate) mod tests {
     use std::path::Path;
 
+    use atomos_png::picture::{self, Pixels};
+
     use super::{
         Error, MARK, PLACEHOLDER, Settings, Written, built, copied, destination, digested, files,
         inputs, paragraphs, renamed, resolved, walked, write, written,
     };
-    use crate::pictures;
     use crate::site::release;
 
     /// `contents` written at `path` beneath `root`, its directories made.
@@ -1473,7 +1474,7 @@ pub(crate) mod tests {
         );
         std::fs::write(
             root.join("docs/window.png"),
-            pictures::encoded(&pictures::Pixels {
+            picture::encoded(&Pixels {
                 width: 4,
                 height: 2,
                 rgba: [20, 40, 80, 255].repeat(8),
@@ -2478,7 +2479,7 @@ pub(crate) mod tests {
             (path, why.as_str()),
             (
                 root.join("docs/window.png"),
-                "it does not start as a PNG file does"
+                "it is no PNG: it does not begin with PNG's signature"
             )
         );
     }
@@ -2498,7 +2499,7 @@ pub(crate) mod tests {
         }
         std::fs::write(
             root.join("docs/window.png"),
-            pictures::encoded(&pictures::Pixels {
+            picture::encoded(&Pixels {
                 width: 500,
                 height: 500,
                 rgba: noise,
