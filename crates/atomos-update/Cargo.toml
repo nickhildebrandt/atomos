@@ -47,6 +47,10 @@ atomos-ledger = { workspace = true }
 # The velocity brake's metric families, answered over io.systemd.Metrics
 # when atomos-node reads them (roadmap M7.2).
 atomos-metrics = { workspace = true }
+# The one monotonic clock a wait is counted on (§5d rule 28), which the
+# admission, the rejoin and the renewal hand etcd's waits, and a test
+# moves by the pauses alone.
+atomos-monotonic = { workspace = true }
 # What the unit each of its parts runs in held at most, read from the
 # group the one reader of a process's group names, and said as the part
 # ends (measurement 0240, amended 2026-12-26).

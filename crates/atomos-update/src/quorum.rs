@@ -37,11 +37,11 @@ use std::path::Path;
 
 use atomos_etcd::Keys;
 use atomos_etcd::client::{Client, Files, K3S, Place};
-use atomos_etcd::quorum::{Clock, Monotonic};
 use atomos_etcd::turn::{
     Admission as Admitting, Rejoin as Rejoining, Renewal, WITHIN, taken_at_once, waited,
 };
 use atomos_journal::Priority;
+use atomos_monotonic::{Clock, Monotonic};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::machine::{Machine, RESTART, Restart};
@@ -464,14 +464,14 @@ fn unread(machine: &Machine, at: &str) -> crate::machine::Error {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::{Cell, RefCell};
+    use std::cell::RefCell;
     use std::collections::BTreeSet;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use atomos_etcd::answers::{Member, Members, Transacted};
-    use atomos_etcd::quorum::Clock;
     use atomos_etcd::turn::WITHIN;
     use atomos_etcd::{Etcd, Expected, Keys, Then};
+    use atomos_monotonic::{Clock as _, Moved};
 
     use super::{
         ADMISSION, ETCD_FILES, REJOIN, TRIAL_WHAT_TO_DO, WHAT_TO_DO, admission, admission_standing,
@@ -480,23 +480,6 @@ mod tests {
     use crate::machine::{Machine, RESTART, Restart};
     use crate::program::Context;
     use crate::report::{Admission, Rejoin};
-
-    /// A clock the pauses alone move.
-    struct Moved(Cell<Instant>);
-
-    impl Clock for Moved {
-        fn now(&self) -> Instant {
-            self.0.get()
-        }
-
-        fn pause(&self, pause: Duration) {
-            self.0.set(self.0.get() + pause);
-        }
-    }
-
-    fn moved() -> Moved {
-        Moved(Cell::new(Instant::now()))
-    }
 
     /// A member of etcd of three voters, this server 0x1, reaching
     /// `reached`; the turn free, and given back -- or held by another,
@@ -595,7 +578,7 @@ mod tests {
         // what it said in its file, and the turn taken.
         let (_directory, machine) = machine(&[Restart::Written]);
         let etcd = member(&[2, 3]);
-        assert_eq!(admitted_by(&machine, Ok(&etcd), &moved()), 0);
+        assert_eq!(admitted_by(&machine, Ok(&etcd), &Moved::new()), 0);
         assert_eq!(
             admission_standing(&machine, Some("lab")).expect("read"),
             Admission::Admitted(
@@ -615,7 +598,7 @@ mod tests {
         // and the transaction that gave the turn back.
         let (_directory, machine) = machine(&[Restart::Written]);
         let etcd = member(&[3]);
-        let clock = moved();
+        let clock = Moved::new();
         let started = clock.now();
         assert_eq!(admitted_by(&machine, Ok(&etcd), &clock), 1);
         assert_eq!(clock.now() - started, WITHIN);
@@ -638,7 +621,7 @@ mod tests {
             unanswering: true,
             ..member(&[3])
         };
-        assert_eq!(admitted_by(&machine, Ok(&unanswering), &moved()), 1);
+        assert_eq!(admitted_by(&machine, Ok(&unanswering), &Moved::new()), 1);
         assert!(matches!(
             admission_standing(&machine, Some("lab")).expect("read"),
             Admission::Held(why) if why.starts_with("the restart was not admitted: not within 240 s")
@@ -673,7 +656,7 @@ mod tests {
                 "the cluster's turn not asked for",
             ),
         ] {
-            assert_eq!(admitted_by(&machine, etcd, &moved()), 0);
+            assert_eq!(admitted_by(&machine, etcd, &Moved::new()), 0);
             assert_eq!(
                 admission_standing(&machine, Some("lab")).expect("read"),
                 Admission::Admitted(format!(
@@ -693,7 +676,7 @@ mod tests {
         // client of etcd. Oracle: the exit, and what it said.
         let (directory, machine) = machine(&[Restart::Written]);
         assert_eq!(
-            admitted_by(&machine, Err("k3s has not made it"), &moved()),
+            admitted_by(&machine, Err("k3s has not made it"), &Moved::new()),
             1
         );
         assert_eq!(
@@ -701,7 +684,7 @@ mod tests {
             Admission::Held("no client of the cluster's etcd: k3s has not made it".to_owned())
         );
         std::fs::remove_dir_all(machine.path(RESTART)).expect("taken away");
-        assert_eq!(admitted_by(&machine, Err("unasked"), &moved()), 1);
+        assert_eq!(admitted_by(&machine, Err("unasked"), &Moved::new()), 1);
         let Admission::Held(why) = admission_standing(&machine, Some("lab")).expect("read") else {
             panic!("held");
         };
@@ -721,7 +704,7 @@ mod tests {
         // times. Oracle: the report's words.
         let (_directory, machine) = machine(&[Restart::Written]);
         assert_eq!(
-            admitted_by(&machine, Err("k3s has not made it"), &moved()),
+            admitted_by(&machine, Err("k3s has not made it"), &Moved::new()),
             1
         );
         assert!(matches!(
@@ -742,7 +725,10 @@ mod tests {
             admission_standing(&machine, Some("lab")).expect("read"),
             Admission::Unasked
         );
-        assert_eq!(admitted_by(&machine, Ok(&member(&[2, 3])), &moved()), 0);
+        assert_eq!(
+            admitted_by(&machine, Ok(&member(&[2, 3])), &Moved::new()),
+            0
+        );
         assert!(matches!(
             admission_standing(&machine, Some("lab")).expect("read"),
             Admission::Admitted(_)
@@ -764,7 +750,7 @@ mod tests {
             Rejoin::Unasked
         );
         let etcd = member(&[2, 3]);
-        rejoined_by(&machine, Ok(&etcd), &moved());
+        rejoined_by(&machine, Ok(&etcd), &Moved::new());
         assert_eq!(
             rejoin_standing(&machine, Some("lab")).expect("read"),
             Rejoin::Whole
@@ -773,12 +759,12 @@ mod tests {
             *etcd.asked.borrow(),
             [(Expected::Holding(b"1".to_vec()), Then::Delete)]
         );
-        rejoined_by(&machine, Ok(&member(&[])), &moved());
+        rejoined_by(&machine, Ok(&member(&[])), &Moved::new());
         assert!(matches!(
             rejoin_standing(&machine, Some("lab")).expect("read"),
             Rejoin::Short(why) if why.starts_with("the cluster's quorum was not whole: not within 240 s")
         ));
-        rejoined_by(&machine, Err("k3s has not made it"), &moved());
+        rejoined_by(&machine, Err("k3s has not made it"), &Moved::new());
         assert_eq!(
             rejoin_standing(&machine, Some("lab")).expect("read"),
             Rejoin::Short("no client of the cluster's etcd: k3s has not made it".to_owned())
@@ -899,13 +885,13 @@ mod tests {
         // given back.
         let (_directory, machine) = machine(&[Restart::Trial]);
         let kept = member(&[2, 3]);
-        assert_eq!(admitted_by(&machine, Ok(&kept), &moved()), 0);
+        assert_eq!(admitted_by(&machine, Ok(&kept), &Moved::new()), 0);
         assert!(matches!(
             admission_standing(&machine, Some("lab")).expect("read"),
             Admission::Admitted(_)
         ));
         let short = member(&[3]);
-        assert_eq!(admitted_by(&machine, Ok(&short), &moved()), 1);
+        assert_eq!(admitted_by(&machine, Ok(&short), &Moved::new()), 1);
         assert_eq!(
             short.asked.borrow().last(),
             Some(&(Expected::Holding(b"1".to_vec()), Then::Delete))
@@ -923,7 +909,7 @@ mod tests {
         // transaction asked, compared on this server's own value; and the
         // exit, 0 whatever came of it.
         let held = member(&[]);
-        renewed_by(Ok(&held), &moved());
+        renewed_by(Ok(&held), &Moved::new());
         assert_eq!(
             *held.asked.borrow(),
             [(
@@ -938,15 +924,15 @@ mod tests {
             held: Some(b"2"),
             ..member(&[])
         };
-        renewed_by(Ok(&another), &moved());
+        renewed_by(Ok(&another), &Moved::new());
         assert_eq!(another.asked.borrow().len(), 1);
-        renewed_by(Err("k3s has not made it"), &moved());
+        renewed_by(Err("k3s has not made it"), &Moved::new());
         // Its etcd never answers the transaction: not within the bound.
         let unanswering = Member3 {
             unanswering: true,
             ..member(&[])
         };
-        renewed_by(Ok(&unanswering), &moved());
+        renewed_by(Ok(&unanswering), &Moved::new());
         let (_directory, machine) = machine(&[]);
         let context = Context {
             root: machine.path(""),
