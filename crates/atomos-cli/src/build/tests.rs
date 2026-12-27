@@ -169,7 +169,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
         assert_eq!(
             summary.contains(
                 "an anchor holding an organisation's authority to the project's domain and \
-                 its cross-certificate, made now and kept in authorities/example.pem"
+                     its cross-certificate, made now and kept in authorities/example.pem"
             ),
             material,
             "{summary}"
@@ -440,10 +440,10 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
     // program to its network and reloads its resolver by atomos's own.
     let asking = atomos_config::recommended::machine(
         "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: \
-         outbound\nmachines:\n  - name: desk\n    instances: one\n",
+             outbound\nmachines:\n  - name: desk\n    instances: one\n",
         "desk",
         "networks:\n  - network: home\n    address: 192.168.1.20\n    gateway: \
-         192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+             192.168.1.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
     )
     .expect("the machine assembles");
     assert_eq!(
@@ -462,15 +462,15 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
     let forwarding = atomos_config::recommended::assembled(
         atomos_config::project::FILE,
         "name: club\ndomain: club.example.org\nthreats:\n  - feed: drop\nnetworks:\n  - \
-         name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: \
-         exposed\nmachines:\n  - name: gw\n    instances: one\n",
+             name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: \
+             exposed\nmachines:\n  - name: gw\n    instances: one\n",
         &[(
             "gw",
             "gw.atomos.yaml",
             "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
-             consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: \
-             wan\n",
+                 consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
+                 [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n    - from: lan\n      to: \
+                 wan\n",
         )],
     )
     .expect("the machine assembles")
@@ -504,7 +504,7 @@ fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_prog
     // at boot, ships its journal.
     let shipping = atomos_config::recommended::on(
         "domain: office.example.com\ntelemetry:\n  to: \
-         https://telemetry.office.example.com:4318\n",
+             https://telemetry.office.example.com:4318\n",
         "target: vm\nvault:\n  unlock: passphrase\n",
     )
     .expect("it reads");
@@ -519,7 +519,7 @@ fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_prog
     let keeping = atomos_config::recommended::on(
         "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: exposed\n",
         "networks:\n  - network: wan\nvault:\n  unlock: passphrase\ndyndns:\n  rfc2136: \
-         ns1.example.net\n  key_name: office-update.example.net\n  key: vault:tsig\n",
+             ns1.example.net\n  key_name: office-update.example.net\n  key: vault:tsig\n",
     )
     .expect("it reads");
     assert_eq!(
@@ -544,15 +544,15 @@ fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_not
     // its networks, and so sizes the connection table it carries their
     // connections in by its memory (measurement 0097).
     let blocks = "name: home\ndomain: home.arpa\nnetworks:\n  - name: lan\n    range: \
-                  192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
-                  192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
+                      192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
+                      192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
     let router = |routes: &str| {
         atomos_config::recommended::machine(
             blocks,
             "gw",
             &format!(
                 "vault:\n  unlock: passphrase\nnetworks:\n  - network: lan\n    role: \
-                 provider\n  - network: printers\n    role: provider\n{routes}"
+                     provider\n  - network: printers\n    role: provider\n{routes}"
             ),
         )
         .expect("the machine assembles")
@@ -619,7 +619,7 @@ fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not()
         "gw.atomos.yaml",
         "gw",
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
-         users: [ada]\n",
+             users: [ada]\n",
     )
     .expect("it reads");
     let directory = tempfile::tempdir().expect("a directory");
@@ -1010,7 +1010,7 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
     assert!(
         said.contains(&format!(
             "[\"Configuration\", {display:?}], [\"Archive\", \"deb.debian.org trixie, \
-             asked now\"]"
+                 asked now\"]"
         )),
         "{said}"
     );
@@ -1138,7 +1138,7 @@ fn an_image_whose_vault_opens_at_boot_carries_the_machine_s_own_or_the_one_besid
     assert!(
         said.starts_with(
             "the configuration's vault opens by its tpm at boot, so the image carries it, \
-             and there is no vault to carry at "
+                 and there is no vault to carry at "
         ),
         "{said}"
     );
@@ -1219,7 +1219,7 @@ fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
         "gw.atomos.yaml",
         "gw",
         "target: vm\ntests:\n  - name: imported\n    command: [/bin/true]\n    files:\n      \
-         - from: readings.csv\n        to: /srv/import/readings.csv\n",
+             - from: readings.csv\n        to: /srv/import/readings.csv\n",
     )
     .expect("a configuration");
     let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
@@ -1265,7 +1265,7 @@ fn the_summary_says_how_many_packages_dpkg_installed() {
         packages_said(&built),
         format!(
             "{} installed by dpkg, the root's among them; each in the record by version and \
-             SHA-256",
+                 SHA-256",
             built.manifest.packages.len()
         )
     );
