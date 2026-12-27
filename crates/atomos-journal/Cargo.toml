@@ -20,7 +20,9 @@ kind = "own"
 # `per_connection` ends an instance by (CONTRIBUTING §6).
 atomos-error = { workspace = true }
 # The notification socket's datagram with descriptors beside it (SCM_RIGHTS),
-# and the descriptors systemd handed in, taken.
+# and the descriptors systemd handed in, taken; and a listening socket's
+# connections taken (accept4(2)) and waited for (poll(2), its timeout a
+# Timespec) as `accepting::Listening` pauses them.
 atomos-syscall = { workspace = true }
 # Where a journal file is not as its format says, as an error of the
 # crate's own (§5d rule 22).
@@ -28,8 +30,11 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # Journal files journald wrote (systemd 257.13), which the reader is held
-# to; and the harness's named durations (§5d rule 35): how long journald,
-# started by the oracle, has to come up.
+# to; the harness's named durations (§5d rule 35): how long journald,
+# started by the oracle, has to come up, and how long a test run again in
+# a child of its own has (`run::Run`); and the table of descriptors held
+# full in that child (`descriptors::Full`), which the accepting tests run
+# out of descriptors by.
 atomos-testkit = { workspace = true }
 # A file's identity and an entry's sequence and boot, as journalctl prints
 # them, in the reader's tests.
@@ -38,8 +43,9 @@ hex = { workspace = true }
 # an entry says and what a line is let say, held for every input (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
-# 0052): the socket the notification tests are told on, and a journal file
-# cut short after it was opened.
+# 0052): the socket the notification tests are told on, a journal file cut
+# short after it was opened, and the listening sockets of the accepting
+# tests.
 tempfile = { workspace = true }
 
 [lints]

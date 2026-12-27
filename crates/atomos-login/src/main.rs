@@ -38,6 +38,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::Priority;
+use atomos_journal::accepting::Listening;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_login::caller;
 use atomos_login::say;
@@ -160,9 +161,9 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// The socket bound, open to every account: a stale one of an earlier run
-/// taken away first.
-fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
+/// The socket bound, open to every account, made not to wait: a stale one
+/// of an earlier run taken away first.
+fn bound(path: &PathBuf) -> Result<Listening, Error> {
     let failed = |source| Error::Bind {
         path: path.clone(),
         source,
@@ -173,7 +174,7 @@ fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
     }
     let listener = UnixListener::bind(path).map_err(failed)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666)).map_err(failed)?;
-    Ok(listener)
+    Listening::new(listener, &path.display().to_string()).map_err(failed)
 }
 
 /// The daemon, served on `socket` until SIGTERM or SIGINT, the failed
@@ -184,7 +185,7 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     let ending = SignalSet::of(&[Signal::TERM, Signal::INT]).map_err(Error::Signals)?;
     process::block_signals(&ending).map_err(Error::Signals)?;
     let list = Blocklist::common().map_err(Error::List)?;
-    let listener = bound(socket)?;
+    let mut listening = bound(socket)?;
     let (throttle, unread) = Throttle::open(attempts, now());
     match unread {
         None => {}
@@ -227,7 +228,9 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     });
     std::thread::Builder::new()
         .name("accept".to_owned())
-        .spawn(move || server::serve(&listener, &daemon))
+        .spawn(move || {
+            server::unserved(&server::serve(&mut listening, &daemon, &mut server::Polled))
+        })
         .map_err(Error::Spawn)?;
     say!(
         Priority::Info,

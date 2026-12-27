@@ -150,7 +150,14 @@ impl<L: Listener> Accepting<L> {
                 callback(Accepted::Client { stream, process });
                 None
             }
-            Ok(None) => Some(PostAction::Continue),
+            // Nothing waits: Linux answers so only where it had a
+            // descriptor to give, which ends a run of failures.
+            Ok(None) => {
+                if let Some(said) = self.backoff.nothing_waiting(&self.name) {
+                    callback(Accepted::Resumed(said));
+                }
+                Some(PostAction::Continue)
+            }
             Err(error) => {
                 let (pause, said) = self.backoff.failed(&self.name, &error);
                 callback(Accepted::Refused { pause, said });
@@ -384,5 +391,134 @@ impl EventSource for ListeningSocketSource {
 
     fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
         self.accepting.unregister(poll)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixListener;
+    use std::time::Instant;
+
+    use atomos_journal::Priority;
+    use atomos_journal::accepting::{LONGEST_PAUSE, Listening, Said};
+    use atomos_testkit::descriptors::Full;
+    use atomos_testkit::run::Run;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::{Accepted, Accepting, Listener as _};
+
+    /// The test that runs alone in a child, its table of descriptors full.
+    const CHILD: &str = "ATOMOS_WAYLAND_SOCKET_ACCEPTING_CHILD";
+
+    /// A listening socket of the test's own in `directory`, made not to
+    /// wait, as each of the three is.
+    fn bound(directory: &tempfile::TempDir, name: &str) -> UnixListener {
+        let listener = UnixListener::bind(directory.path().join(name)).expect("bound");
+        listener.set_nonblocking(true).expect("made not to wait");
+        listener
+    }
+
+    /// One run out of descriptors, the same for each form of the policy:
+    /// `accept` asked three times while the table is full -- `EMFILE`
+    /// each time, nothing waiting --, and once more after a descriptor is
+    /// freed, which finds nothing waiting. What each asking said, in turn.
+    fn episode(mut accept: impl FnMut() -> Vec<Said>) -> Vec<Said> {
+        let mut full = Full::held();
+        let mut said: Vec<Said> = (0..3).flat_map(|_| accept()).collect();
+        full.free();
+        said.extend(accept());
+        said
+    }
+
+    #[test]
+    fn one_run_out_of_descriptors_is_said_alike_by_every_form_of_the_one_policy() {
+        let name = "socket::tests::one_run_out_of_descriptors_is_said_alike_by_every_form_of_the_one_policy";
+        if std::env::var_os(CHILD).is_none() {
+            let output = Run::new(std::env::current_exe().expect("the test binary"))
+                .args(["--exact", name, "--test-threads=1"])
+                .env(CHILD, "1")
+                .timeout(Timeout::Answer)
+                .stderr_to_stdout()
+                .output()
+                .expect("the test again");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        }
+        let directory = tempfile::tempdir().expect("a directory");
+        // A poll loop's: each asking after the pause before it has passed.
+        let mut listening =
+            Listening::new(bound(&directory, "listening"), "socket").expect("made not to wait");
+        let mut now = Instant::now();
+        let polled = episode(|| {
+            now += LONGEST_PAUSE;
+            listening.accept(now).1.into_iter().collect()
+        });
+        // A thread's that waits in accept(2): each answer one of the
+        // connections it serves.
+        let served = {
+            let listener = bound(&directory, "served");
+            let mut said = Vec::new();
+            let mut asked = 0;
+            let mut full: Option<Full> = None;
+            atomos_journal::accepting::serve(
+                std::iter::from_fn(|| {
+                    asked += 1;
+                    match asked {
+                        1 => full = Some(Full::held()),
+                        4 => full.iter_mut().for_each(Full::free),
+                        5 => return None,
+                        _ => {}
+                    }
+                    Some(listener.accept().map(|(stream, _)| stream))
+                }),
+                "socket",
+                drop,
+                drop,
+                |priority, line: &str| said.push((priority, line.to_owned())),
+            );
+            drop(full);
+            said
+        };
+        // The compositor's: each answer of the socket handed on as its
+        // event source hands it.
+        let mut accepting = Accepting::new(bound(&directory, "compositor"), "socket");
+        let handed = episode(|| {
+            let mut said = Vec::new();
+            let answer = accepting.listener().accept_stream();
+            accepting.accepted(answer, &mut |accepted| match accepted {
+                Accepted::Resumed(line)
+                | Accepted::Refused {
+                    said: Some(line), ..
+                } => said.push(line),
+                Accepted::Refused { said: None, .. } | Accepted::Client { .. } => {}
+            });
+            said
+        });
+        // The first and second failure said, not the third; the run's end
+        // said once a descriptor was to be had, though nothing waited.
+        assert_eq!(polled.len(), 3, "{polled:?}");
+        for (number, (priority, line)) in polled.iter().take(2).enumerate() {
+            assert_eq!(*priority, Priority::Error);
+            let times = number + 1;
+            assert!(
+                line.starts_with(&format!(
+                    "socket: a connection could not be accepted, {times} time(s) in a row: "
+                )) && line.contains("(os error 24)"),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            polled[2],
+            (
+                Priority::Info,
+                "socket: accepting again, after 3 failure(s) in a row".to_owned()
+            )
+        );
+        assert_eq!(served, polled);
+        assert_eq!(handed, polled);
     }
 }

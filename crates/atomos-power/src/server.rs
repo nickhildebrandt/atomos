@@ -23,15 +23,20 @@
 //! **Bounds.** At most [`CONNECTIONS`] connections at once and
 //! [`PER_USER`] of one user's, [`CALLS`] calls of a connection read in a
 //! round, and a subscriber more than [`QUEUE`] bytes behind is cut off,
-//! never waited for.
+//! never waited for. A connection that cannot be accepted -- the process
+//! out of descriptors -- pauses the socket, out of the loop's wait for as
+//! long as `atomos_journal::accepting` decides, and is said at each
+//! doubling of the run, never at every failure.
 
 use std::collections::BTreeMap;
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::accepting::Listening;
 use atomos_json::Map;
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
@@ -42,6 +47,7 @@ use atomos_varlink::service::{Failure, Info};
 
 use crate::interface::{self, Called, DEFINITION, LONGEST, Request, State, refusal};
 use crate::policy::{Hold, Policy};
+use crate::program::SOCKET;
 use crate::seat::Seat;
 
 /// The most connections held at once.
@@ -104,9 +110,6 @@ fn info() -> Info {
 /// Why a connection could not be taken or went on no further.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    /// A connection could not be accepted.
-    #[error("a connection could not be accepted")]
-    Accept(#[source] io::Error),
     /// The connection failed.
     #[error("the connection failed")]
     Connection(#[from] atomos_varlink::connection::Error),
@@ -116,20 +119,6 @@ enum Error {
     /// The kernel could not say who connected.
     #[error(transparent)]
     Caller(#[from] atomos_peer::Refusal),
-}
-
-/// The next connection `listener` has waiting, taken, and the user on its
-/// other end, as the kernel says it (`atomos-peer`, decision 0216): the
-/// user the seat rule judges; none where none waits.
-fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::User, Connection)>, Error> {
-    let stream = match listener.accept() {
-        Ok((stream, _)) => stream,
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-        Err(error) => return Err(Error::Accept(error)),
-    };
-    let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-    let user = atomos_peer::User::of(&connection)?;
-    Ok(Some((user, connection)))
 }
 
 /// What one round reads and changes besides the connection it reads.
@@ -270,7 +259,9 @@ pub enum Handed {
 /// The socket and its connections.
 #[derive(Debug)]
 pub struct Server {
-    listener: UnixListener,
+    /// The socket, paused after a failure to accept
+    /// (`atomos_journal::accepting`).
+    listening: Listening,
     callers: BTreeMap<u64, Caller>,
     next: u64,
     /// The connection read first in the next round: the one after the
@@ -313,9 +304,8 @@ impl Server {
     ///
     /// Where it cannot be made not to wait.
     pub fn listening(listener: UnixListener) -> Result<Self, io::Error> {
-        listener.set_nonblocking(true)?;
         Ok(Self {
-            listener,
+            listening: Listening::new(listener, SOCKET)?,
             callers: BTreeMap::new(),
             next: 0,
             first: 0,
@@ -324,12 +314,18 @@ impl Server {
         })
     }
 
-    /// The descriptors to wait on, and for what: the socket for a
-    /// connection, each connection for what it sends, and each with bytes
-    /// queued for room to send them.
+    /// The descriptors to wait on at `now`, and for what: the socket for a
+    /// connection -- not while a pause after a failure to accept runs --,
+    /// each connection for what it sends, and each with bytes queued for
+    /// room to send them.
     #[must_use]
-    pub fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
-        let mut watched = vec![(self.listener.as_fd(), PollFlags::IN)];
+    pub fn watched(&self, now: Instant) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        let mut watched: Vec<_> = self
+            .listening
+            .watched(now)
+            .map(|listener| (listener, PollFlags::IN))
+            .into_iter()
+            .collect();
         for caller in self.callers.values() {
             let mut events = PollFlags::IN;
             if caller.connection.queued() > 0 {
@@ -340,17 +336,30 @@ impl Server {
         watched
     }
 
+    /// What is left at `now` of the socket's pause after a failure to
+    /// accept: the longest the loop may wait before it is watched again.
+    #[must_use]
+    pub fn paused(&self, now: Instant) -> Option<Duration> {
+        self.listening.left(now)
+    }
+
     /// What happened that the journal is to hear, since the last call.
     pub fn notes(&mut self) -> Vec<(Priority, String)> {
         std::mem::take(&mut self.notes)
     }
 
-    /// New connections taken, every call that came read and answered,
-    /// choices and holds handed to `policy` where `seat` permits their
-    /// caller, and the holds of connections that ended released; what the
-    /// calls did. `state` is what a call that reads it is told.
-    pub fn serve(&mut self, policy: &mut Policy, state: &State, seat: &Seat) -> Served {
-        self.accept(seat);
+    /// New connections taken at `now`, every call that came read and
+    /// answered, choices and holds handed to `policy` where `seat` permits
+    /// their caller, and the holds of connections that ended released;
+    /// what the calls did. `state` is what a call that reads it is told.
+    pub fn serve(
+        &mut self,
+        policy: &mut Policy,
+        state: &State,
+        seat: &Seat,
+        now: Instant,
+    ) -> Served {
+        self.accept(seat, now);
         let mut round = Round {
             policy,
             state,
@@ -401,46 +410,62 @@ impl Server {
         }
     }
 
-    /// Every connection waiting, taken: those past [`PER_USER`] of their
-    /// user's, and those past [`CONNECTIONS`] together but of root and the
-    /// user `seat` says is in front, are ended at once -- nobody else's
-    /// connections keep the person from the machine's power.
-    fn accept(&mut self, seat: &Seat) {
+    /// Every connection waiting at `now`, taken -- none while the socket's
+    /// pause runs -- and admitted as `seat` has it ([`Server::admit`]):
+    /// nobody else's connections keep the person from the machine's power.
+    fn accept(&mut self, seat: &Seat, now: Instant) {
         loop {
-            let (user, connection) = match taken(&self.listener) {
-                Ok(Some(taken)) => taken,
-                Ok(None) => return,
-                Err(error) => {
-                    self.notes.push((Priority::Error, said(&error)));
-                    return;
-                }
+            let (stream, line) = self.listening.accept(now);
+            self.notes.extend(line);
+            let Some(stream) = stream else {
+                return;
             };
-            let uid = user.uid();
-            let own = self
-                .callers
-                .values()
-                .filter(|caller| caller.user == user)
-                .count();
-            if own >= PER_USER || (self.callers.len() >= CONNECTIONS && !seat.permits(uid)) {
-                self.notes.push((
-                    Priority::Warning,
-                    format!(
-                        "a connection of uid {uid} was ended at once: {} are held, {own} of them its user's",
-                        self.callers.len()
-                    ),
-                ));
-                continue;
-            }
-            self.next += 1;
-            self.callers.insert(
-                self.next,
-                Caller {
-                    connection,
-                    user,
-                    stream: None,
-                },
-            );
+            self.admit(stream, seat);
         }
+    }
+
+    /// The connection `stream`, held for the user on its other end, as the
+    /// kernel says it (`atomos-peer`, decision 0216): the user the seat
+    /// rule judges. Ended at once, said, where the kernel cannot say who
+    /// connected, where it is past [`PER_USER`] of its user's, or past
+    /// [`CONNECTIONS`] together and neither root's nor the user's `seat`
+    /// says is in front.
+    fn admit(&mut self, stream: UnixStream, seat: &Seat) {
+        let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
+        let user = match atomos_peer::User::of(&connection) {
+            Ok(user) => user,
+            Err(refusal) => {
+                self.notes
+                    .push((Priority::Error, said(&Error::from(refusal))));
+                return;
+            }
+        };
+        let uid = user.uid();
+        let own = self
+            .callers
+            .values()
+            .filter(|caller| caller.user == user)
+            .count();
+        if own >= PER_USER || (self.callers.len() >= CONNECTIONS && !seat.permits(uid)) {
+            self.notes.push((
+                Priority::Warning,
+                format!(
+                    "a connection of uid {uid} was ended at once: {} are held, {own} of them its \
+                     user's",
+                    self.callers.len()
+                ),
+            ));
+            return;
+        }
+        self.next += 1;
+        self.callers.insert(
+            self.next,
+            Caller {
+                connection,
+                user,
+                stream: None,
+            },
+        );
     }
 
     /// Whether a connection may make a call it has sent whole: the next
@@ -520,5 +545,34 @@ impl Server {
             }
         }
         holding
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::Path;
+
+    use atomos_journal::Priority;
+
+    use super::Server;
+    use crate::seat::Seat;
+
+    #[test]
+    fn a_connection_whose_peer_the_kernel_cannot_name_is_ended_and_said() {
+        // What no listening socket hands over, so that the kernel names
+        // nobody at its other end: a pipe's end (ENOTSOCK).
+        let (read, _write) = std::io::pipe().expect("a pipe");
+        let stream = UnixStream::from(OwnedFd::from(read));
+        let directory = tempfile::tempdir().expect("a directory");
+        let listener = UnixListener::bind(directory.path().join("socket")).expect("bound");
+        let mut server = Server::listening(listener).expect("made not to wait");
+        server.admit(stream, &Seat::at(Path::new("/nonexistent")));
+        assert!(server.callers.is_empty());
+        let notes = server.notes();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert_eq!(notes[0].0, Priority::Error);
+        assert!(notes[0].1.contains("(os error 88)"), "{notes:?}");
     }
 }
