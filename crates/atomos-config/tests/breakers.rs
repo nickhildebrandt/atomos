@@ -191,6 +191,8 @@ fn of_the_machine(check: &Check) -> &'static [Outcome] {
         | Check::ArcLimits { .. }
         | Check::FileContains { .. }
         | Check::PathIs { .. }
+        | Check::PathAbsent { .. }
+        | Check::AddressFamilyUnsupported { .. }
         | Check::SymlinkTargetEndsWith { .. }
         | Check::FileMode { .. }
         | Check::FileAcl { .. }

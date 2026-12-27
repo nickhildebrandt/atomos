@@ -939,7 +939,6 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         &Daemon {
             unit: KEYGEN,
             layer: Layer::Agent,
-            tasks: None,
             because: &[
                 "sshd-keygen makes this machine's host key on a boot that has none,",
                 "as root, in a directory of root's alone under /run, and -- where the",
@@ -955,8 +954,6 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
                 runtime: true,
                 state: false,
             },
-            state: None,
-            configuration_mode: None,
             devices: &[],
             system_calls: &[],
             lifted: &[],

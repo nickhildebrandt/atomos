@@ -28,24 +28,17 @@ pub enum AddressFamily {
     Packet,
     /// `AF_PPPOX`: a PPP session over Ethernet, what a dial-up link is.
     Pppox,
-    /// `AF_BLUETOOTH`: a Bluetooth controller's management channel and
-    /// its protocols.
-    Bluetooth,
-    /// `AF_ALG`: the kernel's ciphers, asked over a socket.
-    Alg,
 }
 
 impl AddressFamily {
     /// Every family atomos names, in the kernel's order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 6] = [
         Self::Unix,
         Self::Inet,
         Self::Inet6,
         Self::Netlink,
         Self::Packet,
         Self::Pppox,
-        Self::Bluetooth,
-        Self::Alg,
     ];
 
     /// Its word, as systemd and the kernel's headers write it.
@@ -58,8 +51,6 @@ impl AddressFamily {
             Self::Netlink => "AF_NETLINK",
             Self::Packet => "AF_PACKET",
             Self::Pppox => "AF_PPPOX",
-            Self::Bluetooth => "AF_BLUETOOTH",
-            Self::Alg => "AF_ALG",
         }
     }
 
@@ -73,8 +64,6 @@ impl AddressFamily {
             Self::Netlink => 16,
             Self::Packet => 17,
             Self::Pppox => 24,
-            Self::Bluetooth => 31,
-            Self::Alg => 38,
         }
     }
 
@@ -368,20 +357,6 @@ pub enum ClockAccess {
     /// kernel refuses every change it could ask. A positive act, as a
     /// capability is.
     Read,
-}
-
-/// Whether a program opens Bluetooth's sockets: a family of its own, as
-/// netlink is, since what it reaches is a radio, whatever network it
-/// reaches beside it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BluetoothAccess {
-    /// None: no family of Bluetooth's.
-    Closed,
-    /// Its sockets (`AF_BLUETOOTH`), added to what its network opens: a
-    /// controller's audio channel (SCO), which the sound stack's session
-    /// manager listens on for a headset's calls where the image lays
-    /// PipeWire's Bluetooth plugin. A positive act, as a capability is.
-    Sockets,
 }
 
 /// A group of system calls a service is refused by name.
