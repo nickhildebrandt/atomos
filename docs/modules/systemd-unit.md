@@ -275,6 +275,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `NetworkManager-wait-online.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | what waits for the network to be online waits for NetworkManager to say it is |
 | `NetworkManager.service` | the machine's | networks | as its package's `[Install]` says, enabled by the image's preset | every network the machine is on is brought up by it, and an update reaches the machine through one (Q-383) |
 | `atomos-ask-password-serial.service` | the machine's | keyring | with `atomos-keyring.service` | the keyring may ask for the vault's password, on the serial line too |
+| `atomos-authority.service` | the machine's | authority | when another unit or a program asks for it |  |
 | `atomos-backup-delegation.service` | the machine's | backup | at every boot, `multi-user.target` | the datasets the backup needs and its accounts' powers over each pool stand once the pool is imported |
 | `atomos-backup-endpoint.service` | the machine's | backup | at every boot, `multi-user.target` | the hub, or a machine fetching its backups back, connects when its own schedule says |
 | `atomos-backup-mark-data.service` | the machine's | backup | when another unit or a program asks for it |  |
@@ -705,6 +706,11 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     with, `ENOSYS` as a whole -- harmless where the unit writes nowhere
     (`ProtectSystem=strict`, no writable path, `NoNewPrivileges=yes`), as
     the feed's does and its test holds.
+  - `Exception::Authority` (decision 0297 point 4): `ProtectProc` lifted,
+    `ProcSubset=pid` kept, and nothing else -- atomos's own polkit decides
+    a check for the process its caller and its subject are, and reads the
+    `stat`, `status` and `cgroup` of a process of any user's, which
+    `ProtectProc=invisible` hides.
 
 ### Only this module writes a unit
 

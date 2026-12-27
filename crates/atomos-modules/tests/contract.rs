@@ -297,6 +297,23 @@ const ROWS: &[Row] = &[
         faults: Tests(BROKEN),
     },
     Row {
+        id: "authority",
+        claims: Claimed::Ids(&["authority:"]),
+        // The model's own compilation of the image's files, the program's
+        // reading of its table, and systemd's own reading of the unit.
+        oracle: Tests(&[
+            "the_image_s_actions_are_compiled_into_the_authority_s_table",
+            "systemd_analyze_scores_the_authority_s_unit_under_its_ceiling",
+        ]),
+        scenario: Tests(&[
+            "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
+            "a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws",
+        ]),
+        // The unit masked, and polkit's name with nobody behind it, by the
+        // breaking run.
+        faults: Tests(BROKEN),
+    },
+    Row {
         id: "nss",
         claims: Claimed::Ids(&["nss:"]),
         oracle: Not("it installs Debian's package and writes nothing of its own"),

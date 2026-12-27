@@ -111,6 +111,30 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
     assert_eq!(rendered, baseline);
 }
 
+/// Requirement: atomos's own polkit reads the processes of every user's it
+/// decides a check for, which `ProtectProc=invisible` hides, and nothing
+/// else of the baseline moves (decision 0297 point 4). Technique: the
+/// case's unit compared with the plain one, directive by directive.
+/// Oracle: systemd.exec(5)'s `ProtectProc=` and `ProcSubset=`.
+#[test]
+fn the_authority_is_a_case_that_sees_every_user_s_processes_and_nothing_more() {
+    let unit = unit_of(&Service::declared(plain().excepted(Exception::Authority)));
+    let rendered = directives(&unit);
+    assert!(!rendered.contains_key("ProtectProc"), "{unit}");
+    assert_eq!(rendered["ProcSubset"], "pid");
+    assert!(
+        unit.contains("SystemCallFilter=@system-service\nSystemCallErrorNumber"),
+        "no call beyond the baseline's set: {unit}"
+    );
+    assert!(
+        unit.contains("has ProtectProc lifted, because it reads the stat"),
+        "{unit}"
+    );
+    let mut baseline = directives(&unit_of(&Service::declared(plain())));
+    baseline.remove("ProtectProc");
+    assert_eq!(rendered, baseline);
+}
+
 /// Requirement: the feed of a home's changes makes fanotify's two calls,
 /// opens the homes' mount points, and opens them by `openat2(2)`, and
 /// nothing else of the baseline moves (decision 0205 point 6). Technique:
