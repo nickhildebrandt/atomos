@@ -176,7 +176,10 @@ The settings file holds what the image cannot know:
 
 The installer writes the settings file when it installs the machine. It
 lives on the machine's disk, outside the image, and every update keeps it: a
-new image replaces the system, never the machine's bindings. A machine whose
+new image replaces the system, never the machine's bindings. An installer
+medium carries each machine's settings file, given to `atomos installer
+write --settings <machine>=<file>`, and atomos Setup installs the machine
+onto the disks that file names. A machine whose
 wiring is known before it is built -- a virtual machine, a test's machine --
 can have its settings written by hand and given to `atomos build
 --settings`. `atomos validate --settings` reads such a file and refuses one
@@ -184,7 +187,11 @@ that contradicts itself. It says what the file means rather than repeating what
 it says: the host name, each bond with its mode and its sockets, each
 network with the socket it is on, and each pool with its disks and whether
 it is created there. A tagged network names the socket it sits on top of,
-which is its VLAN's parent and usually the thing you are checking.
+which is its VLAN's parent and usually the thing you are checking. Named
+with the machine's file, it binds the machine as that build would and
+refuses what the build refuses, as [How a configuration is
+checked](how-a-configuration-is-checked.md#with-a-machines-settings)
+explains.
 
 ## How atomos changes the project's files
 

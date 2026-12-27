@@ -44,10 +44,21 @@ The words are the configuration's: a network's entry names the `network` it
 binds and the `socket` it is on, a bond lists its `sockets`, and the disks are
 listed under `pools`, as in a machine's file.
 
-`atomos validate --settings` reads such a file, refuses one that
-contradicts itself, and says what it binds -- what the file *means* rather
-than what it says. A tagged network names the socket it sits on top of, its VLAN's
-parent, which is usually the thing being checked. Run on the example above,
+`atomos validate --settings` reads such a file, by the one reader `atomos
+build` and `atomos install` read it with, refuses one that contradicts
+itself, and says what it binds -- what the file *means* rather than what it
+says. A tagged network names the socket it sits on top of, its VLAN's
+parent, which is usually the thing being checked. Named alone -- in a
+project's directory too -- the file is all that is checked, and the answer
+says so in one line; `--expectations` and `--plan`, which list what a build
+of a configuration expects and does, are refused with it. Named with a
+configuration, `atomos validate gw01.atomos.yaml --settings
+gw01.settings.yaml`, the configuration is bound by the file as `atomos
+build --settings` binds it, by the same function: whatever that build
+refuses of the two files is refused here in the same words -- the file
+naming another machine, a network the configuration does not declare, a
+stateless image's network bound nowhere -- and the expectations and the
+plan listed are those of the machine as bound. Run on the example above,
 as `tests/documented.rs` runs it and holds it to what the program says:
 
 ```
@@ -56,6 +67,7 @@ Check gw01.settings.yaml · 1 step
  ✓ [1/1] Read settings and check them for contradictions                                       [..] s
 ┌─ Settings usable ────────────────────────────────────────────────────────────────────────────────┐
 │ File      gw01.settings.yaml                                                                     │
+│ Checked   the settings file alone; name a configuration to check it against                      │
 │ Hostname  gw01                                                                                   │
 │ Layout    0e5c1d2b9a7f4e63                                                                       │
 ├─ Bonds ──────────────────────────────────────────────────────────────────────────────────────────┤
