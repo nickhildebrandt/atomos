@@ -538,3 +538,99 @@ fn the_links_a_machine_provides_are_its_provided_networks_by_its_own_address() {
         [(std::net::Ipv4Addr::new(192, 168, 10, 1), 24)]
     );
 }
+
+/// Verifies: REQ-FIREWALL-217. Technique: partition -- a router that asks
+/// its resolvers over TLS, one that asks them in the clear, and one with no
+/// way out. Oracle: specification (the wall holds wherever the machine runs
+/// its own resolver and has a way out; its claim, where the resolver
+/// forwards and so holds a zone of a policy's).
+///
+/// The router's claim reads only what stands (D-20261224-1421,
+/// REQ-FIREWALL-196): the wall's rule in atomos's output chain and its
+/// counter, which counts the resolver's own questions alone, before and
+/// after Unbound is asked a name beneath each zone it holds and one of the
+/// world's -- held where every name was answered and the counter did not
+/// grow, red where the rule or its counter is missing; broken by the wall's
+/// drop taken out. The command's parts are held here; what the kernel does
+/// with the rules, the evaluation's oracle on the output hook, and the
+/// command itself the QEMU test of a router cut off.
+#[test]
+fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
+    use super::{COHERENT, HOME};
+    let claims = claims_on(HOME, COHERENT);
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == "firewall:resolver_walled")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Four);
+    assert_eq!(claim.origin.field, "dns.upstream");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    assert_eq!(
+        argv[..5],
+        ["timeout", "--kill-after=10", "120", "sh", "-c"].map(str::to_owned)
+    );
+    let command = &argv[5];
+    for part in [
+        // The wall's counter, read where it stands.
+        "counted() { nft list counter inet atomos clear.unbound |",
+        // Its rule in the chain, or the claim fails.
+        "nft list chain inet atomos output | grep -qF -- 'counter name \"clear.unbound\"' || {",
+        // A counter that is not there is no count that did not grow.
+        "before=$(counted) && [ -n \"$before\" ]",
+        "for zone in $(unbound-control list_auth_zones | cut -f1)",
+        "dig +time=5 +tries=1 \"unheld-by-any-zone.$zone\"",
+        "after=$(counted)",
+        "[ \"$asked\" = all ] && [ \"$after\" -eq \"$before\" ]",
+    ] {
+        assert!(command.contains(part), "{part}\nin {command}");
+    }
+    // Nothing of its own, nothing told the resolver, nothing reloaded,
+    // restarted or flushed.
+    for taken in [
+        "add table",
+        "delete table",
+        "zz-atomos-broken",
+        "systemctl",
+        "flush",
+    ] {
+        assert!(!command.contains(taken), "{taken} in {command}");
+    }
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{:?}", claim.breaker);
+    };
+    assert!(
+        breaks.contains(
+            "nft -a list chain inet atomos output | grep -F -- 'counter name \"clear.unbound\"'"
+        ),
+        "{breaks}"
+    );
+    assert!(mends.contains("/run/atomos-broken.nft"), "{mends}");
+    // In the clear, the wall stands and lets the resolvers through: the
+    // claim stands too, the same, for what goes to them is no leak the wall
+    // counts.
+    let plain = claims_on(
+        HOME,
+        &COHERENT.replace(
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
+        ),
+    );
+    let walled = plain
+        .iter()
+        .find(|claim| claim.id == "firewall:resolver_walled")
+        .expect("claimed in the clear too");
+    assert_eq!(walled.check, claim.check);
+    // No way out: no wall, and no claim of it.
+    let inside = claims_on(
+        "domain: home.arpa\nnetworks:\n  - name: private\n    vlan: 10\n    range: \
+         192.168.10.0/24\n",
+        "networks:\n  - network: private\n    role: provider\nvault:\n  unlock: passphrase\n",
+    );
+    assert!(
+        !inside
+            .iter()
+            .any(|claim| claim.id == "firewall:resolver_walled")
+    );
+}
