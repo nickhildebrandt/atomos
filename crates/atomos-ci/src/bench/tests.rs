@@ -1157,6 +1157,7 @@ proptest::proptest! {
             unit,
             gates: true,
             least: 0.10,
+            programs: true,
             values: values.map(|values| values.iter().copied().map(Some).collect()),
         };
         let word = |measure: super::Measure| measure.verdict();
@@ -1188,6 +1189,7 @@ fn a_measure_some_run_did_not_say_is_said_and_never_compared() {
         unit: super::Unit::Bytes,
         gates: false,
         least: 0.1,
+        programs: false,
         values: [before, vec![Some(1.0); 6]],
     };
     let mut missing = vec![Some(1.0); 6];
