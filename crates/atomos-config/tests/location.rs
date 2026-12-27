@@ -15,6 +15,7 @@ use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::Config;
 use atomos_config::schema::location::{self, Lookup};
+use atomos_config::schema::secret_floor::SecretField;
 use atomos_config::warnings::CHOICE_NOT_WRITTEN;
 
 /// A person, Ada, at the machine's desktop.
@@ -136,11 +137,13 @@ fn a_key_written_without_its_lookup_is_proposed_google() {
     );
     assert!(location.value.key.is_some());
     // The key is a reference all the same, the lookup unwritten beside it:
-    // a value there is refused, in the project's file, where it is written.
-    let (field, line, problem) =
-        refusal_of_gw(&format!("{}location:\n  key: hunter2\n", site("")), VAULTED);
-    assert_eq!((field.as_str(), line), ("location.key", 6));
-    assert_eq!(problem, "a value where a vault reference belongs");
+    // a value there is refused as it is read, in the project's file, where
+    // it is written.
+    let (path, at) = common::refusals::expect_secret_refused(
+        assembled_gw(&format!("{}location:\n  key: hunter2\n", site("")), VAULTED),
+        "hunter2",
+    );
+    assert_eq!((path.as_str(), at.line, at.column), (project::FILE, 6, 8));
 }
 
 #[test]
@@ -235,7 +238,7 @@ fn google_takes_the_project_s_key_and_nobody_else_takes_one() {
     let references = config.references();
     let key = references
         .iter()
-        .find(|reference| reference.field == "location.key")
+        .find(|reference| reference.field == SecretField::LocationKey)
         .expect("the key is a reference");
     assert_eq!(key.entry, "google-geolocation");
     let (field, line, problem) = refusal_of_gw(&blocks("  lookup: google\n"), DESKTOP);
@@ -248,9 +251,11 @@ fn google_takes_the_project_s_key_and_nobody_else_takes_one() {
         refusal_of_gw(&blocks("  lookup: beacondb\n  key: vault:x\n"), DESKTOP);
     assert_eq!((field.as_str(), line), ("location.key", 7));
     assert_eq!(problem, "a key for beacondb, which is asked with none");
-    let (field, _, problem) = refusal_of_gw(&blocks("  lookup: google\n  key: hunter2\n"), DESKTOP);
-    assert_eq!(field, "location.key");
-    assert_eq!(problem, "a value where a vault reference belongs");
+    let (path, at) = common::refusals::expect_secret_refused(
+        assembled_gw(&blocks("  lookup: google\n  key: hunter2\n"), DESKTOP),
+        "hunter2",
+    );
+    assert_eq!((path.as_str(), at.line, at.column), (project::FILE, 7, 8));
     // A lookup the language does not have is refused as it is read, the
     // two it has offered.
     let unknown = assembled_gw(&blocks("  lookup: mozilla\n"), DESKTOP).expect_err("refused");

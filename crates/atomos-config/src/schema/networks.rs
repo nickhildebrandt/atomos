@@ -148,6 +148,12 @@ pub struct Network {
     /// `internet`.
     pub way_out: Option<crate::error::Location>,
 
+    /// Whether `internet` is what that `way_out` states, at its line in the
+    /// machine's file -- the project saying nothing of the internet on the
+    /// network, or that it is not there -- rather than the project's own
+    /// line (D8): which of the two files a claim of it is said in.
+    pub internet_by_way_out: bool,
+
     /// The machine of its project that runs it, and answers this machine's
     /// name on it: never in a file, told as the project's machines are
     /// assembled.
@@ -761,29 +767,6 @@ pub struct Wifi {
 
     /// The passphrase, as a vault reference. Never the passphrase itself.
     pub passphrase: Spanned<VaultRef>,
-}
-
-/// That every secret a network needs is a vault reference and not the secret
-/// itself.
-///
-/// Asked before anything else in the file is: a passphrase typed where its
-/// reference belongs is the one mistake whose error must not wait behind
-/// another, which would leave it in the file -- and in whatever the file is
-/// committed to -- while the other is fixed.
-///
-/// # Errors
-///
-/// The first [`Error::Invalid`], naming the field and never the value.
-pub(super) fn secrets(path: &str, networks: &[Network]) -> Result<(), Error> {
-    for network in networks {
-        if let Some(wifi) = &network.wifi {
-            super::vault_ref::validate(path, "networks.wifi.passphrase", &wifi.passphrase)?;
-        }
-        if let Some(pppoe) = &network.pppoe {
-            super::vault_ref::validate(path, "networks.pppoe.password", &pppoe.password)?;
-        }
-    }
-    Ok(())
 }
 
 /// Check every declared network on its own terms.
