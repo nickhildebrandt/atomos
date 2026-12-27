@@ -1217,15 +1217,230 @@ impl Hypervised for Running {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::collections::BTreeMap;
-    use std::time::Duration;
+pub(super) mod tests {
+    use std::collections::{BTreeMap, VecDeque};
+    use std::time::{Duration, Instant};
 
     use atomos_output::Summary;
 
     use super::super::impairment::Impairment;
-    use super::{Disturbance, Disturbed, Held, LeftOut, Meanwhile, World, summary};
-    use crate::testing::qemu::Scripted;
+    use super::{Disturbance, Disturbed, Held, Hypervised, LeftOut, Meanwhile, World, summary};
+    use crate::testing::failing_over::Wire;
+    use crate::testing::qemu::Asked;
+
+    /// The stand-in of every machine the harness asks ([`Asked`]): its
+    /// daemon says, at each line it is told, the next of what it was given
+    /// to say, as a machine's daemon answers; its time passes only as it is
+    /// left or as its answers take it; and it keeps each line it was told,
+    /// and each thing done to it, in order. The patience a told line is
+    /// given is held to `within`; a wait for what was already said is not
+    /// timed. Its errors are worded by it, not as `Running`'s are: each
+    /// names the wait or the line it ended at, so that a test reads which
+    /// step a run ended at, not how a machine under QEMU would say it.
+    pub(in crate::testing) struct Scripted {
+        /// Everything it said so far.
+        said: String,
+        /// What it says next, at each line it is told.
+        answers: VecDeque<String>,
+        /// Each line it was told, and each thing done to it, in order.
+        pub(in crate::testing) done: Vec<String>,
+        /// How long a line told it is to be waited for, where a test holds
+        /// the harness to it.
+        within: Option<fn(&str) -> Duration>,
+        /// How long each answer takes of its time.
+        answering: Duration,
+        /// When its time began.
+        started: Instant,
+        /// How much of its time has passed.
+        pub(in crate::testing) passed: Duration,
+    }
+
+    impl Scripted {
+        /// One that has said that it booted, and says each of `answers` in
+        /// turn -- a line, or several -- at each line it is told.
+        pub(in crate::testing) fn saying(answers: &[&str]) -> Self {
+            Self {
+                said: "[ 1.0] booted\n".to_owned(),
+                answers: answers.iter().map(|answer| (*answer).to_owned()).collect(),
+                done: Vec::new(),
+                within: None,
+                answering: Duration::ZERO,
+                started: Instant::now(),
+                passed: Duration::ZERO,
+            }
+        }
+
+        /// And each line it is told waited for within what `patience` says
+        /// of it, which every wait for its answer is held to.
+        pub(in crate::testing) fn within(self, patience: fn(&str) -> Duration) -> Self {
+            Self {
+                within: Some(patience),
+                ..self
+            }
+        }
+
+        /// And each of its answers taking `answering` of its time.
+        pub(in crate::testing) fn answering_in(self, answering: Duration) -> Self {
+            Self { answering, ..self }
+        }
+
+        /// `what` done to it, kept in order with what it was told.
+        fn undergo(&mut self, what: String) {
+            self.done.push(what);
+        }
+
+        /// The next of its answers said, unasked: what a machine says on
+        /// its own, as it boots again.
+        fn says_next(&mut self) {
+            if let Some(answer) = self.answers.pop_front() {
+                self.said.push_str(&answer);
+                if !answer.ends_with('\n') {
+                    self.said.push('\n');
+                }
+            }
+        }
+    }
+
+    impl Asked for Scripted {
+        fn said(&self) -> Result<String, anyhow::Error> {
+            Ok(self.said.clone())
+        }
+
+        fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
+            self.done.push(line.to_owned());
+            self.says_next();
+            Ok(())
+        }
+
+        fn until(
+            &mut self,
+            waiting_for: &str,
+            _: Duration,
+            enough: &dyn Fn(&str) -> bool,
+        ) -> Result<String, anyhow::Error> {
+            if enough(&self.said) {
+                Ok(self.said.clone())
+            } else {
+                anyhow::bail!("{waiting_for}: not said")
+            }
+        }
+
+        fn told(
+            &mut self,
+            line: &str,
+            patience: Duration,
+            answered: &dyn Fn(&str) -> bool,
+        ) -> Result<String, anyhow::Error> {
+            if let Some(within) = self.within {
+                assert_eq!(patience, within(line), "the patience with {line:?}");
+            }
+            let from = self.said.len();
+            self.tell(line)?;
+            self.passed += self.answering;
+            // Each line its answer gave, a serial console's carriage return
+            // kept where the script writes one.
+            self.said[from..]
+                .split_terminator('\n')
+                .find(|said| answered(said))
+                .map(str::to_owned)
+                .ok_or_else(|| anyhow::anyhow!("nothing answered {line:?}"))
+        }
+
+        fn now(&self) -> Instant {
+            self.started + self.passed
+        }
+
+        fn pause(&mut self, how_long: Duration) {
+            self.passed += how_long;
+        }
+    }
+
+    /// The scripted machine's cables: each pulled or plugged kept in order
+    /// with what it was told.
+    impl Wire for Scripted {
+        fn cable(&mut self, card: usize, plugged: bool) -> Result<(), anyhow::Error> {
+            self.undergo(format!("card{card} {}", if plugged { "in" } else { "out" }));
+            Ok(())
+        }
+    }
+
+    /// The scripted machine's hypervisor: its reset kept, and then its
+    /// boot's round said; whether a reboot starts it again in place kept.
+    impl Hypervised for Scripted {
+        fn reset(&mut self) -> Result<(), anyhow::Error> {
+            self.undergo("reset".to_owned());
+            self.says_next();
+            Ok(())
+        }
+
+        fn reboots_in_place(&mut self, in_place: bool) -> Result<(), anyhow::Error> {
+            self.undergo(format!("reboots in place: {in_place}"));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_scripted_machine_says_its_answers_in_turn_and_keeps_what_it_was_told() {
+        // Requirement: the stand-in answers as a machine's daemon does --
+        // each line told it answered by the next of its script, a wait
+        // ending where what it said is enough, its time its own.
+        // Technique: state transition over its script. Oracle: `Asked`'s
+        // own contract, as `Running` keeps it.
+        let mut machine =
+            Scripted::saying(&["TESTD summary 1\n", "TESTD ok a:b", "TESTD summary 2"])
+                .within(|_| Timeout::Answer.duration())
+                .answering_in(READ_AFTER);
+        machine.tell("ask").expect("said");
+        assert_eq!(
+            machine
+                .until("its round", Duration::ZERO, &|said| said
+                    .contains("summary"))
+                .expect("its round"),
+            "[ 1.0] booted\nTESTD summary 1\n"
+        );
+        let answer = machine
+            .told("ask a:b", Timeout::Answer.duration(), &|line| {
+                line.ends_with("a:b")
+            })
+            .expect("answered");
+        assert_eq!(answer, "TESTD ok a:b");
+        machine.pause(Timeout::Start.duration());
+        // Its cables and its hypervisor's buttons ([`Wire`], [`Hypervised`])
+        // kept with what it was told, a reset saying the next of its script.
+        machine.cable(0, false).expect("pulled");
+        machine.reboots_in_place(true).expect("kept");
+        machine.reset().expect("reset");
+        assert_eq!(
+            machine.done,
+            [
+                "ask",
+                "ask a:b",
+                "card0 out",
+                "reboots in place: true",
+                "reset"
+            ]
+        );
+        assert_eq!(machine.passed, READ_AFTER + Timeout::Start.duration());
+        assert_eq!(machine.now() - machine.started, machine.passed);
+        // Nothing left to say: a line told is answered by nothing, and a
+        // wait for what it did not say ends at once.
+        let silent = machine.told("ask c:d", Timeout::Answer.duration(), &|_| true);
+        assert_eq!(
+            silent.expect_err("nothing").to_string(),
+            "nothing answered \"ask c:d\""
+        );
+        let unsaid = machine.until("a reboot", Duration::ZERO, &|said| {
+            said.contains("rebooting")
+        });
+        assert_eq!(
+            unsaid.expect_err("unsaid").to_string(),
+            "a reboot: not said"
+        );
+        assert_eq!(
+            machine.said().expect("said"),
+            "[ 1.0] booted\nTESTD summary 1\nTESTD ok a:b\nTESTD summary 2\n"
+        );
+    }
 
     #[test]
     fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
@@ -1535,7 +1750,7 @@ mod tests {
         // A member beside it whose hypervisor cannot be asked: neither
         // stopped nor brought back, and said so by its name.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let mut member = crate::testing::qemu::unaskable(temporary.path());
+        let mut member = crate::testing::qemu::tests::unaskable(temporary.path());
         for refused in [
             super::member_stopped(Some(&member), &mut Scripted::saying(&[])),
             super::member_back(Disturbance::Member, Some(&member), &mut image),

@@ -125,7 +125,7 @@ mod tests {
     use anyhow::Error;
 
     use super::{COUNTING, FLOODING, counted, flooded, overfilled, tracked};
-    use crate::testing::qemu::Scripted;
+    use crate::testing::disturbing::tests::Scripted;
 
     /// A daemon that answers what it is told from `answers`, in order: the
     /// machine's count at once, the prober's flood within its own patience.
