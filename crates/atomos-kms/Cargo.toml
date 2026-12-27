@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output"
 
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The seal under a long-lived key (AES-256-GCM-SIV, Q-236) and the HKDF a
 # key ID and the key that seals are derived by, chosen in the one place

@@ -22,6 +22,21 @@
 //! and the bytes. The reader is pure and bounded: it takes nothing but the
 //! input, recurses into nothing by itself, and holds every length to what
 //! remains of the message it is in before it takes a byte.
+//!
+//! A message of a varint field and a string field, written and read back:
+//!
+//! ```
+//! let mut message = Vec::new();
+//! atomos_protobuf::put_varint_field(&mut message, 1, 150);
+//! atomos_protobuf::put_delimited(&mut message, 2, b"etcd");
+//! let mut fields = atomos_protobuf::Fields::of(&message, "the example");
+//! let first = fields.next_field()?.expect("the first field");
+//! assert_eq!((first.number(), first.varint()?), (1, 150));
+//! let second = fields.next_field()?.expect("the second field");
+//! assert_eq!(second.text("the name")?, "etcd");
+//! assert!(fields.next_field()?.is_none());
+//! # Ok::<(), atomos_protobuf::Error>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

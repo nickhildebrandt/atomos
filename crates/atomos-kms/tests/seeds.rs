@@ -32,10 +32,6 @@ fn corpus() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_kms_request")
 }
 
-fn blessing() -> bool {
-    std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1")
-}
-
 /// `method`'s byte, then `request`.
 fn seed(method: Method, request: &[u8]) -> Vec<u8> {
     let byte = Method::ALL
@@ -78,19 +74,8 @@ fn the_written_seeds_are_kept() {
             ),
         ),
     ];
-    let directory = corpus();
     for (file, seed) in seeds {
-        let path = directory.join(file);
-        if blessing() {
-            std::fs::create_dir_all(&directory).expect("the corpus made");
-            std::fs::write(&path, &seed).expect("the seed written");
-        }
-        let kept = std::fs::read(&path).expect("the seed, which ATOMOS_BLESS=1 writes");
-        assert!(
-            kept == seed,
-            "{} is other than written here; ATOMOS_BLESS=1 writes it again",
-            path.display()
-        );
+        atomos_testkit::golden::held(corpus().join(file), seed);
     }
 }
 
@@ -99,28 +84,43 @@ fn the_written_seeds_are_kept() {
 #[test]
 fn the_sealed_seed_opens_under_the_target_s_key() {
     let plugin = target();
-    let path = corpus().join("decrypt-sealed.bin");
-    if blessing() {
-        let sealed = plugin
-            .encrypt(&EncryptRequest {
-                plaintext: atomos_secret::bytes(&[0x5e; SEED]),
-                uid: String::new(),
-            })
-            .expect("sealed");
-        let request = [
-            run(1, &sealed.ciphertext),
-            run(2, b"4c1e"),
-            run(3, sealed.key_id.as_bytes()),
-        ]
-        .concat();
-        std::fs::write(&path, seed(Method::Decrypt, &request)).expect("the seed written");
-    }
-    let kept = std::fs::read(&path).expect("the seed, which ATOMOS_BLESS=1 writes");
-    let (method, request) = kept.split_first().expect("a method's byte");
-    assert_eq!(Method::ALL[usize::from(*method)], Method::Decrypt);
-    let answer = plugin.answer(Method::Decrypt, request).expect("it opens");
-    assert_eq!(
-        answer.expose_secret().as_slice(),
-        [&[0x0a, 0x20][..], &[0x5e; SEED]].concat()
-    );
+    let sealed = plugin
+        .encrypt(&EncryptRequest {
+            plaintext: atomos_secret::bytes(&[0x5e; SEED]),
+            uid: String::new(),
+        })
+        .expect("sealed");
+    let request = [
+        run(1, &sealed.ciphertext),
+        run(2, b"4c1e"),
+        run(3, sealed.key_id.as_bytes()),
+    ]
+    .concat();
+    // A seed opens where it is a `Decrypt` the target answers with the
+    // seed sealed, as protobuf writes the answer's one field.
+    let opens = |kept: &[u8]| -> Result<(), String> {
+        let (method, request) = kept.split_first().ok_or("no method's byte")?;
+        if Method::ALL.get(usize::from(*method)) != Some(&Method::Decrypt) {
+            return Err(format!("the method's byte {method} is no Decrypt"));
+        }
+        let answer = plugin
+            .answer(Method::Decrypt, request)
+            .map_err(|refused| format!("it does not open: {refused}"))?;
+        if answer.expose_secret().as_slice() == [&[0x0a, 0x20][..], &[0x5e; SEED]].concat() {
+            Ok(())
+        } else {
+            Err("it opens to another seed".to_owned())
+        }
+    };
+    let made = seed(Method::Decrypt, &request);
+    assert_eq!(opens(&made), Ok(()), "a seed sealed here");
+    atomos_testkit::golden::held_by(corpus().join("decrypt-sealed.bin"), &made, |kept| {
+        Some(match opens(kept) {
+            Ok(()) => atomos_testkit::golden::Judged::Alike(
+                "sealed under another nonce, and opens under the target's key to the same seed"
+                    .to_owned(),
+            ),
+            Err(why) => atomos_testkit::golden::Judged::Differs(why),
+        })
+    });
 }

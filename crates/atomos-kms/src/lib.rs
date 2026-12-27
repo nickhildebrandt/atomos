@@ -35,6 +35,35 @@
 //! rotation stages and keeps for decryption alone, the storage version
 //! migration and the service that serves the calls over its Unix socket are
 //! the roadmap row's later parts (decision 0384, "What part 1 is").
+//!
+//! A seed sealed by `Encrypt` and opened again by `Decrypt`, under the
+//! first generation of a cluster's key:
+//!
+//! ```
+//! use atomos_kms::key::{Cluster, Generation, Kek};
+//! use atomos_kms::message::{DecryptRequest, EncryptRequest, SEED};
+//! use atomos_kms::plugin::Plugin;
+//! use atomos_secret::{KEY, SecretBox};
+//!
+//! let kek = Kek::new(SecretBox::new(Box::new([7; KEY])));
+//! let cluster = Cluster::new("lab").expect("a cluster's name");
+//! let plugin = Plugin::new(cluster, Generation::FIRST, &kek).expect("a plugin");
+//! let sealed = plugin
+//!     .encrypt(&EncryptRequest {
+//!         plaintext: atomos_secret::bytes(&[0x5e; SEED]),
+//!         uid: String::new(),
+//!     })
+//!     .expect("sealed");
+//! let opened = plugin
+//!     .decrypt(&DecryptRequest {
+//!         ciphertext: sealed.ciphertext,
+//!         uid: String::new(),
+//!         key_id: sealed.key_id,
+//!         annotations: std::collections::BTreeMap::new(),
+//!     })
+//!     .expect("it opens");
+//! assert_eq!(opened.plaintext.expose_secret().as_slice(), [0x5e; SEED]);
+//! ```
 
 #![forbid(unsafe_code)]
 
