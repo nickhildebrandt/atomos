@@ -192,7 +192,7 @@ mod tests {
         );
         for row in UNKEPT {
             assert!(
-                row.app.parse::<atomos_peer::unit::AppId>().is_ok(),
+                row.app.parse::<atomos_app_id::AppId>().is_ok(),
                 "{row:?}"
             );
             assert!(row.reason.contains("D-20261226-2101"), "{row:?}");
