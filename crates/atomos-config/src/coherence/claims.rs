@@ -38,7 +38,7 @@ use std::cmp::Ordering;
 use atomos_composition::{Claim, Claimed, Finding, Liveness, Outcome, Party, judge};
 use atomos_objects::{Core, NormalPath, Object};
 
-use crate::error::{Error, Invalid};
+use crate::error::{Error, Invalid, Location};
 use crate::openings::{Of, Opening};
 use crate::schema::firewall::Port;
 use crate::schema::mounts::Mount;
@@ -165,21 +165,20 @@ pub(super) struct Written {
     /// Whose it is: the person's where the file asks for it, atomos's where
     /// every image has it.
     pub(super) party: Party,
-    /// The block's line, where it has one.
-    pub(super) line: Option<u64>,
+    /// Where the block was written, where it was read at all.
+    pub(super) place: Option<Location>,
 }
 
 /// The paths the file's blocks generate, and the files every image has.
 pub(super) fn generated(config: &Config) -> Vec<Written> {
-    let line =
-        |spanned: Option<&atomos_yaml::Spanned<String>>| spanned.map(|value| value.defined.line());
-    let person = |path, field, line| Written {
+    let line = |spanned: Option<&atomos_yaml::Spanned<String>>| super::known(spanned);
+    let person = |path, field, place| Written {
         path,
         field,
         party: Party::Person,
-        line,
+        place,
     };
-    let named = Some(config.name.defined.line());
+    let named = super::known(Some(&config.name));
     let mut out = vec![
         person("/etc/hostname", "hostname", line(config.hostname.as_ref())),
         person("/etc/hosts", "hostname", line(config.hostname.as_ref())),
@@ -207,7 +206,7 @@ pub(super) fn generated(config: &Config) -> Vec<Written> {
             path: crate::schema::firewall::RULESET_FILE,
             field: "firewall",
             party: Party::Atomos,
-            line: None,
+            place: None,
         },
         // The time service's file, which every image carries (decision
         // 0207).
@@ -215,14 +214,14 @@ pub(super) fn generated(config: &Config) -> Vec<Written> {
             path: atomos_time_interface::CONFIGURATION,
             field: "time",
             party: Party::Atomos,
-            line: None,
+            place: None,
         },
     ];
     out.extend(config.description.as_ref().map(|description| {
         person(
             "/etc/machine-info",
             "description",
-            Some(description.defined.line()),
+            super::known(Some(description)),
         )
     }));
     out
