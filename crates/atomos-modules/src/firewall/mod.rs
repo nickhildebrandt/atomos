@@ -112,6 +112,10 @@
 //! [`crate::apt`]). A configuration that never mentions a firewall still gets
 //! one, which is what "always on" means.
 
+mod proof;
+mod reach;
+mod resolver;
+
 use std::fmt::Write as _;
 
 use atomos_config::filtering::{self, WINDOW_SCALE};
@@ -136,9 +140,7 @@ use crate::apt::{self, Request};
 use crate::networkmanager;
 use crate::systemd::{self, Changed, Stage};
 use crate::systemfile::{self, SystemFile};
-
-mod proof;
-mod resolver;
+use reach::Reach;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("firewall");
@@ -799,7 +801,7 @@ impl Legacy for Firewall {
 
         let browse = browse(atomos_config::schema::desktop::scans(config));
         let walled = resolver::walled(config);
-        let step = systemd::Failed::carried(
+        let mut step = systemd::Failed::carried(
             apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE]),
             config,
         )
@@ -849,8 +851,16 @@ impl Legacy for Firewall {
         // ruleset this step writes, read as the kernel will load it and held
         // to the plan's isolation and the administrators' way in, before a
         // plan with it exists -- so that validating refuses what building
-        // would.
-        proof::proved(config, &step)?;
+        // would. And who reaches what (the owner, 2026-12-24,
+        // D-20261224-1434-19): each claim the image makes of a conversation
+        // from a network to it or across it, answered by the same
+        // evaluation -- one it answers otherwise is refused with the rule
+        // that decides -- and the answers kept with the step for whoever
+        // shows them.
+        step.answered = proof::proved(config, &step)?
+            .iter()
+            .map(Reach::answered)
+            .collect();
         Ok(vec![step])
     }
 
