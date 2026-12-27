@@ -56,7 +56,7 @@ pub type Licences = BTreeMap<(String, String), String>;
 const DECISIONS: &str = "docs/decisions/";
 
 /// The roadmap, whose rows carry an update or a replacement.
-const ROADMAP: &str = crate::roadmap::PATH;
+const ROADMAP: &str = atomos_roadmap::PATH;
 
 /// The places the rule reads.
 const PLACES: &[&str] = &[
@@ -473,7 +473,7 @@ fn rowed(tree: &Tree, read: &Read, list: &str) -> Vec<Finding> {
     };
     let rows = tree
         .file(ROADMAP)
-        .map_or_default(|bytes| crate::roadmap::done(&String::from_utf8_lossy(bytes)));
+        .map_or_default(|bytes| atomos_roadmap::done(&String::from_utf8_lossy(bytes)));
     let direct: BTreeMap<&str, &Direct> = read
         .direct
         .iter()
