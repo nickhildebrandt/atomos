@@ -1642,6 +1642,19 @@ proptest! {
     }
 }
 
+/// Requirement: a recipe names the upstream project its features are owned
+/// by (roadmap M15.65), never its own name in its place: one that names none
+/// is refused. Technique: a breaker of the line's own recipe. Oracle: the
+/// module's rules.
+#[test]
+fn a_recipe_that_names_no_upstream_project_is_refused() {
+    let openssl = include_str!("../data/recipes/openssl.yaml");
+    let text = openssl.replacen("project: openssl\n", "", 1);
+    let refused = read("openssl", &text).expect_err("no project");
+    let said = atomos_error::said(&refused);
+    assert!(said.contains("missing field `project`"), "{said}");
+}
+
 /// Requirement: a recipe is refused where it contradicts itself: a claim
 /// about its release with no citation, a departure that does not fit its
 /// language or sets a key twice or chooses the processor's features, a
@@ -1660,7 +1673,7 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         // A switch without its reason (recipeeffective, item 1).
         (
             openssl.replacen("        reason: {decision: D-20261210-0000-2}\n", "", 1),
-            "line 45, column 9: missing field `reason`",
+            "line 46, column 9: missing field `reason`",
         ),
         (
             format!(
