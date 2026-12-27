@@ -370,7 +370,7 @@ mod tests {
         );
         assert_eq!(
             entries_of(&written, &[&COMPOSITOR_SERVING]),
-            [serving.clone()]
+            std::slice::from_ref(serving)
         );
         let asked = query();
         assert!(!asked.contains("MESSAGE_ID="), "{asked}");
