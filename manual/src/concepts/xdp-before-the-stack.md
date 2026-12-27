@@ -175,12 +175,29 @@ protects it.**
 - The network's server is bound to the network's unit and starts after
   it, and the unit is bound to the network's interface: no interface, no
   unit; no unit, no server. No polling, just the order systemd keeps.
-- When an interface appears later -- a card plugged in, a VLAN made again,
-  a bond's card put back -- its network's unit starts again, upheld by the
-  interface's device for as long as it is there, and that
-  network's server, bound to it, starts again after it. Every other
-  network's server runs on undisturbed. A server that fails is started
-  again, sooner at first and then once a minute, without a limit.
+- When an interface appears later -- a card plugged in, a VLAN made again
+  -- its network's unit starts again, upheld by the interface's device for
+  as long as it is there, and that network's server, bound to it, starts
+  again after it. Every other network's server runs on undisturbed. A
+  server that fails is started again, sooner at first and then once a
+  minute, without a limit.
+- A bond's card put back is no new interface of the bond's: a unit of the
+  card's own, upheld by the card's device, puts the program on it as it
+  appears, and nothing of the bond stops -- its networks' servers go on
+  serving on its other cards throughout. Nothing waits for a card: one
+  that never comes is said by the boot's assessment. The one moment not
+  yet closed is a race of NetworkManager's: where it makes the card the
+  bond's while the card's unit is looking for it, the card's frames reach
+  the bond unjudged until the unit's next look, 200 milliseconds later --
+  the firewall still holding every rule -- until atomos's own network
+  manager puts the program on a card before it brings the link up.
+- A card the kernel refuses the program is said once, at the journal's
+  error level, and its unit is done until the card goes and comes back:
+  run again at once, as a failed unit would be, it would say the same
+  refusal again and again. The card stays unjudged meanwhile, and the
+  machine says so for as long as it lasts: the card's unit states the
+  refusal, and the claim that the program runs on the network's cards
+  fails, naming the card and the kernel's reason.
 
 **Each boot is judged, and two kinds of fault are told apart.** The
 assessment looks at every network the program should protect:
@@ -188,7 +205,9 @@ assessment looks at every network the program should protect:
 - **absent** -- the network's interface is not there. A card missing is a
   fault of the hardware, not of the image: a previous version would find
   it missing too. It is said at the journal's critical level, the boot is
-  kept, and every network that is there is served.
+  kept, and every network that is there is served. A card of a bond that
+  is there, missing, is said the same way, once, and the bond's networks
+  are served on its other cards.
 - **unmade** -- the card is there, but the VLAN or bond NetworkManager
   should have made on it is not: a fault of the configuration this version
   brought.
