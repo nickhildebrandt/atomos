@@ -8,6 +8,17 @@ them so that the Calculator loses its network right (~23:39); research
 `central-search.md` §5, CS-7) · **Paragraphs:** §3, §5, §6, §7, §12 ·
 [specification](../specification/rates.md)
 
+**Amended 2026-12-27** (block answeredrefusal, roadmap M22.627): point
+4's ending of an instance -- a caller's fault said at `Debug` and ended
+well, the service's own said at `Error` and failed -- is now the one
+decision every program an instance of a connection runs ends by
+(`atomos_journal::per_connection`, CONTRIBUTING §6, "A peer's fault never
+fails the instance of its connection"), its priority for a peer's fault
+taken from this decision. Whose a fault is, the error's type says: a
+standard input that is no socket, which systemd handed and no caller
+sent, is the service's own and fails the instance, where it was ended
+well as a broken connection before.
+
 ## Context
 
 GNOME Calculator 51.1 downloads its currencies itself, from four
