@@ -818,7 +818,7 @@ impl<S: Screen> Session<S> {
     }
 
     /// How many of its clients are no part of the shell's -- of no role
-    /// of `atomos_shell_v1`'s: the apps, which a session's end waits for
+    /// of `atomos_desktop_shell_v1`'s: the apps, which a session's end waits for
     /// ([`crate::ending`]). The shell's parts are stopped by their units
     /// once the compositor told systemd it stops (`STOPPING=1`), with its
     /// content concealed.

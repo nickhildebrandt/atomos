@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the atomos Desktop's shell, its providers and the apps that offer
+//! What the desktop shell, its providers and the apps that offer
 //! or show actions on files share (decisions 0262 and 0329), written once
 //! for all of them (CONTRIBUTING §5d rule 28), as no program's library may
 //! be another's dependency:

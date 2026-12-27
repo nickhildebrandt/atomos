@@ -110,7 +110,7 @@ pub enum Role {
     DragIcon,
     /// What the overview shows with a window -- its application's icon or
     /// its title --, which the shell's overview draws and the compositor
-    /// places with the window (`atomos_shell_v1.set_caption`).
+    /// places with the window (`atomos_desktop_shell_v1.set_caption`).
     Caption,
 }
 
