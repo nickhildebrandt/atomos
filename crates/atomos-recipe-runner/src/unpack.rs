@@ -2,8 +2,9 @@
 
 //! A release unpacked into a directory of the build, its one top directory
 //! stripped: the recipe's own release into [`atomos_recipe::plan::SOURCE`],
-//! a release beside it where its plan's `Unpack` step says, a pinned crate
-//! into its directory below [`atomos_recipe::plan::CRATES`].
+//! and a release beside it where its plan's `Unpack` step says. A pinned
+//! crate is none of these: the sandbox lays it unpacked, by
+//! `atomos_ecosystem::cargo`'s one unpacking of a crate.
 //!
 //! The archive is a tar, compressed by gzip, xz, bzip2 or Zstandard, told
 //! by the stream's own magic bytes and never by the file's name -- the
