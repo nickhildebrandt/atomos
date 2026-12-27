@@ -17,12 +17,14 @@ use std::sync::{Mutex, PoisonError};
 
 use atomos_ingress_definition::layout::COMPILER;
 use atomos_modulekit::download::{Downloads, Entry, Pin};
-use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned};
+use atomos_modulekit::facility::{Facility, Lay, Made, Package};
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::packages::{Chosen, Packages, Root, Variant};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modules::fonts::Shown;
+use atomos_recipe::source::Source;
+use atomos_recipe::value::Moment;
 
 /// The month of DB-IP's IP to Country Lite a build of the tests pins, cut
 /// to three ranges: 1.0.0.0/24 in Australia, 5.1.0.0/25 in Germany, and a
@@ -238,13 +240,87 @@ impl Sandbox for Nothing {
     }
 }
 
-/// A build facility that builds nothing: every package named is there --
+/// A build facility that compiles nothing: every package named is there --
 /// the XDP program's compiler at the release `atomos-ingress`'s record
 /// names, every other at version 1 -- and what is asked to be built was
 /// built already -- the two modules and a program of OpenZFS, and the XDP
 /// program's object, a few bytes each -- and is signed by a mark at its
-/// end.
+/// end. The firmware releases' manifest is the step's own, made from
+/// releases of a few members each in their real layouts ([`release_of`]),
+/// its files kept in a store of the process's own: what the kernel's step
+/// lays from the real releases is `kernel::firmware`'s unit tests'.
 pub(crate) struct StandIn;
+
+/// The files [`StandIn`] keeps by their SHA-256, for every test of the
+/// process: what one keeps, another may take.
+static KEPT: Mutex<std::collections::BTreeMap<[u8; 32], Vec<u8>>> =
+    Mutex::new(std::collections::BTreeMap::new());
+
+/// linux-firmware's `WHENCE` as [`StandIn`] serves it: a stand-in driver's
+/// free file, and AMD's microcode under AMD's terms.
+const WHENCE: &str = "Driver: stand_in - a stand-in\n\n\
+    File: stand-in.bin\n\
+    Licence: GPLv2. See GPL-2 for details.\n\
+    SPDX-License-Identifier: GPL-2.0-only\n\n\
+    ----------\n\n\
+    Driver: microcode_amd - AMD microcode\n\n\
+    RawFile: amd-ucode/microcode_amd.bin\n\
+    Licence: Redistributable. See LICENSE.amd-ucode for details\n\
+    SPDX-License-Identifier: LicenseRef-LICENSE.amd-ucode\n";
+
+/// The archive of the base line's finished release `release` as
+/// [`StandIn`] serves it: a few members of its real layout, each holding
+/// its own path, as its project compresses it.
+fn release_of(release: &atomos_recipe::finished::Finished) -> Vec<u8> {
+    use std::io::Write as _;
+
+    use atomos_archive::tar::{Format, Header, Writer};
+    use atomos_archive_encoder::{Encoder, Encoding};
+    let members: &[&str] = match release.name.as_str() {
+        "linux-firmware" => &[
+            "WHENCE",
+            "stand-in.bin",
+            "amd-ucode/microcode_amd.bin",
+            "LICENSES/GPL-2",
+            "LICENSES/LICENSE.amd-ucode",
+        ],
+        "intel-microcode" => &["intel-ucode/06-00-00", "license"],
+        _ => &[
+            "sof/sof-tgl.ri",
+            "sof-ace-tplg/sof-hda.tplg",
+            "sof-ipc4/tgl/sof-tgl.ri",
+            "sof-ipc4-lib/lnl/drc.llext",
+            "sof-ipc4-tplg/sof-hda.tplg",
+            "sof-tplg/sof-hda.tplg",
+            "LICENCE.Intel",
+            "LICENCE.NXP",
+            "Notice.NXP",
+        ],
+    };
+    let mut tar = Writer::new(Vec::new(), Format::Pax);
+    for member in members {
+        let name = format!("{}/{member}", release.directory.as_str());
+        let bytes = if *member == "WHENCE" {
+            WHENCE.as_bytes()
+        } else {
+            member.as_bytes()
+        };
+        let header = Header::file(name.as_bytes(), bytes.len() as u64);
+        tar.put(&header, &mut &bytes[..]).expect("a member");
+    }
+    let tar = tar.finish().expect("a tar");
+    let encoding = if std::path::Path::new(&release.source.url.to_string())
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("xz"))
+    {
+        Encoding::Xz(atomos_archive_methods::Xz::preset(1))
+    } else {
+        Encoding::Gzip(atomos_archive_methods::Gzip(1))
+    };
+    let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
+    encoder.write_all(&tar).expect("compressed");
+    encoder.finish().expect("compressed")
+}
 
 impl Facility for StandIn {
     fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
@@ -272,15 +348,23 @@ impl Facility for StandIn {
         Ok((Rootfs::new(), Made::Kept))
     }
 
-    fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
-        Ok(Vec::new())
+    fn source(&self, source: &Source, _: (&str, &Moment)) -> Result<Vec<u8>, Refusal> {
+        let releases =
+            atomos_base_line::finished().map_err(|error| Refusal(atomos_error::said(&error)))?;
+        Ok(releases
+            .iter()
+            .find(|release| release.source == *source)
+            .map_or_else(Vec::new, release_of))
     }
 
     fn recipe(
         &self,
-        _: (&str, &[u8; 32]),
-        _: &mut dyn FnMut() -> Result<Rootfs, Error>,
+        (what, _): (&str, &[u8; 32]),
+        make: &mut dyn FnMut() -> Result<Rootfs, Error>,
     ) -> Result<(Rootfs, Made), Error> {
+        if what == "the firmware releases' manifest" {
+            return make().map(|made| (made, Made::Built));
+        }
         let mut built = Rootfs::new();
         for (path, contents) in [
             ("/modules/spl.ko", &b"\x7fELF spl"[..]),
@@ -293,6 +377,21 @@ impl Facility for StandIn {
                 .map_err(|error| Error::tree(ModuleId::new("stand-in"), "a kept result", error))?;
         }
         Ok((built, Made::Kept))
+    }
+
+    fn keep_file(&self, sha256: &[u8; 32], bytes: &[u8]) -> Result<(), Refusal> {
+        KEPT.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(*sha256, bytes.to_vec());
+        Ok(())
+    }
+
+    fn file(&self, sha256: &[u8; 32], size: u64) -> Option<Vec<u8>> {
+        KEPT.lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(sha256)
+            .filter(|bytes| bytes.len() as u64 == size)
+            .cloned()
     }
 
     fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
