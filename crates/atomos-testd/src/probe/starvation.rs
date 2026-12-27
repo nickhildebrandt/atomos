@@ -38,7 +38,7 @@ use atomos_test_world::claim::Flood;
 use super::dhcp::{self, Runner};
 use super::forged::handed_until;
 use super::hardware::{Card, flooder, newcomer};
-use super::{Prober, Stand, itself};
+use super::{Prober, Stand, as_argument, itself};
 use crate::answer::Answer;
 use crate::ingress::frames::{
     Answered, answered, discovery, request, sent_from, tagged, to_a_server,
@@ -276,7 +276,7 @@ impl Prober {
         if let Stand::Not(why) = &side.stand {
             return Err(format!("{network}: {why}"));
         }
-        Ok((side, itself()?))
+        Ok((side, as_argument(&itself()?)?))
     }
 
     /// `dhcp-flood-withstood`: the flood's own client, [`Card::Known`],

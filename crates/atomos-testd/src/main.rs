@@ -315,7 +315,7 @@ fn main() -> ExitCode {
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
     // has one, so that a prober can finish asking first.
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
-    let broke = !breaking::asked()
+    let broke = !breaking::asked(std::path::Path::new(breaking::CMDLINE))
         || asked::present()
         || breaking::run_over(&rounded, &held, &breakers, systemd::MACHINE, &transcript);
 
@@ -408,7 +408,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 &|said: &str| line.transcript.say(said),
             );
         }
-        asked::Command::Breaking if breaking::asked() => {
+        asked::Command::Breaking if breaking::asked(std::path::Path::new(breaking::CMDLINE)) => {
             let _ = breaking::run_over(
                 line.rounded,
                 line.held,
@@ -485,7 +485,8 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => {
-            asked_once(line.claims, &id, line.stepping.marked(), line.transcript);
+            line.transcript
+                .say(&asked_once(line.claims, &id, line.stepping.marked()));
         }
         // What one call answers -- what the machine holds, read out: how
         // full its connection table is, around a flood (measurement 0097),
@@ -1047,38 +1048,27 @@ fn read_out(
     }
 }
 
-/// The claim `id` asked once and said, or said to be none of the machine's
-/// -- a step's `journal` of the lines since the journal's end was `marked`,
-/// where it was, just before the act the step follows.
-fn asked_once(
-    claims: &[claim::Claim],
-    id: &str,
-    marked: Option<&str>,
-    transcript: &transcript::Transcript,
-) {
+/// The claim `id` asked once, its line as the daemon says it -- or the
+/// line that it is none of the machine's: a step's `journal` of the lines
+/// since the journal's end was `marked`, where it was, just before the act
+/// the step follows.
+fn asked_once(claims: &[claim::Claim], id: &str, marked: Option<&str>) -> String {
     match claim::by_id(claims, id) {
         Some(claim) => {
             let (answer, timed) = taken::timed(|| fixtures::ask_since(claim, marked));
-            transcript.say(&told(
-                claim,
-                &answer,
-                (timed.took, &timed.hosted),
-                units::in_full,
-            ));
+            told(claim, &answer, (timed.took, &timed.hosted), units::in_full)
         }
-        None => transcript.say(
-            &atomos_test_answer::Answer {
-                reason: "not asked: no such claim".to_owned(),
-                at: Some(answer::now()),
-                ..atomos_test_answer::Answer::new(
-                    atomos_test_answer::Speaker::Machine,
-                    atomos_test_answer::Verdict::Failed,
-                    id,
-                    "-",
-                )
-            }
-            .written(),
-        ),
+        None => atomos_test_answer::Answer {
+            reason: "not asked: no such claim".to_owned(),
+            at: Some(answer::now()),
+            ..atomos_test_answer::Answer::new(
+                atomos_test_answer::Speaker::Machine,
+                atomos_test_answer::Verdict::Failed,
+                id,
+                "-",
+            )
+        }
+        .written(),
     }
 }
 
@@ -1145,9 +1135,10 @@ fn serving(arguments: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // It serves until it cannot: it ends only by a failure.
     exited(
         "serve-dhcp",
-        dhcp::serve(device, &offer, std::path::Path::new(taken)),
+        dhcp::serve(device, &offer, std::path::Path::new(taken)).map(|never| match never {}),
     )
 }
 
@@ -1209,9 +1200,10 @@ fn updating(arguments: &[String]) -> ExitCode {
         eprintln!("serve-update <address:port> <the provider's directory>");
         return ExitCode::FAILURE;
     };
+    // It serves until it cannot: it ends only by a failure.
     exited(
         "serve-update",
-        provider::serve(at, std::path::Path::new(directory)),
+        provider::serve(at, std::path::Path::new(directory)).map(|never| match never {}),
     )
 }
 
@@ -1226,7 +1218,11 @@ fn answering(arguments: &[String]) -> ExitCode {
         eprintln!("serve-dns <address> <the world's zone> [<the world's certificate> <its key>]");
         return ExitCode::FAILURE;
     };
-    exited("serve-dns", dns::serve(address, &zone, certified))
+    // It answers until it cannot: it ends only by a failure.
+    exited(
+        "serve-dns",
+        dns::serve(address, &zone, certified).map(|never| match never {}),
+    )
 }
 
 /// The world's certificate's file and its key's, where a resolver is told
@@ -2192,9 +2188,17 @@ pub(crate) mod tests {
             claim::read("links:carries/ber-ham\t4\tlinks.between:3\tpath-is\t/\tdirectory\n");
         // Said on the daemon's line: that it holds, and that the other is
         // none of the machine's.
-        let transcript = crate::transcript::Transcript::default();
-        super::asked_once(&claims, "links:carries/ber-ham", None, &transcript);
-        super::asked_once(&claims, "links:carries/ber-muc", None, &transcript);
+        let held = super::asked_once(&claims, "links:carries/ber-ham", None);
+        assert!(
+            held.starts_with("TESTD ok links:carries/ber-ham "),
+            "{held}"
+        );
+        let none = super::asked_once(&claims, "links:carries/ber-muc", None);
+        assert!(
+            none.starts_with("TESTD failed links:carries/ber-muc [-]\t")
+                && none.contains("not asked: no such claim"),
+            "{none}"
+        );
         assert_eq!(claims.len(), 1);
     }
 

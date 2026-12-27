@@ -29,6 +29,13 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// before this runs, and the card is found as the machine starts.
 const ARRIVING: Duration = Duration::from_secs(30);
 
+/// How long a radio or the card not there yet is waited for before it is
+/// looked for again.
+const LOOKING: Duration = Duration::from_millis(200);
+
+/// Where the kernel lists its devices by class.
+const CLASSES: &str = "/sys/class";
+
 /// What the access point's two sides are bridged by, in its namespace.
 const BRIDGE: &str = "bridge";
 
@@ -130,9 +137,33 @@ fn run(argv: &[&str]) -> Result<String, String> {
 /// The entry of `class` under `/sys/class` whose `file` says `address`, by
 /// its name, once the kernel has it.
 fn found(class: &str, file: &str, address: &str) -> Result<String, String> {
-    let started = std::time::Instant::now();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/polls.tsv): a poll of /sys/class for the entry at the address; the event would be the \
+                  kernel's uevent of its arrival (a NETLINK_KOBJECT_UEVENT socket)"
+    )]
+    let pause = std::thread::sleep;
+    found_in(
+        std::path::Path::new(CLASSES),
+        (class, file, address),
+        ARRIVING,
+        pause,
+    )
+}
+
+/// The entry of `class` under `classes` whose `file` says `address`, by its
+/// name: looked for again [`LOOKING`] after each look that found none,
+/// paused by `pause`, until `within` has been waited -- the kernel's one
+/// address a device, so that at most one entry says it.
+fn found_in(
+    classes: &std::path::Path,
+    (class, file, address): (&str, &str, &str),
+    within: Duration,
+    mut pause: impl FnMut(Duration),
+) -> Result<String, String> {
+    let mut waited = Duration::ZERO;
     loop {
-        let found = std::fs::read_dir(format!("/sys/class/{class}"))
+        let found = std::fs::read_dir(classes.join(class))
             .into_iter()
             .flatten()
             .flatten()
@@ -143,18 +174,14 @@ fn found(class: &str, file: &str, address: &str) -> Result<String, String> {
         if let Some(entry) = found {
             return Ok(entry.file_name().to_string_lossy().into_owned());
         }
-        if started.elapsed() > ARRIVING {
+        if waited >= within {
             return Err(format!(
                 "nothing at {address} within {} seconds",
-                ARRIVING.as_secs()
+                within.as_secs()
             ));
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of /sys/class for the entry at the address; the event would be the \
-                      kernel's uevent of its arrival (a NETLINK_KOBJECT_UEVENT socket)"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
+        pause(LOOKING);
+        waited += LOOKING;
     }
 }
 
@@ -175,7 +202,7 @@ fn moved(address: &str, namespace: &str) -> Result<String, String> {
                               be the kernel's `move` uevent of the card (a \
                               NETLINK_KOBJECT_UEVENT socket)"
                 )]
-                std::thread::sleep(Duration::from_millis(200));
+                std::thread::sleep(LOOKING);
             }
             Err(why) => return Err(why),
         }
@@ -186,12 +213,18 @@ fn moved(address: &str, namespace: &str) -> Result<String, String> {
 /// loopback nor the wire.
 fn radio(namespace: &str, wire: &str) -> Result<String, String> {
     let listed = run(&["ip", "-n", namespace, "-o", "link", "show"])?;
+    the_radio(&listed, wire).ok_or_else(|| format!("no radio in {namespace}"))
+}
+
+/// The radio among the links `ip -o link show` `listed`, a link a line as
+/// `<index>: <name>[@<parent>]: <flags> ...`: the one that is neither the
+/// loopback nor `wire` -- the namespace holds those three alone.
+fn the_radio(listed: &str, wire: &str) -> Option<String> {
     listed
         .lines()
         .filter_map(|line| line.split(": ").nth(1))
         .map(|name| name.split('@').next().unwrap_or(name).to_owned())
         .find(|name| name != "lo" && name != wire)
-        .ok_or_else(|| format!("no radio in {namespace}"))
 }
 
 /// Stand up the `index`th of `count` access points: its radio and its wire
@@ -290,11 +323,17 @@ fn on_the_air(index: usize, radio: &str) -> Result<(), String> {
 /// `iw` lists the wireless ones there.
 fn radio_of(index: usize) -> Result<String, String> {
     let namespace = format!("air{index}");
-    run(&["ip", "netns", "exec", &namespace, "iw", "dev"])?
+    let listed = run(&["ip", "netns", "exec", &namespace, "iw", "dev"])?;
+    interface_of(&listed).ok_or_else(|| format!("no radio in {namespace}"))
+}
+
+/// The wireless interface `iw dev` `listed`: its `Interface <name>` line,
+/// the namespace's one radio.
+fn interface_of(listed: &str) -> Option<String> {
+    listed
         .lines()
         .find_map(|line| line.trim().strip_prefix("Interface "))
         .map(str::to_owned)
-        .ok_or_else(|| format!("no radio in {namespace}"))
 }
 
 /// The `index`th access point off the air: its process stopped, and gone.
@@ -330,7 +369,14 @@ fn off_the_air(index: usize) -> Result<(), String> {
 ///
 /// One that could not be stopped or started again, naming it.
 pub(crate) fn aired(on: bool) -> Result<(), String> {
-    let points = read(&std::fs::read_to_string(LIST).unwrap_or_default());
+    airing(
+        &read(&std::fs::read_to_string(LIST).unwrap_or_default()),
+        on,
+    )
+}
+
+/// [`aired`], of the access points `points`.
+fn airing(points: &[Point], on: bool) -> Result<(), String> {
     if points.is_empty() {
         return Err("the machine joins no WLAN the test stands for".to_owned());
     }
@@ -379,7 +425,12 @@ pub(crate) fn air(arguments: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Point, configuration, read, simulated, starting};
+    use std::time::Duration;
+
+    use super::{
+        LOOKING, Point, airing, configuration, found_in, interface_of, read, simulated, starting,
+        the_radio,
+    };
 
     fn point(ssid: &str, passphrase: &str) -> Point {
         Point {
@@ -472,5 +523,173 @@ mod tests {
                 .iter()
                 .any(|word| word.contains("sys_admin") || word.contains("bpf"))
         );
+    }
+
+    /// Technique: partition. Oracle: invariant.
+    ///
+    /// No derived Debug prints a secret (§5d rule 48, decision 0156).
+    ///
+    /// Decided by: what names the access point is printed, and the passphrase is not.
+    #[test]
+    fn an_access_point_is_never_printed_with_its_passphrase() {
+        let printed = format!("{:?}", point("Cafe", "secret phrase"));
+        assert_eq!(
+            printed,
+            "Point { network: \"shop\", ssid: \"Cafe\", wire: \"52:54:00:a2:00:00\", .. }"
+        );
+    }
+
+    /// A class of the kernel's laid out in `classes`: each entry's name and
+    /// what its `file` says, or none where it has no such file.
+    fn lay(classes: &std::path::Path, class: &str, entries: &[(&str, Option<&str>)]) {
+        for (name, said) in entries {
+            let entry = classes.join(class).join(name);
+            std::fs::create_dir_all(&entry).expect("an entry");
+            if let Some(said) = said {
+                std::fs::write(entry.join("macaddress"), format!("{said}\n")).expect("written");
+            }
+        }
+    }
+
+    /// Technique: state-transition. Oracle: specification.
+    ///
+    /// A radio is found by the address the kernel gives it, once the kernel has it (`found`).
+    ///
+    /// The cases: not there at the first look and there after a pause -- among entries of other
+    /// addresses and one without the file.
+    ///
+    /// Decided by: the entry's name, found after one pause of LOOKING.
+    #[test]
+    fn a_radio_is_found_by_its_address_once_the_kernel_has_it() {
+        let scratch = tempfile::Builder::new()
+            .prefix("atomos-classes-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let classes = scratch.path();
+        lay(
+            classes,
+            "ieee80211",
+            &[("phy0", Some("02:00:00:00:00:00")), ("phy9", None)],
+        );
+        let mut paused = Vec::new();
+        let found = found_in(
+            classes,
+            ("ieee80211", "macaddress", "02:00:00:00:01:00"),
+            LOOKING,
+            |pause| {
+                paused.push(pause);
+                lay(classes, "ieee80211", &[("phy1", Some("02:00:00:00:01:00"))]);
+            },
+        );
+        assert_eq!(found.as_deref(), Ok("phy1"));
+        assert_eq!(paused, [LOOKING]);
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// A radio the kernel does not have within its time is said so (`found`'s errors).
+    ///
+    /// The cases: no time to wait, and a class the kernel does not list.
+    ///
+    /// Decided by: the error names the address and the time waited, and nothing was paused for.
+    #[test]
+    fn a_radio_that_does_not_come_is_said_with_its_address() {
+        let scratch = tempfile::Builder::new()
+            .prefix("atomos-classes-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let classes = scratch.path();
+        lay(classes, "ieee80211", &[("phy0", Some("02:00:00:00:00:00"))]);
+        for class in ["ieee80211", "net"] {
+            let mut paused = 0;
+            let found = found_in(
+                classes,
+                (class, "macaddress", "02:00:00:00:01:00"),
+                Duration::ZERO,
+                |_| paused += 1,
+            );
+            assert_eq!(
+                found,
+                Err("nothing at 02:00:00:00:01:00 within 0 seconds".to_owned()),
+                "{class}"
+            );
+            assert_eq!(paused, 0, "{class}");
+        }
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The access point's radio is the namespace's one link that is neither the loopback nor
+    /// its wire (`radio`).
+    ///
+    /// The cases: a radio with a parent named after `@`, a namespace without one.
+    ///
+    /// Decided by: ip-link(8)'s one-line form, `<index>: <name>[@<parent>]: <flags> ...`.
+    #[test]
+    fn the_radio_is_the_link_that_is_neither_the_loopback_nor_the_wire() {
+        let listed = "1: lo: <LOOPBACK,UP> mtu 65536 qdisc noqueue\n\
+                      2: ens5: <BROADCAST> mtu 1500 qdisc noop\n\
+                      3: wlan1@phy1: <BROADCAST> mtu 1500 qdisc noop\n";
+        assert_eq!(the_radio(listed, "ens5").as_deref(), Some("wlan1"));
+        let without = "1: lo: <LOOPBACK,UP> mtu 65536\n2: ens5: <BROADCAST> mtu 1500\n";
+        assert_eq!(the_radio(without, "ens5"), None);
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The access point put back on the air is started on the radio its namespace holds
+    /// (`aired`).
+    ///
+    /// The cases: a listing with an interface and one with none.
+    ///
+    /// Decided by: iw(8)'s `dev` listing, `Interface <name>` under its phy.
+    #[test]
+    fn the_radio_put_back_on_the_air_is_the_interface_iw_lists() {
+        let listed = "phy#1\n\tInterface wlan1\n\t\tifindex 5\n\t\ttype AP\n";
+        assert_eq!(interface_of(listed).as_deref(), Some("wlan1"));
+        assert_eq!(interface_of("phy#1\n"), None);
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// A disturbance of the air is asked only of a machine that joins a WLAN the test stands
+    /// for (`aired`'s errors).
+    ///
+    /// The cases: no access point listed.
+    ///
+    /// Decided by: the error says so, whether the air is to go or come back.
+    #[test]
+    fn the_air_of_a_machine_that_joins_no_wlan_is_neither_taken_nor_given() {
+        for on in [false, true] {
+            assert_eq!(
+                airing(&[], on),
+                Err("the machine joins no WLAN the test stands for".to_owned()),
+                "{on}"
+            );
+        }
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// `air <list>` stands up every access point the list names (its usage).
+    ///
+    /// The cases: no list, two, and a list of none.
+    ///
+    /// Decided by: told otherwise, it fails; a list of none stands none and fails nothing.
+    #[test]
+    fn air_is_told_one_list_and_a_list_of_none_stands_none() {
+        let scratch = tempfile::Builder::new()
+            .prefix("atomos-air-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let list = scratch.path().join("test-radios");
+        std::fs::write(&list, "").expect("written");
+        let list = list.display().to_string();
+        assert_eq!(super::air(&[]), std::process::ExitCode::FAILURE);
+        assert_eq!(
+            super::air(&[list.clone(), list.clone()]),
+            std::process::ExitCode::FAILURE
+        );
+        assert_eq!(super::air(&[list]), std::process::ExitCode::SUCCESS);
     }
 }

@@ -360,6 +360,31 @@ pub(crate) fn handed(at: &Path, name: &str, text: &str) -> PathBuf {
     atomos_test_image::handed::written(at, name, text).expect("handed")
 }
 
+/// What systemd says on a machine's console of the test daemon's unit
+/// once its daemon ended: a failure, by its exit code or a signal; its
+/// main process's end, whatever its code; or its clean end, exit 0.
+const THE_DAEMON_ENDED: [&str; 3] = [
+    "atomos-testd.service: Failed with result ",
+    "atomos-testd.service: Main process exited",
+    "atomos-testd.service: Deactivated successfully.",
+];
+
+/// That the test daemon of `machine`, whose console `said` this, has not
+/// ended: the gateway's serves its line, and the prober's stays the world
+/// for it, until the test stops them -- neither has an exit code to give
+/// while it was to serve, so one that ended, by any code, died.
+pub(crate) fn the_daemon_never_ended(machine: &str, said: &str) {
+    let ended: Vec<&str> = said
+        .lines()
+        .filter(|line| THE_DAEMON_ENDED.iter().any(|end| line.contains(end)))
+        .collect();
+    assert!(
+        ended.is_empty(),
+        "the {machine}'s test daemon ended while it was to serve:\n{}",
+        ended.join("\n")
+    );
+}
+
 /// Every claim of the gateway's that is asked from a network was asked by the
 /// prober, and held: as the prober's daemon said it, in its transcript.
 pub(crate) fn the_prober_asked_every_one(
@@ -411,6 +436,8 @@ pub(crate) fn the_prober_asked_every_one(
                     | Check::RoutesFrom { .. }
                     | Check::DoesNotRouteFrom { .. }
                     | Check::ForwardsPort { .. }
+                    | Check::Echoed { .. }
+                    | Check::Exposed { .. }
                     | Check::SshAudited { .. }
                     | Check::SshIdentified { .. }
                     | Check::Certified(_)
@@ -433,22 +460,32 @@ pub(crate) fn the_prober_asked_every_one(
             tail(prober_said)
         );
     }
-    // What the reflector passes from the DMZ into the private network,
-    // which the route between them lets reach three ports (roadmap M5.68):
-    // every kind of its claims but the one within a network, which a
-    // machine of the project's with a fixed address on a network that
-    // keeps its clients apart makes, and the gateway's project has none.
-    for kind in [
+    // Named, as the loop above holds only what the gateway claims: a kind
+    // of claim it stopped making would pass it unasked. What the
+    // reflector passes from the DMZ into the private network, which the
+    // route between them lets reach three ports (roadmap M5.68): every
+    // kind of its claims but the one within a network, which a machine of
+    // the project's with a fixed address on a network that keeps its
+    // clients apart makes, and the gateway's project has none. An echo
+    // answered across the route out and one refused across the route of
+    // three ports (`Check::Echoed`), and what answers on the private
+    // network (`Check::Exposed`, nmap's scan).
+    let unclaimed: Vec<&str> = [
         "reflect:mdns/dmz/private",
         "reflect:one_way/dmz/private",
         "reflect:ssdp/dmz/private",
         "reflect:rate/dmz",
-    ] {
-        assert!(
-            from_a_network.contains(&kind),
-            "the gateway does not claim {kind}: {from_a_network:?}"
-        );
-    }
+        "firewall:echoes/private->uplink",
+        "firewall:no_echoes/private->dmz",
+        "firewall:answers/private",
+    ]
+    .into_iter()
+    .filter(|id| !from_a_network.contains(id))
+    .collect();
+    assert!(
+        unclaimed.is_empty(),
+        "the gateway does not claim {unclaimed:?}: {from_a_network:?}"
+    );
     assert!(
         from_a_network.len() > 20,
         "only {} claim(s) are asked from a network",

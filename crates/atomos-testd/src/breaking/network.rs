@@ -571,4 +571,33 @@ mod tests {
             );
         }
     }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A page the breaker cannot find the port of is said to be no page.
+    ///
+    /// The cases: a URL of a scheme no page is served by.
+    ///
+    /// Decided by: `Page::of`, http and https alone.
+    #[test]
+    fn a_page_of_no_scheme_a_page_is_served_by_is_no_page() {
+        assert_eq!(
+            by_its_kind(
+                "http",
+                &[
+                    "lan",
+                    "lan",
+                    "ftp://a.example/",
+                    "200",
+                    "5",
+                    "GET",
+                    "-",
+                    "-",
+                    "-"
+                ]
+            )
+            .map(|_| ()),
+            Err("\"ftp://a.example/\" is no page".to_owned())
+        );
+    }
 }

@@ -40,53 +40,83 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 /// sending each datagram back: what a probe asks is whether it gets an
 /// answer, and a UDP port that never answers is not open to a scanner. Each
 /// `lldp/<network>` among them is the LLDP agent on the side's card
-/// ([`super::announcing`]).
+/// ([`super::announcing`]). Every port is had before any is answered on, so
+/// that nothing answers where one of them could not be had.
 ///
 /// # Errors
 ///
 /// A port that is not one, or could not be had.
 pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
-    let (mut answering, ports) = super::announcing::announced(ports)?;
-    for written in &ports {
-        let held =
-            |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
-        match Port::read(written) {
-            Some(Port {
-                protocol: Protocol::Tcp,
-                number,
-            }) => {
-                let listener =
-                    std::net::TcpListener::bind((address, number.get())).map_err(held)?;
-                let socket = format!("{address}:{written}");
-                answering.push(std::thread::spawn(move || {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the accept loop's backoff (atomos_serving::accepting): a \
-                                  process out of descriptors is let time pass before it accepts \
-                                  again, and nothing says when a descriptor is closed"
-                    )]
-                    taken(listener.incoming(), &socket, std::thread::sleep);
-                }));
-            }
-            Some(Port {
-                protocol: Protocol::Udp,
-                number,
-            }) => {
-                let socket = std::net::UdpSocket::bind((address, number.get())).map_err(held)?;
-                answering.push(std::thread::spawn(move || {
-                    let mut datagram = [0_u8; 2048];
-                    while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
-                        let _ = socket.send_to(&datagram[..length], sender);
-                    }
-                }));
-            }
-            None => return Err(format!("{written:?} is no port")),
+    let (announcing, ports) = super::announcing::announced(ports)?;
+    let answering = ports
+        .iter()
+        .map(|written| bound(address, written))
+        .collect::<Result<Vec<_>, _>>()?;
+    std::thread::scope(|scope| {
+        for socket in &answering {
+            scope.spawn(|| socket.answer());
         }
-    }
-    for thread in answering {
-        let _ = thread.join();
+    });
+    for agent in announcing {
+        let _ = agent.join();
     }
     Ok(())
+}
+
+/// A port [`listen`] has, and answers on.
+enum Answering {
+    /// A stream port, by the name it is said by where a connection to it
+    /// cannot be accepted.
+    Stream(std::net::TcpListener, String),
+    /// A datagram port.
+    Datagrams(std::net::UdpSocket),
+}
+
+/// The port `written` at `address`, had: or why it is no port, or could not
+/// be had.
+fn bound(address: Ipv4Addr, written: &str) -> Result<Answering, String> {
+    let held =
+        |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
+    match Port::read(written) {
+        Some(Port {
+            protocol: Protocol::Tcp,
+            number,
+        }) => Ok(Answering::Stream(
+            std::net::TcpListener::bind((address, number.get())).map_err(held)?,
+            format!("{address}:{written}"),
+        )),
+        Some(Port {
+            protocol: Protocol::Udp,
+            number,
+        }) => Ok(Answering::Datagrams(
+            std::net::UdpSocket::bind((address, number.get())).map_err(held)?,
+        )),
+        None => Err(format!("{written:?} is no port")),
+    }
+}
+
+impl Answering {
+    /// Each connection taken and closed, or each datagram sent back to its
+    /// sender, for as long as the port is had.
+    fn answer(&self) {
+        match self {
+            Self::Stream(listener, socket) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the accept loop's backoff (atomos_serving::accepting): a process \
+                              out of descriptors is let time pass before it accepts again, and \
+                              nothing says when a descriptor is closed"
+                )]
+                taken(listener.incoming(), socket, std::thread::sleep);
+            }
+            Self::Datagrams(socket) => {
+                let mut datagram = [0_u8; 2048];
+                while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
+                    let _ = socket.send_to(&datagram[..length], sender);
+                }
+            }
+        }
+    }
 }
 
 /// Each of `connections` taken and closed, for as long as they come: one

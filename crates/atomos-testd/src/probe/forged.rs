@@ -32,7 +32,7 @@ use atomos_test_world::claim::WindowScale;
 use atomos_testd::segment::{self, Segment};
 
 use super::dhcp::Runner;
-use super::{Prober, Side, Stand, itself, run};
+use super::{Prober, Side, Stand, as_argument, itself, run};
 use crate::answer::{Answer, value};
 
 /// How long what answers a SYN is waited for, once it is sent: a machine on
@@ -328,7 +328,7 @@ impl Prober {
             side,
             own,
             SocketAddrV4::new(machine, port.number.get()),
-            itself()?,
+            as_argument(&itself()?)?,
         ))
     }
 
@@ -1386,7 +1386,10 @@ mod tests {
                 .run(argv)),
             Answer::Ok(value("10 81234 5003117 812 340 7"))
         );
-        let program = super::itself().expect("the test's own program");
+        let program = super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         assert_eq!(
             ran.asked(),
             [format!(
@@ -1459,7 +1462,10 @@ mod tests {
     #[test]
     fn an_honest_syn_under_no_flood_is_answered_by_a_listening_socket_with_the_proxy_s_scale() {
         let prober = prober(SERVING);
-        let program = super::itself().expect("the test's own program");
+        let program = super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         let listened = Ran::new(|_: &str| Ok(scaled_watched(SYN | ACK, 64_240, Some(7))));
         // Its raw answer: the SYN-ACK the listening socket sent.
         assert_eq!(
@@ -1571,7 +1577,10 @@ mod tests {
     #[test]
     fn a_syn_from_another_network_s_address_is_watched_for_there_after_an_honest_one() {
         let prober = prober(SERVING);
-        let program = super::itself().expect("the test's own program");
+        let program = super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         let dropped = unspoofed_ran(true, false);
         assert_eq!(
             prober.unspoofed(
@@ -1681,7 +1690,10 @@ mod tests {
 
     #[test]
     fn a_syn_from_a_source_no_internet_sender_has_is_sent_from_an_address_held_for_the_while() {
-        let program = super::itself().expect("the test's own program");
+        let program = super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         let honest = watched(SocketAddrV4::new(OWN, 2000), Some(0));
         let ran = |bogon: Option<u16>, taken_off: bool| {
             let honest = honest.clone();
@@ -1836,7 +1848,10 @@ mod tests {
 
     #[test]
     fn a_syn_from_afar_is_answered_with_a_syn_ack_by_the_way_out_it_came_in_by() {
-        let program = super::itself().expect("the test's own program");
+        let program = super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         let honest = watched(SocketAddrV4::new(OWN, 2000), Some(0));
         let from_afar = SocketAddrV4::new(AFAR, 2001);
         let ran = |seen: String| {

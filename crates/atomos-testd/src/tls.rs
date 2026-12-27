@@ -160,25 +160,14 @@ impl Served {
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn audit(arguments: &[String]) -> ExitCode {
-    let [address, port, name, root, what, excepted] = arguments else {
-        eprintln!("{USAGE}");
-        return ExitCode::FAILURE;
+    let (address, name, root, served) = match told(arguments) {
+        Ok(told) => told,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
     };
-    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
-        eprintln!("audit-tls: {address}:{port} is no address and port");
-        return ExitCode::FAILURE;
-    };
-    let (Some(served), Some(excepted)) = (Served::written(what), excepting(excepted)) else {
-        eprintln!("{USAGE}");
-        return ExitCode::FAILURE;
-    };
-    let root = (root != "-").then(|| Path::new(root.as_str()));
-    let found = findings(
-        SocketAddrV4::new(address, port),
-        name,
-        root,
-        (served, excepted),
-    );
+    let found = findings(address, name, root, served);
     for finding in &found {
         println!("{finding}");
     }
@@ -199,6 +188,33 @@ fn excepting(word: &str) -> Option<bool> {
         "strict" => Some(false),
         _ => None,
     }
+}
+
+/// What `audit-tls` is told: the server's address, the name, the root
+/// where one is held, how the server is met and whether a classical client
+/// is let in.
+type Told<'a> = (SocketAddrV4, &'a str, Option<&'a Path>, (Served, bool));
+
+/// What `audit-tls` is told, read ([`Told`]; the root `-` where none is
+/// held) -- or what to say instead, where it is told otherwise.
+fn told(arguments: &[String]) -> Result<Told<'_>, String> {
+    let [address, port, name, root, what, excepted] = arguments else {
+        return Err(USAGE.to_owned());
+    };
+    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
+        return Err(format!(
+            "audit-tls: {address}:{port} is no address and port"
+        ));
+    };
+    let served = Served::written(what).ok_or_else(|| USAGE.to_owned())?;
+    let excepted = excepting(excepted).ok_or_else(|| USAGE.to_owned())?;
+    let root = (root != "-").then(|| Path::new(root.as_str()));
+    Ok((
+        SocketAddrV4::new(address, port),
+        name,
+        root,
+        (served, excepted),
+    ))
 }
 
 /// Each finding of the server at `address` for `name`, trusting `root` where
@@ -1076,6 +1092,223 @@ mod tests {
             .expect("a handshake");
             assert_eq!(group(&met, "X25519MLKEM768").as_deref(), Some(said));
         }
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// `audit-tls <address> <port> <name> <root|-> <page|bare|nts> <excepted|strict>` (its
+    /// usage).
+    ///
+    /// The cases: too few arguments, too many, an address, a port, a way to meet it that is
+    /// none, an exception that is none, a root held and none, excepted and strict.
+    ///
+    /// Decided by: the usage, and the address and port said back where they are no address and
+    /// port.
+    #[test]
+    fn what_audit_tls_is_told_is_read_as_its_usage_says() {
+        let told = |arguments: &[&str]| {
+            let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
+            super::told(&arguments).map(|(at, name, root, served)| {
+                (at, name.to_owned(), root.map(Path::to_path_buf), served)
+            })
+        };
+        let usage = Err(super::USAGE.to_owned());
+        assert_eq!(told(&[]), usage);
+        assert_eq!(told(&["127.0.0.1", "443", "site.test", "-", "page"]), usage);
+        assert_eq!(
+            told(&[
+                "127.0.0.1",
+                "443",
+                "site.test",
+                "-",
+                "page",
+                "strict",
+                "more"
+            ]),
+            usage
+        );
+        assert_eq!(
+            told(&["127.0.0.1", "443", "site.test", "-", "ntp", "strict"]),
+            usage
+        );
+        assert_eq!(
+            told(&["127.0.0.1", "443", "site.test", "-", "page", "lenient"]),
+            usage
+        );
+        assert_eq!(
+            told(&["site.test", "443", "site.test", "-", "page", "strict"]),
+            Err("audit-tls: site.test:443 is no address and port".to_owned())
+        );
+        assert_eq!(
+            told(&["127.0.0.1", "65536", "site.test", "-", "page", "strict"]),
+            Err("audit-tls: 127.0.0.1:65536 is no address and port".to_owned())
+        );
+        let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 443);
+        assert_eq!(
+            told(&["127.0.0.1", "443", "site.test", "-", "nts", "strict"]),
+            Ok((at, "site.test".to_owned(), None, (Served::Nts, false)))
+        );
+        assert_eq!(
+            told(&[
+                "127.0.0.1",
+                "443",
+                "site.test",
+                "/run/root.crt",
+                "page",
+                "excepted"
+            ]),
+            Ok((
+                at,
+                "site.test".to_owned(),
+                Some("/run/root.crt".into()),
+                (Served::Page, true)
+            ))
+        );
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// The checker says each finding on a line of its own and ends in success only where it
+    /// found none (the module's documentation).
+    ///
+    /// The cases: a server that holds met bare and the same met as a page, which says no
+    /// Strict-Transport-Security.
+    ///
+    /// Decided by: the exit status, as `findings` -- held to the server by its own tests -- has
+    /// it.
+    #[test]
+    fn audit_tls_succeeds_where_nothing_is_found_and_fails_where_anything_is() {
+        let temporary = directory("audited");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(at, &["-tls1_3", "-groups", SERVING]);
+        let root = at.join("server.crt").display().to_string();
+        let audited = |what: &str| {
+            super::audit(
+                &[
+                    "127.0.0.1",
+                    &server.1.to_string(),
+                    "site.test",
+                    &root,
+                    what,
+                    "strict",
+                ]
+                .map(str::to_owned),
+            )
+        };
+        assert_eq!(audited("bare"), std::process::ExitCode::SUCCESS);
+        assert_eq!(audited("page"), std::process::ExitCode::FAILURE);
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// A page whose headers are not answered is a finding, said whole (the module's "a page is
+    /// answered with Strict-Transport-Security").
+    ///
+    /// The cases: a server of TLS 1.3 that wants a client's certificate and refuses at the
+    /// request.
+    ///
+    /// Decided by: the finding is the header read's own error, "reading the answer to /".
+    #[test]
+    fn a_page_that_is_not_answered_after_its_handshake_is_found_out() {
+        let temporary = directory("unanswered");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(
+            at,
+            &[
+                "-tls1_3",
+                "-groups",
+                "X25519MLKEM768/X25519:P-256",
+                "-Verify",
+                "1",
+                "-CAfile",
+                "server.crt",
+            ],
+        );
+        let found = findings(
+            server.at(),
+            "site.test",
+            Some(&at.join("server.crt")),
+            (Served::Page, false),
+        );
+        assert!(
+            found
+                .iter()
+                .any(|finding| finding.starts_with("reading the answer to /: ")),
+            "{found:?}"
+        );
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// A client that lists the middle level and shares X25519 alone is to be asked again for the
+    /// middle level's share (decision 0066 as amended by D-20261227-1555-8, the module's
+    /// documentation).
+    ///
+    /// The cases: a server of the highest level alone, which has neither the middle level nor
+    /// X25519.
+    ///
+    /// Decided by: the group the highest level agreed is said where the middle level is asked,
+    /// and the client that lists the middle level is said refused; the classical client's
+    /// refusal is no finding where no exception lets it in.
+    #[test]
+    fn a_server_of_neither_the_middle_level_nor_x25519_is_found_out_for_each_client() {
+        let temporary = directory("highest");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(at, &["-tls1_3", "-groups", "SecP384r1MLKEM1024"]);
+        let found = findings(
+            server.at(),
+            "site.test",
+            Some(&at.join("server.crt")),
+            (Served::Bare, false),
+        );
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert_eq!(
+            found[0],
+            "the key is agreed in SecP384r1MLKEM1024, where X25519MLKEM768 is asked of it"
+        );
+        assert!(
+            found[1].starts_with(
+                "a client that lists the middle level and shares a key of x25519 alone is \
+                 refused: no handshake: "
+            ),
+            "{found:?}"
+        );
+    }
+
+    /// Technique: boundary. Oracle: observation.
+    ///
+    /// A server that shows no certificate is a finding (the module's "the certificate is for
+    /// the name").
+    ///
+    /// The cases: a chain of none -- `OpenSSL's` own server of TLS 1.2 with anonymous
+    /// Diffie-Hellman alone.
+    ///
+    /// Decided by: the one finding, "no certificate is shown", and no other asked of a
+    /// certificate that is not there.
+    #[test]
+    fn a_server_that_shows_no_certificate_is_found_out() {
+        use atomos_cryptography::tls::audit::{Offer, Version, handshake};
+
+        use super::{certificate as judged, connected};
+
+        let temporary = directory("anonymous");
+        let at = temporary.path();
+        let server = Server::start(at, &["-nocert", "-tls1_2", "-cipher", "aNULL:@SECLEVEL=0"]);
+        let met = handshake(
+            connected(server.at()).expect("a connection"),
+            "site.test",
+            &Offer {
+                versions: (Version::Tls12, Version::Tls12),
+                groups: None,
+                ..Offer::tls13()
+            },
+        )
+        .expect("a handshake");
+        assert!(met.chain().is_empty(), "no chain");
+        assert_eq!(judged(&met, "site.test"), ["no certificate is shown"]);
     }
 
     #[test]

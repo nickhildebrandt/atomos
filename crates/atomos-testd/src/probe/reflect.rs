@@ -43,7 +43,7 @@ use super::dhcp;
 use super::hardware::Card;
 use super::layout::network_of;
 use super::starvation::SharedRunner;
-use super::{Address, Prober, Side, Stand, itself};
+use super::{Address, Prober, Side, Stand, as_argument, itself};
 use crate::answer::{Answer, counted, value};
 
 /// The service type a device of the prober's announces by multicast DNS,
@@ -817,7 +817,7 @@ impl Prober {
         let ((from, own, _), (to, hearing, machine), program) = match (
             self.as_a_device(announcer),
             self.as_a_device(listener),
-            itself(),
+            itself().and_then(|path| as_argument(&path)),
         ) {
             (Ok(from), Ok(to), Ok(program)) => (from, to, program),
             (Err(why), _, _) | (_, Err(why), _) | (_, _, Err(why)) => return unasked(why),
@@ -916,7 +916,7 @@ impl Prober {
         let ((from, own, machine_there), (to, hearing, machine), program) = match (
             self.as_a_device(announcer),
             self.as_a_device(listener),
-            itself(),
+            itself().and_then(|path| as_argument(&path)),
         ) {
             (Ok(from), Ok(to), Ok(program)) => (from, to, program),
             (Err(why), _, _) | (_, Err(why), _) | (_, _, Err(why)) => return unasked(why),
@@ -2048,7 +2048,10 @@ mod tests {
         );
         // The two run beside each other, the client given the lead: which
         // the double was asked first is its threads' to say.
-        let program = super::itself().expect("the test's own program");
+        let program = super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         let mut asked = asked.lock().expect("the list").clone();
         asked.sort();
         assert_eq!(
@@ -2201,7 +2204,10 @@ mod tests {
             )
         );
         assert_eq!(*waited.lock().expect("the list"), [LEAD, INTO_THE_FLOOD]);
-        let program = super::itself().expect("the test's own program");
+        let program = super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         let asked = asked.lock().expect("the list");
         let card = "ask020000007e01";
         let namespace = format!("probe2-{card}");
@@ -2811,7 +2817,10 @@ mod tests {
             panic!("a flood nobody heard held");
         };
         assert!(!why.starts_with("not asked"), "{why}");
-        let program = super::super::itself().expect("the test's own program");
+        let program = super::super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         assert!(
             asked.lock().expect("the list").iter().any(|argv| argv
                 == &format!(
