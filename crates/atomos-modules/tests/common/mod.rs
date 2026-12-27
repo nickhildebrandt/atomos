@@ -373,7 +373,7 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
 /// A machine of one of the examples, assembled ([`assembled`]) with the
 /// keys a build reads from beside the project, which one in process has
 /// none of.
-fn prepared(example: &str) -> (atomos_config::schema::Config, Sources) {
+pub(crate) fn prepared(example: &str) -> (atomos_config::schema::Config, Sources) {
     let (mut config, sources) = assembled(example);
     // The keys a build reads from beside the project, which one in process
     // has none of: a backup's refuses a key it was not given, the hub's for
