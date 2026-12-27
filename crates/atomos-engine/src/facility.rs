@@ -196,7 +196,7 @@ impl<'a> Recipes<'a> {
             return Ok(());
         }
         self.cache
-            .keep_blob(&Digest::sha256(*sha256), bytes)
+            .keep_blob(&Digest::from(*sha256), bytes)
             .map_err(|error| Refusal(format!("{named}: not kept: {}", atomos_error::said(&error))))
     }
 
@@ -214,7 +214,7 @@ impl<'a> Recipes<'a> {
                 .filter(|bytes| bytes.len() as u64 == size)
                 .cloned();
         }
-        self.cache.blob(&Digest::sha256(*sha256), Some(size))
+        self.cache.blob(&Digest::from(*sha256), Some(size))
     }
 
     /// [`atomos_modulekit::facility::Facility::sign_module`]: signed with
@@ -300,7 +300,7 @@ pub fn source(
     let pinned = release.source;
     let (pinned_sha256, size) = file_pin(pinned)?;
     let (url, sha256) = (pinned.url.to_string(), pinned_sha256.to_string());
-    let digest = Digest::sha256(*pinned_sha256.bytes());
+    let digest = Digest::from(*pinned_sha256.bytes());
     let named = (url.as_str(), sha256.as_str(), size);
     let had = cache.download(Retention::Retained, &digest, Some(size), || {
         let evidence = match &pinned.authentication {
