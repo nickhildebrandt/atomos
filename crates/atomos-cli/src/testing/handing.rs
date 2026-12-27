@@ -779,7 +779,7 @@ mod tests {
 
         use crate::testing::qemu::Opened;
         use crate::vault::Asking;
-        let asking = Asking::new(true);
+        let asking = Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let passphrase: SecretBox<str> = SecretBox::from(String::from("the build's"));
         let mut built =
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
@@ -940,7 +940,7 @@ mod tests {
                 "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
             )
             .expect("a file");
-            std::fs::write(&file, text).expect("written");
+            std::fs::write(&file, text.exposed()).expect("written");
             file
         };
         let own = written("camera.conf", camera.private(), 0);
@@ -1086,7 +1086,7 @@ mod tests {
             server,
         )
         .expect("a file");
-        std::fs::write(peer.join("lab.conf"), &made).expect("written");
+        std::fs::write(peer.join("lab.conf"), made.exposed()).expect("written");
         std::fs::write(peer.join("README"), "not a device's\n").expect("written");
         let tunnels = (&world.tunnels[..], claims.as_str());
         let found = devices((Some(&keys), None), tunnels, &[]).expect("read");
@@ -1214,7 +1214,7 @@ mod tests {
             "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
         )
         .expect("a file");
-        let keyless = made.replace(camera.private(), "not a key");
+        let keyless = made.exposed().replace(camera.private(), "not a key");
         assert!(
             lent(&keyless).starts_with(&format!("{said}: its private key")),
             "{}",

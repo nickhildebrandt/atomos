@@ -156,7 +156,8 @@ pub(crate) fn admitted(project: &std::ffi::OsStr) {
     atomos_config::recommended::write(&file).expect("its choices written");
 }
 
-/// `atomos <arguments>`, with these lines on standard input, done within
+/// `atomos <arguments>`, handed these lines as a person or a script hands
+/// them (`crate::common::given`), done within
 /// [`Timeout::Start`]: what it said.
 ///
 /// [`Timeout::Start`]: atomos_testkit::timeout::Timeout::Start

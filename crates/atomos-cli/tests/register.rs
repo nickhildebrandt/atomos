@@ -377,7 +377,7 @@ fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_wr
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &["key", "create", "recovery", "--recovery-key-output", &paper],
         &[PHRASE],
     );
     assert!(ok && !said.contains("logs the"), "{said}");
@@ -752,8 +752,15 @@ fn a_machine_is_admitted_by_what_identifies_it_and_refused_by_what_does_not() {
         !ok && said.contains("at the site berlin stand phone,"),
         "{said}"
     );
-    // Nobody at a terminal to type its name: nothing is locked.
-    let (ok, said) = decided(&at, "lock", "gw");
+    // Nobody at a terminal to type its name -- the passphrase from its
+    // file: nothing is locked.
+    let (_held, passphrase) = common::passphrase_file(PHRASE);
+    let file = passphrase.display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["device", "lock", "gw", "--passphrase-file", &file],
+        &[],
+    );
     assert!(
         !ok && said.contains("typed on a terminal or given as --yes=gw"),
         "{said}"
@@ -1004,7 +1011,7 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
     let first = at.join("first.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "create", "recovery", "--recovery-key-file", &first],
+        &["key", "create", "recovery", "--recovery-key-output", &first],
         &[PHRASE],
     );
     assert!(ok && said.contains("logs the recovery"), "{said}");
@@ -1042,7 +1049,13 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
     let second = at.join("second.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "rotate", "recovery", "--recovery-key-file", &second],
+        &[
+            "key",
+            "rotate",
+            "recovery",
+            "--recovery-key-output",
+            &second,
+        ],
         &[PHRASE],
     );
     assert!(ok && said.contains("logs the recovery"), "{said}");
@@ -1062,7 +1075,7 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
             "remove",
             "ben",
             "--rotate-recovery",
-            "--recovery-key-file",
+            "--recovery-key-output",
             &third,
         ],
         &[PHRASE],
@@ -1116,7 +1129,7 @@ fn an_act_the_register_could_not_log_once_the_file_was_written_is_logged_by_the_
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &["key", "create", "recovery", "--recovery-key-output", &paper],
         &[PHRASE],
     );
     log_directories(&at, 0o755);
@@ -1214,7 +1227,7 @@ fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
-        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &["key", "create", "recovery", "--recovery-key-output", &paper],
         &[PHRASE],
     );
     assert!(ok, "{said}");
