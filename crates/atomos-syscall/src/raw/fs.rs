@@ -506,6 +506,12 @@ pub(crate) fn inotify_add_watch(
     checked(unsafe { libc::inotify_add_watch(inotify.as_raw_fd(), path.as_ptr(), mask) })
 }
 
+/// `inotify_rm_watch(2)`.
+pub(crate) fn inotify_rm_watch(inotify: BorrowedFd<'_>, watch: i32) -> Result<(), Errno> {
+    // SAFETY: SC-2; the watch is an integer the kernel checks.
+    checked(unsafe { libc::inotify_rm_watch(inotify.as_raw_fd(), watch) }).map(drop)
+}
+
 /// `fanotify_init(2)`.
 pub(crate) fn fanotify_init(flags: u32, event_flags: u32) -> Result<OwnedFd, Errno> {
     // SAFETY: SC-16; SC-5 for what it returns.
