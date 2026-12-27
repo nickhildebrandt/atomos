@@ -101,7 +101,7 @@ pub(crate) fn counted(
             id.rsplit('/').next(),
         );
         if let Some(claim) = super::report::answered(&asked, Speaker::Prober)
-            .filter(|claim| claim.given != super::report::Given::Held)
+            .filter(|claim| claim.answer != super::report::Answer::held())
         {
             match kernel {
                 Some(kernel) => out.push_str(&beside(claim.said, &kernel).written()),

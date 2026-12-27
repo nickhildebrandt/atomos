@@ -1695,7 +1695,7 @@ pub fn acknowledged(
 /// says that nothing builds yet -- what `validate` and `build` hold it to
 /// before anything is built -- and what its own tests leave: the
 /// information that one repeats a derived claim, and an application of its
-/// own no test asks ([`crate::coverage::findings`]), read off the
+/// own no test asks ([`crate::reach::findings`]), read off the
 /// configuration's one derivation of its claims; and the conflicts between
 /// what it adds and what atomos holds
 /// ([`crate::conflicts::of_the_configuration`]); each raised at a line of
@@ -1712,7 +1712,7 @@ pub fn of_the_configuration(config: &crate::expectations::Claimed) -> Vec<Warnin
                     .iter()
                     .map(|unbuilt| of_its_project(config, unbuilt.warning())),
             )
-            .chain(crate::coverage::findings(config))
+            .chain(crate::reach::findings(config))
             .chain(crate::observation::of_services(config))
             .chain(crate::conflicts::of_the_configuration(config))
             .collect(),

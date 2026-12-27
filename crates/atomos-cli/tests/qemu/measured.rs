@@ -5,11 +5,11 @@
 //! ask them -- Node.js's by V8's coverage, the service stopped once every
 //! claim was asked -- reports the project's own files that ran as LCOV and
 //! Cobertura, and records each service's share, or why no coverage was
-//! recorded, which `atomos coverage show --record` shows beside the
+//! recorded, which `atomos reach show --record` shows beside the
 //! surface.
 
 use atomos_code_coverage::lcov;
-use atomos_config::coverage::record::{self, Outcome, Share};
+use atomos_config::reach::record::{self, Outcome, Share};
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
@@ -38,12 +38,12 @@ fn a_coverage_run_measures_a_node_service_s_request_path_and_says_why_of_the_oth
         std::fs::copy(sources.join(source), at.join(source)).expect("the service's source");
     }
     let (record_file, lcov_file, cobertura_file) = (
-        at.join("coverage.json"),
+        at.join("reach.json"),
         at.join("coverage.info"),
         at.join("coverage.xml"),
     );
     let reports = [
-        format!("coverage={}", record_file.display()),
+        format!("reach={}", record_file.display()),
         format!("lcov={}", lcov_file.display()),
         format!("cobertura={}", cobertura_file.display()),
     ];
@@ -193,13 +193,13 @@ fn the_project_s_file(
     greeter
 }
 
-/// The record in `record_file` shown by `atomos coverage show` of the
+/// The record in `record_file` shown by `atomos reach show` of the
 /// project at `at`: each service's code beside the surface and atomos's
 /// claims, one report.
 fn shown_beside_the_surface(at: &std::path::Path, record_file: &std::path::Path) {
     let shown = crate::common::atomos()
         .args([
-            "coverage".as_ref(),
+            "reach".as_ref(),
             "show".as_ref(),
             "-p".as_ref(),
             at.as_os_str(),
@@ -215,7 +215,7 @@ fn shown_beside_the_surface(at: &std::path::Path, record_file: &std::path::Path)
     );
     assert!(shown.status.success(), "{shown_said}");
     assert!(
-        shown_said.contains("Its code") && shown_said.contains("lines and"),
+        shown_said.contains("Code coverage") && shown_said.contains("lines and"),
         "{shown_said}"
     );
 }

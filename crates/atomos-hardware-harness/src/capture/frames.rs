@@ -27,6 +27,7 @@ use atomos_frametrace::latency;
 use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::trace;
 use atomos_syscall_process::Errno;
+use atomos_test_record::Conclusion;
 
 use super::Captured;
 use super::archive::Archive;
@@ -39,7 +40,6 @@ use crate::injection::{
 };
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::Record;
 
 /// A drive that keeps every trace it records.
 #[derive(Debug)]
@@ -191,7 +191,7 @@ pub fn measured<D: Pointing + Typing + Touching + Timing>(
 fn put(
     archive: &mut Archive,
     evidence: &mut Vec<String>,
-    record: &Record,
+    record: &Conclusion,
     traces: &[String],
     motions: bool,
 ) -> usize {

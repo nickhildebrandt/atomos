@@ -18,12 +18,12 @@ use std::time::Duration;
 
 use atomos_session_driver::input::{fingers_down, fingers_moved, fingers_up};
 use atomos_syscall::uinput::Event;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::injection::{Hardware, Touching};
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "gestures";
@@ -122,13 +122,13 @@ pub fn gestures() -> Vec<Gesture> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     played(&mut drive, &gestures())
 }
 
 /// `gestures` played through `drive`'s touchpad.
-pub fn played(drive: &mut impl Touching, gestures: &[Gesture]) -> Record {
+pub fn played(drive: &mut impl Touching, gestures: &[Gesture]) -> Conclusion {
     let mut evidence = Vec::new();
     let mut frames = 0_i64;
     let mut done = 0_i64;
@@ -186,7 +186,7 @@ pub fn played(drive: &mut impl Touching, gestures: &[Gesture]) -> Record {
             atomos_error::said(&error)
         ));
     }
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -205,12 +205,12 @@ mod tests {
     use atomos_session_driver::input::{self, TOUCHPAD_HEIGHT, TOUCHPAD_WIDTH};
     use atomos_syscall::uinput::{Event, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_SLOT};
     use atomos_syscall_process::Errno;
+    use atomos_test_record::Verdict;
 
     use super::{FRAMES, Gesture, HOLDING, SETTLE, Step, gestures, played, run};
     use crate::command::Settings;
     use crate::injection::{Drive, Error, Touching};
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// A drive that keeps the frames and waits asked of it, and refuses
     /// as it is told to.

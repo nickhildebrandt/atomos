@@ -79,8 +79,9 @@ use atomos_task_grammar::hardware::{
     APP, ARCHIVE, App, CYCLES, Claim, Destination, HARNESS, HOST, KNOWN_HOSTS, MACHINE_RESTART,
     MACHINE_SHOW, REASON, RESTORE, ROLLBACK_FLAG, Restorable, SAMPLES, SECONDS, TREND, Topic,
 };
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
-use self::record::{Measure, Record, Row, Unit, Verdict};
+use self::record::Row;
 use self::remote::{CONNECT, HOST_KEY_REFUSED, Identity, Remote, UNREACHED};
 use crate::continuous::tables::Second;
 use crate::process::{self, Said};
@@ -1206,7 +1207,7 @@ fn kept(row: Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
     }
     output.note(&format!("kept in {}", path.display()));
     match row.status {
-        Some(status) if status != i32::from(written.harness_status()) => {
+        Some(status) if status != i32::from(atomos_test_record::exit_status(&[written])) => {
             output.error(&format!(
                 "the harness ended with status {status}, which a record {} does not end with",
                 written.word()
@@ -1214,7 +1215,7 @@ fn kept(row: Row, named: Option<&Path>, host: &str, output: &Output) -> u8 {
             1
         }
         _ => runs.map_or_else(
-            || record.verdict.status(),
+            || record::status(record.verdict),
             |runs| combined_status(&runs, output),
         ),
     }
@@ -1289,8 +1290,8 @@ fn rebooted_record(
     verdict: Verdict,
     back: Option<Duration>,
     evidence: Vec<String>,
-) -> Record {
-    Record {
+) -> Conclusion {
+    Conclusion {
         claim: if reboot.rollback.is_some() {
             ROLLBACK
         } else {
@@ -1317,7 +1318,7 @@ fn rebooted_record(
 
 /// The harness's `claim` asked of the machine of `reboot` with `program`:
 /// its record.
-fn harnessed(reboot: &Reboot, program: &Path, claim: &'static str) -> Result<Record, Fault> {
+fn harnessed(reboot: &Reboot, program: &Path, claim: &'static str) -> Result<Conclusion, Fault> {
     asked(&Run {
         remote: reboot.remote.clone(),
         program: program.to_path_buf(),
@@ -1426,7 +1427,7 @@ fn restored(reboot: &Reboot, kept: &[(String, Vec<u8>)]) -> Result<Vec<String>, 
 /// trial perhaps armed: the harness's `program` asked to judge it, which
 /// takes it away, so that no later restart starts it unasked. Invalid,
 /// to be made again, with what became of the trial.
-fn withdrawn(reboot: &Reboot, program: &Path, fault: &Fault) -> Record {
+fn withdrawn(reboot: &Reboot, program: &Path, fault: &Fault) -> Conclusion {
     let mut evidence = vec![format!(
         "the rollback stopped before the restart: {}",
         atomos_error::said(fault)
@@ -1473,7 +1474,7 @@ fn rebooting(reboot: &Reboot) -> Result<Row, Fault> {
             step(remote, CONNECT, &["cat", path], None, STEP)?,
         ));
     }
-    let row = |record: Record, boot: String, image: Option<String>| Row {
+    let row = |record: Conclusion, boot: String, image: Option<String>| Row {
         time: now(),
         machine: remote.destination.clone(),
         renderer: renderer_of(remote, &boot),
@@ -1560,7 +1561,7 @@ fn not_back(
     kept: &[(String, Vec<u8>)],
     fault: &Fault,
     mut evidence: Vec<String>,
-) -> Record {
+) -> Conclusion {
     if let Some(program) = &reboot.rollback
         && identity(&reboot.remote, CONNECT, STEP).is_ok_and(|now| now.boot == before.boot)
     {

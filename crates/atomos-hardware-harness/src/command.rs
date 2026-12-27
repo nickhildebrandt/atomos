@@ -10,7 +10,7 @@
 //! ([`crate::claims::storm`]). A claim's or
 //! a capture's record is said to the journal and written to standard
 //! output as one JSON line, and the program ends with the record's status
-//! ([`crate::record::status`]). `cargo xtask machine` copies the program
+//! ([`atomos_test_record::exit_status`]). `cargo xtask machine` copies the program
 //! to the machine under test and starts it there, one claim a run; a
 //! person may start it the same way.
 
@@ -18,6 +18,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use atomos_arguments::{Flag, Invocation};
+use atomos_test_record::Conclusion;
 
 use crate::capture::{self, Topic};
 use crate::claims::at_once::App;
@@ -27,7 +28,6 @@ use crate::command_line::{
 };
 use crate::journal;
 use crate::machine::Machine;
-use crate::record::{self, Record};
 
 /// The most sleep cycles a run takes: fifty times the roadmap's 200, so
 /// that a soak fits and a typing error does not hold a machine for weeks.
@@ -317,7 +317,7 @@ impl Claim {
     }
 
     /// The measures a trend of the claim is drawn by, the first the record
-    /// holds of them put first ([`crate::record::Record::led_by`]): its
+    /// holds of them put first ([`atomos_test_record::Conclusion::led_by`]): its
     /// bounded number -- the slowest resume, the 95th percentile, the
     /// hottest zone, the frames dropped -- never a count of what was done.
     #[must_use]
@@ -618,10 +618,10 @@ pub fn swept(machine: &Machine, errors: &mut impl Write) -> u8 {
 /// first, so that the machine keeps it whatever becomes of the program's
 /// output, then written to `output` as its JSON line. What could not be
 /// done is said to `errors`. The status the program ends with: the
-/// record's ([`record::status`]), or 74 (`EX_IOERR`) where the line could
+/// record's ([`atomos_test_record::exit_status`]), or 74 (`EX_IOERR`) where the line could
 /// not be written -- the record was measured and the asker never read it.
 pub fn answered(
-    record: &Record,
+    record: &Conclusion,
     output: &mut impl Write,
     journal_socket: &Path,
     errors: &mut impl Write,
@@ -636,7 +636,7 @@ pub fn answered(
         );
     }
     match writeln!(output, "{}", record.line()).and_then(|()| output.flush()) {
-        Ok(()) => record::status(&[record.verdict]),
+        Ok(()) => atomos_test_record::exit_status(&[record.verdict]),
         Err(error) => {
             let _ = writeln!(
                 errors,
@@ -653,11 +653,11 @@ mod tests {
     use std::path::PathBuf;
 
     use atomos_arguments::Invocation;
+    use atomos_test_record::{Conclusion, Verdict};
     use proptest::prelude::*;
 
     use super::{Asked, Claim, Settings, answered, asked, listed, run, scripted, swept};
     use crate::command_line::{CAPTURE, COMMAND_LINE};
-    use crate::record::{Record, Verdict};
 
     /// What the command line `line` asks, as its tree reads it.
     fn read(line: &str) -> Option<Asked> {
@@ -947,8 +947,8 @@ mod tests {
         );
     }
 
-    fn record(verdict: Verdict) -> Record {
-        Record {
+    fn record(verdict: Verdict) -> Conclusion {
+        Conclusion {
             claim: "camera".to_owned(),
             requirements: vec!["R22.22".to_owned()],
             verdict,
@@ -1084,6 +1084,26 @@ mod tests {
             {
                 prop_assert!(line.iter().any(|word| word == claim.word()));
             }
+        }
+    }
+
+    #[test]
+    fn every_claim_of_the_lines_the_program_recorded_is_one_it_asks() {
+        // Requirement: decision 0263 -- the record names its claim by the
+        // word the program is asked it by. Technique: golden file. Oracle:
+        // the lines the program wrote on the test laptop -- but
+        // `undecided`'s, written by hand in the writer's form until the
+        // laptop's next run of a latency claim writes one (stage 3) --,
+        // which `atomos-test-record` holds the one type to byte for byte.
+        let recorded = include_str!("../data/records.jsonl");
+        assert_eq!(recorded.lines().count(), 6);
+        for line in recorded.lines() {
+            let read = Conclusion::read(line).expect("a conclusion");
+            assert!(
+                Claim::ALL.iter().any(|claim| claim.word() == read.claim),
+                "{}",
+                read.claim
+            );
         }
     }
 }

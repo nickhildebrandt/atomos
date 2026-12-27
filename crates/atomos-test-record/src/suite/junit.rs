@@ -33,7 +33,7 @@
 //!   case. A suite's own `time` is not read.
 //!
 //! The document is read under [`BOUNDS`]: its bytes the crate's
-//! [`LONGEST`](crate::LONGEST), elements nested at most 64 deep, at most
+//! [`LONGEST`](super::LONGEST), elements nested at most 64 deep, at most
 //! sixteen elements a case on average, an element of at most 64
 //! attributes, 16 namespace declarations in scope, and the text of an
 //! element -- a suite's captured output among them -- as long as the
@@ -43,16 +43,17 @@ use std::time::Duration;
 
 use atomos_xml::{Bounds, Element, Spaces};
 
-use crate::{Case, Error, MOST_CASES, Outcome, abridged, added};
+use super::{Case, Error, MOST_CASES, abridged, added};
+use crate::Status;
 
 /// The bounds a JUnit report is read under.
 pub const BOUNDS: Bounds = Bounds {
-    bytes: crate::LONGEST,
+    bytes: super::LONGEST,
     depth: 64,
     elements: 16 * MOST_CASES,
     attributes: 64,
     declarations: 16,
-    text: crate::LONGEST,
+    text: super::LONGEST,
 };
 
 /// The namespaces the reader tells apart: JUnit's elements are in none,
@@ -82,7 +83,7 @@ impl Spaces for Space {
 /// read; a root that is not JUnit's; a case without its name, or whose
 /// time is no number of seconds.
 pub fn read(document: &[u8]) -> Result<Vec<Case>, Error> {
-    cases(crate::text(document)?)
+    cases(super::text(document)?)
 }
 
 /// The cases of the JUnit report `text`, checked as text.
@@ -144,11 +145,11 @@ fn case(element: &Element<Space>, number: usize) -> Result<Case, Error> {
             } else {
                 format!("error: {said}")
             };
-            (Outcome::Failed, message)
+            (Status::Failed, message)
         }
-        (Some(failure), _) => (Outcome::Failed, said(failure)),
-        (None, Some(skipped)) => (Outcome::Skipped, said(skipped)),
-        (None, None) => (Outcome::Passed, String::new()),
+        (Some(failure), _) => (Status::Failed, said(failure)),
+        (None, Some(skipped)) => (Status::Skipped, said(skipped)),
+        (None, None) => (Status::Passed, String::new()),
     };
     Ok(Case {
         name,
@@ -219,10 +220,11 @@ mod tests {
     use std::time::Duration;
 
     use super::{read, seconds};
-    use crate::{Case, Error, MOST_CASES, Outcome};
+    use crate::Status;
+    use crate::suite::{Case, Error, MOST_CASES};
 
     /// A case of `name` with `outcome`, `message` and no duration.
-    fn case(name: &str, outcome: Outcome, message: &str) -> Case {
+    fn case(name: &str, outcome: Status, message: &str) -> Case {
         Case {
             name: name.to_owned(),
             outcome,
@@ -253,15 +255,15 @@ mod tests {
         assert_eq!(
             read(document).expect("JUnit"),
             [
-                case("held", Outcome::Passed, ""),
-                case("assertion", Outcome::Failed, "1 != 2"),
-                case("lined", Outcome::Failed, "first line"),
-                case("typed", Outcome::Failed, "AssertionError"),
-                case("thrown", Outcome::Failed, "error: boom"),
-                case("unsaid", Outcome::Failed, "error"),
-                case("later", Outcome::Skipped, "not yet"),
-                case("skipped and failed", Outcome::Failed, "no"),
-                case("bare skip", Outcome::Skipped, ""),
+                case("held", Status::Passed, ""),
+                case("assertion", Status::Failed, "1 != 2"),
+                case("lined", Status::Failed, "first line"),
+                case("typed", Status::Failed, "AssertionError"),
+                case("thrown", Status::Failed, "error: boom"),
+                case("unsaid", Status::Failed, "error"),
+                case("later", Status::Skipped, "not yet"),
+                case("skipped and failed", Status::Failed, "no"),
+                case("bare skip", Status::Skipped, ""),
             ]
         );
     }
@@ -278,8 +280,8 @@ mod tests {
         assert_eq!(
             read(document).expect("JUnit"),
             [
-                case("a.B.flaky", Outcome::Passed, ""),
-                case("a.B.broken", Outcome::Failed, "always"),
+                case("a.B.flaky", Status::Passed, ""),
+                case("a.B.broken", Status::Failed, "always"),
             ]
         );
     }

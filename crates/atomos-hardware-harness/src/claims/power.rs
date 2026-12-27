@@ -26,13 +26,13 @@ use std::time::Duration;
 
 use atomos_app_id::app_named;
 use atomos_peer::unit::APP_SLICE;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::energy::{self, Reading};
 use crate::interrupts;
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "power";
@@ -136,14 +136,14 @@ fn interrupts(machine: &Machine) -> Result<u64, Uncounted> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     measured(machine, settings, &mut Wall)
 }
 
 /// The claim asked of `machine`, its time read and its wait made by `pace`.
-pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) -> Record {
+pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) -> Conclusion {
     let seconds = settings.seconds.unwrap_or(SECONDS);
-    let mut record = Record {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Recorded,
@@ -202,7 +202,7 @@ impl Start {
 
     /// `machine` read again now, and what it drew since the start measured
     /// into `record`, or why not said: the milliseconds that passed.
-    pub fn ended(self, machine: &Machine, pace: &mut impl Pace, record: &mut Record) -> i64 {
+    pub fn ended(self, machine: &Machine, pace: &mut impl Pace, record: &mut Conclusion) -> i64 {
         let end = pace.now();
         let milliseconds = (end - self.at) / 1_000_000;
         record
@@ -249,7 +249,7 @@ impl Start {
 
 /// The batteries' drain from `before` to `after`, `milliseconds` apart,
 /// measured into `record`, or why not said.
-fn battery(record: &mut Record, before: &[Battery], after: &[Battery], milliseconds: i64) {
+fn battery(record: &mut Conclusion, before: &[Battery], after: &[Battery], milliseconds: i64) {
     if before.is_empty() {
         record
             .evidence
@@ -294,12 +294,13 @@ fn battery(record: &mut Record, before: &[Battery], after: &[Battery], milliseco
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::{Unit, Verdict};
+
     use super::{SECONDS, SUPPLIES, measured};
     use crate::command::Settings;
     use crate::energy::PACKAGE;
     use crate::machine::Machine;
     use crate::pace::Pace;
-    use crate::record::{Unit, Verdict};
 
     /// A clock that, at its one pause, moves the laid-out machine on as a
     /// minute at idle would: the package's counter, the interrupts and the
@@ -368,7 +369,7 @@ mod tests {
         }
     }
 
-    fn value(record: &crate::record::Record, name: &str) -> Option<(i64, Unit)> {
+    fn value(record: &atomos_test_record::Conclusion, name: &str) -> Option<(i64, Unit)> {
         record
             .measures
             .iter()

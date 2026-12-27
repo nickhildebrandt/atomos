@@ -28,10 +28,10 @@ use atomos_dbus::address::Address;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "wifi";
@@ -137,7 +137,7 @@ fn judged(interface: &str, mode: &str) -> (Verdict, String) {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     run_within(machine, ANSWER)
 }
 
@@ -146,8 +146,8 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
 /// bound in a test, whose supplicant is a thread of the test's that a
 /// loaded test host may leave unrun for longer than a machine's supplicant
 /// takes.
-fn run_within(machine: &Machine, patience: Duration) -> Record {
-    let mut record = Record {
+fn run_within(machine: &Machine, patience: Duration) -> Conclusion {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Unmet,
@@ -216,13 +216,13 @@ mod tests {
     use atomos_dbus::specified::UNKNOWN_PROPERTY;
     use atomos_dbus::value::Value;
     use atomos_namespace::{ReverseDomainName, Standard};
+    use atomos_test_record::Verdict;
     use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
 
     use super::{BUS, INTERFACE, SUPPLICANT, judged, run, run_within};
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// How long the test's supplicant waits for a question, and the
     /// harness for each of its answers.
@@ -321,7 +321,7 @@ mod tests {
         Bus::configured(topic, Configuration::system().owning(SUPPLICANT.word()))
     }
 
-    fn asked(answer: Answer, questions: usize) -> crate::record::Record {
+    fn asked(answer: Answer, questions: usize) -> atomos_test_record::Conclusion {
         let bus = system_bus("wifi");
         let directory = tempfile::tempdir().expect("a directory");
         let machine = machine(directory.path(), &bus);
