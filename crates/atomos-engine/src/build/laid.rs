@@ -60,6 +60,7 @@ fn program(name: &str, part: Option<&'static str>, files: Vec<LaidFile>, lists: 
         part,
         files,
         crates: lists.get(name).cloned(),
+        version: None,
     }
 }
 
@@ -71,7 +72,51 @@ fn data(name: &str, kind: Kind, files: Vec<LaidFile>) -> Laid {
         part: None,
         files,
         crates: None,
+        version: None,
     }
+}
+
+/// The firmware the kernel's step laid into the finished tree `rootfs`
+/// from each of the base line's finished releases it took any of: the
+/// files the release's licence table names
+/// ([`atomos_recipe::finished::TABLE`]), as the tree holds them, at the
+/// release's version -- the image's own, never the release's every file.
+/// A link is no file of its own: the file it reaches is named.
+fn firmware(rootfs: &Rootfs) -> Vec<Laid> {
+    // The base line's releases are compiled in and read by its own tests: a
+    // line that does not read lays no firmware -- the kernel's step refuses
+    // the build first, saying why -- so there is none to name here.
+    let releases = atomos_base_line::finished().unwrap_or_default();
+    releases
+        .iter()
+        .filter_map(|release| {
+            let table = rootfs.read(&release.table_laid())?;
+            let files = String::from_utf8_lossy(table)
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .filter_map(|line| line.split_once('\t'))
+                .filter_map(|(path, _)| {
+                    let laid = held(rootfs, path.to_owned());
+                    if laid.is_none() {
+                        tracing::error!(
+                            "{}'s table names {path}, which the image does not hold as a \
+                             file: not named in its bill",
+                            release.name
+                        );
+                    }
+                    laid
+                })
+                .collect();
+            Some(Laid {
+                name: release.name.to_string(),
+                kind: Kind::Firmware,
+                part: None,
+                files,
+                crates: None,
+                version: Some(release.version.to_string()),
+            })
+        })
+        .collect()
 }
 
 /// What atomos laid into the finished tree `rootfs` and the initramfs
@@ -130,6 +175,7 @@ pub(crate) fn laid(
             .collect();
         laid.push(data(MANUAL_TREE, Kind::Tree, files));
     }
+    laid.extend(firmware(rootfs));
     let unnamed = unnamed_programs(rootfs, &laid);
     laid.extend(
         unnamed
@@ -391,6 +437,72 @@ mod tests {
             laid.len(),
             1 + 3 + 1 + atomos_programs::desktop().len() + 2,
             "{names:?}"
+        );
+    }
+
+    /// Requirement: the firmware of each release the kernel's step laid is
+    /// named at the release's version by the files its licence table names,
+    /// each with the SHA-256 of the bytes the tree holds -- the image's own
+    /// files, not the release's every one; a table's line of `#` names none,
+    /// a release with no table is not named, and a path the tree does not
+    /// hold as a file is no file of the bill, and is said (the coordinator's
+    /// ruling of 2026-12-27, point 5). Technique: equivalence partitioning of a
+    /// table's lines. Oracle: the tree, by hand.
+    #[test]
+    fn the_firmware_is_named_by_its_tables_with_the_bytes_the_image_holds() {
+        let releases = atomos_base_line::finished().expect("the base line");
+        let firmware = releases
+            .iter()
+            .find(|release| release.name.as_str() == "linux-firmware")
+            .expect("linux-firmware");
+        let mut rootfs = Rootfs::new();
+        rootfs
+            .write("/usr/lib/firmware/e1000e/a.bin", b"a", 0o644)
+            .expect("a file");
+        rootfs
+            .link("/usr/lib/firmware/e1000e/b.bin", "a.bin")
+            .expect("a link");
+        rootfs
+            .write(
+                &firmware.table_laid(),
+                b"# linux-firmware: what was taken\n/usr/lib/firmware/e1000e/a.bin\tGPL-2.0-only\n\
+                  /usr/lib/firmware/e1000e/b.bin\tGPL-2.0-only\n/usr/lib/firmware/gone.bin\tMIT\n",
+                0o644,
+            )
+            .expect("its table");
+        let log = atomos_testkit::heard::listen();
+        let named = laid(&rootfs, b"init", (None, None), &Lists::new());
+        assert!(
+            log.heard().iter().any(|(_, line)| line.contains(
+                "linux-firmware's table names /usr/lib/firmware/gone.bin, which the image does \
+                 not hold as a file: not named in its bill"
+            )),
+            "{:?}",
+            log.heard()
+        );
+        let laid = named
+            .iter()
+            .find(|laid| laid.kind == Kind::Firmware)
+            .expect("the firmware");
+        assert_eq!(laid.name, "linux-firmware");
+        assert_eq!(laid.version.as_deref(), Some(firmware.version.as_str()));
+        assert_eq!(
+            laid.files
+                .iter()
+                .map(|file| (file.path.as_str(), file.sha256.as_str()))
+                .collect::<Vec<_>>(),
+            [(
+                "/usr/lib/firmware/e1000e/a.bin",
+                "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+            )]
+        );
+        assert_eq!(
+            named
+                .iter()
+                .filter(|laid| laid.kind == Kind::Firmware)
+                .count(),
+            1,
+            "a release with no table is not named"
         );
     }
 
