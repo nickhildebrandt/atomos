@@ -22,7 +22,8 @@
 //! - `BASE` holds each commit of the change against the tree before it,
 //!   from the change's base: a breach added to a list the tree before has,
 //!   a debt's last day moved later or dropped, a debt tied to another
-//!   roadmap row, a breach made data, a list of exceptions made data, a
+//!   roadmap row, a breach made data (but a debt its list's own rule
+//!   proves paid from the tree, `PAID`), a list of exceptions made data, a
 //!   keyed column changed in a list whose rows except a whole (but a
 //!   row the list before excepted whole narrowed to a part), a figure,
 //!   keyed column or `# whole:` the list before declares and the step
@@ -50,7 +51,9 @@ pub(crate) mod row;
 use std::collections::{BTreeMap, BTreeSet};
 
 use self::questions::{Question, is_question, questions};
-use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, quarantine, roadmap};
+use crate::{
+    Change, ChangeRule, Class, Compared, Day, Finding, Tree, generated, quarantine, roadmap,
+};
 
 pub(crate) use self::declaration::{Column, Declaration, Kind, declared};
 pub(crate) use self::row::{Row, rows};
@@ -98,6 +101,25 @@ pub const NOTICE_DAYS: i64 = 14;
 /// The data lists whose reason marks a row as a debt by its first word: a
 /// row so marked carries a debt's columns, so that no debt stands as data.
 const DEBT_REASONS: &[(&str, &str)] = &[("ci/macros.tsv", "debt:")];
+
+/// A list whose own rule proves from a step's tree that a debt of it is
+/// paid: the row at a line of the list's text admits no breach there.
+type Paid = fn(&Tree, &str, usize) -> bool;
+
+/// The lists whose rule proves a debt paid, each with its proof: a row
+/// that loses its debt's columns where the proof holds is a debt paid, not
+/// a breach made data (the coordinator, 2026-12-27, the translations the
+/// desktop kit marks now). The proof is the list's rule's own function,
+/// never a word a row writes; a list without one holds a debt made data as
+/// a widening.
+const PAID: &[(&str, Paid)] = &[(generated::REGISTRY, generated::paid)];
+
+/// Whether the row at `line` of `text`, the list at `path` in `tree`, is a
+/// debt its list's rule proves paid ([`PAID`]).
+fn paid(path: &str, tree: &Tree, text: &str, line: usize) -> bool {
+    PAID.iter()
+        .any(|(list, proof)| *list == path && proof(tree, text, line))
+}
 
 /// The lists whose rows the rules leave to a question the owner has not
 /// answered, each with the question: their rows need neither a reason nor
@@ -147,15 +169,31 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
     holds: "commit by commit, a list gains a breach, a debt's last day moves later or goes, a \
             breach or a list of exceptions becomes data, an exception widens, a new list stands \
             by a grant and a crate's figure rises only by the owner's grant: a question settled \
-            on the change's base that names the list and that the base's list cites nowhere",
+            on the change's base that names the list and that the base's list cites nowhere; a \
+            debt whose columns go is paid only where its list's own rule proves from the tree \
+            that its breach is over",
     class: Class::Budget,
     // The manifests too: a crate's figure is one crate's by its name, which
     // its manifest may declare it changes with the move -- read in each step
-    // as in the tree before it.
-    places: &["ci/", QUESTIONS, "Cargo.toml", MANIFESTS],
+    // as in the tree before it. And the files a list's proof of a debt paid
+    // reads (`PAID`).
+    places: &[
+        "ci/",
+        QUESTIONS,
+        "Cargo.toml",
+        MANIFESTS,
+        generated::PAID_PLACES[0],
+        generated::PAID_PLACES[1],
+    ],
     compared: Some(Compared {
         subject: "ci/",
-        places: &["ci/", "Cargo.toml", MANIFESTS],
+        places: &[
+            "ci/",
+            "Cargo.toml",
+            MANIFESTS,
+            generated::PAID_PLACES[0],
+            generated::PAID_PLACES[1],
+        ],
         present: declares,
         reads,
         introduced: INTRODUCED,
@@ -644,7 +682,7 @@ fn held_against_before(change: &Change<'_>) -> Vec<Finding> {
     for (path, read) in &now {
         let before = lists_before.get(path);
         let grants = Grants::of(path, cited.get(path), &questions);
-        let mut found = against_the_list_before(path, read, before, &grants);
+        let mut found = against_the_list_before((path, change.tree), read, before, &grants);
         found.sort();
         findings.extend(found);
         granted.insert(path, granted_rises(read, before, &grants));
@@ -830,9 +868,11 @@ impl<'a> Grants<'a> {
 /// before as exceptions that declares itself data stands only by a grant on
 /// one of its rows. A list the tree before has not is new as a whole
 /// (decision 0279 §6: a new check lists its breaches as debts), and only a
-/// grant in it is asked for.
+/// grant in it is asked for. A debt whose columns go where its list's
+/// rule proves from the step's tree `tree` that its breach is over
+/// ([`PAID`]) is paid, and no breach made data.
 fn against_the_list_before(
-    path: &str,
+    (path, tree): (&str, &Tree),
     read: &Read,
     before: Option<&Read>,
     grants: &Grants,
@@ -841,19 +881,7 @@ fn against_the_list_before(
     let breach = |row: &Row| is_breach(read.declaration.kind, held, row);
     let mut findings = Vec::new();
     let Some(before) = before else {
-        return read
-            .rows
-            .iter()
-            .filter(|row| row.granted.is_some() && !row.is_debt() && !grants.given(row))
-            .map(|row| {
-                finding(
-                    BASE_ID,
-                    path,
-                    row.line,
-                    ungranted(row, grants.name, "stands in a list the tree before had not"),
-                )
-            })
-            .collect();
+        return granted_in_a_new_list(path, read, grants);
     };
     let was_breach = |row: &Row| is_breach(before.declaration.kind, held, row);
     if held
@@ -889,7 +917,10 @@ fn against_the_list_before(
             .and_then(|rows| (!rows.is_empty()).then(|| rows.remove(0)));
         match was {
             Some(was) => {
-                if let Some(message) = widened(row, was, (breach(row), was_breach(was)), whole)
+                let settled =
+                    was_breach(was) && !breach(row) && paid(path, tree, &read.text, row.line);
+                if !settled
+                    && let Some(message) = widened(row, was, (breach(row), was_breach(was)), whole)
                     && !grants.given_as(row, false)
                 {
                     found(row, message);
@@ -973,6 +1004,24 @@ fn redeclared(path: &str, read: &Read, grants: &Grants) -> Vec<Finding> {
         ));
     }
     findings
+}
+
+/// Every row of `read`, the list at `path` that the tree before has not,
+/// that stands by a grant the owner did not give: in a new list a grant is
+/// all that is asked for (decision 0279 §6).
+fn granted_in_a_new_list(path: &str, read: &Read, grants: &Grants) -> Vec<Finding> {
+    read.rows
+        .iter()
+        .filter(|row| row.granted.is_some() && !row.is_debt() && !grants.given(row))
+        .map(|row| {
+            finding(
+                BASE_ID,
+                path,
+                row.line,
+                ungranted(row, grants.name, "stands in a list the tree before had not"),
+            )
+        })
+        .collect()
 }
 
 /// What a row added without the owner's grant is told.
