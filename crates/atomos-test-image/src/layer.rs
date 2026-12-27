@@ -253,7 +253,7 @@ fn journal_on_the_console() -> (&'static str, Content) {
 /// devices, the world's trust, the keyring's short periods, the updater's
 /// words, the vault, the certificates a version is admitted by, the radios,
 /// the stand-in for Setup, the files a test stands in with, the fixtures,
-/// and the test's command line last.
+/// the record of the copies' sources, and the test's command line last.
 ///
 /// # Errors
 ///
@@ -338,23 +338,18 @@ pub fn entries(
     for file in fitting.laid {
         lay(Fitting::Laid, &file.path, file.mode, file.content.clone());
     }
-    // Copied into place by the daemon just before each test is asked,
-    // never laid over the root at boot, where a pool's dataset mounted on
-    // the place would hide them. Root's alone, `0700`: no other account
-    // reads one before or after its test, or runs one whose mode says it
-    // may, from here.
-    lay(
-        Fitting::Fixtures,
-        atomos_test_world::FIXTURES,
-        0o700,
-        Content::Directory,
-    );
-    for fixture in &fitting.fixtures {
+    for (path, mode, content) in fixtures(fitting) {
+        lay(Fitting::Fixtures, &path, mode, content);
+    }
+    // What each copy was copied from, for the daemon to hold the copies'
+    // claims to (roadmap M3.227): root's alone, `0600`, as digests of the
+    // operator's files are no other account's.
+    if let Some(record) = fitting.sources {
         lay(
-            Fitting::Fixtures,
-            &format!("{}{}", atomos_test_world::FIXTURES, fixture.to),
-            fixture.mode,
-            Content::File(fixture.content.to_vec()),
+            Fitting::Sources,
+            atomos_test_world::SOURCES,
+            0o600,
+            Content::File(record.as_bytes().to_vec()),
         );
     }
     // In a coverage run, each service measured told where its runtime
@@ -915,6 +910,28 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     out
 }
 
+/// The fixtures' directory and each fixture the operator's tests place in
+/// it: copied into place by the daemon just before each test is asked,
+/// never laid over the root at boot, where a pool's dataset mounted on the
+/// place would hide them. Root's alone, `0700`: no other account reads one
+/// before or after its test, or runs one whose mode says it may, from
+/// here.
+fn fixtures(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content)> {
+    std::iter::once((
+        atomos_test_world::FIXTURES.to_owned(),
+        0o700,
+        Content::Directory,
+    ))
+    .chain(fitting.fixtures.iter().map(|fixture| {
+        (
+            format!("{}{}", atomos_test_world::FIXTURES, fixture.to),
+            fixture.mode,
+            Content::File(fixture.content.to_vec()),
+        )
+    }))
+    .collect()
+}
+
 /// What a test's layer adds to stand in for atomos Setup
 /// ([`TestFitting::setup`], [`TestFitting::provisioning`]): its program,
 /// once, and the units of the installation and of the NV indices asked for.
@@ -1182,6 +1199,7 @@ mod tests {
         let fitting = TestFitting {
             daemon: b"the daemon",
             fixtures: Vec::new(),
+            sources: None,
             breaking: false,
             short_periods: false,
             vault: None,
@@ -1307,5 +1325,43 @@ mod tests {
             journal_on_the_harness_line()
         );
         assert_eq!(told("roothash=x console=tty0 console=ttyS0"), []);
+    }
+
+    /// Verifies: REQ-TESTIMAGE-3, REQ-TEST-861. Technique: partition. Oracle:
+    /// roadmap M3.227.
+    ///
+    /// The record of the copies' sources is laid by its fitting at the
+    /// daemon's place, root's alone and as it was handed, where the test
+    /// was handed one; and nowhere where it was not.
+    #[test]
+    fn a_layer_lays_the_record_of_the_copies_sources_where_it_was_handed_one() {
+        let said = Testable {
+            claims: "",
+            networks: "",
+            world: "",
+            breakers: "",
+        };
+        let laid = |sources| {
+            let fitting = TestFitting {
+                sources,
+                ..TestFitting::alone(b"the daemon")
+            };
+            entries(&fitting, said, "the test's line")
+                .expect("laid")
+                .into_iter()
+                .filter(|entry| entry.fitting == Fitting::Sources)
+                .map(|entry| (entry.path, entry.mode, entry.content))
+                .collect::<Vec<_>>()
+        };
+        let record = "directory\t/srv/www\t\t-\t-\n";
+        assert_eq!(
+            laid(Some(record)),
+            [(
+                format!("{TEST_LAYER}{}", atomos_test_world::SOURCES),
+                0o600,
+                super::Content::File(record.as_bytes().to_vec())
+            )]
+        );
+        assert_eq!(laid(None), []);
     }
 }
