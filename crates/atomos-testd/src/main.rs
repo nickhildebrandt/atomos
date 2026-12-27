@@ -1140,7 +1140,7 @@ mod tests {
             &claims,
             (&unreadable, "", false),
             &clock,
-            |_: &crate::claim::Claim| Answer::Ok,
+            |_: &crate::claim::Claim| Answer::Ok(crate::answer::content("")),
             Some(&measuring),
             &say,
         );
