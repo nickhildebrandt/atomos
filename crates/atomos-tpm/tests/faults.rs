@@ -205,6 +205,10 @@ fn a_seal_cut_at_any_step_is_read_as_the_old_or_the_new_whole() {
 /// unread, said by its kind or the system's word, at once -- the pipe
 /// without waiting for a writer -- and the places after it are read.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_place_that_keeps_no_seal_it_can_read_is_named_at_once_with_why() {
     use std::os::unix::fs::PermissionsExt as _;
 

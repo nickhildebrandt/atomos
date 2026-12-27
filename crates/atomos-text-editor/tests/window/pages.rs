@@ -205,6 +205,10 @@ const PAUSE: Duration = page_settings::MODELINE_PAUSE.saturating_mul(2);
 
 /// Sets the permission bits of `path`.
 pub(super) fn set_mode(path: &Path, mode: u32) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a file or folder of the test's own scratch tree"
+    )]
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), said(&error)));
 }
@@ -223,6 +227,10 @@ impl Withheld {
 
 impl Drop for Withheld {
     fn drop(&mut self) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test's own folder, opened again for removal"
+        )]
         let _ = std::fs::set_permissions(&self.0, std::fs::Permissions::from_mode(0o755));
     }
 }
@@ -1797,8 +1805,6 @@ fn drafted(document: &Document) -> Result<(), glib::Error> {
 fn drafts_written() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
-    std::fs::create_dir(&drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
-    set_mode(&drafts, 0o755);
     let document = Document::new(&drafts);
     let draft = draft_at(&drafts, &document.draft_id());
     let discarded = Rc::new(Cell::new(0));

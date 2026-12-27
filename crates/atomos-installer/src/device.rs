@@ -2469,6 +2469,10 @@ mod tests {
             let directory = tempfile::tempdir().expect("a directory");
             let kept = directory.path().join("kept.img");
             std::fs::write(&kept, b"kept").expect("written");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes the file it just wrote to provoke a refusal"
+            )]
             std::fs::set_permissions(&kept, std::os::unix::fs::PermissionsExt::from_mode(0o444))
                 .expect("read only");
             let said =

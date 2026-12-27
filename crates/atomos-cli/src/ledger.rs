@@ -1561,6 +1561,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn journal_verify_exits_0_where_the_ledger_holds_3_where_it_lags_and_4_where_it_does_not() {
         // Technique: decision table over the ledger's three verdicts, asked
         // as the command line asks; oracle: decision 0075 and CLI-050 -- 0

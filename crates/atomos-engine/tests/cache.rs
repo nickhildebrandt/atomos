@@ -1240,11 +1240,19 @@ fn leaves_laid(top: &std::path::Path, leaves: &[(Vec<&str>, Leaf)]) {
         match leaf {
             Leaf::File(mode, bytes) => {
                 fs::write(&at, bytes).expect("a file");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the fixture gives the file it just wrote its mode"
+                )]
                 fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
             }
             Leaf::Link(target) => std::os::unix::fs::symlink(target, &at).expect("a link"),
             Leaf::Directory(mode) => {
                 fs::create_dir(&at).expect("a directory");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the fixture gives the directory it just made its mode"
+                )]
                 fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
             }
         }
