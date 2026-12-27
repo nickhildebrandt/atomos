@@ -323,6 +323,28 @@ fn key_material(
     Ok((made, handed))
 }
 
+/// What the machine is bound with: the instance's public halves -- its
+/// root, its SSH host authority, a link's other end, the backup's -- from
+/// where the build keeps the rest of the keys when it is told, then beside
+/// the project; the machine's own where the build keeps them, `kept_in`;
+/// and its settings file.
+fn binding_of<'a>(
+    place: &Place,
+    asked: &Where<'a>,
+    kept_in: &Path,
+) -> crate::claiming::Binding<'a> {
+    crate::claiming::Binding {
+        keys: asked
+            .keys
+            .cloned()
+            .into_iter()
+            .chain([place.shared_keys()])
+            .collect(),
+        machine_keys: kept_in.to_path_buf(),
+        settings: asked.settings,
+    }
+}
+
 /// The steps before the route is known.
 fn ready(
     place: &Place,
@@ -362,20 +384,7 @@ fn ready(
     if let reading::Secrets::Held { unmade, .. } = &mut read.secrets {
         unmade.clear();
     }
-    // The instance's public halves -- its root, its SSH host authority, a
-    // link's other end, the backup's -- from where the build keeps the rest
-    // of the keys when it is told, then beside the project; the machine's
-    // own where the build keeps them; and its settings file.
-    let binding = crate::claiming::Binding {
-        keys: asked
-            .keys
-            .cloned()
-            .into_iter()
-            .chain([place.shared_keys()])
-            .collect(),
-        machine_keys: kept_in.clone(),
-        settings: asked.settings,
-    };
+    let binding = binding_of(place, asked, &kept_in);
     let given: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
     reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
     reading::backing_up(&display, &mut read.config, &given, reading::Absent::Refused)?;
