@@ -1199,12 +1199,12 @@ pub(crate) mod tests {
         let examined = found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
         let text = answered(&[], &atomos_engine::host::Found::default(), Some(&examined))
             .expect("written");
-        let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let answer: atomos_json::Value = atomos_json::from_str(&text).expect("json");
         // The hardware's rules (D-20261224-0220): the root lists no flaws,
         // so nothing is raised, and the flaws are carried as not judged.
         assert_eq!(
             answer["result"]["target"]["raised"],
-            serde_json::json!([]),
+            atomos_json::json!([]),
             "{text}"
         );
         let unknown = &answer["result"]["target"]["not_judged"][0];
@@ -1225,7 +1225,7 @@ pub(crate) mod tests {
         std::fs::write(flaws.join("spec_store_bypass"), "Vulnerable\n").expect("written");
         let vulnerable =
             found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
-        let answer: serde_json::Value = serde_json::from_str(
+        let answer: atomos_json::Value = atomos_json::from_str(
             &answered(
                 &[],
                 &atomos_engine::host::Found::default(),
@@ -1244,7 +1244,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             answer["result"]["target"]["not_judged"],
-            serde_json::json!([])
+            atomos_json::json!([])
         );
         // One that cannot be read: warned of, and no neutral line.
         std::fs::create_dir(flaws.join("mds")).expect("made");
@@ -1285,9 +1285,9 @@ pub(crate) mod tests {
         );
         a_build(&uki, Some(&needing(GIB, 1)), Some(&acknowledged));
         let at = uki.with_extension("manifest.json");
-        let mut record: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
-        record["hardware_configuration"] = serde_json::json!({ "microcode": true });
+        let mut record: atomos_json::Value =
+            atomos_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
+        record["hardware_configuration"] = atomos_json::json!({ "microcode": true });
         std::fs::write(&at, record.to_string()).expect("written");
         let needs = super::needs(&uki).expect("read");
         assert_eq!(
@@ -1336,9 +1336,9 @@ pub(crate) mod tests {
         let uki = directory.path().join("machine.efi");
         a_build(&uki, Some(&needing(GIB, 1)), Some(&acknowledging(false)));
         let at = uki.with_extension("manifest.json");
-        let mut record: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
-        record["hardware_configuration"] = serde_json::json!({ "microcode": true });
+        let mut record: atomos_json::Value =
+            atomos_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
+        record["hardware_configuration"] = atomos_json::json!({ "microcode": true });
         std::fs::write(&at, record.to_string()).expect("written");
         let name = record["configuration"].as_str().expect("named").to_owned();
         let version = record["version"].as_str().expect("versioned").to_owned();
