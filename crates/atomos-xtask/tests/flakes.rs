@@ -933,6 +933,11 @@ fn job_in(
         .env("ATOMOS_CI_TIER", "feature")
         .env("ATOMOS_CI_STRICT", "0")
         .env("ATOMOS_CI_RUN", &run)
+        // The run's history and driver, as the driver hands every job:
+        // the test's own, never the caller's, which a run that starts this
+        // test may not set.
+        .env("ATOMOS_CI_HISTORY", root.join("history"))
+        .env("ATOMOS_CI_DRIVER", PROGRAM)
         .env("ATOMOS_AFFECTED_BASE", "HEAD")
         .env("ATOMOS_FLAKES_ROWS", rows)
         .env("ATOMOS_FLAKES_ROUNDS", rounds)
@@ -1137,8 +1142,7 @@ fn the_job_ends_its_programs_when_the_run_ends_it() {
     let directory = planted_workspace();
     let root = directory.path();
     let alpha = root.join("crates/atomos-alpha");
-    let fifo = alpha.join("parked");
-    let deaf = alpha.join("deaf");
+    let (fifo, deaf) = (alpha.join("parked"), alpha.join("deaf"));
     // A program that says its process, deaf to SIGTERM, then waits on a
     // FIFO it holds both ends of.
     std::fs::write(
@@ -1197,6 +1201,8 @@ fn the_job_ends_its_programs_when_the_run_ends_it() {
             "ATOMOS_CI_TIER=feature".into(),
             "ATOMOS_CI_STRICT=0".into(),
             format!("ATOMOS_CI_RUN={}", run.display()).into(),
+            format!("ATOMOS_CI_HISTORY={}", root.join("history").display()).into(),
+            format!("ATOMOS_CI_DRIVER={PROGRAM}").into(),
             "ATOMOS_AFFECTED_BASE=HEAD".into(),
             "ATOMOS_FLAKES_ROWS=1".into(),
             "ATOMOS_FLAKES_ROUNDS=1".into(),
