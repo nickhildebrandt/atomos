@@ -4,8 +4,7 @@
 //! entry that it serves, known by its identity and its fields, and what it
 //! said of its clients' buffers and of its frames' fences, read by root
 //! once the machine's claims are told; the time from the kernel's start to
-//! it, as a watch from power-on reads it on the console; and the first
-//! app's window after it.
+//! it, as a watch from power-on reads it on the console.
 
 #![expect(
     clippy::print_stdout,
@@ -13,13 +12,12 @@
 )]
 
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_journal::message::compositor::{
     COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED, COMPOSITOR_FRAMES_TIMED_BY_FENCES,
     COMPOSITOR_SERVING, OUTPUT, OUTPUT_SIZE, SOCKET,
 };
-use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, Watched, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -156,60 +154,4 @@ pub(crate) fn served_as_watched(machine: Watched<'_>) -> Duration {
             )
         },
     )
-}
-
-/// Waits, once the compositor serves -- `served`, by the kernel's clock
-/// ([`served_as_watched`]) -- until the first app's window is on the screen, and
-/// answers how long after power-on, `powered_on`, that was: the
-/// compositor's background shown -- so the compositor draws, and the
-/// firmware's and the kernel's consoles are gone -- and something other
-/// than it over a twentieth of the screen at least, an app's window, as the
-/// session starts every app of the kit once the compositor serves. Read
-/// from the screen every quarter of a second, and only from then, so that
-/// no picture taken slows the start the time it served by measures; as the
-/// kiosk's program's first frame is read from its journal line. The
-/// comparison of the two images' power-on times in the kiosk module's page.
-///
-/// The wait is a liveness bound, a boot's category of patience (§5d rule
-/// 35) and never a bound on how long the boot took, which is measured
-/// apart (rule 45): the kernel's time at the compositor's line and the
-/// host's since, past which a boot that hangs fails with its slowest
-/// stretch and the load it met.
-pub(crate) fn first_app_frame(
-    machine: Watched<'_>,
-    powered_on: Instant,
-    served: Duration,
-) -> Duration {
-    let since = Instant::now();
-    loop {
-        let picture = machine
-            .screen()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let background = picture.share_of(BACKGROUND, 2);
-        if (0.05..0.95).contains(&background) {
-            return powered_on.elapsed();
-        }
-        let waited = served.saturating_add(since.elapsed());
-        let patience = Timeout::Boot.duration();
-        if waited >= patience {
-            let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), waited)
-                .map_or_else(
-                    || "no two lines of its console stamped by then".to_owned(),
-                    |stretch| stretch.to_string(),
-                );
-            panic!(
-                "no app's window was shown {waited:?} after the kernel started, past a \
-                 boot's patience of {patience:?}, the screen mostly {:?}\n\
-                 its slowest stretch by then: {stretch}\n\
-                 the load it met: {}",
-                picture.commonest(),
-                atomos_testkit::contention::Contention::now()
-            );
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the screen read every 250 ms until the app's first frame; the event it should wait on instead: the compositor's line of the app's first frame, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(250));
-    }
 }
