@@ -330,6 +330,12 @@ pub enum Error {
     #[error(transparent)]
     Copied(#[from] copied::Error),
 
+    /// A licence table of the firmware the image holds that is not of its
+    /// form: the bill of materials cannot name its files with their
+    /// licences ([`laid::Unread`]).
+    #[error(transparent)]
+    FirmwareTable(#[from] laid::Unread),
+
     /// A program of atomos's own could not be put where the table of
     /// programs places it ([`atomos_programs::Program::path`]).
     #[error("putting {0} into the image: {1}")]
@@ -1352,7 +1358,7 @@ fn inventory(
         delivery.init,
         (delivery.desktop, delivery.manual),
         delivery.crates,
-    );
+    )?;
     let copied = copied::copied(config, rootfs, sources)?;
     Ok((ingredients, release, packages, (laid, copied)))
 }
@@ -1754,7 +1760,7 @@ pub fn recipes(
     let from_source = |planned: &plan::Planned| {
         registry
             .get(planned.module)
-            .is_some_and(atomos_modulekit::module::Module::builds_from_source)
+            .is_some_and(|module| module.builds_from_source(&planned.step))
     };
     let Some(last) = prepared.plan.steps.iter().rposition(from_source) else {
         return Ok(Prebuilt::default());
@@ -1885,7 +1891,7 @@ fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
     plan.steps.iter().any(|planned| {
         registry
             .get(planned.module)
-            .is_some_and(atomos_modulekit::module::Module::builds_from_source)
+            .is_some_and(|module| module.builds_from_source(&planned.step))
     })
 }
 
