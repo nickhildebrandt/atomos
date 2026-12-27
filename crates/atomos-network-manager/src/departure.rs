@@ -42,6 +42,7 @@ use std::fmt;
 use atomos_network_plan::InterfaceName;
 
 use crate::intended::{Intended, IntendedAddress, IntendedLink, IntendedRoute, IntendedRule};
+use crate::kernel::Controlled;
 
 /// An object of the plan the reconciler writes, each by all of it that is
 /// written, so that an intent that changes is another object: a link by
@@ -81,8 +82,12 @@ impl fmt::Display for Planned {
                     .map_or_else(String::new, |gateway| format!(" through {gateway}"));
                 write!(
                     formatter,
-                    "the route to {} in table {} of metric {} by {}{through}",
-                    route.destination, route.table, route.metric, route.link
+                    "the route to {} in table {} of metric {} by {}{through}{}",
+                    route.destination,
+                    route.table,
+                    route.metric,
+                    route.link,
+                    Controlled(route.congestion)
                 )
             }
             Self::Rule(rule) => write!(
