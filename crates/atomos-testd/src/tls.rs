@@ -155,6 +155,7 @@ impl Served {
 /// what the server at the address shows a client for the name, said finding
 /// by finding.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"

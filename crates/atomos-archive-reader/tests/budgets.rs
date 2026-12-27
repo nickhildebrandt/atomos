@@ -150,6 +150,10 @@ const HELD_TO: &str = "ATOMOS_BUDGET_HELD_TO";
     coverage,
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_first_entry_comes_within_its_budget() {
     let since = held::counts();
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -322,6 +326,10 @@ fn the_extraction_share_over_paired_runs() {
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn extraction_share_measured(processor: usize) {
     let measuring = Measuring::new();
@@ -528,6 +536,7 @@ impl Measuring {
     /// paired runs of `counted` ([`pair`]), as many as their [`verdict`]
     /// takes.
     #[expect(
+        clippy::disallowed_macros,
         clippy::print_stderr,
         reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
     )]
@@ -745,6 +754,10 @@ fn compared(
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn on_one_processor(test: &str, measured: impl FnOnce(usize)) {
     if let Ok(processor) = std::env::var(HELD_TO) {

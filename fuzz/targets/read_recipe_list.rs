@@ -54,6 +54,10 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
 
 /// The line's recipes every input is read against -- an image's and the
 /// toolchain's -- and its modules' recipes, or the end of the run.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn recipes() -> (Vec<atomos_recipe::Recipe>, Vec<ModuleRecipe>) {
     let read = || -> Result<Vec<atomos_recipe::Recipe>, atomos_recipe::Refused> {
         let mut recipes = atomos_base_line::recipes()?;

@@ -1114,6 +1114,10 @@ fn junit_read_alike(directory: &Path, machines: &[&str], tests: usize, (own, fil
 /// What each report said of the test `own` -- CTRF's `test` of it and the
 /// run's `summary`, the event stream's `events`, `tap` and `junit` -- read
 /// back into the test's output: what a reader of the run looks at first.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn told(
     (own, test, summary): (&str, &atomos_json::Value, &atomos_json::Value),
     (events, tap, junit): (&str, &str, &str),

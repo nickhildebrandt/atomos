@@ -350,6 +350,10 @@ fn pass(corpus: &Corpus, laid: Duration) -> u64 {
     coverage,
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_packet_path_keeps_the_prototype_s_rate_on_one_core() {
     let since = held::counts();
     let runs = PASS.runs(since, Corpus::made, |corpus| pass(corpus, Duration::ZERO));

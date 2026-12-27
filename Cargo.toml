@@ -570,7 +570,7 @@ zmij = "1.0.23"
 zeroize = "1.9.2"
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
 # JPEG decoded in Rust, the decoder glycin and hayro use: the one JPEG
-# decoder's, atomos-jpeg (ci/formats.tsv; decisions 0235, 0247 and 0254).
+# decoder's, atomos-jpeg (ci/technologies.tsv; decisions 0235, 0247 and 0254).
 # Its defaults are std and the SIMD paths of x86-64 and AArch64, each
 # compiled only on its own processor. Pinned exactly: what atomos-jpeg
 # reserves before a decode -- the rows, the coefficients' bytes, the copies
@@ -923,7 +923,7 @@ opt-level = 3
 [profile.dev.package.brotli]
 opt-level = 3
 
-# The one JPEG decoder (C-FORMATS-1), optimised in the tests as the decode
+# The one JPEG decoder (C-TECHNOLOGIES-1), optimised in the tests as the decode
 # helper is: zune-jpeg's decoder is generic over its reader, so its code is
 # made, and optimised or not, in the crate that names the reader -- this
 # one. Left unoptimised, the helper's first frame of a 24-megapixel JPEG
