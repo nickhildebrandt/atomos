@@ -1210,14 +1210,13 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_asked_
         handing.names()
     );
     assert!(machine.slot_b() == slot_b, "slot B written again");
-    // Ranked, and the machine not started again since: written already.
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("written already");
-    assert!(
-        error.to_string().contains("was never started"),
-        "{}",
-        atomos_error::said(&error)
-    );
+    // Ranked, and the machine not started again since -- its restart not
+    // made: laid, and taken again, nothing written (roadmap M5.244).
+    let again =
+        written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("laid");
+    assert_eq!(again.version, NEWER);
+    assert_eq!(again.uki, written.uki);
+    assert!(machine.slot_b() == slot_b, "slot B written again");
     // And an alias a cut power left beside: nothing is ranked.
     moved(
         Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
@@ -1396,33 +1395,47 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
 }
 
 #[test]
-fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
-    // Written, and the machine started the version before again -- chosen
-    // over it, as bootctl set-default or a person at the menu does: the
-    // next pass writes nothing, rather than write it and start the machine
-    // again for ever.
+fn a_version_written_and_never_started_is_taken_again_and_one_passed_over_is_not() {
+    // Requirement: roadmap M5.244 -- a restart not admitted leaves the
+    // version laid, and the next push of it takes it: nothing written
+    // again, the machine started into it -- only as the very image signed
+    // for now. Technique: state transitions over the ESP: written and never
+    // started, then marked good and passed over; and another image of the
+    // same version.
+    // Oracle: what the writer asks and changes.
     let machine = Machine::new(None);
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
+    let first = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect("written");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     // Never started: under the name it was put in place under.
     assert_eq!(
         written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
-        Newest::Passed {
+        Newest::Laid {
             version: NEWER.to_owned(),
-            running: RUNNING.to_owned(),
-            tried: false,
+            signer: "nick".to_owned(),
         }
     );
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("passed");
-    assert!(
-        error.to_string().contains("was never started"),
-        "{}",
-        atomos_error::said(&error)
-    );
+    let laid =
+        written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("laid");
+    assert_eq!((laid.version, laid.uki), (first.version, first.uki));
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
+    // Another image of the same version, built anew -- another system, its
+    // UKI naming another root hash -- is not the one laid: refused, as
+    // written already and never started.
+    let mut rebuilt = Update::of(NEWER, &machine.key);
+    rebuilt.manifest.root_hash = [0x6b; 32];
+    let declared = rebuilt.manifest.declared.clone();
+    let rebuilt = Handing::of(rebuilt.declaring(declared).served(&machine.key));
+    assert!(matches!(
+        written::newest(&machine.updater(), &rebuilt, common::pass()).expect("asked"),
+        Newest::Passed { tried: false, .. }
+    ));
+    // Written and passed over -- the machine started the version before
+    // again, chosen over it, as a person at the menu does once it was
+    // tried: the next pass writes nothing, rather than write it and start
+    // the machine again for ever.
     // Marked good, and passed over since: the same.
     let placed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"));
     let blessed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}.efi"));

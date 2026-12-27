@@ -11,7 +11,16 @@
 //! refuses a manifest signed for another machine's name. The report is
 //! read again after each hop, until the machine runs the version, as its
 //! signed image on the root `atomos-init` verified says, and marked good,
-//! within [`Patience`]: only then is the next hop pushed. A run that is cut off
+//! within [`Patience`]: only then is the next hop pushed. On a server of a
+//! site's cluster the machine itself admits its restart, only while the
+//! other voters of the cluster's etcd keep the quorum without it (roadmap
+//! M5.244): the report says how that stands, and a restart it held is said
+//! with its counts and what to do, nothing pushed after it; once it runs
+//! the version, marked good, the command waits until the machine is back
+//! in its cluster with the quorum whole before it goes on -- to the next
+//! hop, or to the next server an administrator publishes to.
+//! `--risk-quorum` tells the machine to restart without asking. A
+//! run that is cut off
 //! is run again, and goes on where the machine is: a hop the machine
 //! settled on is not pushed again, one it is still trying is waited for,
 //! and one it wrote in part it cleared, and is pushed whole.
@@ -41,8 +50,8 @@ use std::time::{Duration, Instant};
 use anyhow::{Context as _, Error};
 use atomos_output::Output;
 use atomos_update::manifest::VALID_DAYS;
-use atomos_update::push::Verdict;
-use atomos_update::report::{Boot, Report};
+use atomos_update::push::{OnQuorum, Verdict};
+use atomos_update::report::{Admission, Boot, Rejoin, Report};
 use atomos_vault::administrator::{Day, PrivateKey};
 
 use self::link::Link;
@@ -58,14 +67,21 @@ pub(crate) struct Patience {
     pub(crate) settling: Duration,
     /// How long between two questions.
     pub(crate) every: Duration,
+    /// The longest a server of a cluster is given, once it runs a version
+    /// marked good, to be back in its cluster with the quorum whole.
+    pub(crate) rejoining: Duration,
 }
 
 impl Patience {
     /// What a machine is given: an hour -- its trial window is a quarter of
-    /// one -- asked every quarter of a minute.
+    /// one -- asked every quarter of a minute; and a quarter of an hour to
+    /// be back in its cluster: k3s's start, which `boot-complete.target`
+    /// does not wait for, and the machine's own look of four minutes once
+    /// it started (`atomos_etcd::turn::WITHIN`).
     pub(crate) const MACHINE: Self = Self {
         settling: Duration::from_secs(3600),
         every: Duration::from_secs(15),
+        rejoining: Duration::from_mins(15),
     };
 }
 
@@ -125,8 +141,19 @@ pub(crate) fn command(
         key: &key,
         patience: Patience::MACHINE,
         planned: arguments.planned,
+        on_quorum: on_quorum(arguments.risk_quorum),
     };
     published(&asked, &link, output).map(|_| ())
+}
+
+/// The administrator's word on the cluster's quorum that `--risk-quorum`
+/// says, `risked`.
+const fn on_quorum(risked: bool) -> OnQuorum {
+    if risked {
+        OnQuorum::Risked
+    } else {
+        OnQuorum::Kept
+    }
 }
 
 /// The version a publication pushes.
@@ -158,6 +185,9 @@ pub(crate) struct Asked<'a> {
     /// Whether each hop's manifest is held back until `atomos approve`
     /// approves it (decision 0097).
     pub(crate) planned: bool,
+    /// The administrator's word on the cluster's quorum, which a server of
+    /// a cluster asks once it wrote a version (roadmap M5.244).
+    pub(crate) on_quorum: OnQuorum,
 }
 
 /// That the machine `config` describes, `name`, is one a version is pushed
@@ -292,7 +322,9 @@ pub(crate) fn published(
     // One publication to the machine at a time, from what it runs to the
     // prune: its store locked for all of it.
     let store = Store::at(asked.keys.join(store::DIRECTORY), store::LOCK_WAIT)?;
-    // The machine first: the one meant, and settled on what it runs.
+    // The machine first: the one meant, settled on what it runs, and back
+    // in its cluster, where it is a server of one -- a run cut off while
+    // it started is run again.
     let mut report = link::reported(link)?;
     held_to(&report, (&project_name, name))?;
     let running = report.version.clone();
@@ -301,6 +333,9 @@ pub(crate) fn published(
             "{name} runs {running}, not yet marked good: waited for"
         ));
         report = waiting.settled(&running)?;
+    }
+    if asked.on_quorum == OnQuorum::Kept {
+        report = waiting.rejoined(report, false)?;
     }
     let uki = match &asked.image {
         Image::Finished(uki) => uki.to_path_buf(),
@@ -329,11 +364,16 @@ pub(crate) fn published(
         administrator: &administrator,
         key: asked.key,
         planned: asked.planned,
+        on_quorum: asked.on_quorum,
     };
     for hop in &hops {
         pushed(&store, &publishing, hop, link, output)?;
-        report = waiting.settled(&hop.version)?;
-        held_to(&report, (&project_name, name))?;
+        let settled = waiting.settled(&hop.version)?;
+        held_to(&settled, (&project_name, name))?;
+        // Risked, the quorum is not waited for either.
+        if asked.on_quorum == OnQuorum::Kept {
+            waiting.rejoined(settled, true)?;
+        }
     }
     output.note(&format!("{name} runs {}, marked good", target.version));
     for unpruned in store.pruned(&target.version) {
@@ -368,6 +408,8 @@ struct Publishing<'a> {
     key: &'a PrivateKey,
     /// Whether each hop is held back until approved.
     planned: bool,
+    /// The word on the cluster's quorum each hop's writer is handed.
+    on_quorum: OnQuorum,
 }
 
 /// `hop` of the machine signed -- or the manifest signed for it before,
@@ -392,6 +434,7 @@ fn pushed(
         store,
         version: &hop.version,
         signed,
+        on_quorum: publishing.on_quorum,
     };
     output.note(&format!("Push {} to {machine}", hop.version));
     match link.push(&files)? {
@@ -504,9 +547,20 @@ impl Waiting<'_> {
             let last = match link::reported(self.link) {
                 Ok(report) if report.settled_on(version) => return Ok(report),
                 Ok(report) => {
+                    // A restart held, or one still being admitted, is never
+                    // a fall back: the machine did not start again yet,
+                    // however often it was not reached meanwhile.
+                    if let Admission::Held(why) = &report.admission {
+                        anyhow::bail!(
+                            "{} did not start again into {version}: {why} -- {}",
+                            report.machine,
+                            atomos_update::quorum::WHAT_TO_DO
+                        );
+                    }
+                    let admitting = matches!(report.admission, Admission::Admitting(_));
                     if report.version == version {
                         away = true;
-                    } else if away && report.boot == Boot::Good {
+                    } else if away && report.boot == Boot::Good && !admitting {
                         anyhow::bail!(
                             "{} fell back to {}: {version} did not complete a start -- its \
                              journal says why",
@@ -514,8 +568,12 @@ impl Waiting<'_> {
                             report.version
                         );
                     }
+                    let admitting = match &report.admission {
+                        Admission::Admitting(why) => format!("; it admits its restart: {why}"),
+                        _ => String::new(),
+                    };
                     format!(
-                        "it runs {}, {}",
+                        "it runs {}, {}{admitting}",
                         report.version,
                         match report.boot {
                             Boot::Good => "marked good",
@@ -544,6 +602,79 @@ impl Waiting<'_> {
             std::thread::sleep(self.patience.every);
         }
     }
+
+    /// `report`, once the machine that said it -- a server of a cluster,
+    /// running the version marked good -- is back in its cluster with the
+    /// quorum whole, asked within its patience: the moment the next hop, or
+    /// the next server, may restart (roadmap M5.244). A machine of no
+    /// cluster says none, and is not waited for. Before anything is pushed,
+    /// `restarted` false, a look still running is waited for -- a run cut
+    /// off while the machine started -- and any other word is said alone:
+    /// the machine's own admission decides its restart, and a look that
+    /// ended short stays so until the machine starts again.
+    ///
+    /// # Errors
+    ///
+    /// Once it `restarted`: it says the quorum was not whole within its own
+    /// bound, or it did not say it whole within the patience -- how many
+    /// of how many voters answered, as it said it last.
+    fn rejoined(&self, mut report: Report, restarted: bool) -> Result<Report, Error> {
+        let deadline = Instant::now() + self.patience.rejoining;
+        loop {
+            let last = match &report.rejoin {
+                Rejoin::Unasked if restarted => "k3s starts".to_owned(),
+                Rejoin::None | Rejoin::Whole | Rejoin::Unasked => return Ok(report),
+                Rejoin::Short(why) if restarted => anyhow::bail!(
+                    "{} runs {}, and its cluster's quorum is not whole: {why} -- no other server \
+                     of its cluster is to be published to until it is",
+                    report.machine,
+                    report.version
+                ),
+                Rejoin::Short(why) => {
+                    self.output.note(&format!(
+                        "{} found its cluster's quorum short when it started: {why} -- its \
+                         restart waits for the quorum itself",
+                        report.machine
+                    ));
+                    return Ok(report);
+                }
+                Rejoin::Rejoining(why) => why.clone(),
+            };
+            if Instant::now() + self.patience.every > deadline {
+                anyhow::ensure!(
+                    !restarted,
+                    "{} runs {}, and was not back in its cluster with the quorum whole within {} \
+                     minutes; last, {last} -- no other server of its cluster is to be published \
+                     to until it is",
+                    report.machine,
+                    report.version,
+                    self.patience.rejoining.as_secs() / 60
+                );
+                self.output.note(&format!(
+                    "{} is still looking at its cluster: {last} -- its restart waits for the \
+                     quorum itself",
+                    report.machine
+                ));
+                return Ok(report);
+            }
+            self.output.note(&format!(
+                "Waiting for {} to be back in its cluster: {last}",
+                report.machine
+            ));
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the interval between two questions to a machine across the network, \
+                          whose look at its cluster's quorum says nothing when it ends: it is \
+                          asked again"
+            )]
+            std::thread::sleep(self.patience.every);
+            report = match link::reported(self.link) {
+                Ok(again) => again,
+                // Not reached for a moment: asked again, as it stood.
+                Err(_) => report,
+            };
+        }
+    }
 }
 
 #[cfg(test)]
@@ -555,6 +686,7 @@ mod tests {
     // then marked good, or fallen back.
 
     use std::cell::RefCell;
+    use std::collections::VecDeque;
     use std::io::Read as _;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -564,8 +696,8 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::timeout::Timeout;
     use atomos_update::manifest::Part;
-    use atomos_update::push::{Files, Verdict};
-    use atomos_update::report::{Boot, Report};
+    use atomos_update::push::{Files, OnQuorum, Verdict};
+    use atomos_update::report::{Admission, Boot, Rejoin, Report};
     use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
     use super::link::Link;
@@ -612,6 +744,27 @@ mod tests {
         /// and for each push, whether it was.
         store: Option<PathBuf>,
         held: Vec<bool>,
+        /// A server of a cluster: what it says of its admission while it
+        /// lingers after each push, one each question; and of its rejoin
+        /// once it runs a version pushed marked good, one each question,
+        /// the last said again.
+        admitting: Vec<Admission>,
+        rejoining: Vec<Rejoin>,
+        /// How many questions right after each push it does not answer,
+        /// for a moment not reached, before it lingers; and how many yet.
+        missing: u32,
+        missed: u32,
+        /// How many questions it does not answer once its rejoin is at
+        /// the last it says, for a moment not reached.
+        lost: u32,
+        /// What it is to say of them yet.
+        admissions: VecDeque<Admission>,
+        rejoins: VecDeque<Rejoin>,
+        /// For each push, the administrator's word on the quorum handed
+        /// over, and whether it was back in its cluster with the quorum
+        /// whole from the push before.
+        on_quorum: Vec<OnQuorum>,
+        back: Vec<bool>,
     }
 
     /// A machine of the test's own.
@@ -643,6 +796,15 @@ mod tests {
                     approvals: Vec::new(),
                     store: None,
                     held: Vec::new(),
+                    admitting: Vec::new(),
+                    rejoining: Vec::new(),
+                    missing: 0,
+                    missed: 0,
+                    lost: 0,
+                    admissions: VecDeque::new(),
+                    rejoins: VecDeque::new(),
+                    on_quorum: Vec::new(),
+                    back: Vec::new(),
                 }),
             }
         }
@@ -656,6 +818,10 @@ mod tests {
         fn report(&self) -> Result<Vec<u8>, Error> {
             let mut state = self.state.borrow_mut();
             anyhow::ensure!(!state.unreachable, "no route to the machine");
+            if state.missed > 0 {
+                state.missed -= 1;
+                anyhow::bail!("no route to the machine for a moment");
+            }
             if let Some(before) = state.before.clone().filter(|_| state.lingers > 0) {
                 state.lingers -= 1;
                 return Ok(Report {
@@ -665,6 +831,8 @@ mod tests {
                     root_hash: state.before_root,
                     boot: Boot::Good,
                     minimum: None,
+                    admission: state.admissions.pop_front().unwrap_or(Admission::None),
+                    rejoin: Rejoin::None,
                 }
                 .text()
                 .into_bytes());
@@ -673,6 +841,20 @@ mod tests {
                 state.away -= 1;
                 anyhow::bail!("the machine is starting again");
             }
+            // Its rejoin, once it runs what was pushed marked good: each in
+            // turn, the last said again.
+            let rejoin = if state.boot == Boot::Good {
+                if state.rejoins.len() > 1 {
+                    state.rejoins.pop_front()
+                } else if state.lost > 0 && !state.rejoins.is_empty() {
+                    state.lost -= 1;
+                    anyhow::bail!("no route to the machine for a moment");
+                } else {
+                    state.rejoins.front().cloned()
+                }
+            } else {
+                None
+            };
             let said = Report {
                 project: state.said.0.clone(),
                 machine: state.said.1.clone(),
@@ -680,6 +862,8 @@ mod tests {
                 root_hash: state.root_hash,
                 boot: state.boot,
                 minimum: None,
+                admission: Admission::None,
+                rejoin: rejoin.unwrap_or(Rejoin::None),
             }
             .text();
             // Said on trial once; then it starts with no unit failed, or falls
@@ -703,10 +887,17 @@ mod tests {
             }
             let statement = atomos_cryptography::digest::sha256(files.manifest());
             state.approvals.push(files.approval(&statement));
+            state.on_quorum.push(files.on_quorum());
+            let back = state
+                .rejoins
+                .iter()
+                .all(|rejoin| matches!(rejoin, Rejoin::None | Rejoin::Whole));
+            state.back.push(back);
             let signed = atomos_update::manifest::read(files.manifest())?;
             let settings = atomos_update::settings::Settings {
                 project: state.said.0.clone(),
                 machine: state.named.clone(),
+                cluster: None,
             };
             // A machine that carries what it is pushed: the hardware it has
             // is what the version needs at its minimum, its disk on NVMe
@@ -783,6 +974,10 @@ mod tests {
             state.declared.push(manifest.declared.clone());
             state.boot = Boot::OnTrial;
             state.away = 2;
+            state.admissions = state.admitting.clone().into();
+            state.missed = state.missing;
+            state.lingers += u32::try_from(state.admitting.len()).unwrap_or(u32::MAX);
+            state.rejoins = state.rejoining.clone().into();
             Ok(Verdict::Written {
                 version: manifest.version.clone(),
             })
@@ -1026,6 +1221,27 @@ mod tests {
             planned: bool,
             settling: Duration,
         ) -> Result<String, Error> {
+            self.asking(
+                (image, machine),
+                planned,
+                Patience {
+                    settling,
+                    every: Duration::from_millis(1),
+                    rejoining: settling,
+                },
+                OnQuorum::Kept,
+            )
+        }
+
+        /// [`Project::publishing`] with all of its patience, and the
+        /// administrator's word on a cluster's quorum.
+        fn asking(
+            &self,
+            (image, machine): (&Path, &Machine),
+            planned: bool,
+            patience: Patience,
+            on_quorum: OnQuorum,
+        ) -> Result<String, Error> {
             let place = self.place();
             let keys = self.keys();
             published(
@@ -1034,11 +1250,9 @@ mod tests {
                     image: Image::Finished(image),
                     keys: &keys,
                     key: &self.key,
-                    patience: Patience {
-                        settling,
-                        every: Duration::from_millis(1),
-                    },
+                    patience,
                     planned,
+                    on_quorum,
                 },
                 machine,
                 &Output::new(false),
@@ -1425,6 +1639,179 @@ mod tests {
         );
     }
 
+    /// Words a server of a cluster says in its report while its restart
+    /// waits for the cluster's turn, and how many voters it found: opaque
+    /// to `atomos publish`, which says them on as the machine said them --
+    /// stand-ins, not `atomos-update admission`'s or `rejoin`'s own wording
+    /// (which `atomos_etcd::turn` and `atomos_etcd::quorum` test).
+    const TURN: &str = "its turn is taken: member 2a holds it";
+    const ANSWERED: &str = "2 of 3 voters answered, no learner and no other server";
+
+    #[test]
+    fn a_server_of_a_cluster_restarts_once_it_admits_it_and_each_hop_waits_until_it_is_back_whole()
+    {
+        let project = Project::new();
+        let behind = Machine::running(project.administrators.clone(), "20230601T0000Z");
+        {
+            let mut state = behind.state.borrow_mut();
+            state.admitting = vec![
+                Admission::Unasked,
+                Admission::Admitting(TURN.to_owned()),
+                Admission::Admitted(ANSWERED.to_owned()),
+            ];
+            state.rejoining = vec![
+                Rejoin::Unasked,
+                Rejoin::Rejoining("1 of 3 voters answered".to_owned()),
+                Rejoin::Whole,
+            ];
+            // Not reached for a moment while it looks at its cluster: asked
+            // again, as it stood.
+            state.lost = 1;
+        }
+        // The barriers between, kept as a publication to another keeps them.
+        let first = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        for (version, release, seed) in [
+            ("20240101T0000Z", "trixie", 1),
+            ("20250101T0000Z", "forky", 3),
+        ] {
+            let image = project.built(version, release, seed);
+            project.published(&image, &first).expect("published");
+        }
+        let image = project.built("20260101T0000Z", "duke", 5);
+        project.published(&image, &behind).expect("published");
+        let state = behind.state.borrow();
+        assert_eq!(state.written.len(), 3, "{:?}", state.written);
+        // Each hop pushed once the one before was back in its cluster with
+        // the quorum whole, and the administrator's word handed to each.
+        assert_eq!(state.back, [true; 3]);
+        assert_eq!(state.on_quorum, [OnQuorum::Kept; 3]);
+        assert_eq!(state.rejoins, [Rejoin::Whole]);
+        assert_eq!(state.lost, 0, "the moment not reached was met");
+    }
+
+    #[test]
+    fn the_risk_quorum_option_hands_over_the_word_that_risks_it() {
+        // Requirement: roadmap M5.244 -- the named option alone risks it.
+        // Oracle: the word handed over, which the machine's writer reads.
+        assert_eq!(super::on_quorum(true), OnQuorum::Risked);
+        assert_eq!(super::on_quorum(false), OnQuorum::Kept);
+    }
+
+    #[test]
+    fn a_restart_the_server_held_is_said_with_its_counts_and_nothing_after_it_is_pushed() {
+        let project = Project::new();
+        let held = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        {
+            // Not reached for a moment while it admits its restart: no fall
+            // back, as it never started again.
+            let mut state = held.state.borrow_mut();
+            state.admitting = vec![
+                Admission::Admitting(TURN.to_owned()),
+                Admission::Held(ANSWERED.to_owned()),
+            ];
+            state.missing = 1;
+        }
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        let said = format!("{:#}", project.published(&image, &held).expect_err("held"));
+        assert_eq!(
+            said,
+            format!(
+                "gw did not start again into 20240101T0000Z: {ANSWERED} -- {}",
+                atomos_update::quorum::WHAT_TO_DO
+            )
+        );
+        assert_eq!(held.written(), [("20240101T0000Z".to_owned(), None)]);
+    }
+
+    #[test]
+    fn a_server_back_short_of_the_quorum_or_not_back_in_time_is_said_and_a_risk_is_handed_over() {
+        let project = Project::new();
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        let short = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        short.state.borrow_mut().rejoining = vec![Rejoin::Short(ANSWERED.to_owned())];
+        let said = format!(
+            "{:#}",
+            project.published(&image, &short).expect_err("short")
+        );
+        assert_eq!(
+            said,
+            format!(
+                "gw runs 20240101T0000Z, and its cluster's quorum is not whole: {ANSWERED} -- no \
+                 other server of its cluster is to be published to until it is"
+            )
+        );
+        // Not back within its patience.
+        let slow = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        slow.state.borrow_mut().rejoining = vec![Rejoin::Rejoining(ANSWERED.to_owned())];
+        let patience = Patience {
+            settling: Timeout::Answer.duration(),
+            every: Duration::from_millis(1),
+            rejoining: Duration::from_millis(30),
+        };
+        let said = format!(
+            "{:#}",
+            project
+                .asking((&image, &slow), false, patience, OnQuorum::Kept)
+                .expect_err("not back")
+        );
+        assert_eq!(
+            said,
+            format!(
+                "gw runs 20240101T0000Z, and was not back in its cluster with the quorum whole \
+                 within 0 minutes; last, {ANSWERED} -- no other server of its cluster is to be \
+                 published to until it is"
+            )
+        );
+        // The restart risked as the administrator said: handed over, and
+        // the quorum not waited for, however it stands.
+        let risked = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        risked.state.borrow_mut().rejoining = vec![Rejoin::Short(ANSWERED.to_owned())];
+        project
+            .asking((&image, &risked), false, patience, OnQuorum::Risked)
+            .expect("published");
+        assert_eq!(risked.state.borrow().on_quorum, [OnQuorum::Risked]);
+    }
+
+    #[test]
+    fn a_publication_run_again_waits_until_the_server_it_reached_is_back_in_its_cluster() {
+        let project = Project::new();
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        project.published(&image, &machine).expect("published");
+        // Cut off while it was away: run again, it pushes nothing, and
+        // ends once the machine says it is back with the quorum whole.
+        machine.state.borrow_mut().rejoins = VecDeque::from([
+            Rejoin::Rejoining("k3s starts".to_owned()),
+            Rejoin::Rejoining(ANSWERED.to_owned()),
+            Rejoin::Whole,
+        ]);
+        project.published(&image, &machine).expect("published");
+        assert_eq!(machine.state.borrow().rejoins, [Rejoin::Whole]);
+        assert_eq!(machine.written().len(), 1);
+        // A look that ended short when it started, or one not asked yet,
+        // holds nothing back before a push: the machine's own admission
+        // decides its restart. Nor does one still running past the
+        // patience.
+        let newer = project.built("20250101T0000Z", "forky", 3);
+        for before in [
+            Rejoin::Short(ANSWERED.to_owned()),
+            Rejoin::Unasked,
+            Rejoin::Rejoining(ANSWERED.to_owned()),
+        ] {
+            let short = Machine::running(project.administrators.clone(), "20240101T0000Z");
+            short.state.borrow_mut().rejoins = VecDeque::from([before]);
+            let patience = Patience {
+                settling: Timeout::Answer.duration(),
+                every: Duration::from_millis(1),
+                rejoining: Duration::from_millis(30),
+            };
+            project
+                .asking((&newer, &short), false, patience, OnQuorum::Kept)
+                .expect("published");
+            assert_eq!(short.written().len(), 1);
+        }
+    }
+
     #[test]
     fn what_the_prune_cannot_take_away_never_fails_a_publication_whose_push_succeeded() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -1558,8 +1945,10 @@ mod tests {
                     patience: Patience {
                         settling: Duration::from_millis(50),
                         every: Duration::from_millis(1),
+                        rejoining: Duration::from_millis(50),
                     },
                     planned: false,
+                    on_quorum: OnQuorum::Kept,
                 },
                 &away,
                 &Output::new(false),
@@ -1669,6 +2058,7 @@ mod tests {
                 key: &project.key,
                 patience: Patience::MACHINE,
                 planned: false,
+                on_quorum: OnQuorum::Kept,
             },
             &failing,
             &Output::new(false),
@@ -1691,6 +2081,7 @@ mod tests {
                 key: &project.key,
                 patience: Patience::MACHINE,
                 planned: false,
+                on_quorum: OnQuorum::Kept,
             },
             &other,
             &Output::new(false),
@@ -1733,6 +2124,7 @@ mod tests {
                 key: &project.key,
                 patience: Patience::MACHINE,
                 planned: false,
+                on_quorum: OnQuorum::Kept,
             },
             &machine,
             &Output::new(false),
@@ -1887,6 +2279,7 @@ mod tests {
                 key: &project.key,
                 patience: Patience::MACHINE,
                 planned: false,
+                on_quorum: OnQuorum::Kept,
             },
             &machine,
             &Output::new(false),
@@ -1931,6 +2324,8 @@ mod tests {
                 root_hash: [3; 32],
                 boot: Boot::Good,
                 minimum: None,
+                admission: Admission::None,
+                rejoin: Rejoin::None,
             }
             .text()
             .into_bytes())

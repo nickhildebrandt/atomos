@@ -213,7 +213,21 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   the next hop only once the report shows that version, marked
   good. A machine that was away, or seen on trial with the version, and
   then runs another version, marked good, fell back: said, and
-  nothing after it pushed.
+  nothing after it pushed. **Amended 2026-12-26** (block publishquorum,
+  roadmap M5.244): on a server of a site's cluster the writer, once it
+  wrote, asks the administrator's word on the cluster's quorum -- the
+  protocol's `quorum` file, `kept` or `risked`, the latter given by
+  `atomos publish --risk-quorum` -- and the machine restarts only
+  once its own admission found the other voters keeping the quorum
+  without it, the cluster's turn held ([decision
+  0148](0148-k3s-the-cluster-of-a-site.md), amended 2026-12-26). The
+  report says how the admission and the look after the start stand
+  (`admission` and `rejoin`, `none` on any other machine): a restart held
+  is the publication's failure, with the counts the machine said and what
+  to do; and the next hop, or the end that lets the next server be
+  published to, waits until the machine says it is back with the quorum
+  whole -- a quarter of an hour at most, then said with how it stood
+  last. A run again first waits for that too.
 - **Cut off and run again.** A run ended at any point is run again and
   goes on where the machine is: a hop the machine settled on is not pushed
   again, one on trial is waited for, one written in part the writer

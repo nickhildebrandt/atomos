@@ -40,6 +40,10 @@ pub enum Request {
         /// The manifest's SHA-256.
         statement: [u8; 32],
     },
+    /// The administrator's word on the cluster's quorum, asked by a server
+    /// of a cluster once it wrote a version ([`crate::push::OnQuorum`],
+    /// roadmap M5.244).
+    Quorum,
 }
 
 impl Request {
@@ -51,6 +55,7 @@ impl Request {
             Self::Manifest => "manifest".to_owned(),
             Self::Part { version, part } => part.file(version),
             Self::Approval { statement } => format!("approval.{}", hex::encode(statement)),
+            Self::Quorum => "quorum".to_owned(),
         }
     }
 
@@ -64,6 +69,9 @@ impl Request {
         let asked = line.strip_suffix('\n').unwrap_or(line);
         if asked == "manifest" {
             return Ok(Self::Manifest);
+        }
+        if asked == "quorum" {
+            return Ok(Self::Quorum);
         }
         if let Some(statement) = asked
             .strip_prefix("approval.")
@@ -94,8 +102,8 @@ impl Request {
 /// A line that names no file the writer asks for.
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "asked for {asked:?}, and the writer asks for the manifest, a version's three files and a \
-     manifest's approval alone"
+    "asked for {asked:?}, and the writer asks for the manifest, a version's three files, a \
+     manifest's approval and the administrator's word on the cluster's quorum alone"
 )]
 pub struct Error {
     /// What was asked.
@@ -253,11 +261,13 @@ mod tests {
     use crate::manifest::Part;
 
     #[test]
-    fn the_writer_may_ask_for_the_manifest_and_a_version_s_three_files_alone() {
+    fn the_writer_may_ask_for_the_manifest_a_version_s_files_an_approval_and_the_quorum_alone() {
         assert_eq!(
             Request::read("manifest\n").expect("read"),
             Request::Manifest
         );
+        assert_eq!(Request::read("quorum\n").expect("read"), Request::Quorum);
+        assert_eq!(Request::Quorum.file(), "quorum");
         for part in Part::ALL {
             let file = part.file("20261213T1200Z");
             let request = Request::read(&format!("{file}\n")).expect("read");
@@ -295,12 +305,15 @@ mod tests {
             "20261213T1200.efi",
             "20261213T1200Z.tar",
             "manifest.sig",
+            "quorum.risked",
             "",
         ] {
             let refused = Request::read(asked).expect_err("refused");
             assert_eq!(refused.asked, asked);
             assert!(
-                refused.to_string().contains("a manifest's approval alone"),
+                refused
+                    .to_string()
+                    .contains("the administrator's word on the cluster's quorum alone"),
                 "{}",
                 atomos_error::said(&refused)
             );

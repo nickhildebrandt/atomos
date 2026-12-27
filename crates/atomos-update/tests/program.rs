@@ -253,6 +253,21 @@ fn a_machine_short_of_the_floor_its_image_carries_fails_the_reader_and_is_record
 }
 
 #[test]
+fn a_server_s_admission_and_rejoin_run_as_their_units_start_them() {
+    // Requirement: roadmap M5.244. Technique: the program as the units
+    // start it, handed no credentials -- k3s's client of etcd not there.
+    // Oracle: the exits the units expect -- the restart held, so that the
+    // unit that starts the machine again is not started; the rejoin no
+    // fault of the machine's.
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    assert_eq!(ran(&context, &["admission"]), 1);
+    assert_eq!(ran(&context, &["rejoin"]), 0);
+    // A renewal missed is no fault of the machine's either.
+    assert_eq!(ran(&context, &["renew"]), 0);
+}
+
+#[test]
 fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);
     let context = context(&machine);
