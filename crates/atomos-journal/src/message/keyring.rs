@@ -292,7 +292,9 @@ messages! {
         explanation: "An audit record: the unit the entry names handed the keyring \
                       something it made, as the entry the configuration lets it keep, \
                       and the keyring kept it in the machine's device vault. Said whole \
-                      however many there are.",
+                      however many there are -- as a warning where it was written and \
+                      held, and the flush of the vault's directory to the disk or a \
+                      mark was left undone, which the entry says.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -323,6 +325,39 @@ messages! {
                       it stops, so that its SSH host key changes at the next start.",
         remedy: "Read the entries of the pool's units, which say why it was not \
                  mounted, mend that, and start the machine again.",
+        finding: None,
+    };
+
+    /// The device vault was not there, and a new one was made.
+    KEYRING_DEVICE_VAULT_MADE = Message {
+        id: 0x18e7_0f2b_102d_4ee7_9e46_c020_23b1_3bb8,
+        name: "keyring-device-vault-made",
+        subject: "The device vault was not there, and a new one was made",
+        explanation: "The keyring found no device vault in the file the entry names, \
+                      and made a new one, empty. On the machine's first start that is \
+                      as planned (decision 0033). A machine that has run before has \
+                      lost what it kept there -- its SSH host key, its router pair's \
+                      certificates -- and makes them anew; the keyring cannot tell the \
+                      two apart, so it says this at every start that makes one.",
+        remedy: "Nothing on a first start. On a machine that has run before, restore \
+                 the file the entry names from its backup, and start the machine \
+                 again.",
+        finding: None,
+    };
+
+    /// What the device vault kept was written, and something was left undone.
+    KEYRING_DEVICE_VAULT_WRITE_UNFINISHED = Message {
+        id: 0x4ca5_5007_862d_41ca_b91d_7d9c_b02d_6295,
+        name: "keyring-device-vault-write-unfinished",
+        subject: "The device vault was written, and something was left undone",
+        explanation: "The keyring wrote the device vault's file whole and holds what it \
+                      kept -- a vault it made, or a router pair member's certificate \
+                      -- and then could not flush the file's directory to the disk, or \
+                      could not mark an entry: the entry says which. A crash before the \
+                      directory reaches the disk may undo the write; the next start \
+                      says so then.",
+        remedy: "Read the entries before this one, which say why the pool refused -- \
+                 full, or failing -- and mend that.",
         finding: None,
     };
 
