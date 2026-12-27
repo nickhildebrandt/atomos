@@ -1152,9 +1152,7 @@ mod tests {
             progress.began(0);
             // Waiting, until the watchdog has looked at the waits twice its
             // limit after the stage began -- past its own limit, credited.
-            while looked
-                .recv_timeout(Timeout::Answer.duration())
-                .expect("looked at")
+            while atomos_testkit::waited::received(&looked, Timeout::Answer).expect("looked at")
                 < began + Duration::from_secs(2)
             {}
             progress.ended(0, Ended::Ran);
@@ -1191,8 +1189,7 @@ mod tests {
             Some(&ends),
             |progress| {
                 progress.began(0);
-                hearing
-                    .recv_timeout(Timeout::Answer.duration())
+                atomos_testkit::waited::received(&hearing, Timeout::Answer)
                     .expect("the build told to end")
             },
         );

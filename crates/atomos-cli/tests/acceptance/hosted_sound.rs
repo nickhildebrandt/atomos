@@ -1949,6 +1949,6 @@ fn bluetooth_s_enumerator_is_hosted_by_pipewire_s_own_daemon_with_no_session_man
     asked_with_controllers(port, &root);
     the_bluetooth_enumerator_hosted_by_the_daemon(port, &ada, &root);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }

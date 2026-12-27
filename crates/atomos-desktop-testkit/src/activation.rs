@@ -547,7 +547,11 @@ pub fn started_by_the_bus_unasked(
         Timeout::Start,
         || said.closed(),
     );
-    let ended = running.0.take().map(|mut child| child.wait()).transpose();
+    let ended = running
+        .0
+        .take()
+        .map(|mut child| atomos_testkit::run::reaped(&mut child, Timeout::Start))
+        .transpose();
     let status = surely(&format!("{identifier}'s end"), ended);
     Unasked {
         exit: status.and_then(|status| status.code()),
@@ -663,7 +667,11 @@ fn quit(
         Timeout::Answer,
         || said.closed(),
     );
-    let ended = running.0.take().map(|mut child| child.wait()).transpose();
+    let ended = running
+        .0
+        .take()
+        .map(|mut child| atomos_testkit::run::reaped(&mut child, Timeout::Answer))
+        .transpose();
     let status = surely(&format!("{identifier}'s end"), ended);
     status.and_then(|status| status.code())
 }
@@ -743,11 +751,8 @@ struct Running(Option<Child>);
 
 impl Drop for Running {
     fn drop(&mut self) {
-        if let Some(child) = self.0.as_mut()
-            && child.try_wait().ok().flatten().is_none()
-        {
-            let _ = child.kill();
-            let _ = child.wait();
+        if let Some(child) = self.0.as_mut() {
+            atomos_testkit::run::stopped(child);
         }
     }
 }
@@ -883,6 +888,7 @@ mod tests {
     use std::sync::Mutex;
 
     use atomos_testkit::run::command;
+    use atomos_testkit::timeout::Timeout;
 
     use super::{Running, kept_to_end, surely};
 
@@ -925,7 +931,7 @@ mod tests {
             .stdin(Stdio::null())
             .spawn()
             .expect("cat started");
-        let status = ended.wait().expect("cat ended");
+        let status = atomos_testkit::run::reaped(&mut ended, Timeout::Answer).expect("cat ended");
         drop(Running(Some(ended)));
         assert!(status.success());
         drop(Running(None));

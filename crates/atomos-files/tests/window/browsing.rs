@@ -828,10 +828,10 @@ fn watched() {
     // Nothing dispatched after the wait: running on would run the reading
     // again once its settling passed, under load before the place is left.
     until_undrained("the change seen, its reading again waiting", || {
-        window.browser().awaits_reading_again()
+        browser_of(&window).awaits_reading_again()
     });
     assert!(
-        window.browser().awaits_reading_again(),
+        browser_of(&window).awaits_reading_again(),
         "the reading again waits as the place is left"
     );
     went(&window, Location::Folder(root.path().to_path_buf()));
@@ -845,10 +845,10 @@ fn watched() {
     // Closed while its reading again waits.
     std::fs::write(inner.join("five.txt"), "5").unwrap_or_else(|error| panic!("{}", said(&error)));
     until_undrained("the change seen, its reading again waiting", || {
-        window.browser().awaits_reading_again()
+        browser_of(&window).awaits_reading_again()
     });
     assert!(
-        window.browser().awaits_reading_again(),
+        browser_of(&window).awaits_reading_again(),
         "the reading again waits as the window closes"
     );
     window.destroy();

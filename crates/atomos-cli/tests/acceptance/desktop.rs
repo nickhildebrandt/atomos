@@ -619,14 +619,14 @@ pub(crate) fn the_session_revealed(
     machine: Watched<'_>,
     powered_on: Instant,
 ) -> (Duration, Duration) {
-    let revealed =
-        atomos_testkit::timed::reached(|| machine.said(), SCREEN_REVEALED, Timeout::Boot)
-            .unwrap_or_else(|unreached| {
-                panic!(
-                    "the compositor never revealed the session: {}",
-                    atomos_error::said(&*unreached)
-                )
-            });
+    let revealed = machine
+        .reached(SCREEN_REVEALED, Timeout::Boot)
+        .unwrap_or_else(|unreached| {
+            panic!(
+                "the compositor never revealed the session: {}",
+                atomos_error::said(&*unreached)
+            )
+        });
     let shown = powered_on.elapsed();
     let said = plain(&machine.said());
     assert!(

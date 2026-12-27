@@ -708,17 +708,14 @@ fn jobs_of(
         Stage::Clippy => {
             let need = need_of(stage, tier, machine);
             let panics = WAYLAND_PANICS.map(str::to_owned).to_vec();
+            let refusals = Need {
+                build: Some(crate::refusals::BUILD),
+                ..need
+            };
             vec![
                 job("wayland-panics", Work::Cargo { arguments: panics }, need),
                 job("legacy", Work::Legacy { arguments }, need),
-                job(
-                    "refusals",
-                    Work::Refusals,
-                    Need {
-                        build: Some(crate::refusals::BUILD),
-                        ..need
-                    },
-                ),
+                job("refusals", Work::Refusals, refusals),
             ]
         }
         // The driver's alone since the block flakesbase: the scope's test

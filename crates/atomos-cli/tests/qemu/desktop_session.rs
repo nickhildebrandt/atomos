@@ -1004,7 +1004,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     );
     nothing_failed_to_start(&plain(&machine.said()));
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -1096,7 +1096,7 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
     until_logged_in(&machine, port, &key);
     the_console_stays_its_holder_s(&machine, port, (&key, &root));
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
@@ -1282,7 +1282,7 @@ fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
         (&key, &at.join("keys/ssh-root")),
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 

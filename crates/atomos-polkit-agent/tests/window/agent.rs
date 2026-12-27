@@ -219,7 +219,7 @@ fn a_user_whose_record_systemd_refuses_is_left_out_and_said() {
         "1 account(s) of the user database left out, their records refused by systemd's rules; \
          the first",
     ));
-    assert_eq!(left_out.priority(), Priority::Warning);
+    assert_eq!(left_out.priority, Priority::Warning);
     answer_and_wait(&dialog, "correct horse");
     assert_eq!(answered("polkitd is answered", &reply), Ok(()));
     until("the dialog closes", || rig.agent.shown().is_none());
