@@ -501,20 +501,13 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_keep_the_shell_costs_a_download_and_says_why() {
-        use std::os::unix::fs::PermissionsExt as _;
         let busybox = elf(1, 62);
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
         let (temporary, cache) = cache("unkept");
-        let root = temporary.path();
-        let writable = |mode| {
-            for entry in walk(root) {
-                std::fs::set_permissions(&entry, std::fs::Permissions::from_mode(mode))
-                    .expect("a mode");
-            }
-        };
-        writable(0o555);
+        let read_only = atomos_testkit::read_only::ReadOnly::every_directory_of(temporary.path())
+            .expect("read-only");
         let shelled = shell(&catalogue(&deb), &cache, &|_: &str| Ok(deb.clone()));
-        writable(0o755);
+        drop(read_only);
         let (taken, unkept) = shelled.expect("a shell all the same");
         assert_eq!(taken.program, busybox);
         // Neither the package nor the shell taken out of it, each said.
@@ -529,20 +522,5 @@ mod tests {
             // The store's own words: it may not write there.
             assert!(unkept.why.contains("os error 13"), "{}", unkept.why);
         }
-    }
-
-    /// Every directory under `root`, and it.
-    fn walk(root: &std::path::Path) -> Vec<std::path::PathBuf> {
-        let mut out = vec![root.to_path_buf()];
-        let mut at = 0;
-        while let Some(directory) = out.get(at).cloned() {
-            at += 1;
-            for entry in std::fs::read_dir(&directory).expect("readable").flatten() {
-                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                    out.push(entry.path());
-                }
-            }
-        }
-        out
     }
 }

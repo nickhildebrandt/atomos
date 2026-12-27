@@ -83,6 +83,8 @@
 //! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie.
+//! And a tree of directories made [`read_only`] for a while, every one of
+//! them, so that a store a test makes unwritable keeps nothing anywhere.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -122,6 +124,7 @@ pub mod processes;
 pub mod properties;
 pub mod published;
 pub mod qemu;
+pub mod read_only;
 pub mod received;
 pub mod run;
 pub mod said_lines;

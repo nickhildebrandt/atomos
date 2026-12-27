@@ -468,11 +468,12 @@ mod tests {
     use atomos_modulekit::facility::Pinned;
     use atomos_modulekit::sandbox::Refusal;
     use atomos_oci::digest::Digest;
+    use atomos_testkit::read_only::{ReadOnly, directories};
 
     use super::{fetched, given};
     use crate::index::Catalogue;
     use crate::resolve::Universe;
-    use crate::store::{Cache, Retention};
+    use crate::store::{BLOBS, Cache, RECIPES, Retention};
 
     #[test]
     fn an_environment_the_indexes_cannot_make_says_why_and_one_they_do_not_name_says_which() {
@@ -676,23 +677,53 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
-        use std::os::unix::fs::PermissionsExt as _;
         let log = atomos_testkit::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
         // A result kept whole that is no layer: read, and built again.
-        cache
-            .keep_recipe_result(&[4; 32], b"no layer")
-            .expect("kept");
-        assert!(super::built(&cache, &[4; 32]).is_none(), "nothing read");
-        for place in ["blobs", "recipes"] {
-            let at = directory.path().join(place);
-            std::fs::create_dir_all(&at).expect("its place");
-            std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
-        }
+        let first = [4; 32];
+        cache.keep_recipe_result(&first, b"no layer").expect("kept");
+        assert!(super::built(&cache, &first).is_none(), "nothing read");
+        // The result built later under a key of the first's folder -- the
+        // folder of its key's first two characters, which the first made --
+        // which a store that left that folder writable would keep.
+        let shard = |key: &[u8; 32]| crate::store::recipe_key(key)[..2].to_owned();
+        let second = (1..=u16::MAX)
+            .map(|counted| {
+                let mut key = [3; 32];
+                key[..2].copy_from_slice(&counted.to_le_bytes());
+                key
+            })
+            .find(|key| shard(key) == shard(&first))
+            .expect("a key in the first's folder");
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
+        // Every folder of either store read-only but the one each writes a
+        // result in before it is kept, which it must write to build or to
+        // fetch at all -- and in which nothing is kept, as it holds no
+        // folder of a key's: the first's folder among the read-only ones,
+        // so that it, and no folder of staging's, refuses the second.
+        let recipes = directory.path().join(RECIPES);
+        let staging = recipes.join("staging");
+        let first_folder = recipes.join(shard(&first));
+        let mut found = directories(&recipes).expect("its folders");
+        found.sort();
+        assert_eq!(
+            found,
+            [recipes.clone(), first_folder.clone(), staging],
+            "the store, the first's folder, and staging"
+        );
+        let blobs = directory.path().join(BLOBS);
+        let arrival = cache
+            .arriving(Retention::Collected, &digest)
+            .expect("a place to arrive in");
+        let arrival = arrival.parent().expect("its folder").to_owned();
+        assert_eq!(
+            directories(&blobs).expect("its folders"),
+            [blobs.clone(), arrival],
+            "nothing kept in it yet"
+        );
+        let read_only = ReadOnly::of([recipes, first_folder, blobs]).expect("read-only");
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",
             sha256: &sha256,
@@ -717,8 +748,8 @@ mod tests {
         assert_eq!(cache.blob(&digest, None), None, "nothing kept");
         let mut result = atomos_modulekit::rootfs::Rootfs::new();
         result.write("/out", b"built", 0o644).expect("written");
-        super::keep(&cache, &[3; 32], &result);
-        assert!(super::built(&cache, &[3; 32]).is_none(), "nothing kept");
+        super::keep(&cache, &second, &result);
+        assert!(super::built(&cache, &second).is_none(), "nothing kept");
         // Each said with why, every cause under it (§5d rule 39).
         let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
         let said = |start: &str| {
@@ -735,7 +766,7 @@ mod tests {
         assert!(
             said(&format!(
                 "a result built under {}: not kept",
-                hex::encode([3; 32])
+                hex::encode(second)
             ))
             .contains("Permission denied"),
             "{heard:?}"
@@ -745,21 +776,15 @@ mod tests {
         assert_eq!(
             said(&format!(
                 "a result kept under {}: unread",
-                hex::encode([4; 32])
+                hex::encode(first)
             )),
             &format!(
                 "a result kept under {}: unread, built again: {}",
-                hex::encode([4; 32]),
+                hex::encode(first),
                 atomos_error::said(&unread)
             )
         );
-        for place in ["blobs", "recipes"] {
-            std::fs::set_permissions(
-                directory.path().join(place),
-                std::fs::Permissions::from_mode(0o700),
-            )
-            .expect("its own again, to be removed");
-        }
+        drop(read_only);
     }
 
     #[test]
