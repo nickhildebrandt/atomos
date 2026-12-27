@@ -14,8 +14,8 @@
 //! the lease it was handed, which only the machine itself knows.
 
 use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
-use crate::schema::Config;
 use crate::schema::networks::Served;
+use crate::schema::{Config, at};
 
 /// What a network this machine runs answers of the project's other machines:
 /// each one's name as its address, each one's own name asked of itself, and
@@ -50,7 +50,7 @@ fn apart(config: &Config) -> Vec<Expectation> {
         .map(|network| {
             let on = &network.name.value;
             // From the project's entry of the class, which makes it many.
-            let origin = Origin::in_the_project("machines.instances", Some(written.defined.line()));
+            let origin = Origin::in_the_project("machines.instances", Some(at(written)));
             Expectation {
                 id: format!("networks:apart/{on}"),
                 level: Level::Four,
@@ -90,7 +90,7 @@ fn answered(config: &Config) -> Vec<Expectation> {
             for name in names {
                 // Derived from the project's entry of the machine: a line of
                 // the project file.
-                let origin = Origin::in_the_project("machines.name", Some(neighbour.entered.line));
+                let origin = Origin::in_the_project("machines.name", Some(neighbour.entered));
                 out.push(Expectation {
                     id: format!("networks:answers/{on}/{name}"),
                     level: Level::Four,
@@ -163,7 +163,7 @@ fn named(config: &Config) -> Vec<Expectation> {
                 .collect();
             // From the project's entry of the machine that runs the
             // network, which answers it.
-            let origin = Origin::in_the_project("machines.name", Some(runs.entered.line));
+            let origin = Origin::in_the_project("machines.name", Some(runs.entered));
             Expectation {
                 id: format!("networks:named/{on}"),
                 level: Level::Four,
