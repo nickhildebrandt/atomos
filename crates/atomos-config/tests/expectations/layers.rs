@@ -2012,8 +2012,10 @@ fn an_attack_is_over_only_once_its_units_are_gone_and_the_next_may_take_their_na
             .args([
                 "-c",
                 &format!(
-                    "{prelude}attack 1 600 true; cleanup; echo first over; attack 1 600 true; \
-                     echo second started"
+                    "{prelude}attack 1 600 true; [ -p \"{run}/atomos-attack-release.$$\" ] && \
+                     echo release kept; cleanup; [ -e \"{run}/atomos-attack-release.$$\" ] || \
+                     echo release gone; echo first over; attack 1 600 true; echo second started",
+                    run = at.display()
                 ),
             ])
             .env("PATH", managed(at))
@@ -2036,12 +2038,115 @@ fn an_attack_is_over_only_once_its_units_are_gone_and_the_next_may_take_their_na
                 "{partition}: {printed}"
             );
         } else {
+            // The release's FIFO kept until the cleanup, so that a unit whose
+            // shell opens it late still finds it (V's effect of 2026-12-26:
+            // the fourth unit found no path and bombed at once), and gone
+            // after it.
             assert!(
-                ran.status.success() && printed.contains("second started"),
+                ran.status.success()
+                    && printed.contains("release kept")
+                    && printed.contains("release gone")
+                    && printed.contains("second started"),
                 "{partition}: {printed}"
             );
         }
     }
+}
+
+/// Verifies: REQ-BOOT-214. Technique: partition, boundary. Oracle:
+/// specification, the kernel's `/proc/<pid>/stack` and `wchan`.
+#[test]
+fn a_start_in_the_base_that_does_not_end_notes_what_it_waited_on_once_and_bounded() {
+    // The prelude's `stuck` over a machine stood in for: PID 1, the
+    // journal's and the start's own processes -- five of them, of which four
+    // are read -- each with its name, wait channel and stack, one of them
+    // gone, the processors' pressure and the workload's tasks, memory and
+    // throttle; and once over a stack too long, held to 8 KiB.
+    let claims = layered(POOLED);
+    let floor = script_in(&claims, "layers:floor");
+    let prelude = floor
+        .split_once(PRELUDE_ENDS)
+        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
+        .expect("the prelude's words");
+    let stood = |at: &std::path::Path, stack: &str| {
+        let (proc, groups) = (at.join("proc"), at.join("cgroup"));
+        let task = |pid: &str, comm: &str| {
+            let dir = proc.join(pid);
+            std::fs::create_dir_all(&dir).expect("a task");
+            std::fs::write(dir.join("comm"), format!("{comm}\n")).expect("its name");
+            std::fs::write(dir.join("wchan"), "rwsem_down_write_slowpath").expect("its wait");
+            std::fs::write(dir.join("stack"), stack).expect("its stack");
+        };
+        task("1", "systemd");
+        task("317", "systemd-journal");
+        for pid in ["901", "902", "903", "904"] {
+            task(pid, "systemd-run");
+        }
+        std::fs::create_dir_all(proc.join("pressure")).expect("the pressure");
+        std::fs::write(
+            proc.join("pressure/cpu"),
+            "some avg10=91.00 avg60=40.00 avg300=9.00 total=31000000\n\
+             full avg10=0.00 avg60=0.00 avg300=0.00 total=0\n",
+        )
+        .expect("the processors' pressure");
+        let journal = groups.join("base.slice/systemd-journald.service");
+        let spawn = groups.join("base.slice/base-agent.slice/atomos-layers-spawn.service");
+        let work = groups.join("workload.slice");
+        for made in [&journal, &spawn, &work] {
+            std::fs::create_dir_all(made).expect("a group");
+        }
+        std::fs::write(journal.join("cgroup.procs"), "317\n").expect("the journal's");
+        // Five, the last of them past the four read, and one gone.
+        std::fs::write(spawn.join("cgroup.procs"), "901\n902\n999\n903\n904\n")
+            .expect("the start's");
+        for (file, value) in [
+            ("pids.current", "19191"),
+            ("memory.current", "709533696"),
+            ("memory.high", "5300000000"),
+        ] {
+            std::fs::write(work.join(file), format!("{value}\n")).expect("the workload's");
+        }
+        let script = prelude
+            .replace("/sys/fs/cgroup/", &format!("{}/", groups.display()))
+            .replace("/proc/", &format!("{}/", proc.display()));
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!("{script}trap - EXIT; noted() {{ echo \"$*\"; }}; stuck; echo stuck over"),
+            ])
+            .output()
+            .expect("bash runs");
+        assert!(ran.status.success(), "{ran:?}");
+        String::from_utf8_lossy(&ran.stdout).into_owned()
+    };
+    let directory = tempfile::tempdir().expect("a directory");
+    let said = stood(
+        directory.path(),
+        "[<0>] rwsem_down_write_slowpath+0x2a1/0x560\n[<0>] vma_link_file+0x4e/0x80\n",
+    );
+    let stack = "[<0>] rwsem_down_write_slowpath+0x2a1/0x560; [<0>] vma_link_file+0x4e/0x80";
+    assert_eq!(
+        said,
+        format!(
+            "the base's start waited: the processors' pressure: some avg10=91.00 avg60=40.00 \
+             avg300=9.00 total=31000000; full avg10=0.00 avg60=0.00 avg300=0.00 total=0 | the \
+             workload's pids.current: 19191 | the workload's memory.current: 709533696 | the \
+             workload's memory.high: 5300000000 | 1 systemd, waiting in \
+             rwsem_down_write_slowpath: {stack} | 317 systemd-journal, waiting in \
+             rwsem_down_write_slowpath: {stack} | 901 systemd-run, waiting in \
+             rwsem_down_write_slowpath: {stack} | 902 systemd-run, waiting in \
+             rwsem_down_write_slowpath: {stack} | 999 , waiting in nothing: no stack | 903 \
+             systemd-run, waiting in rwsem_down_write_slowpath: {stack}\nstuck over\n"
+        )
+    );
+    // A stack past every bound: the note ends at 8 KiB of what was read.
+    let directory = tempfile::tempdir().expect("a directory");
+    let said = stood(directory.path(), &"[<0>] x\n".repeat(4096));
+    let noted = said
+        .strip_prefix("the base's start waited: ")
+        .and_then(|rest| rest.strip_suffix("\nstuck over\n"))
+        .expect("one note");
+    assert_eq!(noted.len(), 8192, "{noted}");
 }
 
 /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification.

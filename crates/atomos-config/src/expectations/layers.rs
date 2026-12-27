@@ -133,11 +133,25 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// - `spawns` starts a process in the base, `sentinel` the unit that stands
 ///   for its services, and `stand_in` the one that stands for the
 ///   workload's;
+/// - `stuck`, where a start in the base did not end within its twenty
+///   seconds, notes once what it waited on: the processors' pressure, the
+///   workload's tasks, memory and throttle, and the name, kernel wait
+///   channel and kernel stack of PID 1, of the journal's and of the start's
+///   own processes, four of a group at most, 8 KiB at most in all -- read by
+///   bash's own words alone (`read`, `slurp`), which start no program, since
+///   a program's start is what waits: an mmap, a fork and an exit each
+///   take the write lock of the C library's mapping (`i_mmap_rwsem`), on
+///   which a fork bomb's tasks queue beside every start (V's effect of
+///   2026-12-26 failed by that wait, and its record held no stack to say
+///   so);
 /// - `attack` starts `$1` units in the workload running the script `$3`,
 ///   with `$PROPERTIES` -- kept once failed, so that one stopped by its time
 ///   is seen to have been -- after `ending` was set to end them `$2`
 ///   seconds on, each held at a FIFO of the claim's until every one has
-///   started, and then releases them together, a line each: started one
+///   started, and then releases them together, a line each -- the FIFO's
+///   path kept until the cleanup, so that a unit whose shell opens it after
+///   the release still finds it and its line (V's effect of 2026-12-26: the
+///   fourth unit found no path and bombed at once) -- started one
 ///   after another, the first bomb of the lobby's kiosk at its least memory
 ///   filled the workload's 96 tasks before the third unit could start in
 ///   it, and the attack ran short of itself; a start refused is said by its
@@ -185,8 +199,8 @@ const PRELUDE_BEGINS: &str = "set -u; \
     atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl reset-failed \
     atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; \
     timeout --foreground 5 systemctl thaw workload.slice >/dev/null 2>&1; rm -f \
-    /tmp/atomos-attack-* /dev/shm/atomos-attack-*; gone || { trap - EXIT; echo \"$unended\"; \
-    noted \"failed: $unended\"; exit 1; }; }; \
+    /tmp/atomos-attack-* /dev/shm/atomos-attack-* /run/atomos-attack-release.$$; gone || { \
+    trap - EXIT; echo \"$unended\"; noted \"failed: $unended\"; exit 1; }; }; \
     attacked() { { systemctl list-units --all --plain --no-legend --full 'atomos-attack-*' \
     2>/dev/null | awk '{ print $1 \" (\" $3 \"/\" $4 \")\" }'; for group in \
     /sys/fs/cgroup/*/atomos-attack-*.service /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! \
@@ -228,8 +242,21 @@ const PRELUDE_BEGINS: &str = "set -u; \
     refaulted() { awk '$1 == \"workingset_refault_file\" || $1 == \"workingset_refault_anon\" { \
     sum += $2 } END { print sum + 0 }' \"$base/memory.stat\"; }; \
     counted() { awk -v key=\"$2\" '$1 == key { print $2 }' \"$1\"; }; \
+    slurp() { slurped=; IFS= read -r -d '' slurped 2>/dev/null < \"$1\"; \
+    slurped=${slurped%$'\\n'}; slurped=${slurped//$'\\n'/; }; }; \
+    tasked() { slurp \"/proc/$1/comm\"; local comm=$slurped; slurp \"/proc/$1/wchan\"; local \
+    wchan=$slurped; slurp \"/proc/$1/stack\"; waited+=\" | $1 $comm, waiting in ${wchan:-nothing}: \
+    ${slurped:-no stack}\"; }; \
+    stuck() { local at procs pid n; slurp /proc/pressure/cpu; waited=\"the processors' pressure: \
+    $slurped\"; for at in pids.current memory.current memory.high; do slurp \"$work/$at\"; \
+    waited+=\" | the workload's $at: $slurped\"; done; tasked 1; for procs in \
+    /sys/fs/cgroup/*/systemd-journald.service/cgroup.procs \
+    /sys/fs/cgroup/*/*/systemd-journald.service/cgroup.procs \
+    \"$base\"/*/atomos-layers-spawn.service/cgroup.procs; do [ -e \"$procs\" ] || continue; n=0; \
+    while [ \"$n\" -lt 4 ] && read -r pid; do n=$((n + 1)); tasked \"$pid\"; done < \"$procs\"; \
+    done; noted \"the base's start waited: ${waited:0:8192}\"; }; \
     spawns() { timeout --foreground 20 systemd-run --quiet --wait --collect --slice=base-agent.slice \
-    --unit=atomos-layers-spawn /bin/true; }; \
+    --unit=atomos-layers-spawn /bin/true || { stuck; return 1; }; }; \
     sentinel() { systemd-run --quiet --collect --slice=base-agent.slice \
     --unit=atomos-layers-sentinel sleep infinity; }; \
     stand_in() { systemd-run --quiet --collect --slice=workload.slice \
@@ -251,7 +278,7 @@ fn attack_words() -> String {
          --expand-environment=no -p RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p \
          SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
          unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
-         done; rm -f \"$release\"; }}; "
+         done; }}; "
     )
 }
 
