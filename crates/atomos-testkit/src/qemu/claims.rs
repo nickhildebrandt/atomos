@@ -200,6 +200,18 @@ impl Watched<'_> {
         self.machine.said()
     }
 
+    /// Everything the machine has said once it has said each of `markers`
+    /// ([`Machine::until`]): a wait on what it says, nothing sent to it.
+    ///
+    /// # Panics
+    ///
+    /// As [`Machine::until`]: where the wait ends without all of them.
+    #[must_use]
+    #[track_caller]
+    pub fn until(&self, markers: &[&str], patience: Duration) -> String {
+        self.machine.until(markers, patience)
+    }
+
     /// What its screen shows now ([`Machine::screen`]).
     ///
     /// # Errors

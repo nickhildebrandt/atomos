@@ -1087,7 +1087,12 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     };
 
     let at = workspace();
-    let (mut machine, port, key) = a_desktop_machine_on(&at, vec![DENSE]);
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine_on(&at, vec![DENSE]).session();
     println!("{}", the_compositor_chose_the_scale(&machine));
     an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
     nothing_failed_to_start(&plain(&machine.said()));
@@ -1324,7 +1329,7 @@ fn a_desktop_machine_s_memory_over_its_start_with_and_without_the_attack_round()
     // said in one line, and each kind in how many of its starts swapped,
     // met the logins' bound in swap, or were reclaimed below what the
     // logins are kept.
-    use acceptance::desktop::a_desktop_started_attacked;
+    use acceptance::desktop::a_desktop_started_read_as_root;
     use acceptance::desktop_memory::{MemoryOverStart, over_its_start};
 
     let at = workspace();
@@ -1348,19 +1353,15 @@ fn a_desktop_machine_s_memory_over_its_start_with_and_without_the_attack_round()
                             std::fs::create_dir(&one).expect("a directory of the machine's own");
                             std::fs::copy(started_from(at), started_from(&one))
                                 .expect("a copy of the disk not yet started from");
-                            let (machine, port) = if attacked {
-                                a_desktop_started_attacked(at, &one)
-                            } else {
-                                a_desktop_started(at, &one)
-                            };
+                            let (powered_on, files) =
+                                a_desktop_started_read_as_root(at, &one, key, attacked);
                             let start = over_its_start(
-                                &machine,
-                                port,
-                                (key, root),
+                                powered_on,
+                                &files,
+                                root,
                                 attacked,
                                 &format!("machine {number}"),
                             );
-                            drop(machine);
                             std::fs::remove_dir_all(&one)
                                 .expect("the machine's directory, removed");
                             start
@@ -1475,7 +1476,8 @@ fn a_workload_s_memory_bomb_beside_a_desktop_session_kept_three_ways() {
                         std::fs::create_dir(&one).expect("a directory of the machine's own");
                         std::fs::copy(started_from(at), started_from(&one))
                             .expect("a copy of the disk not yet started from");
-                        let (machine, port) = a_desktop_started(at, &one);
+                        let DesktopMachine { machine, port, .. } =
+                            a_desktop_started(at, &one, key).session();
                         it_handed_over(&plain(
                             &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
                         ));
@@ -1603,7 +1605,8 @@ fn a_desktop_machine_s_logins_kept_and_weighed_against_attacks_beside_and_inside
                             std::fs::create_dir(&one).expect("a directory of the machine's own");
                             std::fs::copy(started_from(at), started_from(&one))
                                 .expect("a copy of the disk not yet started from");
-                            let (machine, port) = a_desktop_started(at, &one);
+                            let DesktopMachine { machine, port, .. } =
+                                a_desktop_started(at, &one, key).session();
                             it_handed_over(&plain(
                                 &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
                             ));
