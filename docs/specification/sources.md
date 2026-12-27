@@ -173,7 +173,7 @@ entered by the block that adds it.
 | [0202](../decisions/0202-atomos-s-own-power-service.md) | - | in force | REQ-PERM-149; owed: DESKTOP |
 | [0203](../decisions/0203-udf-mounted-read-only.md) | - | in force | owed: SEC, PERIPHERAL |
 | [0204](../decisions/0204-giac-through-caseval-in-a-helper-process.md) | amended 2026-12-24 | in force | owed: DESKTOP, SEC |
-| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-22 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75; owed: DESKTOP |
+| [0205](../decisions/0205-the-central-search-s-names-index.md) | amended 2026-12-22 | in force | REQ-PERM-70, REQ-PERM-71, REQ-PERM-72, REQ-PERM-73, REQ-PERM-74, REQ-PERM-75, REQ-TEXT-1; owed: DESKTOP |
 | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | amended 2026-12-22 | in force | owed: DESKTOP |
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | amended 2026-12-24 | in force | owed: DESKTOP |
@@ -248,7 +248,8 @@ entered by the block that adds it.
 | [0376](../decisions/0376-high-availability-in-the-application-one-replication-path-per-data-class.md) | amended 2026-12-26 | in force | owed: CLUSTER, STORAGE, BACKUP |
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
-| [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | - | in force | REQ-DISPLAY-12, REQ-SCENE-1, REQ-SCENE-2, REQ-SCENE-3, REQ-SCENE-4, REQ-SCENE-5, REQ-SCENE-6, REQ-SCENE-7, REQ-SCENE-8, REQ-SCENE-9, REQ-SCENE-10, REQ-SCENE-11 |
+| [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | - | in force | REQ-DISPLAY-12, REQ-SCENE-1, REQ-SCENE-2, REQ-SCENE-3, REQ-SCENE-4, REQ-SCENE-5, REQ-SCENE-6, REQ-SCENE-7, REQ-SCENE-8, REQ-SCENE-9, REQ-SCENE-10, REQ-SCENE-11, REQ-TEXT-3 |
+| [0397](../decisions/0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md) | - | in force | REQ-TEXT-1, REQ-TEXT-2, REQ-TEXT-3 |
 
 ## Settled questions
 
