@@ -59,6 +59,10 @@ fn read(path: &Path) -> Manifest {
 }
 
 /// What a package declares of its one program.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one field for each fact of the crate's manifest that is true or false, as it declares them"
+)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Declared {
     name: String,
@@ -77,6 +81,7 @@ struct Declared {
     reach: Reach,
     profile: String,
     undumpable: bool,
+    opens_beneath: bool,
 }
 
 /// What a package declares of its one tool a machine's test runs.
@@ -130,6 +135,7 @@ const FACTS: [&str; 15] = [
     "tested_on_machines",
     "profile",
     "licence",
+    "opens_beneath",
     "serves",
     "waits",
     "undumpable",
@@ -256,6 +262,7 @@ fn declared(
         reach: reach(package, carried, tested)?,
         profile: text("profile")?.unwrap_or_else(|| RELEASE.to_owned()),
         undumpable: truth("undumpable", false)?,
+        opens_beneath: truth("opens_beneath", false)?,
     };
     held_to_its_set(package, declared).map(Declaration::Program)
 }
@@ -517,6 +524,7 @@ fn written(derived: &Derived) -> String {
     \
              profile: {profile:?},
     undumpable: {undumpable},
+    opens_beneath: {opens_beneath},
 }};
 ",
             name = declared.name,
@@ -535,6 +543,7 @@ fn written(derived: &Derived) -> String {
             reach = declared.reach,
             profile = declared.profile,
             undumpable = declared.undumpable,
+            opens_beneath = declared.opens_beneath,
         );
     }
     text.push_str(
@@ -727,6 +736,7 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
             declared.identifier.as_deref()
         );
         assert_eq!(program.undumpable, declared.undumpable);
+        assert_eq!(program.opens_beneath, declared.opens_beneath);
         assert_eq!(
             program
                 .needs
@@ -885,6 +895,11 @@ const REFUSALS: [(&str, bool, &str); 21] = [
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = \"yes\"\n",
         true,
         "`tested_on_machines`, which is true or false",
+    ),
+    (
+        "role = \"app\"\nopens_beneath = \"yes\"\n",
+        true,
+        "`opens_beneath`, which is true or false",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = true\n",

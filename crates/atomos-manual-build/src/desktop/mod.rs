@@ -1011,6 +1011,7 @@ pub(crate) mod tests {
         reach: Reach::Carried,
         profile: "release",
         undumpable: false,
+        opens_beneath: false,
     };
 
     #[test]
