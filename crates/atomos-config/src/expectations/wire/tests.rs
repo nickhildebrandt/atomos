@@ -471,8 +471,11 @@ fn a_network_bound_by_the_machine_s_settings_carries_their_socket_and_tag() {
     // tagged with its VLAN id as they say, whatever the file writes.
     assert_eq!(
         super::networks(&config),
-        "uplink\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n\
-         private\tprovider\t192.168.10.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\t-\t-\n"
+        Ok(
+            "uplink\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n\
+             private\tprovider\t192.168.10.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\t-\t-\n"
+                .to_owned()
+        )
     );
 }
 

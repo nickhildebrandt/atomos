@@ -1259,6 +1259,7 @@ dependencies = [
 name = "atomos-hotplug"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "atomos-dbus",
  "atomos-error",
  "atomos-init",
