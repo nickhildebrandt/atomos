@@ -1357,6 +1357,10 @@ fn a_start_that_cannot_be_says_why() {
     std::fs::remove_file(base.join("data/key")).expect("removed");
 
     std::fs::write(base.join("data/key"), [7_u8; 32]).expect("a key");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the key file this test wrote, given its mode"
+    )]
     std::fs::set_permissions(
         base.join("data/key"),
         std::os::unix::fs::PermissionsExt::from_mode(0o600),
@@ -1391,6 +1395,10 @@ fn a_start_that_cannot_be_says_why() {
     );
     std::fs::create_dir_all(base.join("run").join(SOCKET).join("full")).expect("a directory");
     // The runtime directory the person's alone, as the provider takes it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the runtime directory this test made, the person's alone"
+    )]
     std::fs::set_permissions(
         base.join("run"),
         std::os::unix::fs::PermissionsExt::from_mode(0o700),
@@ -1426,6 +1434,10 @@ fn a_start_that_cannot_be_says_why() {
 /// modes, the mode after the start is the one found ("detect and warn,
 /// never self-repair"); closed again, the start goes on past it.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
     let opened = directory.path().join("opened");

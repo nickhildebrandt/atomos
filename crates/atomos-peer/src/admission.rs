@@ -1477,8 +1477,16 @@ mod tests {
         // A group whose processes read and whose groups cannot be listed.
         let closed = roots.groups.join("user.slice/user-1000.slice/closed");
         group(&roots, "/user.slice/user-1000.slice/closed", &[]);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the group it just made to all but a search"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o100)).expect("a mode");
         let refused = session_of(PERSON, PID, &roots);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own group again"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("a mode");
         assert!(
             matches!(&refused, Err(Refusal::Unreadable { path, .. }) if *path == closed),

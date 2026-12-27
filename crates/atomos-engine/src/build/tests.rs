@@ -1089,6 +1089,8 @@ mod programs {
         undumpable: false,
         opens_beneath: false,
         session: None,
+        acts: &[],
+        changes: &[],
     };
 
     /// A module that runs [`PLANE_PART`] on every machine: the breaker

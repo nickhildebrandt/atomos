@@ -386,8 +386,16 @@ mod tests {
         }
         let shut = at.path().join("shut");
         std::fs::create_dir(&shut).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o000)).expect("shut");
         let refused = watched(&shut.join("dbus/bus")).err();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again, to be removed"
+        )]
         std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700))
             .expect("its own again, to be removed");
         assert_eq!(refused, Some(Errno::ACCESS));

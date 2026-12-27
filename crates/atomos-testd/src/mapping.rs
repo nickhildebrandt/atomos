@@ -173,6 +173,10 @@ fn mount(argv: &[&str]) -> Result<(bool, String), String> {
 }
 
 /// A file given to the user `owner`, its group as it was.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's breaker: testd gives a file to the user a test names, on the test's order"
+)]
 fn given(path: &Path, owner: u32) -> Result<(), std::io::Error> {
     std::os::unix::fs::chown(path, Some(owner), None)
 }
@@ -581,6 +585,10 @@ mod tests {
     }
 
     /// `path` given the mode `mode`, whatever the test's mask.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn moded(path: &Path, mode: u32) {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
     }

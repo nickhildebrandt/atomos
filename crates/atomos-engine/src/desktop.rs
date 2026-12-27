@@ -923,6 +923,8 @@ pub(crate) mod tests {
         undumpable: false,
         opens_beneath: false,
         session: None,
+        acts: &[],
+        changes: &[],
     };
 
     #[test]

@@ -823,6 +823,10 @@ fn autosave_failed() {
     let (page, _) = opened(&window, &directory, "locked.txt", b"one\n");
     let path = directory.join("locked.txt");
     let mode = |path: &Path, mode: u32| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the folder and file this test made, closed to provoke"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     };
@@ -1170,6 +1174,10 @@ fn autosave_not_over_restored() {
 /// alike. Oracle: the writable one's file written a pause after its edit;
 /// no save begun for the other, which `access(2)` says is not writable,
 /// which stays modified, and no failure said.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn autosave_not_read_only() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");

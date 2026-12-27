@@ -1101,6 +1101,10 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
 /// refused by the trash. Oracle: a rare word in each name is in no entry
 /// at any level.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn no_journal_entry_names_a_person_s_file() {
     use std::os::unix::fs::PermissionsExt as _;
     let mut bus = Bus::start("portal");

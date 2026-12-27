@@ -2149,6 +2149,10 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
 /// one served only -- with a size and a hash that are not the file's.
 /// Oracle: the file kept, and `Recipes::keep_file`'s documentation.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let (key, certificate) = db_key();
@@ -2241,6 +2245,10 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
 /// hour took). Technique: state transition -- built and kept, then served
 /// to another build. Oracle: the references the serving build notes.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn what_a_recipe_kept_while_it_was_built_is_used_again_with_its_result() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let part = b"a file of the result";

@@ -1251,6 +1251,10 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
     /// REQ-CI-6205: the stage's word is read from a place of the stage's
     /// account, in which the refresh writes nothing.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_release_that_is_its_candidate_s_bytes_counts_and_one_without_a_candidate_is_said() {
         use std::os::unix::fs::PermissionsExt as _;
         let fixture = Fixture::new();

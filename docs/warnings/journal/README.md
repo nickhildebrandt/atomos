@@ -904,6 +904,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`text-editor-document-not-saved`](#text-editor-document-not-saved) | `atomos-text-editor` | A document of the Text Editor could not be saved |
 | [`text-editor-document-not-printed`](#text-editor-document-not-printed) | `atomos-text-editor` | A document of the Text Editor could not be printed |
 | [`text-editor-draft-not-written`](#text-editor-draft-not-written) | `atomos-text-editor` | A draft of the Text Editor could not be written |
+| [`text-editor-directory-exposed`](#text-editor-directory-exposed) | `atomos-text-editor` | A directory of the Text Editor is open to others |
 | [`text-editor-draft-not-deleted`](#text-editor-draft-not-deleted) | `atomos-text-editor` | A draft of the Text Editor could not be deleted |
 | [`text-editor-draft-not-listed`](#text-editor-draft-not-listed) | `atomos-text-editor` | A draft is not listed in the Text Editor's session |
 | [`text-editor-drafts-unplaced`](#text-editor-drafts-unplaced) | `atomos-text-editor` | The Text Editor keeps no drafts |
@@ -958,6 +959,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-server-certificate-standing`](#time-server-certificate-standing) | `atomos-time` | The NTS server's own certificate stands again |
 | [`time-server-certificate-unfollowed`](#time-server-certificate-unfollowed) | `atomos-time` | The NTS server cannot follow its own certificate's standing |
 | [`saved-time-failed`](#saved-time-failed) | `atomos-time` | The time saved for the next boot could not be read or saved |
+| [`saved-time-mode-departed`](#saved-time-mode-departed) | `atomos-time` | The clock file has a mode the time service does not give it |
 | [`clock-synchronised`](#clock-synchronised) | `atomos-time` | The clock is synchronised |
 | [`clock-not-synchronised`](#clock-not-synchronised) | `atomos-time` | The clock is not synchronised yet |
 | [`clock-state-unreadable`](#clock-state-unreadable) | `atomos-time` | The kernel would not say how the clock stands |
@@ -11923,6 +11925,18 @@ The Text Editor keeps the text of a document with changes not saved as a draft, 
 
 See whether ~/.local/state/atomos/text-editor may be written and its disk has room, and save the document.
 
+## text-editor-directory-exposed
+
+**A directory of the Text Editor is open to others.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b4251c5c84624b92a75092750914911f`
+
+### What it says
+
+The Text Editor makes its data directory, its drafts directory and its print settings' directory readable by their owner alone as it makes them. It found one there already with a mode that lets others reach it; the mode is never set back -- a state is set once, where it arises -- and every file the Text Editor keeps there is still written readable by its owner alone. Said once a run and directory.
+
+### What to do
+
+See who changed the directory's mode; where nothing should have, make it the person's alone (chmod 700).
+
 ## text-editor-draft-not-deleted
 
 **A draft of the Text Editor could not be deleted.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3bb4e5a6a7bf4b659b5bf8e4c9dcb2ba`
@@ -12570,6 +12584,18 @@ The time service could not read the time it saved while it ran last (systemd-tim
 ### What to do
 
 See why /var/lib/systemd/timesync/clock cannot be read or written: it is a file the service owns.
+
+## saved-time-mode-departed
+
+**The clock file has a mode the time service does not give it.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2705b3e1d9d847ab8ffbf048d0009a55`
+
+### What it says
+
+The time service makes the file it saves the time in (systemd-timesyncd's clock file) readable by every account, 0644, once, as it makes it. It found the file with another mode: another hand changed it. The mode is never set back -- a state is set once, where it arises -- and the time is saved in the file all the same. Said once a run.
+
+### What to do
+
+See who changed the mode of /var/lib/systemd/timesync/clock; where nothing should have, remove the file, and the service makes it again as it saves the time.
 
 ## clock-synchronised
 

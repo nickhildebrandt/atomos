@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
-use atomos_journal::message::time::SAVED_TIME_FAILED;
+use atomos_journal::message::time::{SAVED_TIME_FAILED, SAVED_TIME_MODE_DEPARTED};
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::Errno;
 
@@ -143,7 +143,9 @@ pub fn read(path: &Path) -> Result<Option<Moment>, Error> {
 /// there is none, everyone's to read (0644), as systemd-timesyncd makes it,
 /// and its modification time set -- on a regular file alone, opened without
 /// waiting, so that a FIFO, a socket or a device at the path is refused at
-/// once and never written through or waited on.
+/// once and never written through or waited on. A mode is set once, where
+/// the file is made: a file there already of another mode keeps it, and is
+/// answered as [`Departed`], for its caller to say.
 ///
 /// # Errors
 ///
@@ -152,8 +154,9 @@ pub fn read(path: &Path) -> Result<Option<Moment>, Error> {
 /// regular file -- what the open names, a directory, which it refuses
 /// with `EISDIR`, or a FIFO with no reader, a socket or a device with none
 /// behind it, which it refuses with `ENXIO`;
-/// [`Error::Unwritten`] where the file cannot be made or its time set.
-pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<(), Error> {
+/// [`Error::Unwritten`] where the file cannot be made, its mode read or its
+/// time set.
+pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<Option<Departed>, Error> {
     let moment = moment(at);
     bounds
         .hold(moment)
@@ -171,36 +174,72 @@ pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<(), Error> {
     // once, with `ENXIO`, as a socket's and an absent device's is; a
     // directory is refused with `EISDIR`.
     let flags = atomos_syscall::fs::OFlags::NOFOLLOW | atomos_syscall::fs::OFlags::NONBLOCK;
-    let file = match OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o644)
-        .custom_flags(flags.bits().cast_signed())
-        .open(path)
-    {
-        Ok(file) => file,
-        Err(error)
-            if [Errno::NXIO, Errno::ISDIR]
-                .iter()
-                .any(|errno| error.raw_os_error() == Some(errno.raw_os_error())) =>
-        {
-            return Err(no_file());
-        }
+    let opened = |made: bool| {
+        OpenOptions::new()
+            .write(true)
+            .create_new(made)
+            .truncate(false)
+            .mode(0o644)
+            .custom_flags(flags.bits().cast_signed())
+            .open(path)
+    };
+    let no_regular_file = |error: &std::io::Error| {
+        [Errno::NXIO, Errno::ISDIR]
+            .iter()
+            .any(|errno| error.raw_os_error() == Some(errno.raw_os_error()))
+    };
+    let (file, made) = match opened(true) {
+        Ok(file) => (file, true),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => match opened(false) {
+            Ok(file) => (file, false),
+            Err(error) if no_regular_file(&error) => return Err(no_file()),
+            Err(error) => return Err(unwritten(error)),
+        },
+        Err(error) if no_regular_file(&error) => return Err(no_file()),
         Err(error) => return Err(unwritten(error)),
     };
     // What was opened is a regular file, or nothing is set on it.
-    if !file.metadata().map_err(unwritten)?.file_type().is_file() {
+    let metadata = file.metadata().map_err(unwritten)?;
+    if !metadata.file_type().is_file() {
         return Err(no_file());
     }
-    // The mode set on the file itself: the one it is made with is masked
-    // by the service's UMask=0077, and one made before is kept. Set in the
-    // same transaction group of the pool as the time (measurement 0577), it
-    // costs no write of its own.
-    file.set_permissions(Permissions::from_mode(0o644))
-        .map_err(unwritten)?;
+    let departed = if made {
+        // The mode set on the file this save made: the one it is made
+        // with is masked by the service's UMask=0077. Set in the same
+        // transaction group of the pool as the time (measurement 0577), it
+        // costs no write of its own.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the clock file this save made, given the mode its UMask masks"
+        )]
+        file.set_permissions(Permissions::from_mode(0o644))
+            .map_err(unwritten)?;
+        None
+    } else {
+        let found = metadata.permissions().mode() & 0o7777;
+        (found != 0o644).then(|| Departed {
+            path: path.to_owned(),
+            mode: found,
+        })
+    };
     file.set_times(FileTimes::new().set_modified(at))
-        .map_err(unwritten)
+        .map_err(unwritten)?;
+    Ok(departed)
+}
+
+/// The file the time is saved in, there already with another mode than the
+/// one the service makes it with: a departure from the plan, said and never
+/// set right (CONTRIBUTING §3, "A state is set once"; D-20261223-0423-2).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{path} has the mode {mode:o}, not the 644 the time service makes it with: another hand \
+     changed it, and it is never set back; the time is saved in it all the same"
+)]
+pub struct Departed {
+    /// The file.
+    pub path: PathBuf,
+    /// Its mode.
+    pub mode: u32,
 }
 
 /// `at` as a moment of the clock, before 1970 as after it.
@@ -236,6 +275,8 @@ pub struct Saver {
     /// Whether the last try failed: a failure is said once, not each time
     /// it is tried again while it lasts.
     failing: bool,
+    /// Whether the file's departed mode is said: once a run.
+    departure_said: bool,
 }
 
 impl Saver {
@@ -248,6 +289,7 @@ impl Saver {
             bounds,
             last: None,
             failing: false,
+            departure_said: false,
         }
     }
 
@@ -317,7 +359,19 @@ impl Saver {
     fn save(&mut self, at: SystemTime, boot: Duration, journal: &mut dyn Journal) {
         self.last = Some((at, boot));
         match write(&self.path, at, self.bounds) {
-            Ok(()) => self.failing = false,
+            Ok(departed) => {
+                self.failing = false;
+                if let Some(departed) = departed
+                    && !self.departure_said
+                {
+                    journal.say(
+                        Priority::Warning,
+                        &SAVED_TIME_MODE_DEPARTED,
+                        format_args!("{departed}"),
+                    );
+                    self.departure_said = true;
+                }
+            }
             Err(error) => {
                 if !self.failing {
                     journal.say(
@@ -341,7 +395,7 @@ mod tests {
     use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use atomos_journal::message::time::SAVED_TIME_FAILED;
+    use atomos_journal::message::time::{SAVED_TIME_FAILED, SAVED_TIME_MODE_DEPARTED};
     use atomos_journal::{Priority, Recording};
 
     use super::{Error, SAVED_AGAIN_AFTER, SAVED_EVERY, Saver, moment, read, since_boot, write};
@@ -393,18 +447,67 @@ mod tests {
 
     /// Verifies: REQ-TIME-202. Technique: partition. Oracle: observation.
     #[test]
-    fn the_file_is_everyone_s_to_read_whatever_mode_it_was_made_with() {
-        // Made under the service's UMask=0077, or by another hand: 0600.
+    fn a_file_there_already_of_another_mode_is_said_and_never_set_right() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("clock");
-        std::fs::write(&path, "").expect("made");
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).expect("0600");
-        write(&path, at(TODAY, 0), Bounds::of_the_image(EPOCH)).expect("saved");
-        let mode = std::fs::metadata(&path)
-            .expect("the file")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o644);
+        let bounds = Bounds::of_the_image(EPOCH);
+        assert_eq!(write(&path, at(TODAY, 0), bounds).expect("made"), None);
+        assert_eq!(write(&path, at(TODAY, 0), bounds).expect("saved"), None);
+        for (minute, departed) in [(1, 0o600), (2, 0o666)] {
+            // Changed by another hand, which a save never sets right.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the file this test made, given another hand's mode"
+            )]
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(departed))
+                .expect("changed");
+            let departure = write(&path, at(TODAY + 60 * minute, 0), bounds)
+                .expect("saved")
+                .expect("departed");
+            assert_eq!(departure.mode, departed);
+            assert_eq!(
+                departure.to_string(),
+                format!(
+                    "{} has the mode {departed:o}, not the 644 the time service makes it with: \
+                     another hand changed it, and it is never set back; the time is saved in it \
+                     all the same",
+                    path.display()
+                )
+            );
+            let mode = std::fs::metadata(&path)
+                .expect("the file")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, departed);
+            assert_eq!(
+                read(&path).expect("read").map(|moment| moment.seconds),
+                Some(TODAY + 60 * minute)
+            );
+        }
+        // The saver says it once a run, however many saves.
+        let mut saver = Saver::new(path.clone(), bounds);
+        let mut journal = Recording::default();
+        // A save falls due once SAVED_EVERY has passed on the wall clock.
+        let every = i64::try_from(SAVED_EVERY.as_secs()).expect("an hour");
+        for round in 0..3 {
+            saver.kept(
+                true,
+                at(TODAY + every * round, 0),
+                BOOT + SAVED_EVERY * u32::try_from(round).expect("few"),
+                &mut journal,
+            );
+        }
+        assert_eq!(journal.said(), ["saved-time-mode-departed"], "{journal:?}");
+        let said = journal.of(&SAVED_TIME_MODE_DEPARTED);
+        assert_eq!(said[0].priority, Priority::Warning);
+        assert!(
+            said[0].text.contains("another hand changed it"),
+            "{journal:?}"
+        );
+        assert_eq!(
+            read(&path).expect("read").map(|moment| moment.seconds),
+            Some(TODAY + 2 * every)
+        );
     }
 
     /// Verifies: REQ-TIME-71. Technique: boundary. Oracle: specification.
@@ -471,6 +574,10 @@ mod tests {
         );
         // Nor is one written through: the file it names keeps its mode and
         // its time.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file this test made, its own alone"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("set");
         let before = std::fs::metadata(&file)
             .expect("there")

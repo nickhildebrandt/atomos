@@ -745,6 +745,25 @@ messages! {
         finding: None,
     };
 
+    /// The clock file was found with a mode other than the one the time
+    /// service makes it with.
+    SAVED_TIME_MODE_DEPARTED = Message {
+        id: 0x2705_b3e1_d9d8_47ab_8ffb_f048_d000_9a55,
+        name: "saved-time-mode-departed",
+        subject: "The clock file has a mode the time service does not give it",
+        explanation: "The time service makes the file it saves the time in \
+                      (systemd-timesyncd's clock file) readable by every \
+                      account, 0644, once, as it makes it. It found the file \
+                      with another mode: another hand changed it. The mode \
+                      is never set back -- a state is set once, where it \
+                      arises -- and the time is saved in the file all the \
+                      same. Said once a run.",
+        remedy: "See who changed the mode of /var/lib/systemd/timesync/clock; \
+                 where nothing should have, remove the file, and the service \
+                 makes it again as it saves the time.",
+        finding: None,
+    };
+
     /// `atomos-time wait` found the clock synchronised.
     CLOCK_SYNCHRONISED = Message {
         id: 0x1100_841e_c1ab_4ed8_9736_4bf6_3d96_401e,

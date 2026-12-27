@@ -1712,6 +1712,10 @@ fn journals_whose_folder_is_a_file_are_said_and_refuse_new_work() {
 /// specification (what it would remove or cut said, and what it cannot
 /// record refused).
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
     let place = Place::new(HOST);
     let runner = Arc::new(Gated::default());
@@ -2857,6 +2861,10 @@ fn a_run_that_breaks_after_it_recorded_its_end_keeps_that_end_and_the_next_work_
 /// a queued work is cancelled, a discarded one removed and a waiting one
 /// interrupted). Oracle: specification -- refused or said, each.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn journals_that_refuse_writing_are_said_as_a_work_is_cancelled_discarded_or_interrupted() {
     let place = Place::new(HOST);
     let runner = Arc::new(Gated::default());

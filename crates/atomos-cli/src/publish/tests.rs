@@ -1702,6 +1702,10 @@ fn what_the_prune_cannot_take_away_never_fails_a_publication_whose_push_succeede
     std::fs::create_dir_all(&locked).expect("made");
     std::fs::write(locked.join("held"), "").expect("written");
     let set = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test sets the mode of the directory it just made"
+        )]
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).expect("set");
     };
     set(0o500);

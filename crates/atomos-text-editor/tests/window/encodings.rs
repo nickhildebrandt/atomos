@@ -572,6 +572,10 @@ fn codes_read_only() {
 /// Technique: state transition, a file of [`every_byte`], which this
 /// process's session reads in the last resort, of mode 0444. Oracle: the
 /// bar and the banners shown, by their words, and `access(2)`'s `W_OK`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn last_resort_read_only() {
     let scratch = scratch();
     let window = window();
@@ -911,6 +915,10 @@ fn consent_held() {
 /// banner whose button saves a copy, and takes no typing; a copy saved
 /// elsewhere is theirs to change. Oracle: `access(2)`'s `W_OK` on the
 /// file, as a process that may write any file -- root's -- is told it may.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn read_only() {
     let scratch = scratch();
     let window = window();

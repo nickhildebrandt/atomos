@@ -1635,6 +1635,10 @@ fn record(libexec: &Path) -> Result<(), Failed> {
         }
     }
     let laying = TemporaryDirectory::new_in(libexec, &prefix).map_err(written(&target))?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the temporary directory just made, given the mode the installed code is read with"
+    )]
     std::fs::set_permissions(laying.path(), std::fs::Permissions::from_mode(0o755))
         .map_err(written(&target))?;
     for (path, bytes) in CODE {

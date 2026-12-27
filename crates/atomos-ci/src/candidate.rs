@@ -1181,6 +1181,10 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
     /// rustup runs, not after the tier, and writes nothing of the snapshot;
     /// a home that cannot go is said before anything is installed.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own fixture's directories, and opens them again"
+    )]
     fn a_lane_that_cannot_leave_the_stage_s_word_is_refused_before_anything_runs() {
         use std::os::unix::fs::PermissionsExt as _;
         let fixture = Fixture::new();

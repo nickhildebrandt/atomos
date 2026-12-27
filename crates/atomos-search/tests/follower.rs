@@ -458,6 +458,10 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
     let locked = [home.path().join("a-locked"), home.path().join("b-locked")];
     for directory in &locked {
         fs::create_dir(directory).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test just made, locked to provoke"
+        )]
         fs::set_permissions(directory, fs::Permissions::from_mode(0o000)).expect("locked");
     }
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
@@ -476,6 +480,10 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
     )
     .expect("ended as asked");
     for directory in &locked {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, unlocked again"
+        )]
         fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).expect("unlocked");
     }
     // The first of the two, as one thread lists them in order.
@@ -497,6 +505,10 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
 fn a_home_that_cannot_be_listed_is_said_as_the_home() {
     let home = tempfile::tempdir().expect("a home");
     let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the home this test made, locked to provoke"
+    )]
     fs::set_permissions(home.path(), fs::Permissions::from_mode(0o000)).expect("locked");
     let cache = tempfile::tempdir().expect("a cache");
     let stop = serving::stop().expect("a stop");
@@ -512,6 +524,10 @@ fn a_home_that_cannot_be_listed_is_said_as_the_home() {
         &say,
     )
     .expect("ended as asked");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the home this test made, unlocked again"
+    )]
     fs::set_permissions(home.path(), fs::Permissions::from_mode(0o700)).expect("unlocked");
     let (_, walked) = next_starting(&heard, "[search-home-walked] walked: ");
     assert!(

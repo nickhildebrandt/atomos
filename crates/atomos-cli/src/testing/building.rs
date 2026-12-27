@@ -1415,6 +1415,10 @@ pub(super) mod tests {
         let runs = root.join("test");
         let gw = root.join("gw.efi");
         let set = |path: &Path, mode| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test sets the modes of its own temporary fixtures"
+            )]
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
         };
         let entries = || {
@@ -1632,6 +1636,10 @@ pub(super) mod tests {
         let open = temporary.path().join("open");
         let keys = super::keys_beside(&open.join("prober.atomos.yaml"));
         std::fs::create_dir_all(&keys).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o777)).expect("open");
         let refused = format!(
             "{:#}",
@@ -1853,6 +1861,10 @@ pub(super) mod tests {
             );
             assert!(!keys.join(file).exists(), "{file}: nothing made");
             std::fs::write(keys.join(file), kept).expect("put back");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives the key it just wrote back its private mode"
+            )]
             std::fs::set_permissions(keys.join(file), std::fs::Permissions::from_mode(0o600))
                 .expect("the builder's alone");
         }
@@ -1892,9 +1904,17 @@ pub(super) mod tests {
         // And a half-made set that cannot be taken away.
         let partial = parent.join("prober.atomos.keys.partial");
         std::fs::create_dir_all(partial.join("inner")).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o500))
             .expect("not to be emptied");
         let refused = format!("{:#}", super::made_whole(&stuck).expect_err("stuck"));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&partial, std::fs::Permissions::from_mode(0o700))
             .expect("as it was");
         assert!(

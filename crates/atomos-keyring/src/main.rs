@@ -1077,6 +1077,10 @@ mod tests {
         let made_in = at.path().join("made");
         std::fs::create_dir(&made_in).expect("its directory");
         let (file, public) = made(&made_in);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, read-only to provoke"
+        )]
         std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
         assert_eq!(
@@ -1089,6 +1093,10 @@ mod tests {
         assert_eq!(heard.said(), [KEYRING_HANDED_OVER_LEFT_BEHIND.name]);
         assert_eq!(heard.entries[0].priority, Priority::Error);
         assert!(heard.entries[0].text.contains(&file.display().to_string()));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, its own again to be removed"
+        )]
         std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
             .expect("its own again, to be removed");
     }

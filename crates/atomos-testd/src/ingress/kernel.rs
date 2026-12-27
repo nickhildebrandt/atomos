@@ -564,6 +564,10 @@ impl Units for Machine {
         } else {
             mode | OWNER_WRITES
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a test's breaker: testd takes the owner's write from the pinned links, a test asking it to"
+        )]
         std::fs::set_permissions(&links, std::fs::Permissions::from_mode(mode)).map_err(unchanged)
     }
 

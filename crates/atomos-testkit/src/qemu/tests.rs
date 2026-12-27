@@ -1866,6 +1866,7 @@ fn a_firmware_whose_variables_are_no_store_is_not_changed_but_said() {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "made here: its own directories")]
 fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_directories() {
     use std::os::unix::fs::PermissionsExt as _;
     let temporary = tempfile::Builder::new()
@@ -1916,6 +1917,7 @@ fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_directories
 /// ids -- handed to the sandbox's program with the words it takes, and
 /// said, naming it and why, where that program could not.
 #[test]
+#[expect(clippy::disallowed_methods, reason = "made here: its own directories")]
 fn a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said() {
     use std::os::unix::fs::PermissionsExt as _;
     let temporary = tempfile::Builder::new()
