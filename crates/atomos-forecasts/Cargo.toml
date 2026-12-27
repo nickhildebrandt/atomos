@@ -81,7 +81,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # An answer packed with gzip, as MET packs it, by the one encoder
-# (C-FORMATS-1).
+# (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The TLS server of the publisher that answers every fetch at once, so that
 # the service's memory is measured at its worst.

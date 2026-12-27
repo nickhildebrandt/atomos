@@ -35,6 +35,10 @@ impl Rtnetlink {
 
     /// `message` asked with `flags`, and its acknowledgement read: the
     /// kernel's refusal said as `what`'s.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests set and take away neighbours in their namespace over route netlink, a netlink request (ci/raw-datagram-senders.tsv)"
+    )]
     pub(crate) fn requested(
         &mut self,
         message: RouteNetlinkMessage,

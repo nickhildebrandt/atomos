@@ -47,6 +47,13 @@
 //! three or none, the day no later than the grant's last. The whole row is
 //! the debt and ends as a whole; C-LISTS-1 holds its day and its row.
 //!
+//! A row may grant by place, too: the owner `test-code` grants a lift
+//! that stands in test code -- a file outside a crate's code (its `tests/`,
+//! `benches/` and `examples/`, the fuzz project) or an item `#[test]` or
+//! `#[cfg(test)]` makes a test's -- as Clippy's own `allow-print-in-tests`
+//! grants the print lints in a test, so that the tests take one grant, not
+//! a row a file. A place is no file, and no lift is held to it.
+//!
 //! The `clippy` stage gives the three lints their level itself, last on
 //! Clippy's command line, which no manifest's `[lints]`, workspace's lints
 //! or `rustflags` lowers; what the source says comes after it, and Clippy
@@ -110,6 +117,12 @@ const COLUMNS: [&str; 5] = ["kind", "item", "owners", "resolves", "why"];
 /// about.
 const LEDGERS: &str = "ci/";
 
+/// The place a row of Clippy's kinds may grant beside files and ledgers:
+/// every lift that stands in test code, a test's file or an item a test's
+/// attribute makes a test's (`syntax::is_production`,
+/// `helpers::production_lexemes`).
+pub(crate) const TEST_CODE: &str = "test-code";
+
 /// Clippy's configuration, which holds the table's refusals by path.
 pub const CLIPPY: &str = "clippy.toml";
 
@@ -129,8 +142,11 @@ const CARGO: &str = ".cargo/";
 /// The other name Clippy reads its configuration by.
 const HIDDEN_CLIPPY: &str = ".clippy.toml";
 
-/// This rule's own file, whose literals and cases name what it looks for.
-const THIS_FILE: &str = "crates/atomos-conformance/src/owners/mod.rs";
+/// This rule's own files, whose literals and cases name what it looks for.
+const THIS_FILES: [&str; 2] = [
+    "crates/atomos-conformance/src/owners/mod.rs",
+    "crates/atomos-conformance/src/owners/tests.rs",
+];
 
 /// The variable that points Clippy at another configuration.
 const CONFIGURATION_VARIABLE: &str = "CLIPPY_CONF_DIR";
@@ -144,16 +160,16 @@ const CLIPPY_GROUPS: [&str; 2] = ["style", "all"];
 /// The lint group of rustc's that holds every warning, Clippy's among them.
 const WARNINGS: &str = "warnings";
 
-/// The places the rule reads: the table and the format table with its
-/// debts (whose libraries `deny.toml`'s entries refuse too), the two files
+/// The places the rule reads: the table and the technology table with its
+/// debts (whose packages `deny.toml`'s entries refuse too), the two files
 /// they generate, the root's manifest, every Rust file that may lift a refusal and every
 /// manifest whose path dependencies `deny.toml` lets go without a version,
 /// and every configuration of Cargo's or Clippy's that could set the
 /// refusals aside.
 const PLACES: &[&str] = &[
     TABLE,
-    crate::formats::TABLE,
-    crate::formats::DEPENDENTS,
+    crate::technologies::TABLE,
+    crate::technologies::DEPENDENTS,
     LEDGERS,
     CLIPPY,
     DENY,
@@ -248,7 +264,7 @@ pub(crate) const CONTROL: &str =
 
 /// Whether `line` holds a control character but the tab, which the TOML
 /// a table's entries are written into could not hold as written: the one
-/// guard of the owner table and the format table (C-FORMATS-1).
+/// guard of the owner table and the technology table (C-TECHNOLOGIES-1).
 pub(crate) fn holds_control(line: &str) -> bool {
     line.chars()
         .any(|character| character.is_control() && character != '\t')
@@ -369,7 +385,8 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
     };
     if let Some(owner) = owners.iter().find(|owner| {
         if clippy {
-            !(is_rust(owner) || ledger(owner).is_some()) || owner.contains(char::is_whitespace)
+            !(is_rust(owner) || ledger(owner).is_some() || *owner == TEST_CODE)
+                || owner.contains(char::is_whitespace)
         } else {
             !is_crate(owner)
         }
@@ -377,7 +394,8 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
         return Err(refused(format!(
             "grants \"{owner}\", which is no {}: list them comma-separated, or `-` for none",
             if clippy {
-                "Rust file's path, nor a ledger's column, `ci/<list>.tsv:<column>`"
+                "Rust file's path, nor a ledger's column, `ci/<list>.tsv:<column>`, nor the place \
+                 `test-code`"
             } else {
                 "crate's name"
             }
@@ -387,6 +405,13 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
         return Err(refused(format!(
             "dates the crate {item}: a crate's double is a row of ci/dependencies.tsv, and a row \
              of this table carries a debt only where Clippy refuses its path"
+        )));
+    }
+    if kind != Kind::Macro && owners.iter().any(|owner| owner == TEST_CODE) {
+        return Err(refused(format!(
+            "grants the place {TEST_CODE}, which a macro's row alone may: Clippy lifts a lint for \
+             all an attribute stands on, and a place's lift is held to its rows by the macros it \
+             invokes"
         )));
     }
     let everywhere = match (clippy, resolves) {
@@ -414,7 +439,7 @@ fn row(line: &str, number: usize, listed: Option<&debt::Listed>) -> Result<Row, 
 /// The list and the column `owner` names, where it is a ledger's,
 /// `ci/<list>.tsv:<column>`: a grant of every file the column names, each
 /// for as long as its row stands, so that a debt's grant ends with its row.
-fn ledger(owner: &str) -> Option<(&str, &str)> {
+pub(crate) fn ledger(owner: &str) -> Option<(&str, &str)> {
     let (list, column) = owner.split_once(':')?;
     let named = !column.is_empty()
         && column.chars().all(|character| {
@@ -483,7 +508,7 @@ fn expanded<'a>(tree: &Tree, table: &'a Table) -> (Table, Origins<'a>, Vec<Findi
 }
 
 /// Whether `item` is a path of Rust's: words joined by `::`.
-fn is_path(item: &str) -> bool {
+pub(crate) fn is_path(item: &str) -> bool {
     item.contains("::")
         && item.split("::").all(|segment| {
             !segment.is_empty()
@@ -636,13 +661,14 @@ pub struct Fixed {
     pub unmended: Vec<Finding>,
 }
 
-/// The files the table at `table` generates, with the refusals the format
-/// table adds to its own (`formats`, [`crate::formats::refusals`]), each of
-/// `files` -- its path from the root and its text -- mended where its
+/// The files the table at `table` generates, with the refusals the
+/// technology table adds to its own (`technologies`,
+/// [`crate::technologies::refusals`]), each of `files` -- its path from the
+/// root and its text -- mended where its
 /// entries are not the tables'. Nothing is written while a row of the
 /// table is no row.
 #[must_use]
-pub fn fixed(table: &str, formats: &[Row], files: &[(&'static str, &str)]) -> Fixed {
+pub fn fixed(table: &str, technologies: &[Row], files: &[(&'static str, &str)]) -> Fixed {
     let (read, unmended) = read(table);
     let mut fixed = Fixed {
         written: Vec::new(),
@@ -651,7 +677,7 @@ pub fn fixed(table: &str, formats: &[Row], files: &[(&'static str, &str)]) -> Fi
     if !fixed.unmended.is_empty() {
         return fixed;
     }
-    let refused = with_formats(&read, formats);
+    let refused = with_technologies(&read, technologies);
     for (path, text) in files {
         let entries = if *path == DENY {
             deny_entries(&refused)
@@ -667,13 +693,13 @@ pub fn fixed(table: &str, formats: &[Row], files: &[(&'static str, &str)]) -> Fi
     fixed
 }
 
-/// `table` with the refusals of the format table, `formats`, after its own
-/// rows: what `deny.toml`'s entries are generated from. A library of a
-/// format is refused once, in the format table (C-FORMATS-1 finds a row of
-/// this table that refuses one too).
-fn with_formats(table: &Table, formats: &[Row]) -> Table {
+/// `table` with the refusals of the technology table, `technologies`, after
+/// its own rows: what `deny.toml`'s entries are generated from. A package of
+/// a technology is refused once, in the technology table (C-TECHNOLOGIES-1
+/// finds a row of this table that refuses one too).
+fn with_technologies(table: &Table, technologies: &[Row]) -> Table {
     Table {
-        rows: table.rows.iter().chain(formats).cloned().collect(),
+        rows: table.rows.iter().chain(technologies).cloned().collect(),
     }
 }
 
@@ -721,7 +747,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     }
     findings.extend(unread);
     if readable {
-        let refused = with_formats(&table, &crate::formats::refusals_of(tree));
+        let refused = with_technologies(&table, &crate::technologies::refusals_of(tree));
         for (path, entries) in [
             (CLIPPY, clippy_entries(&table)),
             (DENY, deny_entries(&refused)),
@@ -742,7 +768,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                         format!(
                             "is not what {TABLE} and {} generate: change the tables, never the \
                              entries, and run cargo xtask fix",
-                            crate::formats::TABLE
+                            crate::technologies::TABLE
                         )
                     } else {
                         format!(
@@ -768,20 +794,29 @@ fn first_difference(file: &str, mended: &str) -> usize {
         + 1
 }
 
-/// Every place that names one of Clippy's three lints of the table in a
-/// file no row of the lint's kind grants, and every grant whose file names
-/// none.
-fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
-    let (table, origins, mut findings) = expanded(tree, table);
-    let table = &table;
-    let renames = renames(tree);
-    // Each lint's granted files, and the row that first grants each.
+/// Each lint's granted files, and the row that first grants each; and the
+/// lints a row grants test code by place. A grant of a file that is not
+/// there, but one a row's pattern expanded to, is said in `findings`.
+fn granted_files<'a>(
+    tree: &Tree,
+    table: &'a Table,
+    origins: &Origins<'_>,
+    findings: &mut Vec<Finding>,
+) -> (
+    BTreeMap<&'static str, BTreeMap<&'a str, usize>>,
+    BTreeSet<&'static str>,
+) {
     let mut granted: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
+    let mut by_place: BTreeSet<&str> = BTreeSet::new();
     for row in &table.rows {
         let Some(lint) = row.kind.lint() else {
             continue;
         };
         for owner in &row.owners {
+            if owner == TEST_CODE {
+                by_place.insert(lint);
+                continue;
+            }
             granted
                 .entry(lint)
                 .or_default()
@@ -795,6 +830,17 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             }
         }
     }
+    (granted, by_place)
+}
+
+/// Every place that names one of Clippy's three lints of the table in a
+/// file no row of the lint's kind grants, and every grant whose file names
+/// none.
+fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
+    let (table, origins, mut findings) = expanded(tree, table);
+    let table = &table;
+    let renames = renames(tree);
+    let (granted, by_place) = granted_files(tree, table, &origins, &mut findings);
     let mut named: BTreeSet<(&str, &str)> = BTreeSet::new();
     // The rows whose function each file's lifts name.
     let mut reached: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
@@ -810,7 +856,7 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             }
         };
         let tokens = reading.stream();
-        let evaded = if path == THIS_FILE {
+        let evaded = if THIS_FILES.contains(&path) {
             Vec::new()
         } else {
             evasions(tokens)
@@ -826,6 +872,10 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
         }
         let mut lifts_methods = false;
         let mut lifts_types = false;
+        // The places of the file's code outside its tests, read once and
+        // where a lift a place grants asks.
+        let mut production: Option<Option<BTreeSet<(usize, usize)>>> = None;
+        let mut placed = false;
         for (lint, line, column) in lints(tokens) {
             named.insert((lint, path));
             lifts_methods |= Some(lint) == Kind::Method.lint();
@@ -834,6 +884,15 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                 .get(lint)
                 .is_some_and(|files| files.contains_key(path))
             {
+                continue;
+            }
+            if by_place.contains(lint)
+                && production
+                    .get_or_insert_with(|| outside_tests(path, bytes))
+                    .as_ref()
+                    .is_some_and(|outside| !outside.contains(&(line, column)))
+            {
+                placed = true;
                 continue;
             }
             findings.push(Finding {
@@ -846,6 +905,9 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                      owner the row names, or add the file to the row's owners with the reason"
                 ),
             });
+        }
+        if placed {
+            findings.extend(beyond_place(path, tokens, table));
         }
         if lifts_methods {
             let covered = lifted::covered(path, bytes, table, Kind::Method, &renames);
@@ -884,6 +946,85 @@ fn renames(tree: &Tree) -> lifted::Renames {
         }
     }
     renames
+}
+
+/// Every invocation in the file at `path`, whose `tokens` lift a lint by
+/// the place [`TEST_CODE`], of a macro a row of `table` refuses that grants
+/// neither that place nor the file: Clippy lifts a lint for all an
+/// attribute stands on, so a lift the place grants for one row's macros
+/// would let the file invoke every other row's -- `tracing::warn!` under a
+/// lift of `eprintln!` -- and the file is held to the place's rows. A macro
+/// is matched by its last word, as it is invoked (`warn!`), whatever path
+/// it is invoked by; one of another crate's of the same name is found too,
+/// and is renamed or lifted no place.
+fn beyond_place(path: &str, tokens: Stream<'_>, table: &Table) -> Vec<Finding> {
+    let refused: BTreeMap<&str, &Row> = table
+        .rows
+        .iter()
+        .filter(|row| {
+            row.kind == Kind::Macro
+                && !row
+                    .owners
+                    .iter()
+                    .any(|owner| owner == TEST_CODE || owner == path)
+        })
+        .filter_map(|row| row.item.rsplit("::").next().map(|last| (last, row)))
+        .collect();
+    let mut findings = Vec::new();
+    invoked(tokens, &mut |name, line, column| {
+        if let Some(row) = refused.get(name) {
+            findings.push(Finding {
+                path: path.to_owned(),
+                line,
+                column,
+                rule: ID,
+                message: format!(
+                    "invokes {name}!, which {TABLE}'s row {} refuses and grants no test code, in                      a file that lifts clippy::disallowed_macros by the place {TEST_CODE}: the                      lift would cover it, so call the owner the row names",
+                    row.line
+                ),
+            });
+        }
+    });
+    findings
+}
+
+/// Each macro `tokens` invoke, its last word, line and column, handed to
+/// `found`: a word followed by `!` and a group, within every group too.
+fn invoked(tokens: Stream<'_>, found: &mut impl FnMut(&str, usize, usize)) {
+    let trees: Vec<Token<'_>> = tokens.into_iter().collect();
+    for (index, tree) in trees.iter().enumerate() {
+        match tree {
+            Token::Group(group) => invoked(group.stream(), found),
+            Token::Ident(name)
+                if syntax::is_punct(trees.get(index + 1), '!')
+                    && matches!(trees.get(index + 2), Some(Token::Group(_))) =>
+            {
+                let (line, column) = syntax::place(name.span());
+                let word = name.as_str();
+                found(word.strip_prefix("r#").unwrap_or(word), line, column);
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The places, line and column, of the code of the file at `path` outside
+/// its tests: none for a file of tests whole, and every lexeme's of a
+/// crate's code but what a test's attribute makes a test's; nothing where
+/// the file is a crate's code no rule can read, the product's whole (fail
+/// closed): [`TEST_CODE`] grants nothing there.
+fn outside_tests(path: &str, bytes: &[u8]) -> Option<BTreeSet<(usize, usize)>> {
+    if !syntax::is_production(path) {
+        return Some(BTreeSet::new());
+    }
+    crate::helpers::production_lexemes(path, bytes, ID)
+        .ok()
+        .map(|lexemes| {
+            lexemes
+                .iter()
+                .map(|lexeme| (lexeme.line, lexeme.column))
+                .collect()
+        })
 }
 
 /// Every grant, of `granted` -- each lint's files and the row that first
@@ -1297,7 +1438,7 @@ const TYPES_WORKER_FILE: &str = "#[expect(clippy::disallowed_types, reason = \"t
 const TYPES_ALPHA_OWN: &str = "//! The window's subclass.\n\n#![expect(clippy::disallowed_types, reason = \"the template's stack\")]\n\npub struct Window {\n    pub(super) stack: TemplateChild<gtk::Stack>,\n}\n";
 
 /// The compressions' owners: the encoder's file granted a library's encoder,
-/// and a decoder of the same library granted to no file (C-FORMATS-1,
+/// and a decoder of the same library granted to no file (C-TECHNOLOGIES-1,
 /// decision 0114).
 const CODECS_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tflate2::write::GzEncoder::new\tcrates/atomos-archive-encoder/src/lib.rs\twhere-depended\tencoded by the one encoder\nmethod\tliblzma::decode_all\t-\twhere-depended\tdecoded by the one decoder\n";
 
@@ -1797,7 +1938,10 @@ pub(crate) const RULE: Rule = Rule {
                     ".cargo/config.toml",
                     "[build]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
                 ),
-                (THIS_FILE, "const VARIABLE: &str = \"CLIPPY_CONF_DIR\";\n"),
+                (
+                    THIS_FILES[0],
+                    "const VARIABLE: &str = \"CLIPPY_CONF_DIR\";\n",
+                ),
             ],
             links: &[],
         },

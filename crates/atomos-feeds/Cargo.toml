@@ -93,7 +93,7 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # A database packed with gzip, as DB-IP packs it, by the one encoder
-# (C-FORMATS-1).
+# (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # A Varlink call's parameters.
 atomos-json = { workspace = true }
