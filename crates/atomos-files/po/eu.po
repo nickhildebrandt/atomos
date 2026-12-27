@@ -409,6 +409,9 @@ msgstr "Ez da emaitzarik aurkitu"
 msgid "Trash is Empty"
 msgstr "Zakarrontzia hutsik dago"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Ez dago izardun fitxategirik"
 
