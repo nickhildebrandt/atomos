@@ -121,6 +121,10 @@ atomos-secret-patterns = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The QEMU part of the one record: its evidence's layout, the names it is
+# found by and what a test's time is spent on, one definition with the CI's
+# driver, which reads it (archreview-r41).
+atomos-test-record = { workspace = true }
 # The record each line the test daemon says travels to the harness in, read
 # by the one definition the daemon writes it by: a machine's answers read
 # from QEMU's log of the daemon's own line (docs/boot/testd.md, "Said on

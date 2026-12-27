@@ -60,13 +60,13 @@ use atomos_frametrace::run;
 use atomos_frametrace::trace;
 use atomos_statistics::{BudgetSequence, Level, Sample, Standing};
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::injection::{self, Device, Hardware, Pointing, Recording};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The requirements the claims trace to.
 pub const REQUIREMENTS: [&str; 10] = [
@@ -123,7 +123,7 @@ pub const fn claim(device: Device) -> &'static str {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(device: Device, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(device: Device, machine: &Machine, settings: &Settings) -> Conclusion {
     randomised(
         device,
         machine,
@@ -138,7 +138,7 @@ fn randomised(
     machine: &Machine,
     settings: &Settings,
     fill: impl FnOnce(&mut [u8]) -> Result<(), Errno>,
-) -> Record {
+) -> Conclusion {
     let samples = settings.samples.unwrap_or(SAMPLES);
     let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
     let (phases, unrandom) = phases(samples, fill);
@@ -185,8 +185,8 @@ fn record(
     verdict: Verdict,
     measures: Vec<Measure>,
     evidence: Vec<String>,
-) -> Record {
-    Record {
+) -> Conclusion {
+    Conclusion {
         claim: claim(device).to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -278,7 +278,7 @@ pub fn measured(
     samples: u32,
     phases: &[Duration],
     drive: &mut (impl Pointing + Recording),
-) -> Record {
+) -> Conclusion {
     let failed = |verdict, why: String| record(device, verdict, Vec::new(), vec![why]);
     // The idle baseline.
     let baseline = drive
@@ -542,7 +542,7 @@ fn judged(
     idle_frames: u32,
     motions: &Motions,
     mut evidence: Vec<String>,
-) -> Record {
+) -> Conclusion {
     let pooled = &motions.pooled;
     let answered = pooled.samples_ns().len();
     let mut measures = vec![
@@ -654,6 +654,7 @@ mod tests {
     use atomos_frametrace::marker::Marker;
     use atomos_frametrace::scene::Scene;
     use atomos_syscall_process::Errno;
+    use atomos_test_record::{Measure, Verdict};
     use proptest::prelude::*;
 
     use super::{
@@ -663,7 +664,6 @@ mod tests {
     use crate::command::Settings;
     use crate::injection::{self, Device, Drive, Pointing, Recording, TOUCHPAD_WARMING};
     use crate::machine::Machine;
-    use crate::record::{Measure, Verdict};
 
     /// What a scripted drive answers, and what it was asked.
     #[derive(Debug, Default)]
@@ -788,11 +788,11 @@ mod tests {
         }
     }
 
-    fn last(record: &crate::record::Record) -> &str {
+    fn last(record: &atomos_test_record::Conclusion) -> &str {
         record.evidence.last().map_or("", String::as_str)
     }
 
-    fn value(record: &crate::record::Record, name: &str) -> Option<i64> {
+    fn value(record: &atomos_test_record::Conclusion, name: &str) -> Option<i64> {
         record
             .measures
             .iter()
