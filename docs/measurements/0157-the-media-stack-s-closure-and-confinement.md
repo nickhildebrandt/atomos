@@ -102,6 +102,24 @@ The offline score of a user unit counts it as root's; on the machine the
 person's manager runs it as the person, and the live score is in the QEMU
 section.
 
+**Amended 2026-12-27** (block sessionunits; D-20261223-0822): the sound
+services are units of the system's manager run as each person
+(`pipewire@<uid>.service` and its two clients), no drop-in on Debian's
+user units, whose files the image no longer unpacks. The same oracle,
+`systemd-analyze security --offline=true` of systemd 257 over the unit as
+the build writes it, and of Debian's unit read as the system's:
+
+| Unit | Debian's | Confined | Ceiling |
+| --- | --- | --- | --- |
+| `pipewire@<uid>.service` | 6.9 MEDIUM | 0.8 SAFE | 1.5 |
+| `wireplumber@<uid>.service` | 7.6 EXPOSED | 1.2 OK | 1.5 |
+| `pipewire-pulse@<uid>.service` | 6.9 MEDIUM | 0.8 SAFE | 1.5 |
+
+The confined units gain what a person's manager could not lay: the
+system's baseline, the devices by `DeviceAllow=`, a network of their own
+but for WirePlumber's netlink, and the home hidden but for WirePlumber's
+state.
+
 ## On a booted machine
 
 QEMU (`a_desktop_session_plays_and_records_sound_through_its_card`): the

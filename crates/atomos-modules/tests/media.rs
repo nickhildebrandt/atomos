@@ -1,25 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The media stack (decision 0220): the one sound stack where a person's
-//! programs make sound, GStreamer with a desktop session, the codecs under
-//! patent pools with the project's consent alone, and each sound service
-//! confined.
+//! programs make sound, run for each person as units of the system's
+//! manager in the person's session slice (D-20261223-0822), GStreamer with
+//! a desktop session, and the codecs under patent pools with the project's
+//! consent alone.
 //!
 //! What is written and asked for, run against an in-memory image with a
 //! stand-in for the sandbox. Whether sound plays and records under the
-//! confinement systemd applied is the QEMU test's to ask of a booted machine with a sound
-//! card; that systemd scores each drop-in under its ceiling is the oracle's
-//! (`hardened.rs`).
+//! confinement systemd applied is the QEMU test's to ask of a booted
+//! machine with a sound card; that systemd scores each unit under its
+//! ceiling is the oracle's (`hardened.rs`).
 
 mod common;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modules::media::{
-    CONSENTED, ENVIRONMENT, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_SERVICES, packages,
+    CONSENTED, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_PROGRAMS, decoder_ranks, packages,
+    sound_units,
 };
 
 use common::files::text;
 use common::sandboxes::Recording;
+
+/// The units of the sound stack of the person `ada`, as the image holds
+/// them: each of the system's manager.
+fn sound_unit_files(uid: u32) -> Vec<String> {
+    sound_units("ada", uid)
+        .iter()
+        .map(|unit| format!("/etc/systemd/system/{}.service", unit.program.name))
+        .collect()
+}
+
+/// The user ID `ada` has on a machine of `source`: her entry's own.
+fn ada(source: &str) -> u32 {
+    let config = common::on("", source);
+    let ada = config
+        .users
+        .iter()
+        .find(|user| user.name.value == "ada")
+        .expect("ada is a person of the machine");
+    atomos_config::accounts::id(ada)
+}
 
 /// A person, and a desktop session for her.
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
@@ -55,21 +77,22 @@ fn a_machine_that_makes_no_sound_carries_no_media_stack() {
     for name in SOUND.iter().chain(FRAMEWORK).chain(CONSENTED) {
         assert!(!asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
-    for service in &SOUND_SERVICES {
-        assert!(!image.exists(&service.drop_in()), "{}", service.unit);
-        assert!(
-            service
-                .socket_drop_in()
-                .is_none_or(|socket| !image.exists(&socket)),
-            "{}",
-            service.unit
-        );
-    }
+    let sounding: Vec<&String> = image
+        .entries()
+        .keys()
+        .filter(|path| {
+            SOUND_PROGRAMS.iter().any(|sound| {
+                let stem = sound.service.word().trim_end_matches(".service");
+                path.starts_with(&format!("etc/systemd/system/{stem}@"))
+            })
+        })
+        .collect();
+    assert_eq!(sounding, Vec::<&String>::new());
 }
 
 #[test]
 fn a_sound_card_brings_the_sound_stack_and_no_media_framework() {
-    let (image, asked) = asked_and_written("", "hardware: [audio]\n");
+    let (_, asked) = asked_and_written("", "hardware: [audio]\n");
     for name in SOUND {
         assert!(asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
@@ -81,15 +104,26 @@ fn a_sound_card_brings_the_sound_stack_and_no_media_framework() {
         .expect("one step");
     assert_eq!(
         step.summary,
-        "Install the sound stack, and confine the sound services"
+        "Install the sound stack, and run the sound services for each person"
     );
     assert_eq!(
         step.inputs.get("packages").map(String::as_str),
         Some("pipewire wireplumber pipewire-pulse pipewire-alsa")
     );
-    for service in &SOUND_SERVICES {
-        assert!(image.exists(&service.drop_in()), "{}", service.unit);
+    // No person declared: the stack is there, and runs for nobody.
+    assert_eq!(step.inputs.get("persons").map(String::as_str), Some(""));
+    // A person declared: the stack runs for her.
+    let source = "hardware: [audio]\nusers:\n  - name: ada\n    service: false\n";
+    let (image, _) = asked_and_written("", source);
+    let uid = ada(source);
+    for file in sound_unit_files(uid) {
+        assert!(image.exists(&file), "{file}");
     }
+    let [step] = steps("", source).try_into().expect("one step");
+    assert_eq!(
+        step.inputs.get("persons").map(String::as_str),
+        Some(format!("ada:{uid}").as_str())
+    );
 }
 
 #[test]
@@ -125,7 +159,7 @@ fn a_desktop_session_takes_the_codecs_under_patent_pools_with_the_consent_alone(
     let [step] = steps("", DESKTOP).try_into().expect("one step");
     assert_eq!(
         step.summary,
-        "Install the sound stack and GStreamer, and confine the sound services"
+        "Install the sound stack and GStreamer, and run the sound services for each person"
     );
     assert_eq!(
         step.inputs.get("packages").cloned(),
@@ -143,34 +177,26 @@ fn a_desktop_session_takes_the_codecs_under_patent_pools_with_the_consent_alone(
 
 #[test]
 fn a_desktop_session_never_autoplugs_the_decoders_r22_18_refuses() {
-    // With the consent and without it: libvpx's decoders are the good
-    // set's, which both carry.
-    for blocks in ["", "proprietary: false\n"] {
-        let (image, _) = asked_and_written(blocks, DESKTOP);
-        let said = text(&image, ENVIRONMENT);
-        let line = said
-            .lines()
-            .find(|line| !line.starts_with('#'))
-            .expect("a setting");
-        assert_eq!(
-            line,
-            "GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE",
-            "{blocks:?}"
-        );
-        let [step] = steps(blocks, DESKTOP).try_into().expect("one step");
-        assert_eq!(
-            step.inputs.get("unranked").map(String::as_str),
-            Some("vp8dec,vp9dec,openh264dec,libde265dec")
-        );
-    }
+    // Requirement R22.18: every player's choice ranks each refused decoder
+    // NONE. Technique: the one value the session's environment carries,
+    // read back. Oracle: GStreamer's `GST_PLUGIN_FEATURE_RANK` grammar,
+    // `<feature>:<rank>` separated by commas.
+    assert_eq!(
+        decoder_ranks(),
+        "vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE"
+    );
     assert_eq!(NEVER_PLAYED_BY.len(), 4);
-    // Without a desktop session no player is there to rank them for.
-    let (image, _) = asked_and_written("", "hardware: [audio]\n");
-    assert!(!image.exists(ENVIRONMENT));
-    let [step] = steps("", "hardware: [audio]\n")
-        .try_into()
-        .expect("one step");
-    assert!(!step.inputs.contains_key("unranked"));
+    // Told to every program of the session by its unit: a shell's part
+    // here, the session's one list.
+    let image = common::build(DESKTOP, &Recording::default());
+    let panel = text(&image, "/etc/systemd/system/atomos-shell-panel.service");
+    assert!(
+        panel.contains(&format!(
+            "\nEnvironment=GST_PLUGIN_FEATURE_RANK={}\n",
+            decoder_ranks()
+        )),
+        "{panel}"
+    );
 }
 
 #[test]
@@ -181,92 +207,172 @@ fn the_packages_follow_what_the_machine_carries() {
 }
 
 #[test]
-fn each_sound_service_is_confined_with_what_it_needs() {
+fn each_sound_program_is_a_unit_of_the_system_s_manager_in_the_person_s_session_slice() {
+    // Requirement (D-20261223-0720-3, D-20261223-0822; decision 0220): the
+    // sound stack runs as the person, a unit of the system's manager in the
+    // person's root-owned session slice, started with the person's first
+    // login and ended with the last, a client bound to its server, each
+    // started again however its process ended -- a clean exit too, the
+    // person's `pkill pipewire`, after which nothing else would start it
+    // (review of 01-sessionunits, round 2, finding 1). Technique: one case
+    // a program, its unit read back whole for the lines that say so.
+    // Oracle: systemd.unit(5) (`BindsTo=`, `Wants=`, `After=`, `.wants/`),
+    // systemd.exec(5) (`User=`), systemd.service(5) (`Restart=always`:
+    // restarted on a clean exit as on a failure, never after a stop of the
+    // unit), systemd.resource-control(5) (`Slice=`, `DeviceAllow=`).
     let image = common::build(DESKTOP, &Recording::default());
-    let pipewire = text(&image, &SOUND_SERVICES[0].drop_in());
-    assert!(
-        pipewire.contains("# PipeWire moves every stream of sound and video"),
-        "{pipewire}"
-    );
-    assert!(
-        pipewire.contains(
-            "RestrictAddressFamilies=\nRestrictAddressFamilies=AF_UNIX\nPrivateNetwork=yes\n"
-        ),
-        "{pipewire}"
-    );
-    assert!(!pipewire.contains("StateDirectory="), "{pipewire}");
-    let session = text(&image, &SOUND_SERVICES[1].drop_in());
-    assert_eq!(
-        SOUND_SERVICES[1].drop_in(),
-        "/usr/lib/systemd/user/wireplumber.service.d/90-atomos-hardening.conf"
-    );
-    // PipeWire's sockets are its socket unit's: it writes nothing of the
-    // runtime directory. udev's announcements reach the host's network
-    // namespace alone; a client of PipeWire's socket, WirePlumber writes
-    // nothing there either.
-    assert!(!pipewire.contains("ReadWritePaths="), "{pipewire}");
-    assert!(
-        session.contains("RestrictAddressFamilies=AF_UNIX AF_NETLINK\n")
-            && !session.contains("PrivateNetwork=")
-            && !session.contains("ReadWritePaths=")
-            && session.ends_with("StateDirectory=wireplumber\n"),
-        "{session}"
-    );
-    let pulse = text(&image, &SOUND_SERVICES[2].drop_in());
-    for line in [
-        "ProtectHome=read-only\n",
-        "RestrictRealtime=yes\n",
-        "PrivateIPC=yes\n",
-        "InaccessiblePaths=-%t/systemd\n",
-        "ReadWritePaths=%t/pulse\n",
-        "PrivateNetwork=yes\n",
-    ] {
-        assert!(pulse.contains(line), "{line:?} in:\n{pulse}");
-    }
-    // PipeWire's locks, beside its sockets, made by its socket unit as it
-    // starts.
-    let socket = "/usr/lib/systemd/user/pipewire.socket.d/90-atomos-hardening.conf";
-    assert_eq!(SOUND_SERVICES[0].socket_drop_in().as_deref(), Some(socket));
-    let made = text(&image, socket);
-    assert!(
-        made.contains("[Socket]\n# pipewire.service locks each of its sockets by a file beside it")
-            && made.ends_with(
-                "\nExecStartPre=/usr/bin/touch %t/pipewire-0.lock %t/pipewire-0-manager.lock\n"
+    let uid = ada(DESKTOP);
+    let runtime = format!("user-runtime-dir@{uid}.service");
+    let pipewire = format!("pipewire@{uid}.service");
+    for (sound, file) in SOUND_PROGRAMS.iter().zip(sound_unit_files(uid)) {
+        let unit = text(&image, &file);
+        let name = file.rsplit('/').next().expect("a name");
+        for line in [
+            "User=ada".to_owned(),
+            format!("Slice=user-{uid}-session.slice"),
+            format!("ExecStart={}", sound.program),
+            "Restart=always".to_owned(),
+            // Its own runtime directory, named without the instance's `@`.
+            format!(
+                "RuntimeDirectory={}",
+                name.trim_end_matches(".service").replacen('@', "-", 1)
             ),
-        "{made}"
+            format!(
+                "XDG_RUNTIME_DIR=/run/{}/runtime",
+                name.trim_end_matches(".service").replacen('@', "-", 1)
+            ),
+            format!(
+                "BindPaths=/run/user/{uid}:/run/{}/runtime",
+                name.trim_end_matches(".service").replacen('@', "-", 1)
+            ),
+        ] {
+            assert!(
+                unit.lines().any(|said| said.ends_with(&line)),
+                "{line} in {file}:\n{unit}"
+            );
+        }
+        let bound = unit
+            .lines()
+            .find_map(|line| line.strip_prefix("BindsTo="))
+            .expect("bound");
+        match sound.client_of {
+            None => assert_eq!(bound, runtime, "{file}"),
+            Some(_) => assert_eq!(bound, format!("{runtime} {pipewire}"), "{file}"),
+        }
+        // After the person's own manager, whose socket the person's bus is.
+        let manager = format!("user@{uid}.service");
+        assert_eq!(
+            unit.lines().find_map(|line| line.strip_prefix("Wants=")),
+            Some(manager.as_str()),
+            "{file}"
+        );
+        assert!(
+            unit.lines()
+                .find_map(|line| line.strip_prefix("After="))
+                .is_some_and(|after| after.split(' ').any(|unit| unit == manager)),
+            "{file}:\n{unit}"
+        );
+        // The server with the person's login, a client with its server.
+        let started_with = match sound.client_of {
+            None => runtime.clone(),
+            Some(_) => pipewire.clone(),
+        };
+        assert!(
+            image.exists(&format!("/etc/systemd/system/{started_with}.wants/{name}")),
+            "{name} started with {started_with}"
+        );
+    }
+    // The server and its session manager open the sound cards and the
+    // cameras; the PulseAudio server neither.
+    let devices = |file: &str| -> Vec<String> {
+        text(&image, file)
+            .lines()
+            .filter_map(|line| line.strip_prefix("DeviceAllow="))
+            .map(str::to_owned)
+            .collect()
+    };
+    let files = sound_unit_files(uid);
+    let rows = ["char-alsa rw", "char-video4linux rw", "char-media rw"];
+    assert_eq!(devices(&files[0]), rows);
+    assert_eq!(devices(&files[1]), rows);
+    assert_eq!(devices(&files[2]), Vec::<String>::new());
+    // WirePlumber hears udev in the machine's namespace and keeps its state
+    // in the person's home; the others reach local sockets alone.
+    let wireplumber = text(&image, &files[1]);
+    assert!(
+        wireplumber.contains("RestrictAddressFamilies=AF_NETLINK AF_UNIX\n")
+            && !wireplumber.contains("PrivateNetwork=yes")
+            && wireplumber.contains(&format!(
+                "BindPaths=-/home/ada/.local/state/wireplumber:/run/wireplumber-{uid}/state/wireplumber\n"
+            )),
+        "{wireplumber}"
     );
-    // The PulseAudio server's socket unit is held to the people too, and
-    // locks nothing; WirePlumber has none, started with PipeWire.
-    let pulse = "/usr/lib/systemd/user/pipewire-pulse.socket.d/90-atomos-hardening.conf";
-    assert_eq!(SOUND_SERVICES[2].socket_drop_in().as_deref(), Some(pulse));
-    assert!(!text(&image, pulse).contains("[Socket]"));
-    assert_eq!(SOUND_SERVICES[1].socket_drop_in(), None);
+    for file in [&files[0], &files[2]] {
+        let unit = text(&image, file);
+        assert!(
+            unit.contains("RestrictAddressFamilies=AF_UNIX\n")
+                && unit.contains("PrivateNetwork=yes\n"),
+            "{unit}"
+        );
+    }
 }
 
 #[test]
-fn no_system_account_starts_a_sound_service_nor_its_socket() {
-    // Root's manager at an SSH login, a service account's, and nobody's,
-    // which `su nobody` starts: each skips every one of them. Nobody's id,
-    // 65534, is above systemd's system range, so it is named on its own.
-    let image = common::build(DESKTOP, &Recording::default());
-    let held = "\nConditionUser=!@system\nConditionUser=!nobody\n";
-    // The socket units held are the ones the claims ask after.
+fn the_place_of_wireplumber_s_state_is_made_the_person_s_before_her_login() {
+    // Requirement: a place a unit binds is made, the person's, before the
+    // unit starts (the coordinator's ruling (b) of 2026-12-23). Technique:
+    // the rules the storage module writes for a person with sound and no
+    // desktop. Oracle: tmpfiles.d(5): `d` makes a directory, and every
+    // directory between the home and the place is named, since tmpfiles
+    // would make a missing parent as root's.
+    let source = "hardware: [audio]\nusers:\n  - name: ada\n    service: false\n";
+    let (image, _) = asked_and_written("", source);
+    let rules = text(&image, atomos_modules::storage::SESSION_PLACES);
+    let made: Vec<&str> = rules
+        .lines()
+        .filter(|line| line.starts_with("d "))
+        .collect();
     assert_eq!(
-        SOUND_SERVICES
-            .iter()
-            .filter_map(atomos_modules::systemd::UserDaemon::socket_unit)
-            .collect::<Vec<_>>(),
-        atomos_config::media::SOUND_SOCKETS
+        made,
+        [
+            "d /home/ada/.local :0700 :ada :ada -",
+            "d /home/ada/.local/state :0700 :ada :ada -",
+            "d /home/ada/.local/state/wireplumber :0700 :ada :ada -",
+        ]
     );
-    for service in &SOUND_SERVICES {
-        // Under the header that says who wrote it, before anything else.
-        let laid = text(&image, &service.drop_in());
-        assert!(laid.contains(".\n[Unit]\n# "), "{laid}");
-        assert!(laid.contains(held), "{laid}");
-        if let Some(socket) = service.socket_drop_in() {
-            let laid = text(&image, &socket);
-            assert!(laid.contains(".\n[Unit]\n# "), "{laid}");
-            assert!(laid.contains(held), "{laid}");
-        }
+}
+
+#[test]
+fn a_person_of_the_sound_stack_the_planner_does_not_write_is_refused() {
+    // Requirement: the build runs only what the planner wrote, and refuses
+    // a step it did not write rather than guess at it. Technique: the
+    // planned step with each line of its persons broken in one way. Oracle:
+    // the planner's own line, `person:uid` with a number (the test above).
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+
+    let source = "hardware: [audio]\nusers:\n  - name: ada\n    service: false\n";
+    let [planned] = steps("", source).try_into().expect("one step");
+    for persons in ["ada", "ada:", "ada:a thousand", "ada:-1"] {
+        let sandbox = Recording::default();
+        let mut image = common::image();
+        let mut build = Build {
+            image: &mut image,
+            sources: &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::written::Written::default(),
+        };
+        let step = planned.clone().with("persons", persons);
+        let Err(error) = atomos_modules::media::Media.run(&step, &mut build) else {
+            panic!("{persons:?} should be refused");
+        };
+        assert!(
+            error.to_string().contains(&format!(
+                "a person of the sound stack's written {persons:?}, which the planner does not \
+                 write"
+            )),
+            "{persons:?}: {}",
+            atomos_error::said(&error)
+        );
     }
 }
