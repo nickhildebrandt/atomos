@@ -16,7 +16,7 @@
 //! systemd refuses it by hand; and every network's Kea runs on in the start
 //! it ran in, the bond's own among them.
 
-use atomos_ingress::program::instance;
+use atomos_ingress_definition::units::instance;
 
 use super::units::{PACE, Pace, Units, answered, undisturbed, within};
 use super::{Kernel, program_on};
@@ -149,7 +149,7 @@ mod tests {
         }
 
         fn digest(&mut self) -> Result<String, String> {
-            Ok(atomos_ingress::xdp::layout::COMPILER
+            Ok(atomos_ingress_definition::layout::COMPILER
                 .object_sha256
                 .to_owned())
         }

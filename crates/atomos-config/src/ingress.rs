@@ -63,8 +63,8 @@ pub fn attachments(config: &Config) -> Vec<Attachment> {
 /// and holds nothing on a running machine.
 #[must_use]
 pub fn held(attachments: &[Attachment]) -> Vec<crate::protection::Held> {
-    use atomos_ingress::program::{UNIT, instance};
-    use atomos_ingress::xdp::layout::{PINS, PINS_MOUNT};
+    use atomos_ingress_definition::layout::{PINS, PINS_MOUNT};
+    use atomos_ingress_definition::units::{UNIT, instance};
 
     use crate::protection::{Held, Layer, Taken};
 
