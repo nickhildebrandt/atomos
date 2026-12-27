@@ -1007,6 +1007,20 @@ fn check(check: &Check) -> Vec<String> {
             interface,
             networks,
         } => listed("xdp-late-port", Some(interface), networks),
+        Check::IngressCardReturned {
+            interface,
+            number,
+            vlan,
+            socket,
+        } => [
+            "xdp-card-returned",
+            interface,
+            &number.to_string(),
+            &vlan.to_string(),
+            socket,
+        ]
+        .map(str::to_owned)
+        .to_vec(),
         Check::IngressVlanRemade {
             interface,
             remaking,

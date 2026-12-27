@@ -111,12 +111,6 @@ pub use netlink_packet_route::address::AddressMessage;
 // A link's message, read by `route::link`, and the operational state the
 // kernel says a link is in (RFC 2863), which `route::KernelLink` holds.
 pub use netlink_packet_route::link::{LinkMessage, State as OperationalState};
-// A link's attributes, and its data as the port of a bond or a bridge,
-// which a caller reads of a link the kernel says beyond `route::link`'s
-// object: the address a bond holds a card by (`IFLA_BOND_SLAVE_PERM_HWADDR`).
-pub use netlink_packet_route::link::{
-    InfoBondPort, InfoPortData, InfoPortKind, LinkAttribute, LinkInfo,
-};
 // A neighbour's message, read by `route::neighbour`, and the state the
 // kernel says a neighbour is in, which `route::KernelNeighbour` holds.
 pub use netlink_packet_route::neighbour::{NeighbourMessage, NeighbourState};
