@@ -584,7 +584,9 @@ fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
         "nft list chain inet atomos output | grep -qF -- 'counter name \"clear.unbound\"' || {",
         // A counter that is not there is no count that did not grow.
         "before=$(counted) && [ -n \"$before\" ]",
-        "for zone in $(unbound-control list_auth_zones | cut -f1)",
+        // The zones Unbound lists, by the test daemon over its control
+        // socket: no image carries Debian's client (decision 0313).
+        "atomos-testd list-auth-zones) && asked=all && for zone in $zones",
         "dig +time=5 +tries=1 \"unheld-by-any-zone.$zone\"",
         "after=$(counted)",
         "[ \"$asked\" = all ] && [ \"$after\" -eq \"$before\" ]",
