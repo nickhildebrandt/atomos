@@ -16,7 +16,7 @@ kind = "own"
 
 [dependencies]
 # The ICC engine, in pure Rust (decision 0247 §10): the one reader of ICC
-# profiles (ci/formats.tsv).
+# profiles (ci/technologies.tsv).
 moxcms = { workspace = true }
 thiserror = { workspace = true }
 
