@@ -981,18 +981,17 @@ pub fn of_the_project(config: &crate::schema::Config, warning: &Warning) -> bool
     raised_in_the_project(&config.from_the_project, warning)
 }
 
-/// Whether `warning` is raised at a line of the project's file, of a
+/// Whether `warning` is raised at a place of the project's file, of a
 /// machine that takes `from_the_project` from it: at one of those values,
-/// whose place is a line of the project's file.
+/// or within one, as [`crate::schema::Config::written_in_the_project`]
+/// reads a place.
 #[must_use]
 pub fn raised_in_the_project(
     from_the_project: &[crate::project::FromTheProject],
     warning: &Warning,
 ) -> bool {
     warning.at.as_ref().is_some_and(|(field, location)| {
-        from_the_project
-            .iter()
-            .any(|owned| owned.at == *location && field.starts_with(owned.field))
+        crate::schema::written_in_the_project(from_the_project, field, *location).is_some()
     })
 }
 
@@ -1539,18 +1538,17 @@ pub fn held(
             let mut warning = said.warning.clone();
             // Said as the project's file writes it: `threats`, not the
             // machine's field it is assembled into.
-            let owned = warning.at.as_ref().and_then(|(field, location)| {
-                config
-                    .from_the_project
-                    .iter()
-                    .find(|owned| owned.at == *location && field.starts_with(owned.field))
-            });
-            if let (Some(owned), Some((field, _))) = (owned, warning.at.as_mut()) {
-                *field = format!("{}{}", owned.written, &field[owned.field.len()..]);
+            let written = warning
+                .at
+                .as_ref()
+                .and_then(|(field, location)| config.written_in_the_project(field, *location));
+            let in_the_project = written.is_some();
+            if let (Some(written), Some((field, _))) = (written, warning.at.as_mut()) {
+                *field = written;
             }
             Stopped {
                 path: path.to_owned(),
-                in_the_project: owned.is_some(),
+                in_the_project,
                 lapsed: said.lapsed.clone(),
                 warning,
             }
