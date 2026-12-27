@@ -106,6 +106,7 @@ use atomos_program_manifest::{
     User,
 };
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
+use atomos_time::hypervisor::KVM_CLOCK;
 use atomos_time::program::Context;
 
 use crate::account::{self, Account};
@@ -396,7 +397,7 @@ fn kept_by_the_time_service(
                     "# The hypervisor's clock, which Debian's own rule names /dev/ptp_kvm,\n\
                      # read by the time service's synchronising process, under its own\n\
                      # account: its group may read it, and nobody else but root.\n\
-                     SUBSYSTEM==\"ptp\", ATTR{{clock_name}}==\"KVM virtual PTP\", \
+                     SUBSYSTEM==\"ptp\", ATTR{{clock_name}}==\"{KVM_CLOCK}\", \
                      GROUP=\"{ACCOUNT}\", MODE=\"0640\"\n"
                 ),
                 because: "who reads the hypervisor's clock (time, decision 0207)".to_owned(),

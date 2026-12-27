@@ -68,7 +68,10 @@ fn a_sigterm_ends_the_round_s_long_wait_at_once() -> Result<(), Failed> {
     let code = synchronise(
         &context,
         (Ok(client), stop_signal()),
-        &mut Device::at(Path::new("/nonexistent/ptp_kvm")),
+        &mut Device::at(
+            Path::new("/nonexistent/ptp_kvm"),
+            Path::new("/nonexistent/ptp"),
+        ),
         &mut journal,
     );
     let waited = started.elapsed();
