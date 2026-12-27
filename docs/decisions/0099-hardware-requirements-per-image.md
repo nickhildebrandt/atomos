@@ -178,6 +178,11 @@ role); D-20261224-0220 (2026-12-24, roadmap M8.45: hardware fitness, below)
 >   file's `microcode`. A record that says neither is refused, naming the
 >   build to make again; a declared file without an acknowledgement
 >   acknowledges nothing, and every rule is judged all the same.
+> - **Open, by 2026-12-29: one reading of a disk's facts.** The disk's
+>   record reads its facts as `disk::Reading`, the judge's as
+>   `fact::Reading`; `fact::Reading` stays and `disk::Reading` goes, with
+>   one set of words (`not-reported`, `error`, `host`), as the first block
+>   of the next line (the coordinator's ruling of 2026-12-27).
 > - **The update stays this decision's**: it refuses only a shortfall of
 >   the minimum it adds.
 >
