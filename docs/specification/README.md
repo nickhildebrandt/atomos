@@ -117,6 +117,7 @@ status, quality, level and verification beside them.
 | SETTINGLINES | The settings a program is handed: the one form of a line for each, its reader and writer, and every service's settings read and written through it | `REQ-SETTINGLINES-<n>` | [setting-lines.md](setting-lines.md) | `atomos-setting-lines` |
 | SERVING | The event loop every program that waits on more than one thing waits on, and the serving loop on it of the socket services that serve on it: its accepting and backoff, its caps, its connections' interest, its stop and its word to the service manager | `REQ-SERVING-<n>` | [serving.md](serving.md) | `atomos-event-loop`, `atomos-serving` |
 | REVOCATION | Revocation: whether a certificate a program verifies is revoked -- Mozilla's CRLite filters and OneCRL in the machine's one list, the admission register's table of standing, and the one call's verdict | `REQ-REVOCATION-<n>` | [revocation.md](revocation.md) | `atomos-revocation`, `atomos-clubcard` |
+| SCENE | The user interface's scene: its closed set of drawing primitives, its fragments by node and its serial form | `REQ-SCENE-<n>` | [scene.md](scene.md) | `atomos-scene` |
 
 ## The integrity level of every module
 
@@ -2355,6 +2356,7 @@ at the rates that measurement assumes.
 | crates/atomos-search-feed-interface/src/frame.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | a frame written and read, bounded by a batch, so an error misreads the feed |
 | crates/atomos-search-feed-interface/src/lib.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the interface's names, bounds and the client's error |
 | crates/atomos-search-feed-interface/src/refusal.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | a refusal written and read by one definition, so an error names a refusal two ways |
+| crates/atomos-scene/ | major | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md); REQ-SCENE-7; REQ-SCENE-8 | reads a scene's serial form, one day from an application a drawing service does not trust; an error draws a window wrongly or not at all |
 | crates/atomos-search-feed/ | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the central search's one privileged step |
 | crates/atomos-search-feed/src/grant.rs | critical | [0205](../decisions/0205-the-central-search-s-names-index.md); REQ-PERM-71; REQ-PERM-72 | grants a feed only for the person's own home dataset, judged by the kernel, so an error lets a person watch another's names |
 | crates/atomos-search-feed/src/lib.rs | major | [0205](../decisions/0205-the-central-search-s-names-index.md) | the privileged program's library: its error and its two modules |
