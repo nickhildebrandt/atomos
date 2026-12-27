@@ -202,6 +202,10 @@ fn the_wait_for_the_network(port: u16, root: &Path) -> Vec<String> {
 /// Verifies: REQ-UPDATE-245. Technique: fault-injection. Oracle: observation.
 #[test]
 #[ignore = "a measurement: run it with --ignored when how far a router's trial comes before the wait for the network fails is in question (roadmap M9.98)"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_reflecting_router_on_trial_whose_uplink_never_answers_is_assessed_before_its_wait_fails() {
     // The brief trialnetwork, item 5, and its review (finding 5): where a
     // unit waited for by no target -- here the reflectors -- pulls
@@ -343,6 +347,10 @@ const UPLINK_A_WLAN: &str = "  - name: uplink\n    internet: outbound\n    range
 /// started -- the measurement the check's bound comes from
 /// (`atomos_update::networks::PATIENCE`), printed, never judged
 /// (CONTRIBUTING.md §5d rule 45).
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_networks_check_s(port: u16, root: &Path) -> String {
     let said = as_root(
         port,
@@ -416,6 +424,10 @@ const UPLINK_PASSPHRASE: &str = "uplink-wifi";
 
 /// Verifies: REQ-UPDATE-247. Technique: fault-injection. Oracle: observation.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_version_on_trial_whose_update_network_s_profile_is_none_for_its_card_falls_back() {
     // The archreview-r78 addendum's breaker (the coordinator's ruling Q1
     // (a)): a version whose network configuration is broken, with the card
