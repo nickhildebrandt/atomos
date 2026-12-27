@@ -33,15 +33,6 @@ msgstr "Overitev je spodletela.. Poskusite znova."
 msgid "Login Window"
 msgstr "Prijavno okno"
 
-msgid "Accessibility"
-msgstr "Dostopnost"
-
-msgid "Large Text"
-msgstr "Veliko besedilo"
-
-msgid "High Contrast"
-msgstr "Visok kontrast"
-
 msgid "Power Off"
 msgstr "Izklopi"
 

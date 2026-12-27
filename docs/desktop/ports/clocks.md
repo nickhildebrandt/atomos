@@ -285,7 +285,7 @@ Upstream has none. The port's:
 | `atomos-places` `tests/oracle.rs` | oracle | the zones' offsets against `zdump` (tzdata); the location table regenerated from libgweather's `Locations.xml` |
 | `fuzz/targets/check_clocks_records.rs` | fuzz | the records of §2.4 |
 | `fuzz/targets/read_places_table.rs` | fuzz | the table of §2.6, the world clock identifiers, and a search query |
-| app `tests/window.rs` (`harness = false`) | window | every face, page and dialog constructed, driven by actions and keys, drawn and compared, its accessibility tree held, nothing unnamed, the keyboard walk; dark, high contrast, German, text at 1.5 with no label cut off; the system clock's refusals |
+| app `tests/window.rs` (`harness = false`) | window | every face, page and dialog constructed, driven by actions and keys, drawn and compared, its accessibility tree held, nothing unnamed, the keyboard walk; dark and German (upstream's high-contrast style is not carried and no large-text test is made, because atomos offers no high-contrast style or text-size setting: the owner, 2026-12-26, D-20261226-1638); the system clock's refusals |
 | app unit tests | unit | the clock's timers and zone file, the zones' reading, the bell, the locale's words |
 | app `tests/translations.rs` | golden | the template made from the sources; catalogues, `LINGUAS`, `untranslated.tsv` |
 

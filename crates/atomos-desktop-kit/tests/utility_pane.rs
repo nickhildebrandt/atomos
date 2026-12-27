@@ -121,10 +121,6 @@ fn main() -> ExitCode {
         ),
         Test::new("the_pane_is_drawn_in_each_presentation", pictures_light),
         Test::new("the_pane_is_drawn_in_the_dark_style", pictures_dark),
-        Test::new(
-            "the_pane_is_drawn_in_the_high_contrast_style",
-            pictures_high_contrast,
-        ),
     ];
     Harness::new(tests)
         .run()
@@ -1017,19 +1013,6 @@ fn pictures_dark() {
     assert!(styles.is_dark());
     pictured("dark.png");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    drained();
-    unwarned();
-}
-
-fn pictures_high_contrast() {
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    pictured("high-contrast.png");
-    settings.reset("high-contrast");
     drained();
     unwarned();
 }

@@ -32,15 +32,6 @@ msgstr "Kechirasiz, bu ishlamadi. Iltimos, qayta urinib koʻring."
 msgid "Login Window"
 msgstr "Kirish oynasi"
 
-msgid "Accessibility"
-msgstr "Foydalanish imkoniyati"
-
-msgid "Large Text"
-msgstr "Katta matn"
-
-msgid "High Contrast"
-msgstr "Yuqori kontrast"
-
 msgid "Power Off"
 msgstr "O’chirish"
 

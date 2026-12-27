@@ -91,7 +91,7 @@ pub(super) fn folder_tests() -> Vec<Test> {
             half_screen,
         ),
         Test::new(
-            "the_panes_are_drawn_beside_and_as_sheets_dark_high_contrast_and_in_german",
+            "the_panes_are_drawn_beside_and_as_sheets_dark_and_in_german",
             pane_pictures,
         ),
         Test::new("a_folder_that_cannot_be_read_says_why", unreadable_folder),
@@ -865,59 +865,41 @@ fn half_screen() {
     window.destroy();
 }
 
-/// Sets the look `look` up -- the dark style, the high contrast style or
-/// the German translation -- and gives what sets it back.
+/// Sets the look `look` up -- the dark style or the German translation --
+/// and gives what sets it back.
 fn looked(look: &str) -> Box<dyn FnOnce()> {
-    match look {
-        "dark" => {
-            let styles = adw::StyleManager::default();
-            styles.set_color_scheme(adw::ColorScheme::ForceDark);
-            until("the dark style", || styles.is_dark());
-            Box::new(move || {
-                styles.set_color_scheme(adw::ColorScheme::Default);
-                drained();
-            })
-        }
-        "high-contrast" => {
-            // Without a portal, libadwaita reads the desktop's own setting.
-            let desktop = gio::Settings::new("org.gnome.desktop.a11y.interface");
-            desktop
-                .set_boolean("high-contrast", true)
-                .unwrap_or_else(|error| panic!("{}", said(&error)));
-            until("the high contrast style", || {
-                adw::StyleManager::default().is_high_contrast()
-            });
-            Box::new(move || {
-                desktop.reset("high-contrast");
-                until("the default style", || {
-                    !adw::StyleManager::default().is_high_contrast()
-                });
-            })
-        }
-        _ => {
-            let compiled = translations::compiled(
-                &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
-                messages::DOMAIN,
-                Path::new(env!("CARGO_TARGET_TMPDIR")),
-            )
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-            application::PROGRAM.translate_from(compiled.path());
-            Box::new(move || {
-                application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
-                drop(compiled);
-            })
-        }
+    if look == "dark" {
+        let styles = adw::StyleManager::default();
+        styles.set_color_scheme(adw::ColorScheme::ForceDark);
+        until("the dark style", || styles.is_dark());
+        Box::new(move || {
+            styles.set_color_scheme(adw::ColorScheme::Default);
+            drained();
+        })
+    } else {
+        let compiled = translations::compiled(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+            messages::DOMAIN,
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        application::PROGRAM.translate_from(compiled.path());
+        Box::new(move || {
+            application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+            drop(compiled);
+        })
     }
 }
 
 /// Verifies: the brief of M22.184 ("goldens of both apps in light, dark
-/// and high contrast, German") for the folder and the properties, beside
-/// the text and as bottom sheets. Technique: equivalence partitioning
+/// and high contrast, German"; high contrast dropped by the owner's
+/// D-20261226-1638) for the folder and the properties, beside the text and
+/// as bottom sheets. Technique: equivalence partitioning
 /// over the looks and the two presentations, one sheet at a time.
 /// Oracle: the golden pictures of each, and the panes' state: both
 /// beside at 1400 pixels, one sheet over the text at 500.
 fn pane_pictures() {
-    for look in ["dark", "high-contrast", "german"] {
+    for look in ["dark", "german"] {
         let restore = looked(look);
         let topic = format!("panes-{look}");
         let (window, _root) = with_project();

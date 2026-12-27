@@ -172,13 +172,6 @@ impl Window {
             ));
         }
         self.wire_keys();
-        let style = adw::StyleManager::for_display(&gtk::prelude::WidgetExt::display(self));
-        style.connect_high_contrast_notify(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |style| window.contrast(style.is_high_contrast())
-        ));
-        self.contrast(style.is_high_contrast());
         self.face_changed();
     }
 
@@ -604,20 +597,6 @@ impl Window {
             glib::Propagation::Stop
         } else {
             glib::Propagation::Proceed
-        }
-    }
-
-    /// Marks the window `high-contrast` while libadwaita's style is, for
-    /// the stylesheet's bolder world clock times (upstream's
-    /// `prefers-contrast` query, which GTK 4.18 does not read).
-    //
-    // A mirror, not a binding: a style class has no property to bind
-    // (R4.5).
-    fn contrast(&self, high: bool) {
-        if high {
-            self.add_css_class("high-contrast");
-        } else {
-            self.remove_css_class("high-contrast");
         }
     }
 

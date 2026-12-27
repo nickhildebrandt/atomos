@@ -33,15 +33,6 @@ msgstr "Échec de l’authentification. Essayez à nouveau."
 msgid "Login Window"
 msgstr "Fenêtre de connexion"
 
-msgid "Accessibility"
-msgstr "Accessibilité"
-
-msgid "Large Text"
-msgstr "Grand texte"
-
-msgid "High Contrast"
-msgstr "Contraste élevé"
-
 msgid "Power Off"
 msgstr "Éteindre"
 

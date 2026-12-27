@@ -240,8 +240,10 @@ outlives the session's own switches (item 48). No earlier format is read
 ### 2.4 Style schemes
 
 The page draws in GtkSourceView's own schemes, following the desktop's
-style: Adwaita, Adwaita-dark, and in high contrast classic and
-classic-dark (`style::scheme`). Upstream's `printing` scheme is compiled
+style: Adwaita and Adwaita-dark (`style::scheme`). Upstream's
+high-contrast style is not carried, because atomos offers no
+high-contrast style or text-size setting (the owner, 2026-12-26,
+D-20261226-1638). Upstream's `printing` scheme is compiled
 into the program's GResource (`data/resources/text-editor.gresource`,
 decision 0109), whose `resource:///de/ts13/atomos/TextEditor/styles` the
 start prepends to the scheme manager's path (`resources`), the tests'
@@ -641,8 +643,9 @@ port's:
   (`fuzz/Cargo.toml`);
 - app: `tests/window.rs` with its parts in `tests/window/*.rs`, a
   `harness = false` target on a headless display: the window in English,
-  dark, high-contrast, with Vim's status bar, at a text scale of 1.5, in
-  German and without documents; the keyboard walk; the properties panel,
+  dark, with Vim's status bar, in German and without documents (no
+  high-contrast or large-text test is made, as no such style is carried,
+  section 2.4); the keyboard walk; the properties panel,
   the preferences, the language and encoding dialogs, the search bar and
   the shortcuts dialog; every key of the table reaching an action and none
   of the system's taken; the desktop's schemes; every enumeration nick against
@@ -670,9 +673,9 @@ port's:
   documents refilling the open popover, the languages offered first, a
   session alone quitting nothing). Reference pictures and
   accessibility trees are under `tests/golden/<topic>/`: pictures and trees
-  for `window`, `dark`, `high-contrast`, `vim`, `empty`, `german` and
-  `search`, a picture for `large-text`, trees for `preferences`,
-  `properties`, `shortcuts`, `language-dialog` and `encoding-dialog`;
+  for `window`, `dark`, `vim`, `empty`, `german` and `search`, trees for
+  `preferences`, `properties`, `shortcuts`, `language-dialog` and
+  `encoding-dialog`;
 - translations: `tests/translations.rs` holds the template to the sources,
   every catalogue to the template, `po/untranslated.tsv` to the template's
   order and `po/LINGUAS` to the complete languages (section 8);
@@ -724,9 +727,9 @@ port's:
   (`editor-theme-selector`, `style-variant`, `style-scheme`,
   `recolor-window`, `show-grid`, the Builder and Peninsula schemes): no
   app of the atomos Desktop sets its own colour scheme (the owner,
-  2026-12-20). The page follows the desktop: Adwaita and Adwaita-dark,
-  classic and classic-dark in high contrast (`style::scheme`). The grid
-  went with the view settings no one asked for.
+  2026-12-20). The page follows the desktop: Adwaita and Adwaita-dark
+  (`style::scheme`). The grid went with the view settings no one asked
+  for.
 - **Diagnostic data in About** (`editor-application-actions.c:132-150`): it
   dumps every setting and the Documents path with the user name (item 86).
 - **macOS and Windows code** (`data/macos/`, `win32.rc.in`, `#ifdef`
@@ -1240,8 +1243,8 @@ Found while the window tests were written:
 111. **F** (insp.) `src/style.css` uses `@media (prefers-contrast: more)`,
      which GTK 4.18 does not read ("Unknown @ rule"): the high contrast
      rule of the scheme previews never applies there. Port: gone with the
-     scheme previews (section 9); the page itself draws in classic and
-     classic-dark in high contrast (`style::scheme`).
+     scheme previews (section 9); the high-contrast style is not carried
+     (section 2.4).
 112. **D** (insp.) the position over the text after a jump shows only while
      line numbers are shown (`editor-page.c:302`); with line numbers and the
      status bar both hidden (the defaults) a jump shows no position at all.

@@ -11,14 +11,13 @@
 //! and every bar stands for one hour: the graph ends where MET's hourly
 //! steps end, and the daily view shows the days beyond.
 //!
-//! Upstream drew 24 hourly entries as widgets above a Cairo curve; here
-//! the graph is one widget drawn with GSK's paths, over 48 hours, and the
-//! band and the bars are new (decision 0206 point 7). Its colours are the
+//! Upstream drew 24 hourly entries as widgets above a Cairo curve; here the
+//! graph is one widget drawn with GSK's paths, over 48 hours, and the band
+//! and the bars are new (decision 0206 point 7). Its colours are the
 //! stylesheet's (two style nodes, `temperature-line` and
 //! `precipitation-bar`, read and never shown), its text the widget's own
-//! colour and font, so that the dark, high-contrast and large-text styles
-//! change it (R11.6). Its rows are as tall as the font's lines, so that a
-//! larger text does not overlap.
+//! colour and font, so that the dark style changes it. Its rows are as tall
+//! as the font's lines, so that a larger text does not overlap.
 //!
 //! Time runs from the start of the text: from right to left where the
 //! text does (R5).

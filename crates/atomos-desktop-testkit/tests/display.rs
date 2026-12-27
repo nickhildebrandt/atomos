@@ -44,16 +44,9 @@ const OUTCOME: &str = "ATOMOS_DESKTOP_TEST_OUTCOME";
 const FAILED: &str = "ATOMOS_DESKTOP_TEST_FAILED";
 
 /// [`FAILED`]'s value for the run of the two whose harness has no language
-/// to bind again, on a machine without the desktop's accessibility schema:
-/// what the harness puts back after a failed test is what it has.
+/// to bind again: what the harness puts back after a failed test is what
+/// it has.
 const BARE: &str = "bare";
-
-/// The schema of the desktop's accessibility settings, which the harness
-/// resets after a failed test where it is installed.
-const ACCESSIBILITY: &str = "org.gnome.desktop.a11y.interface";
-
-/// The data directories of the bare run: none that holds a schema.
-const NO_DATA: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-no-data");
 
 /// What the two tests of a failed test's windows share in their names, and
 /// a run of them alone is filtered by.
@@ -182,7 +175,7 @@ fn main() -> ExitCode {
         .environment("XDG_CACHE_HOME", CACHE)
         .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
     if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
-        harness.environment("XDG_DATA_DIRS", NO_DATA)
+        harness
     } else {
         harness.language(spoken)
     }
@@ -1556,12 +1549,6 @@ fn failing_window() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
     gtk::Widget::set_default_direction(gtk::TextDirection::Rtl);
-    let accessibility = accessibility_settings();
-    if let Some(settings) = &accessibility {
-        settings
-            .set_boolean("high-contrast", true)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    }
     spoken(Path::new("/elsewhere"));
     assert!(
         std::env::var_os(FAILED).is_none(),
@@ -1569,27 +1556,15 @@ fn failing_window() {
     );
     styles.set_color_scheme(adw::ColorScheme::Default);
     gtk::Widget::set_default_direction(gtk::TextDirection::Ltr);
-    if let Some(settings) = &accessibility {
-        settings.reset("high-contrast");
-    }
     window.destroy();
     assert!(!gtk::Window::list_toplevels().contains(window.upcast_ref()));
-}
-
-/// The desktop's accessibility settings, where their schema is installed.
-fn accessibility_settings() -> Option<gtk::gio::Settings> {
-    gtk::gio::SettingsSchemaSource::default()
-        .and_then(|source| source.lookup(ACCESSIBILITY, true))
-        .map(|_| gtk::gio::Settings::new(ACCESSIBILITY))
 }
 
 /// The windows a test left as it failed are gone before the next test runs:
 /// in a run of the two tests alone, the first fails with its window
 /// presented, and the second, this one, finds no window -- and the style,
-/// the high contrast, the text direction and the language put back, the
-/// language where the harness has one to bind again: in the bare run
-/// ([`BARE`]) it has none, and the accessibility schema it resets is not
-/// installed.
+/// the text direction and the language put back, the language where the
+/// harness has one to bind again: in the bare run ([`BARE`]) it has none.
 fn failed_windows() {
     if let Some(mode) = std::env::var_os(FAILED) {
         let bare = mode == BARE;
@@ -1609,17 +1584,11 @@ fn failed_windows() {
         };
         assert_eq!(SPOKEN.with_borrow(Clone::clone).as_deref(), Some(spoken));
         assert_eq!(gtk::Widget::default_direction(), gtk::TextDirection::Ltr);
-        let accessibility = accessibility_settings();
-        assert_eq!(accessibility.is_none(), bare, "the accessibility schema");
-        if let Some(settings) = accessibility {
-            assert!(!settings.boolean("high-contrast"), "high contrast left on");
-        }
         return;
     }
     let binary =
         std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // The run with the harness's language and the machine's schemas, and
-    // the bare one.
+    // The run with the harness's language, and the bare one.
     for mode in ["1", BARE] {
         // Under the system's temporary directory (`nothing_left`, above), in a
         // run of the harness's own that dies with this one.

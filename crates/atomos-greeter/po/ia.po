@@ -33,15 +33,6 @@ msgstr "Pardono, isso non functiona. Tenta de novo."
 msgid "Login Window"
 msgstr "Fenestra de connexion"
 
-msgid "Accessibility"
-msgstr "Accessibilitate"
-
-msgid "Large Text"
-msgstr "Texto grande"
-
-msgid "High Contrast"
-msgstr "Contrasto elevate"
-
 msgid "Power Off"
 msgstr ""
 

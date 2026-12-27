@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "உள்புகு சாளரம்"
 
-msgid "Accessibility"
-msgstr "அணுகல்"
-
-msgid "Large Text"
-msgstr "பெரிய உரை"
-
-msgid "High Contrast"
-msgstr "அதிக முறண்"
-
 msgid "Power Off"
 msgstr ""
 

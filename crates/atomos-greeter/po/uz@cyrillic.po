@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "Кириш Ойнаси"
 
-msgid "Accessibility"
-msgstr "Махсус имкониятлар"
-
-msgid "Large Text"
-msgstr "Катта матн"
-
-msgid "High Contrast"
-msgstr "Юқори контрастли"
-
 msgid "Power Off"
 msgstr ""
 

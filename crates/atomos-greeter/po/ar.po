@@ -33,15 +33,6 @@ msgstr "للأسف لم يُفلح هذا. أعِد المحاولة."
 msgid "Login Window"
 msgstr "نافذة الولوج"
 
-msgid "Accessibility"
-msgstr "الإتاحة"
-
-msgid "Large Text"
-msgstr "نص كبير"
-
-msgid "High Contrast"
-msgstr "تباين عال"
-
 msgid "Power Off"
 msgstr ""
 

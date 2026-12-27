@@ -2111,8 +2111,7 @@ fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_
 
 // --- a context menu at every scale -----------------------------------------------
 
-/// Set in the context menu test's client process: the factor its text is
-/// scaled by.
+/// Set in the context menu test's client process, whatever its value.
 const CONTEXT: &str = "ATOMOS_COMPOSITOR_TEST_CONTEXT_MENU";
 
 /// The context menu test's screen: 960x720 pixels, which 1.25 and 2
@@ -2133,9 +2132,8 @@ const COLUMN: i32 = 15;
 /// made and opened as every app makes and opens it
 /// (`atomos_desktop_kit::menu::context` and `menu::open`) -- GTK adds its
 /// separators after it is made --, its items drawn in [`ITEM`]. Once the
-/// menu is drawn it says it as [`said_menu`] words it. Its text is scaled
-/// by `text` halves, as the desktop's large text sets it. It says `ready`
-/// once its window has the focus, and opens the menu on F10.
+/// menu is drawn it says it as [`said_menu`] words it. It says `ready` once
+/// its window has the focus, and opens the menu on F10.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -2144,12 +2142,10 @@ const COLUMN: i32 = 15;
     clippy::disallowed_methods,
     reason = "the test client builds the menu and the button the compositor's context menu test reads, as GTK lets any app (ci/owners.tsv)"
 )]
-fn context_client(text: i32) {
+fn context_client() {
     use gtk::gio::prelude::ActionMapExt as _;
 
     adw::init().expect("libadwaita on the compositor's display");
-    let settings = gtk::Settings::default().expect("GTK's settings");
-    settings.set_gtk_xft_dpi(96 * 1024 * text / 2);
     let provider = gtk::CssProvider::new();
     provider.load_from_string("popover.menu modelbutton { background: #2ec27e; }");
     gtk::style_context_add_provider_for_display(
@@ -2326,30 +2322,24 @@ fn said_menu(menu: &gtk::PopoverMenu, made: i32, shown: i32) {
     }
 }
 
-/// Verifies: R23.18. Technique: partition by scale (1, 1.25, 2) and by the
-/// text's size (its own, large). Oracle: the test kit's check on the
-/// client's menu, its content as it was made and first shown, the
-/// configure the compositor sent against the size the menu asked for, and
-/// the menu's pixels on the screen.
+/// Verifies: R23.18. Technique: partition by scale (1, 1.25, 2). Oracle:
+/// the test kit's check on the client's menu, its content as it was made
+/// and first shown, the configure the compositor sent against the size the
+/// menu asked for, and the menu's pixels on the screen.
 ///
 /// The kit's context menu, opened by a key as soon as it is made, its
 /// content growing after it is made, is first shown with that content,
 /// configured at the size it asks for and drawn whole: its last item ends
 /// as far above its lower edge as its first begins below its upper one,
-/// on the client's word and on the screen, at every scale and at large
-/// text.
+/// on the client's word and on the screen, at every scale.
 #[test]
 fn a_context_menu_ends_as_far_below_its_last_item_as_above_its_first_at_every_scale() {
-    if let Some(text) = std::env::var_os(CONTEXT) {
-        context_client(
-            text.to_str()
-                .and_then(|text| text.parse().ok())
-                .expect("a text factor in halves"),
-        );
+    if std::env::var_os(CONTEXT).is_some() {
+        context_client();
         return;
     }
-    for (value, text) in [(120, "2"), (150, "2"), (240, "2"), (120, "3")] {
-        context_menu_at(value, text);
+    for value in [120, 150, 240] {
+        context_menu_at(value);
     }
 }
 
@@ -2367,9 +2357,8 @@ fn f10_pressed(session: &mut Session<Headless>) {
     }
 }
 
-/// The context menu test at `value` 120ths, the client's text scaled by
-/// `text` halves.
-fn context_menu_at(value: u32, text: &str) {
+/// The context menu test at `value` 120ths.
+fn context_menu_at(value: u32) {
     let scale = Scale::from_120ths(value).expect("a scale");
     let (width, height) = CONTEXT_SIZE;
     let (runtime, listener) = listening();
@@ -2389,7 +2378,7 @@ fn context_menu_at(value: u32, text: &str) {
         &runtime,
         &runtime.path().join("wayland-0"),
         "a_context_menu_ends_as_far_below_its_last_item_as_above_its_first_at_every_scale",
-        (CONTEXT, text),
+        (CONTEXT, "1"),
     );
     let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
     let mut lines: Vec<String> = Vec::new();
@@ -2419,7 +2408,7 @@ fn context_menu_at(value: u32, text: &str) {
     let pixels = session.screen().read().expect("the screen read back");
     let ending = ended(child);
     let _joined = reader.join();
-    let told = format!("at {scale}, text {text} halves: the client said {lines:?} and {ending}");
+    let told = format!("at {scale}: the client said {lines:?} and {ending}");
     assert!(ready, "the client never had the focus {told}");
     assert!(measured, "the client measured no menu {told}");
     assert!(settled, "the menu's picture never held {told}");

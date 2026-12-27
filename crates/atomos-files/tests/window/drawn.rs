@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The window as it is drawn and read: a folder in the grid and in the
-//! list, an empty folder, its dark, high-contrast and German pictures, its
-//! narrowest and widest sizes, the accessibility trees, the keyboard's walk
-//! through it, the shortcuts and about dialogs, the desktop's interaction
-//! patterns, the schema's enumerations, the templates' and documentation's
-//! form, and the command line.
+//! list, an empty folder, its dark and German pictures, its narrowest and
+//! widest sizes, the accessibility trees, the keyboard's walk through it,
+//! the shortcuts and about dialogs, the desktop's interaction patterns, the
+//! schema's enumerations, the templates' and documentation's form, and the
+//! command line.
 
 use std::path::{Path, PathBuf};
 
@@ -38,7 +38,6 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_speaks_german", german),
         Test::new("the_dark_style_is_drawn", dark),
-        Test::new("the_high_contrast_style_is_drawn", high_contrast),
         Test::new("the_window_keeps_every_pattern_of_the_desktop", conforms),
         Test::new(
             "the_window_at_its_narrowest_and_widest_fits_and_is_drawn",
@@ -318,20 +317,6 @@ fn dark() {
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    drained();
-}
-
-/// The high contrast style, which libadwaita reads from the desktop's own
-/// setting without a portal.
-fn high_contrast() {
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    drawn_in("high-contrast");
-    settings.reset("high-contrast");
     drained();
 }
 

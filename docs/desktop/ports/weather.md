@@ -153,10 +153,12 @@ the tree like every start line.
   rows with their upstream lines, property tests, the measurement-system
   oracle against glibc's locale sources.
 - `atomos-weather`: window tests on the harness (every view and dialog
-  built, keys pressed, reference pictures in English, German, dark, high
-  contrast, large text and at 360x294; accessibility trees; conformance),
-  the search provider and the date menu's entry over the private bus, the
-  translations, the command line.
+  built, keys pressed, reference pictures in English, German, dark and at
+  360x294; accessibility trees; conformance), the search provider and the
+  date menu's entry over the private bus, the translations, the command
+  line. Upstream's high-contrast style is not carried and no large-text
+  test is made, because atomos offers no high-contrast style or text-size
+  setting (the owner, 2026-12-26, D-20261226-1638).
 - Fuzz: `read_forecasts_answer`, `read_forecasts_call`,
   `read_forecasts_kept`, `read_forecasts_state`, `read_weather_forecast`,
   `read_places_table`.

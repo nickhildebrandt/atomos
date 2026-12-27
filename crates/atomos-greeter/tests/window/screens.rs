@@ -187,7 +187,7 @@ fn every_act_is_reached_by_the_keys() {
         Some(format!("{GROUP}.back"))
     );
     // Each person is a row Enter chooses; "Not listed?" and the top bar's
-    // menus take the focus.
+    // menu take the focus.
     let list = rig.window.people_list();
     let mut index = 0;
     while let Some(row) = list.row_at_index(index) {
@@ -200,7 +200,7 @@ fn every_act_is_reached_by_the_keys() {
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::MenuButton>().ok())
         .collect();
-    assert_eq!(buttons.len(), 2, "the accessibility and power menus");
+    assert_eq!(buttons.len(), 1, "the power menu");
     for button in &buttons {
         assert!(reachable(button.upcast_ref()));
         assert!(button.menu_model().is_some());

@@ -33,15 +33,6 @@ msgstr "كەچۈرۈڭ، ئىشلىمىدى. قايتا سىناڭ."
 msgid "Login Window"
 msgstr "كىرىش كۆزنىكى"
 
-msgid "Accessibility"
-msgstr "ياردەم ئىقتىدارى"
-
-msgid "Large Text"
-msgstr "چوڭ تېكىست"
-
-msgid "High Contrast"
-msgstr "يۇقىرى سېلىشتۇرما"
-
 msgid "Power Off"
 msgstr "توكنى ئۈز"
 

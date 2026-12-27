@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "Innloggingsvindauge"
 
-msgid "Accessibility"
-msgstr ""
-
-msgid "Large Text"
-msgstr "Stor tekst"
-
-msgid "High Contrast"
-msgstr "Høg kontrast"
-
 msgid "Power Off"
 msgstr ""
 

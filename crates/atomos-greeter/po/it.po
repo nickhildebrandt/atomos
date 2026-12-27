@@ -33,15 +33,6 @@ msgstr "Errore nell'autenticazione. Provare di nuovo."
 msgid "Login Window"
 msgstr "Finestra di accesso"
 
-msgid "Accessibility"
-msgstr "Accessibilità"
-
-msgid "Large Text"
-msgstr "Caratteri grandi"
-
-msgid "High Contrast"
-msgstr "Contrasto elevato"
-
 msgid "Power Off"
 msgstr "Spegni"
 

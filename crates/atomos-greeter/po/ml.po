@@ -33,15 +33,6 @@ msgstr "ക്ഷമിക്കണം, അതു ശരിയല്ല. ദയ�
 msgid "Login Window"
 msgstr "പ്രവേശന ജാലകം"
 
-msgid "Accessibility"
-msgstr "ആക്സസിബിളിറ്റി"
-
-msgid "Large Text"
-msgstr "വലുപ്പത്തിലുളള ടെകസ്റ്റിന്റെ ശൈലി"
-
-msgid "High Contrast"
-msgstr "ഹൈ കോണ്ട്രാസ്റ്റ്"
-
 msgid "Power Off"
 msgstr ""
 

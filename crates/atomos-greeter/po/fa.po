@@ -33,15 +33,6 @@ msgstr "متاسفانه اثری نداشت! لطفاً دوباره تلاش �
 msgid "Login Window"
 msgstr "پنجرهٔ ورود به سامانه"
 
-msgid "Accessibility"
-msgstr "دسترسی‌پذیری"
-
-msgid "Large Text"
-msgstr "متن درشت"
-
-msgid "High Contrast"
-msgstr "کنتراست بالا"
-
 msgid "Power Off"
 msgstr "خاموش کردن"
 

@@ -33,15 +33,6 @@ msgstr "त्यो कार्य भएन : पुन प्रयास �
 msgid "Login Window"
 msgstr "सञ्झ्याल लगइन गर्नुहोस्"
 
-msgid "Accessibility"
-msgstr "पहुँचता"
-
-msgid "Large Text"
-msgstr "ठूलो पाठ शैली"
-
-msgid "High Contrast"
-msgstr "उच्च व्यतिरेक"
-
 msgid "Power Off"
 msgstr "पावर बन्द"
 

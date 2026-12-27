@@ -817,15 +817,6 @@ fn pictures() {
     picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drawn(&wide, "operations-sidebar", "dark.png");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    let contrast = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    contrast
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until_undrained("high contrast", || styles.is_high_contrast());
-    picture::presented(&wide).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    drawn(&wide, "operations-sidebar", "high-contrast.png");
-    contrast.reset("high-contrast");
-    until_undrained("normal contrast", || !styles.is_high_contrast());
     for operation in &started {
         operation.finish();
     }

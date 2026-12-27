@@ -33,15 +33,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "Најавен прозорец"
 
-msgid "Accessibility"
-msgstr ""
-
-msgid "Large Text"
-msgstr "Голем текст"
-
-msgid "High Contrast"
-msgstr "Висок контраст"
-
 msgid "Power Off"
 msgstr ""
 

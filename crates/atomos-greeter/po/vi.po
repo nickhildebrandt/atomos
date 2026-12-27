@@ -33,15 +33,6 @@ msgstr "Rất tiếc, không được. Vui lòng thử lại."
 msgid "Login Window"
 msgstr "Cửa sổ Đăng nhập"
 
-msgid "Accessibility"
-msgstr "Khả năng truy cập"
-
-msgid "Large Text"
-msgstr "Chữ lớn"
-
-msgid "High Contrast"
-msgstr "Tương phản cao"
-
 msgid "Power Off"
 msgstr "Tắt máy"
 

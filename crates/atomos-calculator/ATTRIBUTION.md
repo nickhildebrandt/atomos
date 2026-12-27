@@ -51,7 +51,8 @@ Adwaita Icon Template's metadata naming CC-BY-SA-4.0.
   XML in `data/ui/`; the history's, `history-view.blp` and
   `history-entry.blp`, were written anew for the history pane that
   replaced the tape.
-- **Assets**: the stylesheet `src/ui/style.css` as `data/style.css`; the
+- **Assets**: the stylesheet `src/ui/style.css` as `data/style.css`, but
+  for its high-contrast media queries; the
   app icons `org.gnome.Calculator.svg` and `org.gnome.Calculator-symbolic.svg`
   under `data/icons/`.
 - **Data**: the settings schema, the desktop entry and the AppStream
@@ -68,6 +69,9 @@ The engine, upstream's `lib/`, is ported in the sibling crate
   interface and its settings keys.
 - The GNOME Shell search provider (`search-provider/`).
 - The GCalc library (`gcalc/`) and `gci`.
+- The high-contrast rules of `src/ui/style.css`, written there as media
+  queries: atomos offers no high-contrast style (the owner, 2026-12-26,
+  D-20261226-1638).
 - `gcalccmd`, the interactive prompt; `--solve` remains.
 - The Mallard help pages (`help/`).
 - The screenshots, the release history and the Devel icon.

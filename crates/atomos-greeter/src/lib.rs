@@ -14,7 +14,7 @@
 //!   people, a person's prompt, the daemon's notes, a failure, a wait, the
 //!   session started.
 //! - The window ([`window`]) is GNOME's login screen: the top bar with the
-//!   clock and the accessibility and power menus ([`power`]), the list of
+//!   clock and the power menu ([`power`]), the list of
 //!   people, and the prompt (`atomos_login_client::prompt`, which the lock
 //!   screen shares), whose entry is emptied on every change of what is
 //!   shown.

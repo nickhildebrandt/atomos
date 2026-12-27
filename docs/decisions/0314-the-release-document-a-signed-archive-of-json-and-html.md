@@ -1,6 +1,7 @@
 # 0314 -- The release document: a signed archive of JSON and HTML
 
-**Date:** 2026-12-23 · **Status:** amended 2026-12-24 by 0353; accepted
+**Date:** 2026-12-23 · **Status:** amended 2026-12-24 by 0353 and
+2026-12-27 by the owner's D-20261226-1638; accepted
 2026-12-23, the builder's design within the owner's decision (voice,
 2026-12-23 07:42,
 D-20261223-0742-9: "Typst goes completely. Every release's project
@@ -26,7 +27,16 @@ document has nothing left to except, because atomos writes no PDF of a
 release document at all · **Roadmap:** M14.1, M14.3, M14.25-M14.34,
 M14.52-M14.54, M7.25, M9.61, M14.23, M14.38, M14.44, M17.10 ·
 **Amended by:** [0353](0353-the-composite-signature-s-forms.md) (the
-context's spelling, the fingerprint's digest, one key file)
+context's spelling, the fingerprint's digest, one key file); the owner's
+D-20261226-1638 (2026-12-27: no accessibility rules, no text equivalent for
+screen readers)
+
+> **Amended 2026-12-27** (the owner, voice, 2026-12-26 16:38,
+> D-20261226-1638; roadmap M22.630, M14.34): nothing for blind, deaf or
+> otherwise disabled people is built, planned or tested. The document is
+> not held to WCAG 2.2 AA, its figures carry no text equivalent for screen
+> readers, and its conformance asks atomos's structure rules alone; where
+> this record says otherwise below, this amendment stands.
 
 ## Context
 

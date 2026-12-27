@@ -33,15 +33,6 @@ msgstr "Helaas, dat is niet gelukt. Probeer het opnieuw."
 msgid "Login Window"
 msgstr "Aanmeldvenster"
 
-msgid "Accessibility"
-msgstr "Toegankelijkheid"
-
-msgid "Large Text"
-msgstr "Grote tekst"
-
-msgid "High Contrast"
-msgstr "Hoog contrast"
-
 msgid "Power Off"
 msgstr "Uitschakelen"
 

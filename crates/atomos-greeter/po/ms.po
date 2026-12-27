@@ -33,15 +33,6 @@ msgstr "Maaf, nampaknya tidak berjaya. Cuba sekali lagi."
 msgid "Login Window"
 msgstr "Tetingkap Daftar Masuk"
 
-msgid "Accessibility"
-msgstr "Kebolehcapaian"
-
-msgid "Large Text"
-msgstr "Teks Besar"
-
-msgid "High Contrast"
-msgstr "Beza Jelas Tinggi"
-
 msgid "Power Off"
 msgstr "Matikan"
 

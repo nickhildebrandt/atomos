@@ -33,15 +33,6 @@ msgstr "Elnézést, ez nem sikerült. Próbálja újra."
 msgid "Login Window"
 msgstr "Bejelentkezési ablak"
 
-msgid "Accessibility"
-msgstr "Akadálymentesítés"
-
-msgid "Large Text"
-msgstr "Nagy szöveg"
-
-msgid "High Contrast"
-msgstr "Nagy kontraszt"
-
 msgid "Power Off"
 msgstr "Kikapcsolás"
 

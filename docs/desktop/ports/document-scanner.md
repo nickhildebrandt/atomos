@@ -368,9 +368,11 @@ Upstream has no tests. The port's:
   saved, begun anew and closed; its draft kept and read back; the
   preferences; the keys, the dialogs and the command line; reference
   pictures and accessibility trees of the status page, the document, the
-  lossy banner, the key's confirmation and the preferences, in the dark and
-  high-contrast styles too, under `tests/golden/`; every view at 360 by
-  294; and `conformance::violations` on the main window.
+  lossy banner, the key's confirmation and the preferences, in the dark
+  style too, under `tests/golden/`; every view at 360 by 294; and
+  `conformance::violations` on the main window. No high-contrast picture is
+  made, as atomos offers no high-contrast style (the owner, 2026-12-26,
+  D-20261226-1638).
 - **Translations** (`tests/translations.rs`): the template made from the
   sources as `xgettext` would make it, every catalogue holding exactly its
   messages in the canonical form, the untranslated list and `po/LINGUAS`

@@ -32,15 +32,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "પ્રવેશ વિન્ડો"
 
-msgid "Accessibility"
-msgstr "ઉપલબ્ધતા"
-
-msgid "Large Text"
-msgstr "લાંબુ લખાણ"
-
-msgid "High Contrast"
-msgstr "ઉચ્ચ વિરોધાભાસ"
-
 msgid "Power Off"
 msgstr ""
 

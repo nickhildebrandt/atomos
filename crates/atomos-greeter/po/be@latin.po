@@ -32,15 +32,6 @@ msgstr ""
 msgid "Login Window"
 msgstr "Akno ŭvachodu ŭ sistemu"
 
-msgid "Accessibility"
-msgstr "Spiecyjalnyja mahčymasci"
-
-msgid "Large Text"
-msgstr "Vialiki tekst"
-
-msgid "High Contrast"
-msgstr "Vysokaja kantrasnasć"
-
 msgid "Power Off"
 msgstr "Vyklučyć"
 

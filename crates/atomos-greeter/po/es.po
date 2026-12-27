@@ -33,15 +33,6 @@ msgstr "Eso no ha funcionado. Inténtelo de nuevo."
 msgid "Login Window"
 msgstr "Ventana de inicio de sesión"
 
-msgid "Accessibility"
-msgstr "Accesibilidad"
-
-msgid "Large Text"
-msgstr "Texto grande"
-
-msgid "High Contrast"
-msgstr "Contraste alto"
-
 msgid "Power Off"
 msgstr "Apagar"
 

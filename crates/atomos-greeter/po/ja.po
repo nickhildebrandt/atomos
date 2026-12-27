@@ -33,15 +33,6 @@ msgstr "申し訳ありません、認証できませんでした。再試行し
 msgid "Login Window"
 msgstr "ログインウィンドウ"
 
-msgid "Accessibility"
-msgstr "アクセシビリティ"
-
-msgid "Large Text"
-msgstr "大きな文字"
-
-msgid "High Contrast"
-msgstr "ハイコントラスト"
-
 msgid "Power Off"
 msgstr "電源オフ"
 

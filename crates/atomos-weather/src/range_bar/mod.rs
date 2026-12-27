@@ -8,9 +8,8 @@
 //! Upstream drew the bar with Cairo in the thermometer's own colours; here
 //! the colours are the stylesheet's -- two style nodes, `low-temperature`
 //! and `high-temperature`, which the widget reads and never shows -- so that
-//! the dark and high-contrast styles change them (R11.6). The bar is a
-//! picture: the row's labels say the low and the high, so the bar is
-//! hidden from the accessibility tree.
+//! the dark style changes them. The bar is a picture: the row's labels say
+//! the low and the high, so the bar is hidden from the accessibility tree.
 
 mod imp;
 

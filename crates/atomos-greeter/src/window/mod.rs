@@ -5,9 +5,8 @@
 //! on GTK 4 and libadwaita.
 //!
 //! - **The top bar**: the clock in its middle ([`crate::clock`]); at its
-//!   end the accessibility menu -- larger text and the high-contrast style,
-//!   which the greeter applies to itself -- and the power menu, its items
-//!   offered where logind lets the greeter's session act ([`crate::power`]).
+//!   end the power menu, its items offered where logind lets the greeter's
+//!   session act ([`crate::power`]).
 //! - **The list of people**: each person's avatar and name, chosen by a
 //!   click or by the keys alone, and "Not listed?" below it.
 //! - **The prompt** ([`Prompt`]).
@@ -25,12 +24,10 @@
 //! gnome-shell faded the list out and the prompt in. Escape goes back, as
 //! the back button does.
 //!
-//! **Departures.** The accessibility menu holds what the greeter can do to
-//! itself: larger text and the high-contrast style. gnome-shell's other
-//! switches -- the screen reader, zoom, the screen keyboard, the keyboard's
-//! and the pointer's aids -- start or reach programs of the greeter's
-//! session, which its wiring brings (roadmap M22.17). The suspend item is
-//! not offered: the row asks for restart and power off.
+//! **Departures.** gnome-shell's accessibility menu is not carried:
+//! nothing for blind, deaf or otherwise disabled people is built (the
+//! owner, 2026-12-26, D-20261226-1638). The suspend item is not offered:
+//! the row asks for restart and power off.
 //!
 //! The window decides nothing: the greeter tells it what to show, and it
 //! tells the greeter what the person did through its [`Handlers`].
@@ -94,12 +91,6 @@ pub const GROUP: &str = "greeter";
 
 /// The key that goes back, as the back button does: `greeter.back`.
 pub const BACK_KEY: &str = "Escape";
-
-/// The style class of larger text.
-pub const LARGE_TEXT: &str = "large-text";
-
-/// The style class of the high-contrast style.
-pub const HIGH_CONTRAST: &str = "high-contrast";
 
 impl Default for Window {
     fn default() -> Self {
@@ -166,8 +157,8 @@ impl Window {
         }
     }
 
-    /// The accessibility and power menus, and their actions: the power
-    /// items closed until logind is asked ([`Window::offer_power`]).
+    /// The power menu, and the window's actions: the power items closed
+    /// until logind is asked ([`Window::offer_power`]).
     fn menus(&self) {
         let imp = self.imp();
         let actions = gio::SimpleActionGroup::new();
@@ -178,23 +169,6 @@ impl Window {
             move |_, _| window.imp().prompt.went_back()
         ));
         actions.add_action(&back);
-        for (name, class) in [("large-text", LARGE_TEXT), ("high-contrast", HIGH_CONTRAST)] {
-            let action = gio::SimpleAction::new_stateful(name, None, &false.to_variant());
-            action.connect_change_state(glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |action, state| {
-                    let on = state.and_then(glib::Variant::get::<bool>).unwrap_or(false);
-                    action.set_state(&on.to_variant());
-                    if on {
-                        window.add_css_class(class);
-                    } else {
-                        window.remove_css_class(class);
-                    }
-                }
-            ));
-            actions.add_action(&action);
-        }
         for act in Act::ALL {
             let action = gio::SimpleAction::new(act.action(), None);
             action.set_enabled(false);
@@ -202,26 +176,6 @@ impl Window {
             imp.acts.borrow_mut().push((act, action));
         }
         self.insert_action_group(GROUP, Some(&actions));
-        let accessibility = gio::Menu::new();
-        label::append_entry(
-            &accessibility,
-            messages::LARGE_TEXT,
-            &format!("{GROUP}.large-text"),
-            translated,
-        );
-        label::append_entry(
-            &accessibility,
-            messages::HIGH_CONTRAST,
-            &format!("{GROUP}.high-contrast"),
-            translated,
-        );
-        imp.accessibility.set_menu_model(Some(&accessibility));
-        let named = |button: &gtk::MenuButton, name: &str| {
-            button.set_tooltip_text(Some(name));
-            button.update_property(&[gtk::accessible::Property::Label(name)]);
-            atomos_desktop_kit::accessible::name_toggle(button);
-        };
-        named(&imp.accessibility, &translated(text::ACCESSIBILITY));
         let power = gio::Menu::new();
         for act in Act::ALL {
             label::append_entry(
@@ -232,7 +186,11 @@ impl Window {
             );
         }
         imp.power.set_menu_model(Some(&power));
-        named(&imp.power, &translated(text::POWER_OFF_MENU));
+        let name = translated(text::POWER_OFF_MENU);
+        imp.power.set_tooltip_text(Some(&name));
+        imp.power
+            .update_property(&[gtk::accessible::Property::Label(&name)]);
+        atomos_desktop_kit::accessible::name_toggle(&imp.power);
     }
 
     /// The power menu's items offered where logind on `bus` lets the

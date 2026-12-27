@@ -473,10 +473,6 @@ fn search_matched() {
     assert!(format!("{search:?}").starts_with("Search { searched: Some(\"gamma\"), entry: "));
 }
 
-/// GTK's dots per inch, in 1024ths, of text scaled by one and a half, as
-/// the desktop's large text sets it.
-const LARGE_TEXT_DPI: i32 = 96 * 1024 * 3 / 2;
-
 /// A context menu of four groups, as Files's menu of a selection: keys
 /// beside some items, and two items shown only while their actions are
 /// enabled -- one is, one is not.
@@ -672,46 +668,38 @@ fn context_menu_refocused() {
 
 /// The kit's context menu, opened as soon as it is made -- GTK adds the
 /// separators between its groups after it is made --, is shown once its
-/// content is built, and drawn whole: as high as its content, its last item as far above its
-/// lower edge as its first is below its upper one; at the text's own size
-/// and at large text.
+/// content is built, and drawn whole: as high as its content, its last item
+/// as far above its lower edge as its first is below its upper one.
 ///
-/// Verifies: R23.18. Technique: boundary values of the text's size, with a
-/// content that grows after the menu is made. Oracle:
-/// `context_violations`, the testkit's measurement of the drawn menu.
+/// Verifies: R23.18. Technique: scenario, a content that grows after the
+/// menu is made. Oracle: `context_violations`, the testkit's measurement of
+/// the drawn menu.
 fn context_menu_whole() {
-    let settings = gtk::Settings::default().unwrap_or_else(|| panic!("no GTK settings"));
-    for dpi in [-1, LARGE_TEXT_DPI] {
-        settings.set_gtk_xft_dpi(dpi);
-        drained();
-        let (window, host, list) = context_window();
-        let opened = menu::context(&host, &list, &context_model(), Some((10.0, 10.0)));
-        opened.set_autohide(false);
-        let made = opened.measure(gtk::Orientation::Vertical, -1).1;
-        let at_showing = Rc::new(Cell::new(0));
-        opened.connect_map({
-            let at_showing = at_showing.clone();
-            move |menu| at_showing.set(menu.measure(gtk::Orientation::Vertical, -1).1)
-        });
-        menu::open(&opened);
-        until_undrained(&format!("the menu shown at {dpi}"), || opened.is_mapped());
-        until_undrained(&format!("the menu laid out whole at {dpi}"), || {
-            context_violations(&opened).is_empty()
-        });
-        assert!(
-            context_violations(&opened).is_empty(),
-            "at {dpi}: {:?}",
-            context_violations(&opened)
-        );
-        // The content grew after the menu was made -- the case --, and the
-        // menu was shown with it grown.
-        let content = opened.measure(gtk::Orientation::Vertical, -1).1;
-        assert!(content > made, "at {dpi}");
-        assert_eq!(at_showing.get(), content, "at {dpi}");
-        opened.popdown();
-        window.destroy();
-    }
-    settings.set_gtk_xft_dpi(-1);
-    drained();
+    let (window, host, list) = context_window();
+    let opened = menu::context(&host, &list, &context_model(), Some((10.0, 10.0)));
+    opened.set_autohide(false);
+    let made = opened.measure(gtk::Orientation::Vertical, -1).1;
+    let at_showing = Rc::new(Cell::new(0));
+    opened.connect_map({
+        let at_showing = at_showing.clone();
+        move |menu| at_showing.set(menu.measure(gtk::Orientation::Vertical, -1).1)
+    });
+    menu::open(&opened);
+    until_undrained("the menu shown", || opened.is_mapped());
+    until_undrained("the menu laid out whole", || {
+        context_violations(&opened).is_empty()
+    });
+    assert!(
+        context_violations(&opened).is_empty(),
+        "{:?}",
+        context_violations(&opened)
+    );
+    // The content grew after the menu was made -- the case --, and the menu
+    // was shown with it grown.
+    let content = opened.measure(gtk::Orientation::Vertical, -1).1;
+    assert!(content > made);
+    assert_eq!(at_showing.get(), content);
+    opened.popdown();
+    window.destroy();
     unwarned();
 }

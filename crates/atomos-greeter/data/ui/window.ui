@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- GNOME's login screen as gnome-shell draws it in gdm mode (js/gdm/loginDialog.js, the -->
 <!-- top bar of js/ui/panel.js, 48.7): the top bar with the clock in its middle and the -->
-<!-- accessibility and power menus at its end, and below it one page at a time - the list -->
+<!-- power menu at its end, and below it one page at a time - the list -->
 <!-- of people with "Not listed?", or the prompt. Its texts are the code's, which sets each -->
 <!-- from the model's messages. -->
 <interface domain="atomos-greeter">
@@ -31,24 +31,11 @@
               </object>
             </property>
             <property name="end-widget">
-              <object class="GtkBox">
-                <property name="spacing">2</property>
-                <child>
-                  <object class="GtkMenuButton" id="accessibility">
-                    <property name="icon-name">preferences-desktop-accessibility-symbolic</property>
-                    <style>
-                      <class name="flat"/>
-                    </style>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkMenuButton" id="power">
-                    <property name="icon-name">system-shutdown-symbolic</property>
-                    <style>
-                      <class name="flat"/>
-                    </style>
-                  </object>
-                </child>
+              <object class="GtkMenuButton" id="power">
+                <property name="icon-name">system-shutdown-symbolic</property>
+                <style>
+                  <class name="flat"/>
+                </style>
               </object>
             </property>
           </object>

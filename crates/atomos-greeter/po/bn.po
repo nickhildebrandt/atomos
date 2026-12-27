@@ -30,15 +30,6 @@ msgstr "দুঃখিত, এটি কাজ হয়নি। অনুগ্�
 msgid "Login Window"
 msgstr "লগিন উইন্ডো"
 
-msgid "Accessibility"
-msgstr "সার্বজনীন অ্যাক্সেসযোগ্যতা"
-
-msgid "Large Text"
-msgstr "বড় টেক্সট"
-
-msgid "High Contrast"
-msgstr "উচ্চ বৈশাদৃশ্য"
-
 msgid "Power Off"
 msgstr "পাওয়ার অফ"
 

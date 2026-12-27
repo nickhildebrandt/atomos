@@ -76,9 +76,9 @@ connections the compositor made.
 | `userWidget.js` `UserWidget` | the person's picture and name | client `prompt/` (an avatar of initials, D1) |
 | `util.js` `ShellUserVerifier` | GDM's conversation: the prompts, the messages, failures, retries, the session opened | model `conversation.rs` and `reply.rs`, client `connection.rs`, app `greeter.rs` |
 | `authList.js` `AuthList` | a choice among GDM's other ways in (smartcards, fingerprints) | dropped (section 4) |
-| `panel.js` gdm mode | the top bar: the clock in the middle, the menus at the end | app `window/`, `clock.rs` |
+| `panel.js` gdm mode | the top bar: the clock in the middle, the power menu at the end | app `window/`, `clock.rs` |
 | `status/system.js`, `misc/loginManager.js` | restart and power off through logind | app `power.rs` |
-| `status/accessibility.js` | the accessibility menu | app `window/` (large text, high contrast; D3) |
+| `status/accessibility.js` | the accessibility menu | dropped (D3) |
 
 ## 3. The login screen
 
@@ -213,9 +213,9 @@ at most one call, and the screen, whenever what is shown changes.
   (decision 0270). A visible prompt may be answered empty ("press Enter").
   Whether anything is typed is told by the entry's length: no copy of the
   password is made to tell it.
-- **F6. Every control named.** The menus, the back button, the entries
-  and the rows each carry their accessible name, the menus' inner buttons
-  too (`atomos_desktop_kit::accessible`); a new message is announced to a
+- **F6. Every control named.** The power menu, the back button, the
+  entries and the rows each carry their accessible name, the menu's inner
+  button too (`atomos_desktop_kit::accessible`); a new message is announced to a
   screen reader as it is shown, a wait once.
 - **F7. Nothing typed outlives the dark.** gnome-shell runs in the
   compositor and is never told it is suspended; its prompt keeps what was
@@ -228,11 +228,11 @@ at most one call, and the screen, whenever what is shown changes.
 - **D2. Dark only.** gnome-shell's login screen is dark whatever the
   person's style, and so is the port: its pictures are dark alone, where
   the block asked for light ones too.
-- **D3. Two switches in the accessibility menu.** Large text and high
-  contrast, which the greeter applies to itself; the screen reader, zoom,
-  the screen keyboard and the keyboard's and pointer's aids start or reach
-  programs of the greeter's session, which its wiring brings (roadmap
-  M22.17).
+- **D3. No accessibility menu.** Nothing for blind, deaf or otherwise
+  disabled people is built (the owner, 2026-12-26, D-20261226-1638): the
+  top bar has no accessibility menu, so neither large text nor high
+  contrast, which the port's menu offered until then, nor the screen
+  reader, zoom, the screen keyboard or the keyboard's and pointer's aids.
 - **D4. No Back and Submit buttons.** `main`'s buttons have no
   translation in Debian's catalogues yet; the back button and Enter do
   what they do.

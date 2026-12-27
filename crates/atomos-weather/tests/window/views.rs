@@ -3,8 +3,8 @@
 //! The window as a person and a screen reader meet it: the welcome page,
 //! a place's page in its hourly and daily views, its details, the places
 //! popover, the banner, a day's parts; each main view in English, German,
-//! the dark and the high-contrast styles, large text and the smallest
-//! size; the keyboard's walk through every control.
+//! the dark style and the smallest size; the keyboard's walk through every
+//! control.
 
 use std::path::Path;
 
@@ -70,7 +70,6 @@ pub(crate) fn view_tests() -> Vec<Test> {
         test("the_main_views_fit_the_smallest_window", smallest),
         test("the_keyboard_reaches_every_control", keyboard_walk),
         test("the_dark_style_is_drawn", dark),
-        test("the_high_contrast_style_is_drawn", high_contrast),
         test("the_window_speaks_german", german),
         test("text_from_right_to_left_mirrors_the_graphs", mirrored),
         test("a_sparse_forecast_draws_what_it_has", sparse_graph),
@@ -83,15 +82,6 @@ pub(crate) fn view_tests() -> Vec<Test> {
         test("a_forecast_without_a_step_is_an_empty_state", stepless),
         test("past_the_hourly_range_the_hourly_view_says_so", hourless),
     ]
-}
-
-/// The tests that run after every other: GTK, its text scaled once, draws
-/// text a little differently even after it is scaled back.
-pub(crate) fn last_tests() -> Vec<Test> {
-    vec![test(
-        "large_text_is_neither_cut_off_nor_outside",
-        large_text,
-    )]
 }
 
 /// The welcome, loading and place pages, the hourly and daily forecasts and
@@ -471,42 +461,26 @@ fn drawn_in(style: &str) {
     for (topic, made) in VIEWS {
         let window = made();
         let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-        assert_eq!(
-            window.has_css_class("high-contrast"),
-            style == "high-contrast"
-        );
+        assert_eq!(window.has_css_class("dark"), style == "dark");
         window.destroy();
         picture::compare(&drawn, &golden(&format!("{style}-{topic}"), "window.png"))
             .unwrap_or_else(|error| panic!("{style} {topic}: {}", said(&error)));
     }
 }
 
-/// The dark style.
+/// The dark style: every main view drawn in it, and a window open as the
+/// style changes marked and unmarked with it.
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
     drained();
     assert!(styles.is_dark());
     drawn_in("dark");
+    let window = hourly();
+    assert!(window.has_css_class("dark"));
     styles.set_color_scheme(adw::ColorScheme::Default);
     drained();
-}
-
-/// The high-contrast style, which the window follows while it is open.
-fn high_contrast() {
-    // Without a portal, libadwaita reads the desktop's own setting.
-    let settings = gio::Settings::new("org.gnome.desktop.a11y.interface");
-    settings
-        .set_boolean("high-contrast", true)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(adw::StyleManager::default().is_high_contrast());
-    drawn_in("high-contrast");
-    let window = hourly();
-    assert!(window.has_css_class("high-contrast"));
-    settings.reset("high-contrast");
-    drained();
-    assert!(!window.has_css_class("high-contrast"));
+    assert!(!window.has_css_class("dark"));
     window.destroy();
 }
 
@@ -587,54 +561,6 @@ fn mirrored() {
     picture::compare(&drawn, &golden("mirrored", "range.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
-}
-
-/// GTK's dots per inch, in 1024ths, of text scaled by one and a half.
-const LARGE_TEXT_DPI: i32 = 96 * 1024 * 3 / 2;
-
-/// GTK's text scaled by one and a half: in every main view no label is cut
-/// short, ellipsized or drawn outside the window, unless a list scrolls it.
-fn large_text() {
-    let display = gtk::gdk::Display::default().unwrap_or_else(|| panic!("no display"));
-    let gtk_settings = gtk::Settings::for_display(&display);
-    gtk_settings.set_gtk_xft_dpi(LARGE_TEXT_DPI);
-    drained();
-    for (topic, made) in VIEWS {
-        let window = made();
-        looks(&window, &format!("large-text-{topic}"));
-        let cut: Vec<String> = descendants(window.upcast_ref())
-            .iter()
-            .filter_map(|widget| widget.downcast_ref::<gtk::Label>())
-            .filter(|label| label.is_drawable() && !label.text().is_empty())
-            .filter(|label| cut_off(&window, label))
-            .map(|label| label.text().to_string())
-            .collect();
-        assert!(cut.is_empty(), "{topic}: cut off at 1.5: {cut:?}");
-        window.destroy();
-    }
-    gtk_settings.set_gtk_xft_dpi(-1);
-    drained();
-}
-
-/// Whether a label is drawn narrower than its text, ellipsized, or outside
-/// the window where no scroller scrolls it into view.
-fn cut_off(window: &Window, label: &gtk::Label) -> bool {
-    let Some(bounds) = label.compute_bounds(window) else {
-        return true;
-    };
-    let (wide, ..) = label.measure(gtk::Orientation::Horizontal, -1);
-    let wide = wide - label.margin_start() - label.margin_end();
-    if f64::from(bounds.width()) < f64::from(wide) || label.layout().is_ellipsized() {
-        return true;
-    }
-    if label.ancestor(gtk::ScrolledWindow::static_type()).is_some() {
-        return false;
-    }
-    let (width, height) = (f64::from(window.width()), f64::from(window.height()));
-    bounds.x() < 0.0
-        || bounds.y() < 0.0
-        || f64::from(bounds.x() + bounds.width()) > width
-        || f64::from(bounds.y() + bounds.height()) > height
 }
 
 /// A forecast thinned as MET's later steps are: the graph ends where the

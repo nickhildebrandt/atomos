@@ -33,15 +33,6 @@ msgstr "죄송합니다. 동작하지 않았습니다. 다시 시도하십시오
 msgid "Login Window"
 msgstr "로그인 창"
 
-msgid "Accessibility"
-msgstr "접근성"
-
-msgid "Large Text"
-msgstr "큰 글자"
-
-msgid "High Contrast"
-msgstr "고대비"
-
 msgid "Power Off"
 msgstr "컴퓨터 끄기"
 

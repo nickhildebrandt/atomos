@@ -33,15 +33,6 @@ msgstr "Не ўдалося пацвердзіць сапраўднасць. П�
 msgid "Login Window"
 msgstr "Акно ўваходу ў сістэму"
 
-msgid "Accessibility"
-msgstr "Спецыяльныя магчымасці"
-
-msgid "Large Text"
-msgstr "Вялікі тэкст"
-
-msgid "High Contrast"
-msgstr "Высокая кантраснасць"
-
 msgid "Power Off"
 msgstr "Выключыць"
 

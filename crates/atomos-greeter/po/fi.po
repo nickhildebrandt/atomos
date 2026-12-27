@@ -33,15 +33,6 @@ msgstr "Kirjautuminen epäonnistui. Yritä uudelleen."
 msgid "Login Window"
 msgstr "Kirjautumisikkuna"
 
-msgid "Accessibility"
-msgstr "Esteettömyys"
-
-msgid "Large Text"
-msgstr "Suuri tekstin koko"
-
-msgid "High Contrast"
-msgstr "Korkea kontrasti"
-
 msgid "Power Off"
 msgstr "Sammuta"
 

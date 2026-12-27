@@ -33,15 +33,6 @@ msgstr "Entschuldigung, das hat nicht funktioniert. Bitte versuchen Sie es erneu
 msgid "Login Window"
 msgstr "Anmeldefenster"
 
-msgid "Accessibility"
-msgstr "Barrierefreiheit"
-
-msgid "Large Text"
-msgstr "Große Schrift"
-
-msgid "High Contrast"
-msgstr "Hoher Kontrast"
-
 msgid "Power Off"
 msgstr "Ausschalten"
 

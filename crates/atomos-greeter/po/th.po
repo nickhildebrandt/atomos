@@ -33,15 +33,6 @@ msgstr "ขออภัย ยังไม่ผ่าน โปรดลอง�
 msgid "Login Window"
 msgstr "หน้าต่างเข้าสู่ระบบ"
 
-msgid "Accessibility"
-msgstr "สิ่งอำนวยความสะดวก"
-
-msgid "Large Text"
-msgstr "อักษรขนาดใหญ่"
-
-msgid "High Contrast"
-msgstr "สีตัดกัน"
-
 msgid "Power Off"
 msgstr "ปิดเครื่อง"
 

@@ -33,15 +33,6 @@ msgstr "Nu a funcționat. Încearcă din nou."
 msgid "Login Window"
 msgstr "Fereastră de autentificare"
 
-msgid "Accessibility"
-msgstr "Accesibilitate"
-
-msgid "Large Text"
-msgstr "Text mare"
-
-msgid "High Contrast"
-msgstr "Contrast ridicat"
-
 msgid "Power Off"
 msgstr "Oprește"
 

@@ -33,15 +33,6 @@ msgstr "Kahjuks see ei sobinud. Palun proovi uuesti."
 msgid "Login Window"
 msgstr "Sisselogimisaken"
 
-msgid "Accessibility"
-msgstr "Kasutaja abivahendid"
-
-msgid "Large Text"
-msgstr "Suur tekst"
-
-msgid "High Contrast"
-msgstr "Kõrgkontrastne"
-
 msgid "Power Off"
 msgstr ""
 

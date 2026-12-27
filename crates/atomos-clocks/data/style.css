@@ -111,12 +111,6 @@
 	background-color: color-mix(in srgb, var(--pill-color) 25%, transparent);
 }
 
-/* Upstream's `@media (prefers-contrast: more)`, which GTK reads from 4.20
-   on: the window carries `high-contrast` while libadwaita's style does. */
-.high-contrast .clock-time {
-	font-weight: bold;
-}
-
 .none {
 	--pill-color: var(--card-fg-color);
 }
