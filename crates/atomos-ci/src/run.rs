@@ -86,10 +86,10 @@ pub const KEPT_RUNS: usize = 50;
 pub const RECORDS: &str = "qemu";
 
 /// What names the directory of a run's records to its stages and the test
-/// harness beneath them (atomos-testkit's `evidence::RECORDS`, held equal to
-/// this one by a test): the run's directory and [`RECORDS`] in it, so that
-/// the layout is said here alone.
-pub const RECORDS_VARIABLE: &str = "ATOMOS_CI_RECORDS";
+/// harness beneath them -- the one name of the record's QEMU part, which
+/// the harness writes by: the run's directory and [`RECORDS`] in it, so
+/// that the layout is said here alone.
+pub const RECORDS_VARIABLE: &str = atomos_test_record::qemu::RECORDS;
 
 /// How long a run's QEMU records are kept: a week, as the test harness
 /// keeps a record it writes outside a run -- the runs of a block from its
@@ -2768,15 +2768,13 @@ mod tests {
     }
 
     // Requirement: roadmap M0.268, review finding 8 -- the records' place
-    // and their timeline's name said once: the driver names the directory,
-    // the test harness writes into what it is told, the effect stage hands
-    // the judge what it is told, and the judge reads the file the harness
-    // writes. Technique: consistency check of the declarations. Oracle: the
-    // harness's own constants, and the script's line, read from it.
+    // said once: the driver names the directory by the record's QEMU part's
+    // name, which the test harness writes into, and the effect stage hands
+    // the judge what it is told. Technique: consistency check of the
+    // script against the declaration. Oracle: the script's line, read from
+    // it.
     #[test]
     fn the_records_are_where_the_harness_writes_them_and_the_stage_looks() {
-        assert_eq!(super::RECORDS_VARIABLE, atomos_testkit::evidence::RECORDS);
-        assert_eq!(crate::task::RECORDED, atomos_testkit::evidence::TIMELINE);
         let script =
             std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
                 .expect("the script read");

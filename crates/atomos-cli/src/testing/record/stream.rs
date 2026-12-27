@@ -1,248 +1,103 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The record as it happens: CTRF Stream 0.4.0 (`spec/ctrf-stream.md` of
-//! CTRF's repository), the companion of JSON lines CTRF released with 0.4.0
-//! -- an event a line, each written and flushed as it happens, so that a run
-//! stopped midway leaves every claim it answered and no closing record
-//! (§5.3, §5.5: a stream without `stream.finished` is incomplete).
-//!
-//! The run opens it (`stream.started`); each claim is said as it is
-//! answered, an attempt (`attempt.finished`, with what that answer was
-//! asked, its raw answer and when, under `extra`), and again, a further
-//! attempt, where a later answer or the record's last word on it says
-//! otherwise -- the last attempt is the record's -- and once the record
-//! took it in, the evidence kept of it where any was and its execution's end
-//! (`attempt.attachment`, `execution.finished`), its ids made of the run's
-//! and the test's; what stopped a machine's test is a `run.error`; the
-//! run's end closes it (`stream.finished`). The test objects' fields are
-//! CTRF's, as [`super::ctrf`] writes them. An attachment's path is
-//! absolute, as the run kept the file: resolved against nothing (§7.5).
+//! The event stream a run writes as it happens, to the file
+//! `--report events=<file>` names: CTRF Stream 0.4.0, each event as
+//! `atomos_test_record::stream` writes it, written and flushed to the file
+//! at once, so that a run stopped midway leaves every claim it answered and
+//! no closing record. What cannot be written is said with the file's name.
 
-use std::io::Write as _;
-use std::path::Path;
+use std::fs::File;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Error};
-use atomos_json::{Map, Value, json};
+use atomos_test_record::stream::Stream;
+use atomos_test_record::{Entry, Fault, Record};
 
-use super::{Entry, Fault, Record, ctrf, milliseconds};
-
-/// An event stream being written.
-pub(super) struct Stream {
-    file: std::fs::File,
+/// An event stream being written to its file.
+pub(super) struct Events {
+    /// The stream, over its file -- or, in a test, over a writer that
+    /// stands in for a file that fills.
+    stream: Stream<Box<dyn Write + Send>>,
     /// Where it is, for what is said when it cannot be written.
-    path: std::path::PathBuf,
-    run: String,
-    started: u64,
+    path: PathBuf,
 }
 
-impl Stream {
+impl Events {
     /// The stream at `path` of the run `run`, begun `now`: the file made
     /// anew and its opening record written.
     pub(super) fn begun(path: &Path, run: &str, now: SystemTime) -> Result<Self, Error> {
-        let file = std::fs::File::create(path)
+        let file = File::create(path)
             .with_context(|| format!("making the event stream {}", path.display()))?;
-        let mut stream = Self {
-            file,
+        let file: Box<dyn Write + Send> = Box::new(file);
+        let stream = Stream::begun(file, run, &super::tool(), now)
+            .with_context(|| format!("writing the event stream {}", path.display()))?;
+        Ok(Self {
+            stream,
             path: path.to_path_buf(),
-            run: run.to_owned(),
-            started: milliseconds(now),
-        };
-        stream.said(&json!({
-            "event": "stream.started",
-            "timestamp": timestamp(now),
-            "streamVersion": ctrf::VERSION,
-            "runId": stream.run,
-            "tool": ctrf::tool(),
-            "start": stream.started,
-        }))?;
-        Ok(stream)
+        })
     }
 
-    /// The ids of `entry`'s execution and of its attempt `attempt`.
-    fn ids(&self, entry: &Entry, attempt: u32) -> (String, String) {
-        let execution = format!("{}/{}", self.run, entry.test_id());
-        let attempt = format!("{execution}/{attempt}");
-        (execution, attempt)
+    /// What was to be said, said -- or why not, with the file's name.
+    fn said(&self, said: Result<(), std::io::Error>) -> Result<(), Error> {
+        said.with_context(|| format!("writing the event stream {}", self.path.display()))
     }
 
-    /// An answer of `entry`'s claim, its attempt numbered `attempt`:
-    /// finished, as `entry` says it came out.
+    /// An answer of `entry`'s claim, its attempt numbered `attempt`.
     pub(super) fn attempt(
         &mut self,
         entry: &Entry,
         attempt: u32,
         now: SystemTime,
     ) -> Result<(), Error> {
-        let (execution, attempted) = self.ids(entry, attempt);
-        let test = ctrf::test(entry);
-        let field = |key: &str| test.get(key).cloned();
-        let mut finished = Map::new();
-        for (key, value) in [
-            ("event", Some(Value::from("attempt.finished"))),
-            ("timestamp", Some(Value::from(timestamp(now)))),
-            ("runId", Some(Value::from(self.run.as_str()))),
-            ("testId", field("testId")),
-            ("executionId", Some(Value::from(execution.as_str()))),
-            ("attemptId", Some(Value::from(attempted.as_str()))),
-            ("attempt", Some(Value::from(attempt))),
-            ("name", field("name")),
-            ("status", field("status")),
-            ("rawStatus", field("rawStatus")),
-            ("duration", field("duration")),
-            ("message", field("message")),
-            ("assertionFailures", field("assertionFailures")),
-            // The attempt's own evidence (roadmap M0.268): what was asked,
-            // the raw answer and when, as this answer said them.
-            ("extra", field("extra")),
-        ] {
-            if let Some(value) = value {
-                finished.insert(key.to_owned(), value);
-            }
-        }
-        self.said(&Value::Object(finished))
+        let said = self.stream.attempt(entry, attempt, now);
+        self.said(said)
     }
 
-    /// `entry`'s execution ended, its last attempt `attempt`'s: the evidence
-    /// kept of it, and its end.
+    /// `entry`'s execution ended, its last attempt `attempt`'s.
     pub(super) fn ended(
         &mut self,
         entry: &Entry,
         attempt: u32,
         now: SystemTime,
     ) -> Result<(), Error> {
-        let (execution, attempted) = self.ids(entry, attempt);
-        let test = ctrf::test(entry);
-        let field = |key: &str| test.get(key).cloned();
-        // The evidence kept, before the execution's end, after which none
-        // may be said of it (§7.5).
-        if let Some(attachments) = field("attachments") {
-            self.said(&json!({
-                "event": "attempt.attachment",
-                "timestamp": timestamp(now),
-                "runId": self.run,
-                "testId": field("testId"),
-                "executionId": execution,
-                "attemptId": attempted,
-                "attempt": attempt,
-                "attachments": attachments,
-            }))?;
-        }
-        let mut ended = Map::new();
-        for (key, value) in [
-            ("event", Some(Value::from("execution.finished"))),
-            ("timestamp", Some(Value::from(timestamp(now)))),
-            ("runId", Some(Value::from(self.run.as_str()))),
-            ("testId", field("testId")),
-            ("executionId", Some(Value::from(execution.as_str()))),
-            ("attemptId", Some(Value::from(attempted.as_str()))),
-            ("attempt", Some(Value::from(attempt))),
-            ("name", field("name")),
-            ("suite", field("suite")),
-            ("filePath", field("filePath")),
-            ("line", field("line")),
-            ("parameters", field("parameters")),
-            ("extra", field("extra")),
-        ] {
-            if let Some(value) = value {
-                ended.insert(key.to_owned(), value);
-            }
-        }
-        self.said(&Value::Object(ended))
+        let said = self.stream.ended(entry, attempt, now);
+        self.said(said)
     }
 
     /// What stopped a machine's test, as an error of the run's.
     pub(super) fn fault(&mut self, fault: &Fault, now: SystemTime) -> Result<(), Error> {
-        self.said(&json!({
-            "event": "run.error",
-            "timestamp": timestamp(now),
-            "runId": self.run,
-            "errors": [{
-                "message": format!("{}: {}", fault.machine, fault.message),
-                "extra": { ctrf::EXTRA: { "machine": fault.machine } },
-            }],
-        }))
+        let said = self.stream.fault(fault, now);
+        self.said(said)
     }
 
     /// The run ended: the closing record, the last.
     pub(super) fn closed(&mut self, record: &Record, now: SystemTime) -> Result<(), Error> {
-        self.said(&json!({
-            "event": "stream.finished",
-            "timestamp": timestamp(now),
-            "runId": self.run,
-            "start": self.started,
-            "stop": record.stopped_ms,
-        }))
+        let said = self.stream.closed(record, now);
+        self.said(said)
     }
-
-    /// One record, on a line of its own, flushed at once.
-    fn said(&mut self, event: &Value) -> Result<(), Error> {
-        let mut line = event.to_string();
-        line.push('\n');
-        self.file
-            .write_all(line.as_bytes())
-            .and_then(|()| self.file.flush())
-            .with_context(|| format!("writing the event stream {}", self.path.display()))
-    }
-}
-
-/// When an event was seen, as RFC 3339 says it (§7: `timestamp`).
-fn timestamp(now: SystemTime) -> String {
-    atomos_engine::moment::recorded(now)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
     use atomos_json::Value;
     use atomos_report_oracles::stream::{Ended, read};
+    use atomos_test_record::{Entry, Verdict};
     use atomos_testkit::timeout::Timeout;
-    use proptest::prelude::proptest;
 
+    use super::Events;
     use crate::command_line::arguments::{Report, ReportFormat};
-    use crate::testing::record::tests::{answered, kept_run, records, streamed, subject};
-    use crate::testing::record::{Entry, Outcome, Recording};
+    use crate::testing::record::Recording;
+    use crate::testing::record::tests::{answered, kept_run, subject};
 
     /// The variable that makes this test binary's child the run that is
     /// killed: the directory its stream is in.
     const CHILD: &str = "ATOMOS_RECORD_STREAM_CHILD";
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn every_record_streamed_is_a_complete_stream_of_each_test_once(record in records()) {
-            let directory = tempfile::Builder::new()
-                .prefix("atomos-record-stream-")
-                .tempdir()
-                .expect("a directory of the test's own");
-            let stream = streamed(&record, directory.path());
-            proptest::prop_assert_eq!(read(&stream), Ok(Ended::Complete));
-            let events: Vec<Value> = stream
-                .lines()
-                .map(|line| atomos_json::from_str(line).expect("a record a line"))
-                .collect();
-            let count = |event: &str| events.iter().filter(|said| said["event"] == event).count();
-            proptest::prop_assert_eq!(count("execution.finished"), record.entries.len());
-            proptest::prop_assert_eq!(count("attempt.finished"), record.entries.len());
-            proptest::prop_assert_eq!(
-                count("attempt.attachment"),
-                record.entries.iter().filter(|entry| !entry.evidence.is_empty()).count()
-            );
-            proptest::prop_assert_eq!(count("run.error"), record.faults.len());
-            // Every record of the run's, and each execution its test's.
-            for event in &events {
-                proptest::prop_assert_eq!(&event["runId"], &Value::from(record.run.as_str()));
-            }
-            let ids: BTreeSet<&str> = events
-                .iter()
-                .filter_map(|said| said["executionId"].as_str())
-                .collect();
-            proptest::prop_assert_eq!(ids.len(), record.entries.len());
-        }
-    }
 
     /// Each test's last attempt's status in `stream`, by its id.
     fn last_attempts(stream: &str) -> BTreeMap<String, (u64, String)> {
@@ -303,28 +158,22 @@ mod tests {
         let entry = |id: &str| {
             first
                 .iter()
-                .find(|entry| entry.id == id)
+                .find(|entry| entry.conclusion.claim == id)
                 .cloned()
                 .expect("answered")
         };
         // Heard failing while a flood was asked, then holding, as recorded:
         // two attempts, each said once however often it was heard.
         let held = entry("system:hostname/live");
-        let flooded = Entry {
-            outcome: Outcome::Failed,
-            reason: "nothing answered while flooded".to_owned(),
-            ..held.clone()
-        };
+        let flooded = held
+            .clone()
+            .concluded(Verdict::Failed, "nothing answered while flooded");
         for heard in [&flooded, &flooded, &held, &held] {
             recording.heard(Some(heard.clone()));
         }
         // Heard holding, recorded failed: the record's word a third attempt.
         let failed = entry("tests:forwarding-off");
-        recording.heard(Some(Entry {
-            outcome: Outcome::Held,
-            reason: String::new(),
-            ..failed.clone()
-        }));
+        recording.heard(Some(failed.clone().concluded(Verdict::Held, "")));
         recording.add(first.clone()).expect("written");
         // Heard once its execution ended: nothing more said of it.
         recording.heard(Some(flooded));
@@ -354,7 +203,7 @@ mod tests {
         let first = subject(run.path()).first(&answered());
         let failed = first
             .iter()
-            .find(|entry| entry.outcome == Outcome::Failed)
+            .find(|entry| entry.verdict() == Verdict::Failed)
             .cloned()
             .expect("one failed");
         recording.heard(Some(failed.clone()));
@@ -372,7 +221,7 @@ mod tests {
         // What was heard afterwards, the run's end takes in.
         let held = first
             .iter()
-            .find(|entry| entry.outcome == Outcome::Held)
+            .find(|entry| entry.verdict() == Verdict::Held)
             .cloned()
             .expect("one held");
         recording.heard(Some(held.clone()));
@@ -445,6 +294,38 @@ mod tests {
         assert_eq!(one, two);
     }
 
+    /// A writer that takes a stream's opening record, flushed, and then
+    /// refuses every byte: a disk that filled once the run began.
+    #[derive(Default)]
+    struct FilledOnceBegun {
+        begun: bool,
+    }
+
+    impl std::io::Write for FilledOnceBegun {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if self.begun {
+                return Err(std::io::Error::from(std::io::ErrorKind::StorageFull));
+            }
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.begun = true;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn an_event_stream_whose_first_record_cannot_be_written_is_refused_by_its_name() {
+        // Technique: fault injection. Oracle: the kernel's /dev/full, which
+        // opens for writing and refuses every write with ENOSPC.
+        let full = Path::new("/dev/full");
+        let Err(refused) = Events::begun(full, "run", SystemTime::now()) else {
+            panic!("/dev/full took the stream's opening record");
+        };
+        assert_eq!(refused.to_string(), "writing the event stream /dev/full");
+    }
+
     #[test]
     fn an_event_stream_that_cannot_be_written_is_said_by_the_next_report() {
         let run = kept_run();
@@ -457,9 +338,17 @@ mod tests {
             SystemTime::now(),
         )
         .expect("begun");
-        // The file taken away from under it: what it writes goes nowhere.
-        if let Some(stream) = recording.made().streams.first_mut() {
-            stream.file = std::fs::File::open(&path).expect("opened to read");
+        // The disk filled under it once it began: what it writes goes
+        // nowhere.
+        if let Some(events) = recording.made().streams.first_mut() {
+            let filled: Box<dyn std::io::Write + Send> = Box::new(FilledOnceBegun::default());
+            events.stream = atomos_test_record::stream::Stream::begun(
+                filled,
+                "run",
+                &crate::testing::record::tool(),
+                SystemTime::now(),
+            )
+            .expect("begun");
         }
         let entries = subject(run.path()).first(&answered());
         // Heard while a machine is watched, where nothing can be said back.

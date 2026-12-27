@@ -17,7 +17,7 @@ use std::time::Duration;
 use atomos_output::Output;
 
 use crate::deadline::{self, Bounds};
-use crate::task::{RECORDED, USAGE, failed, usage_error};
+use crate::task::{USAGE, failed, usage_error};
 use crate::{history, times};
 
 /// `cargo xtask judge`.
@@ -147,7 +147,7 @@ fn recorded_phases(
         let (Some(test), Some(Ok(seconds))) = (fields.next(), fields.next().map(str::parse)) else {
             continue;
         };
-        let path = records.join(test).join(RECORDED);
+        let path = atomos_test_record::qemu::Evidence::in_directory(&records.join(test)).timeline();
         let read = match std::fs::read_to_string(&path) {
             Ok(read) => crate::bench::timeline::read(&read)
                 .map(|timed| crate::judge::phases_of(&timed, test, seconds))

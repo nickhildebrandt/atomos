@@ -21,10 +21,11 @@
 //! base's red, said and counted with the evidence, the job failed all the
 //! same. A repetition never turns a red green: a job whose every failure
 //! is a quarantined test's ends [`crate::run::Outcome::Quarantined`], and
-//! the run exits 2, never 0; any other failure leaves it failed. The judging is a program of the driver's
-//! own, as every job is ([`program`]). It keeps no record of each test: the
-//! record of a test run, with the conditions each ran under, is
-//! 02-testrecord's one record (archreview-r48 R48-6).
+//! the run exits 2, never 0; any other failure leaves it failed. The
+//! judging is a program of the driver's own, as every job is
+//! ([`program`]). Its classes are the one record's words for why a red is
+//! red ([`Class`], `atomos-test-record`, archreview-r48 R48-6); it keeps no
+//! record of each test of its own.
 //!
 //! The quarantine's own rows are read by the one reader of
 //! `atomos-conformance` ([`atomos_conformance::quarantine`]), which the
@@ -45,6 +46,7 @@ use std::time::{Duration, Instant};
 use atomos_conformance::Day;
 use atomos_conformance::lists::identity::{Target, TestIdentity};
 use atomos_conformance::quarantine::{self, Admitted, Entry, Standing};
+use atomos_test_record::{Class, Unrepeatable};
 
 use self::log::{Came, Read};
 use crate::process::Program;
@@ -187,92 +189,32 @@ pub fn starts(run: &Path) -> BTreeMap<String, Recorded> {
     starts
 }
 
-/// What a failure was judged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Class {
-    /// It failed every time it ran.
-    Broken,
-    /// It failed and it passed, on the same tree under the same
-    /// conditions.
-    Flaky,
-    /// It is flaky, and `ci/quarantine.tsv` holds it in force for this
-    /// cause.
-    Quarantined,
-    /// It could not be run again, for the reason held: it fails its job
-    /// as a broken test does, and no quarantine holds it.
-    Unrepeated(Unrepeatable),
-    /// A program failed and named no test that failed in it, or failed
-    /// with its run unfinished ([`log::Read::unfinished`]).
-    Unnamed,
-    /// It is broken or flaky, and the base's own build fails it of the same
-    /// cause, as [`base::of_the_base`] says: the base's red, said and
-    /// counted, the job failed all the same.
-    Foreign,
-}
-
-impl Class {
-    /// The word it is said with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Broken => "broken",
-            Self::Flaky => "flaky",
-            Self::Quarantined => "quarantined",
-            Self::Unrepeated(_) => "unrepeated",
-            Self::Unnamed => "unnamed",
-            Self::Foreign => "foreign",
+/// Why a failed test could not be run again (`why`), in the words the
+/// job's log says it with; the verdict file holds it as its keyword
+/// ([`Unrepeatable`]), data a reader matches. The bounds said are the
+/// judging's own ([`REPEATED_AT_MOST`], [`JUDGING_SHARE`]).
+#[must_use]
+pub fn unrepeated_in_words(why: Unrepeatable) -> String {
+    match why {
+        Unrepeatable::Check => {
+            "it is a check of a program without libtest, which no run can ask for by its name"
+                .to_owned()
         }
-    }
-}
-
-/// Why a failed test could not be run again as its stage ran it. The
-/// verdict file holds it as its keyword (`check`, `property`,
-/// `unrecorded`, `unlisted`, `beyond`, `spent`), data a reader matches;
-/// the job's log says it in words ([`std::fmt::Display`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Unrepeatable {
-    /// libtest does not name it: a `harness = false` target's check.
-    Check,
-    /// It is a property's failure, whose input a run by its name draws
-    /// anew.
-    Property,
-    /// The run kept no start of its program.
-    Unrecorded,
-    /// Its program lists its tests, and none of its name: a run by its
-    /// name would run nothing.
-    Unlisted,
-    /// It came after the first [`REPEATED_AT_MOST`] failures of its job.
-    Beyond,
-    /// The judging's share of the job's deadline ([`JUDGING_SHARE`]) was
-    /// spent before it ran again.
-    Spent,
-}
-
-impl std::fmt::Display for Unrepeatable {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Check => formatter.write_str(
-                "it is a check of a program without libtest, which no run can ask for by its name",
-            ),
-            Self::Property => formatter
-                .write_str("it is a property's failure, whose input a run by its name draws anew"),
-            Self::Unrecorded => formatter.write_str("the run kept no start of its program"),
-            Self::Unlisted => formatter.write_str("its program lists no test of its name"),
-            Self::Beyond => write!(
-                formatter,
-                "it came after the first {REPEATED_AT_MOST} failures of its job"
-            ),
-            Self::Spent => {
-                formatter.write_str("the judging's share of the job's deadline was spent first")
-            }
+        Unrepeatable::Property => {
+            "it is a property's failure, whose input a run by its name draws anew".to_owned()
+        }
+        Unrepeatable::Unrecorded => "the run kept no start of its program".to_owned(),
+        Unrepeatable::Unlisted => "its program lists no test of its name".to_owned(),
+        Unrepeatable::Beyond => {
+            format!("it came after the first {REPEATED_AT_MOST} failures of its job")
+        }
+        Unrepeatable::Spent => {
+            "the judging's share of the job's deadline was spent first".to_owned()
         }
     }
 }
 
 /// One test of a job, judged: what the judging reads and decides of it.
-/// The record of a test run is 02-testrecord's one record (archreview-r48
-/// R48-6): the judging writes none of its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Judged {
     /// Its package, as cargo named it to the program the run recorded the
@@ -1195,7 +1137,7 @@ mod tests {
         );
         // The job's log says it in words.
         assert_eq!(
-            every.map(|why| why.to_string()),
+            every.map(super::unrepeated_in_words),
             [
                 "it is a check of a program without libtest, which no run can ask for by its name"
                     .to_owned(),
@@ -1831,10 +1773,8 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
                 (Some("slow"), "ignored")
             ]
         );
-        assert_eq!(
-            verdict.tests[0].class,
-            Some(Class::Unrepeated(Unrepeatable::Unrecorded))
-        );
+        let unrecorded = Some(Class::Unrepeated(Unrepeatable::Unrecorded));
+        assert_eq!(verdict.tests[0].class, unrecorded);
         assert_eq!(verdict.quarantined, None);
     }
 
@@ -1884,14 +1824,10 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
             until: Instant::now(),
             ..judging(root.path(), "2026-12-24")
         });
+        let unrepeated = Some(Class::Unrepeated(Unrepeatable::Spent));
         assert_eq!(
             classes(&spent),
-            [(
-                Some("closes".to_owned()),
-                Some(Class::Unrepeated(Unrepeatable::Spent)),
-                1,
-                1
-            )]
+            [(Some("closes".to_owned()), unrepeated, 1, 1)]
         );
         assert!(verdict.tests[0].repeated_for > 0.0);
         // A program that is gone, its start kept: each repetition that
