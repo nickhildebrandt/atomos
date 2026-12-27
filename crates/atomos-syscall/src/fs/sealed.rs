@@ -96,7 +96,7 @@ fn filled(file: File, bytes: &[u8]) -> Result<File, Unsealed> {
 #[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the seals' own tests: a further seal refused, and memory files sealed by hand before they are filled"
+    reason = "made here: the seals' own tests, on memory files they made: a further seal refused, memory files sealed by hand before they are filled, and a mode asked of a sealed one"
 )]
 mod tests {
     use std::fs::File;

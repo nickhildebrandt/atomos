@@ -1231,16 +1231,16 @@ profile "atomos-power" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-power mr,
-  # StateDirectory=atomos-power
-  /var/lib/atomos-power/ rwkl,
-  /var/lib/atomos-power/** rwkl,
-  # ReadWritePaths=/sys/devices/system/cpu /sys/firmware/acpi/platform_profile
+  # ReadWritePaths=/sys/devices/system/cpu /sys/firmware/acpi/platform_profile /var/lib/atomos-power
   /sys/devices/system/cpu rwkl,
   /sys/devices/system/cpu/ rwkl,
   /sys/devices/system/cpu/** rwkl,
   /sys/firmware/acpi/platform_profile rwkl,
   /sys/firmware/acpi/platform_profile/ rwkl,
   /sys/firmware/acpi/platform_profile/** rwkl,
+  /var/lib/atomos-power rwkl,
+  /var/lib/atomos-power/ rwkl,
+  /var/lib/atomos-power/** rwkl,
   # BindReadOnlyPaths (its own /run)=/run/systemd/sessions /run/systemd/users
   /run/systemd/sessions r,
   /run/systemd/sessions/ r,

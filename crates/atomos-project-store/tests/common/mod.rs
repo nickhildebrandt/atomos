@@ -55,6 +55,10 @@ pub(crate) fn withheld() -> Vec<String> {
 /// # Panics
 ///
 /// Where the file system refuses.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 pub(crate) fn lay(root: &Path, things: &[(&str, Thing)]) {
     for (path, thing) in things {
         let place = root.join(path);

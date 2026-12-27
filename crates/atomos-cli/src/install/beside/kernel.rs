@@ -12,7 +12,8 @@ use std::fs::File;
 use std::path::Path;
 
 use anyhow::Error;
-use atomos_init::direct::{self, Alignment};
+use atomos_fat::medium::Medium;
+use atomos_init::direct::{self, Alignment, Direct};
 use atomos_installer::admission::{Disk, EspExclusive, Found};
 use atomos_quantity_notation::{Notation, Stored};
 use atomos_syscall::fs::OFlags;
@@ -59,6 +60,26 @@ pub(super) fn esp_device(
     };
     let alignment = direct::device_past_the_cache(&file, device, &node)?;
     Ok(Some((file, alignment)))
+}
+
+/// The ESP's own partition read and written as it was opened
+/// ([`esp_device`]), where there is one.
+pub(super) fn esp_direct(esp: Option<&(File, Alignment)>) -> Option<Direct<'_>> {
+    esp.map(|(file, alignment)| Direct::new(file, *alignment))
+}
+
+/// The ESP of `plan`, through its own partition's device where there is
+/// one, otherwise through the whole `disk`: the medium and where on it the
+/// ESP begins.
+pub(super) fn esp_medium<'a>(
+    disk: &'a Direct<'a>,
+    partition: Option<&'a Direct<'a>>,
+    plan: &Plan,
+) -> (&'a dyn Medium, u64) {
+    match partition {
+        Some(partition) => (partition, 0),
+        None => (disk, plan.bytes(plan.esp.0)),
+    }
 }
 
 /// The partitions the kernel knows of the disk of these `numbers` at `at`,

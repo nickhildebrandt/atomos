@@ -166,6 +166,10 @@ impl Held {
 /// now -- for each other, nothing changed. What could not be laid is said
 /// in `told`, and the act failed: a mount whose loss has no fact would be
 /// started, and fail.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: each fact just written in /run, given everybody's read"
+)]
 pub fn laid(directory: &Path, (named, given): (&[String], &[Given]), told: &mut Told) {
     for (dataset, given) in named.iter().zip(given) {
         let file = directory.join(file_name(dataset));

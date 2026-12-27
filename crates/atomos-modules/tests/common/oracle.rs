@@ -27,6 +27,10 @@ pub(crate) fn laid_out(image: &Rootfs, prefixes: &[&str], root: &std::path::Path
         // A program the oracle starts is written apart (rule 36).
         if mode & 0o111 == 0 {
             std::fs::write(&at, contents).expect("written");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the laid-out file gets its mode right after it is written"
+            )]
             std::fs::set_permissions(
                 &at,
                 <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(mode),

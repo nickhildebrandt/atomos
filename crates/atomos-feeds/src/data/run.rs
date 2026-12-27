@@ -2008,6 +2008,10 @@ mod tests {
     /// Inputs: fault injection at the file system. Judged by: the module's exit
     /// statuses.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_set_that_cannot_be_written_ends_the_run_with_two() {
         let world = World::new();
         world.publish_all("1");

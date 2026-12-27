@@ -79,6 +79,10 @@ impl ReadOnly {
         let mut read_only = Self { kept: Vec::new() };
         for directory in directories {
             let mode = std::fs::metadata(&directory)?.permissions().mode();
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: a test's own directories, their writes taken away"
+            )]
             std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(mode & !0o222))?;
             read_only.kept.push((directory, mode));
         }
@@ -89,6 +93,10 @@ impl ReadOnly {
 impl Drop for ReadOnly {
     fn drop(&mut self) {
         for (directory, mode) in &self.kept {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: a test's own directories given their modes back"
+            )]
             let _ = std::fs::set_permissions(directory, std::fs::Permissions::from_mode(*mode));
         }
     }
@@ -151,7 +159,15 @@ mod tests {
         let root = directory.path().join("store");
         let shard = root.join("ab");
         std::fs::create_dir_all(&shard).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the tree it just made its modes"
+        )]
         std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o750)).expect("set");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the tree it just made its modes"
+        )]
         std::fs::set_permissions(&shard, std::fs::Permissions::from_mode(0o700)).expect("set");
         let read_only = ReadOnly::every_directory_of(&root).expect("made read-only");
         assert_eq!((mode(&root), mode(&shard)), (0o550, 0o500));

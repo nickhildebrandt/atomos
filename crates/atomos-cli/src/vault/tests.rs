@@ -1417,6 +1417,10 @@ fn a_compartment_whose_vault_does_not_open_by_its_passphrase_is_refused() {
 /// witness that cannot be looked at is never taken for none, before a
 /// build writes anything or under the lock.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_witness_that_cannot_be_looked_at_is_said_and_nothing_is_made() {
     use std::os::unix::fs::PermissionsExt as _;
     let (at, project, theirs, key) = a_project_s_vault();
@@ -1452,10 +1456,18 @@ fn a_first_build_whose_vault_cannot_be_written_keeps_nothing_and_no_witness() {
     let (at, project, theirs, key) = a_project_s_vault();
     locked(&beside(&project), std::time::Duration::ZERO).expect("the lock's file made");
     let directory = std::fs::Permissions::from_mode;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own project directory to provoke a refusal"
+    )]
     std::fs::set_permissions(at.path(), directory(0o500)).expect("read-only");
     let stopped = of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"]))
         .map(|_| ())
         .expect_err("the project's vault is not written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own project directory again for cleanup"
+    )]
     std::fs::set_permissions(at.path(), directory(0o700)).expect("writable again");
     let stopped = atomos_error::said(stopped.as_ref());
     assert!(stopped.contains("writing the vault at"), "{stopped}");

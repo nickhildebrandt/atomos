@@ -42,6 +42,10 @@ pub(crate) const PARTS: &[Part] = &[Part {
 /// a change of a directory's mode with `EROFS`, which the control shows.
 /// Found, or refused with what differs, never `EROFS`, which only a write
 /// would have met; what is not there could not be made.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_directory_found_the_user_s_alone_is_taken_where_nothing_may_be_written() -> Result<(), Failed>
 {
     let directory = tempfile::tempdir().map_err(|error| said(&error))?;
@@ -56,6 +60,10 @@ fn a_directory_found_the_user_s_alone_is_taken_where_nothing_may_be_written() ->
     ran("judged_read_only", start)?.passed()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn judged_read_only() -> Result<(), String> {
     let held = the_test_s_directory()?.join("held");
     in_namespaces()?;

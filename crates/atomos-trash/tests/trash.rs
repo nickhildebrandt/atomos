@@ -427,6 +427,10 @@ fn a_move_on_fat_whose_sync_fails_is_said_and_keeps_the_file_s_information() {
 /// sticky directory that is no link is used, and a trash that fails a
 /// check is passed over for `.Trash-$uid`, as GIO passes it over.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn an_administrator_s_trash_is_used_only_where_it_passes_its_checks() {
     let scratch = scratch();
     let sticky = scratch.path().join("sticky");
@@ -763,6 +767,10 @@ fn a_name_too_long_for_its_information_file_is_cut_and_restored_whole() {
 /// Technique: error guessing -- a folder and an `info` without write
 /// permission, and every name taken. Oracle: an empty `info`, the file in its place.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_put_that_cannot_be_ended_leaves_nothing_in_the_trash() {
     let scratch = scratch();
     let trash = person(scratch.path(), &[]);
@@ -831,6 +839,10 @@ fn a_put_that_cannot_be_ended_leaves_nothing_in_the_trash() {
 /// take away. Technique: error guessing. Oracle: the file stays in the
 /// trash, or is back with the error naming what is left.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_restore_that_cannot_be_done_says_why() {
     let scratch = scratch();
     let trash = person(scratch.path(), &[]);
@@ -973,6 +985,10 @@ fn an_entry_that_cannot_be_restored_says_why() {
 /// made, says so as the step it was. Technique: error guessing. Oracle:
 /// the error's kind and step.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_trash_that_cannot_be_used_says_so() {
     let scratch = scratch();
     let trash = person(scratch.path(), &[]);
@@ -1071,6 +1087,10 @@ fn a_trash_that_cannot_be_used_says_so() {
 /// administrator's `.Trash`; a trash whose `files` is a link. Oracle: every
 /// entry listed, the broken trash said in `unlisted`.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn every_trash_of_a_disk_is_listed_and_a_broken_one_passed_over() {
     let scratch = scratch();
     let stick = scratch.path().join("stick");
