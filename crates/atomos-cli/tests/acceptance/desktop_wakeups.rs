@@ -12,7 +12,7 @@
 //! (`atomos_frametrace::tracefs::Tracefs`), over one rest:
 //! - `sched_waking`, in the waker's own context: which task was woken,
 //!   and by which task, or by which timer's expiry where one expires on
-//!   that processor at the time ([`Source`]);
+//!   that processor at the time ([`Waker`]);
 //! - `workqueue_execute_start`: the work each kernel worker runs, so that
 //!   a wakeup a worker makes is named by its work's function, the one
 //!   worker running one work at a time;
@@ -99,7 +99,7 @@ pub(crate) struct Rest {
     /// Its length on the trace's clock.
     pub(crate) lasted: Duration,
     /// Every wakeup in it, by the woken task's thread id: by whom or what.
-    pub(crate) wakeups: Vec<(u32, Source)>,
+    pub(crate) wakeups: Vec<(u32, Waker)>,
     /// When each wakeup was, from the rest's start, in the order of
     /// [`Rest::wakeups`].
     pub(crate) woken_at: Vec<Duration>,
@@ -123,7 +123,7 @@ pub(crate) struct Rest {
 
 /// What woke a task.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Source {
+pub(crate) enum Waker {
     /// A timer that expired: its function, the thread that armed it where
     /// the trace saw it armed, and for how long, in milliseconds.
     Timer {
@@ -364,7 +364,7 @@ fn read_trace(trace: &str, rest: &mut Rest) {
     let mut closed: Option<i64> = None;
     let mut armed: BTreeMap<String, Armed> = BTreeMap::new();
     // The timers expiring on each processor, innermost last.
-    let mut expiring: BTreeMap<u32, Vec<Source>> = BTreeMap::new();
+    let mut expiring: BTreeMap<u32, Vec<Waker>> = BTreeMap::new();
     // Each thread's commit under way: whether it is no test, and whether
     // it put a framebuffer on a plane.
     let mut committing: BTreeMap<u32, (bool, bool)> = BTreeMap::new();
@@ -409,14 +409,14 @@ fn read_trace(trace: &str, rest: &mut Rest) {
                         .and_then(|timers| timers.last().cloned())
                         .unwrap_or_else(|| {
                             if event.pid == 0 || event.in_interrupt() {
-                                Source::Interrupt
+                                Waker::Interrupt
                             } else if let Some(function) = working.get(&event.pid) {
-                                Source::Work {
+                                Waker::Work {
                                     function: function.clone(),
                                     by: event.pid,
                                 }
                             } else {
-                                Source::Task(event.pid)
+                                Waker::Task(event.pid)
                             }
                         });
                     rest.traced_names
@@ -497,7 +497,7 @@ fn frame_shown(
 fn timers(
     event: &Stamped<'_>,
     armed: &mut BTreeMap<String, Armed>,
-    expiring: &mut BTreeMap<u32, Vec<Source>>,
+    expiring: &mut BTreeMap<u32, Vec<Waker>>,
 ) {
     match event.name {
         "hrtimer_start" => {
@@ -530,7 +530,7 @@ fn timers(
                 .map(|armed| armed.expires_ns - armed.at_ns)
                 .filter(|after| (0..3_600_000_000_000).contains(after))
                 .and_then(|after| u64::try_from(after / 1_000_000).ok());
-            expiring.entry(event.cpu).or_default().push(Source::Timer {
+            expiring.entry(event.cpu).or_default().push(Waker::Timer {
                 function,
                 armed_by: known.map(|armed| armed.by),
                 after_ms,
@@ -607,9 +607,9 @@ impl Rest {
 
     /// `source`, said: a timer with its function, its armer and its time,
     /// or the waking task's process and thread.
-    fn said(&self, source: &Source) -> String {
+    fn said(&self, source: &Waker) -> String {
         match source {
-            Source::Timer {
+            Waker::Timer {
                 function,
                 armed_by,
                 after_ms,
@@ -624,15 +624,15 @@ impl Rest {
                 let after = after_ms.map_or_else(String::new, |ms| format!(" for {ms} ms"));
                 format!("timer {function} {by}{after}")
             }
-            Source::Task(tid) => {
+            Waker::Task(tid) => {
                 let (process, _, thread) = self.whose(*tid);
                 format!("task {process} {thread}")
             }
-            Source::Work { function, by } => {
+            Waker::Work { function, by } => {
                 let (process, _, thread) = self.whose(*by);
                 format!("work {function} of {process} {thread}")
             }
-            Source::Interrupt => "an interrupt".to_owned(),
+            Waker::Interrupt => "an interrupt".to_owned(),
         }
     }
 
@@ -696,11 +696,11 @@ impl Rest {
                 continue;
             }
             match source {
-                Source::Task(waker) if self.whose(*waker).0.contains(bar) => by_bar += 1,
-                Source::Work { function, .. } if function.split(' ').next() == Some(FLIP_DONE) => {
+                Waker::Task(waker) if self.whose(*waker).0.contains(bar) => by_bar += 1,
+                Waker::Work { function, .. } if function.split(' ').next() == Some(FLIP_DONE) => {
                     by_flip += 1;
                 }
-                Source::Timer {
+                Waker::Timer {
                     armed_by: Some(armer),
                     ..
                 } if drops > 0 && self.whose(*armer).0.starts_with(COMPOSITOR) => {
@@ -881,17 +881,17 @@ TRACE
             vec![
                 (
                     11,
-                    Source::Timer {
+                    Waker::Timer {
                         function: "hrtimer_wakeup".to_owned(),
                         armed_by: Some(11),
                         after_ms: Some(1000),
                     }
                 ),
-                (20, Source::Task(10)),
-                (2, Source::Interrupt),
+                (20, Waker::Task(10)),
+                (2, Waker::Interrupt),
                 (
                     30,
-                    Source::Timer {
+                    Waker::Timer {
                         function: "process_timeout".to_owned(),
                         armed_by: None,
                         after_ms: None,
@@ -899,7 +899,7 @@ TRACE
                 ),
                 // In a soft interrupt's context, no timer's: the
                 // interrupt's, not the task it came upon.
-                (20, Source::Interrupt),
+                (20, Waker::Interrupt),
             ]
         );
         assert_eq!(rest.frames, vec![(Duration::from_micros(1_300_002), 20)]);
@@ -956,7 +956,7 @@ TRACE
         let rest = rest_from(said);
         // The worker's wakeup is its work's, the one it ran then, not the
         // one it ran after.
-        let work = Source::Work {
+        let work = Waker::Work {
             function: "commit_work".to_owned(),
             by: 14,
         };
