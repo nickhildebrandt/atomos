@@ -543,7 +543,6 @@ atomos-dns = { path = "crates/atomos-dns", version = "0.1.0" }
 atomos-unbound-control = { path = "crates/atomos-unbound-control", version = "0.1.0" }
 atomos-lease-names = { path = "crates/atomos-lease-names", version = "0.1.0" }
 atomos-lease-names-definition = { path = "crates/atomos-lease-names-definition", version = "0.1.0" }
-atomos-unbound-reload = { path = "crates/atomos-unbound-reload", version = "0.1.0" }
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
 atomos-publicsuffix = { path = "crates/atomos-publicsuffix", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
