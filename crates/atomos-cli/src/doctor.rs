@@ -1202,8 +1202,12 @@ pub(crate) mod tests {
         let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
         // The hardware's rules (D-20261224-0220): the root lists no flaws,
         // so nothing is raised, and the flaws are carried as not judged.
-        assert_eq!(answer["result"]["raised"], serde_json::json!([]), "{text}");
-        let unknown = &answer["result"]["not_judged"][0];
+        assert_eq!(
+            answer["result"]["target"]["raised"],
+            serde_json::json!([]),
+            "{text}"
+        );
+        let unknown = &answer["result"]["target"]["not_judged"][0];
         assert_eq!(unknown["subject"], "the processor's flaws", "{text}");
         assert_eq!(unknown["needed_by"], "processor-vulnerable");
         assert_eq!(unknown["state"], "not-reported");
@@ -1231,14 +1235,17 @@ pub(crate) mod tests {
         )
         .expect("json");
         assert_eq!(
-            answer["result"]["raised"][0]["rule"],
+            answer["result"]["target"]["raised"][0]["rule"],
             "processor-vulnerable"
         );
         assert_eq!(
-            answer["result"]["raised"][0]["evidence"]["facts"][0]["name"],
+            answer["result"]["target"]["raised"][0]["evidence"]["facts"][0]["name"],
             "spec_store_bypass"
         );
-        assert_eq!(answer["result"]["not_judged"], serde_json::json!([]));
+        assert_eq!(
+            answer["result"]["target"]["not_judged"],
+            serde_json::json!([])
+        );
         // One that cannot be read: warned of, and no neutral line.
         std::fs::create_dir(flaws.join("mds")).expect("made");
         let unread = found(&told(Some(uki), true), (&root, processor())).expect("found");
