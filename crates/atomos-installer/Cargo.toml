@@ -35,7 +35,8 @@ atomos-pools = { workspace = true }
 # The machine's settings, which name its disks by their serials.
 atomos-settings = { workspace = true }
 # A device opened by its descriptor, its sectors and its zeroing (decision
-# 0125); the room left where a disk is laid out; udev's database watched.
+# 0125); the room left where a disk is laid out; the kernel's nodes and
+# udev's links watched.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 hex = { workspace = true }

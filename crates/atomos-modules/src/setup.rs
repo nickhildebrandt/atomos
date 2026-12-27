@@ -151,10 +151,12 @@ pub fn declared(config: &Config) -> Declared {
 /// each disk out before it writes it. The machine's own network namespace,
 /// whose interfaces the hardware hold counts the network ports by (decision
 /// 0099) -- as the updater's unit that records the hardware reads them --
-/// and no socket of any family: a disk not attached yet is waited for as
-/// udev records it in its database, watched as files are
-/// (`atomos_installer::attached`). What it says, and the summary it ends
-/// with, go to the console as well, where whoever installs reads them. Done, the machine starts again ([`restart`]) -- from the
+/// and no socket of any family: a disk not attached yet is asked for again
+/// each time the kernel or udev reports a block device in `/dev`, the
+/// host's, watched as files are (`atomos_installer::attached`). What it
+/// says, and the summary it ends with, go to the console as well, where
+/// whoever installs reads them. Done, the machine starts again
+/// ([`restart`]) -- from the
 /// disks it wrote, first in the firmware's boot order; failed, it stays in
 /// Setup, the reason said.
 fn service() -> Service {
