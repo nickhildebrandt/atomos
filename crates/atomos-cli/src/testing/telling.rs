@@ -556,7 +556,7 @@ mod tests {
         let listening = Some(crate::testing::record::Listening {
             recording: &recording,
             subject: &subject,
-            phase: crate::testing::record::Phase::First,
+            phase: &atomos_test_record::Phase::First,
             kinds: &kinds,
         });
         let counting = super::Counting::said(&output, 3);

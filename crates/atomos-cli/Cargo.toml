@@ -362,6 +362,10 @@ atomos-testkit = { workspace = true }
 # to: the objects a client may hold, how often they are counted, and the
 # window a client's processor time is summed over (roadmap M22.8).
 atomos-wayland = { workspace = true }
+# The lines `atomos dns` proposes and an acknowledgement's fields, read back
+# by the workspace's own YAML reader as the project's reader reads them: a
+# development dependency only (§5d rule 3).
+atomos-yaml = { workspace = true }
 # The made-up month of DB-IP's countries the threat feeds' test pins, packed
 # with gzip as DB-IP packs its own, by Debian's zlib as every gzip the
 # workspace writes is (decision 0039).

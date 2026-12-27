@@ -601,7 +601,7 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Years(ADMINISTRATOR_YEARS),
         rotation: Rotation::Command {
-            words: "admin renew",
+            words: "key rotate administrator",
             given: "by its holder, signed by the old key",
         },
         revocation: "`atomos admin remove`, which seals the vault under a new key",
@@ -678,8 +678,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Life,
         rotation: Rotation::Command {
-            words: "vault remove",
-            given: "with the machine's compartment, for a machine installed anew",
+            words: "vault delete",
+            given: "`machines/<machine>`, the machine's compartment, for a machine installed anew",
         },
         revocation: "the machine installed anew from a vault made anew",
         loss: VAULT_ENTRY_LOST,
@@ -698,8 +698,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Life,
         rotation: Rotation::Command {
-            words: "vault remove",
-            given: "with the machine's compartment, for a machine installed anew",
+            words: "vault delete",
+            given: "`machines/<machine>`, the machine's compartment, for a machine installed anew",
         },
         revocation: "the machine installed anew from a vault made anew",
         loss: "kept by the project's vault; a machine whose TPM no longer opens it is \
@@ -793,8 +793,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Days(super::INTERNAL_CERTIFICATES.root_days),
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "`ca_root`, and the machines it names built again",
+            words: "key rotate ca-root",
+            given: "then the machines it names built again",
         },
         revocation: "rotated, and the machines built again",
         loss: VAULT_ENTRY_LOST,
@@ -902,8 +902,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Days(super::INTERNAL_CERTIFICATES.root_days),
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "the pair's name, and both members built again",
+            words: "key rotate pair-authority",
+            given: "`--of` the pair's name, and both members built again",
         },
         revocation: "rotated, and both members built again",
         loss: VAULT_ENTRY_LOST,
@@ -924,8 +924,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "the pair's name: its authority made anew, the member's issued again",
+            words: "key rotate pair-authority",
+            given: "`--of` the pair's name: its authority made anew, the member's issued again",
         },
         revocation: "the pair's authority rotated",
         loss: "issued again by the pair's authority",
@@ -1019,8 +1019,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "its entry, and the machine built again",
+            words: "key rotate receiver",
+            given: "`--of` the machine, and the machine built again",
         },
         revocation: "rotated: `atomos publish` takes the machine by the new key alone",
         loss: VAULT_ENTRY_LOST,
@@ -1038,10 +1038,10 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "`ssh_host_authority`; `atomos ssh retire` ends the transition",
+            words: "key rotate ssh-host-authority",
+            given: "then `atomos key retire ssh-host-authority` ends the transition",
         },
-        revocation: "`atomos ssh retire` after a rotation",
+        revocation: "`atomos key retire ssh-host-authority` after a rotation",
         loss: VAULT_ENTRY_LOST,
     },
     /// A machine's SSH host key.
@@ -1076,8 +1076,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "the network's name, and its peers given the new key",
+            words: "key rotate wireguard",
+            given: "`--of` the network's name, and its peers given the new key",
         },
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
@@ -1099,8 +1099,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "the link's name, and both ends built again",
+            words: "key rotate wireguard",
+            given: "`--of` the link's name, and both ends built again",
         },
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
@@ -1166,8 +1166,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "its entry, and both ends built again",
+            words: "key rotate backup",
+            given: "`--of` its entry, and both ends built again",
         },
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
@@ -1187,8 +1187,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "its entry, and both ends built again",
+            words: "key rotate backup",
+            given: "`--of` its entry, and both ends built again",
         },
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
@@ -1208,8 +1208,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "its entry, and both ends built again",
+            words: "key rotate backup",
+            given: "`--of` its entry, and both ends built again",
         },
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
@@ -1229,8 +1229,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Rotated,
         rotation: Rotation::Command {
-            words: "vault rotate",
-            given: "its entry, and both ends built again",
+            words: "key rotate backup",
+            given: "`--of` its entry, and both ends built again",
         },
         revocation: "rotated",
         loss: VAULT_ENTRY_LOST,
@@ -1276,7 +1276,7 @@ register! {
         ),
         revocation: "the machine's secrets sealed again under a new key",
         loss: "the machine's sealed secrets opened by its recovery path once and sealed again \
-               under a key `atomos build --new-pcr-policy-key` makes",
+               under a key `atomos key create pcr-policy --machine` makes",
     },
     /// The key in a machine's TPM that anchors its journal.
     JournalAnchor = "journal-anchor" => KeyRow {
@@ -1365,11 +1365,30 @@ register! {
         revocation: "trusted by the test that stands it alone",
         loss: "nothing: it ends with its run",
     },
+    /// The account key a test's client signs its ACME requests with
+    /// against the reference authority (`atomos_acme::harness`): ECDSA
+    /// P-384, as a machine's account key with the internal CA is, and known
+    /// to that authority alone, for one run.
+    TestAcmeAccount = "test-acme-account" => KeyRow {
+        what: "the account key a test's ACME client signs with for one run",
+        class: Class::Authentication,
+        holder: Holder::Test,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Itself("made for each run"),
+        revocation: "known to the test's authority alone",
+        loss: "nothing: it ends with its run",
+    },
 }
 
 /// How many years an administrator's own key is good for from the day it
 /// was made, unless the configuration says otherwise (Q-389): what
-/// `atomos_vault::administrator::YEARS` is, and `atomos admin renew` renews.
+/// `atomos_vault::administrator::YEARS` is, and `atomos key rotate administrator` renews.
 pub const ADMINISTRATOR_YEARS: i64 = 1;
 
 #[cfg(test)]

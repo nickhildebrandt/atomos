@@ -452,9 +452,10 @@ mod tests {
             super::holds("TESTD unbuilt links:carries/a [x:1]\tno tunnel"),
             Err("no tunnel".to_owned())
         );
+        // Not judged is no pass, its reason saying so (REQ-BOOT-211).
         assert_eq!(
             super::holds("TESTD unjudged links:carries/a [x:1]\tnot made"),
-            Err("not made".to_owned())
+            Err("not judged: not made".to_owned())
         );
         assert_eq!(
             super::holds("TESTD way 9.9.9.9 lte"),

@@ -620,6 +620,7 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "atomos-wayland",
+ "atomos-yaml",
  "clap",
  "clap_complete",
  "clap_mangen",

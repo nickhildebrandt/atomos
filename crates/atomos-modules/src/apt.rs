@@ -2175,7 +2175,9 @@ mod tests {
         ("/usr/share/groff/1.23.0/font/devps/generate/afmname", true),
         ("/usr/lib/openssh/sftp-server", false),
         ("/usr/lib/ssl", false),
-        ("/usr/lib/ssl/openssl.cnf", false),
+        // Debian's link to OpenSSL's configuration: atomos's, which the
+        // openssl module writes (REQ-SEC-247).
+        ("/usr/lib/ssl/openssl.cnf", true),
         ("/usr/lib/ssl/certs", false),
         ("/usr/bin/openssl", false),
         ("/usr/bin/c_rehash", false),

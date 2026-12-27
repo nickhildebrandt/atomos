@@ -170,7 +170,7 @@ fn parameters() -> Vec<Parameter> {
 /// file's first. None where a path is not the table's, or the cell is not
 /// such a list.
 fn resolved<'a>(rows: &'a Rows, field: &str) -> Vec<(String, &'a Row)> {
-    let mut files: &[&str] = &["machine", "project"];
+    let mut files: &[&str] = &["image", "project"];
     let mut named = field;
     if let Some(rest) = named.strip_prefix("the project's ") {
         files = &["project"];
@@ -312,12 +312,12 @@ fn a_page_s_row_is_judged_by_the_class_of_its_field_s_absence() {
 #[test]
 fn a_page_s_row_names_its_field_by_its_path() {
     let rows: Rows = [
-        (("machine", "users.shell"), "choice"),
-        (("machine", "target"), "choice"),
+        (("image", "users.shell"), "choice"),
+        (("image", "target"), "choice"),
         (("project", "proprietary"), "choice"),
         (("project", "domain"), "fact"),
-        (("machine", "firewall.routes.from"), "fact"),
-        (("machine", "firewall.routes.to"), "fact"),
+        (("image", "firewall.routes.from"), "fact"),
+        (("image", "firewall.routes.to"), "fact"),
     ]
     .into_iter()
     .map(|((file, path), kind)| ((file.to_owned(), path.to_owned()), row(kind, "")))

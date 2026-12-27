@@ -614,7 +614,7 @@ fn a_machine_s_vault_follows_the_project_s_and_keeps_its_master_key() {
     // rebuild keeps).
     let (_at, project, theirs, key) = a_project_s_vault();
     let first =
-        of_the_machine(&project, &theirs, "gw", &wanted(&["pppoe-isp", "ca_root"])).expect("made");
+        of_the_machine(&project, &theirs, "gw", &wanted(&["pppoe-isp", "dyndns"])).expect("made");
     let own = Vault::open(&first.written, &first.passphrase).expect("opens by its own");
 
     // An entry it no longer refers to goes; one changed in the project's
@@ -1136,7 +1136,7 @@ fn two_builds_at_once_keep_each_other_s_compartment() {
 }
 
 #[test]
-fn a_check_reads_the_ca_root_its_compartment_keeps() {
+fn verifying_reads_the_ca_root_its_compartment_keeps() {
     let (_at, project, theirs, key) = a_project_s_vault();
     let output = atomos_output::Output::new(false);
     // The CA root's compartment, which keeps a root and no machine's vault
@@ -1167,7 +1167,7 @@ fn a_check_reads_the_ca_root_its_compartment_keeps() {
             .expect("taken")
             .write(&project_s)
             .expect("written");
-        let checked = check(&project, &theirs, &output);
+        let checked = verify(&project, &theirs, &output);
         if refused {
             let said = format!("{:#}", checked.expect_err("refused"));
             assert!(

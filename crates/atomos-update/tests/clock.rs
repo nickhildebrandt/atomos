@@ -147,3 +147,52 @@ fn a_wait_goes_on_past_an_unset_answer_and_ends_set_at_the_change() {
     assert!(set_today(&clock, before), "{clock:?}");
     service.join().expect("served");
 }
+
+/// Requirement: decision 0207 -- a time service that takes the question
+/// and never answers it is no answer: whether the clock is set is not
+/// known, said with the place and the span, once its first answer was
+/// waited for as long as every caller waits for one
+/// (`atomos_time_interface::client::ANSWERED_WITHIN`) -- never an endless
+/// wait, never a clock taken as set. Technique: fault injection, a service
+/// of the test's that reads the call and says nothing. Oracle: the client's
+/// bound on a first answer.
+#[test]
+fn a_service_that_never_answers_is_not_known_within_the_first_answer_s_bound() {
+    use std::io::Read as _;
+    let root = tempfile::tempdir().expect("a directory");
+    let at = interface(root.path());
+    std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+    let listener = UnixListener::bind(&at).expect("bound");
+    let (ended, end) = std::sync::mpsc::channel::<()>();
+    let service = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("asked");
+        let mut byte = [0_u8; 1];
+        loop {
+            stream.read_exact(&mut byte).expect("a call");
+            if byte[0] == 0 {
+                break;
+            }
+        }
+        // Silent, the connection held open, until the test is done.
+        let _ = end.recv();
+    });
+    let (sent, answer) = std::sync::mpsc::channel();
+    let asking = root.path().to_owned();
+    std::thread::spawn(move || {
+        let _ = sent.send(asked(&asking, Duration::ZERO));
+    });
+    let why = atomos_testkit::waited::received(&answer, Timeout::Answer)
+        .expect("an answer within the first answer's bound")
+        .expect_err("not known");
+    let said = atomos_error::said(&why);
+    assert!(
+        said.contains(&format!(
+            "the time service at {} did not answer within {} s whether the clock is set",
+            at.display(),
+            atomos_time_interface::client::ANSWERED_WITHIN.as_secs()
+        )),
+        "{said}"
+    );
+    drop(ended);
+    service.join().expect("served");
+}

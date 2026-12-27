@@ -91,7 +91,19 @@ watch a mark file the synchronising process made): the target of the
 clock synchronised, `atomos-time-synchronised.target`, is reached by a
 waiter with no bound whose success starts it, and no file marks the
 clock synchronised, for systemd either. Written in *The target of the
-clock synchronised*.
+clock synchronised*. · **Amended 2026-12-27** (the coordinator's ruling
+on the fold of train P onto train B's line, where P's block `clockjudge`
+met B's block `trialoffline`, d3aca3df14f): the updater learns whether
+the clock is set from this interface alone, by one path and one word for
+the clock in its units (`settable`, `unsettable`), its units keeping
+`ProtectClock=yes`; and `trialoffline`'s properties stand on that path,
+each held by a named test of `atomos-update`: a verdict the clock does not
+decide asks it nothing, so that a machine offline for good still comes to
+its verdict on a new version and keeps it; the wait is the minimum's two
+minutes only where the version is of an earlier day than the minimum, and
+once where nothing can set the clock; and a service that is not there or
+does not answer is not known, within the client's bound, never a clock
+set. Written in *The updater asks the interface itself*.
 
 ## Context
 

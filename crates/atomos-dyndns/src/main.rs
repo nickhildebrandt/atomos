@@ -522,7 +522,8 @@ enum Keeper {
         /// The client that speaks TLS 1.2 with the provider, and with no
         /// other host, where the project acknowledged that it speaks
         /// nothing newer; the program's own, TLS 1.3 alone, otherwise.
-        speaking_tls_1_2: Option<atomos_https::Client>,
+        /// Boxed: the client is the largest of a keeper's parts.
+        speaking_tls_1_2: Option<Box<atomos_https::Client>>,
     },
     Rfc2136 {
         server: update::Server,
@@ -549,7 +550,7 @@ impl Keeper {
                             atomos_https::policy::DYNDNS,
                             service,
                         )
-                        .map(|client| client.reaching(server))
+                        .map(|client| Box::new(client.reaching(server)))
                     })
                     .transpose()
                     .map_err(Error::Untrusting)?,
@@ -584,7 +585,7 @@ impl Keeper {
                 account: (user, password),
                 speaking_tls_1_2,
             } => dyndns2::send(
-                speaking_tls_1_2.as_ref().unwrap_or(https),
+                speaking_tls_1_2.as_deref().unwrap_or(https),
                 server,
                 (user, password.expose_secret()),
                 domain,
@@ -1572,6 +1573,7 @@ mod tests {
             atomos_dyndns::settings::Keeping::Dyndns2 {
                 server: "https://dyndns.example.org/nic/update".to_owned(),
                 username: "home".to_owned(),
+                tls_1_2: None,
             },
             Source::Asked {
                 url: "https://address.example.net/ip?token=s3cr3t".to_owned(),

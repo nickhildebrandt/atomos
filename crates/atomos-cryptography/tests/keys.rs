@@ -429,11 +429,11 @@ fn the_register_s_words_say_each_value() {
     );
     assert_eq!(
         Rotation::Command {
-            words: "vault rotate",
-            given: "its entry"
+            words: "key rotate backup",
+            given: "`--of` its entry"
         }
         .to_string(),
-        "`atomos vault rotate` its entry"
+        "`atomos key rotate backup` `--of` its entry"
     );
     assert_eq!(policy::keys::Lifetime::Years(2).to_string(), "2 years");
     assert_eq!(

@@ -1,9 +1,9 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "atomos: a machine's file",
+  "title": "atomos: an image file",
   "allOf": [
     {
-      "$ref": "#/definitions/MachineFile"
+      "$ref": "#/definitions/ImageFile"
     }
   ],
   "definitions": {
@@ -49,47 +49,6 @@
       },
       "required": [
         "warning",
-        "because"
-      ],
-      "additionalProperties": false
-    },
-    "Allowance": {
-      "type": "object",
-      "description": "A name the threat feeds never block, for whom, and why: a machine's, for the networks it serves, and the project's, on every machine of it, for the project's networks.",
-      "properties": {
-        "name": {
-          "description": "The name, which lets every name below it through too.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "identity",
-          "x-atomos-absent": "Refused: the name let through, with every name below it, on every machine the block is written for"
-        },
-        "because": {
-          "description": "Why it is safe: a sentence, required, as an acknowledgement's is.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later"
-        },
-        "networks": {
-          "description": "The networks whose clients it is let through for. Absent, every client's.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "x-atomos-value": "text"
-          },
-          "x-atomos-kind": "narrowing",
-          "x-atomos-absent": "every network the machine serves; in the project's block, every client of every machine"
-        },
-        "client_groups": {
-          "description": "A scope of named clients inside a network: removed, and refused where written (`ClientGroups`).",
-          "not": {},
-          "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16)"
-        }
-      },
-      "required": [
-        "name",
         "because"
       ],
       "additionalProperties": false
@@ -314,19 +273,6 @@
           "x-atomos-kind": "fact",
           "x-atomos-absent": "derived where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, DNS4EU's, Google's -- and all prove one name; refused where atomos knows not every one (D4, M3.55); `none` asks in the clear (`dns-in-the-clear`)"
         },
-        "allowances": {
-          "description": "The names the threat feeds never block here, each with why it is safe, for the networks it names -- every client of the machine where it names none (decision 0089). Absent, every name a feed lists is refused but those atomos needs itself and those the project allows.",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Allowance"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: every name a threat feed lists is refused, but those the machine and atomos need and those the project lets through (decision 0089)"
-        },
         "feeds_key": {
           "description": "abuse.ch's key: removed, and refused where written (`FeedsKey`).",
           "not": {},
@@ -494,92 +440,9 @@
       },
       "additionalProperties": false
     },
-    "Kiosk": {
+    "ImageFile": {
       "type": "object",
-      "description": "The kiosk.",
-      "properties": {
-        "user": {
-          "description": "The account it runs as -- on a graphical display, its program, the compositor running as `atomos-kiosk-screen` -- which must be declared under `users`: a requirement, never filled in with an account nobody declared.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: the account the kiosk runs as; never guessed, and never root"
-        },
-        "url": {
-          "description": "The page it shows: an absolute `http` or `https` address. This or `command`.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none; one of `url` and `command` is written"
-        },
-        "command": {
-          "description": "The application it shows instead of a page: an absolute path and its arguments, run as they are written.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "x-atomos-value": "program",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "none; one of `url` and `command` is written"
-        },
-        "allow": {
-          "description": "Where a page may go besides its own origin: `https://intranet.example.com`, `https://*.example.com` for a domain and every name under it, `https://example.com/docs/` for the addresses whose path starts so.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "x-atomos-value": "text"
-          },
-          "x-atomos-kind": "opening",
-          "x-atomos-absent": "none"
-        },
-        "deny": {
-          "description": "Where it may not go, though `allow` or its own origin would let it: the same form. The entry that says the most about an address decides it, and where an allowing and a denying one say as much, it is denied.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "x-atomos-value": "text"
-          },
-          "x-atomos-kind": "narrowing",
-          "x-atomos-absent": "none"
-        },
-        "display": {
-          "description": "What an application is shown on: written beside `command`, and never beside `url`, whose page is shown on a graphical display.",
-          "type": "string",
-          "enum": [
-            "graphical",
-            "text"
-          ],
-          "x-atomos-words": {
-            "graphical": "A graphical screen: Weston's kiosk shell, on Wayland. What a page is shown on.",
-            "text": "Text alone, with no display server: the first console."
-          },
-          "x-atomos-value": "word",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4)"
-        },
-        "administrator_key": {
-          "description": "The chord that takes an administrator from a graphical kiosk to the machine's second console, where its login prompt is: `Ctrl+Alt+F12`. Absent, no key leaves the kiosk.",
-          "type": "string",
-          "x-atomos-value": "chord",
-          "x-atomos-kind": "opening",
-          "x-atomos-absent": "none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it"
-        },
-        "blank_after": {
-          "description": "How long a graphical kiosk's screen stays lit with nobody touching the machine, `10min`; the first touch after lights it again and presses nothing. Absent, it never blanks.",
-          "type": "string",
-          "x-atomos-value": "duration",
-          "x-atomos-kind": "narrowing",
-          "x-atomos-absent": "none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error"
-        }
-      },
-      "required": [
-        "user"
-      ],
-      "additionalProperties": false
-    },
-    "MachineFile": {
-      "type": "object",
-      "description": "A machine's file, `<name>.atomos.yaml`, as a person writes it: what the machine is and does. Its name, its site and how many there are are its entry's in the project file, and the networks it is on, the domain, the clock and the country the project's; none of them is a field here, so a file that writes one is refused at it, with the keys it takes. What everything after the check reads is the `Config` `assemble_every` makes of this, its entry and the project's blocks: nothing reads a machine from any other text.",
+      "description": "An image file, `<name>.atomos.yaml`, as a person writes it: what one build is and does -- one image, which one machine or many devices install (decision 0282's layout). Its name, its site and how many there are are its entry's in the project file, and the networks it is on, the domain, the clock and the country the project's; none of them is a field here, so a file that writes one is refused at it, with the keys it takes and the home that takes it. What everything after the check reads is the `Config` `assemble_every` makes of this, its entry and the project's blocks: nothing reads a machine from any other text.",
       "properties": {
         "description": {
           "description": "Free text for a human reader, on one line: it becomes `PRETTY_HOSTNAME` in `/etc/machine-info`, the machine's name for a person (`os-release` names the system, atomos, M24.56).",
@@ -907,6 +770,131 @@
       },
       "additionalProperties": false
     },
+    "Kiosk": {
+      "type": "object",
+      "description": "The kiosk.",
+      "properties": {
+        "user": {
+          "description": "The account it runs as -- on a graphical display, its program, the compositor running as `atomos-kiosk-screen` -- which must be declared under `users`: a requirement, never filled in with an account nobody declared.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the account the kiosk runs as; never guessed, and never root"
+        },
+        "url": {
+          "description": "The page it shows: an absolute `http` or `https` address. This or `command`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `url` and `command` is written"
+        },
+        "command": {
+          "description": "The application it shows instead of a page: an absolute path and its arguments, run as they are written.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "x-atomos-value": "program",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `url` and `command` is written"
+        },
+        "allow": {
+          "description": "Where a page may go besides its own origin: `https://intranet.example.com`, `https://*.example.com` for a domain and every name under it, `https://example.com/docs/` for the addresses whose path starts so.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none"
+        },
+        "deny": {
+          "description": "Where it may not go, though `allow` or its own origin would let it: the same form. The entry that says the most about an address decides it, and where an allowing and a denying one say as much, it is denied.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "none"
+        },
+        "display": {
+          "description": "What an application is shown on: written beside `command`, and never beside `url`, whose page is shown on a graphical display.",
+          "type": "string",
+          "enum": [
+            "graphical",
+            "text"
+          ],
+          "x-atomos-words": {
+            "graphical": "A graphical screen: Weston's kiosk shell, on Wayland. What a page is shown on.",
+            "text": "Text alone, with no display server: the first console."
+          },
+          "x-atomos-value": "word",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4)"
+        },
+        "administrator_key": {
+          "description": "The chord that takes an administrator from a graphical kiosk to the machine's second console, where its login prompt is: `Ctrl+Alt+F12`. Absent, no key leaves the kiosk.",
+          "type": "string",
+          "x-atomos-value": "chord",
+          "x-atomos-kind": "opening",
+          "x-atomos-absent": "none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it"
+        },
+        "blank_after": {
+          "description": "How long a graphical kiosk's screen stays lit with nobody touching the machine, `10min`; the first touch after lights it again and presses nothing. Absent, it never blanks.",
+          "type": "string",
+          "x-atomos-value": "duration",
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error"
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "additionalProperties": false
+    },
+    "Metrics": {
+      "type": "object",
+      "description": "The endpoint a workload serves its own metrics at, in Prometheus's exposition format.",
+      "properties": {
+        "port": {
+          "description": "The port it serves them on: a fact of the program. A port of its own, which no network need reach -- the collector reaches it from the machine or the cluster -- or one of those it speaks on.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: where it serves them; a fact of the program"
+        },
+        "path": {
+          "description": "The path it serves them at: a fact, `/metrics` where not written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`/metrics`, Prometheus's convention, assumed conservatively (`PATH`)"
+        },
+        "bearer_token": {
+          "description": "The bearer token (RFC 6750) its endpoint asks for, from the vault: a credential presented across the network, which raises the held finding `metrics-bearer-token`.",
+          "type": "string",
+          "x-atomos-value": "secret",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: its endpoint asks for no token"
+        },
+        "series_limit": {
+          "description": "The most series one scrape keeps, where more than 20000: a deviation from the standard, held as `metrics-series-limit-raised`; fewer is the workload's own bound.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "20000 series a scrape keeps, the standard (`SERIES_LIMIT`)"
+        }
+      },
+      "required": [
+        "port"
+      ],
+      "additionalProperties": false
+    },
     "Mount": {
       "type": "object",
       "description": "One filesystem, and where it is mounted.",
@@ -1008,16 +996,23 @@
         },
         "holds": {
           "description": "What the pool holds besides its datasets: `backups`, which makes its machine the backup hub of its site (Q-454, decision 0058). Nothing unless written.",
-          "type": "string",
-          "enum": [
-            "backups",
-            "state"
-          ],
-          "x-atomos-words": {
-            "backups": "The backups of its site's machines: its machine is the site's hub.",
-            "state": "The machine's own state -- its journal, its runtime vault, what its services keep -- where it has several pools: a choice, written on one of them (Q-518). On a machine with one pool, its state is there, which follows."
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "backups",
+              "state",
+              "builds",
+              "tests"
+            ],
+            "x-atomos-words": {
+              "backups": "The backups of its site's machines: its machine is the site's hub (Q-454, decision 0058). A choice, written on one pool of a site (Q-518): the site's `backup.every` and `backup.keep` follow it.",
+              "state": "The machine's own state -- its journal, its device vault, what its services keep -- where it has several pools: a choice, written on one of them (Q-518). On a machine with one pool, its state is there, which follows.",
+              "builds": "The project's builds: the cache its images are built from lives here, so its machine builds them (Q-472). A choice, written by hand as every powerful role is (Q-394); refused in an image project, on a class and on a router pair.",
+              "tests": "The project's tests: `atomos test`'s simulation of the whole infrastructure runs here, and the newest real backups are restored into it (Q-386) -- production data, a choice of its own beside `builds`. Refused in an image project, on a class and on a router pair."
+            },
+            "x-atomos-value": "word"
           },
-          "x-atomos-value": "word",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454)"
         }
@@ -1201,6 +1196,26 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none"
+        },
+        "metrics": {
+          "description": "The endpoint it serves its own metrics at, where it serves any (decision 0278 section 1).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Metrics"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "none: its folder, dashboard and data sources are there all the same (decision 0278 section 1)"
+        },
+        "dashboards": {
+          "description": "The dashboards people wrote for it, each a file of the project's repository, by its path from this file (decision 0278 section 7).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the dashboard atomos makes for it alone"
         }
       },
       "required": [

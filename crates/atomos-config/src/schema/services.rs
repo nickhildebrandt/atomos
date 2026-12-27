@@ -328,7 +328,7 @@ impl Described for Service {
                 Field::of(
                     dashboards,
                     "dashboards",
-                    Kind::List,
+                    Kind::Fact,
                     Absence::Nothing("none: the dashboard atomos makes for it alone"),
                     "The dashboards people wrote for it, each a file of the project's \
                         repository, by its path from this file (decision 0278 section 7).",

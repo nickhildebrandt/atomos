@@ -490,7 +490,7 @@ fn whose_openssl_configuration(
     sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> Vec<(String, bool)> {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::rootfs::Content;
     use atomos_modules::openssl::{CONFIGURATION, DEBIAN_S_LINK, OpenSsl};
 

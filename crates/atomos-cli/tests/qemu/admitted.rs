@@ -602,7 +602,7 @@ fn presence_relayed(desktop: &Desktop, at: &Path, session: (&str, &str), named_b
     let asleep = medium(at, "asleep");
     desktop
         .machine
-        .plug("asleep", UsbDevice::Storage { medium: &asleep })
+        .plug_usb("asleep", UsbDevice::Storage { medium: &asleep })
         .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
     let mut qmp = desktop.machine.monitor().expect("QMP");
     // Woken: QEMU's `WAKEUP` comes with the command's answer, which passes

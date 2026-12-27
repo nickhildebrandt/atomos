@@ -7,39 +7,6 @@
     }
   ],
   "definitions": {
-    "Acknowledged": {
-      "type": "object",
-      "description": "An administrator's acknowledgement of one use.",
-      "properties": {
-        "by": {
-          "description": "The administrator: one the list admits independently of the use -- whose admission leads back neither through the one it admitted nor through another use nobody independent acknowledged (`dependent`).",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "record",
-          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
-        },
-        "because": {
-          "description": "Why the use is right: a sentence on one line, required.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "record",
-          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
-        },
-        "signature": {
-          "description": "Their signature over the use and `because`, armoured as `ssh-keygen -Y sign -n atomos-recovery-acknowledgement` writes it.",
-          "type": "string",
-          "x-atomos-value": "text",
-          "x-atomos-kind": "record",
-          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
-        }
-      },
-      "required": [
-        "by",
-        "because",
-        "signature"
-      ],
-      "additionalProperties": false
-    },
     "Acknowledgement": {
       "type": "object",
       "description": "One finding acknowledged.",
@@ -230,6 +197,16 @@
           },
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "every network the machine serves; in the project's block, every client of every machine"
+        },
+        "machines": {
+          "description": "The machines it holds on, each by the name the project file knows it by -- a router pair by its pair's. Absent, every machine of the project that asks upstream.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "narrowing",
+          "x-atomos-absent": "every machine of the project that asks upstream"
         },
         "client_groups": {
           "description": "A scope of named clients inside a network: removed, and refused where written (`ClientGroups`).",
@@ -439,6 +416,39 @@
       },
       "additionalProperties": false
     },
+    "Confirmed": {
+      "type": "object",
+      "description": "An administrator's confirmation of one use.",
+      "properties": {
+        "by": {
+          "description": "The administrator: one the list admits independently of the use -- whose admission leads back neither through the one it admitted nor through another use nobody independent confirmed (`dependent`).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "because": {
+          "description": "Why the use is right: a sentence on one line, required.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "signature": {
+          "description": "Their signature over the use and `because`, armoured as `ssh-keygen -Y sign -n atomos-recovery-confirmation` writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        }
+      },
+      "required": [
+        "by",
+        "because",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
     "Connections": {
       "type": "object",
       "description": "What each client of a network may have forwarded instead of what every client may (Q-156's successor, roadmap M5.64): connections at once, new ones a second, or both, each raised or lowered from the image's own.",
@@ -576,6 +586,37 @@
       ],
       "additionalProperties": false
     },
+    "EmergencyContact": {
+      "type": "object",
+      "description": "Whom to reach in an emergency: by the duty they hold, never by a person's name (Q-504, Q-489), with a telephone number, a mailbox or both.",
+      "properties": {
+        "duty": {
+          "description": "The duty whoever is reached holds -- `IT service desk`, `Network operations on call` -- on one line.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the duty whoever is reached holds, on one line"
+        },
+        "phone": {
+          "description": "A telephone number that reaches whoever holds the duty, as ITU-T E.164 writes it: `+` and its digits, `+49 30 1234567`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "no telephone number: the duty is reached by its mailbox"
+        },
+        "mail": {
+          "description": "A mailbox that reaches whoever holds the duty, a plain address as an administrator's `mail` is written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "no mailbox: the duty is reached by its telephone number"
+        }
+      },
+      "required": [
+        "duty"
+      ],
+      "additionalProperties": false
+    },
     "Entry": {
       "type": "object",
       "description": "A machine of the project.",
@@ -608,14 +649,14 @@
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201)"
         },
-        "power_feeds": {
-          "description": "How many independent power feeds supply this machine, each through a power supply of its own, where that differs from its room or site.",
+        "power_supplies": {
+          "description": "How many power supplies of its own this machine draws through -- a fact of the machine, another than its place's `power_feeds`, the two read together (Q-613; decision 0282, one home per key).",
           "type": "integer",
           "minimum": 0,
           "maximum": 255,
           "x-atomos-value": "count",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "its place's: its room's `power_feeds`, or its site's where it names no room, written or assumed"
+          "x-atomos-absent": "one: a machine of one supply, or of two on one feed, draws from one feed (D5)"
         },
         "instances": {
           "description": "One, many or a pair -- no default (round 15, 1.5).",
@@ -822,6 +863,48 @@
       },
       "additionalProperties": false
     },
+    "Metrics": {
+      "type": "object",
+      "description": "The endpoint a workload serves its own metrics at, in Prometheus's exposition format.",
+      "properties": {
+        "port": {
+          "description": "The port it serves them on: a fact of the program. A port of its own, which no network need reach -- the collector reaches it from the machine or the cluster -- or one of those it speaks on.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: where it serves them; a fact of the program"
+        },
+        "path": {
+          "description": "The path it serves them at: a fact, `/metrics` where not written.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "`/metrics`, Prometheus's convention, assumed conservatively (`PATH`)"
+        },
+        "bearer_token": {
+          "description": "The bearer token (RFC 6750) its endpoint asks for, from the vault: a credential presented across the network, which raises the held finding `metrics-bearer-token`.",
+          "type": "string",
+          "x-atomos-value": "secret",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: its endpoint asks for no token"
+        },
+        "series_limit": {
+          "description": "The most series one scrape keeps, where more than 20000: a deviation from the standard, held as `metrics-series-limit-raised`; fewer is the workload's own bound.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "standard",
+          "x-atomos-absent": "20000 series a scrape keeps, the standard (`SERIES_LIMIT`)"
+        }
+      },
+      "required": [
+        "port"
+      ],
+      "additionalProperties": false
+    },
     "Migrations": {
       "type": "object",
       "description": "How a workload changes its database's tables when a new version comes.",
@@ -963,6 +1046,40 @@
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        },
+        "organisation": {
+          "description": "The organisation the project is of, as it names itself: the release document's first line (Q-504).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        },
+        "title": {
+          "description": "The project's title for a human reader: the release document's title (Q-504).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        },
+        "language": {
+          "description": "The organisation's language, a BCP 47 tag (RFC 5646): the language of the release document's first page (Q-504).",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none"
+        },
+        "emergency_contacts": {
+          "description": "Whom to reach in an emergency, each by the duty they hold, never by a person's name (Q-504, Q-489): optional.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/EmergencyContact"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
           "x-atomos-absent": "none"
         },
         "variables": {
@@ -1162,15 +1279,18 @@
           "x-atomos-kind": "removed",
           "x-atomos-absent": "none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100)"
         },
-        "dns": {
-          "description": "What holds for the resolver of every machine of the project: the names the threat feeds never block (decision 0089).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/ProjectDns"
-            }
-          ],
-          "x-atomos-kind": "part",
-          "x-atomos-absent": "none: no name let through"
+        "allowances": {
+          "description": "The names the threat feeds never block, each with why it is safe: on every machine of the project, for every client or the clients of the networks each names -- their one home (decision 0089; decision 0282's layout, L4).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Allowance"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: every name a threat feed lists is refused, but those the machines and atomos need"
         },
         "time": {
           "description": "Whose clocks the project trusts: the servers every machine of it that takes time from the internet keeps time from, over NTS -- a choice written where one does (Q-150, Q-518).",
@@ -1319,32 +1439,6 @@
         "name",
         "machines"
       ],
-      "additionalProperties": false
-    },
-    "ProjectDns": {
-      "type": "object",
-      "description": "The project's `dns` block: what holds for the resolver of every machine of it (decision 0089).",
-      "properties": {
-        "allowances": {
-          "description": "The names the threat feeds never block on any machine of the project, each with why it is safe -- for every client, or for the clients of the project's networks it names. Said among each machine's decisions.",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Allowance"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none"
-        },
-        "threat_protection": {
-          "description": "The threat protection's switch: removed, and refused where written (`ThreatProtection`).",
-          "not": {},
-          "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: the feeds a machine that asks upstream takes are the project's `threats` (Q-518, decision 0100)"
-        }
-      },
       "additionalProperties": false
     },
     "ProjectNetwork": {
@@ -2615,15 +2709,15 @@
           "x-atomos-kind": "record",
           "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
         },
-        "acknowledged": {
+        "confirmed": {
           "description": "An administrator's word that the use is known, and why it is right.",
           "allOf": [
             {
-              "$ref": "#/definitions/Acknowledged"
+              "$ref": "#/definitions/Confirmed"
             }
           ],
           "x-atomos-kind": "record",
-          "x-atomos-absent": "not yet acknowledged"
+          "x-atomos-absent": "not yet confirmed"
         }
       },
       "required": [
@@ -2899,6 +2993,26 @@
           "not": {},
           "x-atomos-kind": "removed",
           "x-atomos-absent": "none: refused wherever it is written, as nothing reads it before the per-service restore (roadmap M10.30, M10.31)"
+        },
+        "metrics": {
+          "description": "The endpoint it serves its own metrics at, where it serves any (decision 0278 section 1).",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Metrics"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "none: its folder, dashboard and data sources are there all the same (decision 0278 section 1)"
+        },
+        "dashboards": {
+          "description": "The dashboards people wrote for it, each a file of the project's repository, by its path from the project's file (decision 0278 section 7).",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the dashboard atomos makes for it alone"
         }
       },
       "required": [

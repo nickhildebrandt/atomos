@@ -362,7 +362,7 @@ const PLAIN: [(&str, Option<&str>); 25] = [
     ("Site", Some("power_feeds")),
     ("Site", Some("cluster")),
     ("Room", Some("power_feeds")),
-    ("Entry", Some("power_feeds")),
+    ("Entry", Some("power_supplies")),
     ("Telemetry", Some("security")),
 ];
 

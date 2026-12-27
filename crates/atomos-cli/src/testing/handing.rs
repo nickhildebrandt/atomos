@@ -1070,7 +1070,10 @@ mod tests {
         // is on, where the machine's public half is beside the keys or the
         // project's and the build set an address aside; a file the build
         // would not write refused.
-        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let camera = atomos_engine::material::WireGuardPair::made(
+            atomos_cryptography::policy::keys::KeyKind::WireGuardPeer,
+        )
+        .expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
             &atomos_config::expectations::wire::world(&config),
@@ -1181,7 +1184,10 @@ mod tests {
     fn a_borrowed_file_that_is_no_device_s_or_holds_no_key_is_refused_naming_it() {
         // Technique: negative cases over `lent`; oracle: Q-251 -- what the
         // device's file must hold to be joined as, each named in the error.
-        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let camera = atomos_engine::material::WireGuardPair::made(
+            atomos_cryptography::policy::keys::KeyKind::WireGuardPeer,
+        )
+        .expect("a pair");
         let (config, claims) = a_lab(camera.public());
         let world = atomos_config::expectations::wire::world_read(
             &atomos_config::expectations::wire::world(&config),

@@ -1036,12 +1036,17 @@ mod tests {
         assert!(why.contains("protocol version"), "{why}");
         // The agent the program makes, on the machine's store: any other
         // host -- an address among them -- refused before a handshake.
-        let why = super::agent_speaking_tls_1_2_with(config(), "provider.test")
-            .expect("an agent")
-            .get(&format!("https://127.0.0.1:{}/", server.port))
-            .call()
-            .expect_err("another host")
-            .to_string();
+        let why = super::agent_speaking_tls_1_2_with(
+            config(),
+            "provider.test",
+            Loopback,
+            super::Reached::any(),
+        )
+        .expect("an agent")
+        .get(&format!("https://127.0.0.1:{}/", server.port))
+        .call()
+        .expect_err("another host")
+        .to_string();
         assert!(
             why.contains("TLS with 127.0.0.1: this client speaks TLS 1.2 with provider.test alone"),
             "{why}"

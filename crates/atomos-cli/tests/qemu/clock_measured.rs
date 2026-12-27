@@ -28,7 +28,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{reported, reported_at, tail};
 use crate::acceptance::building::{
-    built_answering, enrolled_firmware, on_its_floor, started_from, wire,
+    built_answering, enrolled_firmware, on_what_it_needs, started_from, wire,
 };
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::pooled::as_root;
@@ -426,10 +426,11 @@ fn the_world_keeping(world_at: &Path, router: &Path, kept: &machine::Machine) ->
 /// processor emulated, one, as measurement 0120's machine; its way out on
 /// the wire of the prober in `world_at`, the network it serves on a wire
 /// of its own nobody joins, and the network root logs in from `admin` --
-/// on the floor its image carries, as it runs the project's Management
-/// Plane, as the long run's router does ([`on_its_floor`]).
+/// on what its build recorded it needs and the floor its image carries, as
+/// it runs the project's Management Plane, as the long run's router does
+/// ([`on_what_it_needs`]).
 fn observed(at: &Path, world_at: &Path, own: &str, admin: Network) -> machine::Machine {
-    on_its_floor(
+    on_what_it_needs(
         at,
         machine::Machine {
             accelerator: machine::Accelerator::Emulated,

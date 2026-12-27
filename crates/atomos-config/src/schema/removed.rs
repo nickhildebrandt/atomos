@@ -37,7 +37,8 @@ pub trait Removal {
     /// where no block of the language takes the word.
     const BESIDE: &'static [&'static str] = &[];
     /// The paths it is refused at, as `docs/schema/fields.md` writes them,
-    /// each with its file's section: `machine` or `project`.
+    /// each with its file's section: `image` or `project`
+    /// (`registry::File::word`).
     const PATHS: &'static [(&'static str, &'static str)];
 }
 
@@ -98,7 +99,7 @@ pub fn is_removed(key: &str, expected: &[&str]) -> bool {
         .any(|removal| removal.key == key && removal.refused_among(expected))
 }
 
-/// Whether the field at `path` of `file`'s section -- `machine` or
+/// Whether the field at `path` of `file`'s section -- `image` or
 /// `project` -- is a removal's.
 #[must_use]
 pub fn is_removed_at(file: &str, path: &str) -> bool {
@@ -158,8 +159,8 @@ impl Removal for Postgres {
          yet (roadmap M5.9); the native PostgreSQL module is removed, and with it its block and its \
          kind of test. Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[
-        ("machine", "postgres"),
-        ("machine", "tests.postgres"),
+        ("image", "postgres"),
+        ("image", "tests.postgres"),
         ("project", "tests.postgres"),
     ];
 }
@@ -199,8 +200,8 @@ impl Removal for ClientGroups {
          decision of 2026-12-16); give a class of devices that needs other rules a network of \
          its own, and route that network. Take it out";
     const PATHS: &'static [(&'static str, &'static str)] = &[
-        ("machine", "firewall.client_groups"),
-        ("machine", "firewall.routes.client_groups"),
+        ("image", "firewall.client_groups"),
+        ("image", "firewall.routes.client_groups"),
         ("project", "allowances.client_groups"),
     ];
 }
@@ -222,7 +223,7 @@ impl Removal for Journal {
          machine -- `retention: { security_evidence: 90d }` in atomos.project.yaml (decision \
          0160) -- and how much of its pool it takes is atomos's standard, a tenth of the pool and \
          at most 4 GiB (Q-518). Take it out";
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "journal")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "journal")];
 }
 
 /// `dyndns.every`, how often the public address is asked: removed on
@@ -237,7 +238,7 @@ impl Removal for DyndnsEvery {
          every five minutes and the record updated only when it changed, atomos's standard and \
          the providers' etiquette (Q-518, decision 0100). Take it out";
     const BESIDE: &'static [&'static str] = &["address_from"];
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "dyndns.every")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "dyndns.every")];
 }
 
 /// `use`, what a project's machines are used for, which held the threat
@@ -266,7 +267,7 @@ impl Removal for FeedsKey {
     const WHY: &'static str = "dns.feeds_key is no key any more: a feed needing an account names \
          its key where the project's `threats` takes it, `- feed: urlhaus` with `key: \
          vault:<entry>` (Q-496, Q-518, decision 0100). Take it out";
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "dns.feeds_key")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "dns.feeds_key")];
 }
 
 /// The project's `firewall` block, which held the firewall's threat
@@ -302,7 +303,7 @@ impl Removal for ServicePorts {
          does not describe by its transport and port, `tcp/7777`; nothing is translated before \
          1.0 (decision 0082). Write `speaks`";
     const BESIDE: &'static [&'static str] = &["speaks"];
-    const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "services.ports")];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("image", "services.ports")];
 }
 
 /// A workload's `own_access`, whether it keeps access rules of its own

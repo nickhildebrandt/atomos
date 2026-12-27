@@ -612,7 +612,7 @@ fn asked_once_assembled(project: &str, files: [&str; 3]) -> Vec<atomos_config::c
         .enumerate()
         .map(|(index, text)| {
             let path = read.machines[index].file();
-            let file = project::machine(&path, text).expect("the machine reads");
+            let file = project::image(&path, text).expect("the machine reads");
             (index, path, file)
         })
         .collect();

@@ -241,10 +241,7 @@ pub fn read(text: &str) -> Result<Settings, Error> {
 
 /// The host an update URL names, as HTTP reads it.
 fn host(url: &str) -> Option<String> {
-    url.parse::<ureq::http::Uri>()
-        .ok()?
-        .host()
-        .map(str::to_owned)
+    atomos_https::Address::read(url).map(|address| address.host().to_owned())
 }
 
 #[cfg(test)]

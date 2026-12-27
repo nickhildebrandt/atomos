@@ -286,6 +286,7 @@ impl Described for Pool {
                     datasets,
                     capacity,
                     holds,
+                    holds_written: _,
                 }) => (
                     Some(name),
                     Some(disks),

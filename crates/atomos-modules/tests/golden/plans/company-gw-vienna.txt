@@ -8,6 +8,7 @@ manuals	Install manual page viewer (man-db)
 memory	Swap to compressed memory (zRAM, zstd), and bound every login
 nss	Find every account by asking systemd (libnss-systemd, systemd-userdbd)
 time	Configure time synchronisation over NTS (atomos-time), serving 10.2.0.0/24
+trust	Trust the instance's root and the organisation's authorities
 updates	Count a new version's boots
 zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
 keyboard	Set keyboard layout: de
@@ -28,5 +29,6 @@ networks	Configure DHCP and DNS for network vienna-office
 storage	Create and import the pools system and mount /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Vienna
 layers	Place the base and the workload in slices of their own
+openssl	Hold every program's TLS to the cryptography standard
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring

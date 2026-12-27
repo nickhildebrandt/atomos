@@ -191,6 +191,7 @@ k3s:memory
 k3s:node
 k3s:pod_security_labels
 k3s:pod_sources
+k3s:pods_resolver
 k3s:ready
 k3s:release
 k3s:running

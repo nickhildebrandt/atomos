@@ -571,6 +571,135 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
     assert_eq!(common::asked_within(), []);
 }
 
+/// A context's asking of the clock that fails the test where it is asked
+/// at all: a verdict that needs no clock never reaches it.
+fn clock_never_asked(
+    _: &Context,
+    within: std::time::Duration,
+) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error> {
+    panic!("the clock asked for {within:?}, where the verdict needs none")
+}
+
+/// The time service asked where the machine keeps it, as a machine's own
+/// run asks it ([`atomos_update::program::run`]): under a test's root, where
+/// none runs.
+fn clock_of_no_service(
+    context: &Context,
+    within: std::time::Duration,
+) -> Result<atomos_update::floor::Clock, atomos_update::clock::Error> {
+    atomos_update::clock::asked(&context.root, within)
+}
+
+/// Verifies: REQ-UPDATE-230. Technique: equivalence partitioning over the
+/// clock a machine that never comes online has -- the time service saying
+/// the clock is not set, never answering, not running at all -- and the
+/// version against the minimum. Oracle: the brief trialoffline (its
+/// property 1) and decision 0078's table "The clock a trial is judged by".
+#[test]
+fn a_machine_offline_for_good_comes_to_its_verdict_within_the_bound_and_keeps_its_version() {
+    // A new version on trial on a machine that never reaches a time
+    // source: of the minimum's day, or with the minimum first counted, it
+    // is held -- its trial passes, so it is not rolled back -- whatever the
+    // time service says or whether it says anything, and the clock is not
+    // waited for at all; the raise of the minimum is skipped, never failed.
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
+    let at = atomos_image::floor::count(running_day.number());
+    let patience = std::time::Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
+    common::asked_within();
+    for clock in [
+        common::clock_unset as fn(&Context, std::time::Duration) -> _,
+        common::clock_unsaid,
+        clock_of_no_service,
+    ] {
+        let offline = Context {
+            clock,
+            ..context.clone()
+        };
+        for floor in [at, 1] {
+            machine.floor_count(floor);
+            for held in [&HELD_SETTABLE, &HELD] {
+                assert_eq!(ran(&offline, held), 0, "{floor} {held:?}");
+            }
+        }
+        assert_eq!(common::asked_within(), [], "nothing waited for");
+    }
+    // The raise asks, as it must, and is skipped where the clock is not
+    // set: within its bound, and no unit failed.
+    assert_eq!(ran(&context, &CLOCKED_SETTABLE), 1);
+    assert_eq!(
+        common::asked_within(),
+        [std::time::Duration::from_secs(u64::from(
+            atomos_image::floor::RAISE_CLOCK_PATIENCE
+        ))]
+    );
+    // Where the verdict needs the clock -- a version of an earlier day --
+    // the wait is two minutes at most, and its end is a verdict.
+    machine.floor_count(at + 1);
+    assert_eq!(ran(&context, &HELD_SETTABLE), 1);
+    let waited = common::asked_within();
+    assert!(
+        waited.iter().all(|within| *within <= patience),
+        "{waited:?}"
+    );
+}
+
+/// Verifies: REQ-UPDATE-230. Technique: fault injection -- the time
+/// service not running, and taking the question and never answering --
+/// against the one verdict a set clock would change. Oracle: decision 0207
+/// (a service that does not answer is no answer: not known) and decision
+/// 0078's table, under which only a clock its keeper set passes a version
+/// as ahead.
+#[test]
+fn a_time_service_that_is_not_there_or_does_not_answer_is_not_known_and_never_set() {
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    // Under a minimum after tomorrow a set clock would pass the version as
+    // ahead: with no answer it is held closed, and the raise's condition
+    // fails its unit (255) rather than judging by a clock it was not told.
+    machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
+    common::asked_within();
+    for (clock, raised) in [
+        (
+            common::clock_unsaid as fn(&Context, std::time::Duration) -> _,
+            255,
+        ),
+        (clock_of_no_service, 255),
+    ] {
+        let unknown = Context {
+            clock,
+            ..context.clone()
+        };
+        assert_eq!(ran(&unknown, &HELD_SETTABLE), 1, "never taken as set");
+        assert_eq!(ran(&unknown, &CLOCKED_SETTABLE), raised);
+    }
+    // And, set, the same version passes as ahead: the answer alone decided.
+    assert_eq!(ran(&clocked(&context, true), &HELD_SETTABLE), 0);
+}
+
+/// Verifies: REQ-UPDATE-230. Technique: equivalence partitioning over the
+/// verdicts no clock decides -- a version of the minimum's day, of a later
+/// one, the minimum first counted -- each with a clock whose asking fails
+/// the test. Oracle: decision 0078 as amended 2026-12-26 (every other
+/// verdict at once).
+#[test]
+fn a_verdict_the_clock_does_not_decide_asks_it_nothing() {
+    let machine = Machine::new(None);
+    let never = Context {
+        clock: clock_never_asked,
+        ..context(&machine)
+    };
+    let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
+    let at = atomos_image::floor::count(running_day.number());
+    for floor in [at, at.saturating_sub(1), 1] {
+        machine.floor_count(floor);
+        for held in [&HELD_SETTABLE, &HELD] {
+            assert_eq!(ran(&never, held), 0, "{floor} {held:?}");
+        }
+    }
+}
+
 /// Verifies: REQ-UPDATE-88, REQ-UPDATE-85, REQ-UPDATE-87, REQ-UPDATE-79.
 /// Technique: state-transition, fault-injection. Oracle: specification.
 #[test]

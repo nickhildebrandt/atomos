@@ -225,10 +225,10 @@ impl Verdict {
     pub const fn recorded(self) -> Option<atomos_test_record::Verdict> {
         match self {
             Self::Ok => Some(atomos_test_record::Verdict::Held),
-            Self::Failed => Some(atomos_test_record::Verdict::Failed),
+            // Not judged is no pass (decision 0152, REQ-BOOT-211).
+            Self::Failed | Self::Unjudged => Some(atomos_test_record::Verdict::Failed),
             Self::Unbuilt => Some(atomos_test_record::Verdict::NotBuilt),
             Self::Skipped => Some(atomos_test_record::Verdict::NotAsked),
-            Self::Unjudged => Some(atomos_test_record::Verdict::Failed),
             Self::Elsewhere => None,
         }
     }
@@ -478,6 +478,8 @@ mod tests {
                 Verdict::Failed => Some(Recorded::Failed),
                 Verdict::Unbuilt => Some(Recorded::NotBuilt),
                 Verdict::Skipped => Some(Recorded::NotAsked),
+                // Not judged is no pass (decision 0152, REQ-BOOT-211).
+                Verdict::Unjudged => Some(Recorded::Failed),
                 Verdict::Elsewhere => None,
             };
             assert_eq!(said.recorded(), expected, "{said:?}");

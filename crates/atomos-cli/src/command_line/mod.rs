@@ -93,7 +93,9 @@ mod tests {
         // the CLI is built from).
         use atomos_cryptography::policy::keys::{KeyKind, Rotation};
         let grammar = command();
-        // The command `words` names, with each flag it is given.
+        // The command `words` names, with each flag it is given and each
+        // value one of its positional arguments takes -- the key's kind of
+        // `key rotate <KEY>`.
         let held = |words: &str| {
             let mut at = &grammar;
             for word in words.split_whitespace() {
@@ -102,11 +104,16 @@ mod tests {
                         at.get_arguments().any(|arg| arg.get_long() == Some(flag)),
                         "atomos {words}: --{flag}"
                     ),
-                    None => {
-                        at = at
-                            .find_subcommand(word)
-                            .unwrap_or_else(|| panic!("atomos {words}: {word}"));
-                    }
+                    None => match at.find_subcommand(word) {
+                        Some(command) => at = command,
+                        None => assert!(
+                            at.get_positionals().any(|arg| arg
+                                .get_possible_values()
+                                .iter()
+                                .any(|value| value.matches(word, false))),
+                            "atomos {words}: {word}"
+                        ),
+                    },
                 }
             }
             at

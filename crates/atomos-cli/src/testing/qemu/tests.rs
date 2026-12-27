@@ -139,7 +139,8 @@ pub(in crate::testing) fn answering_on_a_stand_in(
         })
     };
     let mut running = running_on_a_stand_in(at, &serial);
-    running.daemon = Some(connected_to(socket, log, asking));
+    let daemon_s = taken_up(&running, connected_to(socket, log, asking));
+    running.daemon = Some(daemon_s);
     (running, daemon)
 }
 

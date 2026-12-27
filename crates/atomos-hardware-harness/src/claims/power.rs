@@ -142,7 +142,7 @@ impl Start {
 
     /// `machine` read again now, and what it drew since the start measured
     /// into `record`, or why not said: the milliseconds that passed.
-    pub fn ended(self, machine: &Machine, pace: &mut impl Pace, record: &mut Record) -> i64 {
+    pub fn ended(self, machine: &Machine, pace: &mut impl Pace, record: &mut Conclusion) -> i64 {
         let end = pace.now();
         let milliseconds = (end - self.at) / 1_000_000;
         record

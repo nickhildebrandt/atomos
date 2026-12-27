@@ -327,19 +327,21 @@ pub struct Allowance {
 
 impl Described for Allowance {
     const BLOCK: &'static Block = {
-        let (name, because, networks, client_groups) = match None::<&Self> {
+        let (name, because, networks, machines, client_groups) = match None::<&Self> {
             Some(Self {
                 name,
                 because,
                 networks,
+                machines,
                 client_groups,
             }) => (
                 Some(name),
                 Some(because),
                 Some(networks),
+                Some(machines),
                 Some(client_groups),
             ),
-            None => (None, None, None, None),
+            None => (None, None, None, None, None),
         };
         &Block {
             name: "Allowance",
@@ -377,6 +379,15 @@ impl Described for Allowance {
                             every machine",
                     ),
                     "The networks whose clients it is let through for. Absent, every client's.",
+                ),
+                Field::of(
+                    machines,
+                    "machines",
+                    Kind::Narrowing,
+                    Absence::Nothing("every machine of the project that asks upstream"),
+                    "The machines it holds on, each by the name the project file knows it by -- \
+                        a router pair by its pair's. Absent, every machine of the project that \
+                        asks upstream.",
                 ),
                 Field::of(
                     client_groups,

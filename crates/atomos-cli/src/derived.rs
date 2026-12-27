@@ -1211,9 +1211,14 @@ mod tests {
             .collect();
         assert_eq!(
             told,
-            // The router's root, and no receiver's key: nobody administers
-            // the project to push it a version.
-            [(CA_ROOT, Some("atomos key rotate ca-root"))]
+            // The router's issuing intermediate -- it serves time (decision
+            // 0392) -- rotated with the root it is issued under, and the
+            // root; no receiver's key: nobody administers the project to
+            // push it a version.
+            [
+                ("ca_issuing_gw", Some("atomos key rotate ca-root")),
+                (CA_ROOT, Some("atomos key rotate ca-root"))
+            ]
         );
     }
 

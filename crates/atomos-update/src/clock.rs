@@ -100,32 +100,41 @@ pub fn asked(root: &Path, within: Duration) -> Result<Clock, Error> {
 
 /// The clock as `waited` -- what a wait of `within` came to -- says it,
 /// today read by `today` once the service said the clock is synchronised;
-/// where it did not, why, said at a notice's priority; none where the
-/// service never answered.
+/// where it did not, why ([`not_set`]), said at a notice's priority; none
+/// where the service never answered.
 fn judged(waited: &Waited, within: Duration, today: impl FnOnce() -> Day) -> Option<Clock> {
-    let why = match waited {
-        Waited::Synchronised(_) => return Some(Clock::Synchronised(today())),
-        Waited::NotYet(None) => return None,
-        Waited::Unsettable { reason } => {
-            format!(
-                "the time service says nothing this machine reaches can set the clock: {reason}"
-            )
-        }
-        Waited::NotYet(Some(said)) if within.is_zero() => format!(
-            "the time service says the clock is not synchronised (it is {})",
-            said.standing.word()
-        ),
-        Waited::NotYet(Some(said)) => format!(
-            "the time service did not say the clock is synchronised within {} s (it said {})",
-            within.as_secs(),
-            said.standing.word()
-        ),
-    };
+    if let Waited::Synchronised(_) = waited {
+        return Some(Clock::Synchronised(today()));
+    }
+    let why = not_set(waited, within)?;
     say(
         Priority::Notice,
         format_args!("{why}, and it is taken as not set"),
     );
     Some(Clock::Unsynchronised)
+}
+
+/// Why `waited` -- what a wait of `within` came to -- leaves the clock not
+/// set: nothing this machine reaches can set it, or the service said it is
+/// not synchronised -- at once, where the wait was given no time, or not
+/// within the wait. None where it is synchronised, and where the service
+/// never answered, which is no word on the clock at all.
+fn not_set(waited: &Waited, within: Duration) -> Option<String> {
+    match waited {
+        Waited::Synchronised(_) | Waited::NotYet(None) => None,
+        Waited::Unsettable { reason } => Some(format!(
+            "the time service says nothing this machine reaches can set the clock: {reason}"
+        )),
+        Waited::NotYet(Some(said)) if within.is_zero() => Some(format!(
+            "the time service says the clock is not synchronised (it is {})",
+            said.standing.word()
+        )),
+        Waited::NotYet(Some(said)) => Some(format!(
+            "the time service did not say the clock is synchronised within {} s (it said {})",
+            within.as_secs(),
+            said.standing.word()
+        )),
+    }
 }
 
 #[cfg(test)]
@@ -141,7 +150,7 @@ mod tests {
     use atomos_time_interface::{Standing, Synchronisation};
     use atomos_vault::administrator::Day;
 
-    use super::judged;
+    use super::{judged, not_set};
     use crate::floor::Clock;
 
     /// Requirement: D-20261224-1329-4 and decisions 0078 and 0098 -- the
@@ -188,5 +197,58 @@ mod tests {
             judged(&Waited::NotYet(None), within, || panic!("today read")),
             None
         );
+    }
+
+    /// Requirement: decision 0078 as amended 2026-12-26 -- how a wait for
+    /// the clock ended is said, each end in its own words: the boundary of
+    /// a wait given no time, which says how the clock stands now, against
+    /// one given the minimum's patience, which says it ran out; nothing can
+    /// set the clock; and no word where it is set or the service never
+    /// answered, which the caller says as not known. Technique: every end
+    /// of a wait, the span at its boundary. Oracle: the trialoffline block's
+    /// test of the same ends (d3aca3df14f), its words now the time
+    /// service's standings.
+    #[test]
+    fn each_end_of_a_wait_that_leaves_the_clock_not_set_says_why_in_its_own_words() {
+        let patience = Duration::from_secs(u64::from(atomos_image::floor::CLOCK_PATIENCE));
+        let unset = Waited::NotYet(Some(Synchronisation::default()));
+        assert_eq!(
+            not_set(&unset, Duration::ZERO).as_deref(),
+            Some("the time service says the clock is not synchronised (it is unset)")
+        );
+        assert_eq!(
+            not_set(&unset, patience),
+            Some(format!(
+                "the time service did not say the clock is synchronised within {} s (it said \
+                 unset)",
+                patience.as_secs()
+            ))
+        );
+        for within in [Duration::ZERO, patience] {
+            assert_eq!(
+                not_set(
+                    &Waited::Unsettable {
+                        reason: "no time source".to_owned(),
+                    },
+                    within
+                )
+                .as_deref(),
+                Some(
+                    "the time service says nothing this machine reaches can set the clock: no \
+                      time source"
+                )
+            );
+            assert_eq!(not_set(&Waited::NotYet(None), within), None);
+            assert_eq!(
+                not_set(
+                    &Waited::Synchronised(Synchronisation {
+                        standing: Standing::Synchronised,
+                        ..Synchronisation::default()
+                    }),
+                    within
+                ),
+                None
+            );
+        }
     }
 }
