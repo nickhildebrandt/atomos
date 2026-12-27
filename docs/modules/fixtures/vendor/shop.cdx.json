@@ -1,0 +1,30 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "serialNumber": "urn:uuid:4b1d2c3e-5f60-4a71-8b92-a3b4c5d6e7f8",
+  "metadata": {
+    "component": {
+      "type": "application",
+      "bom-ref": "shop",
+      "name": "shop",
+      "version": "2.4.1",
+      "purl": "pkg:cargo/shop@2.4.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b1cc54284f2ac2d4cca254f51c6b5223a672deb703c31fd64f3f90a6a855af33"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "smallvec",
+      "name": "smallvec",
+      "version": "1.15.1",
+      "purl": "pkg:cargo/smallvec@1.15.1"
+    }
+  ]
+}

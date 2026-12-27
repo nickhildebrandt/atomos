@@ -690,6 +690,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-programs",
  "atomos-secret",
+ "atomos-security-documents",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",

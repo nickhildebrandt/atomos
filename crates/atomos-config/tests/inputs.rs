@@ -671,3 +671,315 @@ fn a_test_s_file_s_source_is_resolved_beside_the_file_that_names_its_test() {
         [Path::new("."); 3]
     );
 }
+
+/// A supplier's program, its SHA-256 as `sha256sum` writes it of the bytes
+/// [`Workspace::program`] writes.
+const PROGRAM: &str = "the supplier's program\n";
+
+impl Workspace {
+    /// The supplier's program, at `vendor/program`, and its SHA-256.
+    fn program(&self) -> String {
+        fs::create_dir_all(self.path().join("vendor")).expect("a directory");
+        self.write("vendor/program", PROGRAM);
+        sha256(PROGRAM.as_bytes())
+    }
+}
+
+/// The SHA-256 of `bytes`, by the one digest atomos computes.
+fn sha256(bytes: &[u8]) -> String {
+    atomos_security_documents::evidence::Digest::of(bytes).to_string()
+}
+
+/// A supplier's CycloneDX bill of a program, naming `sha256` as its
+/// subject's, where it names one.
+fn supplier_bill(sha256: Option<&str>) -> String {
+    let hashes = sha256.map_or_else(String::new, |digest| {
+        format!(r#", "hashes": [{{"alg": "SHA-256", "content": "{digest}"}}]"#)
+    });
+    format!(
+        r#"{{"bomFormat": "CycloneDX", "specVersion": "1.6",
+            "metadata": {{"component": {{"type": "application", "bom-ref": "program",
+              "name": "program", "version": "3.1"{hashes}}}}},
+            "components": [{{"type": "library", "bom-ref": "a", "name": "a", "version": "1.0",
+              "purl": "pkg:cargo/a@1.0"}}]}}"#
+    )
+}
+
+/// A supplier's OpenVEX statement on `CVE-2025-1` about `product`.
+fn supplier_statements(product: &str) -> String {
+    format!(
+        r#"{{"@context": "https://openvex.dev/ns/v0.2.0",
+            "@id": "https://supplier.example/vex/1", "author": "Supplier",
+            "timestamp": "2026-12-01T09:00:00Z", "version": 1,
+            "statements": [{{"vulnerability": {{"name": "CVE-2025-1"}},
+              "products": [{product}], "status": "affected",
+              "action_statement": "update to 3.2"}}]}}"#
+    )
+}
+
+/// A configuration copying the supplier's program with `documents`.
+fn attached(documents: &[&str]) -> String {
+    let listed: String = documents
+        .iter()
+        .flat_map(|document| ["\n      - ", document])
+        .collect();
+    format!(
+        "files:\n  - from: ./vendor/program\n    to: /usr/local/bin/program\n    \
+         security_documents:{listed}\n"
+    )
+}
+
+#[test]
+fn a_supplier_s_documents_bound_unbound_and_of_its_components_are_taken() {
+    // Requirement: a copy's documents are read by their content and held to
+    // its bytes: one naming the copy's SHA-256 is bound, one naming none is
+    // unbound, and statements of a component its bill declares speak for
+    // the copy, as do statements of a part of the copy its bills do not
+    // declare (decision 0281, R3 and R4; roadmap M4.105). Technique:
+    // partitions of what is accepted. Oracle: R3 and R4 as written.
+    let ws = Workspace::new("documents-taken");
+    let digest = ws.program();
+    ws.write("vendor/bound.cdx.json", &supplier_bill(Some(&digest)));
+    ws.write("vendor/unbound.cdx.json", &supplier_bill(None));
+    ws.write(
+        "vendor/by-digest.openvex.json",
+        &supplier_statements(&format!(
+            r#"{{"@id": "program", "hashes": {{"sha-256": "{digest}"}}}}"#
+        )),
+    );
+    ws.write(
+        "vendor/of-a-component.openvex.json",
+        &supplier_statements(r#"{"@id": "pkg:cargo/a@1.0"}"#),
+    );
+    // Of a part of the copy no bill declares: about the copy all the same.
+    ws.write(
+        "vendor/of-a-part.openvex.json",
+        &supplier_statements(&format!(
+            r#"{{"@id": "program", "hashes": {{"sha-256": "{digest}"}},
+                "subcomponents": [{{"@id": "pkg:cargo/undeclared@1.0"}}]}}"#
+        )),
+    );
+    ws.passes(&attached(&[
+        "./vendor/bound.cdx.json",
+        "vendor/unbound.cdx.json",
+        "./vendor/by-digest.openvex.json",
+        "./vendor/of-a-component.openvex.json",
+        "./vendor/of-a-part.openvex.json",
+    ]));
+}
+
+#[test]
+fn a_supplier_s_document_about_other_bytes_is_refused_naming_both() {
+    // Requirement: a document naming another digest than its subject's is
+    // refused at its line, both named (decision 0281, R3). Technique: the
+    // refused cell of R1's table, a document of the release before.
+    // Oracle: R3 as written; the digests by `sha256sum`'s rule.
+    let ws = Workspace::new("documents-other-bytes");
+    let digest = ws.program();
+    let before = sha256(b"the release before\n");
+    ws.write("vendor/program.cdx.json", &supplier_bill(Some(&before)));
+    let config = ws.config(&attached(&["./vendor/program.cdx.json"]));
+    let invalid = expect_invalid_inputs(&config);
+    assert_eq!(invalid.field, "files.security_documents");
+    assert_eq!(invalid.location.line, 5);
+    assert_eq!(
+        invalid.problem,
+        "a document about other bytes than the copy's"
+    );
+    assert!(invalid.expected.contains(&digest), "{}", invalid.expected);
+    assert!(invalid.found.contains(&before), "{}", invalid.found);
+}
+
+#[test]
+fn a_link_s_documents_name_no_bytes_and_a_document_is_read_through_its_link() {
+    // Requirement: a link named as a copy's source is copied as a link, so
+    // it holds no bytes a document could name: a document naming a SHA-256
+    // is refused, one naming none taken; a document named through a link is
+    // the file it leads to, as the build and the step read it (decision
+    // 0281, R3; roadmap M4.105, review 1 findings 1 and 2). Technique:
+    // partitions -- a bound bill and an unbound one, the second named
+    // through a link. Oracle: R3; the copy's rule for links.
+    let ws = Workspace::new("documents-link");
+    let digest = ws.program();
+    std::os::unix::fs::symlink("program", ws.path().join("vendor/current")).expect("a link");
+    ws.write("vendor/bound.cdx.json", &supplier_bill(Some(&digest)));
+    ws.write("vendor/unbound-1.cdx.json", &supplier_bill(None));
+    std::os::unix::fs::symlink(
+        "unbound-1.cdx.json",
+        ws.path().join("vendor/unbound.cdx.json"),
+    )
+    .expect("a link");
+    let copy = |document: &str| {
+        format!(
+            "files:\n  - from: ./vendor/current\n    to: /usr/local/bin/current\n    \
+             security_documents:\n      - {document}\n"
+        )
+    };
+    ws.passes(&copy("./vendor/unbound.cdx.json"));
+    let invalid = expect_invalid_inputs(&ws.config(&copy("./vendor/bound.cdx.json")));
+    assert_eq!(
+        invalid.problem,
+        "a document about other bytes than the copy's"
+    );
+    assert!(
+        invalid.expected.contains("the copy holds no file"),
+        "{}",
+        invalid.expected
+    );
+    assert!(invalid.found.contains(&digest), "{}", invalid.found);
+}
+
+#[test]
+fn a_copy_whose_bytes_cannot_be_read_is_refused_before_its_document_is_held_to_them() {
+    // Requirement: a copy's documents are held to the bytes it takes, so
+    // bytes the check cannot read are refused, naming the file -- never a
+    // document taken as of no bytes (roadmap M4.105). Technique: a
+    // partition -- a file its owner cannot read, its mode declared, since
+    // without one it is private on disk first. Oracle: the rule as written.
+    let ws = Workspace::new("documents-unreadable-copy");
+    ws.program();
+    ws.write("vendor/unbound.cdx.json", &supplier_bill(None));
+    let program = ws.path().join("vendor/program");
+    chmod(&program, 0o000);
+    let invalid = expect_invalid_inputs(&ws.config(&format!(
+        "{}    mode: \"0755\"\n",
+        attached(&["./vendor/unbound.cdx.json"])
+    )));
+    // Put it back, or the workspace cannot be removed afterwards.
+    chmod(&program, 0o644);
+    assert_eq!(invalid.field, "files.from");
+    assert_eq!(invalid.problem, "something inside the tree cannot be read");
+    assert!(
+        invalid.found.contains("vendor/program"),
+        "{}",
+        invalid.found
+    );
+}
+
+#[test]
+fn a_tree_s_document_is_held_to_each_of_its_files() {
+    // Requirement: as above, for a tree: a document is bound where it names
+    // one of its files, and refused where it names none of theirs; a link
+    // in it is copied as a link, no bytes of its own, and is none of them.
+    // Technique: partitions over a tree of two files and a link. Oracle:
+    // R3; the copy's rule for links.
+    let ws = Workspace::new("documents-tree");
+    fs::create_dir_all(ws.path().join("site/js")).expect("a tree");
+    ws.write("site/index.html", "<h1>shop</h1>\n");
+    ws.write("site/js/app.js", "start();\n");
+    std::os::unix::fs::symlink("app.js", ws.path().join("site/js/latest.js")).expect("a link");
+    ws.write(
+        "site.cdx.json",
+        &supplier_bill(Some(&sha256(b"start();\n"))),
+    );
+    ws.write(
+        "other.cdx.json",
+        &supplier_bill(Some(&sha256(b"stop();\n"))),
+    );
+    let tree = |document: &str| {
+        format!(
+            "files:\n  - from: ./site\n    to: /srv/site\n    recursive: true\n    \
+             dot_files: false\n    security_documents:\n      - {document}\n"
+        )
+    };
+    ws.passes(&tree("./site.cdx.json"));
+    let config = ws.config(&tree("./other.cdx.json"));
+    let invalid = expect_invalid_inputs(&config);
+    assert!(
+        invalid.expected.contains("one of the 2 files copied"),
+        "{}",
+        invalid.expected
+    );
+}
+
+#[test]
+fn a_supplier_s_document_of_no_format_read_is_refused_naming_those_read() {
+    // Requirement: an unknown format is refused at its line, the accepted
+    // ones named (brief securityattach); what is no file, or more than a
+    // document is read to, is not read at all. Technique: partitions --
+    // SPDX's JSON, text, a file that is not there, a directory; boundary
+    // -- one byte more than the most read, a file whose bytes are never
+    // there. Oracle: the rule as written.
+    let ws = Workspace::new("documents-unknown");
+    ws.program();
+    ws.write("vendor/program.spdx.json", r#"{"spdxVersion": "SPDX-2.3"}"#);
+    ws.write("vendor/readme.txt", "a program\n");
+    std::fs::create_dir_all(ws.path().join("vendor/a.cdx.json")).expect("a directory");
+    let large = std::fs::File::create(ws.path().join("vendor/large.cdx.json")).expect("made");
+    large
+        .set_len(u64::try_from(atomos_security_documents::attachment::BYTES).expect("a size") + 1)
+        .expect("a sparse file");
+    for (document, problem) in [
+        (
+            "./vendor/program.spdx.json",
+            "a document atomos does not read beside what a copy brings in",
+        ),
+        (
+            "./vendor/readme.txt",
+            "a document atomos does not read beside what a copy brings in",
+        ),
+        ("./vendor/gone.cdx.json", "the document cannot be read"),
+        ("./vendor/a.cdx.json", "the document cannot be read"),
+        ("./vendor/large.cdx.json", "the document cannot be read"),
+    ] {
+        let config = ws.config(&attached(&[document]));
+        let invalid = expect_invalid_inputs(&config);
+        assert_eq!(invalid.problem, problem, "{document}");
+        assert_eq!(invalid.location.line, 5, "{document}");
+    }
+    for (document, why) in [
+        ("./vendor/a.cdx.json", "no regular file".to_owned()),
+        (
+            "./vendor/large.cdx.json",
+            format!(
+                "more than the {} bytes it is read to",
+                atomos_security_documents::attachment::BYTES
+            ),
+        ),
+    ] {
+        let invalid = expect_invalid_inputs(&ws.config(&attached(&[document])));
+        assert!(invalid.found.ends_with(&why), "{}", invalid.found);
+    }
+    let config = ws.config(&attached(&["./vendor/program.spdx.json"]));
+    let invalid = expect_invalid_inputs(&config);
+    assert!(
+        invalid
+            .expected
+            .starts_with("CycloneDX JSON 1.4 to 1.7, or OpenVEX 0.2.0"),
+        "{}",
+        invalid.expected
+    );
+}
+
+#[test]
+fn a_supplier_s_document_naming_no_subject_is_refused() {
+    // Requirement: a document naming no subject is refused at its line
+    // (decision 0281, R3): a bill without `metadata.component`, and
+    // statements none of which names the copy or a component its bills
+    // declare (R4). Technique: the two partitions. Oracle: R3 and R4.
+    let ws = Workspace::new("documents-no-subject");
+    ws.program();
+    ws.write(
+        "vendor/unnamed.cdx.json",
+        r#"{"bomFormat": "CycloneDX", "specVersion": "1.6",
+            "components": [{"type": "library", "name": "a"}]}"#,
+    );
+    ws.write(
+        "vendor/elsewhere.openvex.json",
+        &supplier_statements(r#"{"@id": "pkg:cargo/unrelated@9.9"}"#),
+    );
+    let config = ws.config(&attached(&["./vendor/unnamed.cdx.json"]));
+    let invalid = expect_invalid_inputs(&config);
+    assert!(
+        invalid.found.contains("names no subject"),
+        "{}",
+        invalid.found
+    );
+    let config = ws.config(&attached(&["./vendor/elsewhere.openvex.json"]));
+    let invalid = expect_invalid_inputs(&config);
+    assert_eq!(
+        invalid.problem,
+        "statements that name no subject of the copy's"
+    );
+    assert_eq!(invalid.location.line, 5);
+}

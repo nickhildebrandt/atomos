@@ -90,6 +90,9 @@ atomos-programs = { workspace = true }
 # The key `atomos edit` keeps its journal of writes under is held as a
 # secret: wiped when it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
+# A copy's security documents read by their one reader, recognised by
+# content and held to the bytes copied (decision 0281, R3): a pure leaf.
+atomos-security-documents = { workspace = true }
 # Recovery opens a file a journal names -- which a planted journal may
 # choose -- never through a link and never waiting on a pipe or a device
 # (`O_NOFOLLOW`, `O_NONBLOCK`), and makes the journal key where nothing

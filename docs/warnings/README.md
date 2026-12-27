@@ -421,3 +421,4 @@ rather than left to answer nothing:
 | [`malicious-component`](malicious-component.md) | security | The image holds malicious code | refused | -- |
 | [`vulnerabilities-of-little-weight`](vulnerabilities-of-little-weight.md) | security | Vulnerabilities the image holds weigh little on this machine | information | -- |
 | [`component-unmaintained`](component-unmaintained.md) | security | A component of the image is unmaintained, or its maintainers give notice | information | -- |
+| [`supplier-document-unassessed`](supplier-document-unassessed.md) | security | A supplier's document holds part of the image from the advisory step | held until acknowledged | document, by the copy and where the configuration names it -- `/usr/local/bin/shop vendor/shop.cdx.json` |

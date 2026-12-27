@@ -27,6 +27,17 @@ use atomos_testkit::published::Published;
 
 use common::{fixture, fixtures, keeper, published};
 
+/// The bill `bill`, named `named`, read as the scan reads the bill of an
+/// image whose build's record beside it names its digest: as atomos's
+/// (roadmap M4.105).
+fn as_built(named: &str, bill: &[u8]) -> Result<Scanned, Error> {
+    Scanned::read(
+        named,
+        bill,
+        &BTreeSet::from([atomos_security_documents::evidence::Digest::of(bill)]),
+    )
+}
+
 /// The report of the scan of `bills` -- each named and read -- against the
 /// fixtures' feeds, kept in `directory`, taken as `taking` says; and every
 /// feed as it was taken.
@@ -39,7 +50,7 @@ fn scanned(
     let keeper = keeper(directory, &published);
     let scanned: Vec<Scanned> = bills
         .iter()
-        .map(|(named, bill)| Scanned::read(named, bill).expect("a bill"))
+        .map(|(named, bill)| as_built(named, bill).expect("a bill"))
         .collect();
     let feeds = keeper
         .feeds(
@@ -397,7 +408,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
     let keeper = keeper(directory.path(), &published);
     // zlib alone: its one issue never in trixie, nothing found.
     let zlib = BTreeSet::from(["zlib".to_owned()]);
-    let bill = Scanned::read("gw.cdx.json", &fixture("gw.cdx.json")).expect("a bill");
+    let bill = as_built("gw.cdx.json", &fixture("gw.cdx.json")).expect("a bill");
     for fetch in ["fetched", "found unchanged"] {
         let feeds = keeper
             .feeds(ECOSYSTEM, &zlib, &BTreeSet::new(), &Taking::Live)
@@ -556,7 +567,7 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
     );
     assert_eq!(scanning::ecosystem(&[]), ECOSYSTEM);
 
-    let refused = Scanned::read("x.json", b"[]").expect_err("no bill");
+    let refused = as_built("x.json", b"[]").expect_err("no bill");
     assert!(matches!(refused, Error::Bill { .. }), "{refused:?}");
     assert_eq!(
         refused.to_string(),
@@ -565,9 +576,87 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
     let bookworm = String::from_utf8(fixture("gw.cdx.json"))
         .expect("text")
         .replace("distro=trixie", "distro=bookworm");
-    let refused = Scanned::read("old.cdx.json", bookworm.as_bytes()).expect_err("bookworm");
+    let refused = as_built("old.cdx.json", bookworm.as_bytes()).expect_err("bookworm");
     assert!(matches!(refused, Error::Matching { .. }), "{refused:?}");
     assert_eq!(refused.to_string(), "old.cdx.json cannot be scanned");
+}
+
+#[test]
+fn a_crate_a_supplier_declares_and_the_image_holds_is_one_with_both_origins() {
+    // Requirement: a supplier's crate of `crates.io` enters the inventory
+    // declared by its copy's document, carried by nothing atomos measured;
+    // one the image's own programs are built from already is the same
+    // crate, scanned once, with both origins named apart -- what atomos
+    // measured and what a supplier declared are never one statement
+    // (decision 0281, R1 and R7; roadmap M4.105). Technique: partitions of a
+    // supplier's crates -- one the image holds, one it does not. Oracle:
+    // relation -- the scan of the bill alone, joined with the declaration.
+    let supplier = serde_json::json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6",
+        "metadata": {"component": {"type": "application", "name": "shop"}},
+        "components": [
+            {"type": "library", "name": "a-crate", "purl": "pkg:cargo/a-crate@1"},
+            {"type": "library", "name": "own", "purl": "pkg:cargo/own@5"}
+        ]
+    })
+    .to_string()
+    .into_bytes();
+    let referred = atomos_security_documents::evidence::Digest::of(&supplier);
+    let image = serde_json::json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.7",
+        "components": [
+            {"type": "application", "name": "tool", "components": [
+                {"type": "library", "name": "a-crate", "purl": "pkg:cargo/a-crate@1"}]},
+            {"type": "file", "bom-ref": "copied-0-opt-shop", "name": "/opt/shop",
+             "properties": [{"name": "atomos:path", "value": "/opt/shop"}],
+             "externalReferences": [{"type": "bom", "url": "shop.cdx.json",
+                 "hashes": [{"alg": "SHA-256", "content": referred.to_string()}]}]}
+        ]
+    })
+    .to_string()
+    .into_bytes();
+    let alone = as_built("image.cdx.json", &image).expect("the image's bill");
+    let held = alone.subjects.crates.clone();
+    let found = std::collections::BTreeMap::from([(
+        referred,
+        atomos_scan::supplied::Found::Read(
+            atomos_security_documents::attachment::read(&supplier).expect("the supplier's bill"),
+        ),
+    )]);
+    let joined = alone.supplied(&found);
+    let by = BTreeSet::from([atomos_scan::matching::Declaration {
+        subject: "/opt/shop".to_owned(),
+        document: referred.to_string(),
+    }]);
+    let said = |crates: &[atomos_scan::matching::Crate]| {
+        crates
+            .iter()
+            .map(|one| {
+                (
+                    one.name.clone(),
+                    one.carried_by.clone(),
+                    one.declared_by.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        said(&held),
+        [(
+            "a-crate".to_owned(),
+            held[0].carried_by.clone(),
+            BTreeSet::new()
+        )],
+        "measured alone"
+    );
+    assert!(!held[0].carried_by.is_empty());
+    assert_eq!(
+        said(&joined.subjects.crates),
+        [
+            ("a-crate".to_owned(), held[0].carried_by.clone(), by.clone()),
+            ("own".to_owned(), BTreeSet::new(), by),
+        ]
+    );
 }
 
 /// Whether Debian's own order of versions, the pinned dpkg's (decision

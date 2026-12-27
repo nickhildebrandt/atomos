@@ -287,6 +287,8 @@ fn record() -> atomos_engine::manifest::Manifest {
                 static_built_using: Vec::new(),
             }],
             laid: Vec::new(),
+            copied: Vec::new(),
+            documents: Vec::new(),
             warnings: Vec::new(),
             requirements: atomos_hardware::requirements::Requirements::default(),
             hardware_warnings: atomos_config::requirements::Acknowledged {
@@ -1208,6 +1210,236 @@ fn a_service_is_as_proven_as_its_weakest_port_and_nothing_answered_on_is_said() 
     assert_eq!(sbom["services"], serde_json::json!([]), "{sbom}");
 }
 
+/// What a configuration copied (`files`): a supplier's program with its
+/// bill of materials and its statements on vulnerabilities -- the second
+/// by a name a reference spells percent-encoded --, a tree of two files and
+/// a link with none, and a link.
+fn copies() -> Vec<atomos_engine::manifest::Copied> {
+    use atomos_engine::manifest::{Attached, Copied, LaidFile, LaidLink};
+    let file = |path: &str, sha256: &str| LaidFile {
+        path: path.to_owned(),
+        sha256: sha256.repeat(32),
+    };
+    let link = |path: &str, target: &str| LaidLink {
+        path: path.to_owned(),
+        target: target.to_owned(),
+    };
+    vec![
+        Copied {
+            to: "/usr/local/bin/shop".to_owned(),
+            tree: false,
+            files: vec![file("/usr/local/bin/shop", "05")],
+            links: Vec::new(),
+            documents: vec![
+                Attached {
+                    from: "vendor/shop.cdx.json".to_owned(),
+                    sha256: "06".repeat(32),
+                    kind: "bom",
+                },
+                Attached {
+                    from: "vendor/shop vex.json".to_owned(),
+                    sha256: "07".repeat(32),
+                    kind: "exploitability-statement",
+                },
+            ],
+        },
+        Copied {
+            to: "/srv/site".to_owned(),
+            tree: true,
+            files: vec![
+                file("/srv/site/index.html", "08"),
+                file("/srv/site/style.css", "09"),
+            ],
+            links: vec![link("/srv/site/latest.css", "style.css")],
+            documents: Vec::new(),
+        },
+        Copied {
+            to: "/etc/shop/current.conf".to_owned(),
+            tree: false,
+            files: Vec::new(),
+            links: vec![link("/etc/shop/current.conf", "v2.conf")],
+            documents: Vec::new(),
+        },
+    ]
+}
+
+/// A copy of a bill as the one reader reads it: its reference, its type,
+/// its name, its SHA-256, what it is within, and each external reference
+/// by its type, its URL and its hashes.
+type ReadCopy<'a> = (
+    Option<atomos_security_documents::evidence::Reference>,
+    atomos_security_documents::cyclonedx::Kind,
+    &'a str,
+    Option<&'a str>,
+    Option<&'a str>,
+    Vec<(&'a str, &'a str, Vec<(&'static str, &'a str)>)>,
+);
+
+/// Every copy of `read`, a bill [`copies`] were written into, and each file
+/// of the tree, as [`ReadCopy`] says them.
+fn copied_as_read(read: &atomos_security_documents::cyclonedx::Document) -> Vec<ReadCopy<'_>> {
+    read.components
+        .iter()
+        .filter(|component| {
+            component
+                .reference
+                .as_ref()
+                .is_some_and(|reference| reference.to_string().starts_with("copied-"))
+                || component.within.as_deref() == Some("/srv/site")
+        })
+        .map(|component| {
+            (
+                component.reference.clone(),
+                component.kind,
+                component.name.as_str(),
+                component.sha256(),
+                component.within.as_deref(),
+                component
+                    .external_references
+                    .iter()
+                    .map(|reference| {
+                        (
+                            reference.kind.as_str(),
+                            reference.url.as_str(),
+                            reference
+                                .hashes
+                                .iter()
+                                .map(|hash| (hash.algorithm.word(), hash.content.as_str()))
+                                .collect::<Vec<_>>(),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        })
+        .collect()
+}
+
+/// Each component of `read` a link's target is said of, by its name and
+/// the target ([`copies`]' links).
+fn link_targets(read: &atomos_security_documents::cyclonedx::Document) -> Vec<(&str, &str)> {
+    read.components
+        .iter()
+        .flat_map(|component| {
+            component
+                .properties
+                .iter()
+                .filter(|property| property.name == "atomos:target")
+                .filter_map(|property| Some((component.name.as_str(), property.value.as_deref()?)))
+        })
+        .collect()
+}
+
+#[test]
+fn a_copy_is_a_component_that_refers_to_its_supplier_s_documents() {
+    // Requirement: what the configuration copied is in the bill by the
+    // SHA-256 the image holds, and each document its supplier attached is
+    // referred to by its type and SHA-256, never nested; the serial covers
+    // the digests referred to (decision 0281, R7 and R9; roadmap M4.105).
+    // Technique: a round trip, the bill read back by the one reader as
+    // atomos's. Oracle: the copies as recorded; the serial computed outside
+    // atomos by Python's hashlib (2026-12-26).
+    use atomos_security_documents::cyclonedx::Kind;
+    use atomos_security_documents::evidence::{Reference, Writer};
+    let record = atomos_engine::manifest::Manifest {
+        copied: copies(),
+        ..record()
+    };
+    let written = atomos_engine::sbom::cyclonedx(&record);
+    let read = atomos_security_documents::cyclonedx::read(written.as_bytes())
+        .and_then(|unattributed| unattributed.attributed(Writer::Atomos))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let copied = copied_as_read(&read);
+    let own = |reference: &str| Some(Reference::Own(reference.to_owned()));
+    let (six, seven, five) = ("06".repeat(32), "07".repeat(32), "05".repeat(32));
+    let (eight, nine) = ("08".repeat(32), "09".repeat(32));
+    assert_eq!(
+        copied,
+        [
+            (
+                own("copied-0-usr-local-bin-shop"),
+                Kind::File,
+                "/usr/local/bin/shop",
+                Some(five.as_str()),
+                None,
+                vec![
+                    (
+                        "bom",
+                        "vendor/shop.cdx.json",
+                        vec![("SHA-256", six.as_str())]
+                    ),
+                    (
+                        "exploitability-statement",
+                        "vendor/shop%20vex.json",
+                        vec![("SHA-256", seven.as_str())]
+                    ),
+                ]
+            ),
+            (
+                own("copied-1-srv-site"),
+                Kind::Data,
+                "/srv/site",
+                None,
+                None,
+                Vec::new()
+            ),
+            (
+                None,
+                Kind::File,
+                "/srv/site/index.html",
+                Some(eight.as_str()),
+                Some("/srv/site"),
+                Vec::new()
+            ),
+            (
+                None,
+                Kind::File,
+                "/srv/site/style.css",
+                Some(nine.as_str()),
+                Some("/srv/site"),
+                Vec::new()
+            ),
+            (
+                None,
+                Kind::File,
+                "/srv/site/latest.css",
+                None,
+                Some("/srv/site"),
+                Vec::new()
+            ),
+            (
+                own("copied-2-etc-shop-current.conf"),
+                Kind::File,
+                "/etc/shop/current.conf",
+                None,
+                None,
+                Vec::new()
+            ),
+        ]
+    );
+    // A link is a file of no hash, by its target: no bytes to name.
+    let targets = link_targets(&read);
+    assert_eq!(
+        targets,
+        [
+            ("/srv/site/latest.css", "style.css"),
+            ("/etc/shop/current.conf", "v2.conf")
+        ]
+    );
+    assert_eq!(
+        read.serial.as_deref(),
+        Some("urn:uuid:c49ee707-0745-804d-8390-eaac229bb1fc"),
+        "the image's hash and both documents' digests, a line each"
+    );
+    // The record names the bill its build writes by the bill's own digest.
+    let named = atomos_engine::manifest::bills_written(record.writing().json().as_bytes())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        named,
+        [atomos_engine::manifest::digest_of(&mut written.as_bytes()).expect("hashed")],
+        "the bill's SHA-256, as written"
+    );
+}
+
 #[test]
 fn the_sbom_is_valid_cyclonedx() {
     // CycloneDX's own schema, as published and pinned, read by the checker
@@ -1242,9 +1474,11 @@ fn the_sbom_is_valid_cyclonedx() {
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
     let found = violations(&bare);
     assert!(found.is_empty(), "{found:#?}");
-    // With what atomos laid, each program's crates within it, and the
-    // tooling taken out as what formed the image.
+    // With what atomos laid, each program's crates within it, what the
+    // configuration copied with its supplier's documents, and the tooling
+    // taken out as what formed the image.
     record.laid = laid_by_atomos();
+    record.copied = copies();
     record.packages.push(tooling("dpkg"));
     record.tooling.removed = vec!["dpkg".to_owned()];
     let whole: serde_json::Value =

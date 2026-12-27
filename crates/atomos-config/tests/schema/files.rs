@@ -449,3 +449,52 @@ fn both_answers_are_accepted_and_carried() {
         );
     }
 }
+
+#[test]
+fn a_copy_s_security_documents_are_sources_each_named_once() {
+    // Requirement: each document of a copy is a path resolved as `from` is,
+    // never climbing out of the configuration's directory, and named once
+    // (decision 0281, R3; roadmap M4.105). Technique: partitions -- a
+    // document named twice, as written and by paths written otherwise that
+    // resolve to one file, one climbing out, one empty; and documents
+    // relative, beside `./` and absolute, accepted. Oracle: the rules of a
+    // copy's `from`, which `security_documents` shares.
+    let copy = |documents: &str| {
+        format!(
+            "files:\n  - from: ./program\n    to: /usr/local/bin/program\n    \
+             security_documents: {documents}\n"
+        )
+    };
+    let twice = expect_invalid(&copy("[./a.cdx.json, ./b.openvex.json, ./a.cdx.json]"));
+    assert_eq!(twice.field, "files.security_documents");
+    assert_eq!(twice.problem, "a document named twice");
+    assert!(
+        twice.found.contains("named at line 4 already"),
+        "{}",
+        twice.found
+    );
+    // One file, however its path is written.
+    for written in [
+        "[./a.cdx.json, a.cdx.json]",
+        "[vendor/a.cdx.json, ./vendor//a.cdx.json]",
+        "[vendor/a.cdx.json, vendor/./a.cdx.json/]",
+    ] {
+        assert_eq!(
+            expect_invalid(&copy(written)).problem,
+            "a document named twice",
+            "{written}"
+        );
+    }
+    let out = expect_invalid(&copy("[../shared/a.cdx.json]"));
+    assert_eq!(out.field, "files.security_documents");
+    assert_eq!(
+        out.problem,
+        "the source climbs out of the configuration's directory"
+    );
+    let empty = expect_invalid(&copy("[\"\"]"));
+    assert_eq!(empty.problem, "no source path");
+    alone(&copy(
+        "[./a.cdx.json, vendor/b.openvex.json, /srv/vendor/c.cdx.json]",
+    ))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}

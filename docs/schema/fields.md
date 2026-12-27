@@ -119,6 +119,7 @@ row of each.
 | `files.owner` | fact | root |
 | `files.recursive` | fact | false, one file |
 | `files.replaces_atomos` | opening | none: nothing atomos writes is replaced |
+| `files.security_documents` | fact | none: the copy brings no supplier's documents, and the advisory step knows of it what the image holds |
 | `files.to` | fact | Refused: where it goes in the image; nothing else says it |
 | `firewall` | settings | nothing is permitted |
 | `firewall.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |

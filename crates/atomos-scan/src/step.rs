@@ -43,12 +43,15 @@ use crate::finding::{Maintenance, Status, Vulnerability};
 use crate::level::{self, Level, Weighing};
 use crate::principles::Held;
 use crate::report::Image;
+use crate::supplied::Unheld;
 
 /// Every finding the step raises of `image` on the machine `weighing`
 /// weighs, `held` the packages of it a hand list names
 /// ([`crate::principles::held`]): the errors and the urgent warnings each,
 /// in the report's order, then one warning for each package the other
-/// warnings are of, then the hand list's, then the hints.
+/// warnings are of, then the hand list's, then the hints, then one warning
+/// for each document of a copy's supplier that holds part of the image
+/// from every feed.
 #[must_use]
 pub fn raised(image: &Image, weighing: Weighing, held: &[Held]) -> Vec<Warning> {
     let name = named(image);
@@ -107,6 +110,12 @@ pub fn raised(image: &Image, weighing: Weighing, held: &[Held]) -> Vec<Warning> 
             .maintenance
             .iter()
             .map(|advised| unmaintained(name, advised)),
+    );
+    raised.extend(
+        image
+            .supplied
+            .iter()
+            .map(|unheld| unassessed_by_its_supplier(name, unheld, weighing)),
     );
     raised
 }
@@ -262,6 +271,53 @@ fn malicious(name: &str, vulnerability: &Vulnerability) -> Warning {
     )
 }
 
+/// The finding of a document a copy's supplier attached that holds part of
+/// the image from every feed -- what it declares and the step cannot
+/// assess, or the document, unread -- `supplier-document-unassessed`, held
+/// until acknowledged (decision 0281, R7): its subject the copy and the
+/// document, its facts the document's digest and what it leaves
+/// unassessed, so that another release of it asks again.
+fn unassessed_by_its_supplier(name: &str, unheld: &Unheld, weighing: Weighing) -> Warning {
+    let (what, facts) = if let Some(why) = &unheld.unread {
+        (
+            format!("the image's bill refers to it and the step could not read it: {why}"),
+            format!("{}\nunread", unheld.sha256),
+        )
+    } else {
+        let listed: Vec<String> = unheld
+            .components
+            .iter()
+            .map(|one| format!("{} ({})", one.component, one.why))
+            .collect();
+        let counted = if listed.len() == 1 {
+            "1 component".to_owned()
+        } else {
+            format!("{} components", listed.len())
+        };
+        (
+            format!(
+                "it declares {counted} the step cannot assess, said of the document and \
+                     not as the image's own: {}",
+                listed.join("; ")
+            ),
+            std::iter::once(unheld.sha256.clone())
+                .chain(unheld.components.iter().map(|one| one.component.clone()))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+    };
+    Warning::held(
+        &warnings::SUPPLIER_DOCUMENT_UNASSESSED,
+        facts,
+        format!(
+            "{name}: the supplier's document {} of {}: {what}",
+            unheld.document, unheld.subject
+        ),
+    )
+    .of(format!("{} {}", unheld.subject, unheld.document))
+    .weighed(weighed(&warnings::SUPPLIER_DOCUMENT_UNASSESSED, weighing))
+}
+
 /// The warning of `held`, a package of a hand list, weighed on the machine
 /// `weighing` weighs by its entry's own impact.
 fn against(name: &str, held: &Held, weighing: Weighing) -> Warning {
@@ -338,6 +394,7 @@ mod tests {
             vulnerabilities,
             maintenance,
             unassessed: Vec::new(),
+            supplied: Vec::new(),
         }
     }
 
@@ -366,6 +423,7 @@ mod tests {
             upstream: None,
             binaries: BTreeSet::new(),
             carried_by: BTreeSet::new(),
+            declared_by: std::collections::BTreeSet::new(),
         };
         crate_of.advisory = Some(Advisory {
             malicious: true,
@@ -505,6 +563,7 @@ mod tests {
                 upstream: None,
                 binaries: BTreeSet::new(),
                 carried_by: BTreeSet::new(),
+                declared_by: std::collections::BTreeSet::new(),
             },
             informational: "unmaintained".to_owned(),
             status: Status::Fixable,
@@ -604,6 +663,7 @@ mod tests {
                 upstream: None,
                 binaries: BTreeSet::new(),
                 carried_by: BTreeSet::new(),
+                declared_by: std::collections::BTreeSet::new(),
             },
             informational: "notice".to_owned(),
             status: Status::Unfixed,
@@ -750,5 +810,93 @@ mod tests {
             "{{\"type\": \"application\", \"name\": \"python3\", \"version\": \"{version}\", \
              \"purl\": \"pkg:deb/debian/python3@{version}?arch=amd64\"}}"
         ))
+    }
+
+    #[test]
+    fn a_supplier_s_document_that_holds_part_of_the_image_is_its_own_finding() {
+        // Requirement: a document a copy's supplier attached that declares
+        // what no feed can be held to, or that the step could not read, is a
+        // finding of its own, held until acknowledged -- its subject the
+        // copy and the document, its facts the document's digest and what
+        // it leaves unassessed -- never the image's own no verdict (decision
+        // 0281, R7; roadmap M4.105). Technique: partitions -- unread, one
+        // component, two. Oracle: the catalogue's entry; the rule's text.
+        use crate::matching::{Reason, Unassessed};
+        use crate::supplied::Unheld;
+        let unassessed = |component: &str| Unassessed {
+            component: component.to_owned(),
+            reason: Reason::NoFeed,
+            why: "a package of `npm`".to_owned(),
+        };
+        let unheld = |document: &str, unread: Option<&str>, components: &[&str]| Unheld {
+            subject: "/usr/local/bin/shop".to_owned(),
+            document: document.to_owned(),
+            sha256: "ab".repeat(32),
+            unread: unread.map(str::to_owned),
+            components: components.iter().map(|one| unassessed(one)).collect(),
+        };
+        let mut held_by = image(Vec::new(), Vec::new());
+        held_by.supplied = vec![
+            unheld("./vendor/gone.json", Some("it does not read"), &[]),
+            unheld("./vendor/one.cdx.json", None, &["left-pad"]),
+            unheld("./vendor/two.cdx.json", None, &["left-pad", "right-pad"]),
+        ];
+        let found = raised(
+            &held_by,
+            Weighing {
+                exposure: Severity::Low,
+                tier: atomos_config::risk::Tier::Micro,
+            },
+            &[],
+        );
+        let said: Vec<_> = found
+            .iter()
+            .map(|warning| {
+                (
+                    warning.id(),
+                    warning.entry.kind,
+                    warning.subject.as_deref(),
+                    warning.facts.as_deref(),
+                    warning.text.as_str(),
+                )
+            })
+            .collect();
+        let facts = |rest: &str| format!("{}\n{rest}", "ab".repeat(32));
+        assert_eq!(
+            said,
+            [
+                (
+                    "supplier-document-unassessed",
+                    Kind::Held,
+                    Some("/usr/local/bin/shop ./vendor/gone.json"),
+                    Some(facts("unread").as_str()),
+                    "gw: the supplier's document ./vendor/gone.json of /usr/local/bin/shop: the \
+                     image's bill refers to it and the step could not read it: it does not read"
+                ),
+                (
+                    "supplier-document-unassessed",
+                    Kind::Held,
+                    Some("/usr/local/bin/shop ./vendor/one.cdx.json"),
+                    Some(facts("left-pad").as_str()),
+                    "gw: the supplier's document ./vendor/one.cdx.json of /usr/local/bin/shop: it \
+                     declares 1 component the step cannot assess, said of the document and not \
+                     as the image's own: left-pad (a package of `npm`)"
+                ),
+                (
+                    "supplier-document-unassessed",
+                    Kind::Held,
+                    Some("/usr/local/bin/shop ./vendor/two.cdx.json"),
+                    Some(facts("left-pad\nright-pad").as_str()),
+                    "gw: the supplier's document ./vendor/two.cdx.json of /usr/local/bin/shop: it \
+                     declares 2 components the step cannot assess, said of the document and not \
+                     as the image's own: left-pad (a package of `npm`); right-pad (a package of \
+                     `npm`)"
+                ),
+            ]
+        );
+        assert!(
+            found.iter().all(|warning| warning.severity.is_some()),
+            "each weighed on the machine"
+        );
     }
 }

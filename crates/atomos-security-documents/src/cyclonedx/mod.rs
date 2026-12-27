@@ -30,8 +30,9 @@
 //! does not know refuses the document.
 //!
 //! **Who wrote it is not the document's to say** ([`Writer`]). [`read`]
-//! reads it bounded ([`BYTES`], [`DEPTH`], [`ENTRIES`]) into an
-//! [`Unattributed`] document, and the caller says whose it is:
+//! reads it bounded -- its size ([`BYTES`]) and its entries ([`ENTRIES`])
+//! before anything of it is built, its nesting ([`DEPTH`]) once it is --
+//! into an [`Unattributed`] document, and the caller says whose it is:
 //! - a document **atomos** wrote keeps what atomos writes in its own
 //!   namespace of properties ([`NAMESPACE`]): the part of the image a
 //!   component is in, how a package came from each of its ancestors, that
@@ -101,17 +102,16 @@ pub const BYTES: usize = 256 << 20;
 /// image's bill nests two deep, and a supplier's rarely more than ten.
 pub const DEPTH: usize = 32;
 
-/// How many entries a document may hold: every element of every list read
-/// -- components, their hashes, properties, external references and
-/// ancestors, services and their endpoints, dependencies and what each
-/// depends on, vulnerabilities and every list of theirs, formulas, authors,
-/// lifecycles -- together. An image's bill holds six to ten for each of its
-/// packages.
+/// How many entries a document may hold: every element of every array it
+/// holds, read or passed over -- components and everything listed of
+/// them, services, dependencies, vulnerabilities and every list of theirs,
+/// formulas, authors, lifecycles, and what a later CycloneDX or another
+/// tool adds. An image's bill holds six to ten for each of its packages.
 ///
-/// The entries and the depth ([`DEPTH`]) are counted once the document's
-/// form is built, so that the memory reading costs is bounded by [`BYTES`]
-/// alone; counting them while reading (roadmap M4.80's `Limits`) is to hold
-/// before a foreign document is read (M4.105).
+/// They are counted over the document's bytes, in one pass that holds
+/// nothing, before any of it is built, so that the memory its reading costs
+/// is bounded by its entries and not by its bytes alone: a list of tiny
+/// elements, within [`BYTES`], would otherwise cost several gibibytes.
 pub const ENTRIES: usize = 1 << 22;
 
 /// The versions of the specification read.
@@ -693,6 +693,9 @@ fn within(input: &[u8], bounds: Bounds) -> Result<Unattributed, Error> {
             limit: bounds.bytes,
         });
     }
+    crate::bounds::entries(input, bounds.entries).map_err(|_| Error::Many {
+        limit: bounds.entries,
+    })?;
     let document =
         serde_json::from_slice::<form::Document>(input).map_err(|error| Error::Unread {
             why: atomos_error::said(&error),
@@ -707,47 +710,14 @@ fn within(input: &[u8], bounds: Bounds) -> Result<Unattributed, Error> {
         }
         Some(_) => {}
     }
-    let metadata = &document.metadata;
-    let mut entries = metadata.authors.len() + metadata.lifecycles.len();
-    if let Some(subject) = &metadata.component {
-        measured(std::slice::from_ref(subject), 1, bounds, &mut entries)?;
+    if let Some(subject) = &document.metadata.component {
+        nested(std::slice::from_ref(subject), 1, bounds)?;
     }
-    let mut components = 0;
-    measured(&document.components, 1, bounds, &mut components)?;
-    entries += components;
+    nested(&document.components, 1, bounds)?;
     for formula in &document.formulation {
-        entries += 1 + formula.properties.len();
-        measured(&formula.components, 1, bounds, &mut entries)?;
+        nested(&formula.components, 1, bounds)?;
     }
-    serviced(&document.services, 1, bounds, &mut entries)?;
-    entries += document
-        .dependencies
-        .iter()
-        .map(|dependency| 1 + dependency.depends_on.len())
-        .sum::<usize>();
-    entries += document
-        .vulnerabilities
-        .iter()
-        .map(|vulnerability| {
-            1 + vulnerability.references.len()
-                + vulnerability.ratings.len()
-                + vulnerability.properties.len()
-                + vulnerability
-                    .analysis
-                    .as_ref()
-                    .map_or(0, |analysis| analysis.response.len())
-                + vulnerability
-                    .affects
-                    .iter()
-                    .map(|affect| 1 + affect.versions.len())
-                    .sum::<usize>()
-        })
-        .sum::<usize>();
-    if entries > bounds.entries {
-        return Err(Error::Many {
-            limit: bounds.entries,
-        });
-    }
+    serviced(&document.services, 1, bounds)?;
     let components = counted(&document.components);
     Ok(Unattributed {
         sha256: Digest::of(input),
@@ -756,36 +726,16 @@ fn within(input: &[u8], bounds: Bounds) -> Result<Unattributed, Error> {
     })
 }
 
-/// `components`, at `depth`, and every one within them, counted onto
-/// `entries` with every list of theirs; refused past `bounds`' depth.
-fn measured(
-    components: &[form::Component],
-    depth: usize,
-    bounds: Bounds,
-    entries: &mut usize,
-) -> Result<(), Error> {
+/// `components`, at `depth`, and every one within them, refused past
+/// `bounds`' depth.
+fn nested(components: &[form::Component], depth: usize, bounds: Bounds) -> Result<(), Error> {
     for component in components {
         if depth > bounds.depth {
             return Err(Error::Deep {
                 limit: bounds.depth,
             });
         }
-        *entries += 1
-            + component.hashes.len()
-            + component.properties.len()
-            + component
-                .external_references
-                .iter()
-                .map(|reference| 1 + reference.hashes.len())
-                .sum::<usize>()
-            + component.pedigree.as_ref().map_or(0, |pedigree| {
-                pedigree
-                    .ancestors
-                    .iter()
-                    .map(|ancestor| 1 + ancestor.properties.len())
-                    .sum::<usize>()
-            });
-        measured(&component.components, depth + 1, bounds, entries)?;
+        nested(&component.components, depth + 1, bounds)?;
     }
     Ok(())
 }
@@ -799,23 +749,16 @@ fn counted(components: &[form::Component]) -> usize {
         .sum()
 }
 
-/// `services`, at `depth`, and every one within them, counted onto
-/// `entries` with their endpoints and properties; refused past `bounds`'
-/// depth.
-fn serviced(
-    services: &[form::Service],
-    depth: usize,
-    bounds: Bounds,
-    entries: &mut usize,
-) -> Result<(), Error> {
+/// `services`, at `depth`, and every one within them, refused past
+/// `bounds`' depth.
+fn serviced(services: &[form::Service], depth: usize, bounds: Bounds) -> Result<(), Error> {
     for service in services {
         if depth > bounds.depth {
             return Err(Error::Deep {
                 limit: bounds.depth,
             });
         }
-        *entries += 1 + service.endpoints.len() + service.properties.len();
-        serviced(&service.services, depth + 1, bounds, entries)?;
+        serviced(&service.services, depth + 1, bounds)?;
     }
     Ok(())
 }
@@ -2311,9 +2254,9 @@ mod tests {
             entries: 6,
         };
 
-        // Count: two components, one with an ancestor, a service, a
-        // dependency with one edge -- six; and a vulnerability with what it
-        // affects, two more.
+        // Count, every element of every array: two components, an ancestor
+        // of one, a service, a dependency with one edge -- six; and a
+        // vulnerability with what it affects, two more.
         let counted = |vulnerabilities: &str| {
             format!(
                 r#"{{"bomFormat": "CycloneDX", "specVersion": "1.7",
@@ -2352,12 +2295,14 @@ mod tests {
     }
 
     #[test]
-    fn every_element_of_every_list_read_is_an_entry() {
-        // Requirement: the count of entries bounds every list a document's
-        // reading holds, not its components alone (decision 0281, R2).
-        // Technique: boundary values over a document of one element in each
-        // list read, at its count and one below. Oracle: the twenty-six
-        // elements, counted by hand.
+    fn every_element_of_every_array_is_an_entry_read_or_not() {
+        // Requirement: the count of entries bounds every array a document
+        // holds, not its components alone, and is taken before anything is
+        // built, so that it bounds what the reading's form holds (decision
+        // 0281, R2; M4.105). Technique: boundary values over a document of
+        // one element in each array read, at its count and one below; and
+        // the same with an array no reader reads. Oracle: the twenty-five
+        // elements, counted by hand, and two more.
         let hash = format!(r#"{{"alg": "SHA-256", "content": "{}"}}"#, "0".repeat(64));
         let document = format!(
             r#"{{"bomFormat": "CycloneDX", "specVersion": "1.7",
@@ -2386,10 +2331,16 @@ mod tests {
             depth: 3,
             entries,
         };
-        assert!(within(document.as_bytes(), bounds(26)).is_ok());
+        assert!(within(document.as_bytes(), bounds(25)).is_ok());
         assert_eq!(
-            within(document.as_bytes(), bounds(25)).err(),
-            Some(Error::Many { limit: 25 })
+            within(document.as_bytes(), bounds(24)).err(),
+            Some(Error::Many { limit: 24 })
+        );
+        let unread = document.replacen('{', r#"{"x-unread": [[], 1],"#, 1);
+        assert!(within(unread.as_bytes(), bounds(27)).is_ok());
+        assert_eq!(
+            within(unread.as_bytes(), bounds(26)).err(),
+            Some(Error::Many { limit: 26 })
         );
     }
 

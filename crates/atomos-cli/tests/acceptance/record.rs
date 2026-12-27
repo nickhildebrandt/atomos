@@ -103,6 +103,63 @@ pub(crate) fn the_rescue_shell_runs(image: &[u8], at: &Path) {
     );
 }
 
+/// Every copy the record names (`files`, roadmap M4.105) is a component of
+/// the bill: one file by the SHA-256 the record has of it, a tree as data
+/// holding each of its files by theirs, and each document its supplier
+/// attached referred to by its type and SHA-256, never nested.
+fn what_the_configuration_copied_is_in_the_bill(
+    components: &[serde_json::Value],
+    record: &serde_json::Value,
+) {
+    let sha256 = |component: &serde_json::Value| component["hashes"][0]["content"].clone();
+    for copied in record["copied"].as_array().expect("the copies") {
+        let component = components
+            .iter()
+            .find(|component| component["name"] == copied["to"])
+            .unwrap_or_else(|| panic!("{} is not in the bill", copied["to"]));
+        let files = copied["files"].as_array().expect("its files");
+        if copied["tree"] == true {
+            let within: Vec<_> =
+                component["components"]
+                    .as_array()
+                    .map_or_else(Vec::new, |within| {
+                        within
+                            .iter()
+                            .map(|one| (one["name"].clone(), sha256(one)))
+                            .collect()
+                    });
+            let recorded: Vec<_> = files
+                .iter()
+                .map(|file| (file["path"].clone(), file["sha256"].clone()))
+                .collect();
+            assert_eq!((&component["type"], within), (&"data".into(), recorded));
+        } else {
+            assert_eq!(
+                (&component["type"], sha256(component)),
+                (&"file".into(), files[0]["sha256"].clone())
+            );
+        }
+        let referred: Vec<_> =
+            component["externalReferences"]
+                .as_array()
+                .map_or_else(Vec::new, |references| {
+                    references
+                        .iter()
+                        .map(|reference| (reference["type"].clone(), sha256(reference)))
+                        .collect()
+                });
+        let attached: Vec<_> = copied["documents"]
+            .as_array()
+            .map_or_else(Vec::new, |documents| {
+                documents
+                    .iter()
+                    .map(|document| (document["kind"].clone(), document["sha256"].clone()))
+                    .collect()
+            });
+        assert_eq!(referred, attached, "{}", copied["to"]);
+    }
+}
+
 /// The bill of materials says what the finished image holds (Q-084,
 /// decision 0162, roadmap M4.102), and is CycloneDX as its schema has it
 /// (decision 0119): the image by its digest, and every other file the build
@@ -136,35 +193,54 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str, at: &Path) {
     assert_eq!(
         components
             .iter()
-            .filter(|component| component["type"] == "file")
+            .filter(|component| component["type"] == "file"
+                && !component["bom-ref"]
+                    .as_str()
+                    .is_some_and(|reference| reference.starts_with("copied-")))
             .count(),
         beside,
         "every file that goes with the image"
     );
+    what_the_configuration_copied_is_in_the_bill(components, &record);
     let system = output(at, "root.raw");
     the_bill_s_packages_are_the_image_s(components, &sbom, &record, &system);
     what_atomos_laid_is_in_the_bill_as_the_image_holds_it(components, &record, (at, &system));
     the_bill_scans_to_a_verdict(at);
 }
 
-/// A scan of the bill reaches a verdict (roadmap M4.117): every component
-/// of the finished image is one a feed covers -- each Debian package by its
-/// source package, a package atomos built by its upstream, each crate of
-/// atomos's programs by OSV's records of `crates.io` -- so `atomos scan`
-/// says nothing not assessed and exits with a verdict, 0 or 4, never 3.
-/// Against the scan's own fixtures, as their publishers publish them,
-/// fetched into a cache of the test's on the loopback and named by a report
-/// `--feeds` takes them by: the verdict is the bill's, not today's feeds'.
-fn the_bill_scans_to_a_verdict(at: &Path) {
+/// The bill of the image built in `at`, `image.cdx.json`, read as the scan
+/// reads it: as atomos's, the record of the build beside it naming its
+/// digest (roadmap M4.105).
+pub(crate) fn read_as_built(at: &Path) -> atomos_scan::scanning::Scanned {
+    let written: BTreeSet<atomos_security_documents::evidence::Digest> =
+        atomos_engine::manifest::bills_written(
+            &std::fs::read(at.join("image.manifest.json")).expect("the record"),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .iter()
+        .map(|sha256| sha256.parse().expect("a SHA-256"))
+        .collect();
+    let read = std::fs::read(at.join("image.cdx.json")).expect("the bill");
+    assert!(
+        written.contains(&atomos_security_documents::evidence::Digest::of(&read)),
+        "the record names the bill its build wrote"
+    );
+    atomos_scan::scanning::Scanned::read("image.cdx.json", &read, &written)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Every feed a scan of `scanned` takes, as the scan's own fixtures'
+/// publishers publish them, fetched into a cache of the test's in `at` on
+/// the loopback: the report naming them, which `--feeds` takes them by,
+/// and the cache.
+pub(crate) fn feeds_kept(
+    at: &Path,
+    scanned: &atomos_scan::scanning::Scanned,
+) -> (std::path::PathBuf, std::path::PathBuf) {
     use atomos_scan::fetch::{Keeper, Taking};
-    use atomos_scan::scanning::{self, Scanned};
+    use atomos_scan::scanning;
     use atomos_testkit::published::{Published, YEARS};
 
-    let bill = at.join("image.cdx.json");
-    let scanned = Scanned::read("image.cdx.json", &std::fs::read(&bill).expect("the bill"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let crates = scanning::crates(std::slice::from_ref(&scanned));
-    assert!(!crates.is_empty(), "the crates of atomos's programs");
     let published =
         Published::feeds(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds"));
     let agent = atomos_https::agent_trusting_only(Keeper::config(), published.pem())
@@ -183,12 +259,12 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
         },
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let one = std::slice::from_ref(&scanned);
+    let one = std::slice::from_ref(scanned);
     let feeds = keeper
         .feeds(
             &scanning::ecosystem(one),
             &scanning::packages(one),
-            &crates,
+            &scanning::crates(one),
             &Taking::Live,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -211,6 +287,25 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
         serde_json::json!({"result": {"feeds": named, "images": []}, "findings": []}).to_string(),
     )
     .expect("the report of the feeds");
+    (report, cache)
+}
+
+/// A scan of the bill reaches a verdict (roadmap M4.117): every component
+/// of the finished image is one a feed covers -- each Debian package by its
+/// source package, a package atomos built by its upstream, each crate of
+/// atomos's programs by OSV's records of `crates.io` -- so `atomos scan`
+/// says nothing not assessed and exits with a verdict, 0 or 4, never 3.
+/// Against the scan's own fixtures, as their publishers publish them,
+/// fetched into a cache of the test's on the loopback and named by a report
+/// `--feeds` takes them by: the verdict is the bill's, not today's feeds'.
+fn the_bill_scans_to_a_verdict(at: &Path) {
+    use atomos_scan::scanning;
+
+    let bill = at.join("image.cdx.json");
+    let scanned = read_as_built(at);
+    let crates = scanning::crates(std::slice::from_ref(&scanned));
+    assert!(!crates.is_empty(), "the crates of atomos's programs");
+    let (report, cache) = feeds_kept(at, &scanned);
     let out = crate::common::atomos()
         .args(["scan".as_ref(), "--feeds".as_ref(), report.as_os_str()])
         .args(["--cache".as_ref(), cache.as_os_str()])

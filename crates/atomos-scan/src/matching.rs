@@ -113,18 +113,37 @@ pub enum Reason {
     /// A program atomos laid whose bill names none of the crates it is
     /// built from: it was handed with no list of them.
     UnknownCrates,
+    /// A component a supplier's bill declares by no package URL, which a
+    /// feed knows a component by.
+    Unidentified,
 }
 
 /// A crate of Rust's registry at a version, as an image holds it: built
-/// into programs atomos laid.
+/// into programs atomos laid, and declared by the documents a copy's
+/// supplier attached -- each origin named apart: what atomos measured and
+/// what a supplier declared are never one statement (decision 0281, R1).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Crate {
     /// Its name on `crates.io`.
     pub name: String,
     /// Its version.
     pub version: String,
-    /// The image's programs built from it.
+    /// The image's programs built from it, as atomos measured them.
     pub carried_by: BTreeSet<String>,
+    /// The suppliers' documents that declare a copy holds it, never
+    /// measured (roadmap M4.105).
+    pub declared_by: BTreeSet<Declaration>,
+}
+
+/// Who declared a component an image holds without atomos measuring it: a
+/// document a copy's supplier attached (decision 0281, R7; roadmap M4.105).
+/// The graph of what each node holds is M15.69's.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+pub struct Declaration {
+    /// The copy, by its place in the image.
+    pub subject: String,
+    /// The SHA-256 of the supplier's document that declares it.
+    pub document: String,
 }
 
 /// What an image's bill of materials gives a scan to match.
@@ -273,10 +292,12 @@ fn ancestry(component: &Component, found: &mut Held) -> Vec<Unassessed> {
         let subject = held(found, name, version, None);
         match ancestor.relation {
             Relation::Source => subject.binaries.insert(component.name.clone()),
-            // `Derived` is only a third party's word, and the scan reads
-            // only bills atomos wrote, so it is never met here; what a
-            // supplier's ancestors count for -- its `pkg:deb` entries
-            // ignored (decision 0281, R4) -- is the join's to rule (M4.82).
+            // `Derived` is only a third party's word: a bill handed to the
+            // scan that no record of a build names (`crate::scanning`) is
+            // matched as it says, its ancestors carrying what they derive;
+            // a supplier's bill attached to a copy is joined by
+            // `crate::supplied`, its `pkg:deb` entries passed over
+            // (decision 0281, R4).
             Relation::BuiltUsing | Relation::StaticBuiltUsing | Relation::Derived => {
                 subject.carried_by.insert(component.name.clone())
             }
@@ -316,10 +337,62 @@ fn held_crate(
             name: purl.name.clone(),
             version,
             carried_by: BTreeSet::new(),
+            declared_by: BTreeSet::new(),
         })
         .carried_by
         .extend(component.within.clone());
     None
+}
+
+/// A component a supplier's bill declares its copy holds, `by` the
+/// document of the copy's that declares it (decision 0281, R7; roadmap
+/// M4.105), as the step's inventory takes it: a crate of `crates.io`
+/// declared by that document and carried by nothing atomos measured, its
+/// registry's qualifiers
+/// honoured before any record of `crates.io`'s is held to it as for every
+/// crate (as `registered` holds it); nothing for what is no software of its
+/// own -- a file, data -- which no feed knows; and else why it is not assessed: a
+/// package of an ecosystem the step has no feed for, or a component named
+/// by no package URL.
+///
+/// # Errors
+///
+/// [`Unassessed`], for a component no feed can be held to.
+pub fn declared(component: &Component, by: &Declaration) -> Result<Option<Crate>, Unassessed> {
+    use atomos_security_documents::cyclonedx::Kind;
+    let Some(purl) = &component.purl else {
+        return match component.kind {
+            Kind::File
+            | Kind::Data
+            | Kind::MachineLearningModel
+            | Kind::CryptographicAsset
+            | Kind::Device => Ok(None),
+            _ => Err(Unassessed {
+                component: component.name.clone(),
+                reason: Reason::Unidentified,
+                why: "declared by its supplier with no package URL, which a feed knows a \
+                      component by"
+                    .to_owned(),
+            }),
+        };
+    };
+    if purl.kind != "cargo" {
+        return Err(Unassessed {
+            component: component.name.clone(),
+            reason: Reason::NoFeed,
+            why: format!(
+                "a package of `{}`, for which a scan has no feed yet (roadmap M4.82)",
+                purl.kind
+            ),
+        });
+    }
+    let version = registered(component, purl)?;
+    Ok(Some(Crate {
+        name: purl.name.clone(),
+        version,
+        carried_by: BTreeSet::new(),
+        declared_by: BTreeSet::from([by.clone()]),
+    }))
 }
 
 /// The version of the crate `purl` names, `component` of the bill, where
@@ -572,6 +645,7 @@ pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
                             upstream: None,
                             binaries: BTreeSet::new(),
                             carried_by: held.carried_by.clone(),
+                            declared_by: held.declared_by.clone(),
                         },
                         status: Status::Unfixed,
                         fixed: None,
@@ -583,6 +657,7 @@ pub fn crates(crates: &[Crate], records: &[osv::Record]) -> Findings {
                         advisory: Some(advised(same, &held.name)),
                         description: description(record),
                         sources: [feed.clone()].into(),
+                        statements: Vec::new(),
                     });
                     known.aliases.extend(advisories.iter().cloned());
                     mend(known, fixed.as_ref(), unmended.contains(&key));
@@ -689,6 +764,7 @@ fn package(subject: &Subject, ecosystem: &str) -> Affected {
         upstream: subject.upstream.clone(),
         binaries: subject.binaries.clone(),
         carried_by: subject.carried_by.clone(),
+        declared_by: std::collections::BTreeSet::new(),
     }
 }
 
@@ -736,6 +812,7 @@ fn tracked(
                 advisory: None,
                 description: issue.description.clone(),
                 sources: [feed.clone()].into(),
+                statements: Vec::new(),
             };
             vulnerability.rating = vulnerability.judged();
             found.insert(key(&issue.name, subject), vulnerability);
@@ -828,6 +905,7 @@ fn finding(
         advisory: None,
         description: description(record),
         sources: [crate::feeds::Feed::Osv(ecosystem.to_owned()).to_string()].into(),
+        statements: Vec::new(),
     }
 }
 
@@ -1877,6 +1955,7 @@ mod tests {
             name: name.to_owned(),
             version: version.to_owned(),
             carried_by: BTreeSet::from(["atomos-init".to_owned()]),
+            declared_by: BTreeSet::new(),
         }
     }
 

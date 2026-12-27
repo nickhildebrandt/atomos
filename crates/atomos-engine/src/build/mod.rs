@@ -17,6 +17,7 @@
 //! write the image to, and that is the only output.
 
 pub mod consent;
+pub(crate) mod copied;
 pub(crate) mod laid;
 
 use std::collections::BTreeMap;
@@ -273,6 +274,12 @@ pub enum Error {
     /// The vault could not be put into the image.
     #[error("putting the vault into the image: {0}")]
     Vault(Box<rootfs::Error>),
+
+    /// What the configuration copied could not be recorded: a document
+    /// attached to a copy that does not read, or a file of a copy the
+    /// finished tree does not hold.
+    #[error(transparent)]
+    Copied(#[from] copied::Error),
 
     /// A program of atomos's own could not be put where the table of
     /// programs places it ([`atomos_programs::Program::path`]).
@@ -701,9 +708,10 @@ fn held(
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
-    let (ingredients, release, packages, laid) = progress::stage(watching, at.inventory, || {
-        inventory(config, &assembled, &kernel, delivery)
-    })?;
+    let (ingredients, release, packages, laid, copied) =
+        progress::stage(watching, at.inventory, || {
+            inventory((config, sources), &assembled, &kernel, delivery)
+        })?;
     // The inventory was the last reader of dpkg's database: the package
     // tooling goes, and the list of what the image carries is written in its
     // place (Q-402).
@@ -788,7 +796,7 @@ fn held(
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
-        (packages, tooling, laid),
+        (packages, tooling, laid, copied),
     );
 
     Ok(Built {
@@ -1016,10 +1024,11 @@ fn the_record(
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    (packages, tooling, laid): (
+    (packages, tooling, laid, copied): (
         Vec<manifest::Package>,
         manifest::Tooling,
         Vec<manifest::Laid>,
+        Vec<manifest::Copied>,
     ),
 ) -> Manifest {
     Manifest {
@@ -1050,6 +1059,7 @@ fn the_record(
         packages,
         tooling,
         laid,
+        copied,
         initramfs: assembled
             .rescue
             .iter()
@@ -1066,6 +1076,7 @@ fn the_record(
             .collect(),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
+    .writing()
 }
 
 /// What a person has to be told about the finished tree (§6a): packages the
@@ -1132,10 +1143,11 @@ const WALLS_HOLD_FROM: u32 = 263;
 
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
-/// release, every package installed, held to the project's consent, and
-/// what atomos laid itself ([`laid`]).
+/// release, every package installed, held to the project's consent, what
+/// atomos laid itself ([`laid`]) and what the configuration copied, with
+/// the documents attached to each copy, read from `sources` ([`copied`]).
 fn inventory(
-    config: &Config,
+    (config, sources): (&Config, &Sources),
     assembled: &Assembled,
     kernel: &deliver::Kernel,
     delivery: &Delivery<'_>,
@@ -1156,16 +1168,19 @@ fn inventory(
         (delivery.desktop, delivery.manual),
         delivery.crates,
     );
-    Ok((ingredients, release, packages, laid))
+    let copied = copied::copied(config, rootfs, sources)?;
+    Ok((ingredients, release, packages, laid, copied))
 }
 
 /// What [`inventory`] finds: the UKI's ingredients, the Debian release,
-/// every package installed and what atomos laid itself.
+/// every package installed, what atomos laid itself and what the
+/// configuration copied.
 type Inventory = (
     deliver::Ingredients,
     String,
     Vec<manifest::Package>,
     Vec<manifest::Laid>,
+    Vec<manifest::Copied>,
 );
 
 /// The makeshifts the tree that ships holds, once the package tooling is

@@ -74,6 +74,17 @@ pub struct Manifest {
     /// its place and the SHA-256 of the bytes the image holds there, in name
     /// order (roadmap M4.102).
     pub laid: Vec<Laid>,
+    /// What the configuration copied into the image (`files`), each copy in
+    /// its order by its place and the SHA-256 of every file of it the image
+    /// holds, with the documents its supplier attached to it (roadmap
+    /// M4.105).
+    pub copied: Vec<Copied>,
+    /// The documents the build wrote beside the image -- its bill of
+    /// materials -- each by the SHA-256 of its bytes: a document is read as
+    /// atomos's only where the record of the build that wrote it names it
+    /// here (roadmap M4.105). Filled once those documents are made from the
+    /// rest of the record ([`Manifest::writing`]).
+    pub documents: Vec<Written>,
     /// What a person had to be told about this build — the same warnings the
     /// build said, each by its identifier (§6a, decision 0042).
     pub warnings: Vec<Warning>,
@@ -412,6 +423,85 @@ impl Kind {
     }
 }
 
+/// A copy the configuration made into the image (`files`), as the finished
+/// tree holds it, with the documents its supplier attached to it (decision
+/// 0281, R3; roadmap M4.105).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Copied {
+    /// Where it was copied to: the copy's `to`.
+    pub to: String,
+    /// Whether it copied a tree rather than one file.
+    pub tree: bool,
+    /// Its files, in path order, each by its place and the SHA-256 of the
+    /// bytes the image holds there: one for a file, each one of a tree.
+    pub files: Vec<LaidFile>,
+    /// Its links, in path order, each by its place and its target: a copy
+    /// of a link, or each link of a tree. A link has no bytes of its own,
+    /// and a document names none of it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<LaidLink>,
+    /// The documents its supplier attached to it, in the order the
+    /// configuration names them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub documents: Vec<Attached>,
+}
+
+/// A security document attached to a copy (decision 0281, R3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Attached {
+    /// Where it is, as the configuration names it.
+    pub from: String,
+    /// The SHA-256 of its bytes: what the bill of materials refers to it
+    /// by.
+    pub sha256: String,
+    /// What it is to the copy, as CycloneDX names the type of a reference to
+    /// it: `bom`, or `exploitability-statement`.
+    pub kind: &'static str,
+}
+
+/// A document a build wrote, by what it is and the SHA-256 of its bytes:
+/// what a reader of it holds it to before it reads it as atomos's
+/// (roadmap M4.105).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Written {
+    /// What it is: `bill-of-materials`.
+    pub document: &'static str,
+    /// The SHA-256 of its bytes.
+    pub sha256: String,
+}
+
+/// What [`Written::document`] says of the image's bill of materials.
+pub const BILL_OF_MATERIALS: &str = "bill-of-materials";
+
+/// The SHA-256 of each bill of materials the record `text` names as its
+/// build wrote it ([`Manifest::documents`]), as the record writes it: what
+/// a bill is read as atomos's by, and only by (roadmap M4.105). A record
+/// that names none names none.
+///
+/// # Errors
+///
+/// [`serde_json::Error`], for a text that is no record of a build.
+pub fn bills_written(text: &[u8]) -> Result<Vec<String>, serde_json::Error> {
+    /// As much of a record as names its documents.
+    #[derive(Deserialize)]
+    struct Record {
+        #[serde(default)]
+        documents: Vec<Document>,
+    }
+    /// A document it names.
+    #[derive(Deserialize)]
+    struct Document {
+        document: String,
+        sha256: String,
+    }
+    Ok(serde_json::from_slice::<Record>(text)?
+        .documents
+        .into_iter()
+        .filter(|written| written.document == BILL_OF_MATERIALS)
+        .map(|written| written.sha256)
+        .collect())
+}
+
 /// One file atomos laid.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LaidFile {
@@ -419,6 +509,15 @@ pub struct LaidFile {
     pub path: String,
     /// The SHA-256 of its bytes, as `sha256sum` says it.
     pub sha256: String,
+}
+
+/// One link a copy laid, as the image holds it (roadmap M4.105).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LaidLink {
+    /// Where it is.
+    pub path: String,
+    /// What it points at, exactly as it is stored: never resolved here.
+    pub target: String,
 }
 
 /// The package tooling a finished image does without (Q-402, decision
@@ -448,6 +547,21 @@ pub struct Kept {
 pub type Versions = std::collections::BTreeMap<(String, String), String>;
 
 impl Manifest {
+    /// The record with the documents made from it named in it
+    /// ([`Self::documents`]): its bill of materials, by the SHA-256 of the
+    /// bytes [`crate::sbom::cyclonedx`] makes of it. Nothing of
+    /// [`Self::documents`] goes into the bill, so that whoever writes the
+    /// bill of this record writes the bytes it names.
+    #[must_use]
+    pub fn writing(mut self) -> Self {
+        let bill = crate::sbom::cyclonedx(&self);
+        self.documents = vec![Written {
+            document: BILL_OF_MATERIALS,
+            sha256: digest(bill.as_bytes()),
+        }];
+        self
+    }
+
     /// The record of a build of the machine `config` describes, as far as
     /// its image says it: whose build it is, its moment `moment` and
     /// `version`, the UKI `uki` and the system its command line holds to
@@ -496,6 +610,8 @@ impl Manifest {
             tooling: Tooling::default(),
             initramfs: Vec::new(),
             laid: Vec::new(),
+            copied: Vec::new(),
+            documents: Vec::new(),
             warnings: Vec::new(),
             requirements: needed(config, uki),
             hardware_warnings: atomos_config::requirements::acknowledged(config),

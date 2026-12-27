@@ -11,7 +11,9 @@
 //! (decision 0318). The generation of each stateful component it carries
 //! is read from the versions of its packages (roadmap M16.2): the same
 //! whatever the order the components are named in, and only of the
-//! components named.
+//! components named. And `atomos scan` reads from it which bill of
+//! materials its build wrote (roadmap M4.105): only a bill of those digests
+//! is read as atomos's.
 //!
 //! Every reader answers or refuses, never panics, and the readers of one
 //! record agree: a record the strict reader takes, by an atomos of the
@@ -22,8 +24,10 @@
 //! image beside a copy of itself is judged as the image alone is. Its seeds
 //! are a record of a build that installed packages and wrote two files, one
 //! that installed nothing, one by another atomos, one by a tree that was not
-//! its commit, one whose release files do not make its state, and one that
-//! laid a program in each part of its image and a tree (`laid.json`).
+//! its commit, one whose release files do not make its state, one that
+//! laid a program in each part of its image and a tree (`laid.json`), and
+//! one that copied a file with its supplier's documents and a tree and
+//! names the bill it wrote (`copied.json`).
 
 use atomos_engine::carried::{Carried, Catalogue};
 use atomos_engine::manifest::Finished;
@@ -75,6 +79,18 @@ fn exercise(data: &[u8]) {
                 .iter()
                 .all(|(name, _)| components.iter().any(|component| component.name() == name)),
             "a generation read of a component not named"
+        );
+    }
+    // The bills it names are read of what the record says, not of how
+    // its text spells it: the same of the record written again.
+    if let (Ok(bills), Ok(value)) = (
+        atomos_engine::manifest::bills_written(data),
+        serde_json::from_slice::<serde_json::Value>(data),
+    ) {
+        assert_eq!(
+            atomos_engine::manifest::bills_written(value.to_string().as_bytes()).ok(),
+            Some(bills),
+            "a record's bills read otherwise of the same record written again"
         );
     }
     let finished = Finished::read(text).ok();

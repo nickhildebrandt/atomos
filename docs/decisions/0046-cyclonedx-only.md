@@ -61,3 +61,15 @@ to CycloneDX's own schema, a draft-07 JSON Schema of four files.
 - **What it took:** proptest moved to 1.12, which shares `getrandom` 0.4 with it.
 - **What dropping it would cost:** one test, and a validator of our own for a
   schema of 6,000 lines. That would be the "half-fitting" code §4 warns of.
+
+## Amendment (2026-12-26, block securityattach): the serial covers the documents the bill refers to
+
+Decision 0281 amended "the same image gives the same document" to "the same
+image and the same referenced documents give the same document" (its R7 and
+R9). As built (roadmap M4.105): a bill refers from each copy the
+configuration makes to the documents its supplier attached, by their
+SHA-256, and its serial number is the version-8 UUID of the image's hash
+where it refers to none -- unchanged -- and else of the SHA-256 of the
+image's hash and each digest, in order, a line each. Another document
+attached is another bill.
+

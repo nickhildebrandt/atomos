@@ -335,6 +335,7 @@ mod tests {
                     why: String::new(),
                 })
                 .collect(),
+            supplied: Vec::new(),
         }
     }
 
@@ -349,6 +350,7 @@ mod tests {
                 upstream: None,
                 binaries: std::collections::BTreeSet::new(),
                 carried_by: std::collections::BTreeSet::new(),
+                declared_by: std::collections::BTreeSet::new(),
             },
             status: Status::Unfixed,
             fixed: None,
@@ -365,6 +367,7 @@ mod tests {
             advisory: None,
             description: String::new(),
             sources: std::collections::BTreeSet::new(),
+            statements: Vec::new(),
         }
     }
 

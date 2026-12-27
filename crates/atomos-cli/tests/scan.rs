@@ -85,6 +85,31 @@ fn write_report(path: &Path, feeds: &[Kept]) {
     std::fs::write(path, report.to_string()).expect("the report");
 }
 
+/// The image's bill `bill`, written in `at` as `name` with the record of
+/// its build beside it naming its digest among the documents the build
+/// wrote, as `atomos build` leaves them: a bill the scan reads as atomos's,
+/// and no other (roadmap M4.105).
+fn of_a_build(at: &Path, name: &str, bill: &[u8]) {
+    std::fs::write(at.join(name), bill).expect("a bill");
+    let stem = name.strip_suffix(".cdx.json").expect("a bill's name");
+    let record = serde_json::json!({"documents": [{
+        "document": "bill-of-materials",
+        "sha256": atomos_security_documents::evidence::Digest::of(bill).to_string(),
+    }]});
+    std::fs::write(at.join(format!("{stem}.manifest.json")), record.to_string())
+        .expect("its record");
+}
+
+/// The fixtures' image's bill, `gw.cdx.json`, in `at` with the record of
+/// its build beside it ([`of_a_build`]).
+fn the_fixture_of_a_build(at: &Path) {
+    of_a_build(
+        at,
+        "gw.cdx.json",
+        &std::fs::read(fixtures().join("gw.cdx.json")).expect("the bill"),
+    );
+}
+
 /// What `atomos <arguments>` in `at` exits with, answers and says.
 fn scanned(at: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
     let produced = common::atomos()
@@ -163,8 +188,7 @@ fn golden(case: &str, written: &str) {
 fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     let at = Workspace::new("scan");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    let bill = fixtures().join("gw.cdx.json");
-    std::fs::copy(&bill, at.join("gw.cdx.json")).expect("the bill, beside");
+    the_fixture_of_a_build(&at);
     let (code, answered, said) = scanned(
         &at,
         &[
@@ -316,7 +340,7 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_has_
     let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
     let components = bill["components"].as_array_mut().expect("components");
     components.retain(|component| component["name"] == "zlib1g");
-    std::fs::write(at.join("zlib.cdx.json"), bill.to_string()).expect("a bill");
+    of_a_build(&at, "zlib.cdx.json", bill.to_string().as_bytes());
     let (code, tables, said) = scanned(
         &at,
         &[
@@ -414,7 +438,7 @@ fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
     // another registry. Oracle: the fixtures' records of crates.io.
     let at = Workspace::new("scan-crates");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("the bill");
+    the_fixture_of_a_build(&at);
     let (code, tables, said) = scanned(
         &at,
         &[
@@ -500,7 +524,7 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
         .as_array_mut()
         .expect("components")
         .retain(|component| component["name"] == "zlib1g");
-    std::fs::write(at.join("zlib.cdx.json"), bill.to_string()).expect("a bill");
+    of_a_build(&at, "zlib.cdx.json", bill.to_string().as_bytes());
     // CISA's catalogue as another machine fetched it, copied here: kept
     // here, but never fetched here.
     let published = Published::feeds(&fixtures());
@@ -596,7 +620,7 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
                 zfs.remove("externalReferences");
             }
         }
-        std::fs::write(at.join(name), bill.to_string()).expect("a bill");
+        of_a_build(&at, name, bill.to_string().as_bytes());
     };
     with_zfs("zfs.cdx.json", Some(&atomos_modules::zfs::release_url()));
     with_zfs(
@@ -671,8 +695,8 @@ fn every_package_atomos_builds_is_one_a_scan_holds_to_its_upstream() {
 #[test]
 fn a_scan_that_cannot_be_made_says_why_and_exits_one_and_a_misuse_two() {
     let at = Workspace::new("scan-refused");
-    let bill = fixtures().join("gw.cdx.json");
-    let bill = bill.to_str().expect("a path");
+    the_fixture_of_a_build(&at);
+    let bill = "gw.cdx.json";
     // Feeds named that are not kept here.
     kept_feeds_in(&at.join("elsewhere"), false, &at.join("feeds.json"));
     let (code, _, said) = scanned(
@@ -784,7 +808,7 @@ fn the_step_withholds_an_image_until_its_machine_acknowledges_and_runs_alone_aga
     let components = bill["components"].as_array_mut().expect("components");
     components
         .retain(|component| component["name"] == "zlib1g" || component["name"] == "atomos-openzfs");
-    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    of_a_build(&at, "gw.cdx.json", bill.to_string().as_bytes());
     let (machine, chosen) = machine_in(&at);
     let step = || {
         scanned(
@@ -835,7 +859,7 @@ fn the_step_withholds_an_image_until_its_machine_acknowledges_and_runs_alone_aga
     // `warnings::said_of_the_image`).
     let components = bill["components"].as_array_mut().expect("components");
     components.retain(|component| component["name"] == "zlib1g");
-    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    of_a_build(&at, "gw.cdx.json", bill.to_string().as_bytes());
     let (code, _, said) = step();
     assert_eq!(code, Some(0), "{said}");
     assert!(
@@ -860,7 +884,7 @@ fn an_error_of_the_step_is_acknowledged_by_no_file_nor_a_hint() {
     // line.
     let at = Workspace::new("scan-malicious");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
-    std::fs::copy(fixtures().join("gw.cdx.json"), at.join("gw.cdx.json")).expect("a bill");
+    the_fixture_of_a_build(&at);
     let (machine, chosen) = machine_in(&at);
     for refused in [
         "malicious-component",
@@ -919,7 +943,7 @@ fn malicious_code_withholds_the_image_whatever_the_machine_s_file_says() {
         "hashes": [{"alg": "SHA-256", "content": "ef".repeat(32)}],
         "purl": "pkg:cargo/rustdecimal@1.23.1"
     }));
-    std::fs::write(at.join("gw.cdx.json"), bill.to_string()).expect("a bill");
+    of_a_build(&at, "gw.cdx.json", bill.to_string().as_bytes());
     machine_in(&at);
     let (code, _, said) = scanned(
         &at,
@@ -1065,4 +1089,295 @@ fn an_acknowledgement_of_the_step_changes_no_step_of_the_build() {
     assert_eq!(after, before + 1, "the acknowledgement is read");
     assert_ne!(keys.len(), 0, "the example's machine plans its steps");
     assert_eq!(acknowledged_keys, keys, "no step of the image changed");
+}
+
+/// A supplier's program `shop` copied into the image with its bill and its
+/// statements, beside `machine`'s file -- the bill declaring a crate of
+/// `crates.io` a public record affects, a Debian package and an npm package,
+/// the statements of that crate's vulnerability by an alias of it and of a
+/// crate it does not declare -- and
+/// the image's bill `gw.cdx.json` of zlib and the copy, referring to both
+/// documents by their SHA-256, as `atomos build` writes it with its record
+/// beside it. What `machine`'s file says of the copy, as written.
+fn supplied_beside(at: &Path, machine: &Path, chosen: &str) -> String {
+    use atomos_security_documents::evidence::Digest;
+    let vendor = at.join("vendor");
+    std::fs::create_dir_all(&vendor).expect("a directory");
+    let program = b"the supplier's program".as_slice();
+    std::fs::write(vendor.join("shop"), program).expect("the program");
+    let bill = serde_json::json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+        "metadata": {"component": {"type": "application", "name": "shop",
+            "hashes": [{"alg": "SHA-256", "content": Digest::of(program).to_string()}]}},
+        "components": [
+            {"type": "library", "name": "cggmp21", "version": "0.3.0",
+             "purl": "pkg:cargo/cggmp21@0.3.0"},
+            {"type": "library", "name": "libc6", "version": "2.41-12",
+             "purl": "pkg:deb/debian/libc6@2.41-12"},
+            {"type": "library", "name": "left-pad", "version": "1.3.0",
+             "purl": "pkg:npm/left-pad@1.3.0"}
+        ]
+    })
+    .to_string();
+    let statements = serde_json::json!({
+        "@context": "https://openvex.dev/ns/v0.2.0",
+        "@id": "https://supplier.example/vex/shop", "author": "Supplier",
+        "timestamp": "2026-12-01T09:00:00Z", "version": 1,
+        "statements": [{
+            "vulnerability": {"name": "GHSA-rm66-9gh4-4gp8"},
+            "products": [{"@id": "pkg:cargo/cggmp21@0.3.0"}],
+            "status": "not_affected",
+            "justification": "vulnerable_code_not_in_execute_path"
+        }, {
+            "vulnerability": {"name": "CVE-2025-1"},
+            "products": [{"@id": "pkg:cargo/elsewhere@9.0"}],
+            "status": "under_investigation"
+        }]
+    })
+    .to_string();
+    std::fs::write(vendor.join("shop.cdx.json"), &bill).expect("the supplier's bill");
+    std::fs::write(vendor.join("shop.vex.json"), &statements).expect("its statements");
+    let copy = "files:\n  - from: ./vendor/shop\n    to: /usr/local/bin/shop\n    mode: \"0755\"\n    \
+                security_documents:\n      - ./vendor/shop.cdx.json\n      - ./vendor/shop.vex.json\n";
+    std::fs::write(machine, format!("{chosen}{copy}")).expect("the copy");
+    let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
+    let mut image: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    let components = image["components"].as_array_mut().expect("components");
+    components.retain(|component| component["name"] == "zlib1g");
+    let reference = |kind: &str, url: &str, document: &str| {
+        serde_json::json!({"type": kind, "url": url, "hashes": [{"alg": "SHA-256",
+            "content": Digest::of(document.as_bytes()).to_string()}]})
+    };
+    components.push(serde_json::json!({
+        "type": "file", "bom-ref": "copied-0-usr-local-bin-shop", "name": "/usr/local/bin/shop",
+        "hashes": [{"alg": "SHA-256", "content": Digest::of(program).to_string()}],
+        "externalReferences": [
+            reference("bom", "./vendor/shop.cdx.json", &bill),
+            reference("exploitability-statement", "./vendor/shop.vex.json", &statements)
+        ],
+        "properties": [{"name": "atomos:path", "value": "/usr/local/bin/shop"}]
+    }));
+    of_a_build(at, "gw.cdx.json", image.to_string().as_bytes());
+    copy.to_owned()
+}
+
+/// `atomos scan` of the image's bill [`supplied_beside`] writes in `at`
+/// against the fixtures' feeds, as JSON or as tables, with its machine
+/// named or not: what it exits with, answers and says.
+fn supplied_scanned(at: &Path, json: bool, machine: bool) -> (Option<i32>, String, String) {
+    let mut arguments = vec![
+        "scan",
+        "--feeds",
+        "feeds.json",
+        "--cache",
+        "cache",
+        "--bill-of-materials",
+        "gw.cdx.json",
+    ];
+    if json {
+        arguments.push("--json");
+    }
+    if machine {
+        arguments.extend(["--machine", "gw"]);
+    }
+    scanned(at, &arguments)
+}
+
+/// A workspace named `name` holding the fixtures' feeds, a machine's file
+/// and [`supplied_beside`]'s image: the workspace, the machine's file, what
+/// it says as `atomos init` wrote it, and what it says of the copy.
+fn supplied_workspace(name: &str) -> (Workspace, PathBuf, String, String) {
+    let at = Workspace::new(name);
+    kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
+    let (machine, chosen) = machine_in(&at);
+    let copy = supplied_beside(&at, &machine, &chosen);
+    (at, machine, chosen, copy)
+}
+
+/// The SHA-256 of the file at `path` in `at`, as a document names it.
+fn digest_in(at: &Path, path: &str) -> String {
+    atomos_security_documents::evidence::Digest::of(&std::fs::read(at.join(path)).expect("read"))
+        .to_string()
+}
+
+/// The finding on the supplier's crate in [`supplied_beside`]'s image, as
+/// the step reports it: its identifier, what atomos measured carries it --
+/// nothing --, the copy's document that declares it, its rating as the
+/// feeds say, and the statement beside it.
+fn supplied_finding(at: &Path) -> serde_json::Value {
+    serde_json::json!({
+        "id": "RUSTSEC-2024-0393",
+        "carried_by": [],
+        "declared_by": [{
+            "subject": "/usr/local/bin/shop",
+            "document": digest_in(at, "vendor/shop.cdx.json")
+        }],
+        "rating": "low",
+        "statements": [{
+            "subject": "/usr/local/bin/shop",
+            "document": "./vendor/shop.vex.json",
+            "sha256": digest_in(at, "vendor/shop.vex.json"),
+            "vulnerability": "GHSA-rm66-9gh4-4gp8",
+            "status": "not_affected",
+            "justification": "vulnerable_code_not_in_execute_path",
+            "authors": ["Supplier"],
+            "authorship": "author unverified",
+            "integrity": "unbound"
+        }]
+    })
+}
+
+#[test]
+fn a_supplier_s_documents_join_the_step_and_its_statements_lower_nothing() {
+    // Requirement: the step reads the documents the image's bill refers to
+    // where the machine's file names them; the crate the supplier declares
+    // is matched as the copy's; its statement is said beside the finding it
+    // speaks of, attributed, unbound -- it names no bytes -- and lowers
+    // nothing; a Debian package is passed over with a note; what no feed
+    // can be held to holds the image as the document's own finding, until
+    // acknowledged (decision 0281, R4, R5 and R7; roadmap M4.105).
+    // Technique: one image holding a partition of each; state transition
+    // -- unacknowledged, acknowledged. Oracle: the fixtures' feeds and
+    // documents; the decision's rules.
+    let (at, machine, chosen, copy) = supplied_workspace("scan-supplied");
+    let (code, answered, said) = supplied_scanned(&at, true, true);
+    assert_eq!(code, Some(4), "{said}");
+    let report: serde_json::Value = serde_json::from_str(&answered).expect("JSON");
+    let image = &report["result"]["images"][0];
+    let found: Vec<&serde_json::Value> = image["vulnerabilities"]
+        .as_array()
+        .expect("its findings")
+        .iter()
+        .filter(|one| one["package"]["name"] == "cggmp21")
+        .collect();
+    assert_eq!(found.len(), 1, "{image}");
+    let digest = |path: &str| digest_in(&at, path);
+    let one = found[0];
+    assert_eq!(
+        serde_json::json!({"id": one["id"], "carried_by": one["package"]["carried_by"],
+            "declared_by": one["package"]["declared_by"], "rating": one["rating"],
+            "statements": one["statements"]}),
+        supplied_finding(&at),
+        "the crate matched as declared by the copy's supplier, measured by nothing, the \
+         statement beside it, the rating as the feeds say"
+    );
+    assert_eq!(
+        image["supplied"],
+        serde_json::json!([{
+            "subject": "/usr/local/bin/shop",
+            "document": "./vendor/shop.cdx.json",
+            "sha256": digest("vendor/shop.cdx.json"),
+            "components": [{
+                "component": "left-pad",
+                "reason": "no_feed",
+                "why": "a package of `npm`, for which a scan has no feed yet (roadmap M4.82)"
+            }]
+        }])
+    );
+    assert_eq!(
+        image["unassessed"],
+        serde_json::json!([]),
+        "the image's own: none"
+    );
+    assert!(
+        said.contains(
+            "gw.cdx.json: the supplier's document ./vendor/shop.cdx.json of /usr/local/bin/shop \
+             names the Debian package libc6, passed over"
+        ) && said.contains(
+            "gw.cdx.json: the supplier's document ./vendor/shop.vex.json of /usr/local/bin/shop \
+             states CVE-2025-1 for pkg:cargo/elsewhere@9.0, which is no node of the copy: kept out"
+        ),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "gw.atomos.yaml: warning[supplier-document-unassessed] holds the image back until \
+             it is acknowledged"
+        ),
+        "{said}"
+    );
+    let asked = |said: &str, id: &str| acknowledgement_asked(said, id, "tended by its supplier");
+    // The crate's finding, too, where the machine's levels hold the image
+    // by it: the statement beside it lowered nothing.
+    let mut items = asked(&said, "supplier-document-unassessed");
+    if said.contains("- warning: vulnerable-package") {
+        items.push_str(&asked(&said, "vulnerable-package"));
+    }
+    assert!(
+        items.contains("subject: /usr/local/bin/shop ./vendor/shop.cdx.json\n"),
+        "{items}"
+    );
+    std::fs::write(&machine, format!("{chosen}{copy}acknowledge:\n{items}")).expect("acknowledged");
+    let (code, _, said) = supplied_scanned(&at, true, true);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("warning[supplier-document-unassessed] acknowledged: tended by its supplier"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_supplier_s_statement_is_tabled_beside_its_finding_with_whose_word_it_is() {
+    // Requirement: the table says each statement beside the finding it
+    // speaks of, with whose word it is, each package by who declared it
+    // apart from what atomos measured, and each document that holds part
+    // of the image (decision 0281, R1, R4 and R7). Technique: one image of
+    // each. Oracle: the rule's text.
+    let (at, ..) = supplied_workspace("scan-supplied-tables");
+    let (_, tables, said) = supplied_scanned(&at, false, true);
+    // Read as words, whatever the table wraps.
+    let tables = tables
+        .split(|character: char| character.is_whitespace() || character == '\u{2502}')
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        tables.contains("What suppliers state, beside the findings: lowering none")
+            && tables.contains(
+                "RUSTSEC-2024-0393 cggmp21 0.3.0 GHSA-rm66-9gh4-4gp8 says not_affected: \
+                 vulnerable_code_not_in_execute_path -- ./vendor/shop.vex.json of \
+                 /usr/local/bin/shop, by Supplier, author unverified, unbound"
+            )
+            && tables.contains("Held by a supplier's document: not assessed")
+            && tables.contains("0.3.0 1 finding, declared by the supplier of /usr/local/bin/shop"),
+        "{tables}\n{said}"
+    );
+}
+
+#[test]
+fn a_supplier_s_documents_are_read_only_where_its_machine_names_them_of_atomos_s_bill() {
+    // Requirement: without its machine the step finds no document, and
+    // says each unread; a bill no record of a build names is a third
+    // party's, whose copies refer to nothing the step reads (decision
+    // 0281, R2 and R3; roadmap M4.105). Technique: partitions -- no
+    // machine, no record. Oracle: the rule's text.
+    let (at, ..) = supplied_workspace("scan-supplied-unnamed");
+    // No machine named: the documents are not found, and the image is held
+    // by them as unread.
+    let (_, answered, said) = supplied_scanned(&at, true, false);
+    let report: serde_json::Value = serde_json::from_str(&answered).expect("JSON");
+    assert_eq!(
+        report["result"]["images"][0]["supplied"][0]["unread"],
+        "no machine is named, whose configuration names its documents: name the image's \
+         machine with --machine",
+        "{said}"
+    );
+
+    // The same bill with no record beside it naming it: a third party's,
+    // whose copies refer to nothing the step reads.
+    std::fs::remove_file(at.join("gw.manifest.json")).expect("the record removed");
+    let (_, answered, said) = supplied_scanned(&at, true, false);
+    assert!(
+        said.contains(
+            "gw.cdx.json is read as a third party's bill: no record of a build beside it names \
+             its digest"
+        ),
+        "{said}"
+    );
+    let report: serde_json::Value = serde_json::from_str(&answered).expect("JSON");
+    assert_eq!(
+        report["result"]["images"][0]["supplied"],
+        serde_json::Value::Null,
+        "{said}"
+    );
 }

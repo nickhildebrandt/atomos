@@ -22,6 +22,10 @@ use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 /// beside its UKI: `gw.update-manifest`, as `gw.efi` is the UKI's.
 pub(crate) const PROOF: &str = "update-manifest";
 
+/// What the name of a build's bill of materials ends with, beside its UKI:
+/// `gw.cdx.json`, CycloneDX's JSON.
+const BILL: &str = "cdx.json";
+
 /// The files of one build, named after one stem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Named {
@@ -81,7 +85,18 @@ impl Named {
 
     /// Its bill of materials.
     pub(crate) fn sbom(&self) -> PathBuf {
-        self.ending("cdx.json")
+        self.ending(BILL)
+    }
+
+    /// The files of the build whose bill of materials is at `bill`, named
+    /// after the stem before its ending: none where it has another ending,
+    /// and no build's files are named after it.
+    pub(crate) fn of_the_bill(bill: &Path) -> Option<Self> {
+        let text = bill.to_str()?;
+        let stem = text.strip_suffix(BILL)?.strip_suffix('.')?;
+        (!stem.is_empty()).then(|| Self {
+            stem: PathBuf::from(stem),
+        })
     }
 
     fn ending(&self, ending: &str) -> PathBuf {
@@ -291,6 +306,26 @@ mod tests {
 
     fn config(source: &str) -> atomos_config::schema::Config {
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", source).expect("a configuration")
+    }
+
+    #[test]
+    fn a_bill_names_the_record_of_its_build_beside_it() {
+        // Requirement: a bill is read as atomos's only where the record of
+        // the build beside it names it (decision 0281, R2; roadmap M4.105):
+        // the record is the one of the same stem. Technique: partitions --
+        // a bill of the build's ending in a directory and alone, another
+        // ending, the ending alone. Oracle: the endings `sbom` and `record`
+        // write.
+        let several = config("target: vm\n");
+        let built = Named::new(Some(Path::new("out/gw.efi")), &several);
+        assert_eq!(Named::of_the_bill(&built.sbom()), Some(built.clone()));
+        assert_eq!(
+            Named::of_the_bill(Path::new("gw.cdx.json")).map(|named| named.record()),
+            Some(Path::new("gw.manifest.json").to_path_buf())
+        );
+        assert_eq!(Named::of_the_bill(Path::new("gw.spdx.json")), None);
+        assert_eq!(Named::of_the_bill(Path::new(".cdx.json")), None);
+        assert_eq!(Named::of_the_bill(Path::new("gwcdx.json")), None);
     }
 
     #[test]

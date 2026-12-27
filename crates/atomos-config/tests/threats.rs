@@ -902,6 +902,10 @@ fn reached_by_nobody(host: &str) -> bool {
             // fetched (decision 0348).
             "s3.amazonaws.com",
             "acs.amazonaws.com",
+            // OpenVEX's JSON-LD context, `https://openvex.dev/ns/v0.2.0`:
+            // the name a supplier's statements are recognised and read by,
+            // compared as text, never fetched (decision 0281, R2).
+            "openvex.dev",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))

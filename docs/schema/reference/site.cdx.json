@@ -1,0 +1,39 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:3e671687-395b-41f5-a30f-a58921a69b79",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-01T09:00:00Z",
+    "supplier": {
+      "name": "Reference Site Ltd"
+    },
+    "component": {
+      "type": "application",
+      "bom-ref": "site",
+      "name": "reference-site",
+      "version": "2.4.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "f0b8c855318c8ce5a1fed689ada412f3243209dabc828efbc57f0293242ee64d"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "htmx",
+      "name": "htmx.org",
+      "version": "1.9.12",
+      "purl": "pkg:npm/htmx.org@1.9.12"
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "site",
+      "dependsOn": ["htmx"]
+    }
+  ]
+}

@@ -112,8 +112,13 @@ pub fn check(
         if file.mode.is_none() {
             undeclared(&display, location, (&file.from, "files.mode"), &found)?;
         }
-        if file.is_recursive() {
-            check_tree(&display, location, &resolved, file)?;
+        let copied = if file.is_recursive() {
+            check_tree(&display, location, &resolved, file)?
+        } else {
+            vec![resolved]
+        };
+        if !file.security_documents.is_empty() {
+            attached(&display, (base, location), file, &copied)?;
         }
     }
 
@@ -401,14 +406,18 @@ fn private(
 /// Symbolic links are not followed. A link inside the tree is copied as a
 /// link; following one would let a tree pull in whatever it points at, which
 /// is the class of surprise `..` is refused for.
+///
+/// What it answers is every regular file the copy takes, in path order:
+/// the bytes a document of the copy's is held to ([`attached`]).
 fn check_tree(
     display: &str,
     location: Location,
     root: &Path,
     file: &crate::schema::FileCopy,
-) -> Result<(), Error> {
+) -> Result<Vec<PathBuf>, Error> {
     let dot_files = file.dot_files.as_ref().is_some_and(|answer| answer.value);
 
+    let mut copied = Vec::new();
     let mut pending = vec![root.to_path_buf()];
     while let Some(directory) = pending.pop() {
         let entries = std::fs::read_dir(&directory)
@@ -475,10 +484,231 @@ fn check_tree(
             }
             if metadata.is_dir() {
                 pending.push(child);
+            } else if metadata.is_file() {
+                copied.push(child);
             }
         }
     }
+    copied.sort();
+    Ok(copied)
+}
+
+/// A copy's security documents (decision 0281, R3; roadmap M4.105), each
+/// resolved as its `from` is against `base`, read by its content and held to
+/// the bytes the copy takes, `copied` -- the one file, or each regular file
+/// of the tree: refused where it is no document of a format read, names no
+/// subject, or names the SHA-256 of other bytes and not of these.
+/// `location` is the copy's own, where a file of it cannot be read.
+fn attached(
+    display: &str,
+    (base, location): (&Path, Location),
+    file: &crate::schema::FileCopy,
+    copied: &[PathBuf],
+) -> Result<(), Error> {
+    use atomos_security_documents::attachment;
+    use atomos_security_documents::evidence::{Digest, Integrity};
+
+    let mut subject = std::collections::BTreeSet::new();
+    let mut named = Vec::new();
+    let mut read_documents = Vec::new();
+    for path in copied {
+        let unread = |error: std::io::Error| unreadable(display, location, path, &error);
+        // A link is copied as a link: it holds no bytes of its own that a
+        // document could name, and the image never holds its target's.
+        if std::fs::symlink_metadata(path)
+            .map_err(unread)?
+            .is_symlink()
+        {
+            continue;
+        }
+        let digest = std::fs::File::open(path)
+            .and_then(Digest::read)
+            .map_err(unread)?;
+        subject.insert(digest);
+    }
+    for document in &file.security_documents {
+        let refused = |problem: &str, expected: String, found: String, remedy: &str| {
+            refusal(display, document, problem, (expected, found), remedy)
+        };
+        let resolved = security_document(base, &document.value);
+        let bytes = read_at_most(&resolved, attachment::BYTES).map_err(|unread| {
+            refused(
+                "the document cannot be read",
+                "a readable file of a supplier's document on the build machine".to_owned(),
+                format!("{}: {}", resolved.display(), atomos_error::said(&unread)),
+                "paths are relative to the configuration file, as a copy's `from` is",
+            )
+        })?;
+        let read = attachment::read(&bytes).map_err(|error| {
+            refused(
+                "a document atomos does not read beside what a copy brings in",
+                format!("{}, naming what it describes", attachment::FORMATS),
+                format!("{}: {}", resolved.display(), atomos_error::said(&error)),
+                "a supplier's bill of materials or its statements on vulnerabilities are \
+                 attached as they were published: whatever else the file is, it says nothing \
+                 the advisory step can hold to the copy",
+            )
+        })?;
+        if let Integrity::Refused { named, .. } = read.integrity(&subject) {
+            return Err(refused(
+                "a document about other bytes than the copy's",
+                if subject.is_empty() {
+                    "a document naming no SHA-256: the copy holds no file whose bytes one could \
+                     name -- it is a link, or a tree of no file"
+                        .to_owned()
+                } else if subject.len() == 1 {
+                    format!(
+                        "a document naming the SHA-256 of the bytes copied, sha256:{}, or none",
+                        subject
+                            .first()
+                            .map_or_else(String::new, ToString::to_string)
+                    )
+                } else {
+                    format!(
+                        "a document naming the SHA-256 of one of the {} files copied, or none",
+                        subject.len()
+                    )
+                },
+                format!("{} names sha256:{named}", resolved.display()),
+                "what it says is said of other bytes -- the release before, typically: attach \
+                 the supplier's document of the release the copy takes",
+            ));
+        }
+        named.push((document, resolved));
+        read_documents.push(read);
+    }
+    each_speaks_for_the_copy(display, &subject, (&named, &read_documents))
+}
+
+/// Each of a copy's documents of statements, `documents` -- each as `named`
+/// names it at its line and where it is -- held to the copy whose bytes are
+/// `subject`: a statement speaks for the copy, or for a component one of
+/// its bills declares, and a document none of whose statements speaks for
+/// either names no subject of the copy's (decision 0281, R4).
+fn each_speaks_for_the_copy(
+    display: &str,
+    subject: &std::collections::BTreeSet<atomos_security_documents::evidence::Digest>,
+    (named, documents): (
+        &[(&atomos_yaml::Spanned<String>, PathBuf)],
+        &[atomos_security_documents::attachment::Document],
+    ),
+) -> Result<(), Error> {
+    use atomos_security_documents::attachment;
+
+    let scoped = attachment::Subject {
+        digests: subject,
+        documents,
+    };
+    let (stated, unscoped) = scoped.stated();
+    for ((document, resolved), one) in named.iter().zip(documents) {
+        // A document is the one stated of by its bytes' digest; one that
+        // names a part of the copy no bill declares speaks of the copy too.
+        let sha256 = one.origin().sha256;
+        let speaks = stated
+            .iter()
+            .any(|said| said.document.origin().sha256 == sha256)
+            || unscoped
+                .iter()
+                .any(|said| said.within_subject && said.document.origin().sha256 == sha256);
+        if one.referenced() == attachment::Referenced::ExploitabilityStatement && !speaks {
+            return Err(refusal(
+                display,
+                document,
+                "statements that name no subject of the copy's",
+                (
+                    "statements whose products are the bytes copied, by their SHA-256, or \
+                     components a bill of the copy's declares"
+                        .to_owned(),
+                    format!(
+                        "{}: none of its statements names the copy or a component of it",
+                        resolved.display()
+                    ),
+                ),
+                "a statement speaks for what it names and nothing else (decision 0281, R4): \
+                 attach the bill that declares the components it names, or the supplier's \
+                 statements on this release",
+            ));
+        }
+    }
     Ok(())
+}
+
+/// The refusal of the security document `document` of a copy, at its line
+/// in the file `display`: its `problem`, what was `(expected, found)`, and
+/// the `remedy`.
+fn refusal(
+    display: &str,
+    document: &atomos_yaml::Spanned<String>,
+    problem: &str,
+    (expected, found): (String, String),
+    remedy: &str,
+) -> Error {
+    Invalid {
+        path: display.to_owned(),
+        location: Location {
+            line: document.defined.line(),
+            column: document.defined.column(),
+        },
+        field: "files.security_documents".to_owned(),
+        problem: problem.to_owned(),
+        expected,
+        found,
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}
+
+/// Where the security document a copy names `named` is: resolved against
+/// `base`, the directory of the configuration file, as the copy's `from`
+/// is -- the one way the check, the build's record and the advisory step
+/// find it, each reading it by [`read_at_most`] (roadmap M4.105).
+#[must_use]
+pub fn security_document(base: &Path, named: &str) -> PathBuf {
+    resolve(base, named)
+}
+
+/// Why [`read_at_most`] read no file.
+#[derive(Debug, thiserror::Error)]
+pub enum Unread {
+    /// It cannot be opened or read.
+    #[error("it cannot be read")]
+    Io(#[source] std::io::Error),
+    /// It is no regular file: a directory, a device, a pipe, which may
+    /// never end.
+    #[error("no regular file")]
+    NotAFile,
+    /// It holds more bytes than are read of it.
+    #[error("more than the {0} bytes it is read to")]
+    Larger(usize),
+}
+
+/// The bytes of the regular file at `path`, `most` of them at most: refused
+/// where it is no regular file and where it holds more, never read past one
+/// byte beyond `most`. A document named through a link is the file the link
+/// leads to. What a document of a supplier's or a build's record is read
+/// by, wherever it is read: the check, the build and the advisory step
+/// alike, so that what one takes no other refuses.
+///
+/// # Errors
+///
+/// [`Unread`]: it cannot be opened or read, is no regular file, or holds
+/// more than `most` bytes.
+pub fn read_at_most(path: &Path, most: usize) -> Result<Vec<u8>, Unread> {
+    use std::io::Read as _;
+    if !std::fs::metadata(path).map_err(Unread::Io)?.is_file() {
+        return Err(Unread::NotAFile);
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|file| {
+            file.take(u64::try_from(most).unwrap_or(u64::MAX).saturating_add(1))
+                .read_to_end(&mut bytes)
+        })
+        .map_err(Unread::Io)?;
+    if bytes.len() > most {
+        return Err(Unread::Larger(most));
+    }
+    Ok(bytes)
 }
 
 /// Something in the tree the build cannot look at.

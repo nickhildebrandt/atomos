@@ -100,6 +100,10 @@ struct Whole {
     _tooling: IgnoredAny,
     #[serde(rename = "laid")]
     _laid: IgnoredAny,
+    #[serde(rename = "copied")]
+    _copied: IgnoredAny,
+    #[serde(rename = "documents")]
+    _documents: IgnoredAny,
     #[serde(rename = "warnings")]
     _warnings: IgnoredAny,
     #[serde(rename = "requirements")]
@@ -722,7 +726,7 @@ mod tests {
     /// The seeds of the fuzz target `read_build_record`, each by its file's
     /// name and its text as [`written`] writes it; the dirty one's commit
     /// `dirty`.
-    fn seeds(dirty: &str) -> [(&'static str, String); 6] {
+    fn seeds(dirty: &str) -> [(&'static str, String); 7] {
         [
             (
                 "record.json",
@@ -748,6 +752,25 @@ mod tests {
                               "sha256": "03".repeat(32)},
                              {"path": "/usr/share/doc/atomos/manual/search.html",
                               "sha256": "04".repeat(32)}]},
+                    ]);
+                }),
+            ),
+            (
+                "copied.json",
+                written(|value| {
+                    value["copied"] = serde_json::json!([
+                        {"to": "/usr/local/bin/shop", "tree": false,
+                         "files": [{"path": "/usr/local/bin/shop", "sha256": "05".repeat(32)}],
+                         "documents": [
+                             {"from": "vendor/shop.cdx.json", "sha256": "06".repeat(32),
+                              "kind": "bom"},
+                             {"from": "vendor/shop.vex.json", "sha256": "07".repeat(32),
+                              "kind": "exploitability-statement"}]},
+                        {"to": "/srv/site", "tree": true,
+                         "files": [{"path": "/srv/site/index.html", "sha256": "08".repeat(32)}]},
+                    ]);
+                    value["documents"] = serde_json::json!([
+                        {"document": "bill-of-materials", "sha256": "09".repeat(32)},
                     ]);
                 }),
             ),
@@ -784,7 +807,9 @@ mod tests {
     /// reader. Each is in its partition as this atomos reads it: the record
     /// (with the two files the installer's reader names), the one that laid
     /// a program into each part and a tree (what the reader of what an image
-    /// carries reads, decision 0318) and the one that
+    /// carries reads, decision 0318), the one that copied a file with its
+    /// supplier's documents and a tree and names the bill it wrote (what
+    /// [`crate::manifest::bills_written`] reads, roadmap M4.105) and the one that
     /// installed nothing are taken, the dirty one by its own mark; the one
     /// by another atomos is refused for its version, and the one whose
     /// release files do not make its state for that.
@@ -822,12 +847,21 @@ mod tests {
         for (name, commit) in [
             ("record.json", BUILDER),
             ("laid.json", BUILDER),
+            ("copied.json", BUILDER),
             ("nothing-installed.json", BUILDER),
             ("dirty.json", dirty.as_str()),
         ] {
             let taken = Recorded::read(seed(name), Some(commit));
             assert!(taken.is_ok(), "{name}: {taken:?}");
         }
+        assert_eq!(
+            (
+                crate::manifest::bills_written(seed("copied.json").as_bytes()).ok(),
+                crate::manifest::bills_written(seed("record.json").as_bytes()).ok()
+            ),
+            (Some(vec!["09".repeat(32)]), Some(Vec::new())),
+            "the bill the build wrote read by its digest, and none of a record naming none"
+        );
         let nothing = Recorded::read(seed("nothing-installed.json"), Some(BUILDER))
             .unwrap_or_else(|refusal| panic!("{}", refusal.0));
         assert_eq!((nothing.archive, nothing.packages.len()), (None, 0));

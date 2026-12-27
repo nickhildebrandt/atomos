@@ -632,6 +632,19 @@ entries! {
     /// hint, never acknowledged.
     COMPONENT_UNMAINTAINED = "component-unmaintained", Security, Information, Image, None,
         "A component of the image is unmaintained, or its maintainers give notice";
+    /// A document a copy's supplier attached (decision 0281, R3) that holds
+    /// something of the image from every feed: what it declares the copy
+    /// holds and the software-advisory step cannot assess -- a package of
+    /// an ecosystem it has no feed for, a component named by no package
+    /// URL -- or the document itself, which the image's bill refers to and
+    /// the step could not read. Once for each such document: what it alone
+    /// would hold at "no verdict" is a finding of its own (R7), and the
+    /// image's verdict stays what atomos measured. Its facts the document's
+    /// digest and what it leaves unassessed, so that another release of the
+    /// document, or another component unassessed, asks again.
+    SUPPLIER_DOCUMENT_UNASSESSED = "supplier-document-unassessed", Security, Held(High), Image,
+        Some("document, by the copy and where the configuration names it -- `/usr/local/bin/shop vendor/shop.cdx.json`"),
+        "A supplier's document holds part of the image from the advisory step";
 }
 
 /// A finding as a command says it: with the reason the configuration

@@ -21,8 +21,17 @@
 //! it is the one format atomos writes a bill of materials in, for images,
 //! for itself and for a scan's findings alike (ECMA-424).
 //!
-//! The same image gives the same document: the serial number is made from
-//! the image's own hash, and nothing in it is read from a clock.
+//! What the configuration copied into the image (`files`) is a component
+//! too, of the SHA-256 the image holds at its place; the documents its
+//! supplier attached to it -- a bill of materials, statements on
+//! vulnerabilities -- are referred to from it by their SHA-256, never nested
+//! into the bill, which holds what atomos measured alone (decision 0281, R7;
+//! roadmap M4.105).
+//!
+//! The same image and the same documents it refers to give the same
+//! document: the serial number is made from the image's own hash and the
+//! digests of the documents it refers to (decision 0046 as decision 0281
+//! amends it), and nothing in it is read from a clock.
 
 pub mod crates;
 
@@ -30,7 +39,7 @@ use atomos_config::openings::Direction;
 use atomos_security_documents::cyclonedx::{CRATES, PART, PORT, RELATION, Relation, UNKNOWN};
 use serde::Serialize;
 
-use crate::manifest::{Kind, Laid, Manifest};
+use crate::manifest::{Copied, Kind, Laid, Manifest};
 
 /// The version of the specification the document is written to, and the
 /// schema the tests hold it to.
@@ -163,6 +172,8 @@ struct ExternalReference {
     #[serde(rename = "type")]
     kind: &'static str,
     url: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hashes: Vec<Hash>,
 }
 
 #[derive(PartialEq, Serialize)]
@@ -189,6 +200,10 @@ const COMMIT: &str = "atomos:commit";
 
 /// The property naming where in its part a file atomos laid is.
 const PATH: &str = "atomos:path";
+
+/// The property naming what a link a copy laid points at, exactly as it
+/// is stored (roadmap M4.105): a link has no bytes of its own to hash.
+const TARGET: &str = "atomos:target";
 
 /// The property naming what a formula of the image's is: `package-tooling`.
 const FORMULA: &str = "atomos:formula";
@@ -247,9 +262,11 @@ pub fn cyclonedx(record: &Manifest) -> String {
             contained.push(reference);
         }
     }
-    // And what atomos laid itself.
-    for laid in &record.laid {
-        let component = own(laid, record);
+    // And what atomos laid itself, and what the configuration copied, each
+    // copy with the documents its supplier attached.
+    let laid = record.laid.iter().map(|laid| own(laid, record));
+    let copied = record.copied.iter().enumerate();
+    for component in laid.chain(copied.map(|(number, copied)| copy(number, copied))) {
         contained.push(component.reference.clone());
         components.push(component);
     }
@@ -275,7 +292,7 @@ pub fn cyclonedx(record: &Manifest) -> String {
     let bom = Document {
         bom_format: "CycloneDX",
         spec_version: SPEC_VERSION,
-        serial_number: serial_number(&record.image.sha256),
+        serial_number: serial_number(&record.image.sha256, &referenced(record)),
         version: 1,
         metadata: Metadata {
             timestamp: record.built.clone(),
@@ -501,6 +518,93 @@ fn own(laid: &Laid, record: &Manifest) -> Component {
     }
 }
 
+/// A copy the configuration made (roadmap M4.105): one file as a file of
+/// the SHA-256 the image holds at its place, a link as a file of no hash
+/// and its target ([`TARGET`]), a tree as data with each of its files and
+/// links within it -- supplied by no one the bill can name -- and each
+/// document its supplier attached as a reference of the type it is, a bill
+/// (`bom`) or statements (`exploitability-statement`), with its SHA-256 and
+/// where the configuration names it: referred to, never nested, so that
+/// the bill holds what atomos measured alone and the supplier's components
+/// enter the advisory step's inventory from the document itself (decision
+/// 0281, R7).
+fn copy(number: usize, copied: &Copied) -> Component {
+    let external_references = copied
+        .documents
+        .iter()
+        .map(|document| ExternalReference {
+            kind: document.kind,
+            url: reference_of(&document.from),
+            hashes: sha256(&document.sha256),
+        })
+        .collect();
+    let file = |file: &crate::manifest::LaidFile| Component {
+        kind: "file",
+        name: file.path.clone(),
+        hashes: sha256(&file.sha256),
+        ..Component::default()
+    };
+    let target = |link: &crate::manifest::LaidLink| Property {
+        name: TARGET,
+        value: link.target.clone(),
+    };
+    let link = |link: &crate::manifest::LaidLink| Component {
+        kind: "file",
+        name: link.path.clone(),
+        properties: vec![target(link)],
+        ..Component::default()
+    };
+    let placed = Property {
+        name: PATH,
+        value: copied.to.clone(),
+    };
+    let (kind, hashes, components, linked) = if copied.tree {
+        let within = copied
+            .files
+            .iter()
+            .map(file)
+            .chain(copied.links.iter().map(link));
+        ("data", Vec::new(), within.collect(), Vec::new())
+    } else {
+        let hashes = copied.files.iter().flat_map(|file| sha256(&file.sha256));
+        let linked = copied.links.iter().map(target);
+        ("file", hashes.collect(), Vec::new(), linked.collect())
+    };
+    Component {
+        kind,
+        reference: format!(
+            "copied-{number}-{}",
+            identifier(copied.to.trim_start_matches('/'))
+        ),
+        name: copied.to.clone(),
+        hashes,
+        external_references,
+        properties: std::iter::once(placed).chain(linked).collect(),
+        components,
+        ..Component::default()
+    }
+}
+
+/// The digests of every document the bill refers to, as its serial number
+/// is made from them ([`serial_number`]): those attached to the copies, each
+/// once, in order.
+fn referenced(record: &Manifest) -> Vec<&str> {
+    let every: std::collections::BTreeSet<&str> = record
+        .copied
+        .iter()
+        .flat_map(|copied| &copied.documents)
+        .map(|document| document.sha256.as_str())
+        .collect();
+    every.into_iter().collect()
+}
+
+/// A path as the configuration names it, as a reference to a document: an
+/// IRI's relative reference, every byte but a letter, a digit, `-`, `.`,
+/// `_`, `~` and `/` percent-encoded (RFC 3986).
+fn reference_of(path: &str) -> String {
+    path.split('/').map(encoded).collect::<Vec<_>>().join("/")
+}
+
 /// A SHA-256 as CycloneDX lists hashes. Where none is known, the caller
 /// lists none.
 fn sha256(hex: &str) -> Vec<Hash> {
@@ -530,10 +634,12 @@ fn installed(
     let distribution = package.url.iter().map(|url| ExternalReference {
         kind: "distribution",
         url: url.clone(),
+        hashes: Vec::new(),
     });
     let source = package.built_from.iter().map(|url| ExternalReference {
         kind: "source-distribution",
         url: url.clone(),
+        hashes: Vec::new(),
     });
     Component {
         kind: "library",
@@ -608,11 +714,25 @@ fn ancestors(package: &crate::manifest::Package, release: &str) -> Option<Pedigr
     })
 }
 
-/// The document's serial number: a UUID made from the image's hash, so that
-/// the same image is always described under the same number (RFC 9562's
-/// version 8, whose bits are the maker's own).
-fn serial_number(sha256: &str) -> String {
-    let mut hex: Vec<u8> = sha256
+/// The document's serial number: a UUID made from the image's hash and the
+/// digests of the documents it refers to, `referenced` -- the image's hash
+/// itself where it refers to none, and else the SHA-256 of the image's hash
+/// and each digest in order, a line each -- so that the same image and the
+/// same documents are always described under the same number, and another
+/// document referred to is another bill (RFC 9562's version 8, whose bits
+/// are the maker's own; decision 0046 as decision 0281 amends it).
+fn serial_number(sha256: &str, referenced: &[&str]) -> String {
+    let made = if referenced.is_empty() {
+        sha256.to_owned()
+    } else {
+        let mut whole = String::from(sha256);
+        for digest in referenced {
+            whole.push('\n');
+            whole.push_str(digest);
+        }
+        crate::manifest::digest(whole.as_bytes())
+    };
+    let mut hex: Vec<u8> = made
         .bytes()
         .filter(u8::is_ascii_hexdigit)
         .map(|byte| byte.to_ascii_lowercase())
@@ -685,22 +805,48 @@ mod tests {
     #[test]
     fn the_serial_number_is_a_uuid_of_version_8_made_from_the_image() {
         assert_eq!(
-            serial_number(&"ab".repeat(32)),
+            serial_number(&"ab".repeat(32), &[]),
             "urn:uuid:abababab-abab-8bab-abab-abababababab"
         );
         // Every variant digit lands in 8..b, whatever the hash said there.
         for (digit, variant) in [('0', '8'), ('7', 'b'), ('c', '8'), ('f', 'b')] {
             let hash = format!("{}{digit}{}", "0".repeat(16), "0".repeat(47));
             assert_eq!(
-                serial_number(&hash).chars().nth(9 + 19),
+                serial_number(&hash, &[]).chars().nth(9 + 19),
                 Some(variant),
                 "{digit}"
             );
         }
         // A hash too short, or none, still gives a well-formed number.
         assert_eq!(
-            serial_number(""),
+            serial_number("", &[]),
             "urn:uuid:00000000-0000-8000-8000-000000000000"
+        );
+    }
+
+    #[test]
+    fn the_serial_number_covers_the_documents_the_bill_refers_to() {
+        // Requirement: the same image and the same referenced documents are
+        // the same document, and another document referred to is another
+        // (decision 0046 as decision 0281 amends it, R9). Technique:
+        // examples, one image with no, one and two documents referred to.
+        // Oracle: the rule computed outside atomos -- Python's hashlib over
+        // the image's hash and each digest, a line each, laid out as RFC
+        // 9562's version 8 (2026-12-26).
+        let image = "ab".repeat(32);
+        let one = "01".repeat(32);
+        let two = "02".repeat(32);
+        assert_eq!(
+            serial_number(&image, &[]),
+            "urn:uuid:abababab-abab-8bab-abab-abababababab"
+        );
+        assert_eq!(
+            serial_number(&image, &[&one]),
+            "urn:uuid:aa07fe24-ed7a-81c8-a224-5c614e420b9e"
+        );
+        assert_eq!(
+            serial_number(&image, &[&one, &two]),
+            "urn:uuid:4b7aa1fb-f87b-8756-8d86-172d2aa18c9c"
         );
     }
 }
