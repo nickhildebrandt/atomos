@@ -63,6 +63,7 @@ const INTX_DISABLE: u16 = 0x400;
 /// of its own, in a workspace of its own below `at`; and the writes QEMU
 /// traced to the port's command register, in their order.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
