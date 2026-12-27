@@ -53,10 +53,14 @@ pub(crate) fn command(
         for_another_machine,
         image: given,
         sector_size,
+        unlocking,
     } = asked
     else {
         anyhow::bail!("atomos install was not asked for");
     };
+    // One asker for the command: the passphrase of the administrator's key,
+    // asked once.
+    let asking = vault::Asking::new(yes, unlocking);
     // Root writes disks and never builds: building and writing are two
     // privileges, and the project's keys are their owner's.
     finished::not_built_by_root(
@@ -76,6 +80,12 @@ pub(crate) fn command(
             place.file().display()
         );
     };
+    // Whether what the machine's build opens can be opened, said before
+    // any disk is prepared (REQ-VAULT-241); an image built already is
+    // installed as it is, and opens nothing.
+    if given.is_none() {
+        asking.before_opening(&crate::derived::opening(&places, keys.as_deref())?)?;
+    }
     // The build's files beside what the disks are written from, not in the
     // working directory: what is installed is the disks.
     let into = written_beside(cache.as_ref())?.join(name);
@@ -98,7 +108,7 @@ pub(crate) fn command(
                 self::beside::prepared(place, &asked, (disk, *sector_size), (yes, &machine))?;
             let built = match given {
                 Some(uki) => uki,
-                None => image(place, &asked, yes, output)?,
+                None => image(place, &asked, &asking, output)?,
             };
             let spools = written_beside(cache.as_ref())?;
             self::beside::finished(prepared, &built, (yes, &spools), output)?
@@ -106,7 +116,7 @@ pub(crate) fn command(
         None => install(
             (place, project, name),
             &asked,
-            (disks, yes, *for_another_machine, *sector_size),
+            (disks, &asking, *for_another_machine, *sector_size),
             given.as_deref(),
             output,
         )?,
@@ -180,7 +190,7 @@ pub(crate) fn keyed_by_setup_alone(
 pub(crate) fn image(
     place: &reading::Place,
     asked: &Where<'_>,
-    yes: bool,
+    asking: &vault::Asking,
     output: &Output,
 ) -> Result<PathBuf, Error> {
     // The command's one build: its hold on the cache, and the collection
@@ -195,7 +205,7 @@ pub(crate) fn image(
                 (asked, command),
                 crate::program::Inputs::NOW,
                 Wanted::WhatShips,
-                (output, &vault::Asking::new(yes)),
+                (output, asking),
                 build::Afterwards::Told,
             )
         },
@@ -222,10 +232,16 @@ pub(crate) fn image(
 pub(crate) fn install(
     (place, project, name): (&reading::Place, &Path, &str),
     asked: &Where<'_>,
-    (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
+    (named, asking, another, files): (
+        &[String],
+        &vault::Asking,
+        bool,
+        Option<atomos_image::sector::Size>,
+    ),
     given: Option<&Path>,
     output: &Output,
 ) -> Result<Installed, Error> {
+    let yes = asking.yes();
     let (config, _) = reading::assembled(project, name)?;
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
@@ -292,7 +308,7 @@ pub(crate) fn install(
     )?;
     let built = match given {
         Some(uki) => uki.to_path_buf(),
-        None => image(place, asked, yes, output)?,
+        None => image(place, asked, asking, output)?,
     };
     // And the system for every disk's slot A, which the build wrote beside
     // the UKI and its command line names (decision 0061); what it needs of a

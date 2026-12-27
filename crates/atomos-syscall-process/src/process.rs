@@ -58,6 +58,15 @@ impl Signal {
     pub const INT: Self = Self(libc::SIGINT);
     /// `SIGHUP`: the terminal, or the connection it came over, is gone.
     pub const HUP: Self = Self(libc::SIGHUP);
+    /// `SIGQUIT`: quit from the terminal, `Ctrl-\`.
+    pub const QUIT: Self = Self(libc::SIGQUIT);
+    /// `SIGTSTP`: stopped from the terminal, `Ctrl-Z`.
+    pub const TSTP: Self = Self(libc::SIGTSTP);
+    /// `SIGTTIN`: a process of the terminal's background read from it.
+    pub const TTIN: Self = Self(libc::SIGTTIN);
+    /// `SIGTTOU`: a process of the terminal's background wrote to it, or
+    /// changed its settings.
+    pub const TTOU: Self = Self(libc::SIGTTOU);
     /// `SIGSYS`: a system call a seccomp filter refuses, which ends the
     /// process.
     pub const SYS: Self = Self(libc::SIGSYS);
@@ -108,6 +117,10 @@ impl std::fmt::Display for Signal {
         let name = match *self {
             Self::INT => "SIGINT",
             Self::HUP => "SIGHUP",
+            Self::QUIT => "SIGQUIT",
+            Self::TSTP => "SIGTSTP",
+            Self::TTIN => "SIGTTIN",
+            Self::TTOU => "SIGTTOU",
             Self::KILL => "SIGKILL",
             Self::TERM => "SIGTERM",
             Self::STOP => "SIGSTOP",
@@ -202,6 +215,33 @@ pub fn note_signals(signals: &[Signal]) -> Result<(), Errno> {
     signals
         .iter()
         .try_for_each(|signal| raw::process::note_signal(signal.0))
+}
+
+/// What a process does when a signal comes (`sigaction(2)`'s handler).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Disposition {
+    /// `SIG_DFL`: what signal(7) says of it -- the process ended, stopped,
+    /// or the signal ignored.
+    Default,
+    /// `SIG_IGN`: thrown away, as a shell's `&` and `nohup` start a program
+    /// with `SIGINT` and `SIGHUP`.
+    Ignored,
+    /// Caught by a handler of the process's own.
+    Caught,
+}
+
+/// What the process does when `signal` comes, asked and not changed.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a number that is no
+/// signal.
+pub fn disposition(signal: Signal) -> Result<Disposition, Errno> {
+    Ok(match raw::process::disposition(signal.0)? {
+        libc::SIG_DFL => Disposition::Default,
+        libc::SIG_IGN => Disposition::Ignored,
+        _ => Disposition::Caught,
+    })
 }
 
 /// The signal [`note_signals`]' handler last took, if one has been.
@@ -431,6 +471,10 @@ mod tests {
             Signal::XFSZ,
             Signal::USR1,
             Signal::USR2,
+            Signal::QUIT,
+            Signal::TSTP,
+            Signal::TTIN,
+            Signal::TTOU,
             Signal::from_raw(libc::SIGWINCH),
         ]
         .map(|signal| signal.to_string());
@@ -447,6 +491,10 @@ mod tests {
                 "SIGXFSZ",
                 "SIGUSR1",
                 "SIGUSR2",
+                "SIGQUIT",
+                "SIGTSTP",
+                "SIGTTIN",
+                "SIGTTOU",
                 "signal 28"
             ]
         );
@@ -464,6 +512,30 @@ mod tests {
         assert_eq!(Signal::realtime(23).to_string(), "signal 57");
     }
 
+    /// Verifies: SC-4 (the action asked is read only after the call wrote
+    /// it). Technique: partition over the three dispositions. Oracle:
+    /// signal(7) -- the default for `SIGTERM`; `SIGPIPE` ignored by the
+    /// Rust runtime before `main`; a handler once [`super::note_signals`]
+    /// installed one -- for `SIGURG`, which no other test here notes and
+    /// whose default is to be ignored anyway.
+    #[test]
+    fn a_signal_s_disposition_is_read_and_left_as_it_was() {
+        assert_eq!(
+            super::disposition(Signal::TERM),
+            Ok(super::Disposition::Default)
+        );
+        assert_eq!(
+            super::disposition(Signal::from_raw(libc::SIGPIPE)),
+            Ok(super::Disposition::Ignored)
+        );
+        let urgent = Signal::from_raw(libc::SIGURG);
+        super::note_signals(&[urgent]).expect("noted");
+        assert_eq!(super::disposition(urgent), Ok(super::Disposition::Caught));
+        // Asked twice, it is as it was: asking changes nothing.
+        assert_eq!(super::disposition(urgent), Ok(super::Disposition::Caught));
+        assert_eq!(super::disposition(Signal::from_raw(0)), Err(Errno::INVAL));
+    }
+
     #[test]
     fn a_stopped_process_waits_until_it_is_continued() {
         use linux_raw_sys::general as kernel;
@@ -478,6 +550,10 @@ mod tests {
             (Signal::SYS, kernel::SIGSYS),
             (Signal::XFSZ, kernel::SIGXFSZ),
             (Signal::USR2, kernel::SIGUSR2),
+            (Signal::QUIT, kernel::SIGQUIT),
+            (Signal::TSTP, kernel::SIGTSTP),
+            (Signal::TTIN, kernel::SIGTTIN),
+            (Signal::TTOU, kernel::SIGTTOU),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }
