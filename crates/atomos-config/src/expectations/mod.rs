@@ -75,12 +75,12 @@ use crate::schema::firewall::Port;
 pub use desktop::SCREEN_COMMAND_LINE;
 pub use engines::{ENGINE_UNIT, engines};
 pub use hardening::{
-    AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE,
+    AS_SHIPPED, AbsentImporter, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS,
     CLIPBOARD_HISTORY_EXPOSURE, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS,
     CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
     CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
-    DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, ENGINE_EXPOSURE,
-    Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_EXPOSURE, GREETER_SESSION_CLASS,
+    DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, ENGINE_EXPOSURE, Excepted,
+    GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_EXPOSURE, GREETER_SESSION_CLASS,
     GREETER_SESSION_EXPOSURE, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
     HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE,
     INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE,
@@ -96,7 +96,8 @@ pub use hardening::{
     UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNHELD, UNPROFILED,
     UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket,
     ZED_EXPOSURE, ceilings, console_session, graphics_device_rules, holding, pattern_matches,
-    researched, udisks_declared, udisks_mount_options, unprofiled_on,
+    researched, udisks_declared, udisks_mount_options, unprofiled_on, BLUETOOTH_CONTROLLERS,
+    BLUETOOTH_FAMILY,
 };
 pub use health::CRASH_STORE;
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -294,6 +295,29 @@ pub enum Check {
         path: String,
         /// What it has to be.
         kind: PathKind,
+    },
+    /// The path is not there at all: nothing of any kind at it, asked of
+    /// the filesystem itself, a link not followed.
+    ///
+    /// For what the kernel shows only of what it has -- a class of devices
+    /// that a module registers as it loads -- whose absence is the claim.
+    /// Any other answer than "no such file or directory" fails it: a path
+    /// that could not be looked at was not seen to be absent.
+    PathAbsent {
+        /// Absolute path inside the image.
+        path: String,
+    },
+    /// The kernel has no address family numbered `family`: `socket(2)` of
+    /// it answers `EAFNOSUPPORT`, as the kernel answers it for a family no
+    /// module has registered and none it may load registers.
+    ///
+    /// Asked of the kernel as root asks it, outside every system call
+    /// filter -- a filter answers `EAFNOSUPPORT` too, so a daemon under one
+    /// is no witness, and says so. A socket made, or any other refusal, is
+    /// a family the kernel has, and fails it.
+    AddressFamilyUnsupported {
+        /// The family's number, as `sa_family_t` holds it.
+        family: u16,
     },
     /// The path is a symlink whose target ends with this suffix.
     SymlinkTargetEndsWith {
