@@ -218,7 +218,7 @@ pub fn watch_questions<S: Screen + 'static>(
     };
     handle.insert_source(
         Generic::<_, std::convert::Infallible>::new(descriptor?),
-        |(), session: &mut Session<S>| {
+        |_, session: &mut Session<S>| {
             session.read_questions();
             // A connection given up is read no more.
             Ok(if session.questions.is_some() {

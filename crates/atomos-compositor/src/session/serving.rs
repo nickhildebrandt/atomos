@@ -81,7 +81,7 @@ pub fn serve_clients<S: Screen + 'static>(
     let room = session.clients.room_waker().try_clone_to_owned()?;
     for ready in [sockets, room] {
         let ready = Generic::<_, Error>::new(ready);
-        handle.insert_source(ready, |(), session: &mut Session<S>| {
+        handle.insert_source(ready, |_, session: &mut Session<S>| {
             session.dispatch_clients(session.now_us()?)?;
             Ok(PostAction::Continue)
         })?;
@@ -149,13 +149,13 @@ pub fn watch_seat<S: Screen + 'static>(
     };
     let devices = seat.devices.descriptor()?;
     let devices = Generic::<_, Error>::new(devices);
-    handle.insert_source(devices, |(), session: &mut Session<S>| {
+    handle.insert_source(devices, |_, session: &mut Session<S>| {
         session.read_devices(session.now_us()?)?;
         Ok(PostAction::Continue)
     })?;
     let bus = seat.logind.borrow().watch()?;
     let bus = Generic::<_, Error>::new(bus);
-    handle.insert_source(bus, |(), session: &mut Session<S>| {
+    handle.insert_source(bus, |_, session: &mut Session<S>| {
         session.read_logind(session.now_us()?)?;
         Ok(PostAction::Continue)
     })?;

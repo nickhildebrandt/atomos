@@ -10,23 +10,21 @@
 //! R22.33). Smithay's source returned `accept(2)`'s error to the event loop,
 //! which ended `run()`: a client that filled the compositor's descriptors
 //! (`EMFILE`) ended the session for every client -- measured against
-//! cosmic-comp with one client, against niri with five. Here a failure
-//! pauses the socket as `atomos_journal::accepting` decides -- 10 ms
-//! doubling to a second while failures last, said at each doubling -- and
-//! the clients already connected never notice.
+//! cosmic-comp with one client, against niri with five. Here the socket is
+//! accepted from on the accepting path of atomos's serving loop,
+//! [`atomos_serving::accepting`]: a failure pauses it -- 10 ms doubling to a
+//! second while failures last, said at each doubling -- and the clients
+//! already connected never notice.
 
 use std::convert::Infallible;
 use std::io;
-use std::os::fd::{AsFd, OwnedFd};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_event_loop::{
-    EventSource, Generic, Poll, PostAction, TimeoutAction, Timer, Token, TokenFactory,
-};
-use atomos_journal::Priority;
-use atomos_journal::accepting::Backoff;
+use atomos_event_loop::{EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
+use atomos_serving::accepting::{self, Accepting, Said};
 use atomos_syscall::net::sockopt::socket_peerpidfd;
 use wayland_server::ListeningSocket;
 
@@ -51,7 +49,7 @@ pub enum Accepted {
     },
     /// Connections are accepted again after a run of failures: the line
     /// that says so.
-    Resumed((Priority, String)),
+    Resumed(Said),
     /// A connection could not be accepted; the socket waits `pause` before
     /// it asks again, and `said` is the line to say, where this failure is
     /// one of those a run of them says.
@@ -59,191 +57,59 @@ pub enum Accepted {
         /// How long the socket waits.
         pause: Duration,
         /// The line, where there is one.
-        said: Option<(Priority, String)>,
+        said: Option<Said>,
     },
+    /// The socket was shut for reading, and left the loop: the line that
+    /// says so.
+    Shut(Said),
 }
 
-/// A listening socket the event loop accepts from: the compositor's own,
-/// or a sandbox's ([`crate::security_context`]).
-pub(crate) trait Listener: AsFd + std::fmt::Debug {
-    /// The next waiting connection; `None` where none waits.
-    ///
-    /// # Errors
-    ///
-    /// What `accept(2)` answered other than that nothing waits.
-    fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error>;
-}
-
-impl Listener for ListeningSocket {
-    fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
-        self.accept()
-    }
-}
-
-impl Listener for UnixListener {
-    // The listener does not wait: its owner made it so (`set_nonblocking`).
-    fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
-        match self.accept() {
-            Ok((stream, _address)) => Ok(Some(stream)),
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
-            Err(error) => Err(error),
-        }
-    }
-}
-
-/// The accepting of a listening socket, paused and backed off after a
-/// failure: the one path every listening source of the crate accepts by.
-#[derive(Debug)]
-pub(crate) struct Accepting<L: Listener> {
-    /// What the journal calls the socket.
-    name: String,
-    socket: Generic<L, Infallible>,
-    pause: Option<Timer>,
-    backoff: Backoff,
-    /// Whether the socket's last readiness held nothing to accept.
-    empty: bool,
-}
-
-impl<L: Listener> Accepting<L> {
-    /// `listener`, called `name` in what is said of it.
-    pub(crate) fn new(listener: L, name: &str) -> Self {
-        Self {
-            name: name.to_owned(),
-            socket: Generic::new(listener),
-            pause: None,
-            backoff: Backoff::default(),
-            empty: false,
-        }
-    }
-
-    /// Whether the socket's last readiness held nothing to accept: a
-    /// listening socket another holder of it shut for reading is ready for
-    /// ever, and has nothing (`accept(2)` answers `EAGAIN`). Only the
-    /// compositor holds its public socket; a sandbox holds its own.
-    pub(crate) const fn was_empty(&self) -> bool {
-        self.empty
-    }
-
-    /// The listening socket accepted on, for its state to be asked.
-    pub(crate) fn listener(&self) -> &L {
-        self.socket.get_ref()
-    }
-
-    /// The name the socket is said by: for the public socket, what a
-    /// client finds in `WAYLAND_DISPLAY`.
-    pub(crate) fn name(&self) -> &str {
-        &self.name
-    }
-
-    /// The accepting of one readiness: every waiting client, until the
-    /// socket has none or fails.
-    fn accepted(
-        &mut self,
-        result: Result<Option<UnixStream>, io::Error>,
-        callback: &mut impl FnMut(Accepted),
-    ) -> Option<PostAction> {
-        match result {
-            Ok(Some(stream)) => {
-                if let Some(said) = self.backoff.accepted(&self.name) {
-                    callback(Accepted::Resumed(said));
-                }
+impl From<accepting::Accepted<UnixStream>> for Accepted {
+    /// A connection named by the process that made it.
+    fn from(accepted: accepting::Accepted<UnixStream>) -> Self {
+        match accepted {
+            accepting::Accepted::Connection(stream) => {
                 let process = socket_peerpidfd(&stream).ok();
-                callback(Accepted::Client { stream, process });
-                None
+                Self::Client { stream, process }
             }
-            Ok(None) => Some(PostAction::Continue),
-            Err(error) => {
-                let (pause, said) = self.backoff.failed(&self.name, &error);
-                callback(Accepted::Refused { pause, said });
-                self.pause = Some(Timer::from_duration(pause));
-                // The socket stops asking until the pause has passed.
-                self.socket.pause();
-                Some(PostAction::Reregister)
-            }
+            accepting::Accepted::Resumed(said) => Self::Resumed(said),
+            accepting::Accepted::Refused { pause, said } => Self::Refused { pause, said },
+            accepting::Accepted::Shut(said) => Self::Shut(said),
         }
     }
+}
 
-    /// One readiness of the event loop: the pause ended, or every waiting
-    /// connection accepted and handed to `callback`.
-    ///
-    /// Only the readiness's first `accept(2)` was told by the socket that a
-    /// connection waits. Each later one asks whether another came, and
-    /// Linux takes the new descriptor -- and the file and the socket behind
-    /// it -- before it looks: in a process at its descriptor limit the one
-    /// after a connection accepted fails with `EMFILE` though none waits.
-    /// So a later failure ends the readiness and is no refusal. The socket
-    /// is watched level-triggered: where a connection does wait, it is
-    /// ready again at once, and the next readiness's first `accept(2)`
-    /// fails for it and is counted.
-    ///
-    /// It cannot fail: a failure to accept pauses the socket instead.
-    pub(crate) fn process_events(
-        &mut self,
-        token: Token,
-        mut callback: impl FnMut(Accepted),
-    ) -> Result<PostAction, Infallible> {
-        if let Some(pause) = self.pause.as_mut() {
-            let mut elapsed = false;
-            pause.process_events(token, |_| {
-                elapsed = true;
-                TimeoutAction::Drop
-            })?;
-            if elapsed {
-                self.pause = None;
-                self.socket.resume();
-                return Ok(PostAction::Reregister);
-            }
-        }
-        // The socket's own source says whether the event is its own.
-        let mut readable = false;
-        self.socket.process_events(token, |()| {
-            readable = true;
-            Ok(PostAction::Continue)
-        })?;
-        if !readable {
-            return Ok(PostAction::Continue);
-        }
-        let mut first = true;
-        loop {
-            let result = self.socket.get_ref().accept_stream();
-            if !first && result.is_err() {
-                return Ok(PostAction::Continue);
-            }
-            self.empty = first && matches!(result, Ok(None));
-            first = false;
-            if let Some(action) = self.accepted(result, &mut callback) {
-                return Ok(action);
-            }
-        }
-    }
+/// The compositor's public socket, as the serving loop's accepting path takes a
+/// listener: wayland-server's, which does not wait.
+#[derive(Debug)]
+pub(crate) struct Public(ListeningSocket);
 
-    /// Registers the socket with its interest of now -- none while a pause
-    /// runs -- and the pause anew, whether they were registered before or
-    /// not: what the holding event source does when it is inserted, and
-    /// whenever the loop asks it to register again. One way for both, so
-    /// that a source made of this one may register it at any time.
-    pub(crate) fn register(
-        &mut self,
-        poll: &mut Poll,
-        token_factory: &mut TokenFactory,
-    ) -> Result<(), atomos_event_loop::Error> {
-        self.socket.reregister(poll, token_factory)?;
-        if let Some(pause) = self.pause.as_mut() {
-            // A timer registered again leaves its earlier place first.
-            pause.register(poll, token_factory)?;
-        }
-        Ok(())
+impl AsFd for Public {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
     }
+}
 
-    /// Takes the socket and its pause out of the event loop: what the
-    /// holding event source does when it is removed.
-    pub(crate) fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
-        self.socket.unregister(poll)?;
-        if let Some(pause) = self.pause.as_mut() {
-            pause.unregister(poll)?;
-        }
-        Ok(())
+impl accepting::Listener for Public {
+    type Stream = UnixStream;
+
+    fn accept_stream(&self) -> Result<Option<UnixStream>, io::Error> {
+        self.0.accept()
     }
+}
+
+/// The accepting of `listener`'s connections, each handed to `callback` as
+/// the compositor takes it.
+pub(crate) fn process<L>(
+    accepting: &mut Accepting<L>,
+    readiness: Readiness,
+    token: Token,
+    mut callback: impl FnMut(Accepted),
+) -> Result<PostAction, Infallible>
+where
+    L: accepting::Listener<Stream = UnixStream>,
+{
+    accepting.process_events(readiness, token, |accepted| callback(accepted.into()))
 }
 
 /// A listening socket in the directory its caller names, locked against a
@@ -256,7 +122,7 @@ impl<L: Listener> Accepting<L> {
 /// the runtime directory its unit is given, `$RUNTIME_DIRECTORY`).
 #[derive(Debug)]
 pub struct ListeningSocketSource {
-    accepting: Accepting<ListeningSocket>,
+    accepting: Accepting<Public>,
 }
 
 /// The numbers [`ListeningSocketSource::bind_free`] tries, `wayland-1` to
@@ -334,7 +200,7 @@ impl ListeningSocketSource {
 
     fn of(socket: ListeningSocket, name: &str) -> Self {
         Self {
-            accepting: Accepting::new(socket, name),
+            accepting: Accepting::new(Public(socket), name),
         }
     }
 
@@ -351,11 +217,16 @@ impl EventSource for ListeningSocketSource {
     /// A failure to accept pauses the socket, and fails nothing.
     type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, callback: F) -> Result<PostAction, Infallible>
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        callback: F,
+    ) -> Result<PostAction, Infallible>
     where
         F: FnMut(Accepted),
     {
-        self.accepting.process_events(token, callback)
+        process(&mut self.accepting, readiness, token, callback)
     }
 
     fn register(

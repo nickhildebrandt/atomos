@@ -65,11 +65,11 @@ pub struct Keeper {
 /// Answers whoever connects to `listener` for as long as it is there, each
 /// in turn, each read and write waiting no longer than `PATIENCE`, which
 /// no signal ends sooner. A connection that could not be accepted is waited
-/// out and said as [`atomos_journal::accepting`] has it.
+/// out and said as [`atomos_serving::accepting`] has it.
 pub fn serve(listener: &UnixListener, keeper: &Keeper) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     serve_from(
@@ -88,7 +88,7 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
 pub fn refuse(listener: &UnixListener, why: &str) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+        reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                   memory it wanted comes back when something is closed, which no event says"
     )]
     serve_from(
@@ -121,7 +121,7 @@ fn serve_from<S>(
     answer: impl FnMut(S),
     pause: impl FnMut(Duration),
 ) {
-    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
+    atomos_serving::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
         crate::say(priority, line);
     });
 }
