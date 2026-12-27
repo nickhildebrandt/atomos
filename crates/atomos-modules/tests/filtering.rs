@@ -755,11 +755,37 @@ fn over_the_threshold(said: &str, probe: Probe) -> &str {
     answer
 }
 
-/// Whether `answer` is the listener's own SYN-ACK: with its window, which
-/// the proxy, before the server's connection exists, does not have.
+/// Whether `answer` is the listener's own SYN-ACK: with its window, more
+/// than the one byte the ruleset gives the proxy's answer before the
+/// server's connection exists -- and more than the none of the proxy's
+/// answer as the kernel sends it, where the ruleset did not write it.
 fn the_listener_s(answer: &str) -> bool {
-    answer.starts_with("synack: flags 0x12 window ")
-        && !answer.starts_with("synack: flags 0x12 window 0 ")
+    answer
+        .strip_prefix("synack: flags 0x12 window ")
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|window| window.parse::<u16>().ok())
+        .is_some_and(|window| window > atomos_config::filtering::PROXIED_WINDOW)
+}
+
+/// The listener's SYN-ACK is told from the proxy's by its window alone:
+/// above the byte the ruleset writes. The proxy's answer, written or left
+/// at the kernel's none, is not the listener's, nor is what is no SYN-ACK.
+#[test]
+fn the_listener_s_answer_offers_more_than_the_proxy_s_byte() {
+    assert!(the_listener_s("synack: flags 0x12 window 64240 scale 7"));
+    assert!(the_listener_s("synack: flags 0x12 window 2 scale 0"));
+    for answer in [
+        "synack: flags 0x12 window 1 scale 7",
+        "synack: flags 0x12 window 0 scale 7",
+        "synack: none",
+        "synack: flags 0x14 window 64240 scale 7",
+        "synack: flags 0x12 window many scale 7",
+    ] {
+        assert!(!the_listener_s(answer), "{answer}");
+    }
+    // Below the threshold, the proxy's unwritten answer is no listener's.
+    assert!(!Probe::Synack.below("synack: flags 0x12 window 0 scale 7"));
+    assert!(Probe::Synack.below("synack: flags 0x12 window 64240 scale 7"));
 }
 
 /// A probe's line says what the tracker did with its SYN and its answer,
@@ -767,16 +793,16 @@ fn the_listener_s(answer: &str) -> bool {
 /// untracked, sent again, unseen).
 #[test]
 fn a_probe_s_line_says_what_the_tracker_did_with_its_syn_and_its_answer() {
-    let said = "flooded synack: flags 0x12 window 0 scale 7\nprobe 1 tracked: synack: flags \
+    let said = "flooded synack: flags 0x12 window 1 scale 7\nprobe 1 tracked: synack: flags \
                 0x12 window 64240 scale 7\nprobe 2 tracked,untracked: connected: 1 of 1\nprobe \
-                3 unseen: synack: none\nprobe 4 untracked: synack: flags 0x12 window 0 scale 7\n";
+                3 unseen: synack: none\nprobe 4 untracked: synack: flags 0x12 window 1 scale 7\n";
     assert_eq!(
         probes(said),
         [
             ("tracked", "synack: flags 0x12 window 64240 scale 7"),
             ("tracked,untracked", "connected: 1 of 1"),
             ("unseen", "synack: none"),
-            ("untracked", "synack: flags 0x12 window 0 scale 7")
+            ("untracked", "synack: flags 0x12 window 1 scale 7")
         ]
     );
 }
@@ -794,10 +820,10 @@ fn a_probe_s_line_without_its_answer_is_refused() {
 #[test]
 fn the_flood_s_answer_is_its_last_probe_s_whose_syn_came_over_the_threshold() {
     let said = "probe 1 tracked: synack: flags 0x12 window 64240 scale 7\nprobe 2 untracked: \
-                synack: flags 0x12 window 0 scale 7\n";
+                synack: flags 0x12 window 1 scale 7\n";
     assert_eq!(
         over_the_threshold(said, Probe::Synack),
-        "synack: flags 0x12 window 0 scale 7"
+        "synack: flags 0x12 window 1 scale 7"
     );
 }
 
@@ -820,8 +846,8 @@ fn a_probe_never_taken_in_is_unanswered_and_one_sent_again_is_not_judged() {
 #[should_panic(expected = "a probe the router never took in is unanswered")]
 fn an_answered_probe_the_router_never_took_in_is_refused() {
     over_the_threshold(
-        "probe 1 unseen: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: flags \
-         0x12 window 0 scale 7\n",
+        "probe 1 unseen: synack: flags 0x12 window 1 scale 7\nprobe 2 untracked: synack: flags \
+         0x12 window 1 scale 7\n",
         Probe::Synack,
     );
 }
@@ -832,8 +858,8 @@ fn an_answered_probe_the_router_never_took_in_is_refused() {
 #[should_panic(expected = "a probe sent once, its SYN judged twice")]
 fn a_raw_syn_judged_twice_is_refused() {
     over_the_threshold(
-        "probe 1 tracked,untracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: \
-         synack: flags 0x12 window 0 scale 7\n",
+        "probe 1 tracked,untracked: synack: flags 0x12 window 1 scale 7\nprobe 2 untracked: \
+         synack: flags 0x12 window 1 scale 7\n",
         Probe::Synack,
     );
 }
@@ -866,8 +892,8 @@ fn a_flood_whose_last_probe_was_sent_again_has_no_answer_over_the_threshold() {
 #[should_panic(expected = "below the threshold")]
 fn a_probe_below_the_threshold_answered_by_the_proxy_is_refused() {
     over_the_threshold(
-        "probe 1 tracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: \
-         flags 0x12 window 0 scale 7\n",
+        "probe 1 tracked: synack: flags 0x12 window 1 scale 7\nprobe 2 untracked: synack: \
+         flags 0x12 window 1 scale 7\n",
         Probe::Synack,
     );
 }
@@ -890,8 +916,8 @@ fn a_connection_below_the_threshold_that_lost_its_options_is_refused() {
 #[should_panic(expected = "a probe before the last one, over the threshold")]
 fn a_probe_over_the_threshold_before_the_last_is_refused() {
     over_the_threshold(
-        "probe 1 untracked: synack: flags 0x12 window 0 scale 7\nprobe 2 untracked: synack: \
-         flags 0x12 window 0 scale 7\n",
+        "probe 1 untracked: synack: flags 0x12 window 1 scale 7\nprobe 2 untracked: synack: \
+         flags 0x12 window 1 scale 7\n",
         Probe::Synack,
     );
 }
@@ -973,25 +999,24 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
     let said = flooded_behaviour(&image, &written, "synproxy", Threshold::Exceeded);
     // Under no flood the listener answers itself, with its window, at the
     // scale the proxy announces in its stead.
-    assert!(said.starts_with("synack: flags 0x12 window "), "{said}");
-    assert!(!said.starts_with("synack: flags 0x12 window 0 "), "{said}");
+    assert!(said.lines().next().is_some_and(the_listener_s), "{said}");
     assert!(said.contains(" scale 7\nflooded "), "{said}");
     // Under one, the proxy, for the SYN that came over the port's threshold:
-    // no window before the server's connection exists, and the server's own
-    // window scale. A probe whose SYN found a token was the listener's.
+    // the one byte of window the ruleset gives its answer, and the server's
+    // own window scale. A probe whose SYN found a token was the listener's.
     assert!(
-        said.contains("flooded synack: flags 0x12 window 0 scale 7"),
+        said.contains("flooded synack: flags 0x12 window 1 scale 7"),
         "{said}"
     );
     assert_eq!(
         over_the_threshold(&said, Probe::Synack),
-        "synack: flags 0x12 window 0 scale 7"
+        "synack: flags 0x12 window 1 scale 7"
     );
     assert!(said.contains("connected: 10 of 10"), "{said}");
     // Every connection the proxy alone answered reached the server over the
     // loopback, and no answer to a cookie was refused: a client the proxy
-    // answered and never handed on would probe the window it was given,
-    // none, for as long as it lives (measurement 0354, section 5).
+    // answered and never handed on would probe its window for as long as it
+    // lives (measurement 0354, section 5).
     assert_eq!(counter(&said, "cookie_invalid"), 0, "{said}");
     let proxied = proxied(&said);
     assert!(!proxied.is_empty(), "{said}");
@@ -1025,8 +1050,8 @@ fn a_flood_of_forged_syns_fills_no_table_and_a_client_still_connects() {
         "accept",
     );
     let plain = flooded_behaviour(&image, &plain, "tracked", Threshold::Absent);
-    assert!(plain.contains("synack: flags 0x12 window "), "{plain}");
-    assert!(!plain.contains(" window 0 "), "{plain}");
+    assert!(plain.lines().next().is_some_and(the_listener_s), "{plain}");
+    assert!(!plain.contains(" window 1 "), "{plain}");
     assert!(plain.contains(" scale 7\nflooded "), "{plain}");
     let probed = probes(&plain);
     assert!(
@@ -1167,7 +1192,7 @@ fn the_syn_proxy_s_answer_is_kept_from_the_tracker_on_each_port_it_answers() {
             .map(|port| {
                 format!(
                     "meta nfproto ipv4 tcp sport {port} tcp flags & (fin|syn|rst|ack) == syn|ack \
-                     tcp window 0 notrack"
+                     tcp window 0 notrack tcp window set 1"
                 )
             })
             .collect();
@@ -1215,6 +1240,123 @@ fn a_client_that_connects_again_from_its_port_is_handed_on_both_times() {
         "{broken}"
     );
     assert_eq!(counter(&broken, "cookie_valid"), 1, "{broken}");
+}
+
+/// How long a client that speaks first is given for the server's answer
+/// once one packet of its handshake is lost: its retransmission timer --
+/// or, at a window of none, its probe timer -- fires first after Linux's
+/// least retransmission timeout, 200 ms, and the round trip's variance,
+/// microseconds between two namespaces, and backed off four times more
+/// within 6.2 s, each a try the proxy checks: a client handed on is
+/// answered long before, one never handed on never is.
+const PROBED: &str = "10";
+
+/// What [`behaviour`] says of a client that speaks first as `kind` says
+/// (`packets.py lost`), every SYN to the public port proxied as under a
+/// flood, the packet `lost` lost once: the client's line, how many packets
+/// the loss took, and the SYN proxy's counters.
+fn lost_once(image: &Rootfs, ruleset: &str, lost: &str, kind: &str) -> String {
+    behaviour(
+        image,
+        ruleset,
+        "lost",
+        &[("LOST", lost), ("KIND", kind), ("DEADLINE", PROBED)],
+    )
+}
+
+/// The time the client of `said` waited for the server's answer, in
+/// seconds, as `packets.py lost` said it; `None` where it had none.
+fn answered_in(said: &str) -> Option<f64> {
+    said.lines()
+        .find_map(|line| line.strip_prefix("lost: answered in "))
+        .and_then(|rest| rest.strip_suffix(" s"))
+        .and_then(|seconds| seconds.parse().ok())
+}
+
+/// How many packets the planted loss of `said` took, as `behaviour.sh
+/// lost` said it.
+fn dropped(said: &str) -> u32 {
+    said.lines()
+        .find_map(|line| line.strip_prefix("lost: dropped "))
+        .and_then(|count| count.trim().parse().ok())
+        .unwrap_or_else(|| panic!("the loss says what it took:\n{said}"))
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: equivalence classes of the
+/// client's line -- answered, unanswered -- and a loss counted. Oracle:
+/// specification (`packets.py lost`'s and `behaviour.sh lost`'s lines).
+#[test]
+fn a_lost_packet_s_lines_are_read_as_the_fixture_says_them() {
+    let said = "lost: answered in 0.214 s\nlost: dropped 1\n";
+    assert_eq!(answered_in(said), Some(0.214));
+    assert_eq!(dropped(said), 1);
+    assert_eq!(answered_in("lost: unanswered in 10 s\n"), None);
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: error guessing -- a loss not
+/// counted. Oracle: specification (the reader refuses what the fixture did
+/// not say).
+#[test]
+#[should_panic(expected = "the loss says what it took")]
+fn a_loss_the_fixture_did_not_count_is_refused() {
+    dropped("lost: answered in 0.214 s\n");
+}
+
+/// Verifies: REQ-FIREWALL-215. Technique: fault injection -- one packet of
+/// the handshake lost once, the client's ACK or the SYN the proxy sends the
+/// server -- for a client that writes its request at once and one that
+/// writes its first byte alone; and the cause put back, the proxy's answer
+/// without its window. Oracle: the kernel's own: the server's answer the
+/// client reads, the loss's own count and the SYN proxy's counters.
+///
+/// Every SYN proxied, as under a flood. With the window of one byte the
+/// ruleset gives the proxy's answer, the client has room to send it --
+/// its probe, or its first byte -- at the cookie's own sequence number: the
+/// proxy checks it, hands the client on and no cookie is refused. Without,
+/// the client probes a window of none one below it, each probe refused, and
+/// never hears the server (measurement 0354, section 5) -- as the client's
+/// MSS is 1460, the namespaces' wire's: below it, a probe one below decodes
+/// the next larger MSS and passes after a lost server SYN (section 6).
+#[test]
+#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+fn a_client_that_speaks_first_is_handed_on_when_a_packet_of_its_handshake_is_lost() {
+    let image = public(PUBLIC);
+    let always = rules(&image).replace(
+        " limit name \"handshakes.uplink.tcp8080\" notrack",
+        " notrack",
+    );
+    let windowless = always.replace(" tcp window set 1", "");
+    assert_ne!(windowless, always);
+    for lost in ["ack", "server"] {
+        for kind in ["speaks", "first"] {
+            let said = lost_once(&image, &always, lost, kind);
+            assert_eq!(dropped(&said), 1, "{lost}, {kind}:\n{said}");
+            assert!(
+                answered_in(&said).is_some(),
+                "{lost}, {kind}: handed on:\n{said}"
+            );
+            assert_eq!(
+                counter(&said, "cookie_invalid"),
+                0,
+                "{lost}, {kind}:\n{said}"
+            );
+            assert!(
+                counter(&said, "cookie_valid") >= 1,
+                "{lost}, {kind}:\n{said}"
+            );
+
+            let broken = lost_once(&image, &windowless, lost, kind);
+            assert_eq!(dropped(&broken), 1, "{lost}, {kind}:\n{broken}");
+            assert!(
+                broken.contains(&format!("lost: unanswered in {PROBED} s")),
+                "{lost}, {kind}: never handed on without the window:\n{broken}"
+            );
+            assert!(
+                counter(&broken, "cookie_invalid") > 0,
+                "{lost}, {kind}: its probes refused:\n{broken}"
+            );
+        }
+    }
 }
 
 #[test]
