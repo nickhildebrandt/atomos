@@ -437,6 +437,52 @@ fn a_unit_that_backs_off_is_started_again_on_its_status_alone() {
     }
 }
 
+/// Requirement: decision 0086 -- a unit whose start is its run backs off
+/// only in the form a card's unit has: standing, bound to a device, its
+/// refusal counted done. Technique: equivalence partitioning over the kind,
+/// the binding and the refusal, each taken away alone. Oracle: the
+/// measurement of 2026-12-27 on systemd 257 (a device's upholding starts a
+/// failed oneshot again at once, at every turn).
+#[test]
+fn a_unit_whose_start_is_its_run_backs_off_only_bound_to_a_device_its_refusal_done() {
+    let backing = |kind: Kind, refused: Option<u8>, bound: &str| {
+        let mut service = Service::declared(ProgramManifest {
+            kind,
+            restart: Restart::Backing(BACKOFF),
+            refused_status: refused,
+            ..plain()
+        });
+        service.bound_to = vec![bound.to_owned()];
+        service
+    };
+    let device = "sys-subsystem-net-devices-lan.device";
+    let rendered = directives(&unit_of(&backing(Kind::Standing, Some(3), device)));
+    for (directive, expected) in [
+        ("Type", "oneshot"),
+        ("RemainAfterExit", "yes"),
+        ("Restart", "no"),
+        ("RestartForceExitStatus", "75"),
+        ("SuccessExitStatus", "3"),
+    ] {
+        assert_eq!(rendered[directive], expected, "{directive}");
+    }
+    for service in [
+        backing(Kind::Oneshot, Some(3), device),
+        backing(Kind::Held, Some(3), device),
+        backing(Kind::Standing, None, device),
+        backing(Kind::Standing, Some(3), "atomos-ingress.service"),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service)
+            .expect_err("it cannot be said")
+            .to_string();
+        assert!(
+            said.contains("a unit that backs off is up once its program was executed"),
+            "{said}"
+        );
+    }
+}
+
 #[test]
 fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
     for (program, named) in [

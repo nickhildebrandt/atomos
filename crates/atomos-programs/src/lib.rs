@@ -45,6 +45,11 @@
 //! ([`Program::tested_on_machines`]), and the effect stage builds it as it
 //! would ship ([`Program::built_for_machines`]).
 //!
+//! **A unit's name is systemd's escape** ([`unit_name::escaped`]): a string
+//! or a path written into a part of a unit's name as `systemd-escape`
+//! writes it, once, so that every program that names a unit after one
+//! names the unit systemd has.
+//!
 //! The crate depends on nothing but the namespace, a leaf on nothing, which
 //! an app's identifier in the table is built from (decision 0319), so that
 //! every program may link it -- the
@@ -60,6 +65,8 @@ mod table;
 use atomos_namespace::ReverseDomainName;
 
 pub use table::*;
+
+pub mod unit_name;
 
 /// Who starts a program, which decides where it lives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
