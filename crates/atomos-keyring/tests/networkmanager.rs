@@ -37,7 +37,7 @@ use atomos_journal::message::keyring::{
     KEYRING_DIAL_NOT_LET, KEYRING_NETWORK_SECRET_GIVEN,
 };
 use atomos_journal::notify::Supervisor;
-use atomos_journal::{Priority, Recording, SharedRecording};
+use atomos_journal::{Journal, Priority, Recorded, Recording, Sending};
 use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{Kept, Place};
 use atomos_keyring::give::{self, Giver};
@@ -344,14 +344,14 @@ impl Watching {
 /// The keyring, answering on `bus` from its own thread; `known` is told each
 /// time NetworkManager took it. What ended it, once it ended.
 fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
-    heard_agent(bus, known, SharedRecording::default())
+    heard_agent(bus, known, Recording::default())
 }
 
 /// [`agent`], saying what it says into `heard`.
 fn heard_agent(
     bus: &Bus,
     known: mpsc::Sender<()>,
-    mut heard: SharedRecording,
+    mut heard: impl Journal + Send + 'static,
 ) -> JoinHandle<Error> {
     let address = bus.address().to_owned();
     std::thread::spawn(move || {
@@ -497,8 +497,8 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     // The keyring is there before NetworkManager, as at boot: it asked who
     // holds the name, nobody did, and it waits.
     let mut watching = Watching::who_holds(&bus);
-    let heard = SharedRecording::default();
-    heard_agent(&bus, known, heard.clone());
+    let (sender, heard) = mpsc::channel::<Recorded>();
+    heard_agent(&bus, known, Sending(sender));
     watching.asked(NETWORK_MANAGER);
     let mut nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
@@ -553,7 +553,9 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     // NetworkManager holds not let dial, the one it holds let dial, and
     // each secret given as an audit record that names the network and the
     // setting, never the secret; nothing of what was refused.
-    let said = heard.recording();
+    let said = Recording {
+        entries: heard.try_iter().collect(),
+    };
     assert_eq!(
         said.said(),
         [
@@ -767,8 +769,8 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
     let mut watching = Watching::who_holds(&bus);
     let mut nm = NetworkManager::start(&bus);
     let (known, taken) = mpsc::channel();
-    let heard = SharedRecording::default();
-    heard_agent(&bus, known, heard.clone());
+    let (sender, heard) = mpsc::channel::<Recorded>();
+    heard_agent(&bus, known, Sending(sender));
     watching.asked(NETWORK_MANAGER);
     // While NetworkManager holds back its answer, a stranger sends the
     // keyring more than it keeps -- asking the bus something after, so that
@@ -824,7 +826,9 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
     );
     // What was let go is asked again of the bus, and said, counted.
     watching.asked(NETWORK_MANAGER);
-    let said = heard.recording();
+    let said = Recording {
+        entries: heard.try_iter().collect(),
+    };
     let let_go = said.of(&KEYRING_BUS_MESSAGES_LET_GO);
     assert!(!let_go.is_empty(), "{said:?}");
     assert_eq!(let_go[0].priority, Priority::Warning);
@@ -856,8 +860,8 @@ fn network_manager_coming_back_is_registered_with_again() {
 fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     let bus = network_manager_s_bus("refused");
     let (known, taken) = mpsc::channel();
-    let heard = SharedRecording::default();
-    heard_agent(&bus, known, heard.clone());
+    let (sender, heard) = mpsc::channel::<Recorded>();
+    heard_agent(&bus, known, Sending(sender));
     let mut first = NetworkManager::start(&bus);
     first.registration_answered(|call| {
         Some(
@@ -875,7 +879,9 @@ fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
     // Told once: the refusal was no taking, and said, at error.
     taken.recv_timeout(PATIENCE).expect("taken by the second");
     assert!(taken.try_recv().is_err());
-    let said = heard.recording();
+    let said = Recording {
+        entries: heard.try_iter().collect(),
+    };
     let refused = said.of(&KEYRING_AGENT_NOT_TAKEN);
     assert_eq!(refused.len(), 1, "{said:?}");
     assert_eq!(refused[0].priority, Priority::Error);

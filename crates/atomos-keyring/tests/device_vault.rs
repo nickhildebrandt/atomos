@@ -12,7 +12,7 @@
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, RwLock, mpsc};
 
 use atomos_cryptography::certificate::{self, Certificate};
 use atomos_cryptography::key::PrivateKey;
@@ -24,7 +24,7 @@ use atomos_journal::message::keyring::{
     KEYRING_PAIR_CERTIFICATE_FROM_BEFORE, KEYRING_PAIR_CERTIFICATE_NONE,
     KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
 };
-use atomos_journal::{Priority, Recording, Said, SharedRecording};
+use atomos_journal::{Priority, Recorded, Recording, Said, Sending};
 use atomos_keyring::credentials::Table;
 use atomos_keyring::device_vault::{self, Kept, Place};
 use atomos_keyring::early::{self, Giving};
@@ -351,7 +351,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
         )
         .expect("a device vault"),
     ));
-    let heard = SharedRecording::default();
+    let (sender, heard) = mpsc::channel::<Recorded>();
     let serving = |name: &str, unit: Option<&str>| {
         let socket = socket_in(&open, name);
         let listener = UnixListener::bind(&socket).expect("bound");
@@ -361,7 +361,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
             kept: Arc::clone(&kept),
             processes: processes(&at.join(format!("{name}-processes")), unit),
         };
-        let mut journal = heard.clone();
+        let mut journal = Sending(sender.clone());
         std::thread::spawn(move || keep::serve(&listener, &keeper, &mut journal));
         socket
     };
@@ -419,7 +419,9 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
             .holds("ssh_host_ed25519_key")
     );
     // Each refusal said as a warning, before the answer: never as kept.
-    let said = heard.recording();
+    let said = Recording {
+        entries: heard.try_iter().collect(),
+    };
     assert_eq!(said.said(), [KEYRING_ENTRY_NOT_KEPT.name; 4], "{said:?}");
     assert!(
         said.entries
@@ -506,7 +508,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     .expect("kept");
     let kept = Arc::new(Mutex::new(kept));
     let me = atomos_syscall::process::getuid().as_raw();
-    let heard = SharedRecording::default();
+    let (sender, heard) = mpsc::channel::<Recorded>();
     let giving = |user: u32, unit: Option<&str>| {
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).expect("bound");
@@ -534,7 +536,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
             user,
             processes: processes.clone(),
         };
-        let mut journal = heard.clone();
+        let mut journal = Sending(sender.clone());
         std::thread::spawn(move || give::serve(&listener, &giver, &mut journal));
         processes
     };
@@ -559,7 +561,9 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     assert_eq!(asked_as_systemd(&socket, "ssh.service", "nts.pem"), b"");
     assert_eq!(asked_as_systemd(&socket, "ssh.service", "nts.key"), b"");
     // Each said before the connection ends.
-    given_and_refused(&heard.recording());
+    given_and_refused(&Recording {
+        entries: heard.try_iter().collect(),
+    });
 
     // A unit the table gives nothing, asking from within itself: nothing --
     // and naming its end for ssh.service, nothing either: the name is the
