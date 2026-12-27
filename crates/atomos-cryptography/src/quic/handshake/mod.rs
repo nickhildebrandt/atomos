@@ -17,7 +17,7 @@ use crate::policy;
 
 /// The identity the link's pre-shared key is named by: one for every
 /// project, as the key itself tells projects apart.
-const IDENTITY: &[u8] = b"atomos-link";
+pub(super) const IDENTITY: &[u8] = b"atomos-link";
 
 /// The encryption level of a piece of the handshake, or of keys (RFC 9001
 /// section 4.1.4); no 0-RTT, which the link never offers.

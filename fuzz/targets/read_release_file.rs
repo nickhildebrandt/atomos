@@ -8,7 +8,9 @@
 //! The reader answers or refuses, never panics, and stops. A seed is a
 //! release file as Debian writes one, shortened, and one cut short.
 //!
-//! Checksums: none.
+//! Checksums: the suite's OpenPGP signature, which the archive's key
+//! checks before the release file is read; the reader behind it called
+//! directly, `read`.
 
 use atomos_debian::release;
 

@@ -10,6 +10,10 @@ description = "The one place atomos's own code chooses cryptography (decision 00
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features only the fuzz targets may turn on, each opening a keyed layer
+# for them: no build of the workspace turns one on, which the `deps`
+# stage's rule C-CRYPTO-3 holds over what cargo resolves.
+fuzzing-only = ["harness"]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -56,6 +60,10 @@ tempfile = { workspace = true }
 # decision 0074): the test daemon's alone, which the `deps` stage's rule
 # C-CRYPTO-2 holds (no other package enables it or names the module).
 audit = []
+# The fuzz targets' way past the binder of the link's pre-shared key
+# (`quic::harness`): `fuzzing-only` above, which no build of the workspace
+# turns on (C-CRYPTO-3).
+harness = []
 # The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
 tpm = ["dep:tss-esapi"]
 

@@ -63,7 +63,7 @@ pub struct Manifest {
     pub binaries: Vec<String>,
     /// What `[package.metadata.atomos]` declares of the program the package
     /// builds, each fact by its key: every key of the section but its
-    /// [`PLACE`].
+    /// [`PLACE`] and its [`FUZZING_ONLY`].
     pub program: BTreeMap<String, Fact>,
 }
 
@@ -72,6 +72,12 @@ pub struct Manifest {
 /// move, which `atomos_conformance::domains` reads (C-CRATES-3) -- and no
 /// fact of its program.
 pub const PLACE: [&str; 2] = ["domain", "renamed"];
+
+/// The key of `[package.metadata.atomos]` that names the crate's features
+/// only the fuzz targets may turn on, each opening a keyed layer for them,
+/// which `atomos_conformance`'s rule C-CRYPTO-3 reads -- a fence of the
+/// crate's, and no fact of its program.
+pub const FUZZING_ONLY: &str = "fuzzing-only";
 
 /// A fact `[package.metadata.atomos]` declares: one string, `true` or
 /// `false`, an array of strings, or an inline table of strings -- the four
@@ -289,7 +295,7 @@ fn described(
             let [fact] = key else {
                 return Err(refused("a program's fact under a dotted key"));
             };
-            if PLACE.contains(&fact.as_str()) {
+            if PLACE.contains(&fact.as_str()) || fact == FUZZING_ONLY {
                 return Ok(());
             }
             let read = fact_of(value).ok_or_else(|| refused("a program's fact of another form"))?;
@@ -491,6 +497,31 @@ mod tests {
         assert_eq!(workspace.members, ["crates/a", "crates/*/atomos-*"]);
         assert_eq!(workspace.excluded, ["fuzz"]);
         assert_eq!(workspace.name, None);
+    }
+
+    /// Requirement: a library's fence of the features only the fuzz targets
+    /// may turn on (`fuzzing-only`, C-CRYPTO-3) is no fact of a program, so
+    /// that the crate that names it declares no program it does not build.
+    /// Technique: equivalence classes -- the fence alone, and beside the
+    /// crate's place and a program's fact. Oracle: the fact's definition
+    /// ([`super::FUZZING_ONLY`]).
+    #[test]
+    fn a_fence_of_features_for_the_fuzz_targets_is_no_fact_of_a_program() {
+        let library = read_whole(
+            "[package]\nname = \"atomos-cryptography\"\n\n\
+             [package.metadata.atomos]\ndomain = \"foundation\"\nfuzzing-only = [\"harness\"]\n\n\
+             [features]\nharness = []\n",
+        );
+        assert_eq!(library.name.as_deref(), Some("atomos-cryptography"));
+        assert_eq!(library.program, BTreeMap::new());
+        let program = read_whole(
+            "[package]\nname = \"atomos-clocks\"\n\n\
+             [package.metadata.atomos]\nfuzzing-only = [\"harness\"]\nrole = \"app\"\n",
+        );
+        assert_eq!(
+            program.program,
+            BTreeMap::from([("role".to_owned(), Fact::Text("app".to_owned()))])
+        );
     }
 
     /// Requirement: a fact the derivation cannot read is refused, never

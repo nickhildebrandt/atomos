@@ -10,7 +10,9 @@
 //! the catalogue reads. A seed is a stanza of Debian's own index, one with
 //! every field the table keeps, and one cut short.
 //!
-//! Checksums: none.
+//! Checksums: the SHA-256 the verified release file names for the index,
+//! checked before it is read; the reader behind it called directly,
+//! `derived`.
 
 fn exercise(data: &[u8]) {
     if let Ok(table) = atomos_engine::index::derived(data) {
