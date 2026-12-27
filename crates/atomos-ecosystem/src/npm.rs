@@ -429,8 +429,8 @@ fn strongest(written: &str) -> Result<Integrity, Refusal> {
 }
 
 /// The `N` bytes `encoded`, standard base64 as Subresource Integrity
-/// writes a hash, read exactly: padded, and in the one form that is written
-/// back the same, the only one the workspace's decoder reads.
+/// writes a hash, read exactly: padded, and the canonical text alone, which
+/// [`atomos_cryptography::base64::decode`] takes and nothing else.
 fn decoded<const N: usize>(token: &str, encoded: &str) -> Result<[u8; N], Refusal> {
     let malformed = || Refusal::MalformedHash(token.to_owned());
     let bytes = atomos_cryptography::base64::decode(encoded).map_err(|_| malformed())?;
