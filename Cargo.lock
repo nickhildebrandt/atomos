@@ -2097,7 +2097,6 @@ dependencies = [
  "atomos-error",
  "atomos-ingress-definition",
  "atomos-journal",
- "atomos-netlink",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

@@ -51,7 +51,7 @@ pub(crate) fn about(fields: &[&str], kernel: &mut dyn Kernel) -> Option<Answer> 
 
 /// Four bytes of the kernel's randomness, which make an asking's hardware
 /// address one no asking before sent from.
-fn drawn() -> Result<[u8; 4], String> {
+pub(super) fn drawn() -> Result<[u8; 4], String> {
     drawn_from(std::path::Path::new("/dev/urandom"))
 }
 
@@ -78,24 +78,42 @@ fn judged(
     let port = kernel.port(interface).map_err(unasked)?;
     let mut on = Vec::new();
     for (card, at) in kernel.cards(&port).map_err(unasked)? {
-        let [a, b, c, d] = fresh().map_err(unasked)?;
-        let hardware = made_up([0x02, 0x4a, a, b, c, d]);
-        let frame = tagged(&discovery(hardware, at), vlan);
-        let records = kernel.tried(&frame, at).map_err(unasked)?;
-        let own = source(number, hardware);
-        if !records.iter().any(|class| class.contains(&own)) {
-            return Err(format!(
-                "a DHCP discovery tagged {vlan} arriving on {card} is judged as none of \
-                 {interface}'s: the program recorded nothing of it under the network's number \
-                 {number}"
-            ));
-        }
-        on.push(format!("{card} ({at})"));
+        let shown = format!("{card} ({at})");
+        judged_on((card, at), interface, (number, vlan), kernel, fresh)?;
+        on.push(shown);
     }
     Ok(format!(
         "a DHCP discovery tagged {vlan} recorded under the network's number {number} on {}",
         on.join(", ")
     ))
+}
+
+/// The frame of the VLAN `vlan` -- a priority tag where it is 0, which the
+/// program reads through as the kernel does -- judged as the network
+/// numbered `number`, `interface`'s, arriving on the interface `card` at
+/// the index `at`, sent from a hardware address of `fresh` bytes.
+pub(super) fn judged_on(
+    (card, at): (String, u32),
+    interface: &str,
+    (number, vlan): (u32, u16),
+    kernel: &mut dyn Kernel,
+    fresh: &mut dyn FnMut() -> Result<[u8; 4], String>,
+) -> Result<(), String> {
+    let unasked = |why: String| format!("not asked: {why}");
+    let [a, b, c, d] = fresh().map_err(unasked)?;
+    let hardware = made_up([0x02, 0x4a, a, b, c, d]);
+    let frame = tagged(&discovery(hardware, at), vlan);
+    let records = kernel.tried(&frame, at).map_err(unasked)?;
+    let own = source(number, hardware);
+    if records.iter().any(|class| class.contains(&own)) {
+        Ok(())
+    } else {
+        Err(format!(
+            "a DHCP discovery tagged {vlan} arriving on {card} is judged as none of \
+             {interface}'s: the program recorded nothing of it under the network's number \
+             {number}"
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -150,6 +168,10 @@ mod tests {
             Err("not asked".to_owned())
         }
 
+        fn refused(&mut self, _: u32) -> Result<Option<String>, String> {
+            Err("not asked".to_owned())
+        }
+
         fn verdicts(
             &mut self,
             _: &[[u8; 6]],
@@ -187,7 +209,7 @@ mod tests {
         assert!(kernel.tried.iter().all(|(length, _)| *length > 60));
         // Nothing else of the kernel's is asked.
         assert!(kernel.tag().is_err() && kernel.digest().is_err());
-        assert!(kernel.shown("eth1").is_err());
+        assert!(kernel.shown("eth1").is_err() && kernel.refused(5).is_err());
         assert!(kernel.verdicts(&[], &mut std::iter::empty()).is_err());
     }
 

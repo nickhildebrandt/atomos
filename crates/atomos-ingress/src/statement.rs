@@ -8,7 +8,7 @@
 use std::io::Write as _;
 use std::path::Path;
 
-use atomos_ingress_definition::protected::{FILE, written};
+use atomos_ingress_definition::protected::{FILE, REFUSED, refusal, written};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// The statement that the program protects the network of `interface` on
@@ -46,11 +46,53 @@ pub fn withdraw(directory: &Path, interface: &str) -> Result<(), std::io::Error>
     }
 }
 
+/// The statement that the run for the card `name`
+/// ([`card_name`](atomos_ingress_definition::units::card_name)), at the
+/// index `card`, was refused, and `reason`, written whole into its
+/// directory under `directory`, of its name -- the card unit's runtime
+/// directory, which systemd takes away as the card goes -- readable by
+/// everybody (0644), as a network's.
+///
+/// # Errors
+///
+/// Where the directory is not there or not written.
+pub fn refuse(directory: &Path, name: &str, card: u32, reason: &str) -> Result<(), std::io::Error> {
+    replace(
+        &directory.join(name).join(REFUSED),
+        Attributes::mode(STATED),
+        Existing::Replaced,
+        |mut file| file.write_all(refusal(card, reason).as_bytes()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use atomos_ingress_definition::protected::FILE;
+    use atomos_ingress_definition::protected::{FILE, REFUSED, read_refusal};
 
-    use super::{state, withdraw};
+    use super::{refuse, state, withdraw};
+
+    /// Verifies: REQ-FIREWALL-221. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_card_s_refusal_is_stated_whole_for_everybody() {
+        let root = tempfile::tempdir().expect("a directory");
+        let directory = root.path().join("cards");
+        let name = "bond-2";
+        std::fs::create_dir_all(directory.join(name)).expect("a runtime directory");
+        refuse(&directory, name, 6, "the kernel refused the link").expect("stated");
+        let path = directory.join(name).join(REFUSED);
+        let text = std::fs::read_to_string(&path).expect("stated");
+        assert_eq!(
+            read_refusal(&text),
+            Ok((6, "the kernel refused the link".to_owned()))
+        );
+        let mode = std::fs::metadata(&path).expect("stated").permissions();
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&mode) & 0o7777,
+            0o644
+        );
+        // No runtime directory: no unit of the card's to keep it.
+        assert!(refuse(&directory, "bond-9", 6, "why").is_err());
+    }
 
     #[test]
     fn a_statement_is_written_whole_for_everybody_and_withdrawn() {

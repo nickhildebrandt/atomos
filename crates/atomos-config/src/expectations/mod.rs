@@ -84,14 +84,14 @@ pub use hardening::{
     DHCP_EXPOSURE, DRAWING_EXPOSURE, DRAWING_UNIT, DYNDNS_EXPOSURE, Debt, ENGINE_EXPOSURE,
     Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_EXPOSURE, GREETER_SESSION_CLASS,
     GREETER_SESSION_EXPOSURE, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
-    HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CARDS_EXPOSURE, INGRESS_CLIENTS_EXPOSURE,
-    INGRESS_EXPOSURE, K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE,
-    MASKED_GENERATORS, MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS,
-    POLKIT_PACKAGE, POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT,
-    REFLECT_MDNS_EXPOSURE, REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE,
-    RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT,
-    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, SessionKind, TELEMETRY_EXPOSURE,
+    HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
+    K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, MASKED_GENERATORS,
+    MASKED_UNITS, NAMING, NAMING_EXPOSURE, NOTHING_DENIED, PERSON_UNITS, POLKIT_PACKAGE,
+    POWER_EXPOSURE, POWER_UNIT, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE,
+    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT,
+    Researched, SCAN_EXPOSURE, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
+    SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE,
+    SUPPLICANT_EXPOSURE, SYSTEMD_READ_AT, SessionKind, TELEMETRY_EXPOSURE,
     TELEMETRY_METRICS_EXPOSURE, TELEMETRY_PROVIDER_EXPOSURE, THREATS_EXPOSURE,
     THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
     TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
@@ -718,18 +718,6 @@ pub enum Check {
         /// The script, run by `sh -c` as root, that has NetworkManager take
         /// it down and make it again.
         remaking: String,
-    },
-    /// The first card of the bond the network of `interface` arrives on
-    /// taken off its bus and found again, the bond staying on the cards
-    /// left: once the card is back in the bond, the program runs on every
-    /// card of it, the new one among them, while the network's unit --
-    /// kept on while the machine runs -- was reloaded, not started again,
-    /// and every network's Kea ran on in its start (decision 0086, amended
-    /// 2026-12-24).
-    IngressBondCard {
-        /// The interface, a network's that Kea serves on a bond of two
-        /// cards or more.
-        interface: String,
     },
     /// Once the machine has settled, no process of atomos's units but the
     /// daemon's own holds `CAP_BPF`, and the units that load and attach the
@@ -1979,6 +1967,19 @@ pub fn releasing(interface: &str) -> String {
         DropIn::new(&unit, HELD_BACK_DROP_IN).file(),
         restarted(&unit, Restart::Waited)
     )
+}
+
+/// What the test daemon's `card-returned` is asked on `config`'s machine
+/// -- the network, its number, its VLAN or 0, and the card by its socket
+/// and by its name --
+/// by a test of the machine's own in the QEMU test of the router alone,
+/// never by a claim an image carries: it has the kernel refuse a card's
+/// unit's run, which takes the program off the card (D-20261224-1421,
+/// decision 0086 as amended 2026-12-24). None where no network Kea serves
+/// is on a bond of two cards or more.
+#[must_use]
+pub fn card_returning(config: &Config) -> Option<[String; 5]> {
+    ingress::card_returning(config)
 }
 
 /// What [`holding_back`]'s drop-in is named.
