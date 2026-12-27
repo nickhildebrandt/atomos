@@ -50,6 +50,9 @@ use atomos_qemu::monitor;
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_secret::SecretBox;
+use atomos_syscall_process::supervision::{
+    Deadline, Environment, Program, Started, Streams, Waited,
+};
 
 use super::ended::daemon_ended;
 
@@ -1108,10 +1111,11 @@ impl Drop for Emulator {
     reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
 )]
 fn qemu(described: &machine::Machine, errors: File) -> Result<Command, machine::Error> {
-    let mut qemu = Command::new(QEMU);
-    qemu.args(described.arguments()?)
+    let mut qemu = Program::new(QEMU, Environment::Machine)
+        .args(described.arguments()?)
         .current_dir(&described.directory)
-        .stdin(Stdio::null())
+        .command();
+    qemu.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(errors);
     Ok(qemu)
@@ -1139,9 +1143,10 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     let listening = tpm
         .listening()
         .with_context(|| format!("listening on {}", tpm.socket().display()))?;
-    let process = Command::new(SWTPM)
+    let process = Program::new(SWTPM, Environment::Machine)
         .args(tpm.emulator())
         .current_dir(tpm.directory())
+        .command()
         // Its control channel: the socket bound for it, which QEMU can
         // connect to from now on.
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(listening)))
@@ -1165,15 +1170,10 @@ fn emulated(tpm: Tpm) -> Result<Emulator, Error> {
     reason = "atomos test's machine -- QEMU and the TPM's emulator -- started by the tester itself, a product's program and no test's (§3's clause for the testing programs)"
 )]
 fn manufactured(tpm: &Tpm, patience: Duration) -> Result<(), Error> {
-    let setup = Command::new(SWTPM_SETUP)
+    let setup = Program::new(SWTPM_SETUP, Environment::only(MANUFACTURING_ENVIRONMENT))
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
-        .env_clear()
-        .envs(MANUFACTURING_ENVIRONMENT)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(logged(tpm)?)
-        .spawn();
+        .start(Streams::Into(logged(tpm)?), |_| {});
     ended(setup, &tpm.log(), patience)
         .with_context(|| format!("{SWTPM_SETUP} manufacturing {}", tpm.state().display()))
 }
@@ -1192,42 +1192,31 @@ fn logged(tpm: &Tpm) -> Result<File, Error> {
 }
 
 /// Wait for the program `started` to end well, for at most `patience`, and
-/// stop it where it does not.
+/// stop it where it does not: the runner's wait, its end heard on its
+/// pidfd, and its group ended at the bound.
 ///
 /// # Errors
 ///
 /// It did not start, it ended otherwise, or `patience` ran out: with what it
 /// said in `log`.
 fn ended(
-    started: Result<Child, std::io::Error>,
+    started: Result<Started, std::io::Error>,
     log: &Path,
     patience: Duration,
 ) -> Result<(), Error> {
     let mut program = started.context("starting it")?;
-    let deadline = Instant::now() + patience;
     let said = || said_last(&std::fs::read_to_string(log).unwrap_or_default(), "it said");
-    loop {
-        if let Some(status) = program.try_wait().context("asking whether it ended")? {
-            if status.success() {
-                return Ok(());
-            }
-            bail!("it ended ({status}){}", said());
-        }
-        if Instant::now() > deadline {
-            let _ = program.kill();
-            let _ = program.wait();
-            bail!(
-                "it did not end in {}{}",
-                atomos_output::duration(patience),
-                said()
-            );
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the program's end; the event would be its pidfd, waited on until \
-                      the deadline"
-        )]
-        std::thread::sleep(Duration::from_millis(20));
+    match program
+        .wait(&mut Deadline::within(patience), None)
+        .context("waiting for its end")?
+    {
+        Waited::Exited(exit) if exit.success() => Ok(()),
+        Waited::Exited(exit) => bail!("it ended ({exit}){}", said()),
+        Waited::Overran | Waited::Interrupted(_) | Waited::Stopped | Waited::Excess => bail!(
+            "it did not end in {}{}",
+            atomos_output::duration(patience),
+            said()
+        ),
     }
 }
 
@@ -1266,6 +1255,8 @@ pub(super) mod tests {
     use atomos_qemu::tpm::Tpm;
     use atomos_qemu::verdict::Verdict;
     use atomos_secret::SecretBox;
+    use atomos_syscall_process::supervision::Streams;
+    use atomos_testkit::run::program;
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -2756,10 +2747,12 @@ pub(super) mod tests {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let log = temporary.path().join("gw.tpm.log");
         let started = |script: &str| {
-            atomos_testkit::run::command("sh")
+            program("/bin/sh")
                 .args(["-c", script])
-                .stderr(std::fs::File::create(&log).expect("the log"))
-                .spawn()
+                .start(
+                    Streams::Into(std::fs::File::create(&log).expect("the log")),
+                    |_| {},
+                )
                 .expect("sh runs")
         };
         let refused = super::ended(
@@ -2782,7 +2775,7 @@ pub(super) mod tests {
             "it ended well"
         );
         // And one that never started: said so, with why.
-        let never = atomos_testkit::run::command(temporary.path().join("nothing")).spawn();
+        let never = program(temporary.path().join("nothing")).start(Streams::Discarded, |_| {});
         let refused = atomos_error::said(
             super::ended(never, &log, Timeout::Answer.duration())
                 .expect_err("not started")
@@ -2797,11 +2790,11 @@ pub(super) mod tests {
     #[test]
     fn a_program_that_does_not_end_is_stopped_once_its_patience_is_spent() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let program = atomos_testkit::run::command("sleep")
+        let program = program("/bin/sleep")
             .arg("60")
-            .spawn()
+            .start(Streams::Discarded, |_| {})
             .expect("sleep runs");
-        let pid = program.id();
+        let pid = program.id().expect("running").as_raw_nonzero();
         let refused = super::ended(
             Ok(program),
             &temporary.path().join("nothing.log"),

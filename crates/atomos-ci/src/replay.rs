@@ -44,12 +44,12 @@ use std::fmt;
 use std::fs::File;
 use std::io::Write as _;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use atomos_conformance::Tree;
+use atomos_syscall_process::supervision::{self, Exit, Said, Stop, Waited};
 
-use crate::process::{self, Exit, Program, Said, Waited};
+use crate::process::Program;
 use crate::run::Outcome;
 
 /// The fuzz workspace's manifest, from the repository's root.
@@ -147,13 +147,15 @@ pub enum Failure {
 ///
 /// # Errors
 ///
-/// [`process::Error::Start`], [`process::Error::Wait`],
-/// [`process::Error::Interrupted`] and [`process::Error::Stopped`], as
+/// [`supervision::Error::Start`], [`supervision::Error::Wait`],
+/// [`supervision::Error::Interrupted`] and [`supervision::Error::Stopped`], as
 /// they came.
-pub fn verdict(answered: Result<Said, process::Error>) -> Result<Option<Failure>, process::Error> {
+pub fn verdict(
+    answered: Result<Said, supervision::Error>,
+) -> Result<Option<Failure>, supervision::Error> {
     let said = match answered {
         Ok(said) => said,
-        Err(process::Error::Overran { .. }) => return Ok(Some(Failure::Timeout(Bound::Clock))),
+        Err(supervision::Error::Overran { .. }) => return Ok(Some(Failure::Timeout(Bound::Clock))),
         Err(error) => return Err(error),
     };
     let how = match said.exit {
@@ -359,7 +361,7 @@ pub struct Setting {
     /// it starts inherits -- the run's, as `cargo xtask job replay/corpus` runs it.
     pub jobserver: Option<jobserver::Client>,
     /// Set once the job is asked to end.
-    pub stop: Arc<AtomicBool>,
+    pub stop: Arc<Stop>,
 }
 
 impl Setting {
@@ -421,7 +423,9 @@ pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
                 .output(bounds.clock);
             let failure = match verdict(answered) {
                 Ok(failure) => failure,
-                Err(process::Error::Interrupted { .. } | process::Error::Stopped { .. }) => {
+                Err(
+                    supervision::Error::Interrupted { .. } | supervision::Error::Stopped { .. },
+                ) => {
                     said(&mut log, &findings);
                     return Outcome::Cancelled;
                 }
@@ -519,14 +523,17 @@ fn built(
     let mut started = program
         .start(log, setting.jobserver.as_ref())
         .map_err(std::io::Error::other)?;
-    let why = match started.wait(within, Some(&setting.stop))? {
+    let why = match started.wait(
+        &mut atomos_syscall_process::supervision::Deadline::within(within),
+        Some(&setting.stop),
+    )? {
         Waited::Exited(exit) if exit.success() => return Ok(Ok(())),
         Waited::Interrupted(_) | Waited::Stopped => return Ok(Err(Outcome::Cancelled)),
         Waited::Exited(exit) => format!(
             "the fuzz targets do not build: cargo ended with status {}; what it said is above",
             exit.status()
         ),
-        Waited::Overran => format!(
+        Waited::Overran | Waited::Excess => format!(
             "the fuzz targets' build ran past {} s and was ended",
             within.as_secs()
         ),
@@ -550,9 +557,9 @@ fn failed(log: &mut File, why: String) -> Outcome {
 #[cfg(test)]
 mod tests {
     use atomos_conformance::Tree;
+    use atomos_syscall_process::supervision::{self, Exit, Said};
 
     use super::{BOUNDS, Bound, CLOCK, Failure, Finding, last_words, targets, verdict};
-    use crate::process::{self, Exit, Said};
 
     /// What a target said and how it ended, as `Program::output` answers.
     fn said(exit: Exit, errors: &str) -> Said {
@@ -574,9 +581,10 @@ mod tests {
             verdict(Ok(said(Exit::Signal(super::PROCESSOR_EXCEEDED), ""))).ok(),
             Some(Some(Failure::Timeout(Bound::Processor)))
         );
-        let overran = Err(process::Error::Overran {
+        let overran = Err(supervision::Error::Overran {
             program: "prlimit".to_owned(),
             within: CLOCK,
+            said: Vec::new(),
         });
         assert_eq!(
             verdict(overran).ok(),
@@ -600,10 +608,10 @@ mod tests {
         );
         // Ended with its job, or never started: no verdict on the input.
         for error in [
-            process::Error::Stopped {
+            supervision::Error::Stopped {
                 program: "prlimit".to_owned(),
             },
-            process::Error::Interrupted {
+            supervision::Error::Interrupted {
                 program: "prlimit".to_owned(),
                 signal: 15,
             },

@@ -41,8 +41,9 @@ use std::process::Stdio;
 use std::time::Instant;
 
 use atomos_ci::conservation;
-use atomos_ci::process::{Exit, Program};
+use atomos_ci::process::Program;
 use atomos_ci::shares;
+use atomos_syscall_process::supervision::Exit;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 

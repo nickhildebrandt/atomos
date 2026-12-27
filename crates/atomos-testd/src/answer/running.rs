@@ -3,11 +3,17 @@
 //! Running a program a claim asks: what it printed and what it complained
 //! of beside it, within how long it is given
 //! ([`atomos_test_world::patience`]), and a
-//! program kept running to be talked to; and `date`, asked of a zone.
-
-use std::process::Command;
+//! program kept running to be talked to; and `date`, asked of a zone. Each
+//! is started by the one runner (`atomos_syscall_process::supervision`):
+//! in a process group of its own, which is ended with it where it runs
+//! past its patience or a program kept running is dropped -- what it
+//! started with it -- in the machine's own environment, the machine the
+//! daemon answers for.
 
 use atomos_error::said;
+use atomos_syscall_process::supervision::{
+    Bound, Deadline, Environment, Error, Exit, Program, Started, Streams, Waited,
+};
 use atomos_test_world::patience::patience_of;
 
 /// The kernel's out-of-memory weight of every program the daemon starts:
@@ -52,7 +58,7 @@ fn weighs() -> bool {
 /// -- a path that is no file, or a name no directory of `$PATH` holds -- so
 /// that a program not there is told apart from one that failed, though the
 /// program the daemon starts is first itself.
-fn weighed(program: &str, arguments: &[&str]) -> Result<Command, std::io::Error> {
+fn weighed(program: &str, arguments: &[&str]) -> Result<Program, std::io::Error> {
     let there = |path: &std::path::Path| path.is_file();
     let found = if program.contains('/') {
         there(std::path::Path::new(program))
@@ -68,21 +74,19 @@ fn weighed(program: &str, arguments: &[&str]) -> Result<Command, std::io::Error>
 }
 
 /// `program` with `arguments`, started through [`ITSELF`] as [`WEIGHED`] at
-/// [`WEIGHT`] where `weighed` -- or as it is.
+/// [`WEIGHT`] where `weighed` -- or as it is; in the machine's own
+/// environment, by the one runner.
 #[expect(
     clippy::disallowed_methods,
     reason = "what the in-image daemon asks the machine it answers for, a product's program and no test's: on that machine its buses are the machine's own"
 )]
-fn weighed_by(weighed: bool, program: &str, arguments: &[&str]) -> Command {
-    let mut command = if weighed {
-        let mut command = Command::new(ITSELF);
-        command.args([WEIGHED, &WEIGHT.to_string(), program]);
-        command
+fn weighed_by(weighed: bool, program: &str, arguments: &[&str]) -> Program {
+    let started = if weighed {
+        Program::new(ITSELF, Environment::Machine).args([WEIGHED, &WEIGHT.to_string(), program])
     } else {
-        Command::new(program)
+        Program::new(program, Environment::Machine)
     };
-    command.args(arguments);
-    command
+    started.args(arguments)
 }
 
 /// [`WEIGHED`]: told a weight, a program and its arguments, the process
@@ -104,7 +108,10 @@ pub(crate) fn weighed_run(arguments: &[String]) -> Result<std::convert::Infallib
         .map_err(|_| format!("{weight} is no weight"))?;
     std::fs::write("/proc/self/oom_score_adj", weight.to_string())
         .map_err(|error| format!("the weight {weight} could not be taken: {}", said(&error)))?;
-    let error = Command::new(program).args(rest).exec();
+    let error = Program::new(program, Environment::Machine)
+        .args(rest)
+        .command()
+        .exec();
     Err(format!("{program} could not be run: {}", said(&error)))
 }
 
@@ -120,84 +127,62 @@ pub(super) fn output_of(argv: &[&str]) -> Result<Ran, String> {
 
 /// A program that runs until it is dropped: what the prober keeps going while
 /// it asks -- the DHCP server of a network the machine joins, the listeners a
-/// probe reaches -- and a program the daemon talks to ([`talk_to`]).
+/// probe reaches -- and a program the daemon talks to ([`talk_to`]). Dropped,
+/// its group is ended and it is reaped.
 #[derive(Debug)]
-pub(crate) struct Running(std::process::Child);
-
-/// How often [`Running::waited`] looks whether its program has ended: a
-/// tenth of a millisecond, below what a cold start is told apart by.
-const ENDING_LOOKED_FOR: std::time::Duration = std::time::Duration::from_micros(100);
+pub(crate) struct Running(Started);
 
 impl Running {
-    /// Its process's id: whether it is still there is the kernel's to say.
+    /// Its process's id, until it is reaped: whether it is still there is
+    /// the kernel's to say.
     pub(crate) fn id(&self) -> u32 {
-        self.0.id()
+        self.0
+            .id()
+            .map_or(0, |pid| pid.as_raw_nonzero().get().cast_unsigned())
     }
 
     /// Its standard input, where [`talk_to`] gave it one that is not taken
     /// yet.
     pub(crate) fn input(&mut self) -> Option<impl std::io::Write + Send + 'static> {
-        self.0.stdin.take()
+        self.0.take_input()
     }
 
     /// Its standard output, the same.
     pub(crate) fn output(&mut self) -> Option<impl std::io::Read + Send + 'static> {
-        self.0.stdout.take()
+        self.0.take_output()
     }
 
     /// Its standard error, the same: what it complained of, read once it
     /// ended, since nothing empties it before.
     pub(crate) fn errors(&mut self) -> Option<impl std::io::Read + Send + 'static> {
-        self.0.stderr.take()
+        self.0.take_errors()
     }
 
     /// Waited for until it ends by itself, `patience` at most: how it
-    /// ended, as the kernel says it, or none where it has not ended by
-    /// then -- it is killed and reaped as it is dropped. A program whose
-    /// end the kernel cannot say is waited for as one that has not ended.
-    /// What a program started to be timed is asked; the time is known to
-    /// within [`ENDING_LOOKED_FOR`].
-    pub(crate) fn waited(
-        mut self,
-        patience: std::time::Duration,
-    ) -> Option<std::process::ExitStatus> {
-        let deadline = std::time::Instant::now() + patience;
-        loop {
-            if let Ok(Some(status)) = self.0.try_wait() {
-                return Some(status);
-            }
-            if std::time::Instant::now() >= deadline {
-                return None;
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the program's end every ENDING_LOOKED_FOR within its patience; the event would be its pidfd turning readable (pidfd_open(2), poll(2) bounded by the patience)"
-            )]
-            std::thread::sleep(ENDING_LOOKED_FOR);
+    /// ended, or none where it has not ended by then -- its group is ended
+    /// then. What a program started to be timed is asked: the wait is woken
+    /// by its end, its pidfd turning readable, so that the time is the
+    /// kernel's to within a wake-up.
+    pub(crate) fn waited(mut self, patience: std::time::Duration) -> Option<Exit> {
+        match self.0.wait(&mut Deadline::within(patience), None) {
+            Ok(Waited::Exited(exit)) => Some(exit),
+            _ => None,
         }
     }
 
     /// How it ended, said, where it has: none while it runs.
     pub(crate) fn ended(&mut self) -> Option<String> {
-        self.0
-            .try_wait()
-            .ok()
-            .flatten()
-            .map(|status| status.to_string())
-    }
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
+        if !self.0.ended().ok()? {
+            return None;
+        }
+        self.0.waited().ok().map(|exit| exit.to_string())
     }
 }
 
 /// Start `argv`, which runs until what is answered is dropped. Nothing it
 /// says is read: a program kept running is asked through what it serves.
 pub(crate) fn start(argv: &[&str]) -> Result<Running, String> {
-    started(argv, std::process::Stdio::null)
+    started(argv, Streams::Discarded, false)
 }
 
 /// Start `argv` to be talked to, a line at a time: its standard input,
@@ -205,14 +190,21 @@ pub(crate) fn start(argv: &[&str]) -> Result<Running, String> {
 /// [`Running::output`], [`Running::errors`]). It runs until what is
 /// answered is dropped.
 pub(crate) fn talk_to(argv: &[&str]) -> Result<Running, String> {
-    started(argv, std::process::Stdio::piped)
+    started(argv, Streams::Piped, true)
 }
 
-/// `argv` started, its standard input, output and error each `pipe`.
-fn started(argv: &[&str], pipe: fn() -> std::process::Stdio) -> Result<Running, String> {
+/// `argv` started as the daemon starts every program ([`weighed`]), its
+/// output where `streams` says, its standard input a pipe of the daemon's
+/// where `talked_to`.
+fn started(argv: &[&str], streams: Streams, talked_to: bool) -> Result<Running, String> {
     let (program, arguments) = argv.split_first().ok_or("nothing to start")?;
-    weighed(program, arguments)
-        .and_then(|mut command| command.stdin(pipe()).stdout(pipe()).stderr(pipe()).spawn())
+    let mut command = weighed(program, arguments)
+        .map_err(|error| format!("{program} could not be started: {}", said(&error)))?;
+    if talked_to {
+        command = command.input_kept();
+    }
+    command
+        .start(streams, |_| {})
         .map(Running)
         .map_err(|error| format!("{program} could not be started: {}", said(&error)))
 }
@@ -253,70 +245,37 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
 }
 
 /// `argv` run once, within `patience`: how it ended, and what it said.
+/// Past its patience its group is ended -- what it started with it -- and
+/// what it said is read to its end within the same patience.
 pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
-    use std::io::Read as _;
-    use std::process::Stdio;
-
     let (program, arguments) = argv
         .split_first()
         .ok_or("a command with no program in it")?;
-    let mut child = weighed(program, arguments)
-        .and_then(|mut command| {
-            command
-                .stdin(Stdio::null())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-        })
+    let command = weighed(program, arguments)
         .map_err(|error| format!("{program} could not be run: {}", said(&error)))?;
-
-    // Read while it runs: a program that fills a pipe nobody empties waits
-    // for ever, and so would this.
-    let drain = |pipe: Option<Box<dyn std::io::Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut said = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut said);
-            }
-            said
-        })
-    };
-    let out = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<_>));
-    let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<_>));
-
-    let started = std::time::Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().ok().flatten() {
-            break status;
+    match command.output(Bound::Within(patience), None) {
+        Ok(ran) => {
+            let printed = String::from_utf8_lossy(&ran.output).into_owned();
+            let mut said = printed.clone();
+            said.push_str(&String::from_utf8_lossy(&ran.errors));
+            Ok(Ran {
+                worked: ran.exit.success(),
+                status: ran.exit.to_string(),
+                printed,
+                said,
+                whole: true,
+            })
         }
-        if started.elapsed() > patience {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!(
-                "{} did not answer within {} seconds",
-                argv.join(" "),
-                patience.as_secs()
-            ));
+        Err(Error::Start { source, .. }) => {
+            Err(format!("{program} could not be run: {}", said(&source)))
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the program's end, every 10 ms within its patience; the event \
-                      would be its pidfd turning readable (pidfd_open(2), poll(2) bounded by the \
-                      patience)"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    };
-
-    let printed = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
-    let mut said = printed.clone();
-    said.push_str(&String::from_utf8_lossy(&stderr.join().unwrap_or_default()));
-    Ok(Ran {
-        worked: status.success(),
-        status: status.to_string(),
-        printed,
-        said,
-        whole: true,
-    })
+        Err(Error::Overran { .. }) => Err(format!(
+            "{} did not answer within {} seconds",
+            argv.join(" "),
+            patience.as_secs()
+        )),
+        Err(error) => Err(format!("{}: {}", argv.join(" "), said(&error))),
+    }
 }
 
 /// `date` asked for the offset and the abbreviation of the zone `zone`
@@ -325,25 +284,108 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
 /// -- a `TZ` of the caller's was taken for the machine's, and the claim
 /// failed in a test run under another zone (the flake hunt, 2026-12-21).
 /// Weighed as every program the daemon starts ([`weighed_by`]).
-pub(super) fn dated(zone: Option<&str>) -> Command {
+pub(super) fn dated(zone: Option<&str>) -> Program {
     // Seconds are deliberately absent: the two runs are not simultaneous.
-    let mut date = weighed_by(weighs(), "date", &["+%z %Z"]);
+    let date = weighed_by(weighs(), "date", &["+%z %Z"]);
     match zone {
         Some(zone) => date.env("TZ", zone),
         None => date.env_remove("TZ"),
-    };
-    date
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::process::{PidfdFlags, pidfd_open};
+    use atomos_syscall::time::Timespec;
+    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::process::Pid;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::ran_once;
+
+    /// How long a command that runs on is given here.
+    const SHORT: Duration = Duration::from_millis(300);
+
+    /// How long a command that starts a child is given here: far past what
+    /// the shell takes to start it and say its ID, on a loaded machine.
+    const STARTS: Duration = Duration::from_secs(2);
+
+    /// Requirement: what a claim's command starts never outlives its
+    /// patience -- the in-image daemon runs it on the machine under test,
+    /// where a child left behind runs on beside every claim after it.
+    /// Technique: state transition, a command that starts a child of its
+    /// own and runs past its patience. Oracle: `pidfd_open(2)` -- the child is
+    /// gone, or its pidfd says it ended, once the answer is given.
+    #[test]
+    fn a_command_past_its_patience_ends_with_what_it_started() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let file = directory.path().join("child");
+        let script = format!("sleep 60 & echo $! >{}; exec sleep 60", file.display());
+        let began = Instant::now();
+        let why = ran_once(&["/bin/sh", "-c", &script], STARTS).expect_err("it ran on");
+        assert!(began.elapsed() >= STARTS);
+        assert_eq!(
+            why,
+            format!("/bin/sh -c {script} did not answer within 2 seconds")
+        );
+        // Its group's kill is delivered, not done, when the answer is
+        // given: the child's end is waited for, by its pidfd.
+        let child = std::fs::read_to_string(&file).expect("its child's ID");
+        let pid = child
+            .trim()
+            .parse()
+            .ok()
+            .and_then(Pid::from_raw)
+            .expect("an ID");
+        match pidfd_open(pid, PidfdFlags::empty()) {
+            Err(errno) => assert_eq!(errno, Errno::SRCH, "{child}"),
+            Ok(pidfd) => {
+                let mut ended = [PollFd::new(&pidfd, PollFlags::IN)];
+                let within = Timespec {
+                    tv_sec: i64::try_from(Timeout::Answer.duration().as_secs()).expect("seconds"),
+                    tv_nsec: 0,
+                };
+                assert_eq!(poll(&mut ended, Some(&within)), Ok(1), "its child runs on");
+            }
+        }
+    }
+
+    /// Requirement: a command that ends is answered with how it ended and
+    /// what it said on each stream, apart. Technique: example. Oracle: the
+    /// shell's status and words.
+    #[test]
+    fn a_command_is_answered_with_how_it_ended_and_what_it_said() {
+        let ran = ran_once(
+            &["/bin/sh", "-c", "echo said; echo complained >&2; exit 3"],
+            Timeout::Answer.duration(),
+        )
+        .expect("it ran");
+        assert!(!ran.worked);
+        assert_eq!(ran.status(), "exit status: 3");
+        assert_eq!(
+            (ran.printed.as_str(), ran.complained()),
+            ("said\n", "complained\n")
+        );
+        assert_eq!(
+            ran_once(&[], SHORT).map(|ran| ran.status),
+            Err("a command with no program in it".to_owned())
+        );
+        assert!(
+            ran_once(&["/nonexistent/program"], SHORT)
+                .is_err_and(|why| why.starts_with("/nonexistent/program could not be run"))
+        );
+    }
+
     /// Requirement: the daemon starts every program through itself as
     /// `weighed`, at [`super::WEIGHT`], its arguments after the program's
     /// name -- the daemon out of the killer's reach, what it starts not
     /// (the coordinator's mend of 2026-12-27); a process not told to weigh
     /// starts the program as it is. Technique: partition (weighed, not).
-    /// Oracle: the command's own program and arguments, as `Command` keeps
-    /// them; what the subcommand does is the daemon's `tests/weighed.rs`.
+    /// Oracle: the command's own program and arguments, as the runner's
+    /// `Command` keeps them; what the subcommand does is the daemon's `tests/weighed.rs`.
     #[test]
     fn a_program_is_started_through_the_daemon_itself_at_its_weight() {
         let words = |command: &std::process::Command| {
@@ -353,11 +395,11 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(
-            words(&super::weighed_by(true, "cat", &["-A", "a file"])),
+            words(&super::weighed_by(true, "cat", &["-A", "a file"]).command()),
             ["/proc/self/exe", "weighed", "0", "cat", "-A", "a file"]
         );
         assert_eq!(
-            words(&super::weighed_by(false, "cat", &["-A", "a file"])),
+            words(&super::weighed_by(false, "cat", &["-A", "a file"]).command()),
             ["cat", "-A", "a file"]
         );
         assert_eq!(super::WEIGHT, 0, "every program at any process's weight");

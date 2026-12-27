@@ -94,6 +94,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 
 use crate::Errno;
 
+pub(crate) mod event;
 pub(crate) mod file;
 pub(crate) mod memory;
 pub(crate) mod netdevice;
@@ -525,6 +526,12 @@ mod tests {
         "Sync for Region",
         "a part's bytes",
         "a part's bytes written",
+        // the first noted signal told by one byte, `write(2)` in the
+        // handler, so that a wait for a program polls it beside the
+        // program's pidfd (decision 0200, roadmap M0.294). `ppoll` and
+        // `pidfd_open` moved here from atomos-syscall's `raw/`, their one
+        // wrapper beneath its typed front: counted where they lie now.
+        "the noted signal's write",
     ];
 
     #[test]

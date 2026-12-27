@@ -37,12 +37,6 @@ pub(crate) fn getegid() -> u32 {
     unsafe { libc::getegid() }
 }
 
-/// `pidfd_open(2)`, through `syscall(2)`.
-pub(crate) fn pidfd_open(pid: i32, flags: u32) -> Result<OwnedFd, Errno> {
-    // SAFETY: SC-16; SC-5 for what it returns.
-    owned_long(unsafe { libc::syscall(libc::SYS_pidfd_open, pid, flags) })
-}
-
 /// `getpid(2)`.
 pub(crate) fn getpid() -> i32 {
     // SAFETY: SC-16 -- no argument; it cannot fail.

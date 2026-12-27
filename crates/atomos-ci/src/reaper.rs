@@ -45,10 +45,11 @@ use atomos_syscall_process::process::{
     self, Pid, Signal, WaitId, WaitIdOptions, kill_process, kill_process_group, note_signals,
     noted_signal, times_noted, waitid,
 };
+use atomos_syscall_process::supervision::{Exit, GRACE};
 
 use crate::control_groups::{self, Hierarchy};
 use crate::orphans;
-use crate::process::{Exit, GRACE, Program, REAPER};
+use crate::process::{Program, REAPER};
 
 /// How often the reaper looks at its children.
 const LOOK: Duration = Duration::from_millis(25);
@@ -92,7 +93,7 @@ pub enum Error {
     Program(#[source] std::io::Error),
     /// The driver could not be started.
     #[error("the driver could not be started")]
-    Started(#[source] crate::process::Error),
+    Started(#[source] atomos_syscall_process::supervision::Error),
     /// The driver started has no process ID.
     #[error("the driver has no process ID")]
     Unnumbered,

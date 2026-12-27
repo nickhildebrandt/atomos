@@ -103,7 +103,7 @@ pub enum Error {
         program: String,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// A project's recipes were not built.
     #[error("the recipes of {} could not be built: {program} ended with {status}", project.display())]

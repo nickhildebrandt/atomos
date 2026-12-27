@@ -19,6 +19,8 @@
 //! its signal queued where an ignored one is dropped, and the kernel wakes
 //! another thread for it (`complete_signal`), whose epoll wait fails
 //! before the signal is found ignored. So [`poll`] and [`epoll::wait`]
+//! -- through atomos-syscall-process's `event`, the one wrapper of
+//! `poll(2)` and of the wait so held --
 //! keep the timeout by the monotonic clock from their call, and a wait a
 //! signal interrupts is made again with what is left: never sooner than
 //! its timeout, and later only by as long as the thread was kept from
@@ -27,9 +29,7 @@
 //! watches a signalfd ([`crate::signal::signalfd`]), as atomos-event-loop's
 //! sources do.
 
-use std::marker::PhantomData;
-use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd};
-use std::time::Instant;
+use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
@@ -95,32 +95,25 @@ pub fn eventfd(initial: u32, flags: EventfdFlags) -> Result<OwnedFd, Errno> {
 }
 
 /// One descriptor waited for, `struct pollfd`, borrowed for as long as the
-/// value lives.
+/// value lives: atomos-syscall-process's, the one wrapper's, typed.
 #[derive(Debug, Clone, Copy)]
-pub struct PollFd<'a> {
-    raw: libc::pollfd,
-    descriptor: PhantomData<BorrowedFd<'a>>,
-}
+pub struct PollFd<'a>(atomos_syscall_process::event::PollFd<'a>);
 
 impl<'a> PollFd<'a> {
     /// `file` waited for until it is ready for `events`.
     #[must_use]
     pub fn new(file: &'a impl AsFd, events: PollFlags) -> Self {
-        Self {
-            raw: libc::pollfd {
-                fd: file.as_fd().as_raw_fd(),
-                events: events.bits().cast_signed(),
-                revents: 0,
-            },
-            descriptor: PhantomData,
-        }
+        Self(atomos_syscall_process::event::PollFd::new(
+            file.as_fd(),
+            events.bits().cast_signed(),
+        ))
     }
 
     /// What it was ready for when [`poll`] returned: none where it timed
     /// out.
     #[must_use]
     pub fn revents(&self) -> PollFlags {
-        PollFlags::from_bits_retain(self.raw.revents.cast_unsigned())
+        PollFlags::from_bits_retain(self.0.revents().cast_unsigned())
     }
 }
 
@@ -134,34 +127,34 @@ impl<'a> PollFd<'a> {
 /// What the kernel answered: [`Errno::INVAL`] for a timeout out of range;
 /// never [`Errno::INTR`].
 pub fn poll(descriptors: &mut [PollFd<'_>], timeout: Option<&Timespec>) -> Result<usize, Errno> {
-    let mut raw: Vec<libc::pollfd> = descriptors
-        .iter()
-        .map(|descriptor| descriptor.raw)
-        .collect();
-    let ready = uninterrupted(timeout, |left| raw::event::ppoll(&mut raw, left))?;
-    for (descriptor, answered) in descriptors.iter_mut().zip(raw) {
-        descriptor.raw.revents = answered.revents;
+    let mut beneath: Vec<atomos_syscall_process::event::PollFd<'_>> =
+        descriptors.iter().map(|descriptor| descriptor.0).collect();
+    let ready = atomos_syscall_process::event::poll(&mut beneath, left_of(timeout))?;
+    for (descriptor, answered) in descriptors.iter_mut().zip(beneath) {
+        descriptor.0 = answered;
     }
     Ok(ready)
 }
 
 /// `wait` given `timeout`, and given what is left of it again each time a
-/// signal ends it first (`EINTR`): the one place a wait for descriptors is
-/// held to its timeout (the module's words), by the monotonic clock from
-/// the first call. A timeout that is no length is handed on as it is, for
-/// the kernel to refuse.
+/// signal ends it first (`EINTR`): atomos-syscall-process's
+/// `event::uninterrupted`, the one place a wait for descriptors is held to
+/// its timeout (the module's words), by the monotonic clock from the first
+/// call. A timeout that is no length is handed on as it is, for the kernel
+/// to refuse.
 fn uninterrupted<T>(
     timeout: Option<&Timespec>,
-    mut wait: impl FnMut(Option<&libc::timespec>) -> Result<T, Errno>,
+    wait: impl FnMut(Option<&libc::timespec>) -> Result<T, Errno>,
 ) -> Result<T, Errno> {
-    let started = Instant::now();
-    loop {
-        let left = timeout.map(|asked| asked.left_after(started.elapsed()).raw());
-        match wait(left.as_ref()) {
-            Err(Errno::INTR) => {}
-            answered => return answered,
-        }
-    }
+    atomos_syscall_process::event::uninterrupted(left_of(timeout), wait)
+}
+
+/// What is left of `timeout` after what has passed of a wait, as the
+/// kernel takes it: none where there is none.
+fn left_of(
+    timeout: Option<&Timespec>,
+) -> impl Fn(std::time::Duration) -> Option<libc::timespec> + '_ {
+    move |passed| timeout.map(|asked| asked.left_after(passed).raw())
 }
 
 #[cfg(test)]
@@ -346,16 +339,19 @@ pub(crate) mod tests {
     /// Technique: example, the breaker of a sender that sleeps until each
     /// moment in the order drawn, where one drawn later holds back every one
     /// after it. Oracle: one wait of the kernel's own, which nothing makes
-    /// again, ends with `EINTR` at the earlier moment, inside its timeout,
-    /// where the later moment falls after it.
+    /// again -- an epoll wait on nothing --, ends with `EINTR` at the earlier
+    /// moment, inside its timeout, where the later moment falls after it.
     #[test]
     fn moments_drawn_out_of_order_are_sent_earliest_first() {
+        use std::os::fd::AsFd as _;
+        let epoll = super::epoll::create().expect("an epoll");
         let sender = signalled_at(vec![
             Duration::from_millis(1500),
             Duration::from_millis(200),
         ]);
         let timeout = Timespec::from(Duration::from_secs(1)).raw();
-        let answered = crate::raw::event::ppoll(&mut [], Some(&timeout));
+        let mut none: [libc::epoll_event; 1] = [libc::epoll_event { events: 0, u64: 0 }];
+        let answered = crate::raw::event::epoll_pwait2(epoll.as_fd(), &mut none, Some(&timeout));
         sender.join().expect("the sender ended well");
         assert_eq!(answered, Err(Errno::INTR));
     }

@@ -45,10 +45,11 @@ use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::process::{Error, Program};
+use atomos_syscall_process::supervision::{Error, Stop};
+
+use crate::process::Program;
 use crate::replay::Setting;
 use crate::run::Outcome;
 
@@ -351,7 +352,7 @@ const CURL: [&str; 9] = [
 
 /// `url` fetched into `into` by `curl` as [`CURL`] says, within `within`
 /// and until `stop`.
-fn fetched(url: &str, into: &Path, within: Duration, stop: &Arc<AtomicBool>) -> Result<(), Unheld> {
+fn fetched(url: &str, into: &Path, within: Duration, stop: &Arc<Stop>) -> Result<(), Unheld> {
     let said = Program::new("curl")
         .args(CURL)
         .arg(into)
@@ -371,7 +372,7 @@ fn fetched(url: &str, into: &Path, within: Duration, stop: &Arc<AtomicBool>) -> 
 
 /// The SHA-256 of the file at `path`, as `sha256sum` says it, within
 /// `within` and until `stop`.
-fn summed(path: &Path, within: Duration, stop: &Arc<AtomicBool>) -> Result<String, Unheld> {
+fn summed(path: &Path, within: Duration, stop: &Arc<Stop>) -> Result<String, Unheld> {
     let said = Program::new("sha256sum")
         .arg("--")
         .arg(path)
@@ -485,7 +486,12 @@ fn tested(setting: &Setting, place: &Path, log: &mut File, bounds: Bounds) -> Ou
             ])
             .args(arguments)
             .start(log, setting.jobserver.as_ref())
-            .and_then(|mut started| started.finished(within, Some(&setting.stop)))
+            .and_then(|mut started| {
+                started.finished(
+                    &mut atomos_syscall_process::supervision::Deadline::within(within),
+                    Some(&setting.stop),
+                )
+            })
     };
     match test(&[OsStr::new("--no-run")], bounds.building) {
         Ok(exit) if exit.success() => {}
@@ -569,7 +575,8 @@ mod tests {
     use std::ffi::OsStr;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+
+    use atomos_syscall_process::supervision::Stop;
 
     use super::{BOUNDS, CACHE, CURL, Source, Unheld, Unrecorded, fetched, held, sources, summed};
     use crate::deadline::{Work, bounds_of};
@@ -906,7 +913,7 @@ mod tests {
     #[test]
     fn curl_fetches_and_sha256sum_sums_or_each_says_why_not() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let running = Arc::new(AtomicBool::new(false));
+        let running = Arc::new(Stop::new());
         let source = directory.path().join("source");
         std::fs::write(&source, "a password").expect("written");
         let into = directory.path().join("fetched");
@@ -931,7 +938,8 @@ mod tests {
             "{said:?}"
         );
         let unwritten = fifo(directory.path());
-        let ending = Arc::new(AtomicBool::new(true));
+        let ending = Arc::new(Stop::new());
+        ending.set();
         assert_eq!(
             fetched(
                 &format!("file://{}", unwritten.display()),
