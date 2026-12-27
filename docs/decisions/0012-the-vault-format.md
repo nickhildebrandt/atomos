@@ -97,6 +97,20 @@ form is refused by the size of its wrapped master key as the file is read,
 before any key is derived, saying it is a vault of an atomos before; nothing
 converts it.
 
+*Amended 2026-12-23* (earlykeyhkdf; the coordinator's ruling of
+2026-12-22, [decision 0258](0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended): the passphrase gives the vault's **unlock key**, Argon2id at the
+header's cost and salt as before, and the master key is wrapped under a key
+HKDF-SHA256 derives from the unlock key under the label `atomos vault
+wrapping` -- never under the unlock key itself, which also derives the
+machine's early key under a label of its own. Where the TPM opens the vault
+it seals the unlock key, and a start opens the vault with it as it is
+(`atomos_vault::Vault::open_with`): no derivation from a passphrase, no cost
+read from the header. The file's lines are unchanged; a vault wrapped before
+opens with no passphrase and is made again (no compatibility before 1.0,
+decision 0082). The known answers were written again by an independent
+writer (`crates/atomos-vault/tests/fixtures/known/README.md`).
+
 Each entry is sealed with **its own name as associated data**, and the master
 key is sealed with **the whole header line as associated data**. So:
 
