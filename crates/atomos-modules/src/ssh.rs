@@ -980,7 +980,7 @@ fn opening(name: &str) -> Service {
             Stage::SystemInitialisation,
             "the host key PID 1 handed on is opened before the SSH server starts",
         );
-    open.early = true;
+    open.ordering = systemd::Ordering::Early;
     // Before the moment the signed policy is signed for ends, which
     // `systemd-pcrphase-sysinit.service` ends after `sysinit.target`, and
     // before Debian's unit asks whether there is a key.

@@ -1084,7 +1084,7 @@ fn restored(build: &mut Build<'_>, pool: &str, order: Option<&Order>) -> Result<
         Stage::LocalFileSystems,
         "the restore order is carried out before the pool's datasets are mounted",
     );
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service.requires = vec![import_unit(pool)];
     service.after = vec![import_unit(pool)];
     service.before = vec![key_unit(pool)];
