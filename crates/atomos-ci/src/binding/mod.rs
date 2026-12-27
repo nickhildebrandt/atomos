@@ -10,32 +10,46 @@
 //! `bindings.h` includes, for exactly the symbols of its `bindings.list`,
 //! with the changes [`annotation`] makes and the link attributes and
 //! `SAFETY:` comment of its `generate/safety.txt`, written by [`generator`]
-//! and checked in. [`BINDINGS`] names each, with what is its own: the
-//! package whose headers it is read from, the library's name, its opaque
-//! types and the names of its parameters.
+//! and checked in. [`BINDINGS`] names each, with what is its own: where
+//! its headers are read from ([`Source`]), the library's name, its opaque
+//! types, the names of its parameters and how bindgen names its constants.
+//!
+//! A binding's headers are a component's of the project's sysroot
+//! (`atomos-sysroot`, roadmap M24.8), the root the crate's build script
+//! links the library from: their release and the SHA-256 of the
+//! component's pin are what the program `atomos-sysroot` answers once it
+//! has held the sysroot to every pin, and the file carries no link
+//! attribute. A sysroot not laid, or not its pins, is laid first, as it is
+//! before anything compiles against it ([`crate::sysroot`]), and only where
+//! a binding of its is generated. Until a library is a component of the
+//! sysroot, its headers are a Debian package's of the build host, its
+//! version asked of dpkg, and the file links the library by its link
+//! attributes (decision 0039 as amended by decision 0300: the base's SDK,
+//! roadmap M24.8, lays every library's headers in time).
 //!
 //! The job writes each binding again into a scratch path and compares the
 //! two byte for byte, so that a file edited by hand, or one older than its
-//! inputs or than the headers installed, fails it. It runs the generator
-//! where the change since the block's base ([`crate::repository::base`])
-//! touches the binding's inputs or the file, or where the package version
+//! inputs or than its headers, fails it. It runs the generator where the
+//! change since the block's base ([`crate::repository::base`]) touches the
+//! binding's inputs or the file -- for a component's headers, its pin and
+//! the program that answers it among them --, or where the package version
 //! the file's header names is not the one dpkg says is installed; elsewhere
-//! it says so and costs nothing. A repository that holds no crate of a
-//! binding holds no binding to hold: the job says so and passes, the crate
-//! taken out of the workspace being the members' and the locks' to refuse.
-//! bindgen, clang and the packages are `ci/tools.tsv`'s rows for the stage.
+//! it says so and costs nothing. A repository that holds no crate of a binding holds no binding
+//! to hold: the job says so and passes, the crate taken out of the
+//! workspace being the members' and the locks' to refuse. bindgen, clang
+//! and the packages are `ci/tools.tsv`'s rows for the stage.
 
 pub mod annotation;
 pub mod generator;
 
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_output::Output;
 
-use crate::process::Program;
+use crate::process::{Exit, Program, Said};
 use crate::repository;
 use crate::run::Outcome;
 
@@ -47,22 +61,76 @@ pub struct Binding {
     /// The library, as its declarations are said to be its own:
     /// `OpenSSL`, `Linux-PAM`.
     pub library: &'static str,
-    /// The release whose headers it is generated from: `OpenSSL 3.5`.
-    pub release: &'static str,
     /// The licence the headers are under, as the header names it.
     pub licence: &'static str,
-    /// The package whose headers it is generated from, which dpkg is
-    /// asked the version of.
-    pub package: &'static str,
-    /// The directory of the library's own headers; a header outside it is
-    /// the C library's.
-    pub headers: &'static str,
+    /// Where its headers are read from, and with them its release.
+    pub source: Source,
+    /// The macros the headers are read with, as the library's own build
+    /// defines them: `_GNU_SOURCE`, handed to clang as `-D_GNU_SOURCE`.
+    pub defines: &'static [&'static str],
     /// The types bindgen declares opaque.
     pub opaque: &'static [&'static str],
     /// A parameter named `e` or `err`, named by its type: each type's name.
     pub renamed: &'static [(&'static str, &'static str)],
+    /// How bindgen names the constants of a C enumeration.
+    pub enumerators: Enumerators,
+    /// The type bindgen gives a macro's integer constant.
+    pub macros: Macros,
     /// The precondition the line above each callback's type names.
     pub precondition: &'static str,
+}
+
+/// Where a binding's headers are read from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// A component of the project's sysroot (`atomos-sysroot`, roadmap
+    /// M24.8), the root the crate's build script links the library from
+    /// through `atomos_sysroot::link`, the one way it is linked: the
+    /// release is the component's and its pin's SHA-256 is named beside
+    /// it, as the program `atomos-sysroot` answers them, and the binding
+    /// carries no link attribute.
+    Sysroot {
+        /// The component, as its pin names it: `openzfs`.
+        component: &'static str,
+        /// The directories below the sysroot the headers are included
+        /// from, in the order the compiler searches them, which hold the
+        /// library's own headers: `usr/include/libzfs`.
+        include: &'static [&'static str],
+    },
+    /// A Debian package of the build host's, whose version dpkg is asked,
+    /// until the library is a component of the sysroot (decision 0039 as
+    /// amended by decision 0300): the binding links the library by its link
+    /// attributes.
+    Package {
+        /// The package: `libssl-dev`.
+        package: &'static str,
+        /// The release whose headers it installs: `OpenSSL 3.5`.
+        release: &'static str,
+        /// The directory of the library's own headers; a header outside it
+        /// is the C library's.
+        headers: &'static str,
+    },
+}
+
+/// How bindgen names the constants of a C enumeration, each declared a
+/// `pub const` of the enumeration's type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Enumerators {
+    /// After the enumeration's name, as bindgen does by itself:
+    /// `point_conversion_form_t_POINT_CONVERSION_UNCOMPRESSED`.
+    Prefixed,
+    /// By their own C names, `--no-prepend-enum-name`:
+    /// `ZFS_TYPE_FILESYSTEM`.
+    Unprefixed,
+}
+
+/// The type bindgen gives a macro's integer constant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Macros {
+    /// `i32` where the value fits, `--default-macro-constant-type signed`.
+    Signed,
+    /// `u32` where the value fits, as bindgen does by itself.
+    Unsigned,
 }
 
 impl Binding {
@@ -72,29 +140,70 @@ impl Binding {
         self.path.rsplit('/').next().unwrap_or(self.path)
     }
 
-    /// Whose declaration a header at `path` holds: the library's, where it
-    /// is under its headers, and the C library's otherwise.
+    /// What its headers are, said after `over`: the package and its
+    /// version, or the sysroot's component, its release and its pin.
     #[must_use]
-    pub fn owner_of(&self, path: &str) -> String {
-        path.strip_prefix(self.headers)
-            .filter(|rest| rest.starts_with('/'))
-            .map_or_else(
-                || "The C library's".to_owned(),
-                |_| format!("{}'s", self.library),
-            )
+    pub fn over(&self, headers: &Headers) -> String {
+        match self.source {
+            Source::Package { package, .. } => format!("{package} {}", headers.version),
+            Source::Sysroot { component, .. } => format!(
+                "the sysroot's {component} {}, its pin {}",
+                headers.version,
+                headers.pin.as_deref().unwrap_or_default()
+            ),
+        }
+    }
+
+    /// What its source says where it has no headers to be generated from.
+    #[must_use]
+    pub fn absent(&self) -> String {
+        match self.source {
+            Source::Package { package, .. } => format!("dpkg says no {package} is installed"),
+            Source::Sysroot { component, .. } => {
+                format!(
+                    "atomos-sysroot answers no {component} of its pin, once the sysroot is laid"
+                )
+            }
+        }
+    }
+
+    /// What lays its headers, as the one who reads a finding runs it.
+    #[must_use]
+    pub fn laying(&self) -> &'static str {
+        match self.source {
+            Source::Package { .. } => "cargo xtask setup --for deps",
+            Source::Sysroot { .. } => "cargo xtask sysroot lay",
+        }
     }
 }
 
+/// The headers a binding is generated from, as its source says they are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Headers {
+    /// Their release: the package's version, as dpkg names it, or the
+    /// component's, as its pin does.
+    pub version: String,
+    /// The SHA-256 of the component's pin, in hexadecimal, as
+    /// `atomos-sysroot` answers it; none for a package's.
+    pub pin: Option<String>,
+    /// The root they are laid below: `/` for a package's, the sysroot for
+    /// a component's.
+    pub root: PathBuf,
+}
+
 /// Every generated binding of the repository.
-pub const BINDINGS: [Binding; 2] = [
+pub const BINDINGS: &[Binding] = &[
     // OpenSSL's, which atomos-cryptography alone depends on (decision 0261).
     Binding {
         path: "crates/atomos-openssl",
         library: "OpenSSL",
-        release: "OpenSSL 3.5",
         licence: "under the Apache License 2.0",
-        package: "libssl-dev",
-        headers: "/usr/include/openssl",
+        source: Source::Package {
+            package: "libssl-dev",
+            release: "OpenSSL 3.5",
+            headers: "/usr/include/openssl",
+        },
+        defines: &[],
         opaque: &["conf_method_st", "v3_ext_ctx"],
         renamed: &[
             // An ENGINE, which OpenSSL 3 ignores but still takes.
@@ -104,18 +213,25 @@ pub const BINDINGS: [Binding; 2] = [
             // An error code of the error queue.
             ("::std::os::raw::c_ulong", "code"),
         ],
+        enumerators: Enumerators::Prefixed,
+        macros: Macros::Signed,
         precondition: "OS-1",
     },
     // Linux-PAM's, which atomos-login alone depends on (decision 0039).
     Binding {
         path: "crates/atomos-pam",
         library: "Linux-PAM",
-        release: "Linux-PAM 1.7",
         licence: "under the BSD-3-Clause licence or the GPL",
-        package: "libpam0g-dev",
-        headers: "/usr/include/security",
+        source: Source::Package {
+            package: "libpam0g-dev",
+            release: "Linux-PAM 1.7",
+            headers: "/usr/include/security",
+        },
+        defines: &[],
         opaque: &[],
         renamed: &[],
+        enumerators: Enumerators::Prefixed,
+        macros: Macros::Signed,
         precondition: "PAM-6",
     },
 ];
@@ -133,15 +249,36 @@ pub const GENERATOR: &str = "crates/atomos-ci/src/binding";
 /// How long dpkg may take to answer.
 const DEADLINE: Duration = Duration::from_mins(1);
 
+/// How long `atomos-sysroot` may take to answer: cargo's build of it and
+/// of the crates it links where they are not yet built, then a read of
+/// every file of the sysroot.
+const SYSROOT_DEADLINE: Duration = Duration::from_mins(30);
+
+/// The status `atomos-sysroot` ends with where the sysroot is not its
+/// pins.
+const NOT_ITS_PINS: Exit = Exit::Code(1);
+
+/// The program that answers a component's release and pin, under the
+/// repository: a change to it may change what a binding's header names.
+const ANSWERER: &str = "crates/atomos-sysroot/src";
+
+/// How long the laying of the sysroot may take: cargo's build of the
+/// program that links the build facility, then the facility's results laid,
+/// kept or built -- about five minutes on a build VM with them kept
+/// (2026-12-27), the rest for a component's build.
+const LAYING_DEADLINE: Duration = Duration::from_mins(60);
+
 /// What every finding of the job cites.
 const DECISION: &str = "decision 0261";
 
 /// The generator, as a job or the task hands it a binding: from the crate
-/// at its root, over a version of its package, into a path.
-pub type Generate<'a> = dyn Fn(&Path, &Binding, &str, &Path) -> Result<(), generator::Error> + 'a;
+/// at its root, over the headers its source says, into a path.
+pub type Generate<'a> =
+    dyn Fn(&Path, &Binding, &Headers, &Path) -> Result<(), generator::Error> + 'a;
 
-/// What dpkg is asked for a package's version.
-pub type Installed<'a> = dyn Fn(&Binding) -> Result<String, Uninstalled> + 'a;
+/// What a binding's source is asked for its headers: dpkg for a package's
+/// version, `atomos-sysroot` for a component's.
+pub type Installed<'a> = dyn Fn(&Binding) -> Result<Headers, Uninstalled> + 'a;
 
 /// The bindings of the repository at `root` held to their generator, what
 /// it found written to `log`, and how the job came out; `scratch` a path of
@@ -150,10 +287,10 @@ pub type Installed<'a> = dyn Fn(&Binding) -> Result<String, Uninstalled> + 'a;
 #[must_use]
 pub fn run(root: &Path, scratch: &Path, log: File) -> Outcome {
     let named = std::env::var(repository::BASE).ok();
-    let (lines, outcome) = on_the_machine(|installed, generate| {
+    let (lines, outcome) = on_the_machine(root, |installed, generate| {
         every(
             root,
-            &BINDINGS,
+            BINDINGS,
             named.as_deref(),
             scratch,
             installed,
@@ -164,14 +301,27 @@ pub fn run(root: &Path, scratch: &Path, log: File) -> Outcome {
     outcome
 }
 
-/// What `then` makes of the machine's own dpkg and generator -- the
-/// tools installed -- as the job and the task both hand them on.
-fn on_the_machine<T>(then: impl FnOnce(&Installed<'_>, &Generate<'_>) -> T) -> T {
+/// What `then` makes of the machine's own sources and generator -- dpkg,
+/// the program `atomos-sysroot` of the workspace at `root`, and the tools
+/// installed -- as the job and the task both hand them on.
+fn on_the_machine<T>(root: &Path, then: impl FnOnce(&Installed<'_>, &Generate<'_>) -> T) -> T {
     let tools = generator::Tools::installed();
-    let generate = |crate_root: &Path, binding: &Binding, version: &str, out: &Path| {
-        generator::generate(crate_root, binding, version, &tools, out)
+    let generate = |crate_root: &Path, binding: &Binding, headers: &Headers, out: &Path| {
+        generator::generate(crate_root, binding, headers, &tools, out)
     };
-    then(&|binding| installed(binding.package), &generate)
+    let installed = |binding: &Binding| match binding.source {
+        Source::Package { package, .. } => installed(package).map(|version| Headers {
+            version,
+            pin: None,
+            root: PathBuf::from("/"),
+        }),
+        Source::Sysroot { component, .. } => laid_by(
+            &crate::sysroot::answering(root),
+            &crate::sysroot::laying(root),
+            component,
+        ),
+    };
+    then(&installed, &generate)
 }
 
 /// Each of `bindings` held to the generator, its scratch path below
@@ -208,12 +358,13 @@ fn every(
     (lines, outcome)
 }
 
-/// Why dpkg named no package installed: what it said, or why it could not
-/// be asked.
+/// Why a binding's source names no headers -- dpkg no package installed,
+/// or `atomos-sysroot` no component of its pin --: what it said, or why it
+/// could not be asked.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{said}")]
 pub struct Uninstalled {
-    /// What dpkg said, or why it could not be asked.
+    /// What the source said, or why it could not be asked.
     said: String,
 }
 
@@ -233,12 +384,10 @@ fn installed(package: &str) -> Result<String, Uninstalled> {
 ///
 /// [`Uninstalled`], where `query` could not be run or names none.
 fn installed_by(query: &str, package: &str) -> Result<String, Uninstalled> {
-    let said = Program::new(query)
-        .args(["-W", "-f", "${Version}", package])
-        .output(DEADLINE);
-    said.map_err(|error| Uninstalled {
-        said: atomos_error::said(&error),
-    })
+    asked(
+        &Program::new(query).args(["-W", "-f", "${Version}", package]),
+        DEADLINE,
+    )
     .and_then(|said| version(said.exit.success(), &said.output, &said.errors))
 }
 
@@ -257,14 +406,125 @@ fn version(ended_well: bool, output: &[u8], errors: &[u8]) -> Result<String, Uni
         })
 }
 
+/// The headers of the sysroot's `component` as `answering` --
+/// `atomos-sysroot components`, which holds the sysroot to every pin first
+/// -- answers them; where it ends with [`NOT_ITS_PINS`], once `laying`
+/// laid the sysroot, as before anything compiles against it
+/// ([`crate::sysroot`]): any other failure, cargo's build of the program
+/// among them, is no sysroot to lay.
+///
+/// # Errors
+///
+/// [`Uninstalled`], with what the program that failed said, where one
+/// could not be run or ended otherwise than well, or the answer names no
+/// such component.
+fn laid_by(answering: &Program, laying: &Program, component: &str) -> Result<Headers, Uninstalled> {
+    let mut said = asked(answering, SYSROOT_DEADLINE)?;
+    if said.exit == NOT_ITS_PINS {
+        let laid = asked(laying, LAYING_DEADLINE)?;
+        if !laid.exit.success() {
+            return Err(Uninstalled {
+                said: format!("the laying of the sysroot: {}", refusal(&laid)),
+            });
+        }
+        said = asked(answering, SYSROOT_DEADLINE)?;
+    }
+    if !said.exit.success() {
+        return Err(Uninstalled {
+            said: refusal(&said),
+        });
+    }
+    component_of(&String::from_utf8_lossy(&said.output), component)
+}
+
+/// What `program` said and how it ended, within `deadline`.
+///
+/// # Errors
+///
+/// [`Uninstalled`], with why, where it could not be run.
+fn asked(program: &Program, deadline: Duration) -> Result<Said, Uninstalled> {
+    program.output(deadline).map_err(|error| Uninstalled {
+        said: atomos_error::said(&error),
+    })
+}
+
+/// Why a program that ended otherwise than well refused: the last line it
+/// said on its standard error -- its error, after any note before it --,
+/// or its status where it said nothing there.
+fn refusal(said: &Said) -> String {
+    String::from_utf8_lossy(&said.errors)
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .map_or_else(
+            || {
+                format!(
+                    "it ended with status {} and said nothing",
+                    said.exit.status()
+                )
+            },
+            str::to_owned,
+        )
+}
+
+/// The headers of `component` as `answer` -- what `atomos-sysroot`
+/// answers: `sysroot <path>`, then `component <name> <release> <SHA-256 of
+/// its pin>` a line each -- names them, the sysroot an absolute path,
+/// named without a `/` at its end.
+///
+/// # Errors
+///
+/// [`Uninstalled`], saying why: the answer names no sysroot by an absolute
+/// path below `/`, or no such component.
+fn component_of(answer: &str, component: &str) -> Result<Headers, Uninstalled> {
+    let mut lines = answer.lines();
+    let root = lines
+        .next()
+        .and_then(|line| line.strip_prefix("sysroot /"))
+        .map(|below| below.trim_end_matches('/'))
+        .filter(|below| !below.is_empty())
+        .ok_or_else(|| Uninstalled {
+            said: "its answer names no sysroot by an absolute path below `/`: the variable \
+                   ATOMOS_SYSROOT names it so, as the workspace's cargo configuration sets it"
+                .to_owned(),
+        })?;
+    lines
+        .find_map(|line| {
+            let mut words = line.strip_prefix("component ")?.split(' ');
+            let (Some(name), Some(version), Some(pin), None) =
+                (words.next(), words.next(), words.next(), words.next())
+            else {
+                return None;
+            };
+            (name == component && !version.is_empty() && !pin.is_empty()).then(|| Headers {
+                version: version.to_owned(),
+                pin: Some(pin.to_owned()),
+                root: PathBuf::from(format!("/{root}")),
+            })
+        })
+        .ok_or_else(|| Uninstalled {
+            said: format!(
+                "its answer names no component {component}: a binding of the sysroot's names one \
+                 of the components `atomos_sysroot::COMPONENTS` pins"
+            ),
+        })
+}
+
 /// The package version a binding's header names: its line `// <package>
-/// <version>, <headers>`.
+/// <version>, <headers>`. None for a binding of the sysroot's, whose
+/// header the job holds to its pin by the pin's file.
 fn named_in(binding: &Binding, text: &[u8]) -> Option<String> {
-    let prefix = format!("// {} ", binding.package);
+    let Source::Package {
+        package, headers, ..
+    } = binding.source
+    else {
+        return None;
+    };
+    let prefix = format!("// {package} ");
     String::from_utf8_lossy(text).lines().find_map(|line| {
         let rest = line.strip_prefix(&prefix)?;
         let (version, after) = rest.split_once(", ")?;
-        (after == binding.headers).then(|| version.to_owned())
+        (after == headers).then(|| version.to_owned())
     })
 }
 
@@ -323,6 +583,7 @@ fn checked(
         .iter()
         .map(|input| format!("{path}/{input}"))
         .chain([GENERATOR.to_owned()])
+        .chain(answered_by(binding))
         .collect();
     let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
     let changed = repository::base(root, named).and_then(|base| {
@@ -349,25 +610,36 @@ fn checked(
             );
         }
     };
+    if let (false, Source::Sysroot { component, .. }) = (changed, binding.source) {
+        return (
+            vec![format!(
+                "        {file}: nothing it is generated from changed since {base}, the \
+                 sysroot's pin of {component} and the program that answers it among it"
+            )],
+            Outcome::Passed,
+        );
+    }
     let installed = match installed(binding) {
         Ok(installed) => installed,
         Err(Uninstalled { said }) => {
             return failed(
                 format!(
-                    "the generated binding {file}: dpkg says no {} is installed, whose headers \
-                     it is generated from ({DECISION}): {said}",
-                    binding.package
+                    "the generated binding {file}: {}, whose headers it is generated from \
+                     ({DECISION}): {said}",
+                    binding.absent()
                 ),
-                "cargo xtask setup --for deps",
+                binding.laying(),
             );
         }
     };
-    if !changed && named_in(binding, &committed).as_deref() == Some(installed.as_str()) {
+    if let (false, Source::Package { package, .. }) = (changed, binding.source)
+        && named_in(binding, &committed).as_deref() == Some(installed.version.as_str())
+    {
         return (
             vec![format!(
                 "        {file}: nothing it is generated from changed since {base}, and it names \
-                 the {} installed, {installed}",
-                binding.package
+                 the {package} installed, {}",
+                installed.version
             )],
             Outcome::Passed,
         );
@@ -380,6 +652,20 @@ fn checked(
         &installed,
         generate,
     )
+}
+
+/// What a binding of a component's headers is generated over beside its
+/// inputs, under the repository: the file of the sysroot's pin and the
+/// program that answers it ([`ANSWERER`]), a change to either a change to
+/// what its header names. None for a package's.
+fn answered_by(binding: &Binding) -> Vec<String> {
+    match binding.source {
+        Source::Sysroot { component, .. } => vec![
+            format!("{}/{component}.pin", crate::sysroot::PINS),
+            ANSWERER.to_owned(),
+        ],
+        Source::Package { .. } => Vec::new(),
+    }
 }
 
 /// A failure of the job: why, and what it asks of the one who reads it.
@@ -395,19 +681,19 @@ fn failed(why: String, action: &str) -> (Vec<String>, Outcome) {
 
 /// `binding` of the crate at `crate_root` generated into `scratch`,
 /// removed after, and what was written held to `committed`, byte for byte,
-/// over its package's version `installed`.
+/// over the headers its source says, `installed`.
 fn held(
     crate_root: &Path,
     binding: &Binding,
     scratch: &Path,
     committed: &[u8],
-    installed: &str,
+    installed: &Headers,
     generate: &Generate<'_>,
 ) -> (Vec<String>, Outcome) {
-    let (file, task, package) = (
+    let (file, task, over) = (
         format!("{}/{BINDING}", binding.path),
         format!("cargo xtask binding {}", binding.name()),
-        binding.package,
+        binding.over(installed),
     );
     let generated = scratch.join("ffi.rs");
     let ran = std::fs::create_dir_all(scratch)
@@ -421,13 +707,13 @@ fn held(
     match (ran, written) {
         (Ok(()), Ok(written)) if written == committed => (
             vec![format!(
-                "        {file} is what {task} writes, byte for byte, over {package} {installed}"
+                "        {file} is what {task} writes, byte for byte, over {over}"
             )],
             Outcome::Passed,
         ),
         (Ok(()), Ok(written)) => failed(
             format!(
-                "{file} is not what {task} writes over {package} {installed} ({DECISION}): {}",
+                "{file} is not what {task} writes over {over} ({DECISION}): {}",
                 parted(committed, &written)
             ),
             &format!(
@@ -480,7 +766,8 @@ fn chosen(arguments: &[String]) -> Result<Vec<Binding>, Unknown> {
         });
     }
     Ok(BINDINGS
-        .into_iter()
+        .iter()
+        .copied()
         .filter(|binding| {
             arguments.is_empty() || arguments.iter().any(|name| name == binding.name())
         })
@@ -490,15 +777,15 @@ fn chosen(arguments: &[String]) -> Result<Vec<Binding>, Unknown> {
 /// Why the task wrote a binding not.
 #[derive(Debug, thiserror::Error)]
 pub enum Unwritten {
-    /// Its package is not installed, so it has no headers to be generated
-    /// from.
-    #[error("{file}: dpkg says no {package} is installed, whose headers it is generated from")]
+    /// Its source holds no headers for it to be generated from: no package
+    /// installed, or no component of the sysroot laid as its pin.
+    #[error("{file}: {absent}, whose headers it is generated from")]
     Uninstalled {
         /// The binding, under the repository.
         file: String,
-        /// The package that installs its headers.
-        package: &'static str,
-        /// What dpkg said.
+        /// What its source says: [`Binding::absent`].
+        absent: String,
+        /// What dpkg or `atomos-sysroot` said.
         #[source]
         source: Uninstalled,
     },
@@ -514,8 +801,8 @@ pub enum Unwritten {
 }
 
 /// Each of `bindings` of the repository at `root` written again in place,
-/// over the version of its package `installed` says: a line for each,
-/// saying what was written or why not.
+/// over the headers its source says, as `installed` asks it: a line for
+/// each, saying what was written or why not.
 fn written(
     root: &Path,
     bindings: &[Binding],
@@ -526,19 +813,19 @@ fn written(
         .iter()
         .map(|binding| {
             let file = format!("{}/{BINDING}", binding.path);
-            let version = match installed(binding) {
-                Ok(version) => version,
+            let headers = match installed(binding) {
+                Ok(headers) => headers,
                 Err(source) => {
                     return Err(Unwritten::Uninstalled {
                         file,
-                        package: binding.package,
+                        absent: binding.absent(),
                         source,
                     });
                 }
             };
             let crate_root = root.join(binding.path);
-            match generate(&crate_root, binding, &version, &crate_root.join(BINDING)) {
-                Ok(()) => Ok(format!("{file}, over {} {version}", binding.package)),
+            match generate(&crate_root, binding, &headers, &crate_root.join(BINDING)) {
+                Ok(()) => Ok(format!("{file}, over {}", binding.over(&headers))),
                 Err(source) => Err(Unwritten::Failed { file, source }),
             }
         })
@@ -580,38 +867,82 @@ pub fn task(arguments: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    on_the_machine(|installed, generate| {
+    on_the_machine(&root, |installed, generate| {
         said(&output, &written(&root, &bindings, installed, generate))
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use atomos_output::Output;
 
     use super::{
-        BINDING, BINDINGS, Binding, GENERATOR, Uninstalled, Unwritten, chosen, every, generator,
-        installed_by, named_in, on_the_machine, parted, run, said, version, written,
+        ANSWERER, BINDING, BINDINGS, Binding, Enumerators, GENERATOR, Headers, Macros, Source,
+        Uninstalled, Unwritten, chosen, component_of, every, generator, installed_by, laid_by,
+        named_in, on_the_machine, parted, run, said, version, written,
     };
+    use crate::process::Program;
     use crate::run::Outcome;
 
-    /// A binding of the tests' own.
+    /// A binding of the tests' own, of a package's headers.
     const X: Binding = Binding {
         path: "crates/atomos-x",
         library: "X",
-        release: "X 1",
         licence: "under the X licence",
-        package: "libx-dev",
-        headers: "/usr/include/x",
+        source: Source::Package {
+            package: "libx-dev",
+            release: "X 1",
+            headers: "/usr/include/x",
+        },
+        defines: &[],
         opaque: &[],
         renamed: &[],
+        enumerators: Enumerators::Prefixed,
+        macros: Macros::Signed,
         precondition: "X-1",
+    };
+
+    /// A binding of the tests' own, of a component's headers of the
+    /// sysroot.
+    const Z: Binding = Binding {
+        path: "crates/atomos-z",
+        library: "Z",
+        licence: "under the Z licence",
+        source: Source::Sysroot {
+            component: "z",
+            include: &["usr/include/z"],
+        },
+        defines: &["_GNU_SOURCE"],
+        opaque: &[],
+        renamed: &[],
+        enumerators: Enumerators::Unprefixed,
+        macros: Macros::Unsigned,
+        precondition: "Z-1",
     };
 
     /// The version the tests' dpkg answers.
     const INSTALLED: &str = "1.0-1";
+
+    /// The headers of the package's `version`.
+    fn package(version: &str) -> Headers {
+        Headers {
+            version: version.to_owned(),
+            pin: None,
+            root: PathBuf::from("/"),
+        }
+    }
+
+    /// The headers of the sysroot's component at release 1, its pin
+    /// `pin`.
+    fn laid(pin: &str) -> Headers {
+        Headers {
+            version: "1".to_owned(),
+            pin: Some(pin.to_owned()),
+            root: PathBuf::from("/sysroot"),
+        }
+    }
 
     /// Git asked in `root`, by a person of the test's own.
     fn git(root: &Path, arguments: &[&str]) -> String {
@@ -641,7 +972,12 @@ mod tests {
 
     /// `text` written to `path` under the tests' crate in `root`.
     fn write(root: &Path, path: &str, text: &str) {
-        let path = root.join(X.path).join(path);
+        written_to(root, X.path, path, text);
+    }
+
+    /// `text` written to `path` under `directory` in `root`.
+    fn written_to(root: &Path, directory: &str, path: &str, text: &str) {
+        let path = root.join(directory).join(path);
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
         std::fs::write(path, text).expect("written");
     }
@@ -651,14 +987,23 @@ mod tests {
         format!("// libx-dev {version}, /usr/include/x\npub fn declared() {{}}\n")
     }
 
-    /// The tests' generator: the header of the version it is handed,
+    /// The header the tests' generator writes for the sysroot's binding,
+    /// naming its headers.
+    fn header_laid(headers: &Headers) -> String {
+        format!("// {}\npub fn declared() {{}}\n", Z.over(headers))
+    }
+
+    /// The tests' generator: the header of the headers it is handed,
     /// written where it is told, and the bytes of `bindings.list` after
     /// it -- or what `failing` says it fails with.
     fn generator(
         failing: Option<&'static str>,
-    ) -> impl Fn(&Path, &Binding, &str, &Path) -> Result<(), generator::Error> {
-        move |crate_root: &Path, binding: &Binding, version: &str, out: &Path| {
-            assert_eq!(binding.name(), "atomos-x");
+    ) -> impl Fn(&Path, &Binding, &Headers, &Path) -> Result<(), generator::Error> {
+        move |crate_root: &Path, binding: &Binding, headers: &Headers, out: &Path| {
+            assert!(
+                ["atomos-x", "atomos-z"].contains(&binding.name()),
+                "{binding:?}"
+            );
             if let Some(failing) = failing {
                 return Err(generator::Error::Version {
                     found: failing.to_owned(),
@@ -666,7 +1011,11 @@ mod tests {
             }
             let list =
                 std::fs::read_to_string(crate_root.join("bindings.list")).unwrap_or_default();
-            std::fs::write(out, format!("{}{list}", header(version))).map_err(|source| {
+            let header = match binding.source {
+                Source::Package { .. } => header(&headers.version),
+                Source::Sysroot { .. } => header_laid(headers),
+            };
+            std::fs::write(out, format!("{header}{list}")).map_err(|source| {
                 generator::Error::File {
                     path: out.to_owned(),
                     done: "written",
@@ -710,8 +1059,8 @@ mod tests {
             Some(base),
             &path,
             &|binding| {
-                assert_eq!(binding.package, "libx-dev");
-                installed.clone()
+                assert_eq!(binding.name(), "atomos-x");
+                installed.clone().map(|version| package(&version))
             },
             &generator(failing),
         );
@@ -851,19 +1200,19 @@ mod tests {
             &[X],
             Some(&base),
             &blocked,
-            &|_| Ok(INSTALLED.to_owned()),
+            &|_| Ok(package(INSTALLED)),
             &generator(None),
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
         assert!(reason(&lines).contains("failed, so"), "{lines:?}");
-        let silent = |_: &Path, _: &Binding, _: &str, _: &Path| Ok(());
+        let silent = |_: &Path, _: &Binding, _: &Headers, _: &Path| Ok(());
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
         let (lines, outcome) = every(
             root,
             &[X],
             Some(&base),
             scratch.path(),
-            &|_| Ok(INSTALLED.to_owned()),
+            &|_| Ok(package(INSTALLED)),
             &silent,
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
@@ -955,7 +1304,11 @@ mod tests {
         let Outcome::Failed(why) = outcome else {
             panic!("failed: {outcome:?}");
         };
-        assert_eq!(why.matches("could not be read").count(), 2, "{why}");
+        assert_eq!(
+            why.matches("could not be read").count(),
+            BINDINGS.len(),
+            "{why}"
+        );
         assert!(
             written.contains("atomos-pam/src/raw/ffi.rs could not be read"),
             "{written}"
@@ -963,22 +1316,30 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-30, REQ-CI-640. Technique: error guessing.
-    /// Oracle: the machine itself -- no package is named `libx-dev`, and
-    /// no generator writes a binding of a crate that has no inputs. The
-    /// job and the task are handed the machine's own dpkg and generator,
-    /// each asked for what it is given.
+    /// Oracle: the machine itself -- no package is named `libx-dev`, no
+    /// `atomos-sysroot` runs in a workspace that is not there, and no
+    /// generator writes a binding of a crate that has no inputs. The job
+    /// and the task are handed the machine's own dpkg, `atomos-sysroot`
+    /// and generator, each asked for what it is given.
     #[test]
-    fn the_job_and_the_task_ask_the_machine_s_dpkg_and_generator() {
+    fn the_job_and_the_task_ask_the_machine_s_sources_and_generator() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let out = directory.path().join("ffi.rs");
-        let (installed, generated) = on_the_machine(|installed, generate| {
+        let nowhere = directory.path().join("no-such-workspace");
+        let (installed, laid, generated) = on_the_machine(&nowhere, |installed, generate| {
             (
                 installed(&X),
-                generate(directory.path(), &X, INSTALLED, &out)
+                installed(&Z),
+                generate(directory.path(), &X, &package(INSTALLED), &out)
                     .map_err(|error| atomos_error::said(&error)),
             )
         });
         assert!(installed.is_err(), "{installed:?}");
+        assert!(
+            laid.as_ref()
+                .is_err_and(|why| why.said.contains("could not be started")),
+            "{laid:?}"
+        );
         assert!(generated.is_err(), "{generated:?}");
         assert!(!out.exists(), "nothing passed off as generated");
     }
@@ -997,21 +1358,18 @@ mod tests {
     /// a name of no binding is refused with the names there are.
     #[test]
     fn the_task_writes_the_bindings_named_and_says_each() {
-        let every_one: Vec<&str> = chosen(&[])
-            .expect("all")
-            .iter()
-            .map(Binding::name)
-            .collect();
-        assert_eq!(every_one, ["atomos-openssl", "atomos-pam"]);
+        assert_eq!(chosen(&[]).expect("all"), BINDINGS, "every one, in order");
         let one = chosen(&["atomos-pam".to_owned()]).expect("one");
         assert_eq!(one, [BINDINGS[1]]);
+        let names: Vec<&str> = BINDINGS.iter().map(Binding::name).collect();
+        assert!(names.starts_with(&["atomos-openssl", "atomos-pam"]));
         assert_eq!(
             chosen(&["atomos-pam".to_owned(), "atomos-nothing".to_owned()])
                 .map_err(|unknown| unknown.to_string()),
-            Err(
-                "atomos-nothing names no binding; the bindings are atomos-openssl, atomos-pam"
-                    .to_owned()
-            )
+            Err(format!(
+                "atomos-nothing names no binding; the bindings are {}",
+                names.join(", ")
+            ))
         );
 
         let (directory, _) = repository(INSTALLED);
@@ -1019,7 +1377,7 @@ mod tests {
         let lines = read(written(
             root,
             &[X],
-            &|_| Ok(INSTALLED.to_owned()),
+            &|_| Ok(package(INSTALLED)),
             &generator(None),
         ));
         assert_eq!(
@@ -1053,7 +1411,7 @@ mod tests {
         let lines = read(written(
             root,
             &[X],
-            &|_| Ok(INSTALLED.to_owned()),
+            &|_| Ok(package(INSTALLED)),
             &generator(Some("old")),
         ));
         assert!(
@@ -1074,7 +1432,7 @@ mod tests {
                     Ok("a".to_owned()),
                     Err(Unwritten::Uninstalled {
                         file: "b".to_owned(),
-                        package: "libx-dev",
+                        absent: X.absent(),
                         source: Uninstalled {
                             said: "gone".to_owned()
                         },
@@ -1085,23 +1443,408 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-640. Technique: equivalence partitioning. Oracle:
-    /// the bindings' table: a crate's name, and a header's owner by its
-    /// directory alone.
+    /// Verifies: REQ-CI-640. Technique: equivalence partitioning, a
+    /// binding of each source. Oracle: the bindings' table: a crate's
+    /// name, and what each source says of its headers.
     #[test]
-    fn a_binding_is_named_by_its_crate_and_owns_its_headers_alone() {
-        let pam = BINDINGS[1];
-        assert_eq!(pam.name(), "atomos-pam");
+    fn a_binding_is_named_by_its_crate_and_its_headers_by_their_source() {
+        assert_eq!(BINDINGS[1].name(), "atomos-pam");
+        assert_eq!(X.over(&package(INSTALLED)), "libx-dev 1.0-1");
+        assert_eq!(Z.over(&laid("0abc")), "the sysroot's z 1, its pin 0abc");
+        assert_eq!(X.absent(), "dpkg says no libx-dev is installed");
         assert_eq!(
-            pam.owner_of("/usr/include/security/pam_appl.h"),
-            "Linux-PAM's"
+            Z.absent(),
+            "atomos-sysroot answers no z of its pin, once the sysroot is laid"
         );
-        for other in [
-            "/usr/include/securityx/a.h",
-            "/usr/include/security",
-            "/usr/include/stdio.h",
+        assert_eq!(X.laying(), "cargo xtask setup --for deps");
+        assert_eq!(Z.laying(), "cargo xtask sysroot lay");
+        assert_eq!(named_in(&Z, header_laid(&laid("0abc")).as_bytes()), None);
+    }
+
+    /// A repository of the test's own holding the sysroot's binding: its
+    /// crate, a binding over the pin `pin` and the list `list`, and the
+    /// component's pin, committed on develop -- the base -- and a branch
+    /// made from it.
+    fn sysroot_repository(pin: &str, list: &str) -> (tempfile::TempDir, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q", "-b", "develop"]);
+        written_to(root, Z.path, "generate/safety.txt", "");
+        written_to(root, Z.path, "bindings.list", list);
+        written_to(
+            root,
+            Z.path,
+            BINDING,
+            &format!("{}{list}", header_laid(&laid(pin))),
+        );
+        written_to(root, crate::sysroot::PINS, "z.pin", &format!("{pin}\n"));
+        git(root, &["add", "."]);
+        git(root, &["commit", "-q", "-m", "feat: the binding"]);
+        let base = git(root, &["rev-parse", "HEAD"]);
+        git(root, &["checkout", "-q", "-b", "block"]);
+        (directory, base)
+    }
+
+    /// The job over the sysroot's binding in `root`, its base `base`,
+    /// `atomos-sysroot` answering `answered` -- or, where that is none, the
+    /// job asking it not at all.
+    fn judged_laid(
+        root: &Path,
+        base: &str,
+        answered: Option<&Result<Headers, Uninstalled>>,
+    ) -> (Vec<String>, Outcome) {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        every(
+            root,
+            &[Z],
+            Some(base),
+            &scratch.path().join("bindings"),
+            &|binding| {
+                assert_eq!(binding.name(), "atomos-z");
+                answered
+                    .cloned()
+                    .expect("atomos-sysroot asked only where something changed")
+            },
+            &generator(None),
+        )
+    }
+
+    /// Verifies: REQ-CI-30. Technique: state-transition, and error guessing
+    /// (the breakers of the sysroot's source). Oracle: specification. A
+    /// binding of the sysroot's that nothing changed passes without asking
+    /// `atomos-sysroot`; one over the pin the sysroot is passes after the
+    /// generator; a pin unlike the header's, a hand's edit and an item
+    /// listed but not generated each fail, naming the binding and where it
+    /// parts; a sysroot not its pins fails, naming what lays it.
+    #[test]
+    fn a_binding_of_the_sysroot_s_is_held_to_its_pin_and_its_list() {
+        let file = "crates/atomos-z/src/raw/ffi.rs";
+        let (directory, base) = sysroot_repository("0aaa", "z_one\n");
+        let root = directory.path();
+        let (lines, outcome) = judged_laid(root, &base, None);
+        assert_eq!(outcome, Outcome::Passed);
+        assert_eq!(
+            lines,
+            [format!(
+                "        {file}: nothing it is generated from changed since {base}, the \
+                 sysroot's pin of z and the program that answers it among it"
+            )]
+        );
+
+        // The program that answers the pin changes: the job asks it, and
+        // the file, generated over that pin, passes.
+        written_to(root, ANSWERER, "lib.rs", "// The answer, changed.\n");
+        let (lines, outcome) = judged_laid(root, &base, Some(&Ok(laid("0aaa"))));
+        assert_eq!(outcome, Outcome::Passed, "{lines:?}");
+        assert!(
+            lines[0].ends_with("writes, byte for byte, over the sysroot's z 1, its pin 0aaa"),
+            "{lines:?}"
+        );
+        std::fs::remove_file(root.join(ANSWERER).join("lib.rs")).expect("removed");
+
+        // The pin moves: the file names the one before.
+        written_to(root, crate::sysroot::PINS, "z.pin", "0bbb\n");
+        git(root, &["commit", "-q", "-am", "build(sysroot): z rebuilt"]);
+        let (lines, outcome) = judged_laid(root, &base, Some(&Ok(laid("0bbb"))));
+        let Outcome::Failed(why) = outcome else {
+            panic!("a pin unlike the header's: {lines:?}");
+        };
+        assert!(
+            why.starts_with(&format!(
+                "{file} is not what cargo xtask binding atomos-z writes over the sysroot's z 1, \
+                 its pin 0bbb (decision 0261): line 1: committed \"// the sysroot's z 1, its pin \
+                 0aaa\""
+            )),
+            "{why}"
+        );
+        // Generated again over that pin, it passes.
+        written_to(
+            root,
+            Z.path,
+            BINDING,
+            &format!("{}z_one\n", header_laid(&laid("0bbb"))),
+        );
+        let (lines, outcome) = judged_laid(root, &base, Some(&Ok(laid("0bbb"))));
+        assert_eq!(outcome, Outcome::Passed, "{lines:?}");
+        assert!(
+            lines[0].ends_with("writes, byte for byte, over the sysroot's z 1, its pin 0bbb"),
+            "{lines:?}"
+        );
+
+        // A hand's edit.
+        written_to(
+            root,
+            Z.path,
+            BINDING,
+            &format!(
+                "{}z_one\npub fn by_hand() {{}}\n",
+                header_laid(&laid("0bbb"))
+            ),
+        );
+        let (lines, outcome) = judged_laid(root, &base, Some(&Ok(laid("0bbb"))));
+        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
+        assert!(
+            lines[0].contains(&format!("{file} is not what cargo xtask binding atomos-z"))
+                && lines[0].ends_with(
+                    "line 4: committed \"pub fn by_hand() {}\", generated \"(nothing)\""
+                ),
+            "{lines:?}"
+        );
+
+        // An item listed but not generated.
+        written_to(
+            root,
+            Z.path,
+            BINDING,
+            &format!("{}z_one\n", header_laid(&laid("0bbb"))),
+        );
+        written_to(root, Z.path, "bindings.list", "z_one\nz_two\n");
+        let (lines, outcome) = judged_laid(root, &base, Some(&Ok(laid("0bbb"))));
+        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
+        assert!(
+            lines[0].contains(&format!("{file} is not what cargo xtask binding atomos-z"))
+                && lines[0].ends_with("line 4: committed (nothing), generated \"z_two\""),
+            "{lines:?}"
+        );
+
+        // A sysroot not its pins.
+        let (lines, outcome) = judged_laid(
+            root,
+            &base,
+            Some(&Err(Uninstalled {
+                said: "openzfs's usr/include/z/z.h differs".to_owned(),
+            })),
+        );
+        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
+        assert_eq!(
+            lines,
+            [
+                format!(
+                    "  FAIL  the generated binding {file}: atomos-sysroot answers no z of its \
+                     pin, once the sysroot is laid, whose headers it is generated from \
+                     (decision 0261): openzfs's usr/include/z/z.h differs"
+                ),
+                "        \u{2192} cargo xtask sysroot lay".to_owned(),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-30, REQ-CI-640. Technique: equivalence
+    /// partitioning and error guessing, a case for each form of the
+    /// answer. Oracle: what `atomos-sysroot` answers
+    /// (`atomos_sysroot::identified`): the sysroot first, then a component
+    /// a line, three words after `component`.
+    #[test]
+    fn the_sysroot_s_answer_is_read_for_its_component_alone() {
+        let answer = "sysroot /work/target/sysroot\n\
+                      component other 2 0ccc\n\
+                      component z 1 0aaa\n";
+        assert_eq!(
+            component_of(answer, "z"),
+            Ok(Headers {
+                version: "1".to_owned(),
+                pin: Some("0aaa".to_owned()),
+                root: PathBuf::from("/work/target/sysroot"),
+            })
+        );
+        // A root said with a `/` at its end is named without it.
+        assert_eq!(
+            component_of("sysroot /s/\ncomponent z 1 0aaa\n", "z").map(|headers| headers.root),
+            Ok(PathBuf::from("/s"))
+        );
+        let unrooted = "its answer names no sysroot by an absolute path below `/`: the variable \
+                        ATOMOS_SYSROOT names it so, as the workspace's cargo configuration sets it";
+        for (answer, why) in [
+            ("component z 1 0aaa\n", "no sysroot first"),
+            ("sysroot \ncomponent z 1 0aaa\n", "an empty sysroot"),
+            ("sysroot s\ncomponent z 1 0aaa\n", "a relative sysroot"),
+            ("sysroot /\ncomponent z 1 0aaa\n", "the root itself"),
+            ("", "nothing"),
         ] {
-            assert_eq!(pam.owner_of(other), "The C library's", "{other}");
+            assert_eq!(
+                component_of(answer, "z"),
+                Err(Uninstalled {
+                    said: unrooted.to_owned()
+                }),
+                "{why}: {answer:?}"
+            );
+        }
+        let unnamed = "its answer names no component z: a binding of the sysroot's names one of \
+                       the components `atomos_sysroot::COMPONENTS` pins";
+        for (answer, why) in [
+            ("sysroot /s\ncomponent other 2 0ccc\n", "no such component"),
+            ("sysroot /s\ncomponent z 1\n", "no pin"),
+            ("sysroot /s\ncomponent z 1 0aaa more\n", "a word too many"),
+            ("sysroot /s\ncomponent z  0aaa\n", "an empty release"),
+            ("sysroot /s\ncomponent z 1 \n", "an empty pin"),
+            ("sysroot /s\nz 1 0aaa\n", "no word component"),
+        ] {
+            assert_eq!(
+                component_of(answer, "z"),
+                Err(Uninstalled {
+                    said: unnamed.to_owned()
+                }),
+                "{why}: {answer:?}"
+            );
+        }
+    }
+
+    /// The programs `atomos-sysroot components` and `cargo xtask sysroot
+    /// lay` stood in for, in a directory of the test's own: the laying
+    /// leaves a mark, which the answering looks for.
+    struct StandIns {
+        directory: tempfile::TempDir,
+    }
+
+    impl StandIns {
+        fn new() -> Self {
+            Self {
+                directory: tempfile::tempdir().expect("a directory of the test's own"),
+            }
+        }
+
+        /// A shell script `text` at `name`, as a program.
+        fn program(&self, name: &str, text: &str) -> Program {
+            let path = self.directory.path().join(name);
+            atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{text}"), 0o755);
+            Program::new(path)
+        }
+
+        /// The answering: a refusal, the sysroot not its pins, until the
+        /// laying left its mark; then the sysroot and the component z.
+        fn answering(&self) -> Program {
+            let mark = self.directory.path().join("laid");
+            self.program(
+                "answering",
+                &format!(
+                    "test -e {} || {{ echo 'note: checking' >&2; echo 'error: openzfs: \
+                     usr/include/z/z.h differs' >&2; exit 1; }}\n\
+                     printf 'sysroot /s\\ncomponent z 1 0aaa\\n'\n",
+                    mark.display()
+                ),
+            )
+        }
+
+        /// The laying, which leaves its mark.
+        fn laying(&self) -> Program {
+            let mark = self.directory.path().join("laid");
+            self.program("laying", &format!("echo laid >> {}\n", mark.display()))
+        }
+
+        /// The marks the laying left, a line each run.
+        fn marks(&self) -> Option<String> {
+            std::fs::read_to_string(self.directory.path().join("laid")).ok()
+        }
+    }
+
+    /// Verifies: REQ-CI-30, REQ-CI-640. Technique: state-transition (a
+    /// sysroot not its pins, then laid) and fault injection (a laying that
+    /// fails or says nothing), the programs stood in for. Oracle:
+    /// specification -- the answer read where the sysroot is its pins, the
+    /// sysroot laid first and asked again where it is not, and what the
+    /// laying said last on its standard error, or its status where it said
+    /// nothing there.
+    #[test]
+    fn a_sysroot_not_its_pins_is_laid_and_asked_again() {
+        let stand_ins = StandIns::new();
+        let (answering, laying) = (stand_ins.answering(), stand_ins.laying());
+        let failing = stand_ins.program(
+            "failing",
+            "echo 'note: laying z' >&2\necho 'error: z: no result kept' >&2\nexit 1\n",
+        );
+        let silent = stand_ins.program("silent", "exit 3\n");
+        assert_eq!(
+            laid_by(&answering, &failing, "z"),
+            Err(Uninstalled {
+                said: "the laying of the sysroot: error: z: no result kept".to_owned()
+            }),
+            "not its pins, and the laying fails"
+        );
+        assert_eq!(
+            laid_by(&answering, &silent, "z"),
+            Err(Uninstalled {
+                said: "the laying of the sysroot: it ended with status 3 and said nothing"
+                    .to_owned()
+            })
+        );
+        assert_eq!(
+            laid_by(&answering, &laying, "z").map(|headers| headers.pin),
+            Ok(Some("0aaa".to_owned())),
+            "not its pins, then laid"
+        );
+        assert_eq!(stand_ins.marks().as_deref(), Some("laid\n"), "laid once");
+        assert_eq!(
+            laid_by(&answering, &failing, "z").map(|headers| headers.version),
+            Ok("1".to_owned()),
+            "its pins: nothing laid"
+        );
+        assert_eq!(
+            stand_ins.marks().as_deref(),
+            Some("laid\n"),
+            "not laid again"
+        );
+        assert_eq!(
+            laid_by(&answering, &failing, "y"),
+            Err(Uninstalled {
+                said: "its answer names no component y: a binding of the sysroot's names one of \
+                       the components `atomos_sysroot::COMPONENTS` pins"
+                    .to_owned()
+            })
+        );
+    }
+
+    /// Verifies: REQ-CI-30, REQ-CI-640. Technique: fault injection, the
+    /// programs stood in for: an answering that refuses even once laid,
+    /// fails otherwise than by the sysroot, names a relative sysroot or
+    /// cannot be started, and a laying that cannot be started. Oracle:
+    /// specification -- the sysroot laid only where it is not its pins,
+    /// and what the program that failed said last on its standard error,
+    /// its status where it said nothing there, or why it could not be run.
+    #[test]
+    fn a_failure_of_the_sysroot_s_programs_is_said_and_lays_nothing_else() {
+        let stand_ins = StandIns::new();
+        let laying = stand_ins.laying();
+        let refusing = stand_ins.program(
+            "refusing",
+            "echo 'note: checking' >&2\n\
+             echo 'error: openzfs: usr/include/z/z.h differs' >&2\nexit 1\n",
+        );
+        assert_eq!(
+            laid_by(&refusing, &laying, "z"),
+            Err(Uninstalled {
+                said: "error: openzfs: usr/include/z/z.h differs".to_owned()
+            }),
+            "laid, and still not its pins"
+        );
+        assert_eq!(stand_ins.marks().as_deref(), Some("laid\n"), "laid once");
+        let silent = stand_ins.program("silent", "exit 3\n");
+        assert_eq!(
+            laid_by(&silent, &laying, "z"),
+            Err(Uninstalled {
+                said: "it ended with status 3 and said nothing".to_owned()
+            })
+        );
+        assert_eq!(
+            stand_ins.marks().as_deref(),
+            Some("laid\n"),
+            "a failure but the sysroot not its pins lays nothing"
+        );
+        let relative =
+            stand_ins.program("relative", "printf 'sysroot s\\ncomponent z 1 0aaa\\n'\n");
+        assert!(
+            laid_by(&relative, &laying, "z").is_err_and(|why| why
+                .said
+                .starts_with("its answer names no sysroot by an absolute")),
+            "a sysroot named relative to where the program ran"
+        );
+        let absent = Program::new(stand_ins.directory.path().join("no-such-program"));
+        for (answering, laying) in [(&absent, &laying), (&refusing, &absent)] {
+            let said = laid_by(answering, laying, "z");
+            assert!(
+                said.as_ref()
+                    .is_err_and(|why| why.said.contains("could not be started")),
+                "{said:?}"
+            );
         }
     }
 }

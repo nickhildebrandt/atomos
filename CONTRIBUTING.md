@@ -3928,10 +3928,15 @@ place's folder and declares it. The `lint` stage's rule `C-FORM-1`
 its place, and fails a table whose keys stand out of rule 2's order, naming
 the order it computes. Beside them, the deps stage's job
 `deps/binding` (`atomos-ci`'s `binding`) holds the generated bindings to
-C libraries -- `atomos-openssl`'s and `atomos-pam`'s `src/raw/ffi.rs` --
-to their one generator, `cargo xtask binding`, byte for byte wherever a
-binding's inputs, the generator's own code or its library's headers
-installed changed (decision 0261).
+C libraries -- each crate's `src/raw/ffi.rs` of its table -- to their one
+generator, `cargo xtask binding`, byte for byte wherever a binding's
+inputs, the generator's own code, its library's headers installed or the
+sysroot's pin of them changed (decision 0261). A library atomos builds
+itself is read from the project's sysroot, laid first where it is not its
+pins, its release and pin as `atomos-sysroot` answers them, and linked by
+the crate's build script alone; a Debian package's headers stay a row's
+source until the base's SDK lays that library's headers in the sysroot
+(decision 0039 as amended by decision 0300, roadmap M24.8).
 
 ### A crate
 
