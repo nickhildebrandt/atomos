@@ -41,7 +41,7 @@ entry says:
 | `expected` and `found` | The value the claim expects and the one the machine had, where the kind has values and the claim did not hold; a latency always has both |
 | `asked_by` and `from` | Who answered it: `machine`, the machine's own test daemon; `prober`, the prober, from the network `from` names; or `run`, the run itself, for what crossed the wires and what the build wrote |
 | `duration_ms` | How long asking took, where it was measured |
-| `evidence` | The files kept of a claim that failed or held while broken, by their absolute paths: the machine's serial console, and for what the prober or the run answered, the frames of each card (`card<N>.pcap`) and the log of each provider the run stood in front of (`provider<N>.log`); for the breaking run, both machines' consoles |
+| `evidence` | The files kept of a claim that failed or held while broken, by their absolute paths: the machine's serial console -- which holds what the machine's network held, its ruleset's counters and sets, its connection table and its neighbours, the moment the prober said a claim it asked across the machine failed, and the prober's own state beside it on the prober's console -- and for what the prober or the run answered, the frames of each card (`card<N>.pcap`) and the log of each provider the run stood in front of (`provider<N>.log`); for the breaking run, both machines' consoles |
 | `rerun` | The command that runs the machine's test again: `atomos test '<file>'` |
 | `verifies` | The requirements it verifies, by their ids, where it names any |
 
