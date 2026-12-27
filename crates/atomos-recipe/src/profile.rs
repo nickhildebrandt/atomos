@@ -27,7 +27,8 @@
 //! - **Go** recipes take [`PROFILE`]'s `go build` flags: a position
 //!   independent program (`-buildmode=pie`, which Go's own default for
 //!   linux/amd64 is not); their debug information is separated as C's is.
-//!   Where a Go recipe builds with cgo, its C takes the C half, through
+//!   Where a Go recipe builds with cgo, its C takes its project's release
+//!   flag, the go command's own `-O2`, and the C half, through
 //!   `CGO_CFLAGS`, `CGO_CXXFLAGS` and `CGO_LDFLAGS`, which reach the
 //!   program's external link. A Go recipe departs only in the flags of
 //!   [`GO_FLAGS`], each once: one in the profile's place removes it.

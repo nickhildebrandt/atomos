@@ -1545,8 +1545,15 @@ fn go_level(line: &Line) -> &'static str {
     word.strip_prefix("x86-64-").unwrap_or(word)
 }
 
+/// The release configuration of a Go project's C: what the go command gives
+/// cgo's compiler where `CGO_CFLAGS` is unset (`go env CGO_CFLAGS`:
+/// `-O2 -g`), but the `-g` the profile gives already. Setting the variable
+/// replaces the go command's own, so the plan gives it back.
+const CGO_RELEASE: &str = "-O2";
+
 /// What every command of a Go build sees: whether it builds with cgo, and
-/// where it does, the C half of the profile for its C; the line's level;
+/// where it does, the go command's own release flags and the C half of the
+/// profile for its C; the line's level;
 /// the modules from where they are laid, held by the release's `go.sum`
 /// alone; its Go and no other; no person's settings; and its caches in the
 /// build directory.
@@ -1559,7 +1566,7 @@ fn go_environment(go: &super::system::Go, line: &Line) -> Vec<(String, String)> 
             .profile
             .applied(Language::C, &super::profile::Changes::default());
         let mut compile = format!(
-            "-march={} {}",
+            "-march={} {CGO_RELEASE} {}",
             line.baseline.word(),
             joined(&flags, Phase::Compile)
         );
