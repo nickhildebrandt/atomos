@@ -49,13 +49,16 @@ const ALLOWED: [&str; 2] = [
 /// releases it and pinned so (roadmap M22.74); and AWS's Smithy model of
 /// S3 and its error codes, byte for byte as AWS publishes them and pinned
 /// so (decision 0348), whose documentation quotes names in the letters
-/// they are spelled with.
-const PATTERNS: [&str; 5] = [
+/// they are spelled with; and the goldens of Pango's positions, which hold
+/// every catalogue's translations as they are laid out (roadmap M22.462),
+/// their invisible characters escaped.
+const PATTERNS: [&str; 6] = [
     "atomos-*/po/*.po",
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
     "atomos-wayland-protocols/protocols/*.xml",
     "atomos-s3/model/*.json",
+    "atomos-desktop-testkit/tests/golden/positions/*.txt",
 ];
 
 /// `path` from the directory its crate is in: the crate's folder and the
@@ -272,10 +275,18 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("crates/atomos-alpha/po/de.po", "\u{feff}msgid \"\"\n")],
             links: &[],
         },
+        Case {
+            name: "a mark of direction unescaped in a golden of Pango's positions",
+            files: &[(
+                "crates/atomos-desktop-testkit/tests/golden/positions/fa.txt",
+                "S \u{5e9}\u{200f}\n",
+            )],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "English, typography, symbols, a catalogue's letters and marks, a proper name's \
-               place, and what is no text",
+               place, a golden of Pango's positions' letters, and what is no text",
         files: &[
             (
                 "notes.txt",
@@ -292,6 +303,10 @@ pub(crate) const RULE: Rule = Rule {
             (
                 "crates/atomos-wayland-protocols/protocols/xdg-shell.xml",
                 "<copyright>H\u{f8}gsberg</copyright>\n",
+            ),
+            (
+                "crates/atomos-desktop-testkit/tests/golden/positions/de.txt",
+                "S gel\u{f6}scht\n",
             ),
             ("images/layer.bin", "\0caf\u{e9}"),
             ("empty.txt", "\n\n"),

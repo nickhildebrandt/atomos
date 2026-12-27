@@ -1048,6 +1048,8 @@ name = "atomos-desktop-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-cryptography",
+ "atomos-debian",
  "atomos-desktop-entry",
  "atomos-desktop-kit",
  "atomos-error",
@@ -1056,6 +1058,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-xml",
  "gtk4",
+ "hex",
  "libadwaita",
  "libtest-mimic",
  "proptest",
