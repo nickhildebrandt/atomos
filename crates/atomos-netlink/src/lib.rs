@@ -91,7 +91,7 @@ use std::{fmt, io};
 
 use netlink_packet_core::{
     NLM_F_ACK_TLVS, NLM_F_CAPPED, NLM_F_DUMP_INTR, NLM_F_REQUEST, NLMSG_DONE, NLMSG_ERROR,
-    NLMSG_NOOP, NLMSG_OVERRUN, NetlinkBuffer, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+    NLMSG_NOOP, NLMSG_OVERRUN, NetlinkBuffer,
 };
 
 // The payload of a request and of an answer is `netlink-packet-core`'s
@@ -103,6 +103,15 @@ pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
 // (C-FORMATS-1).
 // The flag a request for every object of a kind carries, a dump's.
 pub use netlink_packet_core::NLM_F_DUMP;
+// A message as the kernel frames it -- its header, its payload, the end of
+// a dump and the flag of each message a dump holds -- which a caller's tests
+// write as the kernel would, for its reading of what the kernel answers.
+pub use netlink_packet_core::{
+    DoneMessage, NLM_F_MULTIPART, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+};
+// The flags a request that makes or changes an object carries: an answer
+// asked, an object made, made only where none is, or one replaced.
+pub use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
 // The route family's messages, which `route` reads into its objects and a
 // caller asks the kernel in, are `netlink-packet-route`'s (decision 0121).
 pub use netlink_packet_route::RouteNetlinkMessage;
@@ -117,9 +126,18 @@ pub use netlink_packet_route::link::{LinkMessage, State as OperationalState};
 pub use netlink_packet_route::link::{
     InfoBondPort, InfoPortData, InfoPortKind, LinkAttribute, LinkInfo,
 };
+// A link's kind, its flags and a virtual Ethernet pair's data, which a
+// caller writes a link it asks the kernel to make with.
+pub use netlink_packet_route::link::{InfoData, InfoKind, InfoVeth, LinkFlags};
 // A neighbour's message, read by `route::neighbour`, and the state the
 // kernel says a neighbour is in, which `route::KernelNeighbour` holds.
 pub use netlink_packet_route::neighbour::{NeighbourMessage, NeighbourState};
+// The family an address is of, which a caller writes a neighbour's message
+// with.
+pub use netlink_packet_route::AddressFamily;
+// A neighbour's attributes, its address and its flags, which a caller
+// writes a neighbour it asks the kernel to hold with.
+pub use netlink_packet_route::neighbour::{NeighbourAddress, NeighbourAttribute, NeighbourFlags};
 // A route's message, read by `route::route`.
 pub use netlink_packet_route::route::RouteMessage;
 // A routing rule's message, read by `route::rule`.
