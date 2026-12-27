@@ -21,22 +21,23 @@
 //! makes every write's name one no other writer can foresee.
 //!
 //! The key is 32 random bytes from the private generator, in
-//! `$XDG_STATE_HOME/atomos/journal.key` -- or `~/.local/state/atomos`,
-//! each only where it is an absolute path -- made once, at mode `0600`, in
-//! a directory at `0700`: written whole under a name of its own and renamed
-//! into place where nothing is (`RENAME_NOREPLACE`), so that two commands
-//! making it at once end with one key. A key that is a symbolic link, not a
+//! `atomos/journal.key` in the user's state directory as
+//! `atomos-directories` finds it -- `$XDG_STATE_HOME`, or
+//! `~/.local/state`, each only where it is an absolute path -- made once,
+//! at mode `0600`, in a directory at `0700`: written whole under a name of
+//! its own and renamed into place where nothing is (`RENAME_NOREPLACE`), so
+//! that two commands making it at once end with one key. A key that is a symbolic link, not a
 //! regular file of 32 bytes, not the running user's own or open to anyone
 //! else -- or one in a directory that is any of these -- is refused, named
 //! ([`Refusal`]). Root keeps its own, under its own home, like any user.
 
-use std::ffi::OsString;
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atomos_cryptography::{random, seal};
+use atomos_directories::{Base, Directories};
 use atomos_secret::{KEY, SecretBox};
 
 use super::Error;
@@ -176,22 +177,23 @@ pub struct Keyring {
 }
 
 impl Keyring {
-    /// The running user's: `$XDG_STATE_HOME/atomos/journal.key`, or
-    /// `$HOME/.local/state/atomos/journal.key` -- each only where it is an
-    /// absolute path, as the XDG base directory specification says.
+    /// The running user's: `atomos/journal.key` in the state directory
+    /// `atomos-directories` finds -- `$XDG_STATE_HOME`, or
+    /// `$HOME/.local/state`, each only where it is an absolute path, as the
+    /// XDG Base Directory Specification says.
     #[must_use]
     pub fn of_user() -> Self {
-        Self::under(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"))
+        Self::under(&Directories::of_this_process())
     }
 
-    /// The key under the state directory `state`, or `home`'s.
-    fn under(state: Option<OsString>, home: Option<OsString>) -> Self {
-        let absolute =
-            |value: Option<OsString>| value.map(PathBuf::from).filter(|path| path.is_absolute());
-        let state =
-            absolute(state).or_else(|| absolute(home).map(|home| home.join(".local/state")));
+    /// The key under the state directory of `directories`, where one is
+    /// known.
+    fn under(directories: &Directories) -> Self {
         Self {
-            file: state.map(|state| state.join("atomos").join(FILE)),
+            file: directories
+                .base(Base::State)
+                .ok()
+                .map(|state| state.join("atomos").join(FILE)),
         }
     }
 
@@ -263,7 +265,9 @@ impl Keyring {
         if let Some(key) = self.read()? {
             return Ok(key);
         }
-        let file = self.file.as_ref().ok_or(Error::Stateless)?;
+        // The one reason a state directory is not known.
+        let stateless = || Error::Stateless(atomos_directories::Error::Homeless(Base::State));
+        let file = self.file.as_ref().ok_or_else(stateless)?;
         let directory = file.parent().unwrap_or(Path::new("/"));
         made_directory(directory)?;
         let key = JournalKey::generated()?;
@@ -344,6 +348,8 @@ fn checked(
 mod tests {
     use std::os::unix::fs::MetadataExt as _;
     use std::path::{Path, PathBuf};
+
+    use atomos_directories::{Directories, Variable};
 
     use super::{JournalKey, Keyring, Refusal, checked};
     use crate::edit::Error;
@@ -565,25 +571,29 @@ mod tests {
     #[test]
     fn the_key_is_where_the_xdg_base_directories_say_or_nowhere() {
         let at = |path: &str| Keyring::at(PathBuf::from(path));
-        assert_eq!(
-            Keyring::under(Some("/s".into()), Some("/h".into())),
-            at("/s/atomos/journal.key")
-        );
+        let under = |state: &str, home: &str| {
+            Keyring::under(&Directories::of(|variable| match variable {
+                Variable::StateHome => Some(state.into()),
+                Variable::Home => Some(home.into()),
+                _ => None,
+            }))
+        };
+        assert_eq!(under("/s", "/h"), at("/s/atomos/journal.key"));
         // A path that is not absolute says nothing.
-        assert_eq!(
-            Keyring::under(Some("s".into()), Some("/h".into())),
-            at("/h/.local/state/atomos/journal.key")
-        );
-        let nowhere = Keyring::under(Some(String::new().into()), Some("h".into()));
+        assert_eq!(under("s", "/h"), at("/h/.local/state/atomos/journal.key"));
+        let nowhere = under("", "h");
         assert_eq!(nowhere, Keyring { file: None });
         // Nowhere, nothing was written, and nothing can be.
         assert!(nowhere.read().expect("nothing").is_none());
         let error = nowhere.made().expect_err("nowhere");
-        assert!(matches!(error, Error::Stateless));
-        assert!(atomos_error::said(&error).contains("XDG_STATE_HOME nor HOME"));
+        assert_eq!(
+            atomos_error::said(&error),
+            "atomos keeps the key it seals what it writes beside a file with in the user's state \
+             directory, and knows none: neither XDG_STATE_HOME nor HOME names an absolute path"
+        );
         assert_eq!(
             Keyring::of_user(),
-            Keyring::under(std::env::var_os("XDG_STATE_HOME"), std::env::var_os("HOME"))
+            Keyring::under(&Directories::of_this_process())
         );
     }
 

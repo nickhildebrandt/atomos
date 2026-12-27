@@ -104,7 +104,8 @@ fn repository(directory: &Path, features: Option<&str>) -> (PathBuf, String) {
 }
 
 /// The generator's file with the release set as a root.
-const ROOTED: &str = "inputs\tabc\nworkspace\tserde 1.0.0\tstd\nrelease\tserde 1.0.0\tstd\n";
+const ROOTED: &str =
+    "inputs\t0123456789abcdef\nworkspace\tserde 1.0.0\tstd\nrelease\tserde 1.0.0\tstd\n";
 
 /// The entries `pairs` name.
 fn entries(pairs: &[(&str, &str)]) -> Vec<Entry> {
@@ -405,7 +406,7 @@ fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_i
         ("none", None),
         (
             "rootless",
-            Some("inputs\tabc\nworkspace\tserde 1.0.0\tstd\n"),
+            Some("inputs\t0123456789abcdef\nworkspace\tserde 1.0.0\tstd\n"),
         ),
     ] {
         let place = directory.path().join(name);

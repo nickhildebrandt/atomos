@@ -71,6 +71,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use atomos_tsv::Form;
 use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 
@@ -86,6 +87,10 @@ const ID: &str = "C-OWNERS-1";
 
 /// The table, from the repository's root.
 pub const TABLE: &str = "ci/owners.tsv";
+
+/// The table's form: the columns every row has, as its header declares
+/// them.
+const FORM: Form<5> = Form::new(["kind", "item", "owners", "resolves", "why"]);
 
 /// Where a ledger a row may grant by is: a list of `ci/`, which C-LISTS-1
 /// holds, one of whose named columns names the file each of its rows is
@@ -314,14 +319,12 @@ fn at_row(line: usize, message: String) -> Finding {
 /// it that says why it is none.
 fn row(line: &str, number: usize) -> Result<Row, Finding> {
     let refused = |message: String| at_row(number, message);
-    let columns: Vec<&str> = line.split('\t').collect();
-    let [kind, item, owners, resolves, reason] = columns.as_slice() else {
-        return Err(refused(format!(
-            "has {} column(s), and a row has five, a tab between each: kind, item, owners, \
-             resolves, reason",
-            columns.len()
-        )));
-    };
+    let [kind, item, owners, resolves, reason] = FORM.row(line).map_err(|misfit| {
+        refused(format!(
+            "{}; a row is five columns, a tab between each: kind, item, owners, resolves, why",
+            atomos_error::said(&misfit)
+        ))
+    })?;
     let kind = Kind::read(kind).ok_or_else(|| {
         refused(format!(
             "names the kind \"{kind}\", which is none of method, type, macro and crate"
@@ -343,7 +346,7 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
             }
         )));
     }
-    let owners: Vec<String> = if *owners == "-" {
+    let owners: Vec<String> = if owners == "-" {
         Vec::new()
     } else {
         owners.split(',').map(str::to_owned).collect()
@@ -374,7 +377,7 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
              them comma-separated after `{PRODUCT_OF}`"
         )));
     }
-    let everywhere = match (clippy, *resolves) {
+    let everywhere = match (clippy, resolves) {
         (true, "everywhere") => true,
         (true, _) if !product.is_empty() => true,
         (true, "where-depended") | (false, "-") => false,
@@ -386,19 +389,14 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
             )));
         }
     };
-    if reason.trim().is_empty() {
-        return Err(refused(
-            "says no reason: a refusal says why, with its rule or decision".to_owned(),
-        ));
-    }
     Ok(Row {
         line: number,
         kind,
-        item: (*item).to_owned(),
+        item: item.to_owned(),
         owners,
         everywhere,
         product,
-        reason: (*reason).to_owned(),
+        reason: reason.to_owned(),
         comments: Vec::new(),
     })
 }
@@ -775,7 +773,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
     };
     let text = String::from_utf8_lossy(bytes);
     let (table, unread) = read(&text);
-    let readable = unread.is_empty();
+    let declared = FORM.declared(&text);
+    let readable = unread.is_empty() && declared.is_ok();
+    if let Err(undeclared) = declared {
+        findings.push(at_row(0, atomos_error::said(&undeclared)));
+    }
     findings.extend(unread);
     if readable {
         let refused = with_formats(&table, &crate::formats::refusals_of(tree));
@@ -1201,7 +1203,11 @@ fn configurations(tree: &Tree) -> Vec<Finding> {
 
 /// A table of one granted refusal and one crate, the passers' and most
 /// breakers'.
-const PASSING_TABLE: &str = "# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+const PASSING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+
+/// [`PASSING_TABLE`] under a header that declares four columns, `resolves`
+/// left out, where its reader reads five.
+const OTHER_COLUMNS: &str = "# kind: data\n# columns:\tkind\titem\towners\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
 /// What [`PASSING_TABLE`] generates in `clippy.toml`, below a line of the
 /// file's own.
@@ -1213,7 +1219,7 @@ const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv:
 /// A table that grants the tester's machine `Command::new` -- no
 /// `pidfd_spawn`, as QEMU's machine starts QEMU -- the launcher and the
 /// supervisor `pidfd_spawn`, and no file `libc::system`.
-const STARTING_TABLE: &str = "method\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
+const STARTING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::process::Command::new\tcrates/atomos-cli/src/testing/qemu/mod.rs\teverywhere\tthe machine's programs\nmethod\tlibc::system\t-\twhere-depended\ta shell\nmethod\tatomos_syscall::spawn::pidfd_spawn\tcrates/atomos-compositor/src/shell/supervisor.rs,crates/atomos-confinement/src/launch.rs\twhere-depended\tthe helpers and the components\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\n";
 
 /// What [`STARTING_TABLE`] generates in `clippy.toml`; its crates are
 /// [`PASSING_TABLE`]'s, and generate [`PASSING_DENY`].
@@ -1278,7 +1284,7 @@ const GRANTED: &str =
     "#[expect(clippy::disallowed_methods, reason = \"the one way\")]\nfn run() {}\n";
 
 /// [`PASSING_TABLE`] and a pause granted by a ledger's column.
-const LEDGER_TABLE: &str = "# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\nmethod\tstd::thread::sleep\tci/pauses.tsv:path\teverywhere\ta pause waits for an event\n";
+const LEDGER_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\nmethod\tstd::thread::sleep\tci/pauses.tsv:path\teverywhere\ta pause waits for an event\n";
 
 /// What [`LEDGER_TABLE`] generates in `clippy.toml`.
 const LEDGER_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never these lines\ndisallowed-methods = [\n    # The one way.\n    { path = \"std::process::Command::new\", reason = \"one way to start a program\" },\n    { path = \"std::thread::sleep\", reason = \"a pause waits for an event\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = [\n    { path = \"log::warn\", reason = \"the catalogue\", allow-invalid = true },\n]\n# END ci/owners.tsv\n";
@@ -1454,7 +1460,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     TABLE,
-                    "method\tstd::process::Command::new\t-\teverywhere\n\
+                    "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\n\
+                     method\tstd::process::Command::new\t-\teverywhere\n\
                      function\ta::b\t-\teverywhere\twhy\n\
                      method\tnot a path\t-\teverywhere\twhy\n\
                      crate\tTokio\t-\t-\twhy\n\
@@ -1608,7 +1615,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     TABLE,
-                    "# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\nmethod\tstd::thread::sleep\tci/pauses.tsv:path,crates/atomos-alpha/src/run.rs\teverywhere\ta pause waits for an event\n",
+                    "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\nmethod\tstd::thread::sleep\tci/pauses.tsv:path,crates/atomos-alpha/src/run.rs\teverywhere\ta pause waits for an event\n",
                 ),
                 (CLIPPY, LEDGER_CLIPPY),
                 (DENY, PASSING_DENY),
@@ -1626,7 +1633,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     TABLE,
-                    "method\tstd::thread::sleep\tci/pauses.tsv:path,ci/polls.tsv:file\teverywhere\ta pause waits for an event\n",
+                    "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tstd::thread::sleep\tci/pauses.tsv:path,ci/polls.tsv:file\teverywhere\ta pause waits for an event\n",
                 ),
                 (
                     CLIPPY,
@@ -1657,6 +1664,16 @@ pub(crate) const RULE: Rule = Rule {
                     "crates/atomos-beta/Cargo.toml",
                     "[dependencies.beyond]\npath = \"/opt/beyond\"\n",
                 ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a table whose header declares other columns",
+            files: &[
+                (TABLE, OTHER_COLUMNS),
+                (CLIPPY, PASSING_CLIPPY),
+                (DENY, PASSING_DENY),
+                ("crates/atomos-alpha/src/run.rs", GRANTED),
             ],
             links: &[],
         },

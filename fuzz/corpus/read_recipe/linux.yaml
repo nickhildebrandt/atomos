@@ -1,0 +1,833 @@
+# Linux 7.3, the kernel every atomos image boots: the newest longterm
+# series OpenZFS supports (the owner, 2026-12-23 04:13, D-20261223-0413;
+# confirmed 23:55), from kernel.org's release checked by its `.tar.sign`,
+# never a patch of atomos's (decision 0300). Its user-space interface is
+# the linux-headers recipe's, of the same release.
+#
+# Configured as a distribution configures a kernel for the hardware people
+# plug in: from Debian's configuration of its 6.12.122 kernel, taken once
+# as data (debianexit strand k, section 3.1; Q-064), then atomos's
+# switches after it, each with its reason, and every symbol neither names
+# at Linux 7.3.10's default (`make olddefconfig`). Built by the official
+# Clang (LLVM=1) for the line's processor level (KCFLAGS, decision 0301).
+# The release's own tests (kselftest) are not run: a foreign project's
+# suite is not run for what atomos only builds (D-20261225-0414-8); the
+# kernel's claims run on a booted machine (roadmap M24.16).
+name: linux
+version: 7.3.10
+tag: v7.3.10
+released: 2026-12-19T12:52:41Z
+licence:
+  expression: GPL-2.0-only WITH Linux-syscall-note
+  verified_in: [COPYING:3]
+source:
+  url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz
+  sha256: 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1
+  size: 162733828
+  signature:
+    url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.sign
+    over: decompressed
+    key:
+      file: linux.asc
+      sha256: 74011aacc95cce68bf221c6f5a2d9fed0d8e370a985816ea423eafeccc26f781
+# The series is bounded by what OpenZFS's release declares in its META
+# (`Linux-Maximum`; 2.4.5: 7.3): the one watch's intake reads it, and the
+# kernel's recipe states no intake rule of its own.
+watch:
+  kernel: longterm
+  fixes_in: point
+  limited_by: openzfs
+build:
+  kernel:
+    configuration:
+      file: debian-6.12.122-1-amd64.config
+      sha256: 16df549cbe0ee7192599493a86ca7606994888e5c10f71285ad2def4d744c6f8
+      from: "/boot/config-6.12.122+deb13-amd64 of Debian's linux-image-6.12.122+deb13-amd64 6.12.122-1 (source linux-signed-amd64 6.12.122+1), trixie"
+    # The modules only the tests load (the switches at the end, roadmap
+    # M24.16), below the tree's `kernel` directory: moved apart after the
+    # install and the tree's indexes made again without them.
+    test_modules:
+      - drivers/gpu/drm/vkms
+      - drivers/usb/gadget
+    switches:
+      # The security modules, in the owner's order: Landlock, lockdown, Yama,
+      # AppArmor and BPF, one of each kind (decision 0300: AppArmor is in the
+      # kernel; Landlock's ABI 11 chose the line,
+      # `security/landlock/syscalls.c:175@v7.3`). Lockdown is forced to integrity,
+      # what atomos claims of every machine: tracefs and the BPF the ingress loads
+      # stay, which confidentiality would close.
+      - enable: SECURITY
+        verified_in: [security/Kconfig:73]
+        reason: {row: M24.13}
+      - enable: SECURITYFS
+        verified_in: [security/Kconfig:91]
+        reason: {row: M24.13}
+      - enable: SECURITY_LANDLOCK
+        verified_in: [security/landlock/Kconfig:3]
+        reason: {row: M24.13}
+      - enable: SECURITY_LOCKDOWN_LSM
+        verified_in: [security/lockdown/Kconfig:1]
+        reason: {row: M24.13}
+      - enable: SECURITY_LOCKDOWN_LSM_EARLY
+        verified_in: [security/lockdown/Kconfig:9]
+        reason: {row: M24.13}
+      - disable: LOCK_DOWN_KERNEL_FORCE_NONE
+        verified_in: [security/lockdown/Kconfig:27]
+        reason: {row: M24.13}
+      - enable: LOCK_DOWN_KERNEL_FORCE_INTEGRITY
+        verified_in: [security/lockdown/Kconfig:33]
+        reason: {row: M24.13}
+      - enable: SECURITY_YAMA
+        verified_in: [security/yama/Kconfig:2]
+        reason: {row: M24.13}
+      - enable: SECURITY_APPARMOR
+        verified_in: [security/apparmor/Kconfig:2]
+        reason: {decision: "0300"}
+      - enable: BPF_LSM
+        verified_in: [kernel/bpf/Kconfig:92]
+        reason: {row: M24.13}
+      - set: LSM
+        value: landlock,lockdown,yama,apparmor,bpf
+        verified_in: [security/Kconfig:268]
+        reason: {decision: "0300"}
+
+      # No other security module is built: each would be code in the kernel that
+      # no machine starts.
+      - disable: SECURITY_SELINUX
+        verified_in: [security/selinux/Kconfig:2]
+        reason: {row: M24.13}
+      - disable: SECURITY_TOMOYO
+        verified_in: [security/tomoyo/Kconfig:2]
+        reason: {row: M24.13}
+      - disable: SECURITY_SMACK
+        verified_in: [security/smack/Kconfig:2]
+        reason: {row: M24.13}
+      - disable: SECURITY_LOADPIN
+        verified_in: [security/loadpin/Kconfig:2]
+        reason: {row: M24.13}
+      - disable: SECURITY_SAFESETID
+        verified_in: [security/safesetid/Kconfig:2]
+        reason: {row: M24.13}
+
+      # IPE is planned by Q-578 (47-apparmor), and one kernel for every image
+      # either has it for all or for none (archreview-r29 R29-6): until the
+      # coordinator rules, it is off, as debianexit strand k proposes, said open.
+      - disable: SECURITY_IPE
+        verified_in: [security/ipe/Kconfig:6]
+        reason: {open: Q-578}
+
+      # What the kernel tells and gives of itself.
+      - enable: SECURITY_DMESG_RESTRICT
+        verified_in: [security/Kconfig:10]
+        reason: {row: M24.13}
+      - disable: PROC_MEM_ALWAYS_FORCE
+        verified_in: [security/Kconfig:33]
+        reason: {row: M24.13}
+      - enable: PROC_MEM_NO_FORCE
+        verified_in: [security/Kconfig:45]
+        reason: {row: M24.13}
+
+      # No 32-bit, anywhere (the owner, 2026-12-23 02:29): no 32-bit or x32
+      # program runs, and no 32-bit firmware starts the kernel.
+      - disable: IA32_EMULATION
+        verified_in: [arch/x86/Kconfig:3085]
+        reason: {decision: D-20261223-0229-3}
+      - disable: X86_X32_ABI
+        verified_in: [arch/x86/Kconfig:3105]
+        reason: {decision: D-20261223-0229-3}
+      - disable: EFI_MIXED
+        verified_in: [arch/x86/Kconfig:1929]
+        reason: {decision: D-20261223-0229-3}
+
+      # Old and insecure features left out (decision 0300): another kernel loaded
+      # by this one, a memory image written to disk, raw memory and ports, the
+      # kernel's own memory as a file, io_uring (decision 0050 refuses it to every
+      # program) and ublk, which only io_uring drives, the SysRq keys, a program's
+      # own segment descriptors and port access, a format of programs registered
+      # at run time, a line discipline loaded by a program's ask, and a module
+      # forced past its checks.
+      - disable: KEXEC
+        verified_in: [kernel/Kconfig.kexec:20]
+        reason: {decision: "0300"}
+      - disable: KEXEC_FILE
+        verified_in: [kernel/Kconfig.kexec:38]
+        reason: {decision: "0300"}
+      - disable: CRASH_DUMP
+        verified_in: [kernel/Kconfig.kexec:97]
+        reason: {decision: "0300"}
+      - disable: HIBERNATION
+        verified_in: [kernel/power/Kconfig:38]
+        reason: {decision: "0300"}
+      - disable: DEVMEM
+        verified_in: [drivers/char/Kconfig:259]
+        reason: {decision: "0300"}
+      - disable: DEVPORT
+        verified_in: [drivers/char/Kconfig:291]
+        reason: {decision: "0300"}
+      - disable: PROC_KCORE
+        verified_in: [fs/proc/Kconfig:32]
+        reason: {decision: "0300"}
+      - disable: IO_URING
+        verified_in: [init/Kconfig:1965]
+        reason: {decision: "0300"}
+      - disable: BLK_DEV_UBLK
+        verified_in: [drivers/block/Kconfig:328]
+        reason: {decision: "0300"}
+      - disable: MAGIC_SYSRQ
+        verified_in: [lib/Kconfig.debug:650]
+        reason: {decision: "0300"}
+      - disable: MODIFY_LDT_SYSCALL
+        verified_in: [arch/x86/Kconfig:2281]
+        reason: {decision: "0300"}
+      - disable: X86_IOPL_IOPERM
+        verified_in: [arch/x86/Kconfig:1267]
+        reason: {decision: "0300"}
+      - disable: BINFMT_MISC
+        verified_in: [fs/Kconfig.binfmt:145]
+        reason: {decision: "0300"}
+      - disable: LDISC_AUTOLOAD
+        verified_in: [drivers/tty/Kconfig:169]
+        reason: {decision: "0300"}
+      - disable: MODULE_FORCE_LOAD
+        verified_in: [kernel/module/Kconfig:124]
+        reason: {decision: "0300"}
+      - disable: MODULE_FORCE_UNLOAD
+        verified_in: [kernel/module/Kconfig:140]
+        reason: {decision: "0300"}
+
+      # FireWire, a bus with direct memory access and no use on these machines
+      # (D-20261223-0229-4): the bus off takes every driver on it with it.
+      - disable: FIREWIRE
+        verified_in: [drivers/firewire/Kconfig:7]
+        reason: {decision: D-20261223-0229-4}
+
+      # Hardening of the kernel itself, the KSPP's and kernel-hardening-checker's
+      # set as far as one build for every machine carries it (debianexit strand k,
+      # section 3.4). kCFI stays off until an OpenZFS release carries PR #19562
+      # (2.4.5, the newest of its series on 2026-12-26, does not): ZFS's module
+      # would fail its checks.
+      - disable: CFI
+        verified_in: [arch/Kconfig:954]
+        reason: {row: M24.13}
+      - enable: KSTACK_ERASE
+        verified_in: [security/Kconfig.hardening:88]
+        reason: {row: M24.13}
+      - enable: ZERO_CALL_USED_REGS
+        verified_in: [security/Kconfig.hardening:194]
+        reason: {row: M24.13}
+      - enable: INIT_ON_ALLOC_DEFAULT_ON
+        verified_in: [security/Kconfig.hardening:159]
+        reason: {row: M24.13}
+      - enable: INIT_ON_FREE_DEFAULT_ON
+        verified_in: [security/Kconfig.hardening:172]
+        reason: {row: M24.13}
+      - enable: INIT_STACK_ALL_ZERO
+        verified_in: [security/Kconfig.hardening:66]
+        reason: {row: M24.13}
+      - enable: KMALLOC_PARTITION_CACHES
+        verified_in: [mm/Kconfig:247]
+        reason: {row: M24.13}
+      - enable: HARDENED_USERCOPY
+        verified_in: [security/Kconfig.hardening:221]
+        reason: {row: M24.13}
+      - enable: FORTIFY_SOURCE
+        verified_in: [security/Kconfig.hardening:214]
+        reason: {row: M24.13}
+      - enable: LIST_HARDENED
+        verified_in: [security/Kconfig.hardening:245]
+        reason: {row: M24.13}
+      - enable: BUG_ON_DATA_CORRUPTION
+        verified_in: [security/Kconfig.hardening:264]
+        reason: {row: M24.13}
+      - enable: SLAB_FREELIST_RANDOM
+        verified_in: [mm/Kconfig:200]
+        reason: {row: M24.13}
+      - enable: SLAB_FREELIST_HARDENED
+        verified_in: [mm/Kconfig:208]
+        reason: {row: M24.13}
+      - enable: SLAB_BUCKETS
+        verified_in: [mm/Kconfig:217]
+        reason: {row: M24.13}
+      - disable: SLAB_MERGE_DEFAULT
+        verified_in: [mm/Kconfig:186]
+        reason: {row: M24.13}
+      - enable: SHUFFLE_PAGE_ALLOCATOR
+        verified_in: [mm/Kconfig:319]
+        reason: {row: M24.13}
+      - enable: STACKPROTECTOR_STRONG
+        verified_in: [arch/Kconfig:742]
+        reason: {row: M24.13}
+      - enable: VMAP_STACK
+        verified_in: [arch/Kconfig:1539]
+        reason: {row: M24.13}
+      - enable: RANDOMIZE_KSTACK_OFFSET_DEFAULT
+        verified_in: [arch/Kconfig:1581]
+        reason: {row: M24.13}
+      - enable: X86_KERNEL_IBT
+        verified_in: [arch/x86/Kconfig:1746]
+        reason: {row: M24.13}
+      - enable: X86_USER_SHADOW_STACK
+        verified_in: [arch/x86/Kconfig:1848]
+        reason: {row: M24.13}
+      - enable: MITIGATION_SLS
+        verified_in: [arch/x86/Kconfig:2513]
+        reason: {row: M24.13}
+      - enable: IOMMU_DEFAULT_DMA_STRICT
+        verified_in: [drivers/iommu/Kconfig:111]
+        reason: {row: M24.13}
+      - enable: INTEL_IOMMU_DEFAULT_ON
+        verified_in: [drivers/iommu/intel/Kconfig:63]
+        reason: {row: M24.13}
+      - enable: BPF_UNPRIV_DEFAULT_OFF
+        verified_in: [kernel/bpf/Kconfig:73]
+        reason: {row: M24.13}
+      - enable: BPF_JIT_ALWAYS_ON
+        verified_in: [kernel/bpf/Kconfig:58]
+        reason: {row: M24.13}
+      - enable: DEBUG_WX
+        verified_in: [mm/Kconfig.debug:186]
+        reason: {row: M24.13}
+      - enable: RANDSTRUCT_NONE
+        verified_in: [security/Kconfig.hardening:303]
+        reason: {row: M24.13}
+
+      # What kernel-hardening-checker 0.6.17.1 also asks that nothing a machine
+      # runs needs: list and notifier checks, core scheduling for siblings that
+      # must not share a core, the most randomness in where a program's memory is
+      # mapped, and no floppy, memory-error injector, notifier fault injector,
+      # RAM-as-flash device, RPC debugging, ACPI tables replaced from the
+      # initramfs or loaded from EFI variables, live patching, MMIO tracer or
+      # XFS's old format (the line's budget, tests/kernel.rs).
+      - enable: DEBUG_SG
+        verified_in: [lib/Kconfig.debug:1790]
+        reason: {row: M24.13}
+      - enable: DEBUG_NOTIFIERS
+        verified_in: [lib/Kconfig.debug:1800]
+        reason: {row: M24.13}
+      - enable: SCHED_CORE
+        verified_in: [kernel/Kconfig.preempt:155]
+        reason: {row: M24.13}
+      - set: ARCH_MMAP_RND_BITS
+        value: "32"
+        verified_in: [arch/Kconfig:1244]
+        reason: {row: M24.13}
+      - disable: BLK_DEV_FD
+        verified_in: [drivers/block/Kconfig:22]
+        reason: {row: M24.13}
+      - disable: HWPOISON_INJECT
+        verified_in: [mm/Kconfig:777]
+        reason: {row: M24.13}
+      - disable: NOTIFIER_ERROR_INJECTION
+        verified_in: [lib/Kconfig.debug:1965]
+        reason: {row: M24.13}
+      - disable: MTD_SLRAM
+        verified_in: [drivers/mtd/devices/Kconfig:123]
+        reason: {row: M24.13}
+      - disable: MTD_PHRAM
+        verified_in: [drivers/mtd/devices/Kconfig:130]
+        reason: {row: M24.13}
+      - disable: SUNRPC_DEBUG
+        verified_in: [net/sunrpc/Kconfig:36]
+        reason: {row: M24.13}
+      - disable: ACPI_TABLE_UPGRADE
+        verified_in: [drivers/acpi/Kconfig:376]
+        reason: {row: M24.13}
+      - disable: EFI_CUSTOM_SSDT_OVERLAYS
+        verified_in: [drivers/firmware/efi/Kconfig:225]
+        reason: {row: M24.13}
+      - disable: LIVEPATCH
+        verified_in: [kernel/livepatch/Kconfig:7]
+        reason: {row: M24.13}
+      - disable: MMIOTRACE
+        verified_in: [kernel/trace/Kconfig:575]
+        reason: {row: M24.13}
+      - disable: XFS_SUPPORT_V4
+        verified_in: [fs/xfs/Kconfig:25]
+        reason: {row: M24.13}
+
+      # Modules: signed and checked (decision 0054 as amended), compressed by
+      # zstd, which the initramfs reads. The kernel's documented reproducible
+      # signing (`Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.10`):
+      # the signing key's certificate built into the trusted keys, no key made
+      # by the build and no module signed by it. The certificate is the
+      # release's own, issued by its signer before the build (roadmap M24.11)
+      # and an input of this recipe's key, laid where the plan puts it
+      # (`atomos_recipe::plan::MODULE_CERTIFICATE`); the modules are signed with
+      # its key once the build passed its tests (roadmap M24.14).
+      - enable: MODULE_SIG
+        verified_in: [kernel/module/Kconfig:252]
+        reason: {row: M24.14}
+      - disable: MODULE_SIG_ALL
+        verified_in: [kernel/module/Kconfig:283]
+        reason: {row: M24.14}
+      - clear: MODULE_SIG_KEY
+        verified_in: [certs/Kconfig:4]
+        reason: {row: M24.14}
+      - set: SYSTEM_TRUSTED_KEYS
+        value: certs/atomos-release-modules.pem
+        verified_in: [certs/Kconfig:91]
+        reason: {row: M24.11}
+      - disable: MODULE_SIG_SHA256
+        verified_in: [kernel/module/Kconfig:303]
+        reason: {row: M24.14}
+      - enable: MODULE_SIG_SHA512
+        verified_in: [kernel/module/Kconfig:311]
+        reason: {row: M24.14}
+      - disable: INTEGRITY_PLATFORM_KEYRING
+        verified_in: [security/integrity/Kconfig:56]
+        reason: {row: M24.14}
+      - disable: INTEGRITY_MACHINE_KEYRING
+        verified_in: [security/integrity/Kconfig:66]
+        reason: {row: M24.14}
+      - disable: SECONDARY_TRUSTED_KEYRING
+        verified_in: [certs/Kconfig:120]
+        reason: {row: M24.14}
+      - disable: MODULE_COMPRESS_XZ
+        verified_in: [kernel/module/Kconfig:368]
+        reason: {row: M24.13}
+      - enable: MODULE_COMPRESS_ZSTD
+        verified_in: [kernel/module/Kconfig:374]
+        reason: {row: M24.13}
+
+      # BTF, which systemd's BPF walls (RestrictFileSystems= and the rest) read
+      # (archreview-r29, item 1): made by pahole from the debug information.
+      - enable: DEBUG_INFO_BTF
+        verified_in: [lib/Kconfig.debug:398]
+        reason: {row: M24.13}
+
+      # What a development environment needs, on any image (D-20261223-0652): the
+      # namespaces, FUSE, TUN, KVM and the hypervisor's sockets.
+      - enable: USER_NS
+        verified_in: [init/Kconfig:1451]
+        reason: {decision: D-20261223-0652}
+      - enable: PID_NS
+        verified_in: [init/Kconfig:1465]
+        reason: {decision: D-20261223-0652}
+      - enable: IPC_NS
+        verified_in: [init/Kconfig:1443]
+        reason: {decision: D-20261223-0652}
+      - enable: UTS_NS
+        verified_in: [init/Kconfig:1426]
+        reason: {decision: D-20261223-0652}
+      - enable: NET_NS
+        verified_in: [init/Kconfig:1473]
+        reason: {decision: D-20261223-0652}
+      - set: FUSE_FS
+        value: m
+        verified_in: [fs/fuse/Kconfig:2]
+        reason: {decision: D-20261223-0652}
+      - set: TUN
+        value: m
+        verified_in: [drivers/net/Kconfig:391]
+        reason: {decision: D-20261223-0652}
+      - set: KVM_INTEL
+        value: m
+        verified_in: [arch/x86/kvm/Kconfig:96]
+        reason: {decision: D-20261223-0652}
+      - set: KVM_AMD
+        value: m
+        verified_in: [arch/x86/kvm/Kconfig:146]
+        reason: {decision: D-20261223-0652}
+      - set: VHOST_VSOCK
+        value: m
+        verified_in: [drivers/vhost/Kconfig:56]
+        reason: {decision: D-20261223-0652}
+
+      # Checkpoint/restore is off: no program atomos ships or a development
+      # environment names restores a process (PR_SET_MM's map changes, map_files
+      # and the soft-dirty bits go with it; kcmp stays, Debian's own switch); the
+      # list of a task's children it brought stays, by its own switch
+      # (archreview-r57). The system mappings are not
+      # sealed: rr, which Q-577 keeps working in a person's session, does not
+      # run with them sealed (`security/Kconfig:65-67@v7.3.10`).
+      - disable: CHECKPOINT_RESTORE
+        verified_in: [init/Kconfig:1483]
+        reason: {row: M24.13}
+      - enable: PROC_CHILDREN
+        verified_in: [fs/proc/Kconfig:111]
+        reason: {row: M24.13}
+      - disable: MSEAL_SYSTEM_MAPPINGS
+        verified_in: [security/Kconfig:52]
+        reason: {upstream: ["security/Kconfig:65-67"]}
+
+      # People's media, opened by the kernel itself (D-20261223-0640-5): FAT and
+      # exFAT, ext2/3/4 by ext4, Btrfs, NTFS by ntfs3 alone (D-20261223-0417-2:
+      # the newer ntfs driver stays off, one driver), UDF and ISO 9660 -- each a
+      # module. Mounts say read-only for NTFS (archreview-r28, item 4: ntfs3 has
+      # no switch for it).
+      - set: EXFAT_FS
+        value: m
+        verified_in: [fs/exfat/Kconfig:3]
+        reason: {decision: D-20261223-0640-5}
+      - set: EXT4_FS
+        value: m
+        verified_in: [fs/ext4/Kconfig:2]
+        reason: {decision: D-20261223-0640-5}
+      - set: BTRFS_FS
+        value: m
+        verified_in: [fs/btrfs/Kconfig:3]
+        reason: {decision: D-20261223-0640-5}
+      - set: NTFS3_FS
+        value: m
+        verified_in: [fs/ntfs3/Kconfig:2]
+        reason: {decision: D-20261223-0417-2}
+      - disable: NTFS_FS
+        verified_in: [fs/ntfs/Kconfig:2]
+        reason: {decision: D-20261223-0417-2}
+      - set: UDF_FS
+        value: m
+        verified_in: [fs/udf/Kconfig:2]
+        reason: {decision: D-20261223-0640-5}
+      - set: ISO9660_FS
+        value: m
+        verified_in: [fs/isofs/Kconfig:2]
+        reason: {decision: D-20261223-0640-5}
+
+      # The boot path built in, so that no module is loaded before the root is
+      # mounted: the device mapper and dm-verity, squashfs, overlayfs, FAT for the
+      # ESP with its code page and character set, efivarfs, NVMe, AHCI, virtio's
+      # disks and zram (the coordinator, 2026-12-24, nothinglost item 17).
+      - enable: BLK_DEV_DM
+        verified_in: [drivers/md/Kconfig:224]
+        reason: {row: M24.13}
+      - enable: DM_VERITY
+        verified_in: [drivers/md/Kconfig:558]
+        reason: {row: M24.13}
+      - enable: SQUASHFS
+        verified_in: [fs/squashfs/Kconfig:2]
+        reason: {row: M24.13}
+      - enable: OVERLAY_FS
+        verified_in: [fs/overlayfs/Kconfig:2]
+        reason: {row: M24.13}
+      - enable: FAT_FS
+        verified_in: [fs/fat/Kconfig:2]
+        reason: {row: M24.13}
+      - enable: VFAT_FS
+        verified_in: [fs/fat/Kconfig:63]
+        reason: {row: M24.13}
+      - enable: NLS_CODEPAGE_437
+        verified_in: [fs/nls/Kconfig:40]
+        reason: {row: M24.13}
+      - enable: NLS_ASCII
+        verified_in: [fs/nls/Kconfig:312]
+        reason: {row: M24.13}
+      - enable: EFIVAR_FS
+        verified_in: [fs/efivarfs/Kconfig:2]
+        reason: {row: M24.13}
+      - enable: NVME_CORE
+        verified_in: [drivers/nvme/host/Kconfig:2]
+        reason: {row: M24.13}
+      - enable: BLK_DEV_NVME
+        verified_in: [drivers/nvme/host/Kconfig:5]
+        reason: {row: M24.13}
+      - enable: ATA
+        verified_in: [drivers/ata/Kconfig:14]
+        reason: {row: M24.13}
+      - enable: SATA_AHCI
+        verified_in: [drivers/ata/Kconfig:109]
+        reason: {row: M24.13}
+      - enable: VIRTIO_BLK
+        verified_in: [drivers/block/Kconfig:307]
+        reason: {row: M24.13}
+      - enable: ZRAM
+        verified_in: [drivers/block/zram/Kconfig:2]
+        reason: {row: M24.13}
+
+      # A kernel panic shown on the screen, by the firmware's frame buffer (the
+      # coordinator, 2026-12-24, item 4).
+      - enable: DRM
+        verified_in: [drivers/gpu/drm/Kconfig:8]
+        reason: {row: M24.13}
+      - enable: DRM_PANIC
+        verified_in: [drivers/gpu/drm/Kconfig:56]
+        reason: {row: M24.13}
+      - enable: DRM_SIMPLEDRM
+        verified_in: [drivers/gpu/drm/sysfb/Kconfig:57]
+        reason: {row: M24.13}
+      - enable: SYSFB_SIMPLEFB
+        verified_in: [drivers/firmware/Kconfig:210]
+        reason: {row: M24.13}
+
+      # Congestion control and queueing as modules (item 5).
+      - set: TCP_CONG_BBR
+        value: m
+        verified_in: [net/ipv4/Kconfig:666]
+        reason: {row: M24.13}
+      - set: NET_SCH_FQ
+        value: m
+        verified_in: [net/sched/Kconfig:299]
+        reason: {row: M24.13}
+      - set: NET_SCH_CAKE
+        value: m
+        verified_in: [net/sched/Kconfig:288]
+        reason: {row: M24.13}
+
+      # What no atomos machine loads is not built (Q-064, Q-074, Q-636; the
+      # externaldevices list B7, D-20261222-2254): transports nothing uses, the
+      # exotic filesystems, a test video device, the iSCSI initiator with the
+      # adapters that offload it, NFC, 802.15.4 and 6LoWPAN, CardBus, RNDIS, the
+      # device role of USB's own controllers and USB/IP, the BMC's device from
+      # the host, the
+      # firmware writers, CEC adapters on USB and Bluetooth's HID and network
+      # profiles; NFC and 802.15.4 by B7 where Q-074 had kept them, as Q-074 now
+      # says. Linux 7.3 no longer has DCCP, AppleTalk, amateur radio, VxFS, EFS,
+      # SysV or the RNDIS wireless driver.
+      - disable: IP_SCTP
+        verified_in: [net/sctp/Kconfig:6]
+        reason: {decision: Q-064}
+      - disable: RDS
+        verified_in: [net/rds/Kconfig:3]
+        reason: {decision: Q-064}
+      - disable: TIPC
+        verified_in: [net/tipc/Kconfig:6]
+        reason: {decision: Q-064}
+      - disable: AF_KCM
+        verified_in: [net/kcm/Kconfig:3]
+        reason: {decision: Q-064}
+      - disable: SMC
+        verified_in: [net/smc/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: LLC2
+        verified_in: [net/llc/Kconfig:5]
+        reason: {decision: Q-064}
+      - disable: AF_RXRPC
+        verified_in: [net/rxrpc/Kconfig:6]
+        reason: {decision: Q-064}
+      - disable: AFS_FS
+        verified_in: [fs/afs/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: CRAMFS
+        verified_in: [fs/cramfs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: JFFS2_FS
+        verified_in: [fs/jffs2/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: HFS_FS
+        verified_in: [fs/hfs/Kconfig:2]
+        reason: {decision: Q-636}
+      - disable: HFSPLUS_FS
+        verified_in: [fs/hfsplus/Kconfig:2]
+        reason: {decision: Q-636}
+      - disable: GFS2_FS
+        verified_in: [fs/gfs2/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: ADFS_FS
+        verified_in: [fs/adfs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: AFFS_FS
+        verified_in: [fs/affs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: BEFS_FS
+        verified_in: [fs/befs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: BFS_FS
+        verified_in: [fs/bfs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: HPFS_FS
+        verified_in: [fs/hpfs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: MINIX_FS
+        verified_in: [fs/minix/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: NILFS2_FS
+        verified_in: [fs/nilfs2/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: OMFS_FS
+        verified_in: [fs/omfs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: QNX4FS_FS
+        verified_in: [fs/qnx4/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: QNX6FS_FS
+        verified_in: [fs/qnx6/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: ROMFS_FS
+        verified_in: [fs/romfs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: UFS_FS
+        verified_in: [fs/ufs/Kconfig:2]
+        reason: {decision: Q-074}
+      - disable: VIDEO_VIVID
+        verified_in: [drivers/media/test-drivers/vivid/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: SCSI_ISCSI_ATTRS
+        verified_in: [drivers/scsi/Kconfig:268]
+        reason: {decision: Q-064}
+      - disable: ISCSI_TCP
+        verified_in: [drivers/scsi/Kconfig:303]
+        reason: {decision: Q-064}
+      - disable: SCSI_CXGB3_ISCSI
+        verified_in: [drivers/scsi/cxgbi/cxgb3i/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: SCSI_CXGB4_ISCSI
+        verified_in: [drivers/scsi/cxgbi/cxgb4i/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: SCSI_BNX2_ISCSI
+        verified_in: [drivers/scsi/bnx2i/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: BE2ISCSI
+        verified_in: [drivers/scsi/be2iscsi/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: SCSI_QLA_ISCSI
+        verified_in: [drivers/scsi/qla4xxx/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: QEDI
+        verified_in: [drivers/scsi/qedi/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: INFINIBAND_ISER
+        verified_in: [drivers/infiniband/ulp/iser/Kconfig:2]
+        reason: {decision: Q-064}
+      - disable: NFC
+        verified_in: [net/nfc/Kconfig:6]
+        reason: {decision: D-20261222-2254}
+      - disable: IEEE802154
+        verified_in: [net/ieee802154/Kconfig:2]
+        reason: {decision: D-20261222-2254}
+      - disable: 6LOWPAN
+        verified_in: [net/6lowpan/Kconfig:2]
+        reason: {decision: D-20261222-2254}
+      - disable: PCCARD
+        verified_in: [drivers/pcmcia/Kconfig:6]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_NET_RNDIS_HOST
+        verified_in: [drivers/net/usb/Kconfig:399]
+        reason: {decision: D-20261222-2254}
+      - disable: APPLE_MFI_FASTCHARGE
+        verified_in: [drivers/usb/misc/Kconfig:159]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_DWC3
+        verified_in: [drivers/usb/dwc3/Kconfig:3]
+        reason: {decision: D-20261222-2254}
+      - disable: USBIP_CORE
+        verified_in: [drivers/usb/usbip/Kconfig:3]
+        reason: {decision: D-20261222-2254}
+      - disable: IPMI_DEVICE_INTERFACE
+        verified_in: [drivers/char/ipmi/Kconfig:56]
+        reason: {decision: D-20261222-2254}
+      - disable: DELL_WMI_SYSMAN
+        verified_in: [drivers/platform/x86/dell/Kconfig:265]
+        reason: {decision: D-20261222-2254}
+      - disable: THINKPAD_LMI
+        verified_in: [drivers/platform/x86/lenovo/Kconfig:212]
+        reason: {decision: D-20261222-2254}
+      - disable: HP_BIOSCFG
+        verified_in: [drivers/platform/x86/hp/Kconfig:65]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_PULSE8_CEC
+        verified_in: [drivers/media/cec/usb/pulse8/Kconfig:2]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_RAINSHADOW_CEC
+        verified_in: [drivers/media/cec/usb/rainshadow/Kconfig:2]
+        reason: {decision: D-20261222-2254}
+      - disable: BT_HIDP
+        verified_in: [net/bluetooth/hidp/Kconfig:2]
+        reason: {decision: D-20261222-2254}
+      - disable: BT_BNEP
+        verified_in: [net/bluetooth/bnep/Kconfig:2]
+        reason: {decision: D-20261222-2254}
+
+      # The modules the tests need of this same tree (roadmap M24.16, the
+      # coordinator's ruling of 2026-12-23: one configuration): the virtual
+      # display vkms, the gadget framework with its UVC function and the
+      # software controller dummy_hcd. Built as modules, moved apart after the
+      # install (`test_modules`) and left out of what an image lays
+      # (`outputs.left_out`), so B7's block of the device role holds
+      # for every machine; M24.14 signs them with a key no product kernel
+      # trusts. The device role's hardware controllers and the legacy gadgets
+      # are not built (B7).
+      - set: DRM_VKMS
+        value: m
+        verified_in: [drivers/gpu/drm/vkms/Kconfig:3]
+        reason: {row: M24.16}
+      - set: USB_GADGET
+        value: m
+        verified_in: [drivers/usb/gadget/Kconfig:17]
+        reason: {row: M24.16}
+      - set: USB_CONFIGFS
+        value: m
+        verified_in: [drivers/usb/gadget/Kconfig:228]
+        reason: {row: M24.16}
+      - enable: USB_CONFIGFS_F_UVC
+        verified_in: [drivers/usb/gadget/Kconfig:468]
+        reason: {row: M24.16}
+      - set: USB_DUMMY_HCD
+        value: m
+        verified_in: [drivers/usb/gadget/udc/Kconfig:428]
+        reason: {row: M24.16}
+      - disable: USB_NET2280
+        verified_in: [drivers/usb/gadget/udc/Kconfig:308]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_EG20T
+        verified_in: [drivers/usb/gadget/udc/Kconfig:347]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_ETH
+        verified_in: [drivers/usb/gadget/legacy/Kconfig:115]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_GADGETFS
+        verified_in: [drivers/usb/gadget/legacy/Kconfig:206]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_FUNCTIONFS
+        verified_in: [drivers/usb/gadget/legacy/Kconfig:218]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_MASS_STORAGE
+        verified_in: [drivers/usb/gadget/legacy/Kconfig:262]
+        reason: {decision: D-20261222-2254}
+      - disable: USB_G_SERIAL
+        verified_in: [drivers/usb/gadget/legacy/Kconfig:291]
+        reason: {decision: D-20261222-2254}
+profile:
+  # Tuning row (M24.55): the kernel is built by its own Makefile and
+  # configuration, which no setting of the profile reaches: Kbuild's -O2
+  # (CONFIG_CC_OPTIMIZE_FOR_PERFORMANCE, the configuration's line 254),
+  # no LTO (line 899), the line's level by KCFLAGS. No measurement has
+  # been made for it; its ThinLTO is M24.55's, on a measurement.
+  kept: "its own configuration's optimisation, Kbuild's -O2 without LTO, taken as it is; no measurement has been made for this recipe"
+check:
+  none: "a foreign project's own suite is not run for what atomos only builds (D-20261225-0414-8); the kernel's claims are held on a booted machine (roadmap M24.16)"
+outputs:
+  runtime:
+    - file: /usr/lib/modules/7.3.10/vmlinuz
+      mode: "0644"
+    - directory: /usr/lib/modules/7.3.10/kernel
+    - file: /usr/lib/modules/7.3.10/modules.alias
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.alias.bin
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.builtin
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.builtin.alias.bin
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.builtin.bin
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.builtin.modinfo
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.dep
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.dep.bin
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.devname
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.softdep
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.symbols
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.symbols.bin
+      mode: "0644"
+    - file: /usr/lib/modules/7.3.10/modules.weakdep
+      mode: "0644"
+  development: []
+  # The link modules_install makes to the tree the modules were built in
+  # (`scripts/Makefile.modinst:21@v7.3.10`),
+  # for building modules outside it, which nothing at a person's place does
+  # (decision 0300: nothing atomos brings is compiled there).
+  left_out:
+    - path: /usr/lib/modules/7.3.10/build
+      reason: {decision: "0300"}
+    # The modules only the tests load (`build.kernel.test_modules`), kept
+    # apart by the plan; and the build's order of every module, which
+    # depmod reads to order the indexes and which still names them: depmod
+    # does not write it, and nothing at a person's place runs depmod.
+    - path: /usr/lib/kernel-test-modules
+      reason: {row: M24.16}
+    - path: /usr/lib/modules/7.3.10/modules.order
+      reason: {row: M24.16}

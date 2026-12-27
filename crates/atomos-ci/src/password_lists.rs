@@ -227,15 +227,11 @@ pub fn sources(record: &str) -> Result<Vec<Source>, Unrecorded> {
     Ok(sources)
 }
 
-/// The cache's directory: under `XDG_CACHE_HOME` where it is an absolute
-/// path, else under `HOME`'s `.cache` where that is; None where neither is.
+/// The cache's directory in the person's cache directory `cache_home`, as
+/// `atomos_directories` finds it; None where none is known.
 #[must_use]
-pub fn cache(xdg_cache_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<PathBuf> {
-    let absolute =
-        |value: Option<&OsStr>| value.map(PathBuf::from).filter(|path| path.is_absolute());
-    absolute(xdg_cache_home)
-        .or_else(|| absolute(home).map(|home| home.join(".cache")))
-        .map(|directory| directory.join(CACHE))
+pub fn cache(cache_home: Result<&Path, atomos_directories::Error>) -> Option<PathBuf> {
+    cache_home.ok().map(|directory| directory.join(CACHE))
 }
 
 /// The lists of the repository `setting` names built again from their
@@ -244,10 +240,8 @@ pub fn cache(xdg_cache_home: Option<&OsStr>, home: Option<&OsStr>) -> Option<Pat
 /// written to `log`: how the job came out.
 #[must_use]
 pub fn run(setting: &Setting, log: File) -> Outcome {
-    let place = cache(
-        std::env::var_os("XDG_CACHE_HOME").as_deref(),
-        std::env::var_os("HOME").as_deref(),
-    );
+    let directories = atomos_directories::Directories::of_this_process();
+    let place = cache(directories.base(atomos_directories::Base::Cache));
     judged(setting, place.as_deref(), log, BOUNDS)
 }
 
@@ -577,9 +571,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
-    use super::{
-        BOUNDS, CACHE, CURL, Source, Unheld, Unrecorded, cache, fetched, held, sources, summed,
-    };
+    use super::{BOUNDS, CACHE, CURL, Source, Unheld, Unrecorded, fetched, held, sources, summed};
     use crate::deadline::{Work, bounds_of};
     use crate::model::Stage;
 
@@ -731,6 +723,14 @@ mod tests {
     #[test]
     fn the_cache_is_under_the_person_s_cache_directory() {
         let os = |text: &'static str| Some(OsStr::new(text));
+        let cache = |cache_home: Option<&OsStr>, home: Option<&OsStr>| {
+            let directories = atomos_directories::Directories::of(|variable| match variable {
+                atomos_directories::Variable::CacheHome => cache_home.map(OsStr::to_os_string),
+                atomos_directories::Variable::Home => home.map(OsStr::to_os_string),
+                _ => None,
+            });
+            super::cache(directories.base(atomos_directories::Base::Cache))
+        };
         let under_home = Some(PathBuf::from("/home/ada/.cache").join(CACHE));
         assert_eq!(
             cache(os("/cached"), os("/home/ada")),

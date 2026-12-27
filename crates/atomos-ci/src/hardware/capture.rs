@@ -11,7 +11,8 @@
 //! in its record. The driver asks it as it asks a claim, reads the archive
 //! over a fresh connection, holds it to that length, takes it away on the
 //! machine, and keeps it in the private archive: under
-//! `$XDG_STATE_HOME/atomos/hardware/<host>/captures/`, or the directory
+//! `$XDG_STATE_HOME/atomos-ci/hardware/<host>/captures/`, the CI's own
+//! state ([`crate::history`]), or the directory
 //! `--archive` names, a directory of the user's alone (0700) outside every
 //! Git repository -- the repository is mirrored publicly within minutes --
 //! each capture a file of mode 0600 named for its time and topic. Only
@@ -217,8 +218,8 @@ pub enum Unkept {
         mode: u32,
     },
     /// No directory is known for it.
-    #[error("no place for the captures: name one with --archive, or set XDG_STATE_HOME or HOME")]
-    Homeless,
+    #[error("no place for the captures: name one with --archive")]
+    Homeless(#[source] atomos_directories::Error),
     /// The archive could not be written.
     #[error("the capture could not be kept in {}", path.display())]
     Written {
@@ -421,14 +422,11 @@ fn directory(capture: &Capture) -> Result<PathBuf, Unkept> {
     if let Some(named) = &capture.archive {
         return Ok(named.clone());
     }
-    let places = crate::history::Places::from_environment();
-    super::record::machine_state(
-        places.state.as_deref(),
-        places.home.as_deref(),
-        capture.remote.host(),
-    )
-    .map(|state| state.join("captures"))
-    .ok_or(Unkept::Homeless)
+    let directories = atomos_directories::Directories::of_this_process();
+    let state_home = directories
+        .base(atomos_directories::Base::State)
+        .map_err(Unkept::Homeless)?;
+    Ok(super::record::machine_state(state_home, capture.remote.host()).join("captures"))
 }
 
 /// `capture` made: its status.
@@ -636,8 +634,11 @@ mod tests {
             "the archive read is 3 bytes and its record says 4"
         );
         assert_eq!(
-            Unkept::Homeless.to_string(),
-            "no place for the captures: name one with --archive, or set XDG_STATE_HOME or HOME"
+            atomos_error::said(&Unkept::Homeless(atomos_directories::Error::Homeless(
+                atomos_directories::Base::State
+            ))),
+            "no place for the captures: name one with --archive: neither XDG_STATE_HOME nor HOME \
+             names an absolute path"
         );
         // A directory that cannot be made.
         let file = directory.path().join("a-file");

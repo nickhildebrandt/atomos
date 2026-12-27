@@ -188,6 +188,15 @@ pub enum Error {
         #[source]
         source: tables::Misread,
     },
+    /// A row of a table that no line of it may hold.
+    #[error("{path} could not be written: a row is no line of it")]
+    Unwritable {
+        /// The table.
+        path: &'static str,
+        /// The column no line may hold.
+        #[source]
+        source: atomos_tsv::Unwritable,
+    },
     /// A file of the checkout that is a link, which an import reads no
     /// file through.
     #[error("{} is a link, which an import reads no file through", path.display())]
@@ -1215,6 +1224,7 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
         (crashes::PATH, crashes::write(&plan.crashes)),
         (jobs::PATH, jobs::write(&plan.jobs)),
     ] {
+        let text = text.map_err(|source| Error::Unwritable { path, source })?;
         let file = root.join(path);
         std::fs::write(&file, text).map_err(wrong(&file))?;
     }
@@ -2225,12 +2235,15 @@ mod tests {
                 survivor("crates/a/src/x.rs", "replace + with -", 1, "2026-12-01"),
                 survivor("crates/a/src/gone.rs", "replace + with -", 1, "2026-12-01"),
             ])
+            .expect("written")
             .as_bytes(),
         );
         put(
             root,
             crashes::PATH,
-            crashes::write(&[crash("edit", "x")]).as_bytes(),
+            crashes::write(&[crash("edit", "x")])
+                .expect("written")
+                .as_bytes(),
         );
         put(root, "crates/a/Cargo.toml", b"replace");
         let named = [
@@ -2354,6 +2367,20 @@ mod tests {
         assert!(
             said(apply(&root.join("absent"), &Plan::default()).expect_err("no ci"))
                 .contains("ci/mutants-survived.tsv could not be read or written")
+        );
+        // A row no line of its table may hold is refused, never written.
+        let unwritable = Plan {
+            jobs: vec![jobs::State {
+                job: Job::Fuzzing,
+                good: None,
+                newest: None,
+                why: "a\tb".to_owned(),
+            }],
+            ..Plan::default()
+        };
+        assert!(
+            said(apply(root, &unwritable).expect_err("a tab in a column"))
+                .contains("ci/continuous-jobs.tsv could not be written: a row is no line of it")
         );
     }
 }

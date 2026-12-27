@@ -43,10 +43,8 @@ pub enum Error {
     },
     /// Neither `XDG_CACHE_HOME` nor `HOME` names a directory of the
     /// person's own to write the index's files into.
-    #[error(
-        "neither XDG_CACHE_HOME nor HOME names an absolute directory to write the index's files into"
-    )]
-    Placeless,
+    #[error("no directory of the person's own to write the index's files into")]
+    Placeless(#[source] atomos_directories::Error),
     /// Symbolic links stand where the rules or the tools read: above a path
     /// a place names, which hides every file beneath it from the rules, or,
     /// for the tools, among the files themselves. Cargo, the compiler and
@@ -483,22 +481,18 @@ pub(crate) fn blobs(answered: &[u8], asked: usize) -> Result<Vec<Vec<u8>>, Error
 }
 
 /// The directory of the person's own the index's files are written out
-/// in, by the variables `variable` reads: `$XDG_CACHE_HOME/atomos-ci`, or
-/// `$HOME/.cache/atomos-ci` where that names no absolute directory (the XDG
-/// Base Directory Specification ignores a relative one). Never the shared
-/// directory for temporary files: Cargo reads its configuration from every
-/// directory above the one it runs in, and another user may write
+/// in: `atomos-ci` in their cache directory `cache_home`, as
+/// `atomos_directories` finds it -- `$XDG_CACHE_HOME`, or
+/// `$HOME/.cache`, each where it is absolute. Never the shared directory
+/// for temporary files: Cargo reads its configuration from every directory
+/// above the one it runs in, and another user may write
 /// `/tmp/.cargo/config.toml`.
-#[must_use]
-pub fn scratch(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let absolute = |name| {
-        variable(name)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-    };
-    absolute("XDG_CACHE_HOME")
-        .or_else(|| absolute("HOME").map(|home| home.join(".cache")))
-        .map(|cache| cache.join("atomos-ci"))
+///
+/// # Errors
+///
+/// [`Error::Placeless`] where no cache directory is known.
+pub fn scratch(cache_home: Result<&Path, atomos_directories::Error>) -> Result<PathBuf, Error> {
+    Ok(cache_home.map_err(Error::Placeless)?.join("atomos-ci"))
 }
 
 /// The files of the index under `places` written to a directory of their
@@ -904,6 +898,7 @@ pub fn commit(root: &Path, revision: &str, places: &[&str]) -> Result<Option<Tre
 
 #[cfg(test)]
 mod tests {
+    use atomos_directories::{Base, Directories, Variable};
     use proptest::prelude::*;
 
     use super::{
@@ -1077,22 +1072,24 @@ mod tests {
     #[test]
     fn the_index_is_written_out_in_the_person_s_own_cache() {
         let of = |cache: Option<&str>, home: Option<&str>| {
-            scratch(&|name| match name {
-                "XDG_CACHE_HOME" => cache.map(std::ffi::OsString::from),
-                "HOME" => home.map(std::ffi::OsString::from),
+            let directories = Directories::of(|variable| match variable {
+                Variable::CacheHome => cache.map(std::ffi::OsString::from),
+                Variable::Home => home.map(std::ffi::OsString::from),
                 _ => None,
-            })
+            });
+            scratch(directories.base(Base::Cache)).map_err(|error| atomos_error::said(&error))
         };
-        let at = |path: &str| Some(std::path::PathBuf::from(path));
+        let at = |path: &str| Ok(std::path::PathBuf::from(path));
         assert_eq!(of(Some("/c"), Some("/h")), at("/c/atomos-ci"));
         assert_eq!(of(Some("c"), Some("/h")), at("/h/.cache/atomos-ci"));
         assert_eq!(of(None, Some("/h")), at("/h/.cache/atomos-ci"));
-        assert_eq!(of(None, None), None);
-        assert_eq!(of(Some("c"), Some("h")), None);
-        assert_eq!(
-            atomos_error::said(&Error::Placeless),
-            "neither XDG_CACHE_HOME nor HOME names an absolute directory to write the index's files into"
+        let placeless = Err(
+            "no directory of the person's own to write the index's files into: neither \
+             XDG_CACHE_HOME nor HOME names an absolute path"
+                .to_owned(),
         );
+        assert_eq!(of(None, None), placeless);
+        assert_eq!(of(Some("c"), Some("h")), placeless);
     }
 
     /// Verifies: REQ-CI-384. Technique: syntax, partition. Oracle: specification (the form

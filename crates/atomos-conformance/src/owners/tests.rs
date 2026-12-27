@@ -13,10 +13,10 @@ use super::dependencies::ROOT;
 use super::{
     ALPHA_MANIFEST, BEGIN, CLIPPY, DENY, END, EVASIONS, FUZZ_MANIFEST, Fixed, GRANTED, GROUP_LIFTS,
     HARNESSED, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS, LEDGER, LEDGER_CLIPPY,
-    LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_SPAWNED, MACHINE_STARTS, PASSING_CLIPPY,
-    PASSING_DENY, PASSING_TABLE, PAUSES, REDIRECTING_BUILD, ROOT_MANIFEST, RULE, STARTING_CLIPPY,
-    STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, UNHARNESSED, WAITING,
-    clippy_entries, deny_entries, fixed, products, read, written,
+    LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_SPAWNED, MACHINE_STARTS, OTHER_COLUMNS,
+    PASSING_CLIPPY, PASSING_DENY, PASSING_TABLE, PAUSES, REDIRECTING_BUILD, ROOT_MANIFEST, RULE,
+    STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE,
+    UNHARNESSED, WAITING, clippy_entries, deny_entries, fixed, products, read, written,
 };
 use crate::Tree;
 
@@ -43,7 +43,7 @@ fn each_row_is_written_into_its_file_as_the_form_says() {
     assert_eq!(unread, []);
     assert_eq!(
         table.rows.iter().map(|row| row.line).collect::<Vec<_>>(),
-        [4, 5, 6, 7]
+        [6, 7, 8, 9]
     );
     assert_eq!(table.rows[0].comments, ["# The one way."]);
     assert_eq!(table.rows[1].comments, Vec::<String>::new());
@@ -142,7 +142,7 @@ fn a_refusal_of_a_product_s_code_is_written_into_its_crates_configuration_alone(
     ]);
     assert!(
         found.contains(
-            &"ci/owners.tsv:8: refuses its path in the product of atomos-beta, which is no \
+            &"ci/owners.tsv:10: refuses its path in the product of atomos-beta, which is no \
               crate of the workspace's: name the crate whose product's code it is"
                 .to_owned()
         ),
@@ -205,7 +205,7 @@ fn each_line_that_is_no_row_is_said_at_its_line() {
     assert_eq!(
         lines,
         [
-            (1, "has 2 column(s)"),
+            (1, "has no column `owners`: write it"),
             (
                 2,
                 "names the kind \"function\"" // which is none of the four
@@ -224,7 +224,11 @@ fn each_line_that_is_no_row_is_said_at_its_line() {
                 10,
                 "says it resolves \"everywhere\": a path resolves `everywhere` or `where-depended`"
             ),
-            (11, "says no reason: a refusal says why"),
+            (
+                11,
+                "has the column `why` empty: every row writes every column; a row is five \
+                 columns"
+            ),
             (13, "is a second row of the crate tokio: one row a thing"),
         ]
     );
@@ -232,6 +236,43 @@ fn each_line_that_is_no_row_is_said_at_its_line() {
     let unfixed = fixed("a\tb\n", &[], &[(CLIPPY, PASSING_CLIPPY)]);
     assert_eq!(unfixed.written, Vec::<(&str, String)>::new());
     assert_eq!(unfixed.unmended.len(), 1);
+}
+
+/// Verifies: REQ-CI-6087. Technique: partition (the header the reader
+/// reads, one that declares other columns, none). Oracle:
+/// specification -- the table declares in its header the columns its
+/// reader reads (CONTRIBUTING §10), and a table it does not is said at
+/// the table, nothing compared against its entries.
+#[test]
+fn the_table_declares_the_columns_its_reader_reads() {
+    let tree = |table: &'static str| {
+        [
+            (TABLE, table),
+            (CLIPPY, PASSING_CLIPPY),
+            (DENY, PASSING_DENY),
+            ("crates/atomos-alpha/src/run.rs", GRANTED),
+        ]
+    };
+    assert_eq!(said(&tree(PASSING_TABLE)), Vec::<String>::new());
+    assert_eq!(
+        said(&tree(OTHER_COLUMNS)),
+        [
+            "ci/owners.tsv:0: declares the columns `kind item owners why`, where its reader \
+             reads `kind item owners resolves why`"
+        ]
+    );
+    let headless = PASSING_TABLE.replace(HEADER, "");
+    let said_headless = said(&[
+        (TABLE, headless.as_str()),
+        (CLIPPY, PASSING_CLIPPY),
+        (DENY, PASSING_DENY),
+        ("crates/atomos-alpha/src/run.rs", GRANTED),
+    ]);
+    assert_eq!(said_headless.len(), 1, "{said_headless:?}");
+    assert!(
+        said_headless[0].starts_with("ci/owners.tsv:0: line 0 declares no kind"),
+        "{said_headless:?}"
+    );
 }
 
 /// Verifies: REQ-CI-57. Technique: state transition. Oracle:
@@ -470,7 +511,7 @@ fn a_grant_the_code_does_not_use_is_said_at_its_row() {
             ("crates/atomos-alpha/src/run.rs", "fn run() {}\n"),
         ]),
         [
-            "ci/owners.tsv:4: grants crates/atomos-alpha/src/run.rs clippy::disallowed_methods, \
+            "ci/owners.tsv:6: grants crates/atomos-alpha/src/run.rs clippy::disallowed_methods, \
           and the file lifts it nowhere: take it off the row"
         ]
     );
@@ -481,7 +522,7 @@ fn a_grant_the_code_does_not_use_is_said_at_its_row() {
             (DENY, PASSING_DENY)
         ]),
         [
-            "ci/owners.tsv:4: grants crates/atomos-alpha/src/run.rs, which is not there: take \
+            "ci/owners.tsv:6: grants crates/atomos-alpha/src/run.rs, which is not there: take \
           it off the row"
         ]
     );
@@ -1160,18 +1201,23 @@ fn each_function_a_construction_stands_for_is_a_row_no_test_is_granted() {
     assert_eq!(held, 17, "every function of the five constructions read");
 }
 
+/// The header of the owner table: its kind and the columns its reader
+/// reads, as every table planted here begins.
+const HEADER: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n";
+
 /// A planted test of a crate's own, which no row grants.
 const BREACH: &str = "crates/atomos-beta/tests/refused.rs";
 
 /// What the rule says, each `path:line: message`, of a planted owner
-/// table `rows`, the `clippy.toml` and `deny.toml` it generates, and
-/// `files` beside them.
+/// table `rows` under its [`HEADER`], the `clippy.toml` and `deny.toml` it
+/// generates, and `files` beside them.
 fn planted(rows: &str, files: &[(&str, &str)]) -> Vec<String> {
-    let (table, unread) = read(rows);
+    let table_text = format!("{HEADER}{rows}");
+    let (table, unread) = read(&table_text);
     assert_eq!(unread, []);
     let (clippy, deny) = (clippy_entries(&table), deny_entries(&table));
     let mut all = vec![
-        (TABLE, rows),
+        (TABLE, table_text.as_str()),
         (CLIPPY, clippy.as_str()),
         (DENY, deny.as_str()),
     ];

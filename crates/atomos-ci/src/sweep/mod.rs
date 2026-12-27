@@ -81,6 +81,7 @@ use self::lock::{Kind, opened, tried};
 use self::profile::{BOUND, Budget, Count, LOCK_WAIT, seconds, sweep_profile};
 use self::units::{is_directory, is_file, listing, status, walk};
 use self::verdicts::{DAY, Reason};
+use crate::deps::metadata;
 use crate::process::Program;
 
 /// Past this many days unread, any unit goes.
@@ -631,76 +632,31 @@ fn not_swept(refused: Option<&std::io::Error>) -> String {
     )
 }
 
-/// Why the workspaces' members could not be named.
-#[derive(Debug, thiserror::Error)]
-pub enum Unnamed {
-    /// Cargo could not be run.
-    #[error(transparent)]
-    Unrun(#[from] crate::process::Error),
-    /// Cargo refused, saying why.
-    #[error("cargo metadata failed: {0}")]
-    Refused(String),
-    /// What cargo said is no JSON.
-    #[error("cargo metadata said no JSON")]
-    Unparsed(#[from] crate::json::Unparsed),
-    /// What cargo said names no packages.
-    #[error("cargo metadata names no packages")]
-    Packageless,
-}
-
 /// The packages of the repository's workspaces -- its own and `fuzz/` --
-/// as cargo names them.
+/// as cargo names them, by the driver's one reader of `cargo metadata`
+/// (its members alone, [`metadata::members`]).
 ///
 /// # Errors
 ///
-/// [`Unnamed`], what kept cargo from saying them.
-pub fn members(repository: &Path) -> Result<BTreeSet<String>, Unnamed> {
-    members_by("cargo", repository)
+/// [`metadata::Error`], what kept cargo from saying them.
+pub fn members(repository: &Path) -> Result<BTreeSet<String>, metadata::Error> {
+    members_by(&Program::cargo(), repository)
 }
 
 /// [`members`], as `cargo` says them.
-fn members_by(cargo: &str, repository: &Path) -> Result<BTreeSet<String>, Unnamed> {
+fn members_by(cargo: &Program, repository: &Path) -> Result<BTreeSet<String>, metadata::Error> {
     let mut names = BTreeSet::new();
-    for manifest in [
-        repository.join("Cargo.toml"),
-        repository.join("fuzz/Cargo.toml"),
+    for (directory, project) in [
+        (repository.to_path_buf(), "the workspace"),
+        (repository.join("fuzz"), "the fuzz targets"),
     ] {
-        if !is_file(&manifest) {
+        if !is_file(&directory.join("Cargo.toml")) {
             continue;
         }
-        let said = Program::new(cargo)
-            .args([
-                "metadata",
-                "--no-deps",
-                "--offline",
-                "--format-version",
-                "1",
-            ])
-            .arg("--manifest-path")
-            .arg(&manifest)
-            .current_dir(repository)
-            .output(Duration::from_mins(2))?;
-        if !said.exit.success() {
-            return Err(Unnamed::Refused(
-                String::from_utf8_lossy(&said.errors).trim().to_owned(),
-            ));
-        }
-        names.extend(package_names(&said.output)?);
+        let said = metadata::members(&directory, project, cargo)?;
+        names.extend(said.members().map(|package| package.name.clone()));
     }
     Ok(names)
-}
-
-/// The names of the packages `cargo metadata` said.
-fn package_names(metadata: &[u8]) -> Result<Vec<String>, Unnamed> {
-    let metadata: serde_json::Value =
-        serde_json::from_slice(metadata).map_err(|error| crate::json::Unparsed::of(&error))?;
-    let packages = metadata["packages"]
-        .as_array()
-        .ok_or(Unnamed::Packageless)?;
-    Ok(packages
-        .iter()
-        .filter_map(|package| package["name"].as_str().map(str::to_owned))
-        .collect())
 }
 
 /// What a measurement or a manual run left under `target/manual`, gone
@@ -813,9 +769,11 @@ mod tests {
     use super::profile::Count;
     use super::verdicts::Reason;
     use super::{
-        Machine, Process, System, Unheld, Unnamed, hold, lexical, members_by, named, on_disk,
-        package_names, processes, run_lock, users, within, words,
+        Machine, Process, System, Unheld, hold, lexical, members_by, named, on_disk, processes,
+        run_lock, users, within, words,
     };
+    use crate::deps::metadata;
+    use crate::process::Program;
 
     /// A process of the table.
     fn process(id: u32, program: &str, directory: &str, named: &[&str]) -> Process {
@@ -1076,34 +1034,40 @@ mod tests {
         assert_eq!(named(Path::new("/srv/other"), repository), "/srv/other");
     }
 
-    /// Verifies: REQ-CI-34. Technique: fault-injection. Oracle: specification.
-    /// The members are what cargo says; where it cannot be
-    /// started, or says no JSON, or no packages, the sweep is told why.
+    /// Verifies: REQ-CI-34. Technique: fault-injection. Oracle: `cargo
+    /// metadata` of the toolchain the driver runs under, of a workspace
+    /// planted with the packages it names.
+    /// The members are what cargo says of the workspace, and of `fuzz/`
+    /// where it is there; where cargo cannot be started, the sweep is told
+    /// why.
     #[test]
     fn the_members_are_what_cargo_says_and_its_faults_are_said() {
-        assert_eq!(
-            package_names(br#"{"packages":[{"name":"atomos-a"},{"id":"x"}]}"#).expect("named"),
-            ["atomos-a"]
-        );
-        let said = |result: Result<Vec<String>, Unnamed>| {
-            result.map_err(|unnamed| atomos_error::said(&unnamed))
-        };
-        assert_eq!(
-            said(package_names(b"{}")),
-            Err("cargo metadata names no packages".to_owned())
-        );
-        assert_eq!(
-            said(package_names(b"{")),
-            Err(
-                "cargo metadata said no JSON: it ends before it is whole, at line 1, column 1"
-                    .to_owned()
-            )
-        );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        std::fs::write(directory.path().join("Cargo.toml"), "").expect("written");
+        let planted = |place: &Path, name: &str| {
+            std::fs::create_dir_all(place.join("src")).expect("made");
+            std::fs::write(place.join("src/lib.rs"), "").expect("written");
+            std::fs::write(
+                place.join("Cargo.toml"),
+                format!(
+                    "[workspace]\n\n[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"
+                ),
+            )
+            .expect("written");
+        };
+        planted(directory.path(), "atomos-a");
+        let named = |cargo: &Program| members_by(cargo, directory.path());
+        assert_eq!(
+            named(&Program::cargo()).expect("named"),
+            ["atomos-a".to_owned()].into()
+        );
+        planted(&directory.path().join("fuzz"), "atomos-a-fuzz");
+        assert_eq!(
+            named(&Program::cargo()).expect("named"),
+            ["atomos-a".to_owned(), "atomos-a-fuzz".to_owned()].into()
+        );
         assert!(matches!(
-            members_by("atomos-no-such-program", directory.path()),
-            Err(Unnamed::Unrun(_))
+            named(&Program::new("atomos-no-such-program")),
+            Err(metadata::Error::Asked(_))
         ));
     }
 }

@@ -1471,11 +1471,20 @@ mod tests {
             "#![no_main]\n\nfn read(input: &[u8]) { let _ = input; }\n",
         );
         for (list, text) in [
-            ("ci/gtk-macros.tsv", "clone\tglib::clone!\n"),
-            ("ci/oracles.tsv", ""),
+            (
+                "ci/gtk-macros.tsv",
+                "# kind: data\n# columns:\tname\twhy\nclone\tglib::clone!\n",
+            ),
+            (
+                "ci/oracles.tsv",
+                "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n",
+            ),
             ("ci/long-files.tsv", ""),
             ("ci/own-binaries.tsv", ""),
-            ("ci/macros.tsv", "# none\n"),
+            (
+                "ci/macros.tsv",
+                "# kind: data\n# columns:\tpath\tmacros\twhy\n",
+            ),
             ("ci/digests.tsv", ""),
             ("ci/foreign-words.tsv", "# None.\n"),
             ("ci/parser-names.tsv", "# None.\n"),

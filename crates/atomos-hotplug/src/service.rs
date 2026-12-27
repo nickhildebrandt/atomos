@@ -33,6 +33,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use atomos_crc::fnv;
 use atomos_error::said;
 use atomos_init::peripherals::bus::{Bus, Device};
 use atomos_init::peripherals::drivers::Families;
@@ -570,14 +571,14 @@ impl Service {
         );
     }
 
-    /// The name of the mark of the device `key`: FNV-1a over its port and
-    /// what it says it is, in hexadecimal.
+    /// The name of the mark of the device `key`: FNV-1a over its port, a
+    /// NUL and what it says it is, in hexadecimal, by the workspace's one
+    /// FNV-1a (atomos-crc's).
     fn mark((port, identity): &Key) -> String {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for byte in port.as_bytes().iter().chain([0].iter()).chain(identity) {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
+        let hash = fnv::hash(
+            identity,
+            fnv::hash(&[0], fnv::hash(port.as_bytes(), fnv::START)),
+        );
         format!("{hash:016x}")
     }
 }
@@ -605,5 +606,26 @@ fn reason(state: State, origin: Origin, facts: Facts, verdict: Verdict) -> &'sta
             "it came while the machine was locked, and waits for the person's answer"
         }
         (Verdict::Held, _) => "a new device gets no driver while the machine is locked",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Service;
+
+    /// A device's mark is FNV-1a 64 of its port, a NUL and what it says
+    /// it is, in sixteen hexadecimal digits.
+    ///
+    /// Verifies: REQ-CI-6091
+    /// Technique: known answer.
+    /// Oracle: FNV-1a 64 as the IETF draft draft-eastlake-fnv specifies
+    /// it, computed apart from the workspace over `1-2`, a NUL and the
+    /// bytes 1, 2, 3.
+    #[test]
+    fn a_device_s_mark_is_fnv_1a_of_its_port_and_what_it_says_it_is() {
+        assert_eq!(
+            Service::mark(&("1-2".to_owned(), vec![1, 2, 3])),
+            "62df685a7b626987"
+        );
     }
 }

@@ -33,6 +33,11 @@ atomos-namespace = { workspace = true }
 # typed model, which the standard's lint holds to its rules (Q-355, Q-418):
 # on two leaves, the error and the matcher of patterns.
 atomos-openapi = { workspace = true }
+# The lists of `ci/` and every table a rule reads, by the workspace's one
+# reader of tab-separated values: a list's declaration and its rows, and a
+# table's rows by the form its reader declares once (decision 0200): a
+# leaf.
+atomos-tsv = { workspace = true }
 # The desktop's interface definitions, for the signals they bind on a search
 # entry (R23.4), and its schemas, whose keys the table of the desktop's
 # settings is held to (R1.8), read by atomos's one XML reader (decision

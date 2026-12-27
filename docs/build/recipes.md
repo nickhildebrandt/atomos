@@ -4,7 +4,10 @@ How atomos builds the base of its images from its projects' own releases,
 instead of taking Debian's packages (decision 0300, roadmap M24). Each
 library or program of the base is a **recipe**: one file of atomos's
 configuration language ([decision 0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)),
-under `crates/atomos-recipe/data/recipes/`, read by the crate
+under `crates/atomos-base-line/data/recipes/` -- the base line's
+definition, the crate `atomos-base-line`, which the code that carries a
+plan out does not link, so that a recipe added or changed moves no other
+recipe's key (roadmap M24.4) -- read by the crate
 `atomos-recipe`, which owns the format; `atomos_engine::release` is the one
 verifier of a release. The three that proved the format are OpenSSL 3.5.10,
 util-linux 2.42.4's libraries and zlib-rs 0.6.10's C library; the core
@@ -29,7 +32,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel` or `headers` (the kernel's `make headers_install`, which takes no switch) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), `for_target` (the libraries it builds for its target are linked by `LDFLAGS_FOR_TARGET`, which the plan sets to the line's link flags, as GCC's `configure.ac:3040` takes it), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. |
-| `profile` | Departures from the build profile and upstream constraints (below); usually nothing. |
+| `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
 | `check` | The project's own test command, run after the build is installed, under a key of its own; for a `makefile` build its test `targets` with where its Makefile says them (`verified_in`), made with the build's compiler and variables, so the test builds what the library was built with -- in the build's own directory (libcap's `make test`), or in the `directory` of the release named (zstd's and lz4's `tests`, whose Makefiles build the library's sources again for their programs; there the build's directory variables are not given, as that Makefile may name them otherwise: lz4's `LIBDIR := ../lib`); or `none` with the reason. A recipe that says none of them, or more than one, does not parse, and targets of another kind's build are refused. A test that asks for what the build's sandbox is not -- root, niceness 0 -- is set `apart` from a command, by its project's own means, cited: each named test (with its reason) runs first, alone against the very build, in a guest as root at niceness 0 through the project's test wrapper (`wrapper`, `run`, `named`), and fails the build if it fails; then the project's file of local settings (`file`) leaves it out of the suite by its variable (`variable`), and the suite runs (glibc's `configparms` and `tests-unsupported`). |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. |
@@ -50,13 +53,76 @@ switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
 | make (OpenSSL's `Configure`) | `enable-x` | `no-x` | `--x=v` | -- |
 | makefile (a Makefile configured by its variables) | -- | -- | -- | `x=v`, on every make line |
 | cargo | feature `x` | `default` only: `--no-default-features` | -- | -- |
-| kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` | -- |
+| kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` for a module (`m`) or a number, `CONFIG_X="v"` for every other value, as Kconfig writes a string | -- |
 
 A string option that a project reads as "nothing" -- systemd's
 `dns-servers`, no fallback server at all; its `sbat-distro`, no SBAT entry
 -- is set by a switch of a sixth kind, `clear: x`, which takes no value:
 meson and CMake spell it `-Dx=`, the record holds the empty string (shown
-`''`), and every other kind refuses it, since a value is never empty.
+`''`); the kernel spells it `CONFIG_X=""` (the module signing key's, which
+the kernel's documented reproducible signing leaves empty); every other
+kind refuses it, since a value is never empty.
+
+**A kernel starts from a configuration the line carries.** A
+distribution's kernel is configured for the hardware people plug in --
+thousands of drivers as modules -- which no list of switches written by
+hand covers (Q-064). So a `kernel` build names one such configuration,
+`configuration: {file, sha256, from}`, taken once as data into
+`crates/atomos-base-line/data/configurations/` and pinned by its SHA-256;
+`from` says which distribution's package it was taken from. Unlike the
+recipes, keys and tag objects it is not compiled into atomos: it is
+another project's file under its own licence (the crate's
+`ATTRIBUTION.md`), read from the line's data when the kernel is built
+(`atomos_base_line::configuration`), which refuses a file that is not
+there or has another digest than the recipe pins. Its
+switches are what atomos changes of it: the plan writes the configuration
+first and every switch after it, which Kconfig reads last and so takes
+(`scripts/kconfig/confdata.c:538@v7.3.10`, "override: reassigning to
+symbol"), then the kernel's own `make olddefconfig` fills in what neither
+names at the release's default, and the result is held to every switch. A
+switch the hold refuses is mended where Kconfig says why: a symbol
+`select`ed by another stays set until that one is off too (io_uring by
+ublk, the iSCSI transport by the adapters that offload it: the first
+evidence build of the kernel recipe, 2026-12-26). A kernel symbol is
+turned on by `enable` and off by `disable`; a `set` to `y` or `n` is
+refused, so each has one spelling. The kernel writes its build's moment,
+user and host into its version, from Kbuild's own variables and not from
+`SOURCE_DATE_EPOCH` (`Documentation/kbuild/reproducible-builds.rst`): the
+plan sets `KBUILD_BUILD_TIMESTAMP` to the release's moment and
+`KBUILD_BUILD_USER` and `KBUILD_BUILD_HOST` to `atomos`, as OpenZFS's
+module is built. Two builds at one path are then identical, every module
+and `vmlinuz`; built in two directories every file differed, so the
+build's one `/source` is part of what reproduces it (2026-12-26, build VM).
+
+**A kernel trusts the module certificate its key was given.** The
+kernel's own reproducible signing (`Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.10`)
+builds the signing key's certificate into the trusted keys, makes no key
+in the build (`MODULE_SIG_KEY` empty) and signs nothing there
+(`MODULE_SIG_ALL` off). So the kernel recipe sets `SYSTEM_TRUSTED_KEYS`
+to `certs/atomos-release-modules.pem`, where the plan lays the
+certificate first (`plan::MODULE_CERTIFICATE`), and the certificate is a
+part of the recipe's key, `module certificate`: who issued it and its
+SHA-256 (`key::ModuleCertificate`). It is the release's own, issued by
+its signer before the build (roadmap M24.11), whose key signs the modules
+once the one build passed its tests (roadmap M24.14); a kernel given none
+is not keyed, and a test's certificate says it is a test's -- trusted by
+no product kernel. Lockdown forced to integrity refuses every module
+without a signature the kernel trusts, so a certificate added after the
+build would be a second build (D-20261224-0010).
+
+**The tests' modules come from the same tree.** vkms, the gadget
+framework with its UVC function and dummy_hcd are built as modules of the
+one configuration (roadmap M24.16, the coordinator's ruling of
+2026-12-23). The recipe names their directories below the module tree
+(`build.kernel.test_modules`); after `modules_install` the plan moves
+them to `/usr/lib/kernel-test-modules/<version>` and makes the tree's
+indexes again without them, by `depmod` as the kernel's own
+`scripts/depmod.sh` runs it, so that `modules.dep`, `modules.alias` and
+the rest name no module an image does not hold. That place, and the
+build's `modules.order`, which depmod reads but does not write and which
+still names them, are left out of what an image lays (`outputs.left_out`):
+the owner's blocklist B7 of the device role holds on every machine. They
+are signed with a key no product kernel trusts (M24.14).
 
 Autotools also takes `with: x` and `without: x` (`--with-x[=v]`,
 `--without-x`); configure's feature and package options are written in
@@ -236,7 +302,7 @@ and its effective value -- the form of the kernel's
 requested and effective switches differ -- CONFIG_DEBUG_INFO_BTF=y: requested CONFIG_DEBUG_INFO_BTF=y, effective # CONFIG_DEBUG_INFO_BTF is not set
 ```
 
-Until then the check is held by the tests of `atomos-recipe` over records
+Until then the check is held by the tests of `atomos-base-line` over records
 real builds wrote ("What was read back", below).
 
 | Kind | The record the plan holds and keeps | What a switch is held to | What the plan adds so that the record holds every choice |
@@ -325,7 +391,9 @@ build, never by the host or an image:
 
 - the kernel's requirements of the engine (`deliver.rs`'s `REQUIRED` and
   `BUILT_IN`) move onto the kernel recipe's effective `.config`, from the
-  image's `/boot/config` (01-kernelline);
+  image's `/boot/config`, with the step that makes the images boot the
+  line's kernel: the recipe and its effective record are there (M24.13),
+  the images still boot Debian's until the modules are signed (M24.14);
 - the program manifest's compiler refuses a unit directive whose systemd
   feature the build lacks, reading systemd's effective options
   (01-programmanifest, from the systemd recipe's record, M24.78);
@@ -335,7 +403,7 @@ build, never by the host or an image:
 **What was read back.** On a build VM (atomos-build10, 2026-12-23; GCC
 14.2, meson 1.7.0, CMake 3.31.6, Rust 1.100.1), each record was made by the
 command the plan runs, and is kept in
-`crates/atomos-recipe/tests/fixtures/effective/`, where a test holds the
+`crates/atomos-base-line/tests/fixtures/effective/`, where a test holds the
 recipes to it:
 
 - OpenSSL 3.5.10: `Configure` with the recipe's switches, then
@@ -370,12 +438,17 @@ recipes to it:
   `-Dauto_features=disabled`, its record held; enabling its feature whose
   dependency no host has failed at configure ("Dependency ... not found",
   exit 1); without `auto_features` the same project looked for it and went
-  on.
+  on. Made again with the plan's `--buildtype=release` (atomos-build16,
+  2026-12-27): the record holds `buildtype` `release`, `optimization` 3.
 - A CMake project (`tests/fixtures/effective/cmake`): an option, a cached
   value, a variable no part of the project, which CMake keeps
   `UNINITIALIZED` and warns of, and a dependent option given `ON` whose
   dependency is unmet: the cache holds `EFFECTIVE_DEPENDENT:INTERNAL=ON`
-  and the project built with `OFF`.
+  and the project built with `OFF`. Made again with the plan's
+  `-DCMAKE_BUILD_TYPE=Release` and C enabled (atomos-build16, 2026-12-27,
+  CMake 3.31.6): enabling a language declares
+  `CMAKE_BUILD_TYPE:STRING=Release`, while a project of no language keeps
+  it `UNINITIALIZED`, which the hold refuses.
 - zlib-rs 0.6.10: `cargo tree` with the recipe's features from the
   release's own lock; the root takes `gz` (and its `default` features).
 - Linux 7.3.10: `CONFIG_DEBUG_INFO_BTF=y`, a quoted `CONFIG_LSM` and
@@ -387,8 +460,9 @@ recipes to it:
   later and no split or reduced debug information
   (`lib/Kconfig.debug:398-405@v7.3.10`). An unquoted string value
   (`CONFIG_LSM=landlock,lockdown`) is invalid to Kconfig, which takes the
-  default instead, silently; a kernel recipe's string switch needs its
-  quotes, which a `Word` cannot hold yet (01-kernelline's).
+  default instead, silently (`scripts/kconfig/confdata.c:336-340`): a
+  kernel recipe's `set` therefore writes every value but a module and a
+  number in quotes, as Kconfig writes a string.
 
 ## How a release is held to its project's word
 
@@ -396,7 +470,7 @@ recipes to it:
 fetched it: the build facility, the watch (M24.9), the security supplier's
 intake, the bump of a pin (M24.12). It holds the file to its pinned SHA-256
 and size first, then reads the project's key -- carried in
-`crates/atomos-recipe/data/keys/`, and trusted only as the key whose key packet's SHA-256
+`crates/atomos-base-line/data/keys/`, and trusted only as the key whose key packet's SHA-256
 the recipe pins, never by its fingerprint, which is SHA-1 and names a key
 without vouching for it -- and then checks the one kind of evidence the
 recipe names:
@@ -411,7 +485,7 @@ recipe names:
   (OpenZFS); `release::listed` checks it without the release, so a
   list that does not hold costs no download;
 - **`tag`**: a signed git tag (zlib-rs). The tag object is carried in
-  `crates/atomos-recipe/data/tags/` and pinned by its SHA-256; it must name the pinned
+  `crates/atomos-base-line/data/tags/` and pinned by its SHA-256; it must name the pinned
   commit, `type commit` and the recipe's tag, and its signature is checked
   over its payload as a detached one;
 - **`unsigned`**: a project that publishes nothing to check, with the
@@ -509,27 +583,78 @@ reason is not.
 
 ## The build profile
 
-One value for every recipe, `atomos_recipe::profile::PROFILE`; a recipe names no
-flag of its own.
+Every recipe is built as its project releases it, with atomos's common part
+on top ([decision 0300](../decisions/0300-the-exit-from-debian.md), point
+10, as ruled on 2026-12-24; roadmap M24.55). Several projects switch their
+release behaviour on their build type, not on the flags -- HarfBuzz's and
+Mesa's `b_ndebug=if-release`, dav1d's `trim_dsp`, GLib's release
+definitions -- so one level for every recipe would build what no upstream
+releases.
 
-- **C and C++**: `-O2`; `-g`, separated after the install into a debug
-  artefact that is never shipped; the OpenSSF compiler-hardening set --
+- **The project's release configuration.** Meson is set up with
+  `--buildtype=release` (its `optimization` 3, no debug information of its
+  own), `CMake` with `CMAKE_BUILD_TYPE=Release` (`-O3 -DNDEBUG` after the
+  environment's flags), each build system's own. An autotools build's, or
+  a make build's (a project's own configuration program, OpenSSL's
+  `Configure`), configuration sets its flags only where the environment
+  names none -- Autoconf's `AC_PROG_CC` sets `-g -O2` only where `CFLAGS` is
+  unset, OpenSSL's `Configure` takes its target's `-O3` only where the
+  environment's `CFLAGS` is empty (`Configure:1463-1496@openssl-3.5.10`) --
+  so the line's `CFLAGS` would replace them: the recipe names them as its
+  `release` flags -- those that make code: warnings make none, and the
+  common part's `-g` is not named twice -- with where its release sets
+  them, and the plan passes them first. A recipe of another kind that
+  names release flags, or an autotools or make recipe that names none or
+  names no optimisation level among them, does not parse. Rust takes the workspace's own `[profile.release]`, set
+  through cargo's `CARGO_PROFILE_RELEASE_*` variables; a test holds the
+  two equal.
+- **Meson's and `CMake`'s release by their option alone.** The plan passes
+  the build type and holds it to the build's record, as it does meson's
+  `auto_features`: a project's `default_options`, or a cache entry it
+  forces, cannot build another build type unseen. The hold reads the build
+  type, not the flags a project sets for it -- a project that forces its
+  own `CMAKE_C_FLAGS_RELEASE` into the cache, or sets `CMAKE_BUILD_TYPE` as
+  a plain variable rather than a cache entry, is not seen by it -- so each
+  recipe's citations of its build files say what its release sets. No
+  switch sets the build type (`buildtype`, `CMAKE_BUILD_TYPE`) or any other
+  setting of the build system's own rather than its project's: meson's
+  base options (`b_`), compiler arguments (`_args`) and build machine's
+  (`build.`), `CMake`'s variables (`CMAKE_`), Autoconf's compiler and flag
+  variables (`CC`, `CFLAGS`, `LDFLAGS` and their kin). Such a recipe
+  departs from its level by its build system's own option -- a switch of
+  `optimization`, `debug`, `b_lto`, `b_pgo` or `b_ndebug`, of
+  `CMAKE_C_FLAGS_RELEASE` (and its linker kin) or
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION` -- whose reason is the measurement;
+  with any other reason it does not parse. A departure that adds a level
+  does not parse either, for a reason of each kind: meson passes its
+  `optimization` before the environment's flags, so a `CFLAGS` level
+  would be a second way to the one choice; `CMake` passes its build type's
+  flags after the environment's, so a `CFLAGS` level would change nothing.
+- **atomos's common part**, `atomos_recipe::profile::PROFILE`, for C and
+  C++: `-g`, separated after the install into a debug artefact that is
+  never shipped; the OpenSSF compiler-hardening set --
   `-D_FORTIFY_SOURCE=3`, `-D_GLIBCXX_ASSERTIONS`,
   `-fstack-protector-strong`, `-fstack-clash-protection`,
   `-fcf-protection=full`, `-ftrivial-auto-var-init=zero`,
   `-fstrict-flex-arrays=3`; `-ffunction-sections -fdata-sections` and
   `-Wl,--gc-sections`; `-Wl,-z,relro,-z,now,-z,noexecstack` and
-  `-Wl,--as-needed`. No LTO, no PGO.
-- **Rust**: the workspace's own `[profile.release]`, set through cargo's
-  `CARGO_PROFILE_RELEASE_*` variables; a test holds the two equal.
+  `-Wl,--as-needed`. It names no optimisation: that is the project's. LTO
+  and PGO as the project's release has them; any other only by a measured
+  departure.
 - **The processor's level** is atomos's one baseline, x86-64-v3
   (`atomos_hardware::level::BASELINE`, decision 0301): `-march=x86-64-v3`
   first on every compile line, `-C target-cpu=x86-64-v3` for Rust. A setting that chooses a processor
   (`-march`, `-mtune`, `-mcpu`, `target-cpu`) or its features (any `-m`
-  machine option, `target-feature`) does not parse in a recipe.
-  The kernel takes no level: Linux 7.3 has no Kconfig symbol for one, and
-  its own Makefile compiles with `-march=x86-64 -mtune=generic`
-  (`arch/x86/Makefile:172@v7.3.10`).
+  machine option, `target-feature`) does not parse in a recipe, its release
+  flags included.
+  The kernel takes the level by Kbuild's own variable for a builder's C
+  flags, `KCFLAGS=-march=x86-64-v3`: its Makefile appends `KCFLAGS` after
+  the architecture's flags (`Makefile:1234@v7.3.10`, after
+  `arch/x86/Makefile:172`'s `-march=x86-64 -mtune=generic`), so the later
+  `-march` is the one the compiler takes, while the architecture's
+  `-mno-sse`, `-mno-avx` and the rest stand (the coordinator, 2026-12-24,
+  on basebuildplan section 9 question 5). Linux 7.3 has no Kconfig symbol
+  for a level.
 - **Position independence** is the toolchain's default, not a flag:
   Clang links position-independent on Linux by its own default since its
   release 15, and M24.5's GCC is configured `--enable-default-pie`, as
@@ -539,17 +664,53 @@ flag of its own.
   OpenSSL's provider modules for want of a `main`), and `-fPIE` after a
   build system's own `-fPIC` compiles a library's objects for a program.
 
+So a compile line reads: the baseline, the project's release flags (where
+its build system has no option for them), atomos's common part, then the
+recipe's departures. An autotools recipe's line is what it was under the
+former one `-O2` for every recipe; a meson or `CMake` recipe's release now
+optimises as its project's does, and OpenSSL's is its own `-O3` again,
+which the former line's `CFLAGS` had replaced.
+
 The kernel takes neither: a kernel recipe with a departure or a
 constraint does not parse, since nothing of the profile reaches its build.
 A Rust departure sets each key of cargo's profile once: it removes the
 default before it adds another value.
 
+### The tuning row, departures and constraints
+
+Every recipe carries its **tuning row** (M24.55; the owner, 2026-12-24
+00:25: each project tuned on its own): `kept`, why its project's release
+configuration stands without a departure, or its departures. A recipe that
+says neither, or both, does not parse; the golden of the line's plans
+prints each row.
+
 A recipe changes the profile in two ways only. A **departure** removes or
 adds settings and carries the number of the measurement that justifies it
-(M24.55 writes them); one without a measurement does not parse. A
-**constraint** removes a default the release cannot take, with where its
-own build files say so. A test holds every compile line to exactly the
-baseline, the profile, and the recipe's departures and constraints.
+-- one of the profile's, or a switch whose `reason` is a measurement (an
+upstream's own LTO switch, say); one without a measurement does not parse,
+and a test holds every departure's number to a record of
+[the measurements](../measurements/README.md). The rule a measurement is
+judged by is fixed before it is taken: a speed departure (`-O3` where the
+release does not use it, LTO by upstream's own switch, PGO only where
+upstream supports it, with a pinned profile) when the recipe's own
+benchmark or atomos's everyday scenario using it falls in processor time
+by 3 % or more and its build is still bit for bit the same on the same
+machine -- the project's own test suite is no condition, since foreign
+suites are not run (D-20261225-0414-8), and what holds the result are
+atomos's own tests of the finished system; a size departure (`-Os`) when
+the image shrinks by 5 % or more at no measured speed loss; a hardening
+flag of the common part dropped for a recipe only when it costs more than
+1 % of processor time on that recipe's scenario (Q-340), named then as a
+security departure. Where a measurement cannot resolve the effect, nothing
+departs. A departure that removes the optimisation level (Rust's
+`opt-level` too) puts another in its place, and no recipe names `-O0` or
+`opt-level=0`: an unoptimised build is slower, and `_FORTIFY_SOURCE` does
+nothing without optimisation (glibc's `features.h`). A **constraint**
+removes a default of the common part the release cannot take, with where
+its own build files say so; it needs no measurement, so it never removes
+the project's own release flags or a level. A test
+holds every compile line to exactly the baseline, the release flags, the
+profile, and the recipe's departures and constraints.
 
 ## The plan and its key
 
@@ -559,7 +720,7 @@ variable its build sees, every command in order, run in the fixed places
 outputs, the effective switches last. Printed,
 each command is what a POSIX shell runs: a word a shell would split or
 unquote is single-quoted. The golden
-`crates/atomos-recipe/tests/fixtures/plans/plans.txt` holds every
+`crates/atomos-base-line/tests/fixtures/plans/plans.txt` holds every
 recipe's plan; `ATOMOS_BLESS=1` rewrites it.
 
 Its first variable is `SOURCE_DATE_EPOCH`, the recipe's `released`
@@ -714,8 +875,8 @@ GCC 14 and Rust standing in for M24.5's toolchain: all three build, OpenSSL's
 `make test` and util-linux's `make check` pass, and every declared output
 is there. That build came before the owner chose Clang as
 the default compiler (2026-12-24), so its plans set no `CC`; the plans now
-name Clang, and they run again on M24.5's toolchain once the facility runs
-plans (M24.4). Read back by `atomos_image::elf::hardening`, held to readelf:
+name Clang, and they run again on M24.5's toolchain by the line's run
+(`atomos_engine::line`, M24.4) once its grounds are laid. Read back by `atomos_image::elf::hardening`, held to readelf:
 
 | Output | PIE | RELRO | BIND_NOW | Stack not executable | CET (IBT, SHSTK) |
 | --- | --- | --- | --- | --- | --- |
@@ -726,7 +887,7 @@ plans (M24.4). Read back by `atomos_image::elf::hardening`, held to readelf:
 | libbz2-rs's `libbz2.so.1.0` | yes | yes | yes | yes | no |
 
 One binary of each recipe in this table is kept as a header skeleton in
-`crates/atomos-recipe/tests/fixtures/outputs/`, and a test holds it to the first four
+`crates/atomos-base-line/tests/fixtures/outputs/`, and a test holds it to the first four
 columns.
 
 **CET is not there yet, and why.** Every object the profile compiles
@@ -788,7 +949,7 @@ rustc --lib --crate-type staticlib`, whatever crate types its manifest
 declares: libbz2-rs's declares a `cdylib` alone -- with its soname, and
 with its symbols' version script where the project has one (zlib's
 versions its symbols, bzip2's does not). The **interface gate**
-(`crates/atomos-recipe/tests/interfaces.rs`) holds each to the library it
+(`crates/atomos-base-line/tests/interfaces.rs`) holds each to the library it
 replaces, built from that project's signed release with the profile's
 flags as far as its build takes them (bzip2's makefile takes no link
 flags) and read by the one ELF reader: every symbol zlib 1.4 exports,
@@ -1139,6 +1300,77 @@ and the account module rendering through `Accounts::databases`
 The line's systemd recipe sets `default-user-shell` to `/bin/sh` and
 `nologin-path` to `/usr/sbin/nologin`, the defaults the databases are
 written with.
+
+## The recipe list
+
+The base's first list of sources was the images' package closures, and it
+lacked what atomos's own programs link beyond them: Giac and its
+libraries, jemalloc, liblz4 (archreview-r23 §7; the debianexit report
+§1.6). So the list is data of the line now, `atomos-base-line`'s
+`data/list.yaml` (its form `atomos_recipe::list`, roadmap M24.8), and
+every program of atomos's that ships is held to it by the libraries its
+`DT_NEEDED` names.
+
+An entry is a source, by the name an image's build record knows it by --
+its Debian source package's, while images are laid from Debian's packages
+(M24.29) -- and says exactly one of: **`recipe`**, the recipes of the line
+that build it, an image's or the toolchain's, one at least -- a source may
+be built by several, as Debian's `linux` is the kernel's headers and the
+kernel, and a recipe is one source's; **`planned`**, the roadmap row that
+is to write its recipe, with the libraries that recipe will ship;
+**`replaced`**, the decision that puts atomos's own in its place, with the
+libraries atomos's programs link of it until then (the own interface
+library in place of the GNOME stack, D-20261226-1736); **`finished`**,
+taken finished from its project, with the decision -- and no package of
+the hosts beside it, which would be Debian's build of it; **`host`**, it stays
+on the build hosts and reaches no image, with the decision (dpkg's tools
+for the command line's own package, decision 0069). Beside it,
+**`development`** names the build hosts' packages of `ci/tools.tsv` that
+carry its headers, its links or its tools today, which the base's SDK
+takes off the hosts -- Debian's LLVM 19 among them, planned under M24.8,
+whose official release from the base replaces it (the r51 addendum).
+
+What the list answers is which source provides a library: the source whose
+recipe ships a file by that name -- a file or a link of its runtime part --
+or whose plan or replacement names it. It is refused where a library or a
+development package would be two sources', where an entry names a recipe
+the line does not have, and where a recipe of the line is no entry's.
+
+A planned or a replaced library counts as provided until the base is laid
+from the recipes (the coordinator's ruling of 2026-12-27): the list says
+what the base is to have. Those no recipe of the line ships yet are
+counted: the effect stage prints them by program, and their number is kept
+beside the list, `atomos_base_line::UNBUILT`, which may only fall -- the
+stage fails where the programs need more, and where they need fewer until
+the number is lowered to their count. From the first image laid from the
+recipes (`base::lay`'s first caller), a planned library is no provider
+(M24.8).
+
+Three checks hold the list to the rest of the repository:
+
+- **C-RECIPES-1, the effect stage**
+  (`crates/atomos-cli/tests/qemu/provided.rs`) reads every program of
+  atomos's table that an image carries or a machine's test runs -- the
+  programs the stage builds, as they ship -- by the one ELF reader, and
+  fails naming each program and each library no source provides -- before
+  an image is laid without it -- and where the count of those only planned
+  or replaced is not `UNBUILT`;
+- **C-RECIPES-2, the hosts' list**
+  (`crates/atomos-xtask/tests/recipe_list.rs`): every `-dev` package of
+  `ci/tools.tsv`, as Debian Policy 8.4 names a development package, is one
+  an entry names, and every package an entry names is a package row there;
+- **C-RECIPES-3, the roadmap** (`crates/atomos-base-line/tests/list.rs`):
+  every plan names a row of it whose Done column is below 100.
+
+The first reading of every release program's `DT_NEEDED` (2026-12-27,
+develop cd29e401d4) found eight sources that no roadmap row named among
+its recipes: libglvnd, tpm2-tss, libinput, libxkbcommon, cairo, pango,
+gdk-pixbuf and graphene. The rows were amended on the coordinator's ruling
+of 2026-12-27: libglvnd is built with Mesa (M24.17), tpm2-tss with the
+system recipes (M24.19), libinput and libxkbcommon by M24.22, which the
+GNOME stack left for the own interface library (D-20261226-1736); GLib,
+GTK, libadwaita, GtkSourceView and cairo, pango, gdk-pixbuf and graphene
+beneath GTK are `replaced` in the list.
 
 ## Caveats
 

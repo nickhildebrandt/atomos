@@ -771,10 +771,10 @@ pub enum Error {
     /// Nothing says where the running user's state is, which holds the key
     /// journals are sealed under.
     #[error(
-        "neither XDG_STATE_HOME nor HOME is an absolute path, and atomos keeps the key it seals \
-         what it writes beside a file with in the user's state directory: set one of them"
+        "atomos keeps the key it seals what it writes beside a file with in the user's state \
+         directory, and knows none"
     )]
-    Stateless,
+    Stateless(#[source] atomos_directories::Error),
     /// A write cut short could not be finished, or a file a crash left
     /// could not be taken away.
     #[error(

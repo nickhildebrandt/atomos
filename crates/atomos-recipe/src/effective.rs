@@ -25,12 +25,12 @@
 //! | Kind | The record | What a switch is held to |
 //! |---|---|---|
 //! | `kernel` | `.config` after `make olddefconfig` | its line, `CONFIG_X=y` or `# CONFIG_X is not set` (an absent symbol is not set) |
-//! | `meson` | `meson-info/intro-buildoptions.json`, configured with `-Dauto_features=disabled` | its option's value, an `auto` feature as `auto_features` makes it |
+//! | `meson` | `meson-info/intro-buildoptions.json`, configured with `--buildtype=release -Dauto_features=disabled`, both held | its option's value, an `auto` feature as `auto_features` makes it |
 //! | `autotools` | `config.log`, configured with `--enable-option-checking=fatal` | the conditional, definition, output variable, check's result or line of `configure`'s summary the switch names ([`Symbol`]), a definition, an output variable or a result by its value |
 //! | `autotools` of Dickey's autoconf | its `config.log`, the script held to taking every switch before it runs | the definition or check's result the switch names |
 //! | `make` (OpenSSL) | what `perl configdata.pm --options` prints | its feature, enabled or disabled |
 //! | `makefile` | GNU make's data base, as `make --print-data-base` prints it with the switches given | its variable, given on the command line with its value -- not overridden by the Makefile |
-//! | `cmake` | `CMakeCache.txt` | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
+//! | `cmake` | `CMakeCache.txt`, configured with `-DCMAKE_BUILD_TYPE=Release`, held | its cache entry's value, of a type the project declared: not `UNINITIALIZED` (given, never declared), and not `INTERNAL` or `STATIC`, which hide it from the user -- `cmake_dependent_option` keeps a value given there while its dependency is unmet and builds with its forced one |
 //! | `cargo` | what `cargo tree --prefix none --format '{p}\t{f}'` prints | the root's features |
 //!
 //! Where a record holds no form of a switch it is said so where the switch
@@ -51,11 +51,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::Layout;
+use super::profile::{CMAKE_RELEASE, MESON_RELEASE};
 use super::system::{Build, Symbol, Toggle};
 
 /// The record a build system writes of what it took, one per kind of
 /// build.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Format {
     /// The kernel's `.config`, as `make olddefconfig` leaves it.
     Kconfig,
@@ -848,7 +849,7 @@ fn cargo(
 /// is held to and the value it must have there -- none where the record
 /// holds no entry for what is asked (a symbol not set, a definition not
 /// made, a feature not on).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Requested {
     /// The switch, as the build system spells it: `--disable-nls`.
     pub switch: String,
@@ -987,27 +988,37 @@ impl Requested {
 
     /// Every switch of `build` its record holds
     /// ([`crate::system::Switch::held`]), and what the plan itself asks of
-    /// it: meson's `auto_features=disabled`, a Makefile's directory
-    /// variables with `layout`'s directories. A switch the record holds no
-    /// form of, as its recipe says, is passed over.
+    /// it: meson's `auto_features=disabled` and the release configuration
+    /// -- meson's `buildtype=release`, `CMake`'s `CMAKE_BUILD_TYPE=Release`
+    /// -- which a project's own `default_options` or a cache entry it
+    /// forces could otherwise replace unseen; a Makefile's directory
+    /// variables with `layout`'s directories. The build type is held, not
+    /// the flags a project sets for it. A switch the record holds no form
+    /// of, as its recipe says, is passed over.
     #[must_use]
     pub fn all(build: &Build, layout: &Layout) -> Vec<Self> {
-        let mut requested: Vec<Self> = Vec::new();
-        match build {
-            Build::Meson(_) => requested.push(Self {
-                switch: "-Dauto_features=disabled".to_owned(),
-                key: "auto_features".to_owned(),
-                value: Some("disabled".to_owned()),
-            }),
-            Build::Makefile(makefile) => {
-                requested.extend(makefile.directories().iter().map(|directory| Self {
+        // The plan's own option, as it passes it, and the entry and value
+        // its record keeps of it.
+        let passed = |switch: &str, key: &str, value: &str| Self {
+            switch: switch.to_owned(),
+            key: key.to_owned(),
+            value: Some(value.to_owned()),
+        };
+        let mut requested: Vec<Self> = match build {
+            Build::Meson(_) => vec![
+                passed(MESON_RELEASE, "buildtype", "release"),
+                passed("-Dauto_features=disabled", "auto_features", "disabled"),
+            ],
+            Build::Cmake(_) => vec![passed(CMAKE_RELEASE, "CMAKE_BUILD_TYPE", "Release")],
+            Build::Makefile(makefile) => (makefile.directories().iter())
+                .map(|directory| Self {
                     switch: directory.spelled(layout),
                     key: directory.variable.to_string(),
                     value: Some(directory.value(layout)),
-                }));
-            }
-            _ => {}
-        }
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         requested.extend(
             build
                 .switches()
@@ -1111,6 +1122,16 @@ pub enum Refused {
 /// otherwise, with its requested and its effective value.
 pub fn held(build: &Build, asked: &[Requested], text: &str) -> Result<Effective, Refused> {
     let format = Format::of(build).ok_or(Refused::Unrecorded(build.kind()))?;
+    held_to(format, asked, text)
+}
+
+/// [`held`], for a record of `format`: what a plan's hold step asks where
+/// it carries the format and not the build ([`crate::plan::Step::Hold`]).
+///
+/// # Errors
+///
+/// As [`held`].
+pub fn held_to(format: Format, asked: &[Requested], text: &str) -> Result<Effective, Refused> {
     let mut effective = format.read(text)?;
     let differ = differences(format, asked, &effective);
     if differ.is_empty() {
@@ -1132,7 +1153,7 @@ mod tests {
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
     use super::{Difference, Effective, Format, Refused, Requested, Unheld, differences, held};
-    use crate::line::BASE;
+    use crate::LAYOUT;
     use crate::system::Build;
 
     fn build(text: &str) -> Build {
@@ -1142,7 +1163,7 @@ mod tests {
     /// A build of `kind` with `switches`, each `toggle: name`, its
     /// citation and reason, and `extra` lines (an autotools symbol).
     fn switched(kind: &str, switches: &[(&str, &str)], extra: &str) -> Build {
-        let mut text = format!("{kind}:\n  switches:\n");
+        let mut text = format!("{}  switches:\n", header(kind));
         for (toggle, name) in switches {
             let _ = write!(
                 text,
@@ -1150,6 +1171,19 @@ mod tests {
             );
         }
         build(&text)
+    }
+
+    /// The first lines of a build of `kind`, without its switches: a
+    /// kernel's names the configuration it starts from.
+    fn header(kind: &str) -> String {
+        if kind == "kernel" {
+            format!(
+                "kernel:\n  configuration:\n    file: a.config\n    sha256: {}\n    from: a\n",
+                "0".repeat(64)
+            )
+        } else {
+            format!("{kind}:\n")
+        }
     }
 
     fn entries(pairs: &[(&str, &str)]) -> Effective {
@@ -1186,7 +1220,7 @@ mod tests {
         let effective = "#\n# Automatically generated file; DO NOT EDIT.\n#\nCONFIG_TLS=y\n\
                          # CONFIG_MODULES is not set\n# CONFIG_DEBUG_INFO is not set\n";
         let Err(Refused::Differs(differ)) =
-            held(&kernel, &Requested::all(&kernel, &BASE.layout), effective)
+            held(&kernel, &Requested::all(&kernel, &LAYOUT), effective)
         else {
             panic!("the BTF symbol olddefconfig left unset is refused");
         };
@@ -1206,8 +1240,7 @@ mod tests {
         // A module where built in was asked, and a symbol set where it was
         // to be off.
         let other = "CONFIG_DEBUG_INFO_BTF=y\nCONFIG_TLS=m\nCONFIG_MODULES=y\n";
-        let Err(Refused::Differs(differ)) =
-            held(&kernel, &Requested::all(&kernel, &BASE.layout), other)
+        let Err(Refused::Differs(differ)) = held(&kernel, &Requested::all(&kernel, &LAYOUT), other)
         else {
             panic!("refused");
         };
@@ -1221,8 +1254,7 @@ mod tests {
             ]
         );
         let taken = "CONFIG_DEBUG_INFO_BTF=y\nCONFIG_TLS=y\n# CONFIG_MODULES is not set\n";
-        let kept =
-            held(&kernel, &Requested::all(&kernel, &BASE.layout), taken).expect("taken as asked");
+        let kept = held(&kernel, &Requested::all(&kernel, &LAYOUT), taken).expect("taken as asked");
         assert_eq!(kept.entries.len(), 2);
     }
 
@@ -1280,7 +1312,7 @@ mod tests {
     #[test]
     fn each_kind_holds_a_switch_to_its_record_s_entry() {
         let said = |build: &Build| -> Vec<String> {
-            Requested::all(build, &BASE.layout)
+            Requested::all(build, &LAYOUT)
                 .iter()
                 .map(|requested| requested.said(Format::of(build).expect("a read record")))
                 .collect()
@@ -1288,22 +1320,34 @@ mod tests {
         let toggles = [("enable", "a"), ("disable", "b")];
         assert_eq!(
             said(&switched("meson", &toggles, "")),
-            ["auto_features disabled", "a enabled", "b disabled"]
+            [
+                "buildtype release",
+                "auto_features disabled",
+                "a enabled",
+                "b disabled"
+            ]
         );
-        assert_eq!(said(&switched("cmake", &toggles, "")), ["a ON", "b OFF"]);
+        assert_eq!(
+            said(&switched("cmake", &toggles, "")),
+            ["CMAKE_BUILD_TYPE Release", "a ON", "b OFF"]
+        );
         assert_eq!(
             said(&switched("kernel", &toggles, "")),
             ["CONFIG_a=y", "# CONFIG_b is not set"]
         );
         let valued = |kind: &str| {
             build(&format!(
-                "{kind}:\n  switches:\n    - set: c\n      value: v\n      verified_in: [a:1]\n      \
-                 reason: {{row: M24.2}}\n"
+                "{}  switches:\n    - set: c\n      value: v\n      verified_in: [a:1]\n      \
+                 reason: {{row: M24.2}}\n",
+                header(kind)
             ))
         };
-        assert_eq!(said(&valued("meson")), ["auto_features disabled", "c v"]);
-        assert_eq!(said(&valued("cmake")), ["c v"]);
-        assert_eq!(said(&valued("kernel")), ["CONFIG_c=v"]);
+        assert_eq!(
+            said(&valued("meson")),
+            ["buildtype release", "auto_features disabled", "c v"]
+        );
+        assert_eq!(said(&valued("cmake")), ["CMAKE_BUILD_TYPE Release", "c v"]);
+        assert_eq!(said(&valued("kernel")), ["CONFIG_c=\"v\""]);
         let cargo = build(
             "cargo:\n  directory: x\n  switches:\n    - enable: gz\n      verified_in: [a:1]\n      \
              reason: {row: M24.2}\n    - disable: default\n      verified_in: [a:1]\n      reason: \
@@ -1838,13 +1882,13 @@ mod tests {
         );
         held(
             &autotools,
-            &Requested::all(&autotools, &BASE.layout),
+            &Requested::all(&autotools, &LAYOUT),
             &log("#define HAVE_X 1"),
         )
         .expect("taken as asked");
         let Err(Refused::Differs(differ)) = held(
             &autotools,
-            &Requested::all(&autotools, &BASE.layout),
+            &Requested::all(&autotools, &LAYOUT),
             &log("#define HAVE_X 0"),
         ) else {
             panic!("a definition made 0 is refused");
@@ -1855,7 +1899,7 @@ mod tests {
         );
         let Err(Refused::Differs(differ)) = held(
             &autotools,
-            &Requested::all(&autotools, &BASE.layout),
+            &Requested::all(&autotools, &LAYOUT),
             &log("#define HAVE_X"),
         ) else {
             panic!("a definition made empty is refused");
@@ -1865,16 +1909,19 @@ mod tests {
             "--enable-x: requested 1, effective defined as nothing"
         );
         let cmake = switched("cmake", &[("enable", "DEPENDENT")], "");
+        // The build type the plan passes and holds, as a language declares
+        // it.
+        let release = "CMAKE_BUILD_TYPE:STRING=Release\n";
         held(
             &cmake,
-            &Requested::all(&cmake, &BASE.layout),
-            "DEPENDENT:BOOL=ON\n",
+            &Requested::all(&cmake, &LAYOUT),
+            &format!("{release}DEPENDENT:BOOL=ON\n"),
         )
         .expect("taken as asked");
         let Err(Refused::Differs(differ)) = held(
             &cmake,
-            &Requested::all(&cmake, &BASE.layout),
-            "DEPENDENT:INTERNAL=ON\n",
+            &Requested::all(&cmake, &LAYOUT),
+            &format!("{release}DEPENDENT:INTERNAL=ON\n"),
         ) else {
             panic!("a hidden option is refused");
         };
@@ -1932,9 +1979,8 @@ mod tests {
             "autotools:\n  switches:\n    - without: python\n      verified_in: [a:1]\n      \
              reason: {row: M24.2}\n      summary: Python\n",
         );
-        held(&python, &Requested::all(&python, &BASE.layout), &log("")).expect("taken as asked");
-        let Err(Refused::Differs(differ)) =
-            held(&python, &Requested::all(&python, &BASE.layout), trap)
+        held(&python, &Requested::all(&python, &LAYOUT), &log("")).expect("taken as asked");
+        let Err(Refused::Differs(differ)) = held(&python, &Requested::all(&python, &LAYOUT), trap)
         else {
             panic!("a summary line absent is refused");
         };
@@ -1990,7 +2036,7 @@ mod tests {
         assert_eq!(
             held(
                 &static_off,
-                &Requested::all(&static_off, &BASE.layout),
+                &Requested::all(&static_off, &LAYOUT),
                 &answered
             )
             .expect("taken")
@@ -2008,7 +2054,7 @@ mod tests {
     fn a_record_that_is_not_one_is_refused_and_each_kind_has_its_format() {
         let meson = switched("meson", &[("enable", "a")], "");
         assert!(matches!(
-            held(&meson, &Requested::all(&meson, &BASE.layout), "{}"),
+            held(&meson, &Requested::all(&meson, &LAYOUT), "{}"),
             Err(Refused::Unread(_))
         ));
         assert_eq!(

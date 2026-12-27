@@ -6,8 +6,9 @@
 //!
 //! A recipe is a file of atomos's configuration language (decision 0282:
 //! general words, closed shapes), one per release, beside the keys and tag
-//! objects it names, in this crate's `data/` -- the base line's
-//! definition. It says:
+//! objects it names, in `atomos-base-line`'s `data/` -- the base line's
+//! definition, a crate of its own, which this one, the format, does not
+//! hold. It says:
 //!
 //! - **the release** -- `name`, upstream's `version`, the `tag` every
 //!   citation is read at, and the moment it was `released`: when its
@@ -26,9 +27,12 @@
 //! - **its `build`** ([`system`]): the build system's kind, the kind the
 //!   key, with its switches, each a typed value with where the release's own
 //!   build file says it (`file:line@tag`) and why it is set ([`reason`]);
-//! - **its `profile`** changes ([`profile`]): departures from the one build
-//!   profile, each with its measurement, and the upstream's constraints,
-//!   each with its citation -- nothing else changes how it is compiled;
+//! - **its `profile`** ([`profile`]): its tuning row -- why its project's
+//!   release configuration stands as it is, or its departures from it, each
+//!   with its measurement (M24.55) -- the flags of that release where its
+//!   build system has no option for them, with where, and the upstream's
+//!   constraints, each with its citation -- nothing else changes how it is
+//!   compiled;
 //! - **its `check`**: the release's own tests, or none with the reason;
 //! - **its `outputs`** ([`outputs`]): every file, link and directory it
 //!   installs, with modes and owners.
@@ -53,6 +57,14 @@
 //! ([`Layout`]). So changing the level is one line of code, and every
 //! recipe's key changes with it ([`Recipe::keyed`]).
 //!
+//! Beside its recipes, a line keeps **the recipe list** ([`list`], its
+//! form; `atomos-base-line` holds the line's): every foreign source whose
+//! libraries atomos's programs link, or whose development files the build
+//! hosts hold, with what becomes of it -- a recipe of the line, a recipe a
+//! roadmap row plans, atomos's own in its place, taken finished, or kept
+//! on the hosts -- so that no library a program needs is missed by the
+//! base (roadmap M24.8).
+//!
 //! What a recipe builds with is no Debian index: the line's build
 //! environment and compilers, and the artefacts of the other recipes it
 //! declares as its **inputs** ([`input`]), each `link` or `run`. And
@@ -67,27 +79,80 @@
 //! ```
 //! use std::collections::BTreeMap;
 //!
-//! use atomos_recipe::key::{Compilers, Environment, Given};
-//! use atomos_recipe::line::{self, BASE};
+//! use atomos_hardware::level::BASELINE;
+//! use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
 //! use atomos_recipe::plan::plan;
+//! use atomos_recipe::profile::PROFILE;
+//! use atomos_recipe::{Layout, Line};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! // A line: the one baseline, the one build profile, and a layout.
+//! let line = Line {
+//!     baseline: BASELINE,
+//!     profile: PROFILE,
+//!     layout: Layout {
+//!         prefix: "/usr",
+//!         libraries: "/usr/lib",
+//!         configuration: "/etc",
+//!         state: "/var",
+//!         runtime: "/run",
+//!     },
+//! };
+//! // A recipe, read from its file's text: the kernel's headers.
+//! let recipe = atomos_recipe::read(
+//!     "linux-headers",
+//!     r#"
+//! name: linux-headers
+//! version: 7.3.10
+//! tag: v7.3.10
+//! released: 2026-12-19T12:52:41Z
+//! licence:
+//!   expression: GPL-2.0-only WITH Linux-syscall-note
+//!   verified_in: [COPYING:3]
+//! source:
+//!   url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz
+//!   sha256: 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1
+//!   size: 162733828
+//!   signature:
+//!     url: https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.sign
+//!     over: decompressed
+//!     key:
+//!       file: linux.asc
+//!       sha256: 74011aacc95cce68bf221c6f5a2d9fed0d8e370a985816ea423eafeccc26f781
+//! watch:
+//!   kernel: longterm
+//!   fixes_in: point
+//!   limited_by: openzfs
+//! build:
+//!   headers: {}
+//! profile:
+//!   kept: "nothing of it is compiled: the kernel's headers, installed"
+//! check:
+//!   none: "headers only: nothing of them is compiled that a suite could test"
+//! outputs:
+//!   runtime: []
+//!   development:
+//!     - directory: /usr/include/linux
+//! "#,
+//! )?;
 //! let environment = Environment { output: [1; 32], description: [2; 32] };
 //! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
+//! // A kernel trusts the certificate its modules are signed for: the
+//! // release's, issued by its signer; here a test's.
+//! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
 //! let given = Given {
 //!     protocol: &[0; 32],
 //!     environment: &environment,
 //!     compilers: &compilers,
 //!     inputs: &BTreeMap::new(),
+//!     module_certificate: Some(&certificate),
 //! };
-//! for recipe in line::recipes()? {
-//!     // Every command and variable of its build, before anything runs.
-//!     let planned = plan(&recipe, &BASE);
-//!     // The key its result is kept under, of what its build reads.
-//!     let keyed = recipe.keyed(&BASE, &given)?;
-//!     assert_eq!(keyed, recipe.keyed(&BASE, &given)?);
-//!     assert!(!planned.steps.is_empty());
-//! }
+//! // Every command and variable of its build, before anything runs.
+//! let planned = plan(&recipe, &line);
+//! // The key its result is kept under, of what its build reads.
+//! let keyed = recipe.keyed(&line, &given)?;
+//! assert_eq!(keyed, recipe.keyed(&line, &given)?);
+//! assert!(!planned.steps.is_empty());
 //! # Ok(())
 //! # }
 //! ```
@@ -100,7 +165,10 @@
 //! builds: the engine's build facility runs a plan, and its
 //! `atomos_engine::release` holds a fetched release to the recipe's source,
 //! on the engine's own OpenPGP reader (decision 0024) -- one verifier,
-//! which this crate's types describe and do not run.
+//! which this crate's types describe and do not run. And it holds no recipe
+//! of the line: those are `atomos-base-line`'s, which the code that carries
+//! a plan out does not link, so that a recipe added or changed moves no
+//! other recipe's key (roadmap M24.4).
 
 #![forbid(unsafe_code)]
 
@@ -110,7 +178,7 @@ pub mod compiler;
 pub mod effective;
 pub mod input;
 pub mod key;
-pub mod line;
+pub mod list;
 pub mod options;
 pub mod outputs;
 pub mod plan;
@@ -215,6 +283,40 @@ pub enum Contradiction {
     /// A change of the profile that does not fit it.
     #[error(transparent)]
     Profile(#[from] profile::Unfit),
+    /// No tuning row: neither why its release stands nor a departure.
+    #[error(
+        "every recipe has its tuning row (M24.55): kept, with why its project's release \
+         configuration stands without a departure, or its departures, each with its measurement"
+    )]
+    Untuned,
+    /// A tuning row that says the release stands, beside a departure.
+    #[error(
+        "kept says the project's release configuration stands without a departure, and the \
+         recipe departs from it: its departures are its tuning row"
+    )]
+    KeptBesideDeparture,
+    /// No release flags where the build system has no option for its
+    /// release.
+    #[error(
+        "a {0} build names the flags its project's configuration sets for its release, with \
+         where: that configuration sets them only where the environment names none, and the \
+         line's CFLAGS replace them"
+    )]
+    ReleaseFlagsUnnamed(&'static str),
+    /// Release flags where the build system asks its release by its own
+    /// option, builds by its own profile, or takes no flag of the profile.
+    #[error(
+        "a {0} build names no release flags: its build system is asked for its release by its \
+         own option or profile, or is built by its own configuration"
+    )]
+    ReleaseFlagsNamed(&'static str),
+    /// An optimisation level added where the build system's own option sets
+    /// it: why the option is the one way, said for the kind.
+    #[error(
+        "{1}: a {0} build's optimisation is its build system's option -- {2}: depart by that \
+         option, a switch whose reason is the measurement"
+    )]
+    LevelBesideOption(&'static str, profile::Setting, &'static str),
     /// A directory of a cargo build, which installs nothing itself.
     #[error(
         "{0}: cargo installs nothing itself, so no directory of its build is installed whole: \
@@ -257,9 +359,46 @@ impl TryFrom<RawRecipe> for Recipe {
         {
             return Err(Contradiction::KernelProfile);
         }
-        raw.profile.fit(language, &line::BASE.profile)?;
+        raw.profile.fit(language, &profile::PROFILE)?;
         if matches!(raw.check, Check::Targets { .. }) && !matches!(raw.build, Build::Makefile(_)) {
             return Err(Contradiction::CheckTargets);
+        }
+        // A switch a measurement chose departs from the project's release
+        // as a departure of the profile does: either is a tuning row.
+        let measured = !raw.profile.departures.is_empty()
+            || raw
+                .build
+                .switches()
+                .iter()
+                .any(|switch| matches!(switch.reason(), reason::Reason::Measurement(_)));
+        match (raw.profile.kept.is_some(), measured) {
+            (false, false) => return Err(Contradiction::Untuned),
+            (true, true) => return Err(Contradiction::KeptBesideDeparture),
+            _ => {}
+        }
+        let release = raw.build.release();
+        match (
+            release == profile::Release::Flags,
+            raw.profile.release.is_some(),
+        ) {
+            (true, false) => return Err(Contradiction::ReleaseFlagsUnnamed(raw.build.kind())),
+            (false, true) => return Err(Contradiction::ReleaseFlagsNamed(raw.build.kind())),
+            _ => {}
+        }
+        // One way to depart from a build system's own level: its option.
+        if let profile::Release::Option { level: why } = release
+            && let Some(level) = raw
+                .profile
+                .departures
+                .iter()
+                .filter_map(|departure| departure.add.as_ref())
+                .find(|setting| setting.is_level())
+        {
+            return Err(Contradiction::LevelBesideOption(
+                raw.build.kind(),
+                level.clone(),
+                why,
+            ));
         }
         let cargo = matches!(raw.build, Build::Cargo(_));
         // How deep in the release's directory the cargo build runs: so far
@@ -365,6 +504,31 @@ pub enum Refused {
     /// from itself -- each cycle by its way round, edge by edge.
     #[error("the line's inputs cannot be built each after its own: {}", .0.join("; "))]
     Cyclic(Vec<String>),
+    /// A kernel recipe's configuration is not the one the line carries
+    /// under its file's name: its name is no file's of the line's
+    /// configurations, or the file carried there has another SHA-256 than
+    /// the recipe's.
+    #[error("{name}: the configuration {file} {why}")]
+    Configuration {
+        /// The recipe's file.
+        name: String,
+        /// The configuration's file, as the recipe names it.
+        file: String,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+    /// A kernel recipe's configuration that cannot be read from the
+    /// line's data.
+    #[error("{name}: the configuration {file} cannot be read from the line's data")]
+    ConfigurationUnread {
+        /// The recipe's file.
+        name: String,
+        /// The configuration's file, as the recipe names it.
+        file: String,
+        /// Why.
+        #[source]
+        error: std::io::Error,
+    },
 }
 
 /// The recipe `text`, from the file named `name`.
@@ -438,6 +602,17 @@ impl Layout {
         }
     }
 }
+
+/// A layout of the tests' own making, as a line lays one out: merged
+/// `/usr`, one library directory, the system's state where the FHS puts it.
+#[cfg(test)]
+const LAYOUT: Layout = Layout {
+    prefix: "/usr",
+    libraries: "/usr/lib",
+    configuration: "/etc",
+    state: "/var",
+    runtime: "/run",
+};
 
 /// The base line: what every recipe of it is built with besides itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

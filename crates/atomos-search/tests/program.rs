@@ -80,12 +80,12 @@ fn what_keeps_it_from_serving_is_said_and_it_ends_with_a_failure() {
         (
             None,
             Some(address.as_str()),
-            "HOME names no absolute path".to_owned(),
+            "the service knows no home: HOME names no absolute path".to_owned(),
         ),
         (
             Some(Path::new("relative")),
             Some(address.as_str()),
-            "HOME names no absolute path".to_owned(),
+            "the service knows no home: HOME names no absolute path".to_owned(),
         ),
         (
             Some(home.path()),

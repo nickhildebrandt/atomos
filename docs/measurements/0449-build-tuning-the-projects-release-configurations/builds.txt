@@ -1,0 +1,17 @@
+# SHA-256 of the libraries each run built (a: as the line, b: the departure), and the Rust run's programs
+## run1-build3
+19882e5fae5335fa46ffbcd0bbfcc91e2ecfb8affc4942a658404bdaa6adebb3  inst-expat-a/lib/libexpat.so.1.14.0
+cb4675e82b23c2b447182cecc1941ad089c649b3cbca07e3fb26aa7274360cac  inst-expat-b/lib/libexpat.so.1.14.0
+## run3-build11
+19882e5fae5335fa46ffbcd0bbfcc91e2ecfb8affc4942a658404bdaa6adebb3  inst-expat-a/lib/libexpat.so.1.14.0
+cb4675e82b23c2b447182cecc1941ad089c649b3cbca07e3fb26aa7274360cac  inst-expat-b/lib/libexpat.so.1.14.0
+## run4-build19
+19882e5fae5335fa46ffbcd0bbfcc91e2ecfb8affc4942a658404bdaa6adebb3  inst-expat-a/lib/libexpat.so.1.14.0
+3e188e68ce56702f3e2d6940d7790a26df6db5d990a9ff37f2eb288ab9a7f88b  b-pcre2-a/libpcre2-8.so.0.17.0
+6484cc1e44ca159393b8f493db2d3383a471603f40b724f70ed9448155d8194d  b-pcre2-b/libpcre2-8.so.0.17.0
+cb4675e82b23c2b447182cecc1941ad089c649b3cbca07e3fb26aa7274360cac  inst-expat-b/lib/libexpat.so.1.14.0
+## rust-build20
+-rwxrwxr-x 2 20068112 Dec 27 01:18 ta/release/atomos
+-rwxrwxr-x 2 19724496 Dec 27 01:22 tb/release/atomos
+f75e73db906c5e029418b00dab3f9a9315706d852c9116b862641181a08064d6  ta/release/atomos
+0f6be6213cca56bca61557df37aefc1d06cce0b911370cd9bd8397ce6b172b42  tb/release/atomos

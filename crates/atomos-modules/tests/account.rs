@@ -788,7 +788,7 @@ const SYSTEMD_SYSUSERS: [(&str, &str); 3] = [
 /// those of the real build, every other file holding its path, a directory
 /// installed whole holding one file -- and each path it leaves out.
 fn systemd_base() -> Rootfs {
-    let systemd = atomos_recipe::line::recipes()
+    let systemd = atomos_base_line::recipes()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .into_iter()
         .find(|recipe| recipe.name.as_str() == "systemd")

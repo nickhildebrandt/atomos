@@ -37,6 +37,7 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::ffi::OsString;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
@@ -50,6 +51,7 @@ use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
+use atomos_directories::{Base, Directories};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -219,17 +221,13 @@ impl Places {
     /// [`Unplaced`] where the session names no runtime directory, or no
     /// home where it names no data directory.
     pub fn of_the_session(variable: &dyn Fn(&str) -> Option<String>) -> Result<Self, Unplaced> {
-        let runtime = variable("XDG_RUNTIME_DIR")
-            .filter(|path| path.starts_with('/'))
-            .map(PathBuf::from)
-            .ok_or(Unplaced("runtime directory (XDG_RUNTIME_DIR)"))?;
-        let data = match variable("XDG_DATA_HOME").filter(|path| path.starts_with('/')) {
-            Some(data) => PathBuf::from(data),
-            None => variable("HOME")
-                .filter(|path| path.starts_with('/'))
-                .map(|home| Path::new(&home).join(".local/share"))
-                .ok_or(Unplaced("home (HOME)"))?,
-        };
+        let directories = Directories::of(|name| variable(name.word()).map(OsString::from));
+        let runtime = directories
+            .runtime()
+            .map_err(|_| Unplaced("runtime directory (XDG_RUNTIME_DIR)"))?;
+        let data = directories
+            .base(Base::Data)
+            .map_err(|_| Unplaced("home (HOME)"))?;
         let bus = variable("DBUS_SESSION_BUS_ADDRESS")
             .unwrap_or_else(|| Address::of_socket(&runtime.join("bus")).to_string());
         Ok(Self {

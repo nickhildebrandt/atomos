@@ -2057,6 +2057,27 @@ fn a_test_s_directory_is_named_for_its_checkout_its_file_its_program_and_its_tes
     );
 }
 
+/// A test's directory is named by FNV-1a 64 of its parts, a NUL after
+/// each: the low 24 bits of the checkout's, the low 48 of the test's.
+///
+/// Verifies: REQ-CI-6091
+/// Technique: known answer.
+/// Oracle: FNV-1a 64 as the IETF draft draft-eastlake-fnv specifies it,
+/// computed apart from the workspace over the bytes
+/// `<checkout>\0` and `<file>\0qemu\0<test>\0`.
+#[test]
+fn a_test_s_directory_is_named_by_fnv_1a_of_its_parts() {
+    assert_eq!(
+        named_for(
+            "/home/someone/atomos-gate/crates/atomos-testkit",
+            "crates/atomos-cli/tests/qemu.rs",
+            "qemu",
+            "a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald",
+        ),
+        "5cdfb4-bc16226e0d82"
+    );
+}
+
 proptest::proptest! {
     #![proptest_config(crate::properties::configuration())]
     // Property: a name's first six digits are the checkout's alone, and

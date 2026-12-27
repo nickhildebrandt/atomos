@@ -453,6 +453,18 @@ fn left_out(built: &Built<'_>) -> Vec<String> {
         .collect()
 }
 
+/// `built`'s destination held to its recipe's outputs, as [`lay`] holds it:
+/// every declared output there as declared, nothing there that is not
+/// declared. Asked by the line's build before the store keeps a result
+/// ([`crate::line`]), so that the store holds nothing a lay refuses.
+///
+/// # Errors
+///
+/// [`Error`], naming the recipe and the path.
+pub fn hold(built: &Built<'_>) -> Result<(), Error> {
+    held(built).map(drop)
+}
+
 /// `built`'s destination held to its recipe's outputs: every runtime
 /// output's entries, by path, as they are laid.
 fn held(built: &Built<'_>) -> Result<BTreeMap<String, Laid>, Error> {
@@ -716,9 +728,9 @@ mod tests {
     use std::collections::BTreeMap;
     use std::os::unix::fs::PermissionsExt as _;
 
+    use atomos_base_line::recipes;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_recipe::Recipe;
-    use atomos_recipe::line::recipes;
     use atomos_recipe::outputs::{Kind, Output};
     use proptest::prelude::*;
 

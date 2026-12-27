@@ -15,8 +15,15 @@
 //! | `make` | `enable-N` | `no-N` | -- | `--N=V` | -- |
 //! | `makefile` | -- | -- | -- | -- | -- |
 //! | `cargo` | the feature `N` | `default` only: `--no-default-features` | -- | -- | -- |
-//! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` | -- |
+//! | `kernel` | `CONFIG_N=y` | `# CONFIG_N is not set` | -- | `CONFIG_N=V` | `CONFIG_N=""` |
 //! | `headers` | -- | -- | -- | -- | -- |
+//!
+//! A kernel's `set` writes its value as Kconfig writes it: `m` (a module)
+//! and a number as they stand, every other value a string in double quotes
+//! (`kconfig_value`). Its `clear` is the empty string -- the module
+//! signing key's, which the kernel's documented reproducible signing asks
+//! (`Documentation/kbuild/reproducible-builds.rst@v7.3.10`). A kernel build
+//! also names the configuration it starts from ([`Kernel`]).
 //!
 //! `make` is a Makefile configured by the project's own script in
 //! OpenSSL's grammar (`Configure`: `enable-N`, `no-N`, `--N=V`); `makefile`
@@ -26,7 +33,8 @@
 //! `variable`, spelled `N=V` on every make line of its build. `clear`
 //! sets a string option to nothing, where the empty string is a value the
 //! project gives a meaning of its own (systemd's `dns-servers`: no
-//! fallback server at all) -- a [`Word`] is never empty, so it is a kind of
+//! fallback server at all; the kernel's module signing key: none made by
+//! the build) -- a [`Word`] is never empty, so it is a kind of
 //! switch, not a value. `headers` is the Linux kernel's own installation of
 //! its user-space interface (`make headers_install`), which takes no
 //! switch. A switch a kind does not spell is refused where it is written.
@@ -77,7 +85,7 @@ use std::fmt;
 use serde::Deserialize;
 
 use super::effective::{self, Named, Requested, Unheld};
-use super::profile::Language;
+use super::profile::{CMAKE_RELEASE, Language, MESON_RELEASE, Release};
 use super::reason::Reason;
 use super::source::Source;
 use super::value::{Citations, Sha256, Word};
@@ -684,13 +692,21 @@ pub enum Unbuildable {
          variable, a define with the value it records, or a check's result"
     )]
     ValuedSymbol(String),
-    /// A meson switch on `auto_features`, which every meson plan sets
-    /// itself.
+    /// A switch on an option the plan sets and holds itself.
     #[error(
-        "{0}: every meson build is configured with -Dauto_features=disabled, which its plan \
-         sets and holds; a feature the build takes is a switch of its own"
+        "{name}: every {kind} build is configured with {passed}, which its plan sets and holds; \
+         {instead}"
     )]
-    PlanOwned(String),
+    PlanOwned {
+        /// What the switch switches.
+        name: String,
+        /// The kind of build.
+        kind: &'static str,
+        /// What the plan passes.
+        passed: &'static str,
+        /// What a recipe does instead.
+        instead: &'static str,
+    },
     /// A Makefile's variable of the compiler or its flags, which the plan
     /// gives.
     #[error(
@@ -735,6 +751,111 @@ pub enum Unbuildable {
          instead"
     )]
     NoTargets,
+    /// A switch on a setting of the build system's own, not its project's.
+    #[error(
+        "{0}: a setting of the build system's own, not its project's -- the compiler, the \
+         compile and link flags, instrumentation, what the build system includes -- which the \
+         plan and the build profile decide: a recipe switches its project's options, and changes \
+         the flags in its profile, by a departure or a constraint"
+    )]
+    BuildSystemOwned(String),
+    /// A switch on an option of the build's release configuration whose
+    /// reason is no measurement.
+    #[error(
+        "{0}: an option of the build's release configuration -- its optimisation level, LTO, \
+         PGO or assertions -- departs from its project's release only by a measurement: the \
+         switch's reason is the measurement"
+    )]
+    ReleaseUnmeasured(String),
+}
+
+/// Who decides a build system's option, where no recipe's switch decides it
+/// freely.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Owner {
+    /// The plan, which passes the option and holds it: no switch sets it.
+    Plan {
+        /// What the plan passes.
+        passed: &'static str,
+        /// What a recipe does instead.
+        instead: &'static str,
+    },
+    /// The build system itself, not its project: the compiler, the compile
+    /// and link flags, instrumentation, what it includes -- which the plan
+    /// and the build profile decide. No switch sets it.
+    BuildSystem,
+    /// The project's release configuration, which a switch departs from
+    /// only by a measurement (M24.55).
+    Release,
+}
+
+/// Who decides the option `option` of `build`: none for an option that is
+/// its project's own. By name where a build system marks its own --
+/// `CMake`'s variables begin `CMAKE_`, meson's base options `b_`, its
+/// compiler arguments end `_args`, its build machine's begin `build.` --
+/// so that one the list does not name is refused, not passed; the few a
+/// switch may change with a measurement are named.
+fn owner(build: &Build, option: &str) -> Option<Owner> {
+    const RELEASE: &str = "the release configuration is the project's, and a departure from it \
+                           is a switch of its level, LTO or PGO whose reason is the measurement";
+    match build {
+        Build::Meson(_) => match option {
+            "auto_features" => Some(Owner::Plan {
+                passed: "-Dauto_features=disabled",
+                instead: "a feature the build takes is a switch of its own",
+            }),
+            "buildtype" => Some(Owner::Plan {
+                passed: MESON_RELEASE,
+                instead: RELEASE,
+            }),
+            "optimization" | "debug" | "b_lto" | "b_lto_mode" | "b_lto_threads" | "b_ndebug"
+            | "b_pgo" => Some(Owner::Release),
+            _ if option.starts_with("b_")
+                || option.starts_with("build.")
+                || option.ends_with("_args") =>
+            {
+                Some(Owner::BuildSystem)
+            }
+            _ => None,
+        },
+        Build::Cmake(_) => match option {
+            "CMAKE_BUILD_TYPE" => Some(Owner::Plan {
+                passed: CMAKE_RELEASE,
+                instead: RELEASE,
+            }),
+            "CMAKE_C_FLAGS_RELEASE"
+            | "CMAKE_CXX_FLAGS_RELEASE"
+            | "CMAKE_EXE_LINKER_FLAGS_RELEASE"
+            | "CMAKE_SHARED_LINKER_FLAGS_RELEASE"
+            | "CMAKE_MODULE_LINKER_FLAGS_RELEASE"
+            | "CMAKE_STATIC_LINKER_FLAGS_RELEASE"
+            | "CMAKE_INTERPROCEDURAL_OPTIMIZATION"
+            | "CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE" => Some(Owner::Release),
+            _ if option.starts_with("CMAKE_") => Some(Owner::BuildSystem),
+            _ => None,
+        },
+        // Autoconf's precious variables of the compiler and its flags, which
+        // configure's command line would set over the environment's.
+        Build::Autotools(_) => matches!(
+            option,
+            "CC" | "CXX"
+                | "CPP"
+                | "CXXCPP"
+                | "CFLAGS"
+                | "CXXFLAGS"
+                | "CPPFLAGS"
+                | "LDFLAGS"
+                | "LIBS"
+        )
+        .then_some(Owner::BuildSystem),
+        // A Makefile's compiler and flags are the plan's (`COMPILER_OWNED`),
+        // its directories the line's layout: refused where it is planned.
+        Build::Make(_)
+        | Build::Makefile(_)
+        | Build::Cargo(_)
+        | Build::Kernel(_)
+        | Build::Headers(_) => None,
+    }
 }
 
 impl TryFrom<RawSwitch> for Written {
@@ -870,6 +991,46 @@ fn feature_or_package(name: &Word) -> bool {
         .any(|kind| name.as_str().starts_with(kind))
 }
 
+/// Whether a kernel symbol's value is `y` or `n`: a symbol on or off, which
+/// is an `enable` or a `disable`, the one way of each, and never a string.
+fn on_or_off(value: &Word) -> bool {
+    matches!(value.as_str(), "y" | "n")
+}
+
+/// A kernel symbol's value as its `.config` writes it: a module (`m`), a
+/// decimal or hexadecimal number as they stand, every other value a string,
+/// in double quotes with a double quote and a backslash escaped by a
+/// backslash -- as Kconfig writes one (`escape_string_value` of
+/// `scripts/kconfig/confdata.c@v7.3.10`), and as it must read one: a
+/// string not in quotes is not taken, and a backslash keeps the character
+/// after it (`confdata.c:336-352`). A string symbol given a number is written as a
+/// number and so not taken, which the hold of the build's record refuses
+/// naming it.
+fn kconfig_value(value: &str) -> String {
+    let number = |digits: &str, radix: u32| {
+        !digits.is_empty() && digits.chars().all(|digit| digit.is_digit(radix))
+    };
+    let unquoted = value == "m"
+        || number(value.strip_prefix('-').unwrap_or(value), 10)
+        || value
+            .strip_prefix("0x")
+            .or_else(|| value.strip_prefix("0X"))
+            .is_some_and(|digits| number(digits, 16));
+    if unquoted {
+        return value.to_owned();
+    }
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+    for character in value.chars() {
+        if matches!(character, '"' | '\\') {
+            quoted.push('\\');
+        }
+        quoted.push(character);
+    }
+    quoted.push('"');
+    quoted
+}
+
 /// A value recorded for a definition the switch leaves unmade -- a define
 /// where it turns something off, an inverse define where it turns
 /// something on -- which would be asked of nothing.
@@ -907,8 +1068,9 @@ pub enum Build {
     /// `cargo rustc --lib --crate-type staticlib` and the library linked
     /// from that archive.
     Cargo(Cargo),
-    /// The Linux kernel's Kconfig and Makefile.
-    Kernel(Switches),
+    /// The Linux kernel's Kconfig and Makefile, from a configuration the
+    /// line carries.
+    Kernel(Kernel),
     /// The Linux kernel's user-space interface, installed by its own
     /// Makefile: what the C library is built against.
     Headers(Headers),
@@ -1108,6 +1270,59 @@ pub struct Beside {
     pub verified_in: Citations,
 }
 
+/// The kernel's build: the configuration it starts from, which the line
+/// carries, and the switches set after it.
+///
+/// A distribution's kernel is configured for the hardware people plug in
+/// -- thousands of drivers as modules -- which no list of switches written
+/// by hand covers (Q-064: a device that silently does nothing is not
+/// acceptable). So a kernel recipe names one such configuration, taken
+/// once as data, carried in the line's data and read from it when the
+/// kernel is built (`atomos_base_line::configuration`), pinned by its
+/// SHA-256; and its switches are what atomos changes of it: each written
+/// after it, which Kconfig reads last and so takes
+/// (`scripts/kconfig/confdata.c:538@v7.3.10`, "override: reassigning to
+/// symbol"), the kernel's own `make olddefconfig` filling in every symbol
+/// neither names by its default, and the result held to every switch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Kernel {
+    configuration: Configuration,
+    test_modules: Vec<ReleasePath>,
+    switches: Vec<Switch>,
+}
+
+impl Kernel {
+    /// The configuration it starts from.
+    #[must_use]
+    pub fn configuration(&self) -> &Configuration {
+        &self.configuration
+    }
+
+    /// The directories of its module tree, below `kernel/`, whose modules
+    /// only the tests load (roadmap M24.16): built in the one tree, then
+    /// moved out of the tree an image lays, before its indexes are made
+    /// ([`crate::plan::TEST_MODULES`]).
+    #[must_use]
+    pub fn test_modules(&self) -> &[ReleasePath] {
+        &self.test_modules
+    }
+}
+
+/// A kernel configuration the line carries: its file beside the recipes,
+/// pinned by its SHA-256, and where it was taken from -- in a plan, handed
+/// to the runner as it was read.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Configuration {
+    /// Its file in the line's configurations.
+    pub file: Word,
+    /// That file's SHA-256: what the build trusts it by.
+    pub sha256: Sha256,
+    /// Where it was taken from, as the reviewer reads it: the
+    /// distribution's package and version.
+    pub from: String,
+}
+
 /// The kernel's headers' build, which takes nothing but the release.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1118,6 +1333,16 @@ pub struct Headers {}
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Switches {
     switches: Vec<Switch>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawKernel {
+    configuration: Configuration,
+    #[serde(default)]
+    test_modules: Vec<ReleasePath>,
+    #[serde(default)]
+    switches: Vec<Written>,
 }
 
 #[derive(Deserialize)]
@@ -1550,7 +1775,7 @@ struct RawBuild {
     #[serde(default)]
     cargo: Option<RawCargo>,
     #[serde(default)]
-    kernel: Option<RawSwitches>,
+    kernel: Option<RawKernel>,
     #[serde(default)]
     headers: Option<Headers>,
 }
@@ -1612,7 +1837,14 @@ impl TryFrom<RawBuild> for Build {
                 };
                 (Self::Cargo(cargo), raw.switches)
             }),
-            raw.kernel.map(|raw| (Self::Kernel(empty()), raw.switches)),
+            raw.kernel.map(|raw| {
+                let kernel = Kernel {
+                    configuration: raw.configuration,
+                    test_modules: raw.test_modules,
+                    switches: Vec::new(),
+                };
+                (Self::Kernel(kernel), raw.switches)
+            }),
             raw.headers
                 .map(|headers| (Self::Headers(headers), Vec::new())),
         ]
@@ -1682,6 +1914,27 @@ impl Build {
         }
     }
 
+    /// How it asks for its project's own release configuration.
+    #[must_use]
+    pub fn release(&self) -> Release {
+        match self {
+            Self::Autotools(_) | Self::Make(_) | Self::Makefile(_) => Release::Flags,
+            // Meson passes its `optimization` before the environment's
+            // flags, where a CFLAGS level would take effect: a second way to
+            // the one choice.
+            Self::Meson(_) => Release::Option {
+                level: "its optimization option, the one way to that choice, which a CFLAGS \
+                        level would take a second way",
+            },
+            Self::Cmake(_) => Release::Option {
+                level: "CMake passes its build type's flags after the environment's, so a \
+                        CFLAGS level changes nothing",
+            },
+            Self::Cargo(_) => Release::Profile,
+            Self::Kernel(_) | Self::Headers(_) => Release::Own,
+        }
+    }
+
     /// The language whose half of the profile it builds with.
     #[must_use]
     pub fn language(&self) -> Language {
@@ -1696,9 +1949,8 @@ impl Build {
     pub fn switches(&self) -> &[Switch] {
         match self {
             Self::Autotools(autotools) => &autotools.switches,
-            Self::Meson(switches) | Self::Cmake(switches) | Self::Kernel(switches) => {
-                &switches.switches
-            }
+            Self::Meson(switches) | Self::Cmake(switches) => &switches.switches,
+            Self::Kernel(kernel) => &kernel.switches,
             Self::Make(make) => &make.switches,
             Self::Makefile(makefile) => &makefile.switches,
             Self::Cargo(cargo) => &cargo.switches,
@@ -1709,9 +1961,8 @@ impl Build {
     fn switches_mut(&mut self) -> Option<&mut Vec<Switch>> {
         match self {
             Self::Autotools(autotools) => Some(&mut autotools.switches),
-            Self::Meson(switches) | Self::Cmake(switches) | Self::Kernel(switches) => {
-                Some(&mut switches.switches)
-            }
+            Self::Meson(switches) | Self::Cmake(switches) => Some(&mut switches.switches),
+            Self::Kernel(kernel) => Some(&mut kernel.switches),
             Self::Make(make) => Some(&mut make.switches),
             Self::Makefile(makefile) => Some(&mut makefile.switches),
             Self::Cargo(cargo) => Some(&mut cargo.switches),
@@ -1724,6 +1975,23 @@ impl Build {
     pub(crate) fn planned(&self, written: Written) -> Result<Switch, Unbuildable> {
         let spelled = self.spelled(&written.toggle)?;
         let name = || written.toggle.name().to_string();
+        // Whose option it is comes first: one the plan, the build system or
+        // the release owns is refused by that, whatever its spelling.
+        match owner(self, written.toggle.name().as_str()) {
+            Some(Owner::Plan { passed, instead }) => {
+                return Err(Unbuildable::PlanOwned {
+                    name: name(),
+                    kind: self.kind(),
+                    passed,
+                    instead,
+                });
+            }
+            Some(Owner::BuildSystem) => return Err(Unbuildable::BuildSystemOwned(name())),
+            Some(Owner::Release) if !matches!(written.reason, Reason::Measurement(_)) => {
+                return Err(Unbuildable::ReleaseUnmeasured(name()));
+            }
+            Some(Owner::Release) | None => {}
+        }
         let (grammar, what) = self.grammar(&written.toggle);
         grammar.held(written.toggle.name().as_str(), what)?;
         let named = match self {
@@ -1749,9 +2017,6 @@ impl Build {
             Self::Cargo(_) => Some(Named::Cargo),
             Self::Kernel(_) => Some(Named::Kernel),
         };
-        if named == Some(Named::Meson) && written.toggle.name().as_str() == "auto_features" {
-            return Err(Unbuildable::PlanOwned(name()));
-        }
         if named == Some(Named::Makefile)
             && COMPILER_OWNED.contains(&written.toggle.name().as_str())
         {
@@ -1859,7 +2124,10 @@ impl Build {
             }
             (Self::Kernel(_), Toggle::Enable(name, None)) => Some(format!("CONFIG_{name}=y")),
             (Self::Kernel(_), Toggle::Disable(name)) => Some(format!("# CONFIG_{name} is not set")),
-            (Self::Kernel(_), Toggle::Set(name, value)) => Some(format!("CONFIG_{name}={value}")),
+            (Self::Kernel(_), Toggle::Set(name, value)) if !on_or_off(value) => {
+                Some(format!("CONFIG_{name}={}", kconfig_value(value.as_str())))
+            }
+            (Self::Kernel(_), Toggle::Clear(name)) => Some(format!("CONFIG_{name}=\"\"")),
             _ => None,
         };
         spelled.ok_or_else(|| Unbuildable::Unspelled {
@@ -1875,6 +2143,9 @@ impl Build {
                 }
                 _ if matches!(toggle, Toggle::Enable(_, Some(_))) => {
                     ": only configure enables a feature with a value"
+                }
+                Self::Kernel(_) if matches!(toggle, Toggle::Set(..)) => {
+                    ": a kernel symbol is turned on by an enable and off by a disable"
                 }
                 _ => "",
             },

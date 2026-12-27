@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use atomos_clocks_interface::{files, interface, messages};
+use atomos_directories::{Base, Directories};
 use atomos_journal::Priority;
 use gio::prelude::*;
 use jiff::tz::TimeZone;
@@ -70,11 +71,23 @@ pub fn served(clocks: Result<Clocks, clocks::Error>) -> glib::ExitCode {
             return glib::ExitCode::FAILURE;
         }
     };
+    let directories = Directories::of_this_process();
+    let state = match directories.base(Base::State) {
+        Ok(state) => state,
+        Err(error) => {
+            journal::failed(
+                Priority::Error,
+                "there is no place to keep the alarms and timers",
+                &error,
+            );
+            return glib::ExitCode::FAILURE;
+        }
+    };
     let setup = Setup {
         clocks,
         sink: Sink::Speakers,
         wake: Some(wake::SOCKET.into()),
-        file: Some(files::path(&glib::user_state_dir(), files::ALARMS)),
+        file: Some(files::path(state, files::ALARMS)),
     };
     let service = Service::new(interface::NAME, setup);
     let mut code = service.run_with_args(&[] as &[&str]);

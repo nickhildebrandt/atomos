@@ -365,7 +365,6 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.9: CloudNativePG database clusters per service
 - M5.12: Spread and disruption budgets derived
 - M5.29: atomos-db: database and role per service, pooler
-- M5.34: Local modules: project software built reproducibly
 - M5.35: Foreign images pinned by digest, signatures checked
 - M5.36: etcd encryption at rest via KMS v2 from vault
 - M5.37: Vault secrets projected as Kubernetes secret files
@@ -393,6 +392,10 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.144: Reads from replicas declared per app
 - M5.149: Every database connection through pooler, enforced
 - M5.160: Host-or-k3s placement of every service
+- M5.200: The image store at every site with k3s
+- M5.203: Admission by digest at the API
+- M5.204: Image verification at container creation, fail-closed
+- M5.205: The Management Plane's images in the system slot
 - M6.9: Identity on PostgreSQL in its own cluster
 - M6.24: Identity container image built and hardened by atomos
 - M9.14: atomos CLI on a machine as a YAML switch
@@ -406,7 +409,8 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M12.50: Power service in every image
 - M13.2: wasmtime host with hash-pinned modules
 - M13.3: Module SDK: schema and doc generation
-- M15.27: Container images built `FROM scratch` in the same build
+- M15.27: Container images on atomos's own base layer in the same build
+- M15.132: atomos's own base layer, shared by every service image
 - M16.18: Foreign image's update strategy
 - M17.14: `atomos-node` as unprivileged agent
 - M19.7: PostgreSQL/CloudNativePG datasets on ZFS
@@ -810,7 +814,11 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.105: Workload rollouts, rollback, jobs, resource sums
 - M5.119: Planned operations without user-visible errors
 - M5.141: Pooler planned switchover
-- M5.165: Site relay serves workload OCI images by digest
+- M5.200: The image store at every site with k3s
+- M5.201: Images pre-staged at every site before a wave
+- M5.202: The image store's retention; the artifact store's copies backed up
+- M5.205: The Management Plane's images in the system slot
+- M5.206: Makers' side of a person's images: quarantine, signer, vanished source
 - M7.29: Boot assessment tells hardware fault from image fault
 - M7.33: Boot set: every boot disk current, ESP files generation-tagged
 - M8.20: Reseal to predicted PCR 7 before db/dbx update
@@ -1092,11 +1100,12 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M4.82: One software-advisory step over finished image
 - M4.102: SBOM describes finished image incl. atomos programs and crates
 - M4.117: OSV crates.io advisories in the scan
-- M5.34: Local modules: project software built reproducibly
+- M4.199: The inventory of a container image for the advisory step
 - M5.35: Foreign images pinned by digest, signatures checked
 - M5.77: ET Open rules via atomos-feeds
 - M5.85: Reviewed PostgreSQL extension list
-- M5.165: Site relay serves workload OCI images by digest
+- M5.200: The image store at every site with k3s
+- M5.206: Makers' side of a person's images: quarantine, signer, vanished source
 - M6.24: Identity container image built and hardened by atomos
 - M9.15: CVE watch: daily SBOM check, rebuild, rollout
 - M12.8: Clocks app
@@ -1110,7 +1119,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M15.22: Lock list: versions, SHA-256, archive state
 - M15.24: Build sandbox as central facility, recipes from verified sources
 - M15.25: .deb writer; bill of materials with pedigree and formulation
-- M15.27: Container images built `FROM scratch` in the same build
+- M15.27: Container images on atomos's own base layer in the same build
 - M15.29: The package-free image
 - M15.44: Engine image built reproducibly and signed
 - M15.58: The project's Debian mirror
@@ -1151,6 +1160,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M3.151: Files a project test places before it asks
 - M3.175: Delay and loss as disturbances of the test world
 - M3.187: Delay and loss on a WLAN's air
+- M3.302: A person's test suite as a workload of the test world
 - M4.7: Derived penetration test per protection-matrix cell
 - M4.33: Randomness and memory: no dumps, no private keys in image
 - M4.36: No snakeoil certificate in any image
@@ -1158,6 +1168,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M4.97: AppArmor denials fail tests; per-pod profile claimed
 - M5.17: HA scenarios in atomos test: predicted vs measured
 - M5.65: No PostgreSQL server outside k3s, claimed
+- M5.207: The image store's stage-3 claims on two sites
 - M6.29: Password policy wired into console, polkit, greeter
 - M7.45: Degraded modes catalogue with disturbances
 - M9.61: Consumers stay lean; push receiver only on named networks

@@ -34,13 +34,19 @@ atomos-debian = { workspace = true }
 # the one difference of the workspace (decision 0387): a pure leaf, so that
 # the driver still builds while the product does not.
 atomos-diff = { workspace = true }
+# The user's cache and state directories, by the one reading of a person's
+# directories (roadmap M22.621): a pure leaf on nothing of this project, so
+# that the driver still builds while the product does not.
+atomos-directories = { workspace = true }
 # The machine's host name read as DNS's one reader of a host name's text
 # reads it (decision 0271): a pure leaf on nothing of this project, so that
 # the driver still builds while the product does not.
 atomos-dns = { workspace = true }
 # An error said with every cause under it, as every program says its last
-# word (§5d rule 39).
-atomos-error = { workspace = true }
+# word (§5d rule 39); and a JSON document that does not parse said by the
+# kind of its fault, in the one wording (feature `serde_json`, roadmap
+# M0.296).
+atomos-error = { features = ["serde_json"], workspace = true }
 # The desktop's fluidity harness (decision 0225): what each of its commands
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
@@ -69,6 +75,12 @@ atomos-syscall-process = { workspace = true }
 # a refresh of the adopted code run under, by the one reader of the pin --
 # the image programs' build reads the workspace's with it.
 atomos-toolchain-file = { workspace = true }
+# Every table the driver reads and writes -- the repository's lists, its
+# histories and records -- by the one reader of tab-separated values, each
+# table's columns declared once beside its reader (roadmap M0.296): a pure
+# leaf of thiserror, so that the driver still builds while the product
+# does not.
+atomos-tsv = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).
@@ -92,6 +104,9 @@ toml = { workspace = true }
 # named by its pidfd while the group is held, a log's reads and writes as
 # inotify tells them (§5d rule 44).
 atomos-syscall = { workspace = true }
+# The digest a test's file stands for in the watch's survey: the
+# workspace's one FNV-1a (roadmap M0.296).
+atomos-crc = { workspace = true }
 # A program a test starts, written by a process of its own (§5d rule 36),
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).

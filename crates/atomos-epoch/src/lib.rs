@@ -56,8 +56,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::Unread;
-use atomos_cargo::fnv::{START, field, hash};
 use atomos_cargo::resolved::{self, Resolved};
+use atomos_crc::fnv::{START, field, hash};
 use atomos_graph::{Builder, Graph};
 
 use crate::source::Crate;
@@ -151,7 +151,7 @@ pub enum Error {
 }
 
 /// What one file adds to an epoch, from FNV-1a's start: its path, as the
-/// build script names it, and its bytes, each a field (`atomos_cargo::fnv`)
+/// build script names it, and its bytes, each a field (`atomos_crc::fnv`)
 /// -- a file renamed, or
 /// bytes moved into the next file, is another epoch.
 ///
@@ -424,7 +424,7 @@ impl Epochs {
     /// root that builds the crate, its name and the features it turns on in
     /// the crate and in each crate beneath -- and where the resolved
     /// features are stale, the hash of the lock and the manifests now --
-    /// each a field ([`atomos_cargo::fnv::field`]), from FNV-1a's start.
+    /// each a field ([`atomos_crc::fnv::field`]), from FNV-1a's start.
     ///
     /// # Errors
     ///
@@ -583,7 +583,7 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use atomos_cargo::fnv::{START, field};
+    use atomos_crc::fnv::{START, field};
     use atomos_graph::{Builder, Relation, Strength};
 
     use super::{Derived, built, files, generate, listed, literal, of_file, read, stop, written};
@@ -712,7 +712,7 @@ mod tests {
     #[test]
     fn each_kind_of_result_takes_its_own_number_from_one_epoch() {
         // Technique: known answer and equivalence; oracle: FNV-1a's field
-        // (atomos_cargo::fnv), the name taken in last -- what the engine's
+        // (atomos_crc::fnv), the name taken in last -- what the engine's
         // and the modules' build scripts write for each kind, which a test
         // run does not always build anew.
         let derived = Derived {

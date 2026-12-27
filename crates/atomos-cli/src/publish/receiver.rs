@@ -187,7 +187,7 @@ mod tests {
     use atomos_cryptography::tls::{self, Identity, Pin};
     use atomos_testkit::port::Port;
     use atomos_update::manifest::Part;
-    use atomos_update::push::{Files, Verdict};
+    use atomos_update::push::{Files, OnQuorum, Verdict};
     use atomos_vault::administrator::PrivateKey;
 
     use super::super::link::Link as _;
@@ -211,6 +211,10 @@ mod tests {
 
         fn approval(&self, _: &[u8; 32]) -> Option<Vec<u8>> {
             None
+        }
+
+        fn on_quorum(&self) -> OnQuorum {
+            OnQuorum::Kept
         }
     }
 

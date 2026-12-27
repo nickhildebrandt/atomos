@@ -31,6 +31,9 @@ version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 # The session bus, through atomos's own client: the daemon links no GLib
 # (decision 0150).
 atomos-dbus = { workspace = true }
+# Where its record is kept: the person's state directory, by the one reader
+# of a person's directories (§5d rule 28).
+atomos-directories = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The program's loop: the bus's descriptor, and SIGTERM and SIGINT read

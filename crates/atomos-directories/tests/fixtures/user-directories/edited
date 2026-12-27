@@ -1,0 +1,14 @@
+# The file xdg-user-dirs-update wrote, then edited by hand: a directory
+# outside the home, names that need the shell's escapes, a directory
+# disabled by pointing it at the home, one named twice, indentation and
+# comments after a value.
+XDG_DESKTOP_DIR="$HOME/Desktop"
+	XDG_DOWNLOAD_DIR="/srv/downloads of ada/"   # on the second disk
+XDG_TEMPLATES_DIR="$HOME/"
+XDG_PUBLICSHARE_DIR="$HOME"
+XDG_DOCUMENTS_DIR="$HOME/Documents"
+XDG_DOCUMENTS_DIR="$HOME/Papers \"2026\""
+XDG_MUSIC_DIR="$HOME/Music \$ \`tracks\` \\ back\slash"
+XDG_PICTURES_DIR="$HOME//Pictures//"
+
+XDG_VIDEOS_DIR="/"

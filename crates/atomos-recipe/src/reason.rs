@@ -86,12 +86,23 @@ fn number(text: &str) -> bool {
     digits(text, None) && !text.starts_with('0')
 }
 
+/// Whether `text` is a settled question's number as `docs/QUESTIONS.md`
+/// writes it: at least three digits, padded with zeros to three
+/// (`Q-064`), never `000`, and no zero before a number of more.
+fn question(text: &str) -> bool {
+    match text.len() {
+        3 => digits(text, Some(3)) && text != "000",
+        4.. => number(text),
+        _ => false,
+    }
+}
+
 impl TryFrom<String> for Decision {
     type Error = Unreasoned;
 
     fn try_from(text: String) -> Result<Self, Unreasoned> {
         let record = digits(&text, Some(4)) && text != "0000";
-        let question = text.strip_prefix("Q-").is_some_and(number);
+        let question = text.strip_prefix("Q-").is_some_and(question);
         let register = text.strip_prefix("D-").is_some_and(|rest| {
             let mut parts = rest.split('-');
             let date = parts.next().is_some_and(|date| digits(date, Some(8)));
@@ -222,6 +233,10 @@ mod tests {
                 "decision D-20261223-0556-2",
             ),
             ("decision: Q-647\n", "decision Q-647"),
+            // As the register pads a question's number to three digits.
+            ("decision: Q-064\n", "decision Q-064"),
+            ("decision: Q-001\n", "decision Q-001"),
+            ("decision: Q-1000\n", "decision Q-1000"),
             ("row: M24.18\n", "row M24.18"),
             ("row: M0.77\n", "row M0.77"),
             ("measurement: 215\n", "measurement 0215"),
@@ -249,6 +264,10 @@ mod tests {
             ("decision: D-20261223-0640-0\n", "no decision"),
             ("decision: D-20261223-0640-2-1\n", "no decision"),
             ("decision: Q-07\n", "no decision"),
+            ("decision: Q-64\n", "no decision"),
+            ("decision: Q-000\n", "no decision"),
+            ("decision: Q-0647\n", "no decision"),
+            ("decision: Q-6a7\n", "no decision"),
             ("decision: R30-4\n", "no decision"),
             ("row: M24\n", "no roadmap row"),
             ("row: M24.0\n", "no roadmap row"),

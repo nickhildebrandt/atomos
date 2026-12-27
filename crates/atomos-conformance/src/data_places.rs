@@ -27,6 +27,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_tsv::list;
 use regex::Regex;
 
 use crate::domains::in_crate;
@@ -37,6 +38,11 @@ const ID: &str = "C-DATA-1";
 
 /// The files allowed to climb into another crate's sources, each with why.
 const LISTED: &str = "ci/data-places.tsv";
+
+/// The list's columns, as its header declares them: read by the lists'
+/// reader, for each row is a debt and carries a debt's columns
+/// (C-LISTS-1).
+const COLUMNS: [&str; 2] = ["path", "why"];
 
 /// A path climbing into a crate's `src/` or `tests/`.
 const CLIMBING: &str = r"\.\./(?:.*/)?(atomos-[a-z0-9-]+)/(src|tests)(?:/|$)";
@@ -168,6 +174,45 @@ fn misplaced(inside: &str, rust: bool) -> Option<&'static str> {
     )
 }
 
+/// The files the list of `tree` allows to climb, each with whether it is
+/// seen climbing -- none yet -- and a finding for each fault of the list.
+/// A list that is not there allows nothing.
+fn allowed(tree: &Tree) -> (BTreeMap<String, bool>, Vec<Finding>) {
+    let mut listed = BTreeMap::new();
+    let mut findings = Vec::new();
+    let Some(bytes) = tree.file(LISTED) else {
+        return (listed, findings);
+    };
+    let text = String::from_utf8_lossy(bytes);
+    let finding = |line: usize, message: String| Finding {
+        path: LISTED.to_owned(),
+        line,
+        column: 0,
+        rule: ID,
+        message,
+    };
+    match list::declaration(&text, &COLUMNS) {
+        Err(undeclared) => findings.push(finding(0, atomos_error::said(&undeclared))),
+        Ok(declaration) => {
+            let (rows, misread) = list::rows(&text, &declaration);
+            for (line, why) in misread {
+                let row = text.lines().nth(line - 1).unwrap_or_default();
+                findings.push(finding(
+                    line,
+                    format!(
+                        "lists {row}, which {why}; its reason says, after a tab, why it reads \
+                         another crate's source and what would end the exception"
+                    ),
+                ));
+            }
+            for row in rows {
+                listed.insert(row.first, false);
+            }
+        }
+    }
+    (listed, findings)
+}
+
 /// [`check`], by the expression of a path `climbing`; where it is refused,
 /// a finding saying so: a rule that cannot look never passes.
 fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
@@ -186,7 +231,7 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
             }];
         }
     };
-    let mut findings = Vec::new();
+    let (mut listed, mut findings) = allowed(tree);
     let mut finding = |path: &str, line: usize, message: String| {
         findings.push(Finding {
             path: path.to_owned(),
@@ -196,28 +241,6 @@ fn checked(tree: &Tree, climbing: &str) -> Vec<Finding> {
             message,
         });
     };
-    // The list: each file allowed, with whether it climbs.
-    let mut listed: BTreeMap<String, bool> = BTreeMap::new();
-    let text = tree
-        .file(LISTED)
-        .map_or_else(Default::default, String::from_utf8_lossy);
-    for (index, line) in text.lines().enumerate() {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let (entry, reason) = line.split_once('\t').unwrap_or((line, ""));
-        if reason.is_empty() {
-            finding(
-                LISTED,
-                index + 1,
-                format!(
-                    "lists {entry} without its reason: say, after a tab, why it reads another \
-                     crate's source and what would end the exception"
-                ),
-            );
-        }
-        listed.insert(entry.to_owned(), false);
-    }
     // A path under crates/ in no crate -- a component's own file -- holds
     // no crate's data.
     let in_crates = tree.under(&["crates/"]).filter_map(|(path, bytes)| {
@@ -318,11 +341,27 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     LISTED,
-                    "# Files.\ncrates/atomos-a/build.rs\ncrates/atomos-b/build.rs\tit did\n",
+                    "# Files.\n# kind: exceptions\n# columns:\tpath\twhy\n\
+                     crates/atomos-a/build.rs\ncrates/atomos-b/build.rs\tit did\n",
                 ),
                 (
                     "crates/atomos-a/build.rs",
                     concat!("fn main() { let _ = \"../atomos", "-c/src/lib.rs\"; }\n"),
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a list whose header declares other columns",
+            files: &[
+                (
+                    LISTED,
+                    "# kind: exceptions\n# columns:\tfile\twhy\n\
+                     crates/atomos-a/build.rs\thashes the sources of atomos-b\n",
+                ),
+                (
+                    "crates/atomos-a/build.rs",
+                    concat!("fn main() { let _ = \"../atomos", "-b/src\"; }\n"),
                 ),
             ],
             links: &[],
@@ -354,7 +393,9 @@ pub(crate) const RULE: Rule = Rule {
             ),
             (
                 LISTED,
-                "crates/atomos-a/build.rs\thashes the sources of atomos-b\n",
+                "# kind: exceptions\n# columns:\tpath\twhy\n\
+                 crates/atomos-a/build.rs\tuntil: 2027-02-28\trow: M0.164\thashes the sources \
+                 of atomos-b\n",
             ),
             (
                 "crates/atomos-a/build.rs",
@@ -394,7 +435,10 @@ mod tests {
     /// Verifies: REQ-CI-50. Technique: partition. Oracle: specification
     /// (CONTRIBUTING §5d rules 7 and 32).
     /// Each misplaced file and climbing path is said with its remedy, and
-    /// each row of the list that allows nothing.
+    /// each row of the list that allows nothing: one out of the list's
+    /// form, whose climb is then said too, and one whose file climbs no
+    /// more; and a list whose header declares other columns than its
+    /// reader reads.
     #[test]
     fn each_file_out_of_place_and_each_climb_is_said_with_its_remedy() {
         let said = |case: usize| -> Vec<String> {
@@ -429,9 +473,23 @@ mod tests {
                 "ci/data-places.tsv:0:0: lists crates/atomos-b/build.rs, which names no path into \
                  another crate's src/ or tests/ now: take the line out, the list only shrinks \
                  (C-DATA-1, §5d rule 7)",
-                "ci/data-places.tsv:2:0: lists crates/atomos-a/build.rs without its reason: say, \
+                "ci/data-places.tsv:4:0: lists crates/atomos-a/build.rs, which has no column \
+                 `why`, which its list declares: write it, a tab before it; its reason says, \
                  after a tab, why it reads another crate's source and what would end the \
                  exception (C-DATA-1, §5d rule 7)",
+                "crates/atomos-a/build.rs:1:0: reads atomos-c/src, another crate's: what two \
+                 crates need sits in the data/ of the crate that owns it; reach it through that \
+                 crate's API or a path into its data/ (C-DATA-1, §5d rule 7)",
+            ]
+        );
+        assert_eq!(
+            said(4),
+            [
+                "ci/data-places.tsv:0:0: declares the columns `file why`, where its reader reads \
+                 `path why` (C-DATA-1, §5d rule 7)",
+                "crates/atomos-a/build.rs:1:0: reads atomos-b/src, another crate's: what two \
+                 crates need sits in the data/ of the crate that owns it; reach it through that \
+                 crate's API or a path into its data/ (C-DATA-1, §5d rule 7)",
             ]
         );
     }

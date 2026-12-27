@@ -88,13 +88,13 @@ pub enum Error {
     },
     /// A line of a recording is no program: why, said as JSON's reader
     /// classes it and where, never by the text it read.
-    #[error("line {line} of {} is no recorded program: {why} at its column {column}", path.display())]
+    #[error("line {line} of {} is no recorded program: {why}, at its column {column}", path.display())]
     Line {
         /// The recording.
         path: PathBuf,
         /// The line's number, from 1.
         line: usize,
-        /// What kind of fault: its syntax, its data, its end.
+        /// What kind of fault, as `atomos_error::json::fault` says it.
         why: &'static str,
         /// Where in the line.
         column: usize,
@@ -278,13 +278,7 @@ pub fn read(path: &Path) -> Result<Vec<Recorded>, Error> {
             serde_json::from_str(line).map_err(|error| Error::Line {
                 path: path.to_owned(),
                 line: index + 1,
-                why: match error.classify() {
-                    serde_json::error::Category::Syntax => "not JSON",
-                    serde_json::error::Category::Data => "not a program's fields",
-                    serde_json::error::Category::Eof | serde_json::error::Category::Io => {
-                        "ended early"
-                    }
-                },
+                why: atomos_error::json::fault(&error),
                 column: error.column(),
             })
         })
@@ -535,7 +529,7 @@ mod tests {
             read(&path),
             Err(Error::Line {
                 line: 1,
-                why: "not a program's fields",
+                why: "a value is not what the document holds there",
                 ..
             })
         ));
@@ -544,11 +538,15 @@ mod tests {
         assert_eq!(
             error,
             Some(format!(
-                "line 1 of {} is no recorded program: not a program's fields at its column 13",
+                "line 1 of {} is no recorded program: a value is not what the document holds \
+                 there, at its column 13",
                 path.display()
             ))
         );
-        for (line, why) in [("{\"program\"", "ended early"), ("program", "not JSON")] {
+        for (line, why) in [
+            ("{\"program\"", "it ends before it is whole"),
+            ("program", "it is no JSON"),
+        ] {
             std::fs::write(&path, format!("{line}\n")).expect("the test's own files");
             assert!(
                 matches!(read(&path), Err(Error::Line { line: 1, why: said, .. }) if said == why),

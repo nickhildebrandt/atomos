@@ -1396,7 +1396,7 @@ adopted_breakers_tree() {
     cp "$PIPELINE_ROOT/rust-toolchain.toml" "$root/"
     printf '[package]\nname = "atomos-a"\n\n[package.metadata.atomos.origin]\nkind = "adopted"\n\n[[package.metadata.atomos.origin.upstream]]\nchecksum = "%064d"\nfollows = "1.0.0"\nlicence = "MIT"\nname = "upstream"\nsource = "crates.io"\nversion = "1.0.0"\n' 0 >"$root/crates/atomos-a/Cargo.toml"
     printf '%064d  src/a.rs\n' 1 >"$root/ci/adopted/upstream.sha256"
-    printf '%s' "$rows" >"$root/ci/adopted-advisories.tsv"
+    printf '# kind: data\n# columns:\tadvisory\tcrate\tread\tkind\tupstream\tcommit\twhy\n%s' "$rows" >"$root/ci/adopted-advisories.tsv"
     [ -z "$advisory" ] || printf '%s\n' "$advisory" >"$root/advisory-db/crates/upstream/RUSTSEC-2099-0001.md"
     ADVISORY_DB="$root/advisory-db"
 }

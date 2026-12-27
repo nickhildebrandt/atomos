@@ -17,6 +17,13 @@
 //! hands over is believed before it is held to its signature and the
 //! manifest.
 //!
+//! A server of a cluster, once it wrote a version, asks one more: the
+//! administrator's word on the cluster's quorum ([`OnQuorum`], roadmap
+//! M5.244) -- `kept`, the restart admitted only while the other voters keep
+//! the quorum without it, as the machine itself asks them, or `risked`,
+//! restarted without asking, the quorum and every server's k3s with it
+//! risked as the administrator chose.
+//!
 //! Once it is done, the writer says how its pass ended, a line the
 //! administrator's command reads in place of a further question
 //! ([`Verdict`]): `written <version>`, after which the machine starts again
@@ -126,6 +133,40 @@ fn one_line(text: &str) -> String {
         .collect()
 }
 
+/// The administrator's word on the cluster's quorum, as a server of a
+/// cluster asks it once it wrote a version (roadmap M5.244): handed over as
+/// a file of one word and its line's end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnQuorum {
+    /// The restart admitted by the machine alone, and only while the other
+    /// voters keep the quorum without it: what `atomos publish` says unless
+    /// told otherwise.
+    Kept,
+    /// Restarted without asking the quorum: `atomos publish
+    /// --risk-quorum`, the quorum and every server's k3s with it
+    /// risked.
+    Risked,
+}
+
+impl OnQuorum {
+    /// Its file's bytes.
+    #[must_use]
+    pub const fn file(self) -> &'static [u8] {
+        match self {
+            Self::Kept => b"kept\n",
+            Self::Risked => b"risked\n",
+        }
+    }
+
+    /// The word `file` holds, where it is one [`OnQuorum::file`] writes.
+    #[must_use]
+    pub fn read(file: &[u8]) -> Option<Self> {
+        [Self::Kept, Self::Risked]
+            .into_iter()
+            .find(|word| word.file() == file)
+    }
+}
+
 /// The writer's side: the connection the push came in on, which it asks
 /// each file of and tells its verdict.
 #[derive(Debug)]
@@ -185,6 +226,10 @@ pub trait Files {
     /// writer asks for where the brake blocks the version. None is handed
     /// over as nothing, which the writer reads as no approval.
     fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>>;
+
+    /// The administrator's word on the cluster's quorum: what a server of a
+    /// cluster asks once it wrote the version.
+    fn on_quorum(&self) -> OnQuorum;
 }
 
 /// Why the administrator's side could not answer the writer to its verdict.
@@ -299,6 +344,9 @@ pub fn answered(
                     handing.write_all(&approval).map_err(handed)?;
                 }
             }
+            Request::Quorum => handing
+                .write_all(files.on_quorum().file())
+                .map_err(handed)?,
         }
         handing.finished().map_err(handed)?;
     }
@@ -376,7 +424,9 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Conversation, Error, Files, Pushed, Unrelayed, Verdict, answered, relayed};
+    use super::{
+        Conversation, Error, Files, OnQuorum, Pushed, Unrelayed, Verdict, answered, relayed,
+    };
     use crate::manifest::Part;
     use crate::source::{Request, Source, bounded};
 
@@ -425,6 +475,24 @@ mod tests {
 
         fn approval(&self, statement: &[u8; 32]) -> Option<Vec<u8>> {
             (statement == &[0xab; 32]).then(|| b"atomos-brake-approval\n".to_vec())
+        }
+
+        fn on_quorum(&self) -> OnQuorum {
+            OnQuorum::Risked
+        }
+    }
+
+    #[test]
+    fn the_administrator_s_word_on_the_quorum_is_one_word_and_reads_back() {
+        // Oracle: roadmap M5.244 -- kept unless the administrator risks it,
+        // each its one way of being written.
+        for word in [OnQuorum::Kept, OnQuorum::Risked] {
+            assert_eq!(OnQuorum::read(word.file()), Some(word));
+        }
+        assert_eq!(OnQuorum::Kept.file(), b"kept\n");
+        assert_eq!(OnQuorum::Risked.file(), b"risked\n");
+        for other in [&b"kept"[..], b"risked\n\n", b"", b"Kept\n"] {
+            assert_eq!(OnQuorum::read(other), None);
         }
     }
 
@@ -596,6 +664,12 @@ mod tests {
             )
             .expect("the approval"),
             b"atomos-brake-approval\n"
+        );
+        // The administrator's word on the cluster's quorum, asked by a
+        // server of a cluster once it wrote: handed over as its file.
+        assert_eq!(
+            bounded(&pushed, &Request::Quorum, 64).expect("the word"),
+            b"risked\n"
         );
         assert_eq!(
             bounded(

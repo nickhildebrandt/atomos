@@ -40,6 +40,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-arguments | yes | yes | yes | yes |
 | atomos-attestation | yes | yes | yes | yes |
 | atomos-authority-model | no -- every module held through its public interface, by the tests of `tests/`, as the build and the authority use it | yes | yes | yes |
+| atomos-base-line | yes | yes | yes | yes |
 | atomos-brake | yes | yes | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
 | atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-calculator-model |
@@ -51,6 +52,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-toolchain-file | yes | no -- one reader over a text, held by its unit tests and by its callers' integration tests: the deps stage's, which hold the index's pin to it, and the image programs' build's | yes | yes |
 | atomos-intake | yes | yes | yes | yes |
 | atomos-git-configuration | yes | yes | yes | yes |
+| atomos-tsv | yes | no -- one reader over a text, held by its unit and property tests and by its callers' integration tests: the rules' over the repository's lists, the driver's over its tables, the product's over theirs | yes | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read real manifests, locks, resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the image programs' build's integration tests read the workspace's | yes | yes |
 | atomos-catalogue | yes | yes | yes | no -- reads nothing |
@@ -136,6 +138,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |
 | atomos-http | yes | yes | yes | yes |
 | atomos-https | yes | yes | yes | yes |
+| atomos-etcd | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
 | atomos-image-viewer-model | yes | yes | yes | yes |
@@ -159,6 +162,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-backup-moment | yes | no -- one reader of one grammar, held by its unit tests and by its callers' integration tests, the configuration's and Files's | yes | no -- no target under fuzz/targets/ names its library: a moment is read within a restore order, which `read_restore_order` fuzzes through atomos-config, and from the names of snapshots root makes; its property test holds the reader against jiff over every second it reads |
 | atomos-recipe | yes | yes | yes | yes |
+| atomos-recipe-runner | yes | yes | yes | no -- the tar it unpacks is read by atomos-archive's reader, fuzzed there; what it lays of any archive is held by a property test over archives of every escaping form |
 | atomos-release-index | yes | yes | yes | yes |
 | atomos-register | yes | yes | yes | yes |
 | atomos-oci | yes | yes | yes | yes |
@@ -214,6 +218,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-resample | no -- its filter and transfer are private behind `resized`, and held through it by the crate's tests: the light averaged, a transparent pixel's colour kept out, the bands' pixels the same in any number | yes | yes | yes |
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
+| atomos-directories | yes | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |

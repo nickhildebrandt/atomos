@@ -31,6 +31,7 @@ use std::time::Duration;
 use atomos_cargo::resolved::{self, NONE, PATH, Resolved};
 use atomos_output::Output;
 
+use crate::deps::metadata::{self, Members};
 use crate::process::{self, Program};
 
 /// The crate a program's tree holds when its build works out a cache
@@ -55,9 +56,14 @@ pub enum Error {
         /// What cargo said.
         said: String,
     },
-    /// `cargo metadata`'s answer is not in its form.
-    #[error("cargo metadata's answer is not in its form")]
-    Metadata(#[source] crate::json::Unparsed),
+    /// The workspace's members could not be asked of cargo, by the one
+    /// reader of `cargo metadata` ([`crate::deps::metadata`]).
+    #[error("the workspace's members could not be read")]
+    Metadata(#[from] metadata::Error),
+    /// What cargo resolved holds a field the file's form cannot write
+    /// (`written`).
+    #[error("what cargo resolves cannot be written as {PATH}'s rows")]
+    Unwritable(#[source] atomos_tsv::Unwritable),
     /// A line of `cargo tree`'s answer that is no package and its features.
     #[error("line {line} of {asked}'s answer, {text:?}, is no package and its features")]
     Tree {
@@ -103,33 +109,6 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-}
-
-/// What `cargo metadata --no-deps` says of the workspace that is read here.
-#[derive(Debug, serde::Deserialize)]
-struct Metadata {
-    /// The workspace's members.
-    packages: Vec<Package>,
-    /// The workspace's directory.
-    workspace_root: PathBuf,
-}
-
-/// A member, as `cargo metadata` says it.
-#[derive(Debug, serde::Deserialize)]
-struct Package {
-    /// Its name.
-    name: String,
-    /// Its manifest's path.
-    manifest_path: PathBuf,
-    /// Its targets.
-    targets: Vec<Target>,
-}
-
-/// A target of a member.
-#[derive(Debug, serde::Deserialize)]
-struct Target {
-    /// Its kinds: `lib`, `bin`, `test` and the like.
-    kind: Vec<String>,
 }
 
 /// `cargo tree --prefix none --format '{p}\t{f}'`'s answer, read by the
@@ -182,7 +161,7 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
         }
         Ok(String::from_utf8_lossy(&said.output).into_owned())
     };
-    let metadata = metadata(&ask(&["metadata", "--format-version", "1", "--no-deps"])?)?;
+    let metadata = metadata::members(root, "the workspace", cargo)?;
     let members = members(&metadata)?;
 
     let tree = |arguments: &[&str]| -> Result<BTreeSet<(String, String)>, Error> {
@@ -210,15 +189,8 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
             .filter_map(|(package, _)| package.split(' ').next().map(str::to_owned))
             .collect();
     let mut programs: Vec<&str> = metadata
-        .packages
-        .iter()
-        .filter(|package| {
-            linking.contains(&package.name)
-                && package
-                    .targets
-                    .iter()
-                    .any(|target| target.kind.iter().any(|kind| kind == "bin"))
-        })
+        .members()
+        .filter(|package| linking.contains(&package.name) && package.is_program())
         .map(|package| package.name.as_str())
         .collect();
     programs.sort_unstable();
@@ -231,32 +203,40 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
             roots.push((program.to_owned(), rows));
         }
     }
-    Ok(Resolved {
-        inputs: resolved::inputs(&metadata.workspace_root, &members)?,
+    written(&Resolved {
+        inputs: resolved::inputs(Path::new(&metadata.workspace_root), &members)?,
         roots: roots
             .into_iter()
             .map(|(root, rows)| (root, rows.into_iter().collect()))
             .collect(),
-    }
-    .written())
+    })
 }
 
-/// `cargo metadata --no-deps`'s answer `said`, read.
-fn metadata(said: &str) -> Result<Metadata, Error> {
-    serde_json::from_str(said).map_err(|source| Error::Metadata(crate::json::Unparsed::of(&source)))
+/// `resolved` in the file's form, by its one writer
+/// (`atomos_cargo::resolved`).
+///
+/// # Errors
+///
+/// [`Error::Unwritable`] for a field the form cannot hold: empty, holding
+/// a tab or a line's end, or a root's name that begins with `#`. No answer
+/// of cargo's makes one -- the tree's reader refuses an empty package and
+/// splits at the tab, and the roots are the generator's names and members'
+/// -- so the refusal tells a writer apart from what was read.
+fn written(resolved: &Resolved) -> Result<String, Error> {
+    resolved.written().map_err(Error::Unwritable)
 }
 
 /// The directories of the members `metadata` says, each from the
 /// workspace's directory, in cargo's order.
-fn members(metadata: &Metadata) -> Result<Vec<PathBuf>, Error> {
+fn members(metadata: &Members) -> Result<Vec<PathBuf>, Error> {
+    let root = Path::new(&metadata.workspace_root);
     let mut members = Vec::new();
-    for package in &metadata.packages {
-        let manifest = package
-            .manifest_path
-            .strip_prefix(&metadata.workspace_root)
+    for package in metadata.members() {
+        let manifest = Path::new(&package.manifest_path)
+            .strip_prefix(root)
             .map_err(|_| Error::Outside {
-                manifest: package.manifest_path.clone(),
-                root: metadata.workspace_root.clone(),
+                manifest: PathBuf::from(&package.manifest_path),
+                root: root.to_path_buf(),
             })?;
         members.push(manifest.parent().unwrap_or(manifest).to_path_buf());
     }
@@ -386,7 +366,7 @@ mod tests {
 
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
-    use super::{Error, NONE, apart, members, metadata, rows};
+    use super::{Error, NONE, Resolved, apart, members, rows, written};
     use crate::process::Program;
 
     /// A workspace in a directory of its own, as Cargo is to read it: its
@@ -550,6 +530,9 @@ mod tests {
         for (written, exclude, crates, bare, files) in WORKSPACES {
             let manifest = format!("{header}members = [{written}]\nexclude = [{exclude}]\n");
             let root = workspace(&manifest, crates, bare, files);
+            // Without `--locked`: the workspace has no lock until cargo
+            // makes it, which it can offline, the workspace having no
+            // dependency.
             let said = Program::cargo()
                 .args([
                     "metadata",
@@ -565,7 +548,7 @@ mod tests {
             let found = atomos_cargo::members::found(root.path(), &read);
             if said.exit.success() {
                 let cargo_s =
-                    members(&metadata(&String::from_utf8_lossy(&said.output)).expect("read"))
+                    members(&crate::deps::metadata::read_members(&said.output).expect("read"))
                         .expect("within");
                 assert_eq!(found.ok(), Some(cargo_s), "{manifest}");
             } else {
@@ -621,6 +604,39 @@ mod tests {
                 "{}",
                 atomos_error::said(&refused)
             );
+        }
+    }
+
+    /// What cargo resolved is written by the file's one writer, and a
+    /// field its form cannot hold is refused, never written.
+    ///
+    /// Verifies: REQ-CI-6091
+    /// Technique: partition -- rows the form holds; a root that is empty,
+    /// one that holds a tab, a features' field that holds a line's end.
+    /// Oracle: the form of `atomos_cargo::resolved` (a field neither empty
+    /// nor holding a tab or a line's end), whose reader reads back what
+    /// the writer wrote.
+    #[test]
+    fn what_cargo_resolves_is_written_by_the_one_writer_or_refused() {
+        let of = |root: &str, features: &str| Resolved {
+            inputs: 0xff,
+            roots: vec![(
+                root.to_owned(),
+                vec![("serde 1.0.0".to_owned(), features.to_owned())],
+            )],
+        };
+        let text = written(&of("workspace", "std")).expect("its form");
+        assert_eq!(
+            atomos_cargo::resolved::read(&text).expect("read back"),
+            of("workspace", "std")
+        );
+        for unwritable in [
+            of("", "std"),
+            of("work\tspace", "std"),
+            of("workspace", "s\nd"),
+        ] {
+            let refused = written(&unwritable).expect_err("refused");
+            assert!(matches!(refused, Error::Unwritable(_)), "{refused:?}");
         }
     }
 

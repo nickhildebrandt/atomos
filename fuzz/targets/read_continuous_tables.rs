@@ -23,27 +23,34 @@ fn exercise(data: &[u8]) {
     match pick % 4 {
         0 => {
             if let Ok(mut rows) = survivors::read(&text) {
-                let again = survivors::read(&survivors::write(&rows)).expect("written reads");
+                let again =
+                    survivors::read(&survivors::write(&rows).expect("what reads is written"))
+                        .expect("written reads");
                 rows.sort();
                 assert_eq!(again, rows);
             }
         }
         1 => {
             if let Ok(mut rows) = crashes::read(&text) {
-                let again = crashes::read(&crashes::write(&rows)).expect("written reads");
+                let again = crashes::read(&crashes::write(&rows).expect("what reads is written"))
+                    .expect("written reads");
                 rows.sort();
                 assert_eq!(again, rows);
             }
         }
         3 => {
             if let Ok(rows) = regressions::read(&text) {
-                let written: String = rows.iter().map(regressions::Regression::line).collect();
+                let written: String = rows
+                    .iter()
+                    .map(|row| row.line().expect("what reads is written"))
+                    .collect();
                 assert_eq!(regressions::read(&written).expect("written reads"), rows);
             }
         }
         _ => {
             if let Ok(mut rows) = jobs::read(&text) {
-                let again = jobs::read(&jobs::write(&rows)).expect("written reads");
+                let again = jobs::read(&jobs::write(&rows).expect("what reads is written"))
+                    .expect("written reads");
                 rows.sort_by_key(|state| state.job);
                 assert_eq!(again, rows);
             }

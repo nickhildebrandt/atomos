@@ -803,7 +803,11 @@ fn rooted(fixture: &Project) {
         .root()
         .join("crates/atomos-epoch/data/resolved-features.tsv");
     fs::create_dir_all(features.parent().expect("a directory")).expect("made");
-    fs::write(&features, "inputs\tabc\nrelease\tserde 1.0.0\tstd\n").expect("written");
+    fs::write(
+        &features,
+        "inputs\t0123456789abcdef\nrelease\tserde 1.0.0\tstd\n",
+    )
+    .expect("written");
     fixture.git(&["add", "--all"]);
     fixture.git(&["commit", "--quiet", "--message", "the release set a root"]);
 }

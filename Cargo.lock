@@ -327,6 +327,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-base-line"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-graph",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-recipe",
+ "atomos-release-index",
+ "atomos-testkit",
+ "atomos-yaml",
+ "hex",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "atomos-bluetooth"
 version = "0.1.0"
 dependencies = [
@@ -406,6 +425,7 @@ dependencies = [
 name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
  "atomos-syscall",
@@ -501,10 +521,13 @@ dependencies = [
 name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "atomos-error",
  "atomos-hardware",
  "atomos-testkit",
+ "atomos-tsv",
  "proptest",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -535,8 +558,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-conformance",
+ "atomos-crc",
  "atomos-debian",
  "atomos-diff",
+ "atomos-directories",
  "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
@@ -548,6 +573,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-toolchain-file",
+ "atomos-tsv",
  "jiff",
  "jobserver",
  "proptest",
@@ -565,6 +591,7 @@ dependencies = [
  "anyhow",
  "atomos-activation",
  "atomos-backup-moment",
+ "atomos-base-line",
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-cache",
@@ -574,6 +601,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-directories",
  "atomos-doc-model",
  "atomos-engine",
  "atomos-error",
@@ -621,6 +649,7 @@ dependencies = [
  "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-tsv",
  "atomos-tui",
  "atomos-update",
  "atomos-vault",
@@ -682,6 +711,7 @@ dependencies = [
  "atomos-clocks-model",
  "atomos-config",
  "atomos-desktop-testkit",
+ "atomos-directories",
  "atomos-error",
  "atomos-gettext",
  "atomos-gstreamer",
@@ -827,6 +857,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-debian",
+ "atomos-directories",
  "atomos-dns",
  "atomos-doc-model",
  "atomos-error",
@@ -855,6 +886,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-tsv",
  "atomos-vault",
  "atomos-yaml",
  "hex",
@@ -895,6 +927,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-openapi",
  "atomos-testkit",
+ "atomos-tsv",
  "atomos-xml",
  "jiff",
  "proc-macro2",
@@ -1172,6 +1205,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-directories"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-display-scale"
 version = "0.1.0"
 dependencies = [
@@ -1328,6 +1372,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-read",
  "atomos-backup-moment",
+ "atomos-base-line",
  "atomos-brake",
  "atomos-cache",
  "atomos-cargo",
@@ -1361,6 +1406,7 @@ dependencies = [
  "atomos-pools",
  "atomos-programs",
  "atomos-recipe",
+ "atomos-recipe-runner",
  "atomos-secret",
  "atomos-security-documents",
  "atomos-syscall",
@@ -1368,9 +1414,11 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-testkit",
  "atomos-toolchain-file",
+ "atomos-tsv",
  "atomos-yaml",
  "flate2",
  "hex",
+ "jiff",
  "liblzma",
  "proptest",
  "serde",
@@ -1387,6 +1435,7 @@ name = "atomos-epoch"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-crc",
  "atomos-error",
  "atomos-graph",
  "atomos-namespace",
@@ -1411,6 +1460,7 @@ dependencies = [
 name = "atomos-error"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "thiserror",
 ]
 
@@ -1435,6 +1485,23 @@ dependencies = [
  "atomos-cryptography",
  "atomos-device-simulator",
  "atomos-testkit",
+]
+
+[[package]]
+name = "atomos-etcd"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-engine",
+ "atomos-error",
+ "atomos-https",
+ "atomos-secret",
+ "atomos-testkit",
+ "atomos-vault",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1665,6 +1732,7 @@ dependencies = [
 name = "atomos-graph"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
  "atomos-testkit",
@@ -1796,6 +1864,7 @@ dependencies = [
 name = "atomos-hotplug"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "atomos-dbus",
  "atomos-error",
  "atomos-init",
@@ -2292,6 +2361,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-read",
  "atomos-backup-moment",
+ "atomos-base-line",
  "atomos-brake",
  "atomos-cache",
  "atomos-catalogue",
@@ -2513,6 +2583,7 @@ name = "atomos-notifications"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
@@ -2978,6 +3049,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-desktop-entry",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -3167,6 +3239,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-cryptography",
+ "atomos-debian",
  "atomos-error",
  "atomos-graph",
  "atomos-hardware",
@@ -3179,6 +3252,25 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-recipe-runner"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-archive-read",
+ "atomos-cargo",
+ "atomos-cryptography",
+ "atomos-epoch",
+ "atomos-error",
+ "atomos-recipe",
+ "atomos-testkit",
+ "proptest",
  "tempfile",
  "thiserror",
 ]
@@ -3431,6 +3523,7 @@ name = "atomos-search"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-matching",
@@ -3495,6 +3588,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -3564,6 +3658,7 @@ dependencies = [
  "atomos-bluetooth",
  "atomos-catalogue",
  "atomos-dbus",
+ "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
@@ -3957,11 +4052,13 @@ dependencies = [
  "atomos-dbus",
  "atomos-desktop-entry",
  "atomos-dhcp",
+ "atomos-directories",
  "atomos-dns",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-error",
  "atomos-escl-simulator",
+ "atomos-etcd",
  "atomos-hardware",
  "atomos-hotplug",
  "atomos-http",
@@ -4013,6 +4110,7 @@ dependencies = [
  "atomos-attestation",
  "atomos-bus",
  "atomos-config",
+ "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",
@@ -4195,6 +4293,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-tsv"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-tui"
 version = "0.1.0"
 dependencies = [
@@ -4223,6 +4331,7 @@ dependencies = [
  "atomos-brake",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-etcd",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
@@ -4446,10 +4555,12 @@ dependencies = [
 name = "atomos-xtask"
 version = "0.1.0"
 dependencies = [
+ "atomos-base-line",
  "atomos-ci",
  "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-recipe",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

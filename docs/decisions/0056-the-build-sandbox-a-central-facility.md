@@ -6,7 +6,9 @@ Q-377); not built (M15.24-M15.27) · **Paragraphs:** §3, §13, §14 ("The
 build sandbox"), §15 · **Amended by:** [0300](0300-the-exit-from-debian.md)
 (2026-12-23: the facility is the base's build system; a release builds
 everything atomos brings; 2026-12-24: one hermetic build environment on
-every host, D-20261224-0027)
+every host, D-20261224-0027), [0371](0371-the-image-store.md)
+(2026-12-27, Q-709: at the person's build nothing of a person's own
+software is built, and no container image)
 
 > **Amended 2026-12-24** by the owner's word, carried by
 > [decision 0300](0300-the-exit-from-debian.md) (voice, 00:27,
@@ -47,9 +49,14 @@ every host, D-20261224-0027)
 >   modes from the recipe, accounts by sysusers, no `.deb` and no package
 >   path (M24.3). How they reach a machine is the study artifactformat's.
 >
-> **At the person's build** the facility runs only what the person brings:
-> their own software, built with the tools given, and the compiling steps
-> of their container images. A recipe of atomos's is there a verified hit
+> **At the person's build** the facility runs only what the person brings
+> into the system itself, by the commands and modules atomos gives them
+> (amended 2026-12-27 by [0371](0371-the-image-store.md), the owner's
+> Q-709 of 2026-12-26 21:06: a person's own software reaches atomos only
+> as a finished container image, from a registry or the container tool of
+> the computer that builds, and atomos never builds it from source nor
+> compiles a container image of theirs; on 2026-12-23 this paragraph had
+> the facility build both). A recipe of atomos's is there a verified hit
 > in atomos's signed artefacts, never a build. **The two caches** stay for
 > the person's own recipes; for atomos's recipes, the release's signed
 > artefacts take the global cache's place.

@@ -27,6 +27,9 @@ atomos-cryptography = { workspace = true }
 # The session bus, and the peer-to-peer connections of its own socket:
 # atomos's own D-Bus (decision 0150).
 atomos-dbus = { workspace = true }
+# The session's runtime and data directories, by the one reader of a
+# person's directories (§5d rule 28).
+atomos-directories = { workspace = true }
 # An error said whole, its causes under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).

@@ -41,14 +41,14 @@ fn each_kind_spells_each_switch_as_its_build_system_takes_it() {
             ["-Da=ON", "-Da=OFF", "", "", "-Da=v", "-Da="],
         ),
         (
-            "kernel: {}\n",
+            KERNEL,
             [
                 "CONFIG_a=y",
                 "# CONFIG_a is not set",
                 "",
                 "",
-                "CONFIG_a=v",
-                "",
+                "CONFIG_a=\"v\"",
+                "CONFIG_a=\"\"",
             ],
         ),
         ("cargo:\n  directory: x\n", ["a", "", "", "", "", ""]),
@@ -508,6 +508,111 @@ fn a_meson_recipe_sets_no_auto_features_of_its_own() {
     .expect("a cmake option of that name");
 }
 
+/// Requirement: no switch sets the build type the plan passes and
+/// holds, nor a setting of the build system's own -- the compiler, the
+/// flags, which are the profile's, instrumentation, what the build
+/// system includes; a switch of the release's level, LTO, PGO or
+/// assertions stands only with a measurement for its reason -- else
+/// pcre2 with `set: CMAKE_BUILD_TYPE, value: MinSizeRel`, systemd with
+/// `set: b_lto` or an autotools recipe with `variable: CFLAGS` departed
+/// with no measurement (M24.55; review of fix round 1, finding 2).
+/// Technique: decision table over the options of each kind and each
+/// kind of reason. Oracle: meson's built-in options (`b_`, `_args`,
+/// `build.`), `CMake`'s variables (`CMAKE_`) and Autoconf's precious
+/// variables of the compiler.
+#[test]
+fn the_build_type_and_the_flags_are_no_switch_s_and_the_release_s_options_are_measured() {
+    let reason = |reason: &str| format!("      verified_in: [a:1]\n      reason: {reason}\n");
+    let said = |kind: &str, toggle: &str, reason: &str| {
+        build(&format!("{kind}:\n  switches:\n    - {toggle}\n{reason}"))
+            .map(|_| ())
+            .map_err(|refused| atomos_error::said(&refused))
+    };
+    let row = reason("{row: M24.18}");
+    let measured = reason("{measurement: 449}");
+    for (kind, toggle, says) in [
+        (
+            "meson",
+            "set: buildtype\n      value: minsize",
+            "buildtype: every meson build is configured with --buildtype=release",
+        ),
+        (
+            "cmake",
+            "set: CMAKE_BUILD_TYPE\n      value: MinSizeRel",
+            "CMAKE_BUILD_TYPE: every cmake build is configured with \
+             -DCMAKE_BUILD_TYPE=Release",
+        ),
+    ] {
+        for reason in [&row, &measured] {
+            let why = said(kind, toggle, reason).expect_err(toggle);
+            assert!(why.contains(says), "{toggle}: {why}");
+        }
+    }
+    // The build system's own settings, by the mark of its names: none
+    // stands, with any reason (the review of fix round 1's own review,
+    // items 1 and 3).
+    for (kind, toggle) in [
+        ("meson", "set: c_args\n      value: -O0"),
+        ("meson", "set: objc_args\n      value: -O0"),
+        ("meson", "set: build.c_args\n      value: -O0"),
+        ("meson", "set: b_sanitize\n      value: address"),
+        ("meson", "enable: b_coverage"),
+        ("cmake", "set: CMAKE_C_FLAGS\n      value: -O0"),
+        ("cmake", "set: CMAKE_ASM_FLAGS\n      value: -O0"),
+        (
+            "cmake",
+            "set: CMAKE_C_COMPILER_LAUNCHER\n      value: ccache",
+        ),
+        (
+            "cmake",
+            "set: CMAKE_PROJECT_INCLUDE\n      value: /tmp/x.cmake",
+        ),
+        ("autotools", "variable: CFLAGS\n      value: -O0"),
+        ("autotools", "variable: LDFLAGS\n      value: -Wl,-z,lazy"),
+        ("autotools", "variable: CC\n      value: tcc"),
+    ] {
+        for reason in [&row, &measured] {
+            let why = said(kind, toggle, reason).expect_err(toggle);
+            assert!(
+                why.contains(": a setting of the build system's own, not its project's"),
+                "{toggle}: {why}"
+            );
+        }
+    }
+    for (kind, toggle) in [
+        ("meson", "set: optimization\n      value: s"),
+        ("meson", "enable: debug"),
+        ("meson", "set: b_lto\n      value: \"true\""),
+        ("meson", "set: b_pgo\n      value: use"),
+        ("meson", "set: b_ndebug\n      value: \"true\""),
+        ("cmake", "enable: CMAKE_INTERPROCEDURAL_OPTIMIZATION"),
+        ("cmake", "set: CMAKE_C_FLAGS_RELEASE\n      value: -Os"),
+        (
+            "cmake",
+            "set: CMAKE_EXE_LINKER_FLAGS_RELEASE\n      value: -s",
+        ),
+    ] {
+        let why = said(kind, toggle, &reason("{decision: D-20261210-0000-2}")).expect_err(toggle);
+        assert!(
+            why.contains("departs from its project's release only by a measurement"),
+            "{toggle}: {why}"
+        );
+        said(kind, toggle, &measured).unwrap_or_else(|why| panic!("{toggle}, measured: {why}"));
+    }
+    // An option of the project's own stands with any reason: meson's,
+    // `CMake`'s, and a cache variable of configure's (glibc's).
+    for (kind, toggle) in [
+        ("meson", "set: mode\n      value: release"),
+        ("cmake", "enable: BUILD_SHARED_LIBS"),
+        (
+            "autotools",
+            "variable: libc_cv_slibdir\n      value: /usr/lib\n      output: libc_cv_slibdir",
+        ),
+    ] {
+        said(kind, toggle, &row).unwrap_or_else(|why| panic!("{toggle}: {why}"));
+    }
+}
+
 /// Requirement: an autotools build of the toolchain says how its
 /// project builds it -- a cache variable on configure's command line,
 /// a directory apart, the option of the line's level, releases beside
@@ -711,7 +816,7 @@ fn a_feature_is_enabled_with_a_value_by_configure_alone() {
     for kind in [
         "meson:\n",
         "cmake:\n",
-        "kernel:\n",
+        KERNEL,
         "cargo:\n  directory: x\n",
         "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    verified_in: \
          [a:1]\n  install:\n    targets: [install_sw]\n    verified_in: [a:2]\n",
@@ -930,6 +1035,10 @@ const DIRECTORIES: &str = "  directories:\n    - variable: PREFIX\n      directo
 /// A cargo build, without its switches.
 const CARGO: &str = "cargo:\n  directory: x\n";
 
+/// The kernel's kind of build, without its switches: the configuration it
+/// starts from.
+const KERNEL: &str = "kernel:\n  configuration:\n    file: a.config\n    sha256: 0000000000000000000000000000000000000000000000000000000000000000\n    from: a\n";
+
 /// OpenSSL's kind of build, without its switches.
 const MAKE: &str = "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    \
                     verified_in: [a:1]\n  install:\n    targets: [install_sw]\n    \
@@ -1040,20 +1149,20 @@ fn a_makefile_s_switch_is_one_variable_and_its_value() {
 #[test]
 fn the_layout_gives_each_directory_relative_to_the_prefix() {
     use super::Directory;
+    use crate::LAYOUT;
     use crate::Layout;
-    use crate::line::BASE;
-    assert_eq!(BASE.layout.relative(Directory::Libdir), "lib");
-    assert_eq!(BASE.layout.relative(Directory::Sysconfdir), "../etc");
-    assert_eq!(BASE.layout.relative(Directory::Prefix), ".");
+    assert_eq!(LAYOUT.relative(Directory::Libdir), "lib");
+    assert_eq!(LAYOUT.relative(Directory::Sysconfdir), "../etc");
+    assert_eq!(LAYOUT.relative(Directory::Prefix), ".");
     let elsewhere = Layout {
         prefix: "/opt/atomos",
         libraries: "/usr/lib",
-        ..BASE.layout
+        ..LAYOUT
     };
     assert_eq!(elsewhere.relative(Directory::Libdir), "../../usr/lib");
     let root = Layout {
         prefix: "/",
-        ..BASE.layout
+        ..LAYOUT
     };
     assert_eq!(root.relative(Directory::Libdir), "usr/lib");
     assert_eq!(
@@ -1064,7 +1173,7 @@ fn the_layout_gives_each_directory_relative_to_the_prefix() {
             Directory::Localstatedir,
             Directory::Runstatedir
         ]
-        .map(|directory| BASE.layout.place(directory)),
+        .map(|directory| LAYOUT.place(directory)),
         ["/usr", "/usr/lib", "/etc", "/var", "/run"]
     );
 }
@@ -1086,7 +1195,7 @@ fn the_layout_gives_each_directory_relative_to_the_prefix() {
 /// Oracle: specification.
 #[test]
 fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
-    use crate::line::BASE;
+    use crate::LAYOUT;
     let built = makefile("variable: BUILD_STATIC\n      value: \"no\"").expect("a makefile");
     let Build::Makefile(ref inner) = built else {
         panic!("a makefile build");
@@ -1094,7 +1203,7 @@ fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
     let spelled: Vec<String> = inner
         .directories()
         .iter()
-        .map(|directory| directory.spelled(&BASE.layout))
+        .map(|directory| directory.spelled(&LAYOUT))
         .collect();
     assert_eq!(spelled, ["PREFIX=/usr", "LIBDIR=/usr/lib"]);
     let libcap = build(
@@ -1110,7 +1219,7 @@ fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
     let given: Vec<String> = libcap
         .directories()
         .iter()
-        .map(|directory| directory.spelled(&BASE.layout))
+        .map(|directory| directory.spelled(&LAYOUT))
         .collect();
     assert_eq!(given, ["prefix=/usr", "lib=lib"]);
     // A switch on a directory variable, as the build is read.
@@ -1198,7 +1307,7 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         ("meson:\n", "enable: sub:opt", 3),
         ("cmake:\n", "set: X:BOOL\n      value: ON", 3),
         (CARGO, "enable: a,b", 4),
-        ("kernel:\n", "enable: A/B", 3),
+        (KERNEL, "enable: A/B", 7),
     ] {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(
@@ -1230,7 +1339,7 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
             "a make switch's feature is a letter, digit or _",
         ),
         (
-            "kernel:\n",
+            KERNEL,
             "enable: A-B",
             "a kernel switch's symbol is letters, digits and _",
         ),
@@ -1263,11 +1372,13 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
             "autotools:\n",
             "with: lg-page\n      value: \"12\"\n      output: LG_PAGE",
         ),
-        ("meson:\n", "enable: b_lto"),
+        // A project's own option: `b_lto` is the release's, `b_` the
+        // build system's (the owner's refusals, tested apart).
+        ("meson:\n", "enable: man"),
         ("cmake:\n", "set: BUILD_SHARED_LIBS\n      value: ON"),
         (MAKE, "enable: ssl3-method"),
         (CARGO, "enable: c-allocator"),
-        ("kernel:\n", "enable: DEBUG_INFO_BTF"),
+        (KERNEL, "enable: DEBUG_INFO_BTF"),
     ] {
         switch(kind, written).expect(written);
     }
@@ -1409,5 +1520,85 @@ fn a_recorded_value_of_a_definition_its_switch_does_not_make_is_refused() {
         ("without: ftp", "      inverse_define: CURL_DISABLE_FTP\n"),
     ] {
         held(toggle, symbol).expect(toggle);
+    }
+}
+
+/// Requirement: a kernel names the directories of its module tree whose
+/// modules only the tests load, each a path within the tree -- since the
+/// plan moves them from there -- and none by default (the review of
+/// kernelline, finding 2; roadmap M24.16). Technique: equivalence
+/// partitioning (absent, plain paths, a path leaving the tree, an
+/// absolute one). Oracle: the paths `modules_install` lays below
+/// `kernel/` (`scripts/Makefile.modinst@v7.3.10`), which never leave it.
+#[test]
+fn a_kernel_s_test_modules_are_paths_within_its_module_tree() {
+    let Build::Kernel(none) = build(KERNEL).expect("a kernel build") else {
+        panic!("a kernel build");
+    };
+    assert_eq!(none.test_modules(), &[] as &[super::ReleasePath]);
+    let named = build(&format!(
+        "{KERNEL}  test_modules:\n    - drivers/gpu/drm/vkms\n    - drivers/usb/gadget\n"
+    ))
+    .expect("a kernel with its tests' modules");
+    let Build::Kernel(named) = named else {
+        panic!("a kernel build");
+    };
+    let paths: Vec<String> = named
+        .test_modules()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(paths, ["drivers/gpu/drm/vkms", "drivers/usb/gadget"]);
+    for path in ["../vmlinuz", "/lib/modules", "drivers//usb"] {
+        let refused =
+            build(&format!("{KERNEL}  test_modules:\n    - \"{path}\"\n")).expect_err(path);
+        assert!(
+            atomos_error::said(&refused).contains("a build's directory or file is one within"),
+            "{path}: {}",
+            atomos_error::said(&refused)
+        );
+    }
+}
+
+/// Requirement: a kernel switch's value reaches `.config` as Kconfig reads
+/// it -- a module and a number as they stand, every other value a string
+/// in double quotes, a double quote and a backslash in it escaped -- since
+/// Kconfig takes no string out of quotes (brief kernelline: the LSM order;
+/// the module signing key's empty string). Technique: equivalence
+/// partitioning by Kconfig's types, and the boundaries between them (a
+/// sign, a hexadecimal prefix without digits, a digit not of its radix);
+/// `y` and `n` refused, an enable's and a disable's.
+/// Oracle: `scripts/kconfig/confdata.c:336-352@v7.3.10`, the reader of a
+/// `.config` line.
+#[test]
+fn a_kernel_value_is_written_as_kconfig_reads_its_type() {
+    for (value, written) in [
+        ("m", "m"),
+        ("437", "437"),
+        ("-1", "-1"),
+        ("0x1000", "0x1000"),
+        ("0XfF", "0XfF"),
+        ("landlock,lockdown", "\"landlock,lockdown\""),
+        ("0x", "\"0x\""),
+        ("0xg", "\"0xg\""),
+        ("-", "\"-\""),
+        ("12a", "\"12a\""),
+        ("a\"b\\c", "\"a\\\"b\\\\c\""),
+    ] {
+        assert_eq!(super::kconfig_value(value), written, "{value}");
+    }
+    // On and off are an enable and a disable, never a set: Kconfig reads
+    // neither as a string, and a bool takes no other value.
+    let kernel = build(KERNEL).expect("a kernel build");
+    for value in ["y", "n"] {
+        let refused = kernel
+            .spelled(&Toggle::Set(word("a"), word(value)))
+            .expect_err(value);
+        assert!(
+            atomos_error::said(&refused)
+                .contains("a kernel symbol is turned on by an enable and off by a disable"),
+            "{value}: {}",
+            atomos_error::said(&refused)
+        );
     }
 }

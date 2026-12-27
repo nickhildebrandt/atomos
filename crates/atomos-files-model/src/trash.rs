@@ -477,8 +477,9 @@ struct Folders {
 }
 
 impl Trash {
-    /// The home trash: `Trash` in the person's data folder `data_home`
-    /// (`$XDG_DATA_HOME`, `~/.local/share` where it is not set).
+    /// The home trash: `Trash` in the person's data directory `data_home`,
+    /// which `atomos-directories` finds for every program
+    /// (`Directories::base(Base::Data)`).
     #[must_use]
     pub fn home(data_home: &Path) -> Self {
         Self {

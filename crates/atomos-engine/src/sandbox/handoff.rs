@@ -32,6 +32,10 @@ pub(super) enum Shape {
     /// A recipe's (roadmap M24.6): the builder's own id alone, the
     /// toolchain read-only, and one output directory read back.
     Recipe,
+    /// A recipe's plan carried out (roadmap M24.4): a recipe's sandbox,
+    /// laid at the places the plan names, its steps taken by
+    /// `atomos-recipe-runner` rather than commands run.
+    Realise,
 }
 
 impl Shape {
@@ -40,6 +44,7 @@ impl Shape {
         match self {
             Self::Packages | Self::Asked => work.join(super::ROOT).join(super::MERGED),
             Self::Recipe => work.join(super::recipe::PLACE).join(super::MERGED),
+            Self::Realise => work.join(super::realise::PLACE).join(super::MERGED),
         }
     }
 
@@ -47,7 +52,7 @@ impl Shape {
     pub(super) fn ids(self) -> Ids {
         match self {
             Self::Packages | Self::Asked => Ids::Subordinate,
-            Self::Recipe => Ids::Own,
+            Self::Recipe | Self::Realise => Ids::Own,
         }
     }
 }
@@ -64,13 +69,17 @@ pub(super) enum Ids {
 }
 
 /// What a part of the inside is handed on its standard input: its shape,
-/// and the commands.
+/// and the commands -- or, for a plan, its order.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Handed<C> {
     /// Which sandbox it is.
     pub(super) shape: Shape,
     /// The programs, each a list of its words.
     pub(super) commands: C,
+    /// A plan's order: [`Shape::Realise`]'s alone, whose commands are none,
+    /// so that nothing of it is a secret; written only where there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) order: Option<super::realise::Ordered>,
 }
 
 impl atomos_secret::Zeroize for Handed<Vec<Vec<String>>> {
@@ -91,12 +100,23 @@ const LONGEST_COMMANDS: usize = 16 << 20;
 /// one: written into a buffer made as long as JSON can make them -- each
 /// byte of a word escaped as at most six, with its quotes, commas and
 /// brackets -- which so never grows.
-pub(super) fn encoded(shape: Shape, commands: &[Vec<String>]) -> atomos_secret::Bytes {
+pub(super) fn encoded(
+    shape: Shape,
+    commands: &[Vec<String>],
+    order: Option<&super::realise::Ordered>,
+) -> atomos_secret::Bytes {
     let mut written =
         atomos_secret::SecretBox::new(Box::new(Vec::with_capacity(longest_encoding(commands))));
-    // A shape and a list of lists of strings: nothing in it can fail to
-    // serialise.
-    let _ = serde_json::to_writer(written.expose_secret_mut(), &Handed { shape, commands });
+    // A shape, a list of lists of strings and an order of strings, numbers
+    // and steps: nothing in it can fail to serialise.
+    let _ = serde_json::to_writer(
+        written.expose_secret_mut(),
+        &Handed {
+            shape,
+            commands,
+            order: order.cloned(),
+        },
+    );
     atomos_secret::bytes(written.expose_secret())
 }
 
@@ -187,12 +207,21 @@ pub(super) fn handed(
 pub(super) fn decoded(
     bytes: &[u8],
 ) -> Result<atomos_secret::SecretBox<Handed<Vec<Vec<String>>>>, Error> {
-    serde_json::from_slice(bytes)
+    let handed: atomos_secret::SecretBox<Handed<Vec<Vec<String>>>> = serde_json::from_slice(bytes)
         .map(|handed| atomos_secret::SecretBox::new(Box::new(handed)))
         .map_err(|error| Error::Io {
             path: "the commands on standard input".to_owned(),
             source: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
-        })
+        })?;
+    // An order and a plan's sandbox come together or not at all: a part
+    // that reads one is never left to tell what the other would have said.
+    let shown = handed.expose_secret();
+    if (shown.shape == Shape::Realise) != shown.order.is_some() {
+        return Err(Error::Unavailable {
+            why: "a plan's order is handed with a plan's sandbox, and only with one".to_owned(),
+        });
+    }
+    Ok(handed)
 }
 
 /// Start the next part of the inside -- `start` laid out with the pipe its
@@ -230,15 +259,43 @@ mod tests {
             Vec::new(),
             vec!["a b\nc".to_owned()],
         ];
-        for shape in [
-            super::Shape::Packages,
-            super::Shape::Asked,
-            super::Shape::Recipe,
+        let order = super::super::realise::Ordered {
+            release: Some("zstd-1.5.7.tar.gz".to_owned()),
+            crates: vec![(
+                "a-1.0.0".to_owned(),
+                "a-1.0.0.crate".to_owned(),
+                "00".repeat(32),
+            )],
+            variables: vec![("CC".to_owned(), "clang".to_owned())],
+            steps: Vec::new(),
+            jobs: 4,
+            placed: Vec::new(),
+        };
+        for (shape, order) in [
+            (super::Shape::Packages, None),
+            (super::Shape::Asked, None),
+            (super::Shape::Recipe, None),
+            (super::Shape::Realise, Some(&order)),
         ] {
-            let handed = super::decoded(super::encoded(shape, &commands).expose_secret())
+            let handed = super::decoded(super::encoded(shape, &commands, order).expose_secret())
                 .expect("read back");
             assert_eq!(handed.expose_secret().shape, shape);
             assert_eq!(handed.expose_secret().commands, commands);
+            assert_eq!(handed.expose_secret().order.as_ref(), order);
+        }
+        // An order without a plan's sandbox, or a plan's sandbox without
+        // one, is refused as it is read.
+        for (shape, order) in [
+            (super::Shape::Realise, None),
+            (super::Shape::Recipe, Some(&order)),
+        ] {
+            let refused = super::decoded(super::encoded(shape, &commands, order).expose_secret())
+                .expect_err("shape and order disagree");
+            assert!(
+                atomos_error::said(&refused).contains("only with one"),
+                "{}",
+                atomos_error::said(&refused)
+            );
         }
         let refused = super::decoded(b"[[1]]").expect_err("no words");
         assert!(
@@ -329,10 +386,14 @@ mod tests {
             recipe in proptest::bool::ANY,
         ) {
             let shape = if recipe { super::Shape::Recipe } else { super::Shape::Packages };
-            let written = serde_json::to_vec(&super::Handed { shape, commands: &commands })
-                .expect("written");
+            let written = serde_json::to_vec(&super::Handed {
+                shape,
+                commands: &commands,
+                order: None,
+            })
+            .expect("written");
             proptest::prop_assert!(written.len() <= super::longest_encoding(&commands));
-            let encoded = super::encoded(shape, &commands);
+            let encoded = super::encoded(shape, &commands, None);
             proptest::prop_assert_eq!(encoded.expose_secret(), written.as_slice());
         }
     }

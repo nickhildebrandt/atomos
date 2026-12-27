@@ -231,6 +231,153 @@ pub fn source(
     held_to_pin(named, had)
 }
 
+/// What the line carries beside its recipes that verifies a release: each
+/// key's file and each signed tag's object, by the name a recipe gives it.
+#[derive(Debug, Clone, Copy)]
+pub struct Carried {
+    /// A key's file by its name, `openssl.asc`.
+    pub keys: fn(&str) -> Option<&'static [u8]>,
+    /// A tag object's file by its name.
+    pub tags: fn(&str) -> Option<&'static [u8]>,
+}
+
+/// The files `recipe`'s build unpacks, each by its file's name: its own
+/// release first, then each release beside it, then each crate its cargo
+/// build compiles. A release comes as [`source`]'s does -- from the source
+/// store where it is kept and holds, or fetched by `files` and held to its
+/// pin and to its project's word by the one verifier ([`crate::release`])
+/// before the store keeps it; a branch's commit, pinned by its content and
+/// not by an archive its host makes anew each time, is fetched by
+/// `download` and verified on every build. A crate is held to the SHA-256
+/// the release's `Cargo.lock` records for it. `carried` has the keys and
+/// tag objects the line carries.
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the file that could not be had or does not hold.
+pub fn releases(
+    cache: &Cache,
+    (download, files): (&Download<'_>, &dyn crate::pool::Fetcher),
+    recipe: &atomos_recipe::Recipe,
+    carried: Carried,
+    now: SystemTime,
+) -> Result<Vec<(String, Vec<u8>)>, Refusal> {
+    let fetching = (download, files);
+    let mut had = vec![release(
+        cache,
+        fetching,
+        &recipe.source,
+        (recipe.tag.as_str(), Some(&recipe.released)),
+        carried,
+        now,
+    )?];
+    for beside in recipe.build.beside() {
+        had.push(release(
+            cache,
+            fetching,
+            &beside.source,
+            (recipe.tag.as_str(), None),
+            carried,
+            now,
+        )?);
+    }
+    if let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build {
+        for each in cargo.crates() {
+            let url = each.url();
+            let digest = Digest::from(*each.sha256.bytes());
+            let crated = cache.download(Retention::Retained, &digest, None, || {
+                download(&url, LARGEST_CRATE).map_err(|error| Refusal(atomos_error::said(&error)))
+            });
+            let bytes = match crated {
+                Ok(Downloaded { bytes, .. }) => bytes,
+                Err(Undownloaded::Unfetched(refusal)) => return Err(refusal),
+                Err(Undownloaded::Mismatched { sha256, .. }) => {
+                    return Err(Refusal(format!(
+                        "{url} has the SHA-256 {sha256}, and its release's Cargo.lock records {}",
+                        each.sha256
+                    )));
+                }
+            };
+            had.push((format!("{}-{}.crate", each.name, each.version), bytes));
+        }
+    }
+    Ok(had)
+}
+
+/// The largest crate fetched: crates.io refuses one past 10 MiB; the bound
+/// leaves room for a registry that allows more.
+const LARGEST_CRATE: u64 = 256 << 20;
+
+/// The largest archive of a branch's commit fetched: glibc's is some
+/// 40 MiB.
+const LARGEST_BRANCH: u64 = 1 << 30;
+
+/// `source`'s file and its name, held to its pin and verified with what
+/// its kind asks for -- `dated` the recipe's tag and, for its own release,
+/// the moment it says -- before the store keeps it.
+fn release(
+    cache: &Cache,
+    (download, files): (&Download<'_>, &dyn crate::pool::Fetcher),
+    source: &atomos_recipe::source::Source,
+    dated: (&str, Option<&atomos_recipe::value::Moment>),
+    carried: Carried,
+    now: SystemTime,
+) -> Result<(String, Vec<u8>), Refusal> {
+    use atomos_recipe::source::{Authentication, Pin};
+    let url = source.url.to_string();
+    let name = source.url.file().to_owned();
+    let unfetched = |error: crate::upstream::Unfetched| Refusal(atomos_error::said(&error));
+    let verified = |file: &[u8]| -> Result<(), Refusal> {
+        let certificate =
+            match source.authentication.key() {
+                Some(key) => Some((carried.keys)(key.file.as_str()).ok_or_else(|| {
+                    Refusal(format!("{url}: the line carries no key {}", key.file))
+                })?),
+                None => None,
+            };
+        let evidence = match &source.authentication {
+            Authentication::Signature { url: at, .. }
+            | Authentication::Checksums { url: at, .. } => {
+                Some(download(&at.to_string(), LARGEST_CHECKSUMS).map_err(unfetched)?)
+            }
+            Authentication::Tag(tag) => Some(
+                (carried.tags)(tag.file.as_str())
+                    .ok_or_else(|| Refusal(format!("{url}: the line carries no tag {}", tag.file)))?
+                    .to_vec(),
+            ),
+            Authentication::Commit(_) | Authentication::Unsigned { .. } => None,
+        };
+        let evidence = crate::release::Evidence {
+            evidence: evidence.as_deref(),
+            certificate,
+        };
+        crate::release::verify(source, dated, file, evidence, now)
+            .map(drop)
+            .map_err(|error| Refusal(atomos_error::said(&error)))
+    };
+    let bytes = match &source.pin {
+        Pin::File { sha256, size } => {
+            let digest = Digest::from(*sha256.bytes());
+            let sha256 = sha256.to_string();
+            let named = (url.as_str(), sha256.as_str(), *size);
+            held_to_pin(
+                named,
+                cache.download(Retention::Retained, &digest, Some(*size), || {
+                    let bytes = arrived((cache, Retention::Retained), files, named, &digest)?;
+                    verified(&bytes)?;
+                    Ok(bytes)
+                }),
+            )?
+        }
+        Pin::Content(_) => {
+            let bytes = download(&url, LARGEST_BRANCH).map_err(unfetched)?;
+            verified(&bytes)?;
+            bytes
+        }
+    };
+    Ok((name, bytes))
+}
+
 /// The file at `url`, pinned as `sha256` and `size` -- `digest` in the blob
 /// store -- as [`Cache::download`] has every download: from the store where
 /// it is kept and holds, or [`arrived`] and kept in the store.
@@ -525,8 +672,8 @@ mod tests {
     fn a_fetched_file_is_kept_only_when_it_is_the_one_pinned() {
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
-        let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
+        let hash = atomos_cryptography::digest::sha256(b"release");
+        let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
         let pinned = ("https://example.org/release.tar.gz", sha256.as_str(), 7);
         let answering = |body: &'static [u8]| {
             move |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
@@ -576,8 +723,8 @@ mod tests {
         use atomos_cache::collection::Policy;
         let directory = tempfile::TempDir::new().expect("a directory");
         let file = |text: &[u8]| {
-            let sha256 = hex::encode(atomos_cryptography::digest::sha256(text));
-            let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
+            let hash = atomos_cryptography::digest::sha256(text);
+            let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
             (sha256, digest)
         };
         let (source, source_digest) = file(b"a release");
@@ -664,8 +811,8 @@ mod tests {
     #[test]
     fn a_file_fetched_for_a_pin_needs_a_cache_to_arrive_in_and_bytes_that_read() {
         let directory = tempfile::TempDir::new().expect("a directory");
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
-        let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
+        let hash = atomos_cryptography::digest::sha256(b"release");
+        let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
         let url = "https://example.org/release.tar.gz";
         let unreadable = Unreadable(directory.path().to_owned());
         let refused = super::fetched(&Cache::none(), &unreadable, (url, &sha256, 7), &digest)
@@ -762,8 +909,8 @@ mod tests {
             std::fs::create_dir_all(&at).expect("its place");
             atomos_testkit::mode::set(&at, 0o500).expect("read-only");
         }
-        let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
-        let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");
+        let hash = atomos_cryptography::digest::sha256(b"release");
+        let (digest, sha256) = (Digest::from(hash), hex::encode(hash));
         let pinned = Pinned {
             url: "https://example.org/release.tar.gz",
             sha256: &sha256,

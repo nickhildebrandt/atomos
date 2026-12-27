@@ -121,6 +121,15 @@ pub enum Error {
     /// The run's time could not be written down.
     #[error("the time of the run could not be written down")]
     Unkept(#[source] history::Error),
+    /// An entry of the store is no line of the entries written down.
+    #[error("the store's entry {key:?} could not be written down")]
+    Unlisted {
+        /// The entry's key.
+        key: String,
+        /// Its column no line may hold.
+        #[source]
+        source: atomos_tsv::Unwritable,
+    },
     /// The store is not as the job left it.
     #[error(
         "the store of recipes is not as the recipes job left it -- a recipe the tests needed \
@@ -190,7 +199,7 @@ fn warm(
     let seconds = started.elapsed().as_secs_f64();
     let entries = entries(&shared.join(SHARED))?;
     let written = shared.join(WRITTEN);
-    std::fs::write(&written, listed(&entries)).map_err(|error| unmade(&written, error))?;
+    std::fs::write(&written, listed(&entries)?).map_err(|error| unmade(&written, error))?;
     kept(history, tier, seconds)?;
     output.note(&format!(
         "recipes: {} projects in {seconds:.1} s, {} entries in the store; the time written \
@@ -365,21 +374,39 @@ fn entries(store: &Path) -> Result<BTreeMap<String, u64>, Error> {
     Ok(entries)
 }
 
+/// The columns of a line of the entries written down: an entry's key and
+/// its size in bytes.
+const ENTRIES_FORM: atomos_tsv::Form<2> = atomos_tsv::Form::new(["entry", "bytes"]);
+
 /// `entries` written down, a line each: its key, a tab, its size.
-fn listed(entries: &BTreeMap<String, u64>) -> String {
+///
+/// # Errors
+///
+/// [`Error::Unlisted`]: a key no row may hold.
+fn listed(entries: &BTreeMap<String, u64>) -> Result<String, Error> {
     let mut written = String::new();
     for (key, size) in entries {
-        let _ = writeln!(written, "{key}\t{size}");
+        let line = ENTRIES_FORM
+            .write([key, &size.to_string()])
+            .map_err(|source| Error::Unlisted {
+                key: key.clone(),
+                source,
+            })?;
+        let _ = writeln!(written, "{line}");
     }
-    written
+    Ok(written)
 }
 
 /// Entries written down by [`listed`], read again: a line that is not one
 /// is none.
 fn read(text: &str) -> BTreeMap<String, u64> {
-    text.lines()
-        .filter_map(|line| line.split_once('\t'))
-        .filter_map(|(key, size)| Some((key.to_owned(), size.parse().ok()?)))
+    ENTRIES_FORM
+        .rows(text)
+        .filter_map(Result::ok)
+        .filter_map(|row| {
+            let [key, size] = row.values;
+            Some((key.to_owned(), size.parse().ok()?))
+        })
         .collect()
 }
 
@@ -486,9 +513,19 @@ mod tests {
             found,
             BTreeMap::from([("123456".to_owned(), 5), ("abcdef".to_owned(), 3)])
         );
-        let written = listed(&found);
+        let written = listed(&found).expect("written down");
         assert_eq!(written, "123456\t5\nabcdef\t3\n");
         assert_eq!(read(&format!("{written}not a line\nab\tno size\n")), found);
+        // A key no line may hold -- a tab in a file's name -- is refused,
+        // never written down to be read as another entry.
+        let tabbed = BTreeMap::from([("ab\tcd".to_owned(), 1)]);
+        assert!(matches!(
+            listed(&tabbed),
+            Err(Error::Unlisted {
+                source: atomos_tsv::Unwritable::Separator("entry"),
+                ..
+            })
+        ));
         assert_eq!(differences(&found, &found), Vec::<String>::new());
         let mut after = found.clone();
         after.insert("ff00".to_owned(), 9);

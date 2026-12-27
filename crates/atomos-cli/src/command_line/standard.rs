@@ -330,6 +330,7 @@ pub const WORDS: &[&str] = &[
     "proprietary",
     "prune",
     "publish",
+    "quorum",
     "recipes",
     "record",
     "recovery",
@@ -343,6 +344,7 @@ pub const WORDS: &[&str] = &[
     "reveal",
     "revoke",
     "right",
+    "risk",
     "role",
     "rotate",
     "run",
@@ -1917,23 +1919,33 @@ mod tests {
     /// set` for each.
     fn listed() -> Vec<String> {
         let text = std::fs::read_to_string(GAPS).expect("ci/cli-standard-gaps.tsv is readable");
+        // The list's declared columns; a debt's own, `until:` and `row:`,
+        // are the list rule's (CONTRIBUTING §10).
+        let declaration =
+            atomos_tsv::list::declaration(&text, &["id", "departure", "decision", "why"])
+                .unwrap_or_else(|undeclared| panic!("{GAPS}: {}", atomos_error::said(&undeclared)));
+        let (rows, misread) = atomos_tsv::list::rows(&text, &declaration);
+        assert_eq!(misread, [], "{GAPS}: lines that are no row of it");
         let mut identifiers = BTreeSet::new();
-        text.lines()
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(|line| {
-                let cells: Vec<&str> = line.split('\t').collect();
-                assert_eq!(cells.len(), 6, "a row of six fields: {line}");
+        rows.iter()
+            .map(|row| {
                 assert!(
-                    cells.iter().all(|cell| !cell.trim().is_empty()),
-                    "a row without an empty field: {line}"
+                    row.until.is_some() && row.ended_by.is_some(),
+                    "{GAPS}: line {} is a debt, its last day and the roadmap row that mends it \
+                     before its why",
+                    row.line
                 );
+                let mut named = row.named();
+                let (Some(id), Some(departure)) = (named.next(), named.next()) else {
+                    panic!("{GAPS}: line {} names no id and departure", row.line);
+                };
                 assert!(
-                    cells[0].strip_prefix("cli-gap-").is_some_and(|number| {
+                    id.strip_prefix("cli-gap-").is_some_and(|number| {
                         number.len() == 3 && number.chars().all(|digit| digit.is_ascii_digit())
-                    }) && identifiers.insert(cells[0].to_owned()),
-                    "a row's identifier is `cli-gap-<nnn>`, its own: {line}"
+                    }) && identifiers.insert(id.to_owned()),
+                    "a row's identifier is `cli-gap-<nnn>`, its own: {id}"
                 );
-                cells[1].to_owned()
+                departure.to_owned()
             })
             .collect()
     }

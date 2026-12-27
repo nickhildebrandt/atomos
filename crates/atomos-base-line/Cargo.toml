@@ -1,0 +1,62 @@
+[package]
+name = "atomos-base-line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key"
+
+[package.metadata.atomos]
+domain = "build"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The line's recipes ordered by their inputs, each after what it is built
+# from, by the one dependency model's engine (decision 0159).
+atomos-graph = { workspace = true }
+# The processor's level every recipe of the line is compiled for: the one
+# baseline of all of atomos (decision 0301).
+atomos-hardware = { workspace = true }
+# The format the line's files are written in, read by its one reader, and
+# the line's toolchain held to its recipes (roadmap M24.2, M24.5).
+atomos-recipe = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# What a linker reads of a shared library and what a plan made, read back
+# by the one ELF reader: the line's libraries held to their interfaces
+# and their hardening (roadmap M24.81).
+atomos-image = { workspace = true }
+# The release index's one grammar of a word, which a recipe's name and
+# version are held to (roadmap M24.7): a development dependency only, as
+# the index knows no recipe.
+atomos-release-index = { workspace = true }
+# Whether a run writes the fuzz seeds and the recipes' goldens, read as
+# every golden test reads it (§5d rule 32); and pkg-config asked, as the
+# one way to start a program, where a plan's search finds libraries (an
+# oracle, §5d rule 33).
+atomos-testkit = { workspace = true }
+# A build's switches and the line's toolchain read as their files are, by
+# the reader every YAML file of the project is read with (decision 0282).
+atomos-yaml = { workspace = true }
+# A pin written as hexadecimal: the `hex` crate (decision 0053).
+hex = { workspace = true }
+# A recipe's key and compile line held to their properties (§5d rule 41).
+proptest = { workspace = true }
+# kernel-hardening-checker's report on the line's kernel, its checks read
+# by their names (roadmap M24.13).
+serde = { features = ["derive"], workspace = true }
+# Meson's record of the options a build took, intro-buildoptions.json, and
+# kernel-hardening-checker's report, read by the workspace's JSON reader.
+serde_json = { workspace = true }
+# A copy of the line's configurations, in a directory of the test's own:
+# one changed byte refused by its pin.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

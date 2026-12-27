@@ -55,6 +55,7 @@ made through the one account module and named in the build's decisions
 | --- | --- | --- |
 | `atomos-backup`, `atomos-snapshot`, `atomos-thin`, `atomos-restore`, and a hub's `atomos-receive-<n>` | [`backup`](../modules/backup.md) | a machine whose pools are backed up, or a hub |
 | `atomos-receive` | [`updates`](../modules/updates.md) | a machine that takes pushed versions |
+| `atomos-quorum` | [`updates`](../modules/updates.md) | a server of a site's cluster that takes pushed versions: its restarts' admission, the renewal of the cluster's turn it restarted on, and its rejoin, which ask the cluster's etcd and keep how each stands past their run |
 | `atomos-kiosk-screen` | [`kiosk`](../modules/kiosk.md) | a graphical kiosk, its compositor |
 | `atomos-feeds`, `atomos-feeds-sets` | [`threats`](../modules/threats.md) | a machine that fetches feeds: the fetcher, and the loader of the firewall's sets |
 | `atomos-ingress` | [`ingress`](../modules/ingress.md) | a machine with an interface to attach the XDP program to, for its pins |

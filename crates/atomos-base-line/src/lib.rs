@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The base line's definition: its recipes, its toolchain, its recipe list
+//! ([`list()`]), the keys and tag objects they name, and the one value of
+//! each thing every recipe shares ([`BASE`]).
+//!
+//! The files are in this crate's `data/` -- `recipes/<name>.yaml`,
+//! `toolchain.yaml`, `list.yaml`, `keys/<file>` and `tags/<file>` -- and
+//! compiled in, so that the line a release builds is the line its atomos
+//! carries, keyed with its code. Each is read by `atomos-recipe`'s reader, the
+//! one reader of the format, and held to the name of its file and the line's
+//! order. A kernel's configuration (`configurations/<file>`) is not: it is read
+//! from the line's data when the kernel is built ([`configuration`]), held to
+//! the SHA-256 its recipe pins -- and so to the recipe's key -- and never part
+//! of a program atomos ships (another project's file, under its own licence:
+//! the crate's `ATTRIBUTION.md`).
+//!
+//! The line's accounts are no file of its own: they are what the
+//! sysusers.d(5) files its recipes install declare -- systemd's
+//! `basic.conf` first, with every id its build switches fix (the systemd
+//! recipe's `<group>-gid`, [decision 0026] as amended) -- read by the engine
+//! when it lays the base.
+//!
+//! ```
+//! use std::collections::BTreeMap;
+//!
+//! use atomos_base_line::BASE;
+//! use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
+//! use atomos_recipe::plan::plan;
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let environment = Environment { output: [1; 32], description: [2; 32] };
+//! let compilers = Compilers { clang: [3; 32], gcc: [4; 32], rust: [5; 32] };
+//! // A kernel trusts the certificate its modules are signed for: the
+//! // release's, issued by its signer; here a test's.
+//! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
+//! let given = Given {
+//!     protocol: &[0; 32],
+//!     environment: &environment,
+//!     compilers: &compilers,
+//!     inputs: &BTreeMap::new(),
+//!     module_certificate: Some(&certificate),
+//! };
+//! for recipe in atomos_base_line::recipes()? {
+//!     // Every command and variable of its build, before anything runs.
+//!     let planned = plan(&recipe, &BASE);
+//!     // The key its result is kept under, of what its build reads.
+//!     let keyed = recipe.keyed(&BASE, &given)?;
+//!     assert_eq!(keyed, recipe.keyed(&BASE, &given)?);
+//!     assert!(!planned.steps.is_empty());
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## Why it is a crate of its own
+//!
+//! The line is data of the format `atomos-recipe` owns, and changes with
+//! every release a recipe takes; the code that carries a recipe's plan out
+//! is keyed by its own narrow epoch, the key's `protocol` part, and links no
+//! crate that holds the line's recipes (roadmap M24.4, as amended on
+//! 2026-12-25). So the line is a crate of its own, which that code does not
+//! link: a recipe added or changed moves no other recipe's key. While the
+//! recipes lay in the format's crate, the epoch of the recipes moved 45
+//! times in 100 commits ([measurement 0384]).
+//!
+//! [decision 0026]: ../../../docs/decisions/0026-the-accounts-debian-makes.md
+//! [measurement 0384]: ../../../docs/measurements/0384-how-often-a-recipe-was-built-again-and-why.md
+
+#![forbid(unsafe_code)]
+
+use std::path::Path;
+
+use atomos_graph::{Builder, Relation, Strength};
+use atomos_hardware::level::BASELINE;
+use atomos_recipe::list::{self, RecipeList};
+use atomos_recipe::profile::PROFILE;
+use atomos_recipe::system::Build;
+use atomos_recipe::toolchain::{self, Toolchain};
+use atomos_recipe::value::Sha256;
+use atomos_recipe::{Layout, Line, Recipe, Refused, read};
+
+/// The base line: the baseline, the build profile and the layout.
+pub const BASE: Line = Line {
+    baseline: BASELINE,
+    profile: PROFILE,
+    layout: Layout {
+        prefix: "/usr",
+        libraries: "/usr/lib",
+        configuration: "/etc",
+        state: "/var",
+        runtime: "/run",
+    },
+};
+
+/// Every image recipe's file, by its name.
+const RECIPES: [(&str, &str); 26] = [
+    ("brotli", include_str!("../data/recipes/brotli.yaml")),
+    ("curl", include_str!("../data/recipes/curl.yaml")),
+    ("expat", include_str!("../data/recipes/expat.yaml")),
+    ("gmp", include_str!("../data/recipes/gmp.yaml")),
+    ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
+    ("kbd", include_str!("../data/recipes/kbd.yaml")),
+    ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
+    ("libcap-ng", include_str!("../data/recipes/libcap-ng.yaml")),
+    ("libcap", include_str!("../data/recipes/libcap.yaml")),
+    ("libffi", include_str!("../data/recipes/libffi.yaml")),
+    ("libgcrypt", include_str!("../data/recipes/libgcrypt.yaml")),
+    ("libpsl", include_str!("../data/recipes/libpsl.yaml")),
+    (
+        "libseccomp",
+        include_str!("../data/recipes/libseccomp.yaml"),
+    ),
+    ("libtirpc", include_str!("../data/recipes/libtirpc.yaml")),
+    ("libxcrypt", include_str!("../data/recipes/libxcrypt.yaml")),
+    ("linux", include_str!("../data/recipes/linux.yaml")),
+    ("lz4", include_str!("../data/recipes/lz4.yaml")),
+    ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
+    ("ncurses", include_str!("../data/recipes/ncurses.yaml")),
+    ("openssl", include_str!("../data/recipes/openssl.yaml")),
+    ("pcre2", include_str!("../data/recipes/pcre2.yaml")),
+    ("systemd", include_str!("../data/recipes/systemd.yaml")),
+    (
+        "util-linux-libraries",
+        include_str!("../data/recipes/util-linux-libraries.yaml"),
+    ),
+    ("xz", include_str!("../data/recipes/xz.yaml")),
+    ("zlib-rs", include_str!("../data/recipes/zlib-rs.yaml")),
+    ("zstd", include_str!("../data/recipes/zstd.yaml")),
+];
+
+/// Every file of a recipe the toolchain builds as its passes, by its name:
+/// built only by the toolchain, for no image plan of its own.
+const TOOLCHAIN_RECIPES: [(&str, &str); 4] = [
+    ("binutils", include_str!("../data/recipes/binutils.yaml")),
+    ("gcc", include_str!("../data/recipes/gcc.yaml")),
+    ("glibc", include_str!("../data/recipes/glibc.yaml")),
+    (
+        "linux-headers",
+        include_str!("../data/recipes/linux-headers.yaml"),
+    ),
+];
+
+/// The line's toolchain, as `data/toolchain.yaml` says it.
+const TOOLCHAIN: &str = include_str!("../data/toolchain.yaml");
+
+/// The recipe list, as `data/list.yaml` says it.
+const LIST: &str = include_str!("../data/list.yaml");
+
+/// How many libraries the programs of atomos's that ship need of which
+/// the list's sources provide, but no recipe of the line ships yet -- a
+/// plan's or a replacement's ([`RecipeList::unbuilt`]), counted once
+/// across the programs the effect stage builds (rule C-RECIPES-1). The
+/// number may only fall (roadmap M24.8, the coordinator's ruling of
+/// 2026-12-27): the effect stage fails where the programs need more, and
+/// where they need fewer until it is lowered to their count, so that what
+/// a recipe takes off it cannot come back unseen. Two fewer than the 25
+/// the list counted on develop: gmp and zstd are recipes of this line and
+/// ship `libgmp.so.10` and `libzstd.so.1`. jemalloc's recipe takes none
+/// off: no shipped program needs `libjemalloc.so.2` by its `DT_NEEDED`.
+pub const UNBUILT: usize = 23;
+
+/// Every key the recipes name, by its file's name.
+const KEYS: [(&str, &[u8]); 21] = [
+    ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
+    ("curl.asc", include_bytes!("../data/keys/curl.asc")),
+    ("expat.asc", include_bytes!("../data/keys/expat.asc")),
+    ("gcc.asc", include_bytes!("../data/keys/gcc.asc")),
+    ("gmp.asc", include_bytes!("../data/keys/gmp.asc")),
+    (
+        "gnupg-dist-2020.asc",
+        include_bytes!("../data/keys/gnupg-dist-2020.asc"),
+    ),
+    ("kbd.asc", include_bytes!("../data/keys/kbd.asc")),
+    ("libcap.asc", include_bytes!("../data/keys/libcap.asc")),
+    ("libpsl.asc", include_bytes!("../data/keys/libpsl.asc")),
+    (
+        "libseccomp.asc",
+        include_bytes!("../data/keys/libseccomp.asc"),
+    ),
+    (
+        "libxcrypt.asc",
+        include_bytes!("../data/keys/libxcrypt.asc"),
+    ),
+    ("linux.asc", include_bytes!("../data/keys/linux.asc")),
+    ("mpfr.asc", include_bytes!("../data/keys/mpfr.asc")),
+    ("ncurses.asc", include_bytes!("../data/keys/ncurses.asc")),
+    ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
+    ("pcre2.asc", include_bytes!("../data/keys/pcre2.asc")),
+    ("systemd.asc", include_bytes!("../data/keys/systemd.asc")),
+    (
+        "util-linux.asc",
+        include_bytes!("../data/keys/util-linux.asc"),
+    ),
+    ("xz.asc", include_bytes!("../data/keys/xz.asc")),
+    ("zlib-rs.asc", include_bytes!("../data/keys/zlib-rs.asc")),
+    ("zstd.asc", include_bytes!("../data/keys/zstd.asc")),
+];
+
+/// Every tag object the recipes name, by its file's name.
+const TAGS: [(&str, &[u8]); 3] = [
+    (
+        "libbz2-rs-v0.2.8.tag",
+        include_bytes!("../data/tags/libbz2-rs-v0.2.8.tag"),
+    ),
+    (
+        "systemd-v263.tag",
+        include_bytes!("../data/tags/systemd-v263.tag"),
+    ),
+    (
+        "zlib-rs-v0.6.10.tag",
+        include_bytes!("../data/tags/zlib-rs-v0.6.10.tag"),
+    ),
+];
+
+/// The place of the line's data that holds the kernel configurations the
+/// recipes start from, each a distribution's taken once as data
+/// ([`atomos_recipe::system::Kernel`]), by its file's name.
+pub const CONFIGURATIONS: &str = "configurations";
+
+/// The line's toolchain, held to its recipes ([`toolchain_recipes`]):
+/// every pass names one of them, of a kind a pass builds, with switches its
+/// build spells.
+///
+/// # Errors
+///
+/// [`Refused`], where the file is no toolchain or a recipe of it is none;
+/// [`Refused::Toolchain`] where a pass cannot be planned.
+pub fn toolchain() -> Result<Toolchain, Refused> {
+    toolchain::read(TOOLCHAIN, &toolchain_recipes()?)
+}
+
+/// The recipe list ([`mod@list`]), held to every recipe of the line: an
+/// image's and the toolchain's.
+///
+/// # Errors
+///
+/// [`list::Refused`], where a recipe of the line is refused, the file is
+/// no list, or it contradicts the line.
+pub fn list() -> Result<RecipeList, list::Refused> {
+    let mut recipes = recipes()?;
+    recipes.extend(toolchain_recipes()?);
+    list::read(LIST, &recipes)
+}
+
+/// Every recipe of the line an image is built from, in the order of their
+/// names: never one of the toolchain's, which only its passes build.
+///
+/// # Errors
+///
+/// [`Refused`], for the first file that is no recipe, or one whose name is
+/// not its file's.
+pub fn recipes() -> Result<Vec<Recipe>, Refused> {
+    named(&RECIPES)
+}
+
+/// Every recipe the toolchain builds, in the order of their names: each
+/// only as the passes of [`toolchain()`] place it.
+///
+/// # Errors
+///
+/// [`Refused`], as [`recipes`] says.
+pub fn toolchain_recipes() -> Result<Vec<Recipe>, Refused> {
+    named(&TOOLCHAIN_RECIPES)
+}
+
+/// The recipes `files` -- each its file's name and text -- each held to
+/// the name of its file, and their inputs to the line ([`built_in_order`]).
+fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
+    let recipes = files
+        .iter()
+        .map(|(name, text)| {
+            let recipe = read(name, text)?;
+            if recipe.name.as_str() == *name {
+                Ok(recipe)
+            } else {
+                Err(Refused::Misnamed {
+                    name: (*name).to_owned(),
+                    said: recipe.name.to_string(),
+                })
+            }
+        })
+        .collect::<Result<Vec<Recipe>, Refused>>()?;
+    built_in_order(&recipes)?;
+    Ok(recipes)
+}
+
+/// The configuration `recipe`'s kernel starts from, read from the line's
+/// data directory `data` -- its place [`CONFIGURATIONS`], under the file's
+/// name the recipe gives -- and held to the SHA-256 the recipe pins: what
+/// a kernel's build lays is what its plan, and so its key, says. `None`
+/// for a recipe that is no kernel's.
+///
+/// # Errors
+///
+/// [`Refused::Configuration`] for a name that is no file's of the place,
+/// or a file whose SHA-256 is not the recipe's;
+/// [`Refused::ConfigurationUnread`] for a file that cannot be read.
+pub fn configuration(data: &Path, recipe: &Recipe) -> Result<Option<Vec<u8>>, Refused> {
+    let Build::Kernel(kernel) = &recipe.build else {
+        return Ok(None);
+    };
+    let named = kernel.configuration();
+    let file = named.file.as_str();
+    let refused = |why| Refused::Configuration {
+        name: recipe.name.to_string(),
+        file: file.to_owned(),
+        why,
+    };
+    if Path::new(file).file_name().and_then(|name| name.to_str()) != Some(file) {
+        return Err(refused("is no file's name in the line's configurations"));
+    }
+    let bytes = std::fs::read(data.join(CONFIGURATIONS).join(file)).map_err(|error| {
+        Refused::ConfigurationUnread {
+            name: recipe.name.to_string(),
+            file: file.to_owned(),
+            error,
+        }
+    })?;
+    if Sha256::of(&bytes) == named.sha256 {
+        Ok(Some(bytes))
+    } else {
+        Err(refused(
+            "is carried with another SHA-256 than the recipe names",
+        ))
+    }
+}
+
+/// Whether every input of `recipes` is a recipe of theirs, and they can be
+/// built each after its inputs -- no recipe built, through its inputs, from
+/// itself -- as the one dependency model's engine orders them (decision
+/// 0159).
+///
+/// # Errors
+///
+/// [`Refused::Unlined`] for an input that names no recipe of the line,
+/// [`Refused::Cyclic`] for inputs that make a cycle, each cycle named.
+fn built_in_order(recipes: &[Recipe]) -> Result<(), Refused> {
+    let mut graph = Builder::<String, &'static str>::new();
+    for recipe in recipes {
+        graph.node(recipe.name.to_string());
+    }
+    for recipe in recipes {
+        for input in &recipe.inputs {
+            graph.edge(
+                recipe.name.to_string(),
+                Relation::Requires(Strength::Hard),
+                input.recipe.to_string(),
+                input.used.word(),
+            );
+        }
+    }
+    // The engine refuses an edge to a node it was not given: an input
+    // that is no recipe of the line.
+    let graph = graph.build().map_err(Refused::Unlined)?;
+    graph.order(|_| true).map(|_| ()).map_err(|cyclic| {
+        let ways = cyclic.cycles.iter().map(|cycle| {
+            let steps: Vec<String> = cycle.path.iter().map(ToString::to_string).collect();
+            steps.join(", ")
+        });
+        Refused::Cyclic(ways.collect())
+    })
+}
+
+/// The key carried as `file`, if the line carries it.
+#[must_use]
+pub fn key(file: &str) -> Option<&'static [u8]> {
+    KEYS.iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, bytes)| *bytes)
+}
+
+/// The tag object carried as `file`, if the line carries it.
+#[must_use]
+pub fn tag(file: &str) -> Option<&'static [u8]> {
+    TAGS.iter()
+        .find(|(name, _)| *name == file)
+        .map(|(_, bytes)| *bytes)
+}
+
+/// The names of the files of each of the line's three compiled places:
+/// what the data directory must hold there, no more and no less.
+#[must_use]
+pub fn files() -> [Vec<String>; 3] {
+    [
+        {
+            let mut names: Vec<String> = (RECIPES.iter().chain(&TOOLCHAIN_RECIPES))
+                .map(|(name, _)| format!("{name}.yaml"))
+                .collect();
+            names.sort();
+            names
+        },
+        KEYS.iter().map(|(name, _)| (*name).to_owned()).collect(),
+        TAGS.iter().map(|(name, _)| (*name).to_owned()).collect(),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_recipe::Refused;
+
+    use super::{CONFIGURATIONS, RECIPES, configuration, named};
+
+    /// Requirement: a recipe is named as its file is, or the line is
+    /// refused. Technique: error guessing -- a recipe read under another
+    /// file's name. Oracle: the refusal names both.
+    #[test]
+    fn a_recipe_named_otherwise_than_its_file_is_refused() {
+        let (_, openssl) = RECIPES
+            .iter()
+            .find(|(name, _)| *name == "openssl")
+            .expect("the line's OpenSSL");
+        let refused = named(&[("zlib", openssl)]).expect_err("misnamed");
+        assert!(
+            matches!(&refused, Refused::Misnamed { name, said } if name == "zlib" && said == "openssl"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    /// Requirement: the line is read whole through the one reader, and a
+    /// recipe it refuses stops it, named by its file and the field (QA's
+    /// ask; the recipes' test of the line reads the repository's recipes
+    /// so in every run of the crate's tests). Technique: error guessing -- the
+    /// line's files with a field no recipe has written into two of them.
+    /// Oracle: the refusal names the first file in the line's order and the
+    /// field.
+    #[test]
+    fn the_first_recipe_the_line_refuses_stops_it_named_by_its_file_and_field() {
+        let expat = with("expat", "colour: blue\n");
+        let xz = with("xz", "flavour: sweet\n");
+        let refused = named(&[("expat", &expat), ("xz", &xz)]).expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(&refused, Refused::Read { name, .. } if name == "expat"),
+            "{said}"
+        );
+        assert!(said.contains("expat") && said.contains("colour"), "{said}");
+        assert!(!said.contains("flavour"), "{said}");
+    }
+
+    /// The line's recipe `name`, as its file is written, with `more` after.
+    fn with(name: &str, more: &str) -> String {
+        let (_, text) = RECIPES
+            .iter()
+            .find(|(each, _)| *each == name)
+            .expect("the line's recipe");
+        format!("{text}{more}")
+    }
+
+    /// Verifies: REQ-BUILD-704. Technique: partition -- inputs that the
+    /// line holds in an order, one it does not hold, and two that make a
+    /// cycle. Oracle: the one dependency model's engine (decision 0159):
+    /// an edge to no node of the graph is refused, a cycle named.
+    #[test]
+    fn a_line_s_inputs_are_its_own_recipes_each_built_after_what_it_is_built_from() {
+        let link = |name: &str| format!("inputs:\n  - link: {name}\n    verified_in: [a:1]\n");
+        let xz = with("xz", &link("expat"));
+        let expat = with("expat", "");
+        let read = named(&[("xz", &xz), ("expat", &expat)]).expect("a line");
+        assert_eq!(read.len(), 2);
+        let refused = named(&[("xz", &with("xz", &link("zstd")))]).expect_err("unlined");
+        assert!(
+            matches!(&refused, Refused::Unlined(_))
+                && atomos_error::said(&refused).contains("zstd"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let circular = with("expat", &link("xz"));
+        let refused = named(&[("xz", &xz), ("expat", &circular)]).expect_err("a cycle");
+        assert!(
+            matches!(&refused, Refused::Cyclic(ways) if ways.len() == 1
+                && ways.iter().all(|way| way.contains("expat") && way.contains("xz"))),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(
+            refused
+                .to_string()
+                .starts_with("the line's inputs cannot be built")
+        );
+    }
+
+    /// Requirement: a kernel recipe builds from the configuration the line
+    /// carries under the file's name it gives, with the SHA-256 it pins,
+    /// read from the line's data when the kernel is built and never
+    /// compiled into a program (brief kernelline: Debian's configuration
+    /// imported once as data; the review of kernelline, finding 4, and the
+    /// coordinator's ruling on it: line data read at build time, pinned by
+    /// hash). Technique: equivalence partitioning -- the line's own data,
+    /// a copy of it, the copy changed by a byte, the file missing, a name
+    /// that leaves the place. Oracle: the configuration's SHA-256 as its
+    /// file's bytes give it.
+    #[test]
+    fn a_kernel_s_configuration_is_read_from_the_line_s_data_with_its_pin() {
+        let linux = &named(&[("linux", &with("linux", ""))]).expect("the line's kernel")[0];
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data");
+        let carried = configuration(&data, linux)
+            .expect("read with its pin")
+            .expect("a kernel's");
+        let copy = tempfile::tempdir().expect("a directory of the test's own");
+        let place = copy.path().join(CONFIGURATIONS);
+        std::fs::create_dir(&place).expect("the place");
+        let file = "debian-6.12.122-1-amd64.config";
+        std::fs::write(place.join(file), &carried).expect("the copy");
+        assert_eq!(
+            configuration(copy.path(), linux).expect("the copy, read"),
+            Some(carried.clone())
+        );
+        // A byte changed: the pin refuses it.
+        let mut changed = carried.clone();
+        changed.push(b'\n');
+        std::fs::write(place.join(file), &changed).expect("the changed copy");
+        let refused = configuration(copy.path(), linux).expect_err("changed");
+        let said = atomos_error::said(&refused);
+        assert!(
+            matches!(&refused, Refused::Configuration { name, .. } if name == "linux")
+                && said.contains("is carried with another SHA-256 than the recipe names"),
+            "{said}"
+        );
+        // The file missing: unread, with the cause.
+        std::fs::remove_file(place.join(file)).expect("removed");
+        let refused = configuration(copy.path(), linux).expect_err("missing");
+        assert!(
+            matches!(&refused, Refused::ConfigurationUnread { error, .. }
+                if error.kind() == std::io::ErrorKind::NotFound),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // A name that leaves the place is no file of it.
+        let away = with("linux", "").replace(file, "../recipes/linux.yaml");
+        let away = &named(&[("linux", &away)]).expect("read")[0];
+        let refused = configuration(&data, away).expect_err("away");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains("is no file's name in the line's configurations"),
+            "{said}"
+        );
+        // A recipe of another kind starts from no configuration.
+        let expat = &named(&[("expat", &with("expat", ""))]).expect("expat")[0];
+        assert_eq!(configuration(copy.path(), expat).expect("no kernel"), None);
+    }
+}

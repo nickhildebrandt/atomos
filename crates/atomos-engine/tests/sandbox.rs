@@ -30,6 +30,10 @@ use kept::{outside, untouched};
 #[path = "sandbox/recipe.rs"]
 mod recipe;
 
+/// A recipe's plan carried out: the one executor (roadmap M24.4).
+#[path = "sandbox/realise.rs"]
+mod realise;
+
 /// The warden's own refusals: what it cannot take away, and a build that
 /// could not give it its ids.
 #[path = "sandbox/warden.rs"]
@@ -178,6 +182,19 @@ const TESTS: &[(&str, Test)] = &[
         "a recipe's output is read as it is: a link in it is never followed, and nothing in \
          it is another name of a file outside it",
         recipe::the_output_leads_nowhere,
+    ),
+    (
+        "a recipe's plan is carried out in its sandbox, and its destination and carried \
+         places come back",
+        realise::a_plan_is_carried_out,
+    ),
+    (
+        "the first step of a plan that fails ends it, and a link input's programs do not run",
+        realise::a_failed_step_ends_the_plan,
+    ),
+    (
+        "a plan handed two releases of one name is refused before anything runs",
+        realise::two_releases_of_one_name_are_refused,
     ),
     ("a program asked a question answers it", answers),
     (

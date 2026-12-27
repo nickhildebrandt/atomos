@@ -56,6 +56,9 @@ atomos-desktop-entry = { workspace = true }
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.
 atomos-dhcp = { workspace = true }
+# The system's configuration and data directories a desktop's claims
+# search, by the one reader of a person's directories (§5d rule 28).
+atomos-directories = { workspace = true }
 # DNS's wire format and a transaction signature's framing, read and written
 # once (decision 0271): the world's resolvers and the provider's zone server.
 atomos-dns = { workspace = true }
@@ -65,6 +68,10 @@ atomos-error = { workspace = true }
 # own tests are held to, at an address of its own -- test code, never
 # shipped, as this program is.
 atomos-escl-simulator = { workspace = true }
+# Whether a claim or a breaker may take this server's voter, asked of the
+# cluster's etcd by its one reader, the updater's (`quorum`, decision 0148
+# amended 2026-12-26).
+atomos-etcd = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
@@ -76,12 +83,6 @@ atomos-hotplug = { workspace = true }
 # answer of a server the TLS checker asks, which may send anything, and the
 # requests the world's page and provider answer.
 atomos-http = { workspace = true }
-# The one HTTPS client (Q-237), presenting etcd's client certificate and
-# taking its members by the cluster's own authority alone: whether a
-# claim or a breaker may take this server's voter is asked of etcd
-# (`quorum`, decision 0148 amended 2026-12-26), under its policy. Its
-# tests ask with it too: the provider's, of atomos-dyndns' policy.
-atomos-https = { workspace = true }
 # The breaking run's parameter, written once for the test fitting that
 # puts it on the line and the daemon that reads it there: a leaf.
 atomos-image-names = { workspace = true }
@@ -210,6 +211,9 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
+# The one HTTPS client (Q-237): the provider's tests ask with it under
+# atomos-dyndns' policy, as the program that keeps a domain asks.
+atomos-https = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs).
 atomos-modules = { workspace = true }

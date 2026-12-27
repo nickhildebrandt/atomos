@@ -1,0 +1,63 @@
+[package]
+name = "atomos-recipe-runner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line"
+
+[package.metadata.atomos]
+domain = "build"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The member kinds of a tar, the workspace's own (decision 0135).
+atomos-archive = { workspace = true }
+# A release decompressed by the workspace's one bounded decoder (roadmap
+# M4.80) -- gzip, xz, bzip2 and Zstandard by Debian's libraries, linked
+# dynamically (decision 0039): bzip2 asked for, as GNU's projects publish
+# many releases in it.
+atomos-archive-decoder = { features = ["bzip2"], workspace = true }
+# A release unpacked by the workspace's one tar reader, under its bounds
+# against hostile input (decision 0135).
+atomos-archive-read = { workspace = true }
+# A pinned crate's checksum file, cargo's format, by its one writer
+# (decision 0200, R9-4).
+atomos-cargo = { workspace = true }
+# The protocol's digest, framed by its domain (the cryptography standard of
+# 2026-12-13).
+atomos-cryptography = { workspace = true }
+# A plan's steps, and the one reader of each record a step holds: the
+# effective switches, the configuration's log of its checks, a configuring
+# script's options (roadmap M24.66). The recipes' format alone: the line's
+# recipes are atomos-base-line's, which this crate never links, so that a
+# recipe changed moves no other recipe's key (roadmap M24.4, 2026-12-25).
+atomos-recipe = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's releases compressed in every form the line's are published in,
+# by the workspace's one encoder.
+atomos-archive-encoder = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# A property test's configuration, its tier's cases and its failures kept
+# beside it (§5d rule 34).
+atomos-testkit = { workspace = true }
+# A step held to its properties over generated paths and archives (§5d
+# rule 41).
+proptest = { workspace = true }
+# A tree on the disk, in a directory of the test's own (§5d rule 31).
+tempfile = { workspace = true }
+
+[build-dependencies]
+# The protocol's epoch, worked out from this crate's source (§13, decision
+# 0159).
+atomos-epoch = { workspace = true }
+
+[lints]
+workspace = true

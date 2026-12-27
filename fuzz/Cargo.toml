@@ -66,6 +66,9 @@ atomos-intake = { path = "../crates/atomos-intake" }
 # configuration before atomos tells the repository to sign
 # (`read_git_configuration`).
 atomos-git-configuration = { path = "../crates/atomos-git-configuration" }
+# A table of tab-separated values, read by the workspace's one reader of
+# them (`check_tsv_table`).
+atomos-tsv = { path = "../crates/atomos-tsv" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
@@ -175,6 +178,9 @@ atomos-document-store = { path = "../crates/atomos-document-store" }
 # zone's primary's answers (`read_dns_answer`), and a dyndns2 provider's
 # answer and an address service's body (`read_dyndns_answer`).
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
+# What a server reads of its cluster's etcd (`read_etcd_answers`): its
+# members, its metrics, a lease and a transaction's answer.
+atomos-etcd = { path = "../crates/atomos-etcd" }
 atomos-engine = { path = "../crates/atomos-engine" }
 # MET Norway's answer, a call to the forecast service, and what it keeps
 # (`read_forecasts_answer`, `read_forecasts_call`, `read_forecasts_kept`,
@@ -372,6 +378,10 @@ atomos-time = { path = "../crates/atomos-time" }
 # The time service's interface, a reply of its `Status` or `Watch` read as
 # its one client reads it (`read_time_status`), decision 0207.
 atomos-time-interface = { path = "../crates/atomos-time-interface" }
+# The base line: the line a fuzzed recipe is planned and keyed in
+# (`read_recipe`), and the recipes a fuzzed toolchain is held to
+# (`read_toolchain`).
+atomos-base-line = { path = "../crates/atomos-base-line" }
 # A recipe of the base line, read, planned and keyed (`read_recipe`,
 # roadmap M24.2), and the records of the switches its build took
 # (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
@@ -380,7 +390,8 @@ atomos-time-interface = { path = "../crates/atomos-time-interface" }
 # (`read_meson_log`), the options a configure script takes
 # (`judge_configure_options`), and its toolchain, held to its recipes
 # (`read_toolchain`, M24.5); an artefact's interface digest over the one
-# ELF reader (`read_elf`, roadmap M24.81).
+# ELF reader (`read_elf`, roadmap M24.81); and the recipe list, held to
+# the line's recipes (`read_recipe_list`, M24.8).
 atomos-recipe = { path = "../crates/atomos-recipe" }
 # A replicated volume's generation, its fencing token
 # (`read_replication_generation`).
@@ -427,11 +438,11 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # a desktop session's manual pages as its claims read them
-# (`read_manual_page`), a cluster's etcd's answers (`read_etcd_members`), a
-# kernel setting's value as the kernel prints one and the breaker's other
-# value for it (`read_kernel_setting_name`), and a configuration file of
-# systemd's as a claim reads it (`look_up_systemd_setting`): the test
-# daemon's library, which holds those alone.
+# (`read_manual_page`), a kernel setting's value as the kernel prints one
+# and the breaker's other value for it (`read_kernel_setting_name`), and
+# a configuration file of systemd's as a claim reads it
+# (`look_up_systemd_setting`): the test daemon's library, which holds
+# those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`), and a leak search and a list of open
@@ -700,6 +711,9 @@ atomos-accounts = { path = "../crates/atomos-accounts" }
 # expanded (`read_exec_line`): the one reader of the format (decision
 # 0342).
 atomos-desktop-entry = { path = "../crates/atomos-desktop-entry" }
+# A person's user-dirs.dirs, read as the user directories of xdg-user-dirs
+# (`read_user_directories`, roadmap M22.621).
+atomos-directories = { path = "../crates/atomos-directories" }
 # The moment a snapshot's stamp is judged at (`read_deps_inputs`), as the
 # workspace takes it.
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -1058,8 +1072,8 @@ name = "look_up_systemd_setting"
 path = "targets/look_up_systemd_setting.rs"
 
 [[bin]]
-name = "read_etcd_members"
-path = "targets/read_etcd_members.rs"
+name = "read_etcd_answers"
+path = "targets/read_etcd_answers.rs"
 
 [[bin]]
 name = "read_dns_frames"
@@ -1834,6 +1848,10 @@ path = "targets/read_recipe.rs"
 [[bin]]
 name = "read_toolchain"
 path = "targets/read_toolchain.rs"
+
+[[bin]]
+name = "read_recipe_list"
+path = "targets/read_recipe_list.rs"
 
 [[bin]]
 name = "read_kernel_configuration"
@@ -2718,3 +2736,11 @@ path = "targets/read_device_attestation.rs"
 [[bin]]
 name = "drive_acme_server"
 path = "targets/drive_acme_server.rs"
+
+[[bin]]
+name = "check_tsv_table"
+path = "targets/check_tsv_table.rs"
+
+[[bin]]
+name = "read_user_directories"
+path = "targets/read_user_directories.rs"

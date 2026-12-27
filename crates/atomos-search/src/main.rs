@@ -29,6 +29,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
+use atomos_directories::Directories;
 use atomos_journal::Priority;
 use atomos_search::follower;
 use atomos_search::index::{Index, OwnGroup};
@@ -88,8 +89,8 @@ fn main() -> ExitCode {
 #[derive(Debug, thiserror::Error)]
 enum Error {
     /// The environment names no home.
-    #[error("HOME names no absolute path, and the service knows no home without it")]
-    NoHome,
+    #[error("the service knows no home")]
+    NoHome(#[source] atomos_directories::Error),
     /// The environment names no session bus.
     #[error(
         "neither {SESSION_BUS} nor XDG_RUNTIME_DIR is set, and the service knows no session bus \
@@ -127,18 +128,16 @@ enum Error {
 
 /// The service served until the session's end.
 fn served() -> Result<(), Error> {
-    let home_path = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .ok_or(Error::NoHome)?;
+    let directories = Directories::of_this_process();
+    let home_path = directories.home().map_err(Error::NoHome)?.to_path_buf();
     // The person's bus at its place in their runtime directory where the
     // environment names none, as a client of the session's finds it.
     let address = std::env::var(SESSION_BUS)
         .ok()
         .or_else(|| {
-            std::env::var_os("XDG_RUNTIME_DIR")
-                .map(PathBuf::from)
-                .filter(|runtime| runtime.is_absolute())
+            directories
+                .runtime()
+                .ok()
                 .map(|runtime| format!("unix:path={}", runtime.join("bus").display()))
         })
         .ok_or(Error::NoBus)?;

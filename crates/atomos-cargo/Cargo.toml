@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- FNV-1a, the hash the cache epochs are made of, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes and the image programs' build read with"
+description = "Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the image programs' build read and write with"
 
 [package.metadata.atomos]
 # Read by the build's cache epochs and by the CI's driver alike.
@@ -16,6 +16,17 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The resolved features' inputs hashed by the workspace's one FNV-1a
+# (roadmap M0.296): a leaf on nothing.
+atomos-crc = { workspace = true }
+# The resolved features' file, its inputs line and its rows read and written
+# by the one reader of tab-separated values, its columns declared once
+# (roadmap M0.296): a leaf of thiserror alone, so this crate stays one.
+atomos-tsv = { workspace = true }
+# The checksum file of a crate laid as a directory source written as JSON
+# by a JSON writer, never by hand (the coordinator's ruling of 2026-12-27:
+# the interim carrier until atomos-json lands under this crate).
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

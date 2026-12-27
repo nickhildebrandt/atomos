@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Cargo's files as the workspace reads them, and the hash read with them:
+//! Cargo's files as the workspace reads them:
 //! a manifest ([`manifest`]), the lock ([`lock`]), both on a small reading
 //! of TOML that refuses what it cannot place with one error ([`Error`], by
 //! this path alone: §5d rule 11); the workspace's members found from its
@@ -9,10 +9,14 @@
 //! epochs read them ([`resolved`]), and what `cargo tree` answers they are
 //! read from ([`tree`]); Cargo's configuration, `.cargo/config.toml`, the
 //! keys the repository's configuration may hold each read strictly and
-//! every other line refused ([`configuration`]); and FNV-1a ([`fnv`]).
+//! every other line refused ([`configuration`]); and the checksum file of a
+//! crate laid as a directory source ([`vendored`]).
 //!
-//! A leaf, depending on nothing of this project (the architecture review's
-//! R9-4): the cache epochs' crate, `atomos-epoch`, reads the workspace with
+//! A leaf, depending on nothing of this project but two other leaves: the
+//! one reader of tab-separated values, `atomos-tsv`, which the resolved
+//! features are read and written by, and the one FNV-1a, `atomos-crc`'s,
+//! which their inputs are hashed by (the architecture review's R9-4;
+//! roadmap M0.296): the cache epochs' crate, `atomos-epoch`, reads the workspace with
 //! it beneath its closures on `atomos-graph`, and the CI's driver -- a fold
 //! of two locks, the resolved features' generator, the deps stage's hold
 //! on every configuration of Cargo's -- links it and no crate of the
@@ -20,18 +24,18 @@
 //! product does not; the image programs' build reads the configuration
 //! with it too, and hands it the processor baseline rather than have it
 //! link the baseline's crate. One reader of each file, one writer of the
-//! resolved features and one hash, for all of them (§5d rule 28).
+//! resolved features, for all of them (§5d rule 28).
 
 #![forbid(unsafe_code)]
 
 pub mod configuration;
-pub mod fnv;
 pub mod lock;
 pub mod manifest;
 pub mod members;
 pub mod resolved;
 mod toml;
 pub mod tree;
+pub mod vendored;
 
 use std::path::PathBuf;
 

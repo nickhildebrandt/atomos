@@ -34,7 +34,7 @@ use std::fmt;
 use super::system::Build;
 
 /// A build system's log of the checks its configuration ran.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Log {
     /// Autoconf's `config.log`: each test `configure` ran, a run-check's
     /// program and its exit status among them.
@@ -429,7 +429,14 @@ mod tests {
             Some(Log::Meson)
         );
         assert_eq!(Log::of(&build("cmake:\n  switches: []\n")), None);
-        assert_eq!(Log::of(&build("kernel:\n  switches: []\n")), None);
+        assert_eq!(
+            Log::of(&build(&format!(
+                "kernel:\n  configuration:\n    file: a.config\n    sha256: {}\n    from: \
+                 a\n  switches: []\n",
+                "0".repeat(64)
+            ))),
+            None
+        );
         assert_eq!(
             Log::of(&build("cargo:\n  directory: x\n  switches: []\n")),
             None

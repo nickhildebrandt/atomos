@@ -5,12 +5,12 @@
 //! It serves `org.freedesktop.Notifications`, `org.gtk.Notifications` and
 //! the shell's `de.ts13.atomos.Notifications1` on the session bus that
 //! `DBUS_SESSION_BUS_ADDRESS` names, and keeps what it holds in
-//! `$XDG_STATE_HOME/atomos/notifications` (`~/.local/state` where the
-//! variable is not set, or is set to a relative path, which the XDG Base
-//! Directory Specification says to ignore). The shell's interface answers
-//! the connection that owns `de.ts13.atomos.Shell` alone: the daemon asks
-//! the bus who does at its start and follows the bus's word of each change
-//! after. Who sent a notification it asks the bus and reads from `/proc`
+//! `atomos/notifications` in the person's state directory, as
+//! `atomos-directories` finds it (`$XDG_STATE_HOME`, else
+//! `~/.local/state`). The shell's interface answers the connection that
+//! owns `de.ts13.atomos.Shell` alone: the daemon asks the bus who does at
+//! its start and follows the bus's word of each change after. Who sent a
+//! notification it asks the bus and reads from `/proc`
 //! (`atomos_notifications::caller`).
 //!
 //! A change is written within a second of it and at most once a second
@@ -41,6 +41,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Kind, Message};
+use atomos_directories::{Base, Directories};
 use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
 use atomos_journal::Priority;
 use atomos_notifications::caller;
@@ -67,12 +68,9 @@ enum Error {
     /// No session bus is named.
     #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
     NoBus,
-    /// Neither an absolute `XDG_STATE_HOME` nor `HOME` is set.
-    #[error(
-        "neither an absolute XDG_STATE_HOME nor HOME is set: there is no place to keep the \
-         notifications"
-    )]
-    NoState,
+    /// The person's state directory is not known.
+    #[error("there is no place to keep the notifications")]
+    NoState(#[source] atomos_directories::Error),
     /// The bus failed.
     #[error(transparent)]
     Bus(#[from] connection::Error),
@@ -181,12 +179,9 @@ fn run() -> Result<Infallible, Error> {
     // what waits written.
     let signals = Signals::new(&[Signal::TERM, Signal::INT])?;
     let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(|_| Error::NoBus)?;
-    let state = std::env::var_os("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|home| Path::new(&home).join(".local/state")))
-        .ok_or(Error::NoState)?;
-    let path = record::path(&state);
+    let directories = Directories::of_this_process();
+    let state = directories.base(Base::State).map_err(Error::NoState)?;
+    let path = record::path(state);
     let store = record::load(&path).unwrap_or_else(|error| {
         say(
             Priority::Warning,

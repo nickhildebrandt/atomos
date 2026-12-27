@@ -38,9 +38,13 @@ use std::io::Write as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_directories::{Base, Directories};
+
 /// The CI's own directory under the user's state directory: never
-/// `atomos`, which is the product's (decision 0101).
-const DIRECTORY: &str = "atomos-ci";
+/// `atomos`, which is the product's (decision 0101). Its histories are
+/// kept in it, and the hardware's trends and captures
+/// (`crate::hardware::record::machine_state`).
+pub(crate) const DIRECTORY: &str = "atomos-ci";
 
 /// One run of something timed.
 #[derive(Debug, Clone, PartialEq)]
@@ -263,30 +267,25 @@ pub fn append(path: &Path, row: &Row) -> Result<(), Error> {
 }
 
 /// Where a history is kept, from what the environment says.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
     /// `ATOMOS_CI_HISTORY`: the directory itself, as a test or a person
     /// names it.
     pub named: Option<PathBuf>,
-    /// `XDG_STATE_HOME`, where it is absolute, as the specification asks.
-    pub state: Option<PathBuf>,
-    /// `HOME`.
-    pub home: Option<PathBuf>,
+    /// The user's directories, the state directory among them, by the one
+    /// reading of them (`atomos_directories`).
+    pub directories: Directories,
 }
 
 impl Places {
     /// What the environment says.
     #[must_use]
     pub fn from_environment() -> Self {
-        let path = |name| {
-            std::env::var_os(name)
-                .filter(|value| !value.is_empty())
-                .map(PathBuf::from)
-        };
         Self {
-            named: path("ATOMOS_CI_HISTORY"),
-            state: path("XDG_STATE_HOME"),
-            home: path("HOME"),
+            named: std::env::var_os("ATOMOS_CI_HISTORY")
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from),
+            directories: Directories::of_this_process(),
         }
     }
 
@@ -300,11 +299,9 @@ impl Places {
             return Ok(named.clone());
         }
         let state = self
-            .state
-            .clone()
-            .filter(|state| state.is_absolute())
-            .or_else(|| self.home.as_ref().map(|home| home.join(".local/state")))
-            .ok_or(Error::Homeless)?;
+            .directories
+            .base(Base::State)
+            .map_err(Error::Homeless)?;
         Ok(state.join(DIRECTORY).join(key))
     }
 }
@@ -330,20 +327,34 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// Neither `XDG_STATE_HOME` nor `HOME` is set.
-    #[error(
-        "no place for the history: neither ATOMOS_CI_HISTORY, an absolute XDG_STATE_HOME nor HOME is set"
-    )]
-    Homeless,
+    /// `ATOMOS_CI_HISTORY` is not set, and no state directory of the
+    /// user's is known.
+    #[error("no place for the history: ATOMOS_CI_HISTORY is not set")]
+    Homeless(#[source] atomos_directories::Error),
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use atomos_directories::{Directories, Variable};
     use proptest::prelude::*;
 
     use super::{Error, Places, Row, append, fields, read, read_file, rows, without_case};
+
+    /// The places of an environment that holds `named` as
+    /// `ATOMOS_CI_HISTORY`, `state` as `XDG_STATE_HOME` and `home` as
+    /// `HOME`, each unset where none.
+    fn places(named: Option<&str>, state: Option<&str>, home: Option<&Path>) -> Places {
+        Places {
+            named: named.map(PathBuf::from),
+            directories: Directories::of(|variable| match variable {
+                Variable::StateHome => state.map(Into::into),
+                Variable::Home => home.map(|home| home.as_os_str().to_owned()),
+                _ => None,
+            }),
+        }
+    }
 
     fn row(seconds: f64, name: &str) -> Row {
         Row {
@@ -509,11 +520,7 @@ mod tests {
     fn the_history_s_directories_are_made_the_user_s_alone_beside_atomos_s() {
         use std::os::unix::fs::PermissionsExt as _;
         let home = tempfile::tempdir().expect("a home of the test's own");
-        let places = Places {
-            named: None,
-            state: None,
-            home: Some(home.path().to_owned()),
-        };
+        let places = places(None, None, Some(home.path()));
         let directory = places.directory("machine").expect("a place");
         append(&directory.join("stages.tsv"), &row(1.0, "lint")).expect("kept");
         let mode = |path: &Path| {
@@ -551,35 +558,36 @@ mod tests {
 
     #[test]
     fn the_history_is_the_user_s_state_unless_named() {
-        let places = Places {
-            named: None,
-            state: Some(PathBuf::from("/var/state")),
-            home: Some(PathBuf::from("/home/u")),
-        };
+        let home = Some(Path::new("/home/u"));
         assert_eq!(
-            places.directory("abc").ok(),
+            places(None, Some("/var/state"), home).directory("abc").ok(),
             Some(PathBuf::from("/var/state/atomos-ci/abc"))
         );
-        let relative = Places {
-            state: Some(PathBuf::from("state")),
-            ..places.clone()
-        };
+        let relative = places(None, Some("state"), home);
         assert_eq!(
             relative.directory("abc").ok(),
             Some(PathBuf::from("/home/u/.local/state/atomos-ci/abc")),
             "a relative XDG_STATE_HOME is ignored, as the specification says"
         );
-        let named = Places {
-            named: Some(PathBuf::from("/h")),
-            ..places
-        };
+        let named = places(Some("/h"), Some("/var/state"), home);
         assert_eq!(named.directory("abc").ok(), Some(PathBuf::from("/h")));
         assert_eq!(
-            Places::default()
+            places(None, None, None)
                 .directory("abc")
-                .map_err(|error| error.to_string()),
-            Err(Error::Homeless.to_string())
+                .map_err(|error| atomos_error::said(&error)),
+            Err(
+                "no place for the history: ATOMOS_CI_HISTORY is not set: neither XDG_STATE_HOME \
+                 nor HOME names an absolute path"
+                    .to_owned()
+            )
         );
+        // A relative HOME is no home, as the specification says of every
+        // place it names (the one reading, atomos_directories).
+        let relative_home = places(None, None, Some(Path::new("home/u")));
+        assert!(matches!(
+            relative_home.directory("abc"),
+            Err(Error::Homeless(_))
+        ));
         let _ = Places::from_environment();
     }
 

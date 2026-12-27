@@ -12,7 +12,9 @@
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as its image says it, 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
 //! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]) where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the unit that starts the machine again is started on it once this ends -- 0; 0 where it is not counted, or renamed since; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
-//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]), which the unit its success starts is started on; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
+//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started, the restart into it not made, is taken so again, nothing written; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
+//! | `atomos-update admission` | `atomos-update-admission.service` on a server of a site's cluster, the writer's success, where it left a reason to start the machine again, as a user of the moment with k3s's client of etcd as its credentials and the loopback alone (roadmap M5.244) | says how the restart stands in `/run/atomos-update-admission/standing` as it goes; 0 where a version the administrator risked the quorum for is written, said as a warning, or where its restart is admitted ([`crate::quorum`]) -- the unit that starts the machine again started on its success; 1 where it is not within one start of k3s, the cluster's turn given back and the refusal said at the highest priority with the counts and what to do: the version stays laid, and the next push of it restarts the machine |
+//! | `atomos-update rejoin` | `atomos-update-rejoin.service` on a server of a site's cluster where versions are pushed, at every start once k3s started, as the admission's user and with its credentials | says how its look stands in `/run/atomos-update-rejoin/standing`; its member back and the others keeping the quorum without it, the cluster's turn given back; 0 either way, said: a cluster not whole within one start of k3s is no fault of this machine's |
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
@@ -255,6 +257,24 @@ pub const MODES: &[Mode] = &[
         starter: Starter::Unit,
         says_held: true,
         run: |machine, _, _, _, _| trial(machine),
+    },
+    Mode {
+        words: &["admission"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |machine, context, _, _, _| crate::quorum::admission(machine, context),
+    },
+    Mode {
+        words: &["rejoin"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |machine, context, _, _, _| crate::quorum::rejoin(machine, context),
+    },
+    Mode {
+        words: &["renew"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |_, context, _, _, _| crate::quorum::renewal(context),
     },
     Mode {
         words: &["marked-good"],
@@ -1574,7 +1594,7 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
             match written {
                 Ok(written) => {
                     said_written(&written);
-                    restarted_into(machine, written.version)
+                    restarted_into(machine, written.version, on_quorum(machine, pushed))
                 }
                 // Blocked by the velocity brake: said at the highest
                 // priority with how it is released, and refused -- nothing
@@ -1609,14 +1629,58 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
     }
 }
 
+/// The reason a version written leaves to start the machine again into it:
+/// on a server of a cluster, as the administrator's word on the cluster's
+/// quorum says, asked of `pushed` (roadmap M5.244) -- [`Restart::Risked`]
+/// where they risk it, and [`Restart::Written`], the restart admitted by
+/// the quorum, where they keep it, or the word is not had, said; on any
+/// other machine, [`Restart::Written`].
+fn on_quorum(machine: &Machine, pushed: &dyn source::Source) -> Restart {
+    if machine
+        .settings()
+        .map_or(true, |settings| settings.cluster.is_none())
+    {
+        return Restart::Written;
+    }
+    restart_by_word(source::bounded(pushed, &source::Request::Quorum, 16))
+}
+
+/// The reason [`on_quorum`] leaves for the administrator's word `word`, as
+/// it was had.
+fn restart_by_word(word: Result<Vec<u8>, std::io::Error>) -> Restart {
+    match word.map(|word| crate::push::OnQuorum::read(&word)) {
+        Ok(Some(crate::push::OnQuorum::Risked)) => Restart::Risked,
+        Ok(Some(crate::push::OnQuorum::Kept)) => Restart::Written,
+        Ok(None) => {
+            say(
+                Priority::Warning,
+                "the administrator's word on the cluster's quorum is none: the restart is \
+                 admitted by the quorum",
+            );
+            Restart::Written
+        }
+        Err(error) => {
+            say(
+                Priority::Warning,
+                format_args!(
+                    "the administrator's word on the cluster's quorum was not had -- {} -- so the \
+                     restart is admitted by the quorum",
+                    atomos_error::said(&error)
+                ),
+            );
+            Restart::Written
+        }
+    }
+}
+
 /// The verdict on `version`, written: the reason the machine starts again
-/// into it left for the unit that does once the writer ended
-/// ([`Restart::Written`]), 0 -- and where it could not be left, a failure
-/// said, 1: the version is in place, and the machine starts it at its next
-/// start alone.
-fn restarted_into(machine: &Machine, version: String) -> (Verdict, u8) {
+/// into it, `reason` ([`Restart::Written`] or [`Restart::Risked`]), left
+/// for the unit that does once the writer ended, 0 -- and where it could
+/// not be left, a failure said, 1: the version is in place, and the
+/// machine starts it at its next start alone.
+fn restarted_into(machine: &Machine, version: String, restart: Restart) -> (Verdict, u8) {
     let reason = format!("{version} is written: the machine starts again into it, on trial");
-    match machine.restart_for(Restart::Written, &reason) {
+    match machine.restart_for(restart, &reason) {
         Ok(()) => (Verdict::Written { version }, 0),
         Err(error) => {
             let said = format!(
@@ -1667,7 +1731,10 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
         } else {
             crate::report::Boot::Good
         };
+        let cluster = settings.cluster.as_deref();
         Ok(crate::report::Report {
+            admission: crate::quorum::admission_standing(machine, cluster)?,
+            rejoin: crate::quorum::rejoin_standing(machine, cluster)?,
             project: settings.project,
             machine: settings.machine,
             version,
@@ -1722,9 +1789,30 @@ mod tests {
 
     use super::{
         MODES, Mode, Starter, Unbraked, blocked_said, clock, marked_good_judged,
-        outstanding_judged, passed_said, said_held, started_by, unconnected,
+        outstanding_judged, passed_said, restart_by_word, said_held, started_by, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
+    use crate::machine::Restart;
+
+    #[test]
+    fn the_administrator_s_word_on_the_quorum_risks_it_only_where_it_says_so() {
+        // Requirement: roadmap M5.244 -- a restart is admitted by the quorum
+        // unless the administrator risks it by its named option. Technique:
+        // equivalence partitioning over the word as it was had: risked,
+        // kept, another word, none, and not had. Oracle: the reason left.
+        for (word, reason) in [
+            (Ok(b"risked\n".to_vec()), Restart::Risked),
+            (Ok(b"kept\n".to_vec()), Restart::Written),
+            (Ok(b"maybe\n".to_vec()), Restart::Written),
+            (Ok(Vec::new()), Restart::Written),
+            (
+                Err(std::io::ErrorKind::ConnectionReset.into()),
+                Restart::Written,
+            ),
+        ] {
+            assert_eq!(restart_by_word(word), reason);
+        }
+    }
 
     /// One entry a journal was told: its priority, text, catalogue
     /// message's name and fields.

@@ -77,7 +77,7 @@ WITNESS_WITHIN=1800
 # dpkg-shlibdeps reads from its ELF ($auto), and nothing the image programs
 # alone link. cargo-deb leaves libgcc-s1 out,
 # which libc6 depends on. A library linked anew changes this list on purpose.
-DEPENDS="libc6 libjemalloc2 liblzma5 libssl3t64 libzstd1 zlib1g"
+DEPENDS="libbz2-1.0 libc6 libjemalloc2 liblzma5 libssl3t64 libzstd1 zlib1g"
 # The programs, by their names: ci/release-flags.sh's one list.
 # shellcheck source=ci/release-flags.sh
 . "$REPO_ROOT/ci/release-flags.sh"

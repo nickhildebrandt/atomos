@@ -64,6 +64,15 @@ build:
 # The regression suite skips its live tests (real filters loaded into the
 # test process) unless a test type is named (tests/regression:895-902,
 # 1188); naming every type the release has runs them all.
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4148,4154"]
 check:
   command: [make, check, "LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live"]
 outputs:

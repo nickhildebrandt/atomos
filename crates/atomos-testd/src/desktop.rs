@@ -42,6 +42,7 @@ use std::path::{Component, Path, PathBuf};
 use atomos_desktop_entry::entry::GROUP;
 use atomos_desktop_entry::exec;
 use atomos_desktop_entry::keyfile::{self, KeyFile, Value};
+use atomos_directories::Directories;
 use atomos_pdf_font::substitute::{Request, Script, SystemFonts};
 
 use crate::answer::Answer;
@@ -148,28 +149,14 @@ impl Dirs {
     /// As the base directory specification gives them, of the daemon's own
     /// environment.
     fn of_the_environment() -> Self {
-        Self::of(
-            std::env::var("XDG_CONFIG_DIRS").ok(),
-            std::env::var("XDG_DATA_DIRS").ok(),
-        )
+        Self::of(&Directories::of_this_process())
     }
 
-    /// Of the variables' values `config` and `data`: each where it is set
-    /// and not empty, its default otherwise, and of each only the absolute
-    /// directories, as the specification has a relative one ignored.
-    fn of(config: Option<String>, data: Option<String>) -> Self {
-        let dirs = |set: Option<String>, default: &str| -> Vec<PathBuf> {
-            set.filter(|value| !value.is_empty())
-                .as_deref()
-                .unwrap_or(default)
-                .split(':')
-                .filter(|dir| dir.starts_with('/'))
-                .map(PathBuf::from)
-                .collect()
-        };
+    /// The system's configuration and data directories of `directories`.
+    fn of(directories: &Directories) -> Self {
         Self {
-            config: dirs(config, "/etc/xdg"),
-            data: dirs(data, "/usr/local/share:/usr/share"),
+            config: directories.config_directories().to_vec(),
+            data: directories.data_directories().to_vec(),
         }
     }
 
@@ -427,8 +414,10 @@ fn folded(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
+    use atomos_directories::{Directories, Variable};
     use atomos_pdf_font::substitute::Script;
 
     use super::{ANY, Dirs, Found, about, folded, judged, opens_in, resolved, whole};
@@ -630,15 +619,18 @@ mod tests {
 
     #[test]
     fn the_directories_are_the_environment_s_or_the_specification_s() {
-        assert_eq!(Dirs::of(None, None), standard());
-        assert_eq!(
-            Dirs::of(Some(String::new()), Some(String::new())),
-            standard()
-        );
-        let set = Dirs::of(
-            Some("/etc/atomos-xdg:relative".to_owned()),
-            Some("/opt/share".to_owned()),
-        );
+        let of = |config: Option<&str>, data: Option<&str>| {
+            Dirs::of(&Directories::of(|variable| match variable {
+                Variable::ConfigDirectories => config.map(OsString::from),
+                Variable::DataDirectories => data.map(OsString::from),
+                _ => None,
+            }))
+        };
+        assert_eq!(of(None, None), standard());
+        assert_eq!(of(Some(""), Some("")), standard());
+        // A list of relative entries alone is as empty: the defaults.
+        assert_eq!(of(Some("xdg"), Some("share:local")), standard());
+        let set = of(Some("/etc/atomos-xdg:relative"), Some("/opt/share"));
         assert_eq!(set.config, [PathBuf::from("/etc/atomos-xdg")]);
         assert_eq!(set.data, [PathBuf::from("/opt/share")]);
         assert_eq!(

@@ -44,6 +44,7 @@ fn any_reach() -> impl Strategy<
             Network::Kernel,
             Network::Link,
             Network::Ipv4,
+            Network::Loopback,
             Network::KernelAndUnix,
             Network::Local {
                 networks: &LOCAL_NETWORKS,

@@ -9,6 +9,10 @@ use crate::{
     Kind, Mounting, Network, Pids, ProgramManifest, Root, SystemCalls, User,
 };
 
+/// The loopback's network, as `IPAddressAllow=` reads it: every address the
+/// kernel holds to the loopback's interface ([`Network::Loopback`]).
+const LOOPBACK: &str = "127.0.0.0/8";
+
 /// A program's walls, as its unit says them: compiled from its manifest
 /// alone ([`ProgramManifest::walls`]), the one way to them.
 #[derive(Debug, Clone, Copy)]
@@ -113,6 +117,11 @@ impl Walls<'_> {
                 .chain(groups.iter().map(ToString::to_string))
                 .collect();
             lines.push(format!("IPAddressAllow={}", allowed.join(" ")));
+        } else if self.program.network == Network::Loopback {
+            // The loopback's whole network, as the kernel holds every
+            // address of it to the loopback's interface.
+            lines.push("IPAddressDeny=any".to_owned());
+            lines.push(format!("IPAddressAllow={LOOPBACK}"));
         } else if !self.program.network.reaches_ip() {
             lines.push("IPAddressDeny=any".to_owned());
         }

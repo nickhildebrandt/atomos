@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Error};
+use atomos_directories::{Base, Directories};
 use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
@@ -744,7 +745,7 @@ fn completion(shell: ShellName) {
 /// instead: a name there that every user can predict is one another user can
 /// make first, and fill with results this build would then serve.
 pub(crate) fn default_cache() -> Result<PathBuf, Error> {
-    cache_under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
+    cache_under(Directories::of_this_process().base(Base::Cache))
 }
 
 /// Where results are kept: where `--cache` says, or [`default_cache`].
@@ -759,20 +760,12 @@ pub(crate) fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf, Error> {
     }
 }
 
-/// [`default_cache`], from what the two variables say.
-fn cache_under(
-    cache_home: Option<std::ffi::OsString>,
-    home: Option<std::ffi::OsString>,
-) -> Result<PathBuf, Error> {
-    let absolute = |value: Option<std::ffi::OsString>| {
-        value.map(PathBuf::from).filter(|path| path.is_absolute())
-    };
-    let base = absolute(cache_home)
-        .or_else(|| absolute(home).map(|home| home.join(".cache")))
-        .context(
-            "neither XDG_CACHE_HOME nor HOME says where this user's cache is; --cache names a \
-             directory for it",
-        )?;
+/// [`default_cache`], beneath the user's cache directory `cache_home`
+/// (`atomos_directories`), where one is known.
+fn cache_under(cache_home: Result<&Path, atomos_directories::Error>) -> Result<PathBuf, Error> {
+    let base = cache_home.context(
+        "this user's cache is nowhere atomos knows of; --cache names a directory for it",
+    )?;
     // The root of all four -- `steps`, `blobs`, `packages`, `sandbox` -- which
     // the cache and the sandbox name for themselves.
     Ok(base.join("atomos"))
@@ -1275,6 +1268,8 @@ mod tests {
     //! What this program reads and refuses itself: the init it puts inside
     //! an image, and the commands and caches it is handed.
 
+    use atomos_directories::{Base, Directories, Variable};
+
     use super::{
         Wanted, built, cache_root, cache_under, pages_into, said_refused, shipped_program,
     };
@@ -1595,22 +1590,30 @@ mod tests {
 
     #[test]
     fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {
-        let given = |value: &str| Some(std::ffi::OsString::from(value));
+        let given = |value: &'static str| Some(std::ffi::OsString::from(value));
+        let under = |cache_home: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>| {
+            let directories = Directories::of(|variable| match variable {
+                Variable::CacheHome => cache_home.clone(),
+                Variable::Home => home.clone(),
+                _ => None,
+            });
+            cache_under(directories.base(Base::Cache))
+        };
         assert_eq!(
-            cache_under(given("/var/cache/me"), given("/home/me")).expect("said"),
+            under(given("/var/cache/me"), given("/home/me")).expect("said"),
             std::path::Path::new("/var/cache/me/atomos")
         );
         // Empty, or not an absolute path, says nothing: not the directory
         // the command was run in.
         for unsaid in ["", "relative/cache"] {
             assert_eq!(
-                cache_under(given(unsaid), given("/home/me")).expect("from HOME"),
+                under(given(unsaid), given("/home/me")).expect("from HOME"),
                 std::path::Path::new("/home/me/.cache/atomos")
             );
         }
         // And with neither, a refusal: a name in the temporary directory is
         // one another user can make first.
-        let said = format!("{:#}", cache_under(None, given("")).expect_err("refused"));
+        let said = format!("{:#}", under(None, given("")).expect_err("refused"));
         assert!(said.contains("--cache"), "{said}");
     }
 

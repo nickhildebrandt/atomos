@@ -43,6 +43,8 @@ members = [
     "crates/atomos-mounts",
     "crates/atomos-backup-moment",
     "crates/atomos-recipe",
+    "crates/atomos-base-line",
+    "crates/atomos-recipe-runner",
     "crates/atomos-release-index",
     "crates/atomos-yaml",
     "crates/atomos-test-world",
@@ -75,6 +77,7 @@ members = [
     "crates/atomos-ntp",
     "crates/atomos-time",
     "crates/atomos-time-interface",
+    "crates/atomos-etcd",
     "crates/atomos-hardware",
     "crates/atomos-brake",
     "crates/atomos-ledger",
@@ -256,6 +259,8 @@ members = [
     "crates/atomos-acme",
     "crates/atomos-doc-model",
     "crates/atomos-ecosystem",
+    "crates/atomos-tsv",
+    "crates/atomos-directories",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -526,6 +531,7 @@ atomos-escl-simulator = { path = "crates/atomos-escl-simulator", version = "0.1.
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-error = { path = "crates/atomos-error", version = "0.1.0" }
+atomos-etcd = { path = "crates/atomos-etcd", version = "0.1.0" }
 atomos-catalogue = { path = "crates/atomos-catalogue", version = "0.1.0" }
 atomos-event-loop = { path = "crates/atomos-event-loop", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
@@ -607,6 +613,8 @@ atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-backup-moment = { path = "crates/atomos-backup-moment", version = "0.1.0" }
 atomos-kernel-modules = { path = "crates/atomos-kernel-modules", version = "0.1.0" }
 atomos-recipe = { path = "crates/atomos-recipe", version = "0.1.0" }
+atomos-base-line = { path = "crates/atomos-base-line", version = "0.1.0" }
+atomos-recipe-runner = { path = "crates/atomos-recipe-runner", version = "0.1.0" }
 atomos-release-index = { path = "crates/atomos-release-index", version = "0.1.0" }
 atomos-register = { path = "crates/atomos-register", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
@@ -640,6 +648,7 @@ atomos-toolchain-file = { path = "crates/atomos-toolchain-file", version = "0.1.
 atomos-attestation = { path = "crates/atomos-attestation", version = "0.1.0" }
 atomos-intake = { path = "crates/atomos-intake", version = "0.1.0" }
 atomos-git-configuration = { path = "crates/atomos-git-configuration", version = "0.1.0" }
+atomos-tsv = { path = "crates/atomos-tsv", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-report-oracles = { path = "crates/atomos-report-oracles", version = "0.1.0" }
 atomos-suite-report = { path = "crates/atomos-suite-report", version = "0.1.0" }
@@ -702,6 +711,7 @@ atomos-user-database = { path = "crates/atomos-user-database", version = "0.1.0"
 atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0" }
 atomos-statistics = { path = "crates/atomos-statistics", version = "0.1.0" }
 atomos-cbor = { path = "crates/atomos-cbor", version = "0.1.0" }
+atomos-directories = { path = "crates/atomos-directories", version = "0.1.0" }
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

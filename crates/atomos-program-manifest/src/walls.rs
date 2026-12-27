@@ -114,6 +114,14 @@ pub enum Network {
     /// reaches, which are IPv4 alone (Q-570), and what a resolver is, which
     /// asks and answers over IPv4. No IPv6, and no packet socket.
     Ipv4,
+    /// This machine's own loopback alone, over IPv4: the machine's network
+    /// namespace, local sockets and IPv4's, every address but the
+    /// loopback's held by the kernel (`IPAddressDeny=any`,
+    /// `IPAddressAllow=127.0.0.0/8`) -- what a client of a service the
+    /// machine serves itself on 127.0.0.1 alone is: the updater's
+    /// admission of a restart, which asks the cluster's etcd on the server
+    /// (roadmap M5.244). No other address, no IPv6, and no packet socket.
+    Loopback,
     /// The local networks alone, over IPv4 and IPv6: the machine's network
     /// namespace, local sockets and IP's, every address held by the kernel
     /// to `networks` and `groups` (`IPAddressDeny=any`, `IPAddressAllow=`
@@ -569,7 +577,7 @@ impl Network {
     pub fn reaches_ip(self) -> bool {
         matches!(
             self,
-            Self::Internet | Self::Link | Self::Ipv4 | Self::Local { .. }
+            Self::Internet | Self::Link | Self::Ipv4 | Self::Loopback | Self::Local { .. }
         )
     }
 
@@ -591,7 +599,7 @@ impl Network {
                 AddressFamily::Inet,
                 AddressFamily::Packet,
             ],
-            Self::Ipv4 => &[AddressFamily::Unix, AddressFamily::Inet],
+            Self::Ipv4 | Self::Loopback => &[AddressFamily::Unix, AddressFamily::Inet],
             Self::KernelAndUnix => &[AddressFamily::Unix, AddressFamily::Netlink],
         }
     }

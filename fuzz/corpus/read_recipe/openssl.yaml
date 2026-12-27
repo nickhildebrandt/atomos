@@ -147,6 +147,18 @@ build:
       - disable: dtls1-method
         verified_in: ["Configure:422,565-569"]
         reason: {decision: D-20261213-0000-11}
+profile:
+  # Tuning row (M24.55): its Configure's own -O3 for its target, which the
+  # environment's CFLAGS would replace (Configure:1463-1496). The first
+  # measurement basebuildplan section 5.2 names (row 4: openssl speed for
+  # ML-KEM, ML-DSA and the curves) is not taken yet; measurement 0218 found
+  # no difference of the processor's level the noise resolves.
+  kept: "its project's release: its Configure's -O3; its first measurement (row 4) is not taken, and nothing departs without one"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O3]
+    verified_in: ["Configurations/10-main.conf:679-685,705-706,888-889", "Configure:1463-1496"]
 check:
   command: [make, test]
 outputs:

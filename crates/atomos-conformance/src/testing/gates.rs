@@ -94,7 +94,7 @@ type Place = (usize, usize);
 /// filter, one of `atomos-b` with one.
 const GROUPS: (&str, &str) = (
     ORACLES,
-    "# The groups.\natomos-a\tmsgfmt\tmsgfmt compiles the catalogues\natomos-b\t/usr/bin/zdump unshare\tfilter: the_zone_\twhy\n",
+    "# The groups.\n# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\natomos-a\tmsgfmt\tmsgfmt compiles the catalogues\natomos-b\t/usr/bin/zdump unshare\tfilter: the_zone_\twhy\n",
 );
 
 /// The rule.
@@ -186,7 +186,10 @@ pub(crate) const RULE: Rule = Rule {
         },
         Case {
             name: "an oracle group without its columns, and no groups at all",
-            files: &[(ORACLES, "atomos-a\tmsgfmt\n")],
+            files: &[(
+                ORACLES,
+                "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\natomos-a\tmsgfmt\n",
+            )],
             links: &[],
         },
         Case {
@@ -204,7 +207,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     ORACLES,
-                    "atomos-a\tmsgfmt\t-\natomos-b\tnft\tthe tool reads it\n\
+                    "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+                     atomos-a\tmsgfmt\t-\natomos-b\tnft\tthe tool reads it\n\
                      atomos-c\tip\tthe tool reads it\n",
                 ),
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
@@ -242,6 +246,17 @@ pub(crate) const RULE: Rule = Rule {
                      fn p_q_r() {}\n\n#[test]\n\
                      #[cfg_attr(unix, cfg_attr(feature = \"kms\", ignore))]\nfn s_t_u() {}\n",
                 ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "oracle groups whose header declares other columns",
+            files: &[
+                (
+                    ORACLES,
+                    "# kind: data\n# columns:\tcrate\tprograms\twhy\natomos-a\tmsgfmt\twhy\n",
+                ),
+                ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
         },
@@ -335,7 +350,7 @@ pub(crate) fn is_oracle_reason(reason: &str) -> bool {
 /// The oracle groups of `tree`, and the findings for a row that lacks a
 /// column, for one that gives no reason or another's, or for the list's
 /// absence.
-fn groups(tree: &Tree) -> (Vec<Group<'_>>, Vec<Finding>) {
+fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
     let Some(bytes) = tree.file(ORACLES) else {
         return (
             Vec::new(),
@@ -350,27 +365,27 @@ fn groups(tree: &Tree) -> (Vec<Group<'_>>, Vec<Finding>) {
             }],
         );
     };
+    let said = |line: usize, message: String| Finding {
+        path: ORACLES.to_owned(),
+        line,
+        column: 0,
+        rule: ID,
+        message,
+    };
+    let listed = match std::str::from_utf8(bytes) {
+        Ok(text) => rows(text).map_err(|undeclared| atomos_error::said(&undeclared)),
+        Err(why) => Err(format!(
+            "is no UTF-8 text ({why}): write the oracle groups as text"
+        )),
+    };
+    let listed = match listed {
+        Ok(listed) => listed,
+        Err(message) => return (Vec::new(), vec![said(0, message)]),
+    };
     let mut groups = Vec::new();
     let mut findings = Vec::new();
-    let text = std::str::from_utf8(bytes).unwrap_or_else(|why| {
-        findings.push(Finding {
-            path: ORACLES.to_owned(),
-            line: 0,
-            column: 0,
-            rule: ID,
-            message: format!("is no UTF-8 text ({why}): write the oracle groups as text"),
-        });
-        ""
-    });
-    let mut given: BTreeMap<&str, usize> = BTreeMap::new();
-    for row in rows(text) {
-        let said = |line: usize, message: String| Finding {
-            path: ORACLES.to_owned(),
-            line,
-            column: 0,
-            rule: ID,
-            message,
-        };
+    let mut given: BTreeMap<String, usize> = BTreeMap::new();
+    for row in listed {
         let group = match row {
             Row::Group(group) => group,
             Row::Malformed(line) => {
@@ -398,7 +413,7 @@ fn groups(tree: &Tree) -> (Vec<Group<'_>>, Vec<Finding>) {
                 ),
             ));
         } else {
-            given.insert(why, group.line);
+            given.insert(why.to_owned(), group.line);
         }
         groups.push(group);
     }
@@ -677,9 +692,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
             match found {
                 Some(found) => {
                     let (_, crate_name) = crate_of(path);
-                    let named = groups
-                        .iter()
-                        .any(|group| group.crate_name == crate_name && name.contains(group.filter));
+                    let named = groups.iter().any(|group| {
+                        group.crate_name == crate_name && name.contains(group.filter.as_str())
+                    });
                     if found == Form::Oracle && !named {
                         findings.push(finding(
                             path,
@@ -763,13 +778,25 @@ mod tests {
     /// files.
     #[test]
     fn each_breaker_is_found_as_the_legacy_check_found_it() {
+        let found: Vec<Vec<String>> = RULE
+            .breakers
+            .iter()
+            .filter(|case| !case.name.starts_with(BUDGET_BREAKER))
+            .map(|case| found(&case.tree()))
+            .collect();
+        assert_eq!(found, found_by_the_legacy_check());
+    }
+
+    /// What `check_test_gates` found for each breaker but the budget's, in
+    /// the breakers' order.
+    fn found_by_the_legacy_check() -> Vec<Vec<String>> {
         let lib = "crates/atomos-a/src/lib.rs";
         let list = "ci/ignore-reasons.tsv";
         let gate = "gates by a feature below the file's first item: gate the whole file, \
                     #![cfg(feature = \"...\")] at its head, or a harness = false target with \
                     required-features";
         let shrinks = "take the row out, the list only shrinks";
-        let expected: Vec<Vec<String>> = vec![
+        vec![
             vec![
                 said(
                     &format!("{lib}:4:5"),
@@ -822,7 +849,7 @@ mod tests {
             vec![said("crates/atomos-a/tests/qemu.rs:3:3", gate)],
             vec![
                 said(
-                    "ci/oracles.tsv:1:0",
+                    "ci/oracles.tsv:3:0",
                     "is no oracle group: write <crate>, a tab, the programs, a tab, `filter: ` and \
                      the filter and a tab where it names some tests, why",
                 ),
@@ -843,23 +870,21 @@ mod tests {
             )],
             vec![
                 said(
-                    "ci/oracles.tsv:1:0",
+                    "ci/oracles.tsv:3:0",
                     "gives its group no reason: say what its programs hold the tests to",
                 ),
                 said(
-                    "ci/oracles.tsv:3:0",
-                    "gives the reason line 2 gives: say what this group's programs hold its \
+                    "ci/oracles.tsv:5:0",
+                    "gives the reason line 4 gives: say what this group's programs hold its \
                      tests to, as no other group says it",
                 ),
             ],
-        ];
-        let found: Vec<Vec<String>> = RULE
-            .breakers
-            .iter()
-            .filter(|case| !case.name.starts_with(BUDGET_BREAKER))
-            .map(|case| found(&case.tree()))
-            .collect();
-        assert_eq!(found, expected);
+            vec![said(
+                "ci/oracles.tsv:0:0",
+                "declares the columns `crate programs why`, where its reader reads `crate \
+                 programs [filter:] why`",
+            )],
+        ]
     }
 
     /// The name the breaker of the performance budget's form begins with.
@@ -962,7 +987,8 @@ mod tests {
         let mut tree = Tree::new();
         tree.insert(
             "ci/oracles.tsv",
-            "atomos-a\tmsgfmt\tthe catalogues\natomos-b\tnft\tfilter: rules_\tthe rules\n\
+            "# kind: data\n# columns:\tcrate\tprograms\t[filter:]\twhy\n\
+             atomos-a\tmsgfmt\tthe catalogues\natomos-b\tnft\tfilter: rules_\tthe rules\n\
              atomos-c\tip\trules_\tthe routes\natomos-d\tip\tfilter: \tthe links\n\
              atomos-e\tip\tfilter: a\tthe names\textra\n",
         );
@@ -979,9 +1005,9 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "ci/oracles.tsv:3:0",
-                "ci/oracles.tsv:4:0",
-                "ci/oracles.tsv:5:0"
+                "ci/oracles.tsv:5:0",
+                "ci/oracles.tsv:6:0",
+                "ci/oracles.tsv:7:0"
             ],
             "{found:?}"
         );

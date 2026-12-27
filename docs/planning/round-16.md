@@ -297,6 +297,14 @@ project by default, or on one machine.
   `atomos install`, the live image (which carries everything) or the build
   service, onto a pool made for them. This replaces "container images baked
   into the image".
+  *(Changed 2026-12-27 (imagestorerecord; D-20261225-0911, [decision
+  0371](../decisions/0371-the-image-store.md) point 1): the Management
+  Plane's container images -- atomos's own and the makers' it runs -- are
+  delivered in the system slot, updated and rolled back with it, now that
+  the system is no longer loaded into memory ([decision
+  0061](../decisions/0061-the-system-on-partitions-of-its-own.md)); a
+  person's images come through the site's image store; the pool made for
+  large data keeps virtual machines' disk images.)*
 - Guest images build in parallel with a shared cache.
 
 ## Identity
@@ -385,6 +393,13 @@ project by default, or on one machine.
 - **A local registry**: the build service fetches every container image once,
   verifies it, and serves it to all machines; machines never pull from the
   internet.
+  *(Changed 2026-12-27 (imagestorerecord; D-20261225-0859, D-20261225-0911,
+  Q-709, [decision 0371](../decisions/0371-the-image-store.md)): the build
+  service still fetches and verifies each image once, and the machines are
+  served by an image store at every site with k3s, the site relay's
+  read-only OCI endpoint, pre-staged from the build service before each
+  wave, a cache never exposed to people and never pushed into; the
+  Management Plane's own images come in the system slot instead.)*
 - **Remote attestation**: every machine regularly proves with its TPM that it
   runs exactly the published image; Grafana shows verified or an alarm;
   machines without a (v)TPM show "not verifiable", warned by risk.
@@ -513,7 +528,8 @@ An A-to-Z review of the plan, each point taken by the owner:
 4. Built-in upgrade paths of the cluster software (above).
 5. The build service as the crown jewel: TPM key, transparency log, set up
    at installation (above).
-6. The local registry (above).
+6. The local registry (above; the image store of [decision
+   0371](../decisions/0371-the-image-store.md) since 2026-12-27).
 7. Remote attestation (above).
 8. Restore drills (above).
 9. Firmware updates (above).

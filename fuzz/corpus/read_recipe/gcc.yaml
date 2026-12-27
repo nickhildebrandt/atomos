@@ -181,6 +181,16 @@ build:
             announced: https://ftp.gnu.org/gnu/mpc/
         verified_in: [contrib/download_prerequisites:32, gcc/doc/install.texi:438-487]
 profile:
+  # Tuning row (M24.55): the compiler of the line's toolchain, whose
+  # processor time is the release build's alone; basebuildplan section 5.2
+  # names no measurement for it.
+  kept: "its project's release: Autoconf's -O2 and its C runtime libraries' -O2; no measurement is named for a build tool of the toolchain"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace; its C
+  # runtime libraries' (CFLAGS_FOR_TARGET) take -O2 from it.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:5036,5042", configure:3004-3013]
   constraints:
     # Zeroing the unwinder's context at the line's level asks for a stack
     # aligned to 32 bytes, which a function that returns by

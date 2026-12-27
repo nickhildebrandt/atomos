@@ -4,9 +4,9 @@
 //! its own (§5d rule 36): its signals' handlers, its mask of permissions,
 //! the descriptors it hands on, the orphans it takes in, the end of its
 //! parent it hears, and the user and network namespaces it enters, whose
-//! loopback it brings up. A test of a harness runs beside others on threads
-//! of one process; this is a program of its own, run once, that panics on
-//! the first claim that fails.
+//! loopback it brings up. A test of a harness runs beside others on
+//! threads of one process; this is a program of its own, run once, that
+//! panics on the first claim that fails.
 
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::net::UdpSocket;

@@ -2032,6 +2032,11 @@ mod tests {
              atomos-login alone links, whatever a row permits",
         ),
         (
+            "C-CRATES-2",
+            "a table whose header declares other columns",
+            "declares the columns `crate [uses:] why`, where its reader reads `crate [links:] why`",
+        ),
+        (
             "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",

@@ -12,7 +12,9 @@ F5 from the owner's words; §6 is built, M3.149, the projecttests1 block ·
 **Rows:** M3.149 -- M3.162 (each
 enters the roadmap with its block), M3.175 · **Paragraphs:**
 §4, §5, §6, §7, §10, §13a, §15.9 · **Amended by:**
-[0311](0311-no-plugins-and-no-webassembly.md) (a plugin's tests)
+[0311](0311-no-plugins-and-no-webassembly.md) (a plugin's tests),
+[0371](0371-the-image-store.md) (a person's suites and software as
+finished container images, Q-709)
 
 > **Amended 2026-12-23** (Nick, voice, 01:40, D-20261223-0140): the
 > database client is Diesel on Debian's libpq, no client of atomos's own;
@@ -61,7 +63,8 @@ adding a second one** (one way, no relocation):
   filtersets (M0.76, Q-566), the image's coverage of the configuration beside
   the code's (M0.30, Q-333), the restore test before publication (M10.23,
   Q-386), atomos Migrations' rehearsal in `atomos test` (M16.3), local modules
-  building people's own software (M5.34), the API standard's fuzzing from the
+  building people's own software (M5.34; dropped 2026-12-23, and ended for
+  a person's software by Q-709 on 2026-12-26), the API standard's fuzzing from the
   description (M0.35), the catalogue's planned kinds -- `journal`, `socket`,
   `mtu`, `throughput`, `time`, `container`, `hardware` (decided.md "The
   test foundation", `docs/planning/tests.md`) -- and, for the user's own
@@ -226,8 +229,8 @@ upgrade tests, the newest real backup restored (Q-386).
 | Where | What | State |
 | --- | --- | --- |
 | The test world of one machine or a project, in QEMU, on its segments, with the prober | every claim and test; breakers; disturbances | built (router pairs, bonds, shared PPPoE not yet) |
-| **Machines of the test world alone** (M3.153, F3) | a client that runs people's own suites -- pytest, Playwright, k6, Go tests -- against the machines under test | built (M3.153, 2026-12-24); compiled suites alone until the owner decides whether an image nothing delivers may carry an interpreter |
-| The local module's build sandbox (M3.156) | people's unit and property tests, the replay of their fuzz corpora | proposed, after M5.34 |
+| **Machines of the test world alone** (M3.153, F3) | a client that runs people's own suites against the machines under test; each suite its own finished container image, run as a workload of the test world (M3.302; amended 2026-12-27, Q-709) | built in part (M3.153, 2026-12-24): the test world's machines and the compiled suites they run; a suite as its own finished image, M3.302 |
+| The local module's build sandbox (M3.156) | dropped (2026-12-24, after M5.34; 2026-12-27, Q-709: atomos never builds a person's software) | -- |
 | The plane's Jobs (M9.50) | the same `atomos test`, run by the Management Plane before a publication | decided |
 | A kept test world (M3.161) | the inner loop: changed tests asked again without a boot | proposed, after M3.67 and primitives' F4 (a) |
 
@@ -331,13 +334,15 @@ of a project's run.
 
 ### 7. People's code is tested where it is built, and its interfaces where they run
 
-- **In the module's build** (M3.156, after M5.34): a local module names the
-  command that runs its software's tests in the build sandbox -- `cargo
-  test`, `pytest`, `go test` -- and its `report`; property tests are the
-  person's framework's (proptest, Hypothesis, QuickCheck, jqwik, Go's
-  fuzzing seeds); **fuzz corpora** kept in the project are replayed as
-  regression runs, every input that ever crashed kept, as atomos treats its
-  own (decision 0059: no long fuzzing in a stage). The results join the record.
+- **Where it is built, which is never atomos** (amended 2026-12-27,
+  Q-709, [decision 0371](0371-the-image-store.md); M3.156 dropped): a
+  person's software reaches atomos only as a finished container image, so
+  its unit and property tests and the replay of its fuzz corpora run where
+  the person builds it, in their own CI, and not in a build of atomos's.
+  What of them a person wants in the record comes as a suite of its own,
+  a finished image run in the test world (§5, M3.302), its `report` read
+  as any suite's is. *(Before: a local module ran them in atomos's build
+  sandbox, M3.156 after M5.34, both dropped.)*
 - **At the interface** (M3.157): a service or workload that names its OpenAPI
   document is held to it by **atomos's own generator** -- the API standard's
   `fuzz` check (M0.35), not a second tool: requests valid, boundary and
@@ -527,7 +532,35 @@ code -- one a person added to their clone of atomos included, which
 atomos's own gates then test by every kind as they test atomos's modules.
 The plugin in use, tested by itself at the person's place, falls with
 plugins. So does the local module of §7 and its table (M3.156, after
-M5.34): roadmap M5.34 is dropped, and a person's software built from its
-source is a module added to a clone of atomos, tested as atomos's own.
+M5.34): roadmap M5.34 is dropped, and what a person changes in the
+system itself is a module added to a clone of atomos, tested as atomos's
+own (narrowed 2026-12-27 by Q-709: a person's own software is a finished
+container image, never built by atomos; see below).
 People's own tests in the project's YAML, coverage on request and before a
 publication and the one result record are unchanged.
+
+## Amended 2026-12-27: a person's software and suites come as finished images (§5, §7)
+
+The owner, 2026-12-26, 21:06 (Q-709, D-20261226-2106; [decision
+0371](0371-the-image-store.md)): software of a person's own reaches atomos
+only as a finished container image, named from a registry or built on
+their own computer and handed to atomos for the build; atomos never builds
+it from source. Whoever needs something in the system itself changes it by
+the commands and modules atomos gives them. So:
+
+- **§7's first point** reads as amended above: the module's build, and
+  M3.156 with it, is gone for a person's software, and the note under
+  0311 above is narrowed to what a person changes in the system itself.
+- **§5, a machine of the test world alone** (M3.153) carries no
+  interpreter for a person's suite (the owner at 21:06, asked whether
+  such a machine might carry one: no exception). A person's suite -- one in
+  Python, JavaScript or a shell, with pytest, Playwright or k6, as much as
+  a compiled one -- is software of their own, so it comes as its own
+  finished container image, as any software a person brings does, and
+  runs as a workload of the test world; its report is read as M3.153
+  reads a command's. What the test world lacks for that -- a workload that
+  only the test world runs, its image brought in through the image store,
+  its report taken from it -- is roadmap M3.302.
+- **§9 is unchanged:** Q-709 settles where a person's software comes from,
+  and takes no built path away; the coverage of a person's programs stays
+  as M3.155 has it.
