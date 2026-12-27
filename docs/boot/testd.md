@@ -978,6 +978,7 @@ full
 way 9.9.9.9
 tracked
 memory
+network
 coverage greeter.service<TAB>/srv/greeter
 ```
 
@@ -1157,6 +1158,23 @@ and after a tab why -- the ARC's counters too, where they are there and
 cannot be read -- and the rest said all the same. The acceptance runs ask it once every
 claim was answered, and hold each part of the machine to the memory [the
 hardware requirements](../requirements.md) count it by (decision 0099).
+
+**`network`** says what the machine's network holds at this moment, a line
+for each and `TESTD network done` after the last: how full the connection
+table is, as `tracked` says it, `TESTD network tracked 212 167772`; each
+line of the firewall's ruleset as `nft list ruleset` prints it -- every
+rule's counter, every named set with its elements and what is left of each
+element's timeout -- `TESTD network ruleset` and after a tab the line; and
+each neighbour the kernel knows with its state, as `ip neigh show` says it,
+`TESTD network neighbours` and after a tab the line. Each line is escaped as
+a field is, as nft indents by tabs. What could not be read is said as `TESTD
+network ruleset failed` or `TESTD network neighbours failed` and after a
+tab why, and the rest said all the same. `atomos test` asks it the moment
+the prober says a claim failed that it asked across the machine, so that
+what dropped the packet -- a rule that counted it, a set that holds its
+sender, a full table, a neighbour that went stale -- is kept in the
+machine's console beside the prober's own state as it said it
+([below](#the-probers-state-beside-a-failure)).
 
 **`coverage <unit>`**, and after a tab each place on the machine the
 project's files lie at -- a file or a tree the machine's `files:` entries
@@ -1449,6 +1467,34 @@ a second after it first answered. Handed no claims, it is the world and nothing
 else — for a machine booted to break what it claims
 ([`atomos test`'s breaking run](../cli.md#breaking-what-it-claims)), whose networks it
 stays on.
+
+### The prober's state beside a failure
+
+Where a claim the prober asked from a network fails -- in a round, once it
+is final, never while a breaker holds it failed on purpose -- the prober
+says what it held at that moment before the claim's own line: each
+namespace it made, `TESTD probed network namespaces` and after a tab its
+name, and for each namespace it stands in, `TESTD probed network
+<namespace> <part>` and after a tab each line of the part -- `links`, as `ip
+-s link show` says each link with what it received, sent and dropped;
+`addresses`, `ip -br addr show`; `routes`; `neighbours`, `ip neigh show`,
+the machine's hardware address on that network among them; and `listening`,
+as `ss -l -n -t -u` says what listens there, the echo a crossing connects to
+among it. Each line is escaped as a field is; a part that could not be read
+is said as `failed` after the part and after a tab why. None of these is an
+answer: the word after `TESTD probed ` is no verdict.
+
+```
+TESTD probed network namespaces	probe2
+TESTD probed network probe2 addresses	wire             UP             172.16.20.254/24
+TESTD probed network probe2 listening	tcp   LISTEN 0      128    172.16.20.254:7      0.0.0.0:*
+TESTD probed failed firewall:routes/private->dmz [firewall.routes.from:53]	a connection from private to 172.16.20.254 on dmz, port tcp/7, did not get through	from=private	took=2030
+```
+
+`atomos test`, hearing the failed line, asks the machine under test for its
+side of the same moment on its line, [`network`](#asked-on-its-line): the
+rule that counted the packet, the set that holds its sender, how full the
+connection table is. Both are kept in the machines' consoles with the run.
 
 ### A TLS server, audited
 
