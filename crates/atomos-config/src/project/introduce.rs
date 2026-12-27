@@ -388,6 +388,12 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
         machine.networks[attached].internet = Some(outbound);
         if gateway.is_some() {
             machine.networks[attached].gateway = gateway;
+            // The router, said of the same entry: the project's line.
+            machine.from_the_project.push(super::FromTheProject {
+                at: entered,
+                field: "networks.gateway",
+                written: "machines.name",
+            });
         }
         machine.from_the_project.push(super::FromTheProject {
             at: entered,
