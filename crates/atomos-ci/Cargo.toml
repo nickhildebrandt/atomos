@@ -112,6 +112,9 @@ atomos-toolchain-file = { workspace = true }
 # leaf of thiserror, so that the driver still builds while the product
 # does not.
 atomos-tsv = { workspace = true }
+# A finding's name in the secrets list written in hexadecimal (decision
+# 0053).
+hex = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
 # judged against the clock (decision 0200, Q3), and the times and days the
 # router's results and the tables of its finds write (`continuous`).
@@ -121,6 +124,9 @@ jobserver = { workspace = true }
 # A run's events, a line of JSON each, for whatever reads the run after it;
 # a release builder's statement, in-toto provenance (decision 0115).
 serde = { features = ["derive"], workspace = true }
+# A finding's name in the secrets list: the SHA-256 of what was found, a
+# content name that protects nothing (CONTRIBUTING §4).
+sha2 = { workspace = true }
 # The directory the index's files are written to for Cargo and the tools
 # of the deps stage, out of the repository and removed when the job ends.
 tempfile = { workspace = true }

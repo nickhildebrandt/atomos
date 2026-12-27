@@ -473,6 +473,11 @@ serde = "1.0.228"
 # atomos-json's tests name it, as the oracle of the code adopted from it
 # (roadmap M3.104).
 serde_json = "1.0.157"
+# SHA-256 for a content name that protects nothing -- a finding's name in
+# the CI's secrets list -- in the CI's tooling alone (CONTRIBUTING §4, "A
+# content name is no cryptographic choice"; decision 0279's question 12.10).
+# Without its defaults: no allocation and no object identifiers are needed.
+sha2 = { version = "0.11.3", default-features = false }
 # Every font program read -- the PDF engine's (decision 0254 section 5),
 # drawn unhinted, and the documents' typefaces measured by atomos-font
 # (decision 0314 section 5) -- by one reader of TrueType and OpenType.

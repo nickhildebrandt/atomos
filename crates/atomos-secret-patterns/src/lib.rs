@@ -84,6 +84,10 @@ use regex::{Captures, Regex};
 /// The list of the findings made on purpose, from the repository's root.
 pub const ALLOWED: &str = "ci/secrets-allowed.tsv";
 
+/// How many lower-case hexadecimal digits of a finding's SHA-256 name it in
+/// [`ALLOWED`]: the CI's driver writes them, [`allowed_rows`] reads them.
+pub const DIGEST_DIGITS: usize = 16;
+
 /// A project's key directory, where its vault and its passphrase live, and
 /// which no repository carries.
 const KEY_DIRECTORY: &str = "atomos.project.keys/";
@@ -918,7 +922,7 @@ pub fn allowed_rows(text: &str) -> (BTreeMap<(String, String), usize>, Vec<Strin
             wrong.push(malformed(number));
             continue;
         };
-        let hexadecimal = digest.len() == 16
+        let hexadecimal = digest.len() == DIGEST_DIGITS
             && digest
                 .bytes()
                 .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
