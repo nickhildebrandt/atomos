@@ -109,7 +109,7 @@ what the kernel keeps before `MemTotal`
 (`atomos_config::requirements::own`). The build writes it into the image,
 `/usr/lib/atomos/layers/own-memory`, a line for each number, and
 `atomos-init` reckons it within the machine's `MemTotal`
-(`atomos_init::layers::Own::within`), as the claim, the kubelet's
+(`atomos_init_interface::layers::Own::within`), as the claim, the kubelet's
 reservation and the requirements do. Every image is held to a least
 memory on which this leaves its workload a bound, at it and above it. On
 the flagship router, 1.25 GiB, the machine holds 679 MB of its own and
