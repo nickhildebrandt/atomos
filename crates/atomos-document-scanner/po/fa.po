@@ -123,7 +123,7 @@ msgstr "سند _جدید"
 
 msgctxt "menu"
 msgid "_Reorder Pages"
-msgstr "ترتیب _دوبارهٔ صفحه‌ها"
+msgstr "ترتیب دوبارهٔ _صفحه‌ها"
 
 #. Title of scan window
 msgid "Document Scanner"

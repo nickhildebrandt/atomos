@@ -155,7 +155,7 @@ msgid "_End"
 msgstr "При_пинити"
 
 msgid "_Force Stop"
-msgstr "_Припинити примусово"
+msgstr "Припинити при_мусово"
 
 msgid "Search processes and users"
 msgstr "Пошук за процесами і користувачами"

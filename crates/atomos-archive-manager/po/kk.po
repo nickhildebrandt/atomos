@@ -90,7 +90,7 @@ msgid "_Open"
 msgstr "_Ашу"
 
 msgid "_Save As"
-msgstr "Қ_алайша сақтау"
+msgstr "Қалайша _сақтау"
 
 msgid "_Test Integrity"
 msgstr "Бү_тіндігін тексеру"
@@ -387,7 +387,7 @@ msgstr "Архивті жасау және түзету"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_About Archive Manager"
-msgstr "Архивтер басқарушысы тур_алы"
+msgstr "Архивтер _басқарушысы туралы"
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "Көрсетілген архивке файлдарды қосу мен бағдарламадан шығу"

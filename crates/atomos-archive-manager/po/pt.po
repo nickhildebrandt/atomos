@@ -90,7 +90,7 @@ msgid "_Open"
 msgstr "A_brir"
 
 msgid "_Save As"
-msgstr "Gr_avar como"
+msgstr "_Gravar como"
 
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Test Integrity"
