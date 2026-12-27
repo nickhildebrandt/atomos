@@ -1423,19 +1423,13 @@ fn secrets(
         );
         // Said of the file it is written in: a value the project gave, of
         // the project's file and of the field as that file writes it.
-        let (file, field) = config
-            .from_the_project
-            .iter()
-            .find(|owned| owned.at == reference.at && reference.field.starts_with(owned.field))
-            .map_or_else(
-                || (display.to_owned(), reference.field.to_owned()),
-                |owned| {
-                    (
-                        path.display().to_string(),
-                        format!("{}{}", owned.written, &reference.field[owned.field.len()..]),
-                    )
-                },
-            );
+        let place = config.place_of(reference.field, reference.at);
+        let file = if place.in_project() {
+            path.display().to_string()
+        } else {
+            display.to_owned()
+        };
+        let field = place.field();
         anyhow::bail!(
             "{file}:{}: {field}: the vault holds no entry called {:?}\n  \
              expected: one of the {} entr(ies) in {}\n  \
