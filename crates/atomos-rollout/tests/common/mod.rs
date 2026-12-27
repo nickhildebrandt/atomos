@@ -14,13 +14,13 @@ use atomos_rollout::fleet::{Change, Fleet, Member, Model, Presence, Version};
 use proptest::prelude::*;
 
 /// The version every machine runs before.
-pub(crate) const BEFORE: &str = "20261201T0000Z";
+pub(crate) const BEFORE: &str = "20261201t0000z";
 
 /// The version carried out.
-pub(crate) const TARGET: &str = "20261225T0600Z";
+pub(crate) const TARGET: &str = "20261225t0600z";
 
 /// A version newer than the one carried out.
-pub(crate) const NEWER: &str = "20261226T0000Z";
+pub(crate) const NEWER: &str = "20261226t0000z";
 
 /// A model, by its product.
 #[must_use]

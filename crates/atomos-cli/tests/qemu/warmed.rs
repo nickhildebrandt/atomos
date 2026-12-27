@@ -376,7 +376,7 @@ fn a_warm_build_of_which_one_step_ran_fails_the_gate() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine");
     let held =
         atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
-    let version = "20261224T1200Z";
+    let version = "20261224t1200z";
     let moment = atomos_engine::moment::of_version(version).expect("a version");
     let record = atomos_engine::manifest::Manifest {
         steps: vec![atomos_engine::manifest::Step {

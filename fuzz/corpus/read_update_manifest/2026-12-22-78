@@ -1,7 +1,7 @@
 atomos-proof 1
 project kdeofb
 machine wp
-version 91330407T0411Z
+version 91330407t0411z
 requires none
 root-hash 2d94c190956d8b484c8addf1f34ca109c5fd6d0f5d1d474df09c9f06e1c11f13
 system 48311 8d33a35e95eca83cc32a768b0b51209809359e613655deb1e63d9c533547c8db
