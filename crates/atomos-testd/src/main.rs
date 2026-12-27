@@ -53,6 +53,7 @@
 
 #![forbid(unsafe_code)]
 
+mod alone;
 mod answer;
 mod arc;
 mod asked;
@@ -253,7 +254,11 @@ fn main() -> ExitCode {
     // Each attack made once the machine is back as it was before the
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
+    // A start whose cluster's other members are all gone, as the start
+    // before was told on its line: none of the cluster's claims asked, each
+    // said so (decision 0148, amended 2026-12-27).
     let say = |line: &str| println!("{line}");
+    let alone = alone::this_start(&alone::MACHINE, &say);
     // The machine under test's round, where its test defers it, once the
     // line asks it -- a prober's never: it is asked on its own line. A start
     // deferred says nothing of what coming up took, which would hold the
@@ -266,7 +271,7 @@ fn main() -> ExitCode {
         &rounded,
         (&unreadable, &failing, attacking, unasked),
         &Monotonic,
-        attacks.asking(asked),
+        alone::asking(alone, attacks.asking(asked)),
         (under_test && !deferred).then_some(&measuring),
         &say,
     );
@@ -300,6 +305,7 @@ fn main() -> ExitCode {
         journal: JOURNAL,
         restart: RESTART,
         reboot: REBOOT,
+        alone: &alone::MACHINE,
     };
     asked::serve(opened, |command| on_the_line(command, &mut line));
     if failed == 0 && probed && broke {
@@ -335,6 +341,8 @@ struct Line<'a> {
     restart: &'a dyn Fn(&str) -> Result<(), String>,
     /// What reboots the machine, a program and its arguments.
     reboot: &'a [&'a str],
+    /// What marks a start alone, and reads a unit's state and start.
+    alone: &'a alone::Machine<'a>,
 }
 
 /// The daemon's answer to `command` on its line, where whoever runs the
@@ -376,18 +384,29 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
         // after.
-        asked::Command::Reboot => {
-            println!("TESTD rebooting");
-            match answer::output_within(line.reboot, REBOOTING) {
-                Ok(ran) if ran.worked => {}
-                Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
-                Err(why) => println!("TESTD rebooting failed\t{why}"),
-            }
-        }
+        asked::Command::Reboot => rebooted(line.reboot),
+        // Started again so, its next start marked as one whose cluster's
+        // other members are gone; where the mark is not set, said, and not
+        // started again.
+        asked::Command::Alone => match alone::marked(line.alone) {
+            Ok(()) => rebooted(line.reboot),
+            Err(why) => println!("TESTD alone failed\t{why}"),
+        },
         // Whether the other voters keep the quorum without this one, once
         // another member that was stopped goes on, waited for whole
         // (decision 0148, amended 2026-12-26).
         asked::Command::Quorum => reply("quorum", "whole", quorum::whole()),
+        // A unit's state, and its start waited for: what is read of k3s
+        // while its cluster's other members are gone, and once one is back
+        // (decision 0148, amended 2026-12-27).
+        asked::Command::State(unit) => println!("{}", alone::state(line.alone, &unit)),
+        asked::Command::Ready(unit) => {
+            reply(
+                atomos_test_world::answer::READY,
+                &unit,
+                alone::ready(line.alone, &unit),
+            );
+        }
         // Its access points, on a machine that joins a WLAN: off the air,
         // and on it again.
         asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
@@ -419,6 +438,22 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // (decision 0099) -- said; the prober's commands, and the breaking
         // run on a boot that asks for none, nothing.
         asked => print!("{}", asked::answered(&asked, READ_FROM)),
+    }
+}
+
+/// The machine started again, cleanly, by `reboot` -- a program and its
+/// arguments, as `systemctl reboot` ([`REBOOT`]): said first, as nothing is
+/// after -- or, where it did not, why.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn rebooted(reboot: &[&str]) {
+    println!("TESTD rebooting");
+    match answer::output_within(reboot, REBOOTING) {
+        Ok(ran) if ran.worked => {}
+        Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
+        Err(why) => println!("TESTD rebooting failed\t{why}"),
     }
 }
 
@@ -1057,6 +1092,15 @@ mod tests {
     use crate::settling::tests::Moved;
     use crate::settling::{Clock as _, DAEMON_PAUSE, SETTLING};
 
+    /// A machine with nothing to mark a start alone by, nor to read a
+    /// unit's state or start from: for a line that is asked neither.
+    const NOWHERE_ALONE: crate::alone::Machine<'static> = crate::alone::Machine {
+        data: "/nonexistent/k3s",
+        zfs: "/nonexistent/zfs",
+        systemctl: "/nonexistent/systemctl",
+        journalctl: "/nonexistent/journalctl",
+    };
+
     /// Verifies: M0.541 (docs/boot/testd.md, "Asked on its line").
     /// Technique: decision table of the two credentials. Oracle: the
     /// specification -- a start handed both `atomos.unasked` and
@@ -1120,6 +1164,7 @@ mod tests {
             journal: "/nonexistent/journalctl",
             restart: &restart,
             reboot: &["/nonexistent/systemctl", "reboot"],
+            alone: &NOWHERE_ALONE,
         };
         for command in [
             crate::asked::Command::Step(crate::asked::StepCommand::Restart("a.service".to_owned())),
@@ -1139,12 +1184,16 @@ mod tests {
     }
 
     /// Verifies: docs/boot/testd.md ("Asked on its line"): `ask`, `break`,
-    /// `reboot`, `quorum`, `air off` and `air on`, `way`, `woken` and a
-    /// read-out, each taken by the line on a machine that is no test
-    /// image's -- this one. Technique: partition of the line's commands;
-    /// the reboot by a stand-in for `systemctl reboot` that hands it on,
-    /// one that refuses, and one that is not there. Oracle: the rounds the
-    /// line counts, and the stand-in's own record of each reboot asked.
+    /// `reboot`, `alone`, `state`, `ready`, `quorum`, `air off` and `air
+    /// on`, `way`, `woken` and a read-out, each taken by the line on a
+    /// machine that is no test image's -- this one. Technique: partition of
+    /// the line's commands; the reboot by a stand-in for `systemctl reboot`
+    /// that hands it on, one that refuses, and one that is not there; the
+    /// start alone marked by a stand-in `zfs`, and by none, which reboots
+    /// nothing; a unit's state read by the same stand-in `systemctl`, and
+    /// its start by a journal that has it, `echo`. Oracle: the rounds the
+    /// line counts, and the stand-in's own record of each reboot and state
+    /// asked.
     #[test]
     fn the_line_asks_a_round_reboots_and_takes_each_command_off_a_booted_machine() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1166,6 +1215,14 @@ mod tests {
         let unasked = |_: &str| -> Result<(), String> {
             panic!("no step restarts a unit here");
         };
+        let zfs = directory.path().join("zfs");
+        atomos_testkit::executable::write(&zfs, "#!/bin/sh\necho tank/k3s\n", 0o755);
+        let marks = crate::alone::Machine {
+            zfs: zfs.to_str().expect("a path in UTF-8"),
+            systemctl,
+            journalctl: "echo",
+            ..NOWHERE_ALONE
+        };
         let mut line = super::Line {
             rounds: 1,
             claims: &[],
@@ -1178,6 +1235,7 @@ mod tests {
             journal: "/nonexistent/journalctl",
             restart: &unasked,
             reboot: &reboots,
+            alone: &marks,
         };
         // A round of its own: counted, and of no claim here.
         super::on_the_line(crate::asked::Command::Round, &mut line);
@@ -1192,6 +1250,26 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(&log).expect("the stand-in ran"),
             "reboot\nrefuse\n"
+        );
+        // Started alone: the mark set, then rebooted; with no `zfs` to set
+        // it, said, and not rebooted. A unit's state read by `systemctl`,
+        // and its start waited for in the journal.
+        line.reboot = &reboots;
+        super::on_the_line(crate::asked::Command::Alone, &mut line);
+        line.alone = &NOWHERE_ALONE;
+        super::on_the_line(crate::asked::Command::Alone, &mut line);
+        line.alone = &marks;
+        super::on_the_line(
+            crate::asked::Command::State("k3s.service".to_owned()),
+            &mut line,
+        );
+        super::on_the_line(
+            crate::asked::Command::Ready("k3s.service".to_owned()),
+            &mut line,
+        );
+        assert_eq!(
+            std::fs::read_to_string(&log).expect("the stand-in ran"),
+            "reboot\nrefuse\nreboot\nshow --property=ActiveState --value k3s.service\n"
         );
         // Each said with why it cannot be here: a boot that asks for no
         // breaking run, no cluster's client, no WLAN the test stands for, a
