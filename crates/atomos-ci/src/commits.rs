@@ -532,14 +532,14 @@ fn pins(
     root: &Path,
     commit: Option<&str>,
     path: &str,
-) -> Result<Result<BTreeMap<String, String>, atomos_cargo_workspace::Error>, Error> {
+) -> Result<Result<BTreeMap<String, String>, atomos_cargo::lock::Malformed>, Error> {
     if !tracked(root, commit, path)? {
         return Ok(Ok(BTreeMap::new()));
     }
     let object = format!("{}:{path}", commit.unwrap_or_default());
     let text = repository::asked(root, &["cat-file", "blob", &object], None)?;
     Ok(
-        atomos_cargo_workspace::lock::read(&String::from_utf8_lossy(&text)).map(|lock| {
+        atomos_cargo::lock::read(&String::from_utf8_lossy(&text)).map(|lock| {
             lock.packages
                 .iter()
                 .map(|package| {
