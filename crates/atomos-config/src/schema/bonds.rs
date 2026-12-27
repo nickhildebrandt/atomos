@@ -21,7 +21,7 @@ use super::at;
 use crate::error::Error;
 
 /// Two or more sockets bundled into one, which a network's `socket` names.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bond {
     /// What a network's `socket` calls it.
