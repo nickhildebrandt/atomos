@@ -3,7 +3,8 @@
 **Date:** 2026-12-23 · **Status:** proposed 2026-12-23 by the
 controlclients block (the dependency audit's item 4), for the coordinator's
 review; amended 2026-12-25 (leasenames), 2026-12-26 (unboundreload: the
-departure ended) and 2026-12-27 (the claim's flush and list of zones) ·
+departure ended) and 2026-12-27 (the claim's flush and list of zones; the
+flushes of a way out's return and of a name asked anew, block outagedns) ·
 **Paragraphs:** §3 (no external command), §5, §5d rules 17 and
 28, §7, §12b
 
@@ -258,6 +259,31 @@ test that holds it (STRIDE):
   Each has a case of the differential oracle: what Unbound learnt of two
   forwarders at port 53, by `dump_infra`, before, after one is forgotten
   and after all are; the list of a zone read and one not yet, and of none.
+- **Amended 2026-12-27** (block outagedns, roadmap M5.248, REQ-UNBOUND-19):
+  the Network Manager tells Unbound, when a way out is up again, what to
+  forget of the time it was gone (`WAY_OUT_BACK`: `flush_infra all`, then
+  the three below), and the claim `dns:answers_for_the_world` forgets its
+  name before it asks it anew (`answers-anew`). Four commands more:
+  - `flush <name>` (`Command::Flush`): what Unbound keeps of the name
+    forgotten. Threat (tampering): its argument is a `Name`, written as
+    every name is, each byte that is no letter, digit, `-` or `_` as
+    `\DDD`, so no caller's text reaches the line; done only where Unbound
+    answers `ok`. Threat (information disclosure): its one caller in a
+    shipped program is the claim, with the name the build fixes for it
+    (`atomos-config`'s `REACHED`, carried in the image's claims); no name
+    a person asked for is ever flushed or logged by it.
+  - `flush_requestlist` (`Command::FlushRequestlist`): the questions still
+    waiting on a server dropped; no argument; done only on `ok`.
+  - `flush_negative` and `flush_bogus` (`Command::FlushNegative`,
+    `Command::FlushBogus`): the failed, negative and bogus answers and the
+    keys not fetched forgotten; no argument. Threat (repudiation): Unbound
+    answers `ok removed <n> rrsets, <n> messages and <n> key entries`, not
+    `ok`, so each is done only where its answer is that one line, its
+    counts digits, and refused with the whole answer otherwise.
+  The infrastructure is flushed of all servers, never by address: the
+  resolvers are asked over TLS at 853, which an address does not reach
+  (above). Each has a case of the differential oracle, answered as
+  Unbound's own client is answered.
 - An oracle holds the client to Unbound itself: the pinned Unbound told
   each command by this client and by its own `unbound-control`, which
   answer alike word for word, and the zone read again as asked.

@@ -81,6 +81,7 @@ use crate::profile;
 use crate::profile::layer::{Layer, Retained, Stored};
 use crate::profile::store::Profiles;
 use crate::reconciler::{Missing, Pass};
+use crate::resolver::{self, Resolver, Ways};
 use crate::scope::{ACCOUNTS, Scopes};
 use crate::server::Server;
 use crate::snapshot::{self, Kept, Store};
@@ -420,6 +421,8 @@ pub struct Surroundings<'a> {
     pub keeper: &'a mut dyn Keeper,
     /// The persons' profiles' directory, on a machine where persons sit.
     pub profiles: Option<&'a Profiles>,
+    /// The resolver, told when a way out comes up again.
+    pub resolver: &'a mut dyn Resolver,
 }
 
 impl std::fmt::Debug for Surroundings<'_> {
@@ -497,6 +500,9 @@ struct Looping {
     look: Option<CauseKind>,
     retry_at: Option<Instant>,
     beat_at: Option<Instant>,
+    /// The ways out that are up, so that the resolver is told when one
+    /// comes up again (roadmap M5.248).
+    ways: Ways,
 }
 
 impl Looping {
@@ -512,9 +518,17 @@ impl Looping {
     ) {
         let now = around.waiting.now();
         let pass = match advanced {
-            Ok(advanced) => Self::told(advanced, (model, retained), around, journal),
+            Ok(advanced) => {
+                Self::told(advanced, (model, retained), &mut self.ways, around, journal)
+            }
             Err(Stopped { error, advanced }) => {
-                Self::told(*advanced, (model, retained), around, journal);
+                Self::told(
+                    *advanced,
+                    (model, retained),
+                    &mut self.ways,
+                    around,
+                    journal,
+                );
                 // An answer that could not be read refuses the look whole
                 // (decision 0121), each one counted.
                 let count = if matches!(error, Error::Undecodable) {
@@ -544,10 +558,13 @@ impl Looping {
     }
 
     /// What `advanced` committed kept, published and answered, and what it
-    /// had to say said; its pass, where it made one.
+    /// had to say said; the resolver told where a way out came up with it,
+    /// once what subscribers are told is published and the callers are
+    /// answered; its pass, where it made one.
     fn told(
         advanced: Advanced,
         (model, retained): (&mut Model, &Retained),
+        ways: &mut Ways,
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Option<Pass> {
@@ -586,6 +603,10 @@ impl Looping {
             parameters.insert("generation".to_owned(), Value::from(generation));
             around.server.answer(caller, Reply::new(parameters));
         }
+        // Told once the callers' answers are sent: a resolver that does not
+        // answer keeps no caller waiting on it.
+        around.server.flush();
+        resolver::told(&ways.changed(&advanced.deltas), around.resolver, journal);
         advanced.pass
     }
 
@@ -712,6 +733,7 @@ pub fn run(
         look: Some(CauseKind::Start),
         retry_at: None,
         beat_at: None,
+        ways: Ways::of(model),
     };
     let mut round = 0;
     loop {
@@ -1014,6 +1036,7 @@ pub fn serve(
             server: &mut server,
             keeper,
             profiles: store.as_ref(),
+            resolver: &mut resolver::Unbound::machine(),
         },
         journal,
         rounds,
