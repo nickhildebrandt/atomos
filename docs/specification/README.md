@@ -1058,6 +1058,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/capability.rs | major | Q-343 | the processor's and platform's capabilities named as an image asks |
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
+| crates/atomos-hardware/src/cputime.rs | major | M0.146; M0.491 | the processors' time, the machine's and a process's own, read from the kernel; a misread sizes `atomos test`'s worlds beside each other wrong -- too many slow every world past its bounds, visibly; too few only lengthen the run |
 | crates/atomos-hardware/src/edac.rs | major | M7.16; REQ-OBSERVE-4 | the memory controllers' error counts read from the kernel; an unread count is never nought |
 | crates/atomos-hardware/src/hwmon.rs | major | M7.16; REQ-OBSERVE-4 | the hardware monitors' alarms and temperatures read from the kernel; a misread is unread, never within a limit |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |

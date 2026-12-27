@@ -224,6 +224,57 @@ pub(crate) fn steps_taken(at: &Path) {
             "{claim}:\n{said}"
         );
     }
+    worlds_beside_each_other(&said, &STEPS);
+}
+
+/// That a run, which said `said`, took the tests of steps `tests` in worlds
+/// beside each other, as many at once as the host held (rule 3.3, roadmap
+/// M0.491): it said how many and by what, and each world's own time -- and
+/// as many worlds began together as it said it would take at once, each
+/// world taking minutes, so that none of a later wave begins with them.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are \
+              no tool's output (CONTRIBUTING.md §6b)"
+)]
+pub(crate) fn worlds_beside_each_other(said: &str, tests: &[&str]) {
+    let collapsed = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let worlds = tests.len();
+    let plural = if worlds == 1 { "" } else { "s" };
+    let sized = format!("note: {worlds} world{plural} of tests of steps, ");
+    let at_once = collapsed
+        .split_once(&sized)
+        .and_then(|(_, rest)| rest.split_once(" at once at the most: the host has "))
+        .and_then(|(count, _)| count.parse::<usize>().ok());
+    let Some(at_once) = at_once else {
+        panic!("no sizing of the worlds:\n{said}");
+    };
+    let began = |test: &str| {
+        collapsed
+            .split_once(&format!("note: {test}'s world began "))
+            .map(|(_, rest)| rest.starts_with("0.0 s after the first and took "))
+    };
+    let mut together = 0;
+    for test in tests {
+        let Some(first) = began(test) else {
+            panic!("{test}'s world's time was not said:\n{said}");
+        };
+        together += usize::from(first);
+    }
+    assert_eq!(
+        together,
+        at_once.min(worlds),
+        "the worlds that began together:\n{said}"
+    );
+    // What the run said of its worlds, kept in the test's own output as
+    // well: a run that passed keeps no workspace, and measurement 0435
+    // reads each world's time from here.
+    for note in collapsed
+        .split("note: ")
+        .filter(|note| note.contains("world"))
+    {
+        eprintln!("note: {}", note.trim_end());
+    }
 }
 
 /// The guarding gateway of [`guarding_gateway`] on its pool

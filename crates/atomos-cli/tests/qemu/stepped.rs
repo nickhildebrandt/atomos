@@ -4,13 +4,15 @@
 //! of steps taken in a world of its own, its checks asked once, each act
 //! done and the machine settled after it -- every derived claim that held
 //! asked again until it holds again -- and a machine that does not settle
-//! failing the act at the bound, naming the claim that did not hold again.
+//! failing the act at the bound, naming the claim that did not hold again;
+//! the worlds beside each other, as many at once as the host holds.
 
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::atomos_test::{
     FIREWALL_ANSWERS, atomos_test_told, broken_because, held_when_first_told,
 };
+use crate::acceptance::threats::worlds_beside_each_other;
 use crate::acceptance::vm::changed_in_its_project;
 
 /// A virtual machine with two services of its operator's and tests of
@@ -67,6 +69,10 @@ fn a_test_s_steps_are_taken_in_a_world_of_its_own_each_act_settled_and_its_last_
             );
         }
     }
+    // The worlds beside each other, as many at once as the host held; the
+    // two tests that write one file each still saw their own line alone.
+    let tests = TESTS.map(|(test, _)| format!("tests:{test}"));
+    worlds_beside_each_other(&said, &tests.each_ref().map(String::as_str));
     // The service answered from the network after its restart, and after
     // DHCP was taken away and came back: the act settled, then the check.
     assert!(said.contains("tests.steps.latency"), "{said}");
@@ -115,4 +121,6 @@ fn a_machine_that_does_not_settle_after_a_step_fails_it_naming_the_claim_that_di
     ] {
         assert!(collapsed.contains(part), "{part}:\n{said}");
     }
+    // One world, sized and timed as every run of tests of steps is.
+    worlds_beside_each_other(&said, &["tests:the-spare-is-stopped-for-good"]);
 }

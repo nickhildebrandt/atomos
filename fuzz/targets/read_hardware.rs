@@ -4,7 +4,10 @@
 //! read it (Q-318, §7: every parser boundary): what the kernel writes in
 //! each file of sysfs and efivarfs they read -- a memory block's size, a
 //! switch, a count, an ACPI device's address, a byte, an `NVMe` namespace's
-//! EUI-64, a device's `uevent`, the Secure Boot variables -- the list of
+//! EUI-64, a device's `uevent`, the Secure Boot variables -- the memory
+//! `/proc/meminfo` says free to give, the processors' time `/proc/stat`
+//! says and a process's its `/proc/<pid>/stat` says, which `atomos test`
+//! reads, the list of
 //! processors online in `/sys/devices/system/cpu/online`, and the record
 //! the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
@@ -12,7 +15,7 @@
 //! same each time -- never a crash -- and a record read is written again
 //! line for line.
 
-use atomos_hardware::{cpulist, inventory, sysfs};
+use atomos_hardware::{cpulist, cputime, inventory, memory, sysfs};
 
 /// One run: read the text with the reader the first byte chooses, and hold
 /// what is read to what it says.
@@ -65,6 +68,47 @@ fn exercise(data: &[u8]) {
             }
             if let Some(kind) = sysfs::device_type(&text) {
                 assert!(text.contains(&format!("DEVTYPE={kind}")));
+            }
+            // The memory free to give: whole kibibytes, the count of the
+            // file's first such line as the kernel writes it.
+            if let Some(bytes) = memory::available(&text) {
+                assert_eq!(bytes % 1024, 0);
+                let line = text
+                    .lines()
+                    .find_map(|line| line.strip_prefix("MemAvailable:"))
+                    .expect("the line it was read from");
+                assert_eq!(line.trim_start_matches(' '), format!("{} kB", bytes / 1024));
+            }
+            // The processors' time: the first line's first eight counts,
+            // the busy six and the idle two, each written as the kernel
+            // writes one.
+            if let Some(ticks) = cputime::read(&text) {
+                let counts: Vec<u64> = text
+                    .lines()
+                    .next()
+                    .and_then(|line| line.strip_prefix("cpu "))
+                    .expect("the line it was read from")
+                    .trim_start_matches(' ')
+                    .split(' ')
+                    .take(8)
+                    .map(|count| count.parse().expect("a count"))
+                    .collect();
+                let sum = |at: &[usize]| at.iter().map(|index| counts[*index]).sum::<u64>();
+                assert_eq!(ticks.busy, sum(&[0, 1, 2, 5, 6, 7]));
+                assert_eq!(ticks.idle, sum(&[3, 4]));
+            }
+            // A process's time: fields 14 to 17 after the name's last
+            // parenthesis, each written as the kernel writes one.
+            if let Some(spent) = cputime::spent(&text) {
+                let after = &text[text.rfind(')').expect("the name's end") + 1..];
+                let counts: Vec<u64> = after
+                    .split(' ')
+                    .skip(12)
+                    .take(4)
+                    .map(|count| count.parse().expect("a count"))
+                    .collect();
+                assert_eq!(counts.len(), 4);
+                assert_eq!(spent, counts.iter().sum::<u64>());
             }
             // The two variables, the bytes after the first split where it
             // says.

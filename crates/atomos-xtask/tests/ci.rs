@@ -2740,6 +2740,53 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     );
 }
 
+/// The memory the effect stage admitted an acceptance test by, handed as
+/// `ONE_ACCEPTANCE_TEST`'s eighth argument in mebibytes, is what the
+/// `atomos test` it runs is granted (`ATOMOS_TEST_GRANTED_MEMORY`), so that the
+/// worlds it boots beside each other take no memory the stage admitted
+/// other tests into; where the stage counted none, the argument is empty,
+/// and nothing is granted.
+///
+/// Verifies: roadmap M0.491. Technique: partition -- a grant, none. Oracle:
+/// what the program the stage runs was handed, written down by it.
+#[test]
+fn an_acceptance_test_s_atomos_test_is_granted_the_memory_it_was_admitted_by() {
+    let script =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
+            .expect("ci/legacy.sh read");
+    let start = script
+        .find("\nONE_ACCEPTANCE_TEST='")
+        .expect("ci/legacy.sh defines ONE_ACCEPTANCE_TEST")
+        + "\nONE_ACCEPTANCE_TEST='".len();
+    let one = &script[start..start + script[start..].find('\'').expect("its end")];
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let program = directory.path().join("qemu-4567");
+    atomos_testkit::executable::write(
+        &program,
+        "#!/bin/sh\nprintf '%s\\n' \"${ATOMOS_TEST_GRANTED_MEMORY-none}\" >\"$0.granted\"\necho 'test \
+         result: ok. 1 passed; 0 failed; 0 ignored;'\n",
+        0o755,
+    );
+    let granted = |memory: &str| {
+        let said: Said = Run::new("bash")
+            .args(["-c", one, "_"])
+            .args([directory.path()])
+            .args([&program])
+            .args(["steps::taken"])
+            .args([directory.path()])
+            .args(["", "60", "", memory])
+            .env_remove("ATOMOS_TEST_GRANTED_MEMORY")
+            .timeout(Timeout::Start)
+            .output()
+            .expect("bash ran")
+            .into();
+        assert_eq!(said.code, Some(0), "{said:?}");
+        std::fs::read_to_string(directory.path().join("qemu-4567.granted")).expect("its grant")
+    };
+    assert_eq!(granted("18432"), "18432\n");
+    assert_eq!(granted(""), "none\n");
+}
+
 /// The order the effect stage starts its acceptance tests in, by the awk of
 /// `acceptance_tests` in the repository's own `ci/legacy.sh`: a test that
 /// named the case it ran is kept as `<test>[<case>]`, and placed by the

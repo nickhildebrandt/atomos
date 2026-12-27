@@ -10,14 +10,16 @@
 //! (GNU make's rule for a recipe), and its cargo draws the rest from the
 //! same pool. A job is started where the cores the plan gives it are free
 //! in the allotment and a token has come, its memory fits beside what the
-//! running jobs hold within the machine's less [`RESERVE`], no other job
-//! runs test programs where it does, and no other builds into its build
-//! directory ([`Need::build`]). One job always runs: a job larger than the
-//! machine runs alone, rather than never.
+//! running jobs hold within the machine's less [`KEPT_FOR_THE_HOST`], no
+//! other job runs test programs where it does, and no other builds into
+//! its build directory ([`Need::build`]). One job always runs: a job larger
+//! than the machine runs alone, rather than never.
 
 use std::time::{Duration, Instant};
 
-use crate::plan::{Need, RESERVE};
+use atomos_hardware::memory::KEPT_FOR_THE_HOST;
+
+use crate::plan::Need;
 
 /// What the running jobs hold, against what the machine has.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +39,7 @@ impl Allotment {
     pub fn new(cores: usize, memory: u64) -> Self {
         Self {
             cores: cores.max(1),
-            memory: memory.saturating_sub(RESERVE.min(memory / 2)),
+            memory: memory.saturating_sub(KEPT_FOR_THE_HOST.min(memory / 2)),
             held_cores: 0,
             held_memory: 0,
             tests: false,

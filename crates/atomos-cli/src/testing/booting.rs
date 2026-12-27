@@ -29,8 +29,8 @@ use super::telling::{
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
-    MACHINE_STARTED, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring, disturbing,
-    plan, pulling, qemu, report, steps, switch,
+    MACHINE_STARTED, PROBER_MEMORY, PROBER_PROCESSORS, PROBER_STARTED, PROBING, STANDING, Shadow,
+    Wiring, disturbing, plan, pulling, qemu, report, steps, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -340,6 +340,43 @@ impl Boot<'_> {
         )
     }
 
+    /// The image a boot starts from where it is not the one that ships,
+    /// signed by the run's own key. An image that ships is tested as the
+    /// image made from it for a test: its root, its kernel, everything it
+    /// carries, with the daemon laid over it (Q-184) -- and the copy of its
+    /// vault, which is the run's own and so is not kept, as an image that
+    /// breaks what it claims is not. One fitted for a test already is
+    /// booted as it is: none. Made once in a run where it does not break
+    /// what it claims ([`MadeOnce`]): the main world's boot makes it, and
+    /// its worlds of tests of steps take the same bytes; the breaking run's
+    /// boot lets them go.
+    fn fitted(&self, breaking: bool) -> Result<Option<Arc<Vec<u8>>>, Error> {
+        let carried = self.carried;
+        let signed = |uki: Vec<u8>| self.enrolled.signed(&uki);
+        Ok(match (carried.fitted, self.shadow, breaking) {
+            (true, _, _) => None,
+            (false, None, false) => Some(self.kept.images.taken(None, || {
+                signed(fitted_for_a_test(
+                    self.root,
+                    (self.path, &carried.image.uki),
+                    self.testd,
+                    false,
+                )?)
+            })?),
+            (false, shadow, false) => Some(
+                self.kept
+                    .images
+                    .taken(None, || signed(self.made(shadow, false)?))?,
+            ),
+            // The worlds have all run by now: what they took is let go,
+            // so that the run does not hold it beside the breaking run's.
+            (false, shadow, true) => {
+                self.kept.images.forgotten();
+                Some(Arc::new(signed(self.made(shadow, true)?)?))
+            }
+        })
+    }
+
     /// The image made from the one that ships for a test: with the copy of
     /// its vault, the access points of the WLANs it joins, and whether it
     /// breaks what it claims.
@@ -397,28 +434,14 @@ impl Boot<'_> {
         ) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let carried = self.carried;
-        // An image that ships is tested as the image made from it for a test:
-        // its root, its kernel, everything it carries, with the daemon laid
-        // over it (Q-184) -- and the copy of its vault, which is the run's
-        // own and so is not kept, as an image that breaks what it claims is
-        // not. One fitted for a test already is booted as it is.
-        let fitted = match (carried.fitted, self.shadow, breaking) {
-            (true, _, _) => None,
-            (false, None, false) => Some(fitted_for_a_test(
-                self.root,
-                (self.path, &carried.image.uki),
-                self.testd,
-                false,
-            )?),
-            (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
-        }
-        .map(|uki| self.enrolled.signed(&uki))
-        .transpose()?;
+        let fitted = self.fitted(breaking)?;
         // The disk it starts from, the one it has: the test image's UKI
         // with its system in slot A, or its own disk with the test image's
         // UKI on its ESP -- one fitted for a test already starting its own
         // -- and the disks stood in for its pools listed there (Q-370).
-        let uki = fitted.as_deref().unwrap_or(&carried.image.uki);
+        let uki = fitted
+            .as_deref()
+            .map_or(carried.image.uki.as_slice(), Vec::as_slice);
         let (disk, sector) = carried.disk(at, "image", (self.path, uki))?;
         // And the prober the same way: its test image's UKI with its system
         // in slot A, started by its systemd-boot from a disk laid out around
@@ -572,17 +595,21 @@ impl Boot<'_> {
             // As its own test boots it: made for a test, which trusts the
             // world the prober signs and certifies -- a router as it ships
             // refuses every name of that world, and its desk gets none.
+            // Made once in the run, as the image is ([`MadeOnce`]).
             let fitted = if carried.fitted {
-                carried.image.uki.clone()
+                Arc::new(carried.image.uki.clone())
             } else {
-                // Where its TPM opens its vault, with the stand-in for
-                // atomos Setup that seals the passphrase handed beside it.
-                neighbour.enrolled.signed(&fitted_for_a_test(
-                    self.root,
-                    (&neighbour.path, &carried.image.uki),
-                    self.testd.with(&neighbour.fixtures),
-                    atomos_engine::deliver::stands_in_for_setup(carried.vault),
-                )?)?
+                self.kept.images.taken(Some(&neighbour.name), || {
+                    // Where its TPM opens its vault, with the stand-in for
+                    // atomos Setup that seals the passphrase handed beside
+                    // it.
+                    neighbour.enrolled.signed(&fitted_for_a_test(
+                        self.root,
+                        (&neighbour.path, &carried.image.uki),
+                        self.testd.with(&neighbour.fixtures),
+                        atomos_engine::deliver::stands_in_for_setup(carried.vault),
+                    )?)
+                })?
             };
             started.push((
                 neighbour.name.clone(),
@@ -844,7 +871,7 @@ fn machines<'a>(
             // The disk the test laid around the prober's UKI.
             sector: super::building::SECTOR,
             memory: PROBER_MEMORY,
-            processors: std::num::NonZeroU32::MIN,
+            processors: PROBER_PROCESSORS,
             clock: qemu::Clock::Real,
             firmware,
             cards: probers_cards(carried, &wiring)?,
@@ -885,6 +912,62 @@ fn disturbs(disturbing: &[Disturbance], (image_said, prober_said): (&str, &str))
     !disturbing.is_empty()
         && !failed(image_said, Speaker::Machine)
         && !failed(prober_said, Speaker::Prober)
+}
+
+/// What a run makes once and every boot after takes: the image made for a
+/// test from the one that ships, signed, and each of the project's machines
+/// booted beside it, made as its own test boots it -- by the machine, none
+/// for the image under test. The worlds of tests of steps boot beside each
+/// other, each the images the main world's boot made -- the same bytes,
+/// never made again in each, where the processors and the memory a making
+/// takes were counted for none of them ([`admission`]). A making that
+/// failed is kept by none: the boot after tries again, and says why it
+/// failed. Never written anywhere: what it holds may carry the copy of the
+/// vault, or a file a test places, which are the run's alone.
+///
+/// [`admission`]: super::admission
+#[derive(Debug, Default)]
+pub(super) struct MadeOnce(std::sync::Mutex<BTreeMap<Option<String>, Arc<Vec<u8>>>>);
+
+impl MadeOnce {
+    /// The bytes made for `machine` -- a machine beside the image by its
+    /// name, none for the image -- made by `make` where none were made yet:
+    /// every boot that asks meanwhile waits for the first, and takes what
+    /// it made.
+    ///
+    /// # Errors
+    ///
+    /// Where `make` fails, as it says.
+    pub(super) fn taken(
+        &self,
+        machine: Option<&str>,
+        make: impl FnOnce() -> Result<Vec<u8>, Error>,
+    ) -> Result<Arc<Vec<u8>>, Error> {
+        // A boot that panicked while it made them left none: the next makes
+        // them.
+        let mut kept = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let machine = machine.map(str::to_owned);
+        if let Some(made) = kept.get(&machine) {
+            return Ok(Arc::clone(made));
+        }
+        let bytes = Arc::new(make()?);
+        kept.insert(machine, Arc::clone(&bytes));
+        Ok(bytes)
+    }
+
+    /// Every image made, let go: once the boots that take them have run --
+    /// as the breaking run's boot begins -- so that the run does not hold
+    /// them beside the images it makes after, in memory no world's need
+    /// counts.
+    pub(super) fn forgotten(&self) {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clear();
+    }
 }
 
 /// How a boot's machines were started: each by the image it started from,
@@ -1050,6 +1133,25 @@ impl super::steps::Boots for Boot<'_> {
         self.unbroken
     }
 
+    fn room(&self) -> Result<super::admission::Room, Error> {
+        let since = self.kept.since.as_ref().map_err(|error| {
+            let error: &Error = error;
+            anyhow!(
+                "the processors' time as the image's test began: {}",
+                atomos_error::said(error.as_ref())
+            )
+        })?;
+        super::admission::Room::of_this_host(*since, super::admission::granted()?)
+    }
+
+    fn need(&self) -> super::admission::Need {
+        let image = (
+            self.memory.unwrap_or(self.carried.memory),
+            self.carried.processors,
+        );
+        world_needs(image, self.prober.is_some(), self.neighbours)
+    }
+
     fn planned(&self, route: &atomos_output::Route) -> Again {
         Again::planned(
             route,
@@ -1102,6 +1204,21 @@ impl super::steps::Boots for Boot<'_> {
             },
         )
     }
+}
+
+/// What a world needs of the host ([`super::admission`]): the image, by
+/// its memory and its processors; the prober, where the world `asks_by_one`;
+/// and the project's machines beside them, `neighbours`.
+fn world_needs(
+    image: (std::num::NonZeroU64, std::num::NonZeroU32),
+    asks_by_one: bool,
+    neighbours: &[super::Neighbour],
+) -> super::admission::Need {
+    let prober = asks_by_one.then_some((PROBER_MEMORY, PROBER_PROCESSORS));
+    let beside = neighbours
+        .iter()
+        .map(|neighbour| (neighbour.carried.memory, neighbour.carried.processors));
+    super::admission::Need::of(std::iter::once(image).chain(prober).chain(beside))
 }
 
 /// The prober started, once it says it stands on its wires.
@@ -2027,6 +2144,33 @@ mod tests {
         );
     }
 
+    /// The image `boot` starts from is the one its run made once: taken,
+    /// not made again; the breaking run's never so, and what was made let
+    /// go as the breaking run's boot begins (roadmap M0.491).
+    fn images_made_once(boot: &super::Boot<'_>) {
+        let kept = boot
+            .kept
+            .images
+            .taken(None, || Ok(b"MZ, made once".to_vec()))
+            .expect("kept");
+        let taken = boot.fitted(false).expect("taken").expect("an image");
+        assert!(std::sync::Arc::ptr_eq(&taken, &kept));
+        assert!(
+            boot.fitted(true).map_or(true, |made| !made
+                .is_some_and(|made| std::sync::Arc::ptr_eq(&made, &kept))),
+            "the breaking run's image is its own"
+        );
+        let after = boot
+            .kept
+            .images
+            .taken(None, || Ok(b"MZ, made again".to_vec()))
+            .expect("made again");
+        assert!(
+            !std::sync::Arc::ptr_eq(&after, &kept),
+            "let go as the breaking run's boot began"
+        );
+    }
+
     #[test]
     fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_starts() {
         // A machine of the project whose vault is opened at boot -- by its
@@ -2057,11 +2201,6 @@ mod tests {
         let image = wired("", "", Vec::new());
         let unbroken = std::collections::BTreeMap::new();
         let own = enrolled();
-        let recorder = crate::testing::record::Recorder::new(
-            None,
-            crate::testing::record::Subject::new("gw", (&path, None, None), run),
-            "",
-        );
         let boot = super::Boot {
             path: &path,
             display: "gw.efi",
@@ -2077,7 +2216,7 @@ mod tests {
             neighbours: &neighbours,
             found: super::super::Found::default(),
             unbroken: &unbroken,
-            recorder: &recorder,
+            kept: super::super::Kept::began(),
         };
         let at = super::beside(run).expect("made");
         let besides = super::Besides {
@@ -2094,6 +2233,85 @@ mod tests {
         assert!(
             !at.join("keeper.vault.credential").exists(),
             "no credential written"
+        );
+        // Its worlds need the image's machine and the keeper's, and their
+        // room is this host's.
+        assert_eq!(
+            super::super::steps::Boots::need(&boot),
+            super::super::admission::Need::of([
+                (image.memory, image.processors),
+                (
+                    neighbours[0].carried.memory,
+                    neighbours[0].carried.processors
+                ),
+            ])
+        );
+        assert!(super::super::steps::Boots::room(&boot).is_ok());
+        images_made_once(&boot);
+        // Where the processors' time could not be read as the test began,
+        // the room says why, and only the room.
+        let unread = super::Boot {
+            kept: super::super::Kept {
+                since: Err(std::sync::Arc::new(
+                    anyhow::anyhow!("gone").context("reading /proc/stat"),
+                )),
+                images: super::MadeOnce::default(),
+            },
+            ..boot
+        };
+        let said = super::super::steps::Boots::room(&unread)
+            .map_err(|error| atomos_error::said(error.as_ref()));
+        assert_eq!(
+            said,
+            Err(
+                "the processors' time as the image's test began: reading /proc/stat: gone"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// Requirement rule 3.3 (roadmap M0.146): a world needs what each of
+    /// its machines is given -- the image, the prober where there is one,
+    /// and each of the project's machines beside them. Technique: decision
+    /// table over the prober and the neighbours. Oracle: the memory and
+    /// the processors each is started with ([`super::machines`],
+    /// [`super::beside_it`]).
+    #[test]
+    fn a_world_needs_the_image_the_prober_where_there_is_one_and_the_machines_beside() {
+        use std::num::NonZeroU32;
+
+        use super::super::admission::Need;
+        let mebibytes = atomos_qemu::machine::mebibytes;
+        let image = (mebibytes(16384), NonZeroU32::MIN);
+        let prober = (super::PROBER_MEMORY, super::PROBER_PROCESSORS);
+        assert_eq!(super::world_needs(image, false, &[]), Need::of([image]));
+        assert_eq!(
+            super::world_needs(image, true, &[]),
+            Need::of([image, prober])
+        );
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let (uki_of, _) = super::super::tests::an_image_carrying(run, "");
+        // Named as the system laid beside it is: image.root.raw.
+        let path = run.join("image.efi");
+        std::fs::write(&path, uki_of("")).expect("written");
+        let carried = super::super::carried(&path).expect("carried");
+        let files = (carried.memory, carried.processors);
+        let keys = tempfile::tempdir().expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(keys.path());
+        let neighbours = [super::super::Neighbour {
+            name: "files".to_owned(),
+            carried,
+            path,
+            passphrase: None,
+            another: false,
+            fixtures: Vec::new(),
+            enrolled: super::super::enrolling::enrolled(Some(keys.path()), "files")
+                .expect("enrolled"),
+        }];
+        assert_eq!(
+            super::world_needs(image, true, &neighbours),
+            Need::of([image, prober, files])
         );
     }
 
@@ -2171,5 +2389,64 @@ mod tests {
             .expect("answered");
         assert!(started.prober.is_none());
         assert_eq!(started.prober_said, "");
+    }
+
+    /// Requirement: the worlds of tests of steps boot the images the main
+    /// world's boot made, the same bytes, never made again in each (roadmap
+    /// M0.491, the brief's "images once"), the image's and each machine's
+    /// beside it apart. Technique: state transition -- none made, made,
+    /// taken by boots beside each other, let go -- and error guessing: a
+    /// making that failed, or that panicked, keeps nothing. Oracle: a count
+    /// of the makings, and the bytes compared.
+    #[test]
+    fn an_image_made_for_a_test_is_made_once_and_taken_by_every_boot_after() {
+        let makings = std::sync::atomic::AtomicUsize::new(0);
+        let make = || {
+            makings.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(b"MZ, the image made for a test".to_vec())
+        };
+        let once = super::MadeOnce::default();
+        // A making that fails keeps nothing; the next boot makes it again.
+        let failed = once
+            .taken(None, || Err(anyhow::anyhow!("the disk is full")))
+            .map_err(|error| atomos_error::said(error.as_ref()));
+        assert_eq!(failed, Err("the disk is full".to_owned()));
+        let first = once.taken(None, make).expect("made");
+        let taken: Vec<_> = std::thread::scope(|scope| {
+            let boots: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| once.taken(None, make).expect("taken")))
+                .collect();
+            boots
+                .into_iter()
+                .map(|boot| boot.join().expect("no boot panicked"))
+                .collect()
+        });
+        assert_eq!(makings.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(
+            taken
+                .iter()
+                .all(|bytes| std::sync::Arc::ptr_eq(bytes, &first))
+        );
+        // A making that panicked keeps nothing either.
+        let poisoned = super::MadeOnce::default();
+        let panicked = std::thread::scope(|scope| {
+            scope
+                .spawn(|| poisoned.taken(None, || panic!("a boot that panicked")))
+                .join()
+        });
+        assert!(panicked.is_err());
+        assert_eq!(*poisoned.taken(None, make).expect("made after"), *first);
+        assert_eq!(makings.load(std::sync::atomic::Ordering::SeqCst), 2);
+        // Let go, an image is made again the next time it is asked for.
+        once.forgotten();
+        let after = once.taken(None, make).expect("made again");
+        assert!(!std::sync::Arc::ptr_eq(&after, &first));
+        assert_eq!(makings.load(std::sync::atomic::Ordering::SeqCst), 3);
+        // A machine beside the image is made once too, apart from it.
+        let beside = once.taken(Some("keeper"), make).expect("made");
+        assert!(!std::sync::Arc::ptr_eq(&beside, &first));
+        let again = once.taken(Some("keeper"), make).expect("taken");
+        assert!(std::sync::Arc::ptr_eq(&beside, &again));
+        assert_eq!(makings.load(std::sync::atomic::Ordering::SeqCst), 4);
     }
 }

@@ -32,10 +32,6 @@ use crate::model::{Stage, Tier, kept_under, kept_word};
 /// A gibibyte, in bytes.
 pub const GIB: u64 = 1 << 30;
 
-/// The memory the rest of the machine keeps, never handed to a job: the
-/// effect stage's four gigabytes (Q-288).
-pub const RESERVE: u64 = 4 * GIB;
-
 /// cargo's own target directory, where `CARGO_TARGET_DIR` puts it, as a
 /// [`Need::build`]: the workspace's build, every stage's that builds with
 /// no directory of its own.
@@ -647,7 +643,7 @@ impl Plan {
             "on {} cores and {} of memory, {} kept for the machine",
             self.machine.cores,
             gibibytes(self.machine.memory),
-            gibibytes(RESERVE.min(self.machine.memory)),
+            gibibytes(atomos_hardware::memory::KEPT_FOR_THE_HOST.min(self.machine.memory)),
         );
         let _ = writeln!(
             said,

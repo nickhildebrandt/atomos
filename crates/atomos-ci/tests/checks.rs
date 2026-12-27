@@ -636,6 +636,73 @@ fn every_stage_lists_a_test_program_through_the_driver_s_gating() {
     }
 }
 
+/// Q-288: the memory a machine that runs test machines keeps for the rest
+/// of it is kept once, in atomos-hardware, which the driver plans its jobs
+/// within and `atomos test` sizes its worlds within (roadmap M0.491); the
+/// acceptance stage's shell keeps it too, as the megabytes
+/// `ATOMOS_ACCEPTANCE_RESERVE` stands in for, and the input's own words
+/// say it. Technique: one figure against its every spelling. Oracle:
+/// [`atomos_hardware::memory::KEPT_FOR_THE_HOST`].
+#[test]
+fn the_memory_kept_for_the_host_is_one_figure_everywhere() {
+    let mebibytes = atomos_hardware::memory::KEPT_FOR_THE_HOST >> 20;
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    assert!(
+        script.contains(&format!(
+            "reserve=\"${{ATOMOS_ACCEPTANCE_RESERVE:-{mebibytes}}}\""
+        )),
+        "ci/legacy.sh keeps another figure for the host than {mebibytes} MiB"
+    );
+    let input = atomos_ci::inputs::INPUTS
+        .iter()
+        .find(|input| input.name == "ATOMOS_ACCEPTANCE_RESERVE")
+        .expect("the input listed");
+    assert!(
+        input.effect.ends_with(&format!("(default: {mebibytes})")),
+        "{input:?}"
+    );
+}
+
+/// Roadmap M0.491: the effect stage hands each acceptance test it starts
+/// the memory it admitted it by, as `ONE_ACCEPTANCE_TEST`'s eighth and last
+/// argument -- empty where it counted none -- so that the `atomos test` it
+/// runs is granted it (the program's side is held by atomos-xtask's
+/// `an_acceptance_test_s_atomos_test_is_granted_the_memory_it_was_admitted_by`).
+/// Technique: the one call, against the function that starts the tests.
+/// Oracle: the stage's own `need` and `ACCEPTANCE_MEMORY`, as
+/// `acceptance_admitted` admits by them.
+#[test]
+fn every_acceptance_test_is_handed_the_memory_it_was_admitted_by() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let admitted = bodies["acceptance_admitted"].join("\n");
+    let call = admitted
+        .split_once("bash -c \"$ONE_ACCEPTANCE_TEST\"")
+        .map(|(_, after)| after)
+        .expect("acceptance_admitted starts each test by ONE_ACCEPTANCE_TEST");
+    let arguments: Vec<&str> = call
+        .split('\n')
+        .take_while(|line| !line.trim().is_empty() && !line.trim_start().starts_with("if "))
+        .flat_map(str::split_whitespace)
+        .filter(|word| *word != "\\")
+        .collect();
+    assert_eq!(
+        arguments,
+        [
+            "_",
+            "\"$dir\"",
+            "\"$binary\"",
+            "\"$test\"",
+            "\"$results\"",
+            "\"$laid\"",
+            "\"${deadline[$test]}\"",
+            "\"$ignored\"",
+            "\"${ACCEPTANCE_MEMORY:+${need[$test]}}\"",
+        ],
+        "{admitted}"
+    );
+}
+
 #[test]
 fn a_listing_is_told_from_a_message_that_names_one() {
     assert!(lists_a_test_program(

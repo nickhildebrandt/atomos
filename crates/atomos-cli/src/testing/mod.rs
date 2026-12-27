@@ -10,6 +10,7 @@
 //! lacks to start one, a network a virtual machine cannot be wired to --
 //! refuses before the prober is built, which on a first run takes minutes.
 
+mod admission;
 mod booting;
 mod breaking;
 mod building;
@@ -282,6 +283,9 @@ const PROBER: &str = include_str!("../../data/prober.atomos.yaml");
 
 /// The prober's memory: Debian, nmap, and a namespace per wire.
 const PROBER_MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(1536);
+
+/// The prober's processors.
+const PROBER_PROCESSORS: std::num::NonZeroU32 = std::num::NonZeroU32::MIN;
 
 /// How long the prober has to stand on its wires once started, the image to
 /// answer its own claims once started, and the prober to ask the rest once
@@ -974,8 +978,35 @@ struct Boot<'a> {
     /// The claims answered and not broken in the breaking run, each with the
     /// `--unbroken` that said it.
     unbroken: &'a BTreeMap<String, String>,
-    /// What its test records, where a report is asked for.
-    recorder: &'a record::Recorder<'a>,
+    /// What the run keeps across the image's boots.
+    kept: Kept,
+}
+
+/// What a run keeps across the boots of one image's test: the processors'
+/// time as the test began, and the images it made once.
+struct Kept {
+    /// The processors' time as the image's test began, which the processors
+    /// the host has to spare for the worlds of its tests of steps are
+    /// counted from ([`admission`]) -- or why it could not be read, said
+    /// only where the image has a test of steps.
+    since: Result<admission::Spent, std::sync::Arc<Error>>,
+    /// The image made for a test from the one that ships, signed, and each
+    /// machine's beside it, as the first boot that does not break what it
+    /// claims made them: every boot after it -- the worlds of tests of
+    /// steps, beside each other -- takes the same bytes, never makes them
+    /// again.
+    images: booting::MadeOnce,
+}
+
+impl Kept {
+    /// As the image's test begins: the processors' time now, and no image
+    /// made yet.
+    fn began() -> Self {
+        Self {
+            since: admission::Spent::now().map_err(std::sync::Arc::new),
+            images: booting::MadeOnce::default(),
+        }
+    }
 }
 
 /// A wire's two ends: what the image's card on it is plugged into, and what
@@ -1529,11 +1560,6 @@ mod tests {
         let own =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
         let path = at.join("image.efi");
-        let recorder = crate::testing::record::Recorder::new(
-            None,
-            crate::testing::record::Subject::new("files", (&path, None, None), at),
-            "",
-        );
         let unbroken = std::collections::BTreeMap::new();
         let boot = super::Boot {
             path: &path,
@@ -1550,7 +1576,10 @@ mod tests {
             neighbours: &neighbours,
             found: super::Found::default(),
             unbroken: &unbroken,
-            recorder: &recorder,
+            kept: super::Kept {
+                since: Ok(super::admission::Spent::default()),
+                images: super::booting::MadeOnce::default(),
+            },
         };
         let told = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let pulled = |boot: &super::Boot<'_>| {

@@ -331,8 +331,10 @@ Four departures stand outside the grammar and are named here rather than
 in the gaps list: `docs/cli.md` is written by hand, with its own tables of
 options and exit codes (CLI-073; M3.46 rewrites it from real runs);
 `atomos` reads `ATOMOS_ADMIN_KEY`, `ATOMOS_CACHE_SIZE`,
-`ATOMOS_BUILD_VERSION` and `ATOMOS_TEST_CLOCK` from its environment with
-no flag declared beside them (CLI-031, M3.41); and `atomos lock update` exits 3 when
+`ATOMOS_BUILD_VERSION`, `ATOMOS_TEST_CLOCK` and
+`ATOMOS_TEST_GRANTED_MEMORY` (what the CI's acceptance stage granted a
+test, M0.491) from its environment with no flag declared beside them
+(CLI-031, M3.41); and `atomos lock update` exits 3 when
 nothing changed (`lock::UNCHANGED`, documented so in `docs/cli.md`), where
 the exit table above, adopted with Q-501, has a no-op exit 0 (CLI-052
 withdrawn) -- M3.42 makes it 0 with the exit enum; and a command is told

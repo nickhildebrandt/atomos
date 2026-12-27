@@ -2356,17 +2356,45 @@ tests:<name> in a world of its own`:
   asked once and must hold, and the machine is settled after it as after
   an act.
 
-The first step that does not hold ends the test: its outcome is the
-test's, and each step after it is not asked. Each step is told and counted
-as it is answered, a claim of its own, `tests:<name>/<number>`, and in the
-record a result of its own, its evidence the consoles of the test's world.
-A breaking run breaks a test of steps in its world, once every step held:
-its last check broken by the machine, asked -- it must fail -- mended, and
+The first step that does not hold ends the test: its outcome is the test's,
+and each step after it is not asked. Each step is told and counted as it is
+answered, a claim of its own, `tests:<name>/<number>`, and in the record a
+result of its own, its evidence the consoles of the test's world. A
+breaking run breaks a test of steps in its world, once every step held: its
+last check broken by the machine, asked -- it must fail -- mended, and
 asked again; where the check's kind cannot be broken, the test is said so.
-A test of steps sees no other's world, so no order of them changes what
-any of them answers. Each world is booted one after the other; several at
-once, as memory allows, waits for the run's sizing of its machines (roadmap
-M0.146), and starting each from a snapshot of the first for roadmap M0.13.
+A test of steps sees no other's world, so no order of them changes what any
+of them answers, and the worlds boot beside each other: as many at once as
+the host has room for, each next one as soon as one ends (rule 3.3, roadmap
+M0.491). The room is measured once, before the first world starts: the
+memory the host's kernel says it could give without swapping
+(`MemAvailable` of `/proc/meminfo`) less four gibibytes kept for the rest
+of the host, as the CI's driver keeps them, and no more than the run was
+granted where a CI admitted it into memory it counts (`ATOMOS_TEST_GRANTED_MEMORY`,
+in mebibytes: the CI's acceptance stage hands each test what it admitted it
+by); and the processors it has to spare -- of those `atomos` may run on
+(its affinity and its control group's quota), the share no other program
+kept busy while the main world ran -- idle, or spent by the run itself and
+the machines it stopped -- by the processors' time `/proc/stat` and
+`/proc/self/stat` count as the image's test began and as its worlds are
+about to start. Processors other programs keep busy are none to spare,
+however many the host has: started on them, a world boots too slowly to
+come up before the prober stops waiting for it. A world needs the memory of
+each machine it boots -- the image, the prober and the project's machines
+beside them -- with 128 MiB beside each for QEMU itself, and their
+processors; as many worlds at once as both hold, one at the least, never a
+number fixed beforehand. What the worlds share is read and never written:
+the main world's record, there before the first starts, and the image made
+for a test, which the main world's boot made -- the same bytes in every
+world, never made again in one, also where the run lays its own files or a
+copy of its vault in it. Each boots from disks laid in its own directory,
+never a running machine's. The run says how many it took at once and by
+what (`note: 8 worlds of tests of steps, 8 at once at the most: ...`), what
+came of each in the order of the tests whichever ended first, and each
+world's own time -- when it began after the first, and how long it took --
+so that a world its neighbours slowed is seen ([measurement
+0435](measurements/0435-the-steps-worlds-beside-each-other.md)). Starting
+each world from a snapshot of the main one is roadmap M0.13.
 
 ### A vault
 
@@ -4012,6 +4040,21 @@ record of the test takes the consoles from there
 ([where a QEMU test's time went](ci.md#where-a-qemu-tests-time-went)). Without it nothing
 is copied; an empty value names no directory, and a console that cannot be
 copied fails the test.
+
+
+### The memory a CI granted it
+
+`ATOMOS_TEST_GRANTED_MEMORY=<MiB>` is the memory a CI admitted the run into
+and counts as its own: the CI's acceptance stage hands each test it starts
+the most that test held in its last runs, which it admitted it by. The
+worlds of a test's steps that boot beside each other then take no more than
+that together, never memory the CI admitted other tests into ([a test's
+steps](#a-tests-steps)); so under the CI a test whose last runs held one
+world's memory runs its worlds one at a time. It is the image's memory
+nowhere: `--memory` is that. Without it, or empty, nothing is granted and
+the host's room alone sizes the worlds; anything but a whole number of
+mebibytes is refused. A broker of the host's memory both the CI and `atomos
+test` ask is to take its place (brief 05-admissionowners).
 
 ## Which atomos it is
 

@@ -6024,9 +6024,14 @@ deadlines_of() {
 # both, as the kernel counts them; `-` where $5 is empty and it runs in none.
 # A test that picks its case as it runs writes the case's name to
 # <results>/<test>.case, the file ATOMOS_ACCEPTANCE_CASE names
-# (atomos_testkit::case).
+# (atomos_testkit::case). The memory the test was admitted by, $8 in
+# mebibytes where the stage counted it, is what the `atomos test` it runs
+# is granted (ATOMOS_TEST_GRANTED_MEMORY): the worlds it boots beside each other
+# take no more, never memory the stage admitted other tests into (roadmap
+# M0.491); empty, where the stage counted none, grants nothing.
 # shellcheck disable=SC2016 # expanded by the shell that runs it
 ONE_ACCEPTANCE_TEST='cd "$1" || exit 2
+[ -z "$8" ] || export ATOMOS_TEST_GRANTED_MEMORY="$8"
 began="$(date +%s.%N)"
 if [ -n "$5" ]; then
     builds="$("$ATOMOS_CI_DRIVER" control-groups enter "$5" "$3" $$)" || exit 2
@@ -6261,7 +6266,8 @@ acceptance_admitted() {
             pending=("${pending[@]}")
             (
                 ATOMOS_TIER="$TIER" bash -c "$ONE_ACCEPTANCE_TEST" \
-                    _ "$dir" "$binary" "$test" "$results" "$laid" "${deadline[$test]}" "$ignored"
+                    _ "$dir" "$binary" "$test" "$results" "$laid" "${deadline[$test]}" "$ignored" \
+                    "${ACCEPTANCE_MEMORY:+${need[$test]}}"
                 if [ -n "$laid" ]; then
                     "$ATOMOS_CI_DRIVER" control-groups end "$laid" "$test"
                 fi

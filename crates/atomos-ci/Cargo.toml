@@ -33,6 +33,12 @@ atomos-error = { workspace = true }
 # does, which `cargo xtask frametrace` gives its grammar. No crate of the
 # product, so that the driver still builds while the product does not.
 atomos-frametrace = { workspace = true }
+# The kernel's accounts of the processors' time and of a process's, read
+# as `atomos test` reads them, and the memory a machine that runs test
+# machines keeps for the rest of it (Q-288), the one figure both keep: a
+# leaf of no crate of the workspace, so that the driver still builds while
+# the product does not.
+atomos-hardware = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }

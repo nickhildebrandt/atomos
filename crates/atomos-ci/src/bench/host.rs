@@ -60,45 +60,20 @@ pub struct Shared {
 
 /// The processor time of a process and of the children it waited for --
 /// `utime`, `stime`, `cutime` and `cstime` -- from its `/proc/<pid>/stat`'s
-/// text, in seconds: fields 14 to 17, counted after the command's name,
-/// which is in parentheses and may hold spaces.
+/// text, in seconds: as `atomos test` reads them to size its worlds by
+/// ([`atomos_hardware::cputime::spent`]).
 #[must_use]
 pub fn own_of(stat: &str) -> Option<f64> {
-    let after = &stat[stat.rfind(')')? + 1..];
-    // After the name: state is field 3, so utime (14) is the 12th word.
-    let words: Vec<&str> = after.split_whitespace().collect();
-    let ticks = words
-        .get(11..15)?
-        .iter()
-        .map(|word| word.parse::<u64>().ok())
-        .collect::<Option<Vec<u64>>>()?;
-    Some(tick_seconds(
-        ticks.into_iter().try_fold(0, u64::checked_add)?,
-    ))
+    atomos_hardware::cputime::spent(stat).map(tick_seconds)
 }
 
 /// Every processor's busy time from `/proc/stat`'s text, in seconds: the
 /// first line's user, nice, system, irq, softirq and steal -- all but idle
-/// and iowait; guest time is in user already.
+/// and iowait; guest time is in user already -- as `atomos test` reads
+/// them ([`atomos_hardware::cputime::read`]).
 #[must_use]
 pub fn busy_of(stat: &str) -> Option<f64> {
-    let line = stat.lines().next()?;
-    let mut words = line.split_whitespace();
-    if words.next()? != "cpu" {
-        return None;
-    }
-    let fields: Vec<u64> = words
-        .take(8)
-        .map(str::parse)
-        .collect::<Result<_, _>>()
-        .ok()?;
-    let [user, nice, system, _idle, _iowait, irq, softirq, steal] = fields[..] else {
-        return None;
-    };
-    let busy = [nice, system, irq, softirq, steal]
-        .into_iter()
-        .try_fold(user, u64::checked_add)?;
-    Some(tick_seconds(busy))
+    atomos_hardware::cputime::read(stat).map(|ticks| tick_seconds(ticks.busy))
 }
 
 /// The one-minute load average from `/proc/loadavg`'s text: a count of
@@ -236,6 +211,32 @@ mod tests {
         let overflowing = "1 (x) S 1 1 1 0 -1 0 0 0 0 0 0 0 18446744073709551615 1 0 0";
         assert_eq!(own_of(overflowing), None);
         assert_eq!(busy_of("cpu 18446744073709551615 1 0 0 0 0 0 0\n"), None);
+    }
+
+    /// Requirement: the bench reads `/proc/stat` and `/proc/<pid>/stat` as
+    /// `atomos test` reads them to size its worlds by
+    /// ([`atomos_hardware::cputime`], roadmap M0.491, the core
+    /// technologies' rule of 2026-12-26): what it refuses, the bench
+    /// refuses. Technique: error guessing -- the spellings a lenient reader
+    /// took and the kernel never writes, a leading nought and a tab.
+    /// Oracle: `proc_stat(5)` and `proc_pid_stat(5)`.
+    #[test]
+    fn the_bench_reads_the_kernel_s_accounts_as_atomos_test_does() {
+        assert_eq!(
+            own_of("1 (x) S 1 1 1 0 -1 0 0 0 0 0 07 3 1250 250 20 0"),
+            None
+        );
+        assert_eq!(
+            own_of("1 (x) S 1 1 1 0 -1 0 0 0 0 0 7\t3 1250 250 20 0"),
+            None
+        );
+        assert_eq!(
+            own_of("1 (x) S 1 1 1 0 -1 0 0 0 0 0 7 3 1250 250 20 0"),
+            Some(15.1)
+        );
+        assert_eq!(busy_of("cpu  01 0 0 0 0 0 0 0\n"), None);
+        assert_eq!(busy_of("cpu\t1 0 0 0 0 0 0 0\n"), None);
+        assert_eq!(busy_of("cpu  100 0 0 0 0 0 0 0\n"), Some(1.0));
     }
 
     #[test]

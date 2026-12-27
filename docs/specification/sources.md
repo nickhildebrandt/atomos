@@ -1043,7 +1043,7 @@ entered by the block that adds it.
 | M0.142 | - | in force | owed: DESKTOP, TEST |
 | M0.155 | - | in force | REQ-CI-468; owed: TEST |
 | M0.145 | - | in force | owed: MODULE, TEST |
-| M0.146 | - | in force | owed: TEST |
+| M0.146 | amended 2026-12-26 | in force | owed: TEST |
 | M0.147 | - | in force | REQ-CI-501 |
 | M0.150 | - | in force | REQ-CI-373, REQ-CI-575; owed: TEST |
 | M0.151 | - | in force | owed: DATABASE |
@@ -1051,6 +1051,7 @@ entered by the block that adds it.
 | M0.181 | - | in force | REQ-CI-20, REQ-CI-502 |
 | M0.182 | - | in force | REQ-CI-8 |
 | M0.189 | - | in force | owed: DESKTOP |
+| M0.491 | - | in force | owed: TEST |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |

@@ -19,7 +19,7 @@ use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::record::{Phase, Recorder};
-use super::report::{Answer, Broken, BrokenClaim};
+use super::report::{Answer, Broken};
 use super::{
     Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
     prober_doubts_itself, report, stand_in, summary,
@@ -137,7 +137,7 @@ fn asked_and_recorded(
         capture,
         neighbours: asked.neighbours,
         found: asked.found,
-        recorder,
+        kept: super::Kept::began(),
     };
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
@@ -192,7 +192,7 @@ fn asked_and_recorded(
     seen?;
     came_back(output, &display, &disturbed, run)?;
     if breaking {
-        broke(output, &boot, run, (&prober_said, &stepped.broken))?;
+        broke(output, (&boot, recorder), run, (&prober_said, &stepped))?;
     }
     Ok(())
 }
@@ -371,16 +371,16 @@ pub(super) fn lines_of<'a>(ids: impl Iterator<Item = &'a String>) -> String {
 }
 
 /// The breaking run (Q-239): the image booted once more, each claim that held
-/// broken, asked, mended and asked again -- each line heard by the boot's
-/// recorder as it is said, and every claim's entry taken into the record, each
-/// test of steps' as its last check came out in the test's own world,
+/// broken, asked, mended and asked again -- each line heard by the test's
+/// `recorder` as it is said, and every claim's entry taken into the record,
+/// each test of steps' as its last check came out in the test's own world,
 /// `stepped` -- with a failure where one held while broken or did not hold
 /// again.
 fn broke(
     output: &Output,
-    boot: &Boot<'_>,
+    (boot, recorder): (&Boot<'_>, &Recorder<'_>),
     run: &Path,
-    (first, stepped): (&str, &[BrokenClaim]),
+    (first, stepped): (&str, &super::steps::Stepped),
 ) -> Result<(), Error> {
     let display = boot.display;
     let at = run.join("broken");
@@ -392,13 +392,12 @@ fn broke(
             (boot.carried, boot.unbroken),
             &at,
             (image, prober),
-            boot.recorder.listening(Phase::Breaking),
+            recorder.listening(Phase::Breaking),
         )
     })?;
     let mut broken = report::every_broken(&said);
-    broken.extend(stepped.iter().cloned());
-    boot.recorder
-        .broken(&broken, boot.unbroken, &boot.carried.claims)?;
+    broken.extend(stepped.broken.iter().cloned());
+    recorder.broken(&broken, boot.unbroken, &boot.carried.claims)?;
     output.summary(&broken_summary(display, &broken));
     let wrong = broken
         .iter()

@@ -30,7 +30,9 @@
 //!   [`signatures`]' Secure Boot databases;
 //! - [`memory`]: a share of the memory the machine has, which the kernel's
 //!   tables an image sizes by it -- the ARC, the connection table -- are
-//!   given at every start.
+//!   given at every start; and the memory it could give a program now,
+//!   which `atomos test` sizes the worlds it boots beside each other by,
+//!   with the time its processors spent busy and idle ([`cputime`]).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -47,6 +49,7 @@
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod cputime;
 pub mod edac;
 pub mod hwmon;
 pub mod inventory;
