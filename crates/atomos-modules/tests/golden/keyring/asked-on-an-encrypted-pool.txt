@@ -56,7 +56,7 @@ WantedBy=atomos-keyring.service
 # Written by atomos: the atomos-early-unlock service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Open this machine's early key, which its vault needs first (Q-399)
+Description=Derive this machine's early key, which its vault needs first (Q-399)
 DefaultDependencies=no
 FailureAction=halt
 Requires=atomos-pool-import-data.service
@@ -68,14 +68,13 @@ Before=atomos-early-key.service shutdown.target
 Type=notify
 Slice=base-storage.slice
 StandardError=journal+console
-ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
-ExecStart=/usr/lib/atomos/atomos-keyring early passphrase /run/atomos-early/sealed
+ExecStart=/usr/lib/atomos/atomos-keyring early passphrase
 Restart=no
 TimeoutStartSec=infinity
-# As root (§12b): this unit opens the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
+# As root (§12b): this unit derives the early key of the first pool's encrypted datasets, which is root's, before the local filesystems are mounted.
 User=root
 Group=root
-# PrivateUsers= left out: zfs get reads the sealed early key in its start, and OpenZFS shows a pool's datasets to the machine's user namespace alone (measured on 257.13: "dataset does not exist").
+PrivateUsers=yes
 X-AtomosMachinePIDs=it reads which unit asks it for the early key from /proc/<pid>, the process the kernel names by its pidfd
 RuntimeDirectory=atomos-early
 RuntimeDirectoryMode=0700
@@ -91,7 +90,7 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
-DeviceAllow=/dev/zfs rw
+PrivateDevices=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

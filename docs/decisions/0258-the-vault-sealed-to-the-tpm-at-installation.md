@@ -11,7 +11,10 @@ install` refusing the machine until Setup is built, M8.2 and M8.4 amended
 for the early key; **amended 2026-12-23 (D-20261223-0242)**: the vault
 sealed once, in its final form, by atomos Setup on every ESP, and opened
 by the keyring itself -- the staged form, the re-seal at the first start,
-the mark and PID 1's hand-off are gone ([below](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring))
+the mark and PID 1's hand-off are gone ([below](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring));
+**amended 2026-12-23 (earlykeyhkdf)**: the TPM seals the vault's unlock
+key K, the early key is derived from it and kept nowhere, and no Argon2id
+is spent on the boot path ([below](#amendment-of-2026-12-23-the-unlock-key-sealed-the-early-key-derived))
 · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
@@ -458,6 +461,62 @@ conflict -- it is reported to the owner through the coordinator. The `passphrase
   path of its sandbox optional, so that nothing before its start skips the
   removal; on a start that never reaches `multi-user.target` it stays in
   `/run`, in memory and root's alone, until the machine stops.
+
+## Amendment of 2026-12-23: the unlock key sealed, the early key derived
+
+Built by the block earlykeyhkdf, under the coordinator's ruling of
+2026-12-22 that this record's sealed passphrase called interim (above, "What
+is sealed is interim"), on the amendment that seals once
+([above](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring),
+D-20261223-0242). Of that amendment it changes only what the one seal
+carries -- K, not the passphrase -- and what the early unit does with what
+it opens: the seal function, its policy, its places, and the keyring and
+the early unit each opening it in their own process stand as it has them.
+
+- **What the TPM seals is the vault's unlock key K**, 32 bytes, in place of
+  the 64-hex passphrase. K is what a passphrase gives -- Argon2id at the cost
+  and salt of the machine vault's header, the derivation every way opens the
+  vault with (`atomos_vault::UnlockKey`) -- derived once by whoever seals it
+  (atomos Setup, M8.30; for `atomos-test-setup`, the test, which hands it K
+  as a binary credential), and never on the machine. **The limit, said
+  openly** (the coordinator, 2026-12-23 21:45): K is derived from the
+  machine's passphrase, so it stays the same for the life of the vault and
+  is shared by devices installed from one class image. **Decided** (Nick,
+  2026-12-24 01:20; D-20261224-0120): K becomes random per device, made by
+  the installer, with no interim form, so that two devices of one image
+  never share it; block 00-devicekey builds it, directly after this one,
+  and nothing here is built toward it. Where it is K that the TPM opens,
+  the keyring and the early unit each open the vault with it as it is
+  (`Vault::open_with`): nothing on the boot path derives from a passphrase
+  or reads the header's cost, so a header can change no start's work.
+- **The vault's key and the early key are HKDF-SHA256 of K** (RFC 5869,
+  `atomos_cryptography::derive`), under the labels `atomos vault wrapping`
+  -- the key the vault's master key is wrapped with -- and `atomos early
+  key`. The runtime vault's and each pool's keys are derived from the
+  master key as before.
+- **The early key is kept nowhere.** No line of it is on the pool: no
+  header, no version (Q-122), no property. The early unit opens the vault
+  the way it opens and derives the early key from the unlock key that opened
+  it at every start, the first included, where the datasets are made with
+  it; it reaches no device but the TPM, where it opens the seal. Q-399 is
+  amended to say so; the fuzz finding of archreview-r10 (R10-16: an unsealed header whose Argon2id cost anyone
+  holding the disk chose) has no surface left.
+- **Argon2id stays where a passphrase is handed or typed**: the
+  hypervisor's credential and a person's passphrase, until 05-tpmalone takes
+  those ways away, are derived once per start -- by the early unit where the
+  first pool is encrypted, which gives the keyring the unlock key on both
+  ways, the hypervisor's as the passphrase's -- and the administrators'
+  keys and a PIN keep theirs (decision 0001). A handed unlock key that does
+  not open the vault is passed over, said, for the way's own means: the
+  hypervisor's credential read again, or the passphrase asked again.
+- **What stays for 06-setupseals:** Setup seals K once (M8.30), through the
+  one seal function, and checks that the sealed payload is K itself -- the
+  early key and the vault's key derived on the machine, nothing else
+  sealed. A seal that opens to anything but 32 bytes -- a passphrase, as
+  sealed before -- opens nothing, said (`sealed::Unopened::NotAKey`).
+- Machines sealed with the passphrase are sealed again; a vault wrapped
+  before opens with nothing and is made again (no compatibility before 1.0,
+  decision 0082). Measured: [measurement 0241](../measurements/0241-the-boot-path-without-argon2id.md).
 
 ## Open
 

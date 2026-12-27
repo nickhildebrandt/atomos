@@ -772,37 +772,22 @@ fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root
 }
 
 #[test]
-fn the_early_key_is_claimed_sealed_where_the_pool_keeps_it_and_in_no_file() {
+fn the_early_key_is_claimed_given_at_the_prompt_and_its_units_ended() {
+    // Partition of where a dataset's key is read from: the prompt it is
+    // given at every start -- the key derived, kept nowhere (decision 0258
+    // as amended 2026-12-23) -- holds; a file does not.
     let claims = claims(EARLY);
-    let sealed = claim(&claims, "storage:early_key_sealed/data");
-    let check = inside(&sealed.check);
-    let answering = |property: &str, location: &str| {
-        format!(
-            "case \"$*\" in *atomos:early-key*) printf '%s\\n' '{property}' ;; \
-             *keylocation*) echo {location} ;; *) exit 2 ;; esac"
-        )
+    let prompted = claim(&claims, "storage:early_key_prompted/data");
+    let check = inside(&prompted.check);
+    let answering = |location: &str| {
+        format!("case \"$*\" in *keylocation*) echo {location} ;; *) exit 2 ;; esac")
     };
-    let kept = "atomos-early-key $argon2id$v=19$m=131072,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA 9qLx";
-    assert!(holds_with(
+    assert!(holds_with(check, &[("zfs", &answering("prompt"))], ""));
+    assert!(!holds_with(
         check,
-        &[("zfs", &answering(kept, "prompt"))],
+        &[("zfs", &answering("file:///etc/zfs/early.key"))],
         ""
     ));
-    for (property, location) in [
-        // Nothing kept, or the key itself in its place.
-        ("-", "prompt"),
-        (
-            "8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b",
-            "prompt",
-        ),
-        // Read from a file.
-        (kept, "file:///etc/zfs/early.key"),
-    ] {
-        assert!(
-            !holds_with(check, &[("zfs", &answering(property, location))], ""),
-            "{property} {location}"
-        );
-    }
     let Check::CommandSucceeds { argv } = check else {
         panic!("{check:?}");
     };
@@ -814,8 +799,8 @@ fn the_early_key_is_claimed_sealed_where_the_pool_keeps_it_and_in_no_file() {
         ),
         "{argv:?}"
     );
-    let Breaker::Commands { breaks, mends } = &sealed.breaker else {
-        panic!("{:?}", sealed.breaker);
+    let Breaker::Commands { breaks, mends } = &prompted.breaker else {
+        panic!("{:?}", prompted.breaker);
     };
     assert!(breaks.contains("keylocation=file://"), "{breaks}");
     assert_eq!(mends, "zfs set keylocation=prompt 'data/atomos-journal'");

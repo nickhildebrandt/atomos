@@ -160,8 +160,9 @@ firmware refuses.
 
 ## The signed PCR policy
 
-A machine seals what must open without anybody there -- a pool's early key
-(Q-399), the vault's way in (M8.4) -- to its TPM, and a secret sealed to PCR
+A machine seals what must open without anybody there -- the vault's unlock
+key (M8.4, decision 0258), from which the pools' early key is derived
+(Q-399) -- to its TPM, and a secret sealed to PCR
 values would not open after the next update. So it is sealed to a **key**
 instead, and to PCR 7, the Secure Boot state, and PCR 12, what configured
 the kernel from outside the image, by their values: the TPM opens it where

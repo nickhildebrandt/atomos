@@ -63,7 +63,7 @@ the image cannot know:
 - **Storage**: which disks make up which pool, by serial number, and which pool
   is the one being adopted rather than created.
 - **The vault's sealing**, where the image says it opens by the TPM: the
-  installer seals the vault's passphrase once, in its final form, on every
+  installer seals the vault's unlock key once, in its final form, on every
   ESP of the boot set, to the image's signed PCR policy -- the public key
   the UKI carries, for PCR 11 -- and to PCR 7 and PCR 12 by the values the
   machine's next start will hold, PCR 12 at noughts, worked out rather than

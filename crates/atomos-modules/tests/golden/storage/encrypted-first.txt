@@ -99,14 +99,13 @@ Before=shutdown.target
 Type=oneshot
 Slice=base-storage.slice
 StandardError=journal+console
-ExecStart=/bin/sh -c "if [ \"$$(/usr/sbin/zfs get -H -o value atomos:early-key system)\" = - ]; then /usr/sbin/zfs set atomos:early-key=\"$$(cat \"$$CREDENTIALS_DIRECTORY/sealed\")\" system || exit 1; fi; for dataset in system/atomos-journal system/atomos-timesync system/atomos-timers system/atomos-keyring; do if ! /usr/sbin/zfs list -H -o name \"$$dataset\" >/dev/null 2>&1; then /usr/sbin/zfs create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt \"$$dataset\" < \"$$CREDENTIALS_DIRECTORY/key\" || exit 1; continue; fi; [ \"$$(/usr/sbin/zfs get -H -o value keystatus \"$$dataset\")\" = available ] || /usr/sbin/zfs load-key -L \"file://$$CREDENTIALS_DIRECTORY/key\" \"$$dataset\" || exit 1; done"
+ExecStart=/bin/sh -c "for dataset in system/atomos-journal system/atomos-timesync system/atomos-timers system/atomos-keyring; do if ! /usr/sbin/zfs list -H -o name \"$$dataset\" >/dev/null 2>&1; then /usr/sbin/zfs create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt \"$$dataset\" < \"$$CREDENTIALS_DIRECTORY/key\" || exit 1; continue; fi; [ \"$$(/usr/sbin/zfs get -H -o value keystatus \"$$dataset\")\" = available ] || /usr/sbin/zfs load-key -L \"file://$$CREDENTIALS_DIRECTORY/key\" \"$$dataset\" || exit 1; done"
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
 PrivatePIDs=yes
 LoadCredential=key:/run/atomos-early/give
-LoadCredential=sealed:/run/atomos-early/give
 TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).

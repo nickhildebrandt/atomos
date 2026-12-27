@@ -76,6 +76,10 @@ mod certified;
 // by another Secure Boot state (decision 0258 as amended 2026-12-23).
 #[path = "qemu/vault_sealed.rs"]
 mod vault_sealed;
+// An encrypted first pool on a machine its TPM opens: one early key,
+// derived from the unlock key at every start (Q-399, decision 0258).
+#[path = "qemu/early_sealed.rs"]
+mod early_sealed;
 
 // The serial line's password agent, asked under its confinement (Q-115).
 #[path = "qemu/asked.rs"]

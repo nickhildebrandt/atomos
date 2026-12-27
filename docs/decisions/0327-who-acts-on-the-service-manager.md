@@ -103,10 +103,11 @@ units that seal to the TPM, each while it runs -- led them to the manager.
 4. **Such a case runs in a user namespace of its own** (`PrivateUsers=yes`):
    root is still root to everything it reaches -- the kernel maps it to
    root -- but no other process's root, working directory or descriptors
-   open to it through `/proc/<pid>`. The early key is the one case left out,
-   said in its unit (`Root::initial_user_namespace`): `zfs get` reads its
-   sealed key in its start, and ZFS answers no user namespace but the
-   machine's. **Weighed against:** systemd makes the namespace as root, so
+   open to it through `/proc/<pid>`. The early key was the one case left
+   out while its start read its sealed key from a pool, which ZFS answers
+   in the machine's user namespace alone; derived from the vault's unlock
+   key since decision 0258's amendment of 2026-12-23, it reads no pool and
+   runs in one of its own too. **Weighed against:** systemd makes the namespace as root, so
    root owns it, and a process of root's in the machine's user namespace
    holds every capability in it (user_namespaces(7)) -- Yama's
    `ptrace_scope=2` and the kernel's own check ask `CAP_SYS_PTRACE` there,
@@ -148,7 +149,7 @@ sandbox (`+`, `Outside::AsksTheManager`).
 | --- | --- | --- | --- | --- | --- |
 | An administrator, at the console or over SSH | root | P (`systemctl`) | anything | systemd: uid 0 | as it ships; run0 below for everyone else |
 | The machine keyring (`atomos-keyring`, `Root::Vault`) | root, no capability | B | `TryRestartUnit` of a unit whose credential it renewed; NetworkManager's secret agent | systemd: uid 0 -- every method, not only this one | P, V: out of reach (points 1, 4). The machine keyring stays a service of the machine (the coordinator's reading of 22:27); B closes per unit with atomos's broker's policy (M22.37), which tells its unit apart, where dbus-daemon's tells uids |
-| Its early half (`Root::EarlyKey`) | root, no capability | N | its own readiness | systemd: its own unit | P, V out of reach; in the machine's user namespace (point 4), for as long as it runs before the local filesystems |
+| Its early half (`Root::EarlyKey`) | root, no capability | N | its own readiness | systemd: its own unit | P, V out of reach; in a user namespace of its own since the early key is derived and reads no pool (point 4 closed) |
 | The serial line's password agent (`Root::PasswordAgent`) | root, no capability | none | -- | -- | P, V out of reach; of `/run` the password agents' directory alone, where the sockets it answers on are. **Stays root, a prompt of the machine** (the coordinator, 2026-12-24, as it read the machine keyring at 22:27; archreview-r22's F-8 "moves off root" not taken, A2's M1 "keep" taken): systemd's askers make their answer sockets root's alone (`umask 0177` at `bind`, `src/shared/ask-password-api.c`), and so does the keyring (mode 0600), so an agent under an account of its own would answer none of them |
 | The three, by signal | root | S | `SIGRTMIN+3..6` halt, power off, reboot, kexec; `SIGTERM` re-execute | the kernel: the same uid | open while they share the machine's PID namespace (§12b); closes once they find who asks them without `/proc/<pid>` (a pidfd's `PIDFD_GET_INFO`, Linux 6.13) and take `PrivatePIDs=yes` |
 | The updater's reboot and fall-back units | root | O | `systemctl reboot` | the unit's `Outside` reason, in the unit | as decided (0067, 0098) |
@@ -198,7 +199,10 @@ sandbox (`+`, `Outside::AsksTheManager`).
   key's sealed key read by `sh -c 'zfs get ...'` in its start is a
   makeshift that predates this decision; moving that read where ZFS's
   answer is the machine's (the pool's import, Storage's case) gives the
-  early key a user namespace too. The claim asks the units running when
+  early key a user namespace too -- done once the early key was derived
+  from the vault's unlock key (decision 0258 as amended 2026-12-23): it
+  reads no pool, and runs in a user namespace of its own (`PrivateUsers=yes`,
+  every case of root's that may open a local socket alike). The claim asks the units running when
   it runs: the early key has ended by then, and is held by the unit
   module's tests and the encrypted pool's QEMU test, not by the claim. A
   question for a passphrase whose asker is killed while it asks leaves its
