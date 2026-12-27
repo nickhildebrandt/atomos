@@ -47,11 +47,12 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::compositor::{self, CompositorEntry, IDENTIFIER, ON_THE_CONSOLE};
+use super::compositor::{self, CompositorEntry, IDENTIFIER};
 use super::desktop::{
     OVER, app_units, as_ada, as_ada_until, every_app_stopped, first_screen_that, quoted,
     the_session_s_apps_run,
 };
+use super::entries;
 use super::pooled::as_root;
 
 /// What starts every line that names a part of the readout.
@@ -121,23 +122,22 @@ fn said_by(port: u16, root: &Path, cursor: &str, leader: u32) -> Vec<CompositorE
     compositor::written_entries(&as_root(
         port,
         root,
-        &compositor::query_where(&format!("--after-cursor='{cursor}' _PID={leader}"), &[]),
+        &compositor::query_where(&format!("--after-cursor='{cursor}' _PID={leader}")),
     ))
 }
 
 /// The `short-unix` lines of the compositor's entries of `message` after
-/// `cursor` ([`journal`]): a line each, its program named.
+/// `cursor`, found by their identity ([`entries`]): a line each, its
+/// program named.
 fn lines_of(port: u16, root: &Path, cursor: &str, message: &Message) -> Vec<String> {
-    journal(
-        port,
-        root,
-        cursor,
-        &format!("MESSAGE_ID={} SYSLOG_IDENTIFIER={IDENTIFIER}", message.id()),
-    )
-    .lines()
-    .filter(|line| line.contains(ON_THE_CONSOLE))
-    .map(str::to_owned)
-    .collect()
+    let asked = entries::command(
+        &format!("--after-cursor='{cursor}' SYSLOG_IDENTIFIER={IDENTIFIER}"),
+        &["_PID"],
+    );
+    entries::of(&as_root(port, root, &asked), &[message])
+        .iter()
+        .map(entries::Said::short_unix)
+        .collect()
 }
 
 /// The person's session as root reads it from logind and the service
@@ -560,7 +560,7 @@ const ENDED: &str = "MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0";
 
 /// What the machine's journal recorded this boot of the Camera's warnings
 /// that the session bus has no Camera portal -- its entries of
-/// `camera-portal-absent`, found by their `MESSAGE_ID` -- and of the runs
+/// `camera-portal-absent`, found by their identity -- and of the runs
 /// they fall in: each a time in microseconds of the boot's monotonic clock, which
 /// no step of the real-time clock -- the time service's first set among
 /// them -- moves ([`monotonic`]).
@@ -593,18 +593,18 @@ impl Warnings {
             || panic!("the Camera has no app ID"),
             |identifier| atomos_peer::unit::app_unit(identifier.word()),
         );
-        let lines: Vec<String> = journal(&format!(
-            "-p warning..warning MESSAGE_ID={}",
-            CAMERA_PORTAL_ABSENT.id()
-        ))
-        .lines()
-        .filter(|line| monotonic(line).is_some())
-        .map(str::to_owned)
-        .collect();
+        let warnings = entries::of(
+            &as_root(port, root, &entries::command("-b -p warning..warning", &[])),
+            &[&CAMERA_PORTAL_ABSENT],
+        );
+        let lines: Vec<String> = warnings.iter().map(entries::Said::short_unix).collect();
         let record = Self {
             sessions: stamps(&journal(&format!("{STARTED} UNIT={UNIT}"))),
             ended: stamps(&journal(&format!("{ENDED} USER_UNIT={camera}"))),
-            warned: lines.iter().filter_map(|line| monotonic(line)).collect(),
+            warned: warnings
+                .iter()
+                .filter_map(|said| said.field("__MONOTONIC_TIMESTAMP")?.parse().ok())
+                .collect(),
         };
         (record, lines)
     }
@@ -808,15 +808,29 @@ fn not_logged_in_again(
         )
     };
     let front = in_front(port, root);
-    let serving = as_root(
-        port,
-        root,
-        &format!(
-            "journalctl -q --no-pager --all -b -o json \
-             --output-fields=SYSLOG_IDENTIFIER,_EXE,_COMM,_PID,_UID,MESSAGE MESSAGE_ID={} || true",
-            COMPOSITOR_SERVING.id()
+    let serving: Vec<String> = entries::of(
+        &as_root(
+            port,
+            root,
+            &format!(
+                "{} || true",
+                entries::command("-b", &["_EXE", "_COMM", "_PID", "_UID"])
+            ),
         ),
-    );
+        &[&COMPOSITOR_SERVING],
+    )
+    .iter()
+    .map(|said| {
+        format!(
+            "{} (exe {:?}, comm {:?}, uid {:?})",
+            said.short_unix(),
+            said.field("_EXE"),
+            said.field("_COMM"),
+            said.field("_UID")
+        )
+    })
+    .collect();
+    let serving = serving.join("\n");
     panic!(
         "ada was not logged in again: {stage}\nin front: {front:?}\nthe compositors \
          served {served} times before the logout, {} times now; every entry of {}:\n\

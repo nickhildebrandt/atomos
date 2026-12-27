@@ -1869,7 +1869,7 @@ static ANSWERED: &[(&str, &Message, &[&str])] = &[(
 /// machine's console (`atomos-camera[<pid>]: <text>`), which a person's
 /// own login cannot read of the journal and which shows no entry's
 /// identity, within [`Timeout::Start`]; the entry then found by its
-/// `MESSAGE_ID` in the journal, read by root through `as_root` (decision
+/// identity in the journal ([`super::entries`]), read by root through `as_root` (decision
 /// 0256: an entry is matched by its identity, never by its prose). The
 /// console's line and the entry are printed.
 fn until_answered(
@@ -1906,13 +1906,11 @@ fn until_answered(
         )
     });
     println!("{line}");
-    let entries = as_root(&format!(
-        "journalctl -b -q --no-pager -o cat SYSLOG_IDENTIFIER={name} MESSAGE_ID={}",
-        message.id()
-    ));
+    let asked = super::entries::command(&format!("-b SYSLOG_IDENTIFIER={name}"), &[]);
+    let entries = super::entries::texts(&as_root(&asked), &[message]);
     assert!(
-        entries.lines().any(ends),
-        "{name}'s answer on the console is no entry of {}:\n{entries}",
+        entries.iter().any(|text| ends(text)),
+        "{name}'s answer on the console is no entry of {}:\n{entries:?}",
         message.name
     );
 }

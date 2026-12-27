@@ -992,7 +992,7 @@ keys:
     not: [ram, max_memory, resources]
 
   - word: message_id
-    sense: The identifier a journal line carries, `MESSAGE_ID`, 32 hexadecimal digits in small letters, which a test's line is to carry.
+    sense: The identifier of the message a journal line is an instance of, 32 hexadecimal digits in small letters, which a test's line is to be: its `MESSAGE_ID`, or, for a message of atomos's catalogue, the name a program of atomos's wrote at the head of its text.
     form: singular
     shape: value
     source: tool
