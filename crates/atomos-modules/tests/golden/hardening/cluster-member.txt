@@ -46,38 +46,17 @@ kernel.keys.root_maxkeys = 1000000
 kernel.keys.root_maxbytes = 25000000
 vm.nr_hugepages = 0
 vm.nr_overcommit_hugepages = 0
+== /etc/systemd/logind.conf.d/atomos-consoles.conf  file, 0644, 0:0
+# Written by atomos: D-20261226-1715: no text login on any console.
+# Changes here are replaced on the next build; change the configuration instead.
+[Login]
+NAutoVTs=0
+ReserveVT=0
 == /etc/systemd/system-generators/systemd-debug-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-fstab-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system-generators/systemd-getty-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
-== /etc/systemd/system/console-getty.service.d/15-atomos-credentials.conf  file, 0644, 0:0
-# Written by atomos: that console-getty.service imports no credential the machine was handed.
-# Changes here are replaced on the next build; change the configuration instead.
-# Imports no credential the machine was handed at boot (decision 0337):
-# agetty.autologin and login.noauth: a root shell on the console, unasked
-[Service]
-ImportCredential=
-== /etc/systemd/system/container-getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
-# Written by atomos: that container-getty@.service imports no credential the machine was handed.
-# Changes here are replaced on the next build; change the configuration instead.
-# Imports no credential the machine was handed at boot (decision 0337):
-# agetty.autologin and login.noauth: a root shell on a pseudo-terminal, unasked
-[Service]
-ImportCredential=
 == /etc/systemd/system/debug-shell.service  link to /dev/null, 0777, 0:0
-== /etc/systemd/system/getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
-# Written by atomos: that getty@.service imports no credential the machine was handed.
-# Changes here are replaced on the next build; change the configuration instead.
-# Imports no credential the machine was handed at boot (decision 0337):
-# agetty.autologin and login.noauth: a root shell at the console, unasked
-[Service]
-ImportCredential=
-== /etc/systemd/system/serial-getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
-# Written by atomos: that serial-getty@.service imports no credential the machine was handed.
-# Changes here are replaced on the next build; change the configuration instead.
-# Imports no credential the machine was handed at boot (decision 0337):
-# agetty.autologin and login.noauth: a root shell on the serial line, unasked
-[Service]
-ImportCredential=
 == /etc/systemd/system/systemd-creds.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
 # Written by atomos: that systemd-creds.socket is root's alone.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -85,13 +64,6 @@ ImportCredential=
 # an account's own encryption with systemd-creds, which nothing of atomos's uses
 [Socket]
 SocketMode=0600
-== /etc/systemd/system/systemd-firstboot.service.d/15-atomos-credentials.conf  file, 0644, 0:0
-# Written by atomos: that systemd-firstboot.service imports no credential the machine was handed.
-# Changes here are replaced on the next build; change the configuration instead.
-# Imports no credential the machine was handed at boot (decision 0337):
-# passwd.* and firstboot.*: root's password and shell, the locale
-[Service]
-ImportCredential=
 == /etc/systemd/system/systemd-hostnamed.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
 # Written by atomos: that systemd-hostnamed.socket is root's alone.
 # Changes here are replaced on the next build; change the configuration instead.

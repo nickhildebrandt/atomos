@@ -1261,7 +1261,7 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
                     "--property=ImportCredential",
                     "--property=LoadState",
                     "--",
-                    import.asked,
+                    import.unit,
                 ]
                 .map(str::to_owned)
                 .to_vec(),
@@ -1273,7 +1273,7 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
             panic!("a breaker of commands: {:?}", claim.breaker);
         };
         assert!(
-            breaks.contains(&format!("/run/systemd/system/{}.d", import.asked))
+            breaks.contains(&format!("/run/systemd/system/{}.d", import.unit))
                 && breaks.contains("ImportCredential=atomos.broken.*")
                 && breaks.ends_with("systemctl daemon-reload"),
             "{breaks}"
@@ -1282,14 +1282,9 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
             mends.starts_with("rm ") && mends.ends_with("systemctl daemon-reload"),
             "{mends}"
         );
-        // A template is asked by an instance of it, which systemd loads.
-        assert_eq!(
-            import.unit.ends_with("@.service"),
-            import.asked != import.unit,
-            "{}",
-            import.unit
-        );
-        assert!(import.asked.ends_with(".service") && !import.takes.is_empty());
+        // No template: systemd loads a unit asked by its name alone.
+        assert!(!import.unit.contains('@'), "{}", import.unit);
+        assert!(import.unit.ends_with(".service") && !import.takes.is_empty());
     }
     for socket in VARLINK_FOR_ROOT {
         let claim = find(&format!("hardening:varlink_for_root/{}", socket.unit));
@@ -1366,4 +1361,133 @@ fn every_image_claims_the_importers_it_does_not_carry_absent_with_a_breaker_each
             "{mends}"
         );
     }
+}
+
+// --- no text login on any console (D-20261226-1715) -------------------------
+
+/// Requirement: REQ-LOGIN-169 -- no text login on any console, held on the
+/// running machine. Technique: equivalence partitioning of what starts a
+/// login on a console in systemd 257: logind's switch to a virtual
+/// terminal, read from its file and from logind itself, and the getty
+/// generator, by its mask. Oracle: logind.conf(5) -- `NAutoVTs=0` and
+/// `ReserveVT=0` start none -- and systemd.generator(7), which runs no
+/// generator masked by a link to `/dev/null`.
+#[test]
+fn every_image_claims_no_login_on_any_console_and_a_breaker_for_each() {
+    use atomos_config::expectations::{
+        CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, GENERATORS, MASKED_GENERATORS,
+    };
+    let asked = claims("");
+    let file = claim(&asked, "hardening:consoles/logind-file");
+    assert_eq!(
+        file.check,
+        Check::FileContains {
+            path: CONSOLES_LOGIND.to_owned(),
+            needle: "[Login]\nNAutoVTs=0\nReserveVT=0\n".to_owned(),
+        }
+    );
+    assert_eq!(CONSOLES_LOGIND_SAYS, "[Login]\nNAutoVTs=0\nReserveVT=0\n");
+    assert_eq!(file.breaker, Breaker::OfItsKind);
+    let held = claim(&asked, "hardening:consoles/logind");
+    let Check::CommandOutputContains { argv, needle } = &held.check else {
+        panic!("{:?}", held.check);
+    };
+    assert_eq!(argv.last().map(String::as_str), Some("NAutoVTs"));
+    assert_eq!(needle, "u 0");
+    let Breaker::Commands { breaks, mends } = &held.breaker else {
+        panic!("{:?}", held.breaker);
+    };
+    assert!(
+        breaks.starts_with(&format!("mv {CONSOLES_LOGIND} "))
+            && breaks.ends_with("systemctl reload systemd-logind")
+            && mends.ends_with(&format!(
+                " {CONSOLES_LOGIND} && systemctl reload systemd-logind"
+            )),
+        "{breaks} / {mends}"
+    );
+    assert_eq!(held.level, Level::Three);
+    let generator = claim(&asked, "hardening:generator_masked/systemd-getty-generator");
+    assert_eq!(
+        generator.check,
+        Check::SymlinkTargetEndsWith {
+            path: format!("{GENERATORS}/systemd-getty-generator"),
+            suffix: "/dev/null".to_owned(),
+        }
+    );
+    assert!(
+        MASKED_GENERATORS
+            .iter()
+            .any(|(generator, why)| *generator == "systemd-getty-generator"
+                && why.contains("D-20261226-1715"))
+    );
+}
+
+/// Requirement: REQ-LOGIN-169 -- the declared consoles name the units as
+/// their writers name them. Technique: equivalence partitioning of the
+/// declared set -- systemd's own, every image's, the holders of the
+/// sessions' consoles and the keyring's agent, a module's. Oracle: the
+/// keyring's program name and the sessions' units, the constants both
+/// read.
+#[test]
+fn the_declared_consoles_name_their_units_and_what_each_carries() {
+    use atomos_config::expectations::{
+        CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, SERIAL_PASSWORD_AGENT,
+    };
+    let agent = format!("{SERIAL_PASSWORD_AGENT}.service");
+    // A session's holder is named after its session, as the unit builder
+    // names it, and runs the init's holding of the console.
+    let holders: Vec<String> = CONSOLE_SESSIONS
+        .iter()
+        .map(|session| session.replace(".service", "-console.service"))
+        .collect();
+    let of_a_module: Vec<&str> = CONSOLES
+        .iter()
+        .filter(|console| !console.every_image)
+        .map(|console| console.unit)
+        .collect();
+    let mut expected: Vec<&str> = holders.iter().map(String::as_str).collect();
+    expected.push(agent.as_str());
+    assert_eq!(of_a_module, expected);
+    for holder in &holders {
+        let console = CONSOLES
+            .iter()
+            .find(|console| console.unit == holder.as_str())
+            .unwrap_or_else(|| panic!("{holder} declared"));
+        assert_eq!(console.runs, CONSOLE_HOLDER_RUNS, "{holder}");
+    }
+    for console in CONSOLES {
+        assert!(
+            console.unit.ends_with(".service") && !console.unit.contains('@'),
+            "{console:?}"
+        );
+        assert!(console.carries.len() > 20, "{console:?}");
+        // What it runs is a program and its words, none of them a getty
+        // or a login.
+        let program = console.runs.first().copied().unwrap_or_default();
+        let program = program.trim_start_matches('-');
+        let name = program.rsplit('/').next().unwrap_or(program);
+        assert!(
+            !name.is_empty() && !name.contains("getty") && name != "login",
+            "{console:?}"
+        );
+    }
+    let systemd_s: BTreeSet<&str> = CONSOLES
+        .iter()
+        .filter(|console| console.every_image)
+        .map(|console| console.unit)
+        .collect();
+    assert_eq!(
+        systemd_s,
+        BTreeSet::from([
+            "emergency.service",
+            "rescue.service",
+            "systemd-ask-password-console.service",
+        ])
+    );
+    // The sessions on a console are the kiosk's and the desktop's alone.
+    assert!(
+        atomos_config::expectations::CONSOLE_SESSIONS
+            .contains(&format!("{}.service", atomos_config::schema::kiosk::UNIT).as_str())
+    );
+    assert_eq!(atomos_config::expectations::CONSOLE_SESSIONS.len(), 2);
 }

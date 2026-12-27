@@ -92,7 +92,8 @@
 //! Empty is also why no boot of an atomos image is a first boot to systemd:
 //! an empty file is rule 4 of `machine-id(5)`, "not the first boot", and
 //! `ConditionFirstBoot=yes` is never met — every booted image shows
-//! `systemd-firstboot.service` skipped on it. So nothing a machine needs may
+//! `systemd-firstboot.service` skipped on it (and since 2026-12-27 the unit
+//! is not in the image at all, D-20261226-1715). So nothing a machine needs may
 //! wait for a first boot: the unit that makes the SSH host key asks whether
 //! the vault holds one instead ([`crate::ssh`]), and the units Debian's
 //! packages ship on that condition — the first-boot wizard among them — do
@@ -198,7 +199,8 @@ pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
 /// Where the image says how it reaches its machine.
 const TARGET: &str = "/etc/atomos/target";
 
-/// What `agetty` shows above a console's login.
+/// What `agetty` would show above a console's login -- none since
+/// D-20261226-1715; the file leaves the image with roadmap M4.235.
 const ISSUE: &str = "/etc/issue";
 
 /// What a remote login shows before it, where its server is told to.
@@ -234,7 +236,8 @@ pub fn statement(version: &str, image: &str) -> String {
     said
 }
 
-/// What `agetty` shows above a console's login: the system's name, `\S`,
+/// What `agetty` would show above a console's login -- none since
+/// D-20261226-1715, roadmap M4.235 takes the file out: the system's name, `\S`,
 /// as it reads it from `os-release` at that moment -- the one source, so
 /// that the two never differ -- then the machine's host name, `\n`, and the
 /// terminal, `\l`, as Debian's said them after its own name.

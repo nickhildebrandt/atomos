@@ -24,6 +24,7 @@
 //! more than a rule that says nobody should.
 
 mod command_line;
+mod consoles;
 mod helpers;
 mod media;
 
@@ -39,8 +40,13 @@ use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
 use crate::schema::networks::Role;
 use command_line::command_line;
+use consoles::consoles;
 use helpers::{confined_helpers, helper_layers};
 
+pub use consoles::{
+    CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
+    Console, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
+};
 pub use media::{
     GRAPHICS_DEVICE_RULES, POLKIT_PACKAGE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
     UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, graphics_device_rules, udisks_declared,
@@ -562,6 +568,12 @@ pub const GENERATORS: &str = "/etc/systemd/system-generators";
 /// machines that have no `/etc/fstab` of their own (master prompt D-30).
 /// Either is a unit of the credential's run as root at the next boot of a
 /// signed image whose sealed secrets open (decision 0337).
+///
+/// `systemd-getty-generator` starts a login on the serial line `console=`
+/// names, on each line the `getty.ttys.serial` credential names, on a
+/// hypervisor's console, and in a container: no image starts a text login on
+/// any console (D-20261226-1715), and the units it would start are not
+/// unpacked ([`CONSOLES`]).
 pub const MASKED_GENERATORS: &[(&str, &str)] = &[
     (
         "systemd-ssh-generator",
@@ -578,6 +590,12 @@ pub const MASKED_GENERATORS: &[(&str, &str)] = &[
         "systemd-fstab-generator",
         "mounts what the fstab.extra credential names, where no image has an /etc/fstab; \
          atomos has the image's mount units instead",
+    ),
+    (
+        "systemd-getty-generator",
+        "starts a text login on the serial console, a hypervisor's console, each line the \
+         getty.ttys.serial credential names and in a container; no atomos machine has a text \
+         login on any console, and is administered by SSH (D-20261226-1715)",
     ),
 ];
 
@@ -603,11 +621,8 @@ pub const MASKED_UNITS: &[(&str, &str)] = &[(
 /// `ImportCredential=`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CredentialImport {
-    /// The unit, as systemd 257's units name it: `getty@.service`.
+    /// The unit, as systemd 257's units name it: `systemd-journald.service`.
     pub unit: &'static str,
-    /// The unit the running machine is asked about: the unit itself, or for
-    /// a template one instance of it, which systemd loads to answer.
-    pub asked: &'static str,
     /// What a credential it imported would take of the machine.
     pub takes: &'static str,
 }
@@ -627,68 +642,35 @@ pub struct CredentialImport {
 /// decision 0337).
 pub const CREDENTIAL_IMPORTS: &[CredentialImport] = &[
     CredentialImport {
-        unit: "getty@.service",
-        asked: "getty@tty1.service",
-        takes: "agetty.autologin and login.noauth: a root shell at the console, unasked",
-    },
-    CredentialImport {
-        unit: "serial-getty@.service",
-        asked: "serial-getty@ttyS0.service",
-        takes: "agetty.autologin and login.noauth: a root shell on the serial line, unasked",
-    },
-    CredentialImport {
-        unit: "console-getty.service",
-        asked: "console-getty.service",
-        takes: "agetty.autologin and login.noauth: a root shell on the console, unasked",
-    },
-    CredentialImport {
-        unit: "container-getty@.service",
-        asked: "container-getty@0.service",
-        takes: "agetty.autologin and login.noauth: a root shell on a pseudo-terminal, unasked",
-    },
-    CredentialImport {
         unit: "systemd-tmpfiles-setup.service",
-        asked: "systemd-tmpfiles-setup.service",
         takes: "tmpfiles.extra: any file written as root; ssh.authorized_keys.root: root's key",
     },
     CredentialImport {
         unit: "systemd-tmpfiles-setup-dev-early.service",
-        asked: "systemd-tmpfiles-setup-dev-early.service",
         takes: "tmpfiles.extra: any file written as root, before the machine's own",
     },
     CredentialImport {
         unit: "systemd-tmpfiles-setup-dev.service",
-        asked: "systemd-tmpfiles-setup-dev.service",
         takes: "tmpfiles.extra: any file written as root",
     },
     CredentialImport {
         unit: "systemd-tmpfiles-clean.service",
-        asked: "systemd-tmpfiles-clean.service",
         takes: "tmpfiles.extra: any file removed as root",
     },
     CredentialImport {
         unit: "systemd-sysusers.service",
-        asked: "systemd-sysusers.service",
         takes: "sysusers.extra and passwd.*: accounts, and root's password",
     },
     CredentialImport {
-        unit: "systemd-firstboot.service",
-        asked: "systemd-firstboot.service",
-        takes: "passwd.* and firstboot.*: root's password and shell, the locale",
-    },
-    CredentialImport {
         unit: "systemd-sysctl.service",
-        asked: "systemd-sysctl.service",
         takes: "sysctl.extra: every kernel setting, the hardening's and kernel.modprobe among them",
     },
     CredentialImport {
         unit: "systemd-udev-load-credentials.service",
-        asked: "systemd-udev-load-credentials.service",
         takes: "udev.rules.*: rules whose RUN runs a program as root",
     },
     CredentialImport {
         unit: "systemd-journald.service",
-        asked: "systemd-journald.service",
         takes: "journal.forward_to_socket: the journal sent to a socket of the credential's",
     },
 ];
@@ -790,12 +772,6 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
          become whoever logs in, and separates its own privileges per connection",
     ),
     (
-        "getty@*.service",
-        "a login on the console, reachable only from it, and like sshd the parent of every \
-         session it starts",
-    ),
-    ("serial-getty@*.service", "the same, on a serial line"),
-    (
         "dbus.service",
         "the bus every daemon talks over: reachable from no network, and what it lets through \
          is its policy, per name and per user",
@@ -850,18 +826,6 @@ pub const RESEARCHED: &[Researched] = &[
         page: "docs/modules/ssh.md",
         checked: "2026-10-17",
         until: "2027-04-18",
-    },
-    Researched {
-        unit: "getty@*.service",
-        page: "docs/modules/hardening.md",
-        checked: "2026-10-23",
-        until: "2027-04-24",
-    },
-    Researched {
-        unit: "serial-getty@*.service",
-        page: "docs/modules/hardening.md",
-        checked: "2026-10-23",
-        until: "2027-04-24",
     },
     Researched {
         unit: "dbus.service",
@@ -1003,7 +967,7 @@ fn from_outside() -> Vec<Expectation> {
     let imports = CREDENTIAL_IMPORTS.iter().map(|import| Expectation {
         // One glob imported again, by a drop-in read after the image's.
         breaker: dropped_in(
-            import.asked,
+            import.unit,
             Section::Service,
             "ImportCredential=atomos.broken.*",
         ),
@@ -1025,7 +989,7 @@ fn from_outside() -> Vec<Expectation> {
                 "--property=ImportCredential",
                 "--property=LoadState",
                 "--",
-                import.asked,
+                import.unit,
             ]
             .map(str::to_owned)
             .to_vec(),
@@ -1695,8 +1659,6 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::schema::storage::ARC_UNIT),
     unprofiled(crate::schema::firewall::TABLE_UNIT),
     unprofiled("ssh.service"),
-    unprofiled("getty@*.service"),
-    unprofiled("serial-getty@*.service"),
     unprofiled("dbus.service"),
     unprofiled("systemd-journald.service"),
     unprofiled("systemd-logind.service"),
@@ -2397,6 +2359,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // What the machine takes from outside its image, and the advisories of
     // systemd 257's mitigated until 261 (decision 0337).
     out.extend(from_outside());
+
+    // No text login on any console (D-20261226-1715).
+    out.extend(consoles());
 
     // The kernel's: which modules load, what its command line made of it,
     // and the layers a helper confines itself with -- under a unit's walls

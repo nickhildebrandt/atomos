@@ -141,6 +141,77 @@ impl Loaded {
         listed.contains(family) == allows
     }
 
+    /// Whether it holds a terminal (systemd.exec(5)): one named by
+    /// `TTYPath=`; a terminal as its input or its output, as systemd's
+    /// `tty` or as a terminal's device opened as a file (`file:`,
+    /// `append:`, `truncate:`); or a terminal its program opens by an
+    /// argument -- its own `--console`, as systemd's password agent does, or
+    /// a terminal's device named, as a getty is given its line
+    /// ([`names_a_terminal`]).
+    pub(crate) fn holds_a_terminal(&self) -> bool {
+        let at = |key: &str, ttys: &[&str]| {
+            self.service.last(key).is_some_and(|value| {
+                let value = value.trim();
+                ttys.contains(&value)
+                    || ["file:", "append:", "truncate:"].iter().any(|opened| {
+                        value
+                            .strip_prefix(opened)
+                            .is_some_and(|path| path.starts_with("/dev/") && names_a_terminal(path))
+                    })
+            })
+        };
+        self.service
+            .last("TTYPath")
+            .is_some_and(|path| !path.trim().is_empty())
+            || at("StandardInput", &["tty", "tty-force", "tty-fail"])
+            || at("StandardOutput", &["tty"])
+            || at("StandardError", &["tty"])
+            || self.service.listed("ExecStart").iter().any(|word| {
+                word == "--console" || word.starts_with("--console=") || names_a_terminal(word)
+            })
+    }
+
+    /// Whether it is a session the unit builder wrote for a program whose
+    /// manifest opens one on its console: one of the units it writes a
+    /// session for and no other
+    /// (`atomos_config::expectations::CONSOLE_SESSIONS`, which the builder
+    /// refuses any other unit a session by), in the machine's own
+    /// directory, opened through PAM (`PAMName=`, by which systemd
+    /// authenticates nobody and asks nothing) on a virtual terminal
+    /// (`TTYPath=/dev/tty<n>`) -- either held as its controlling one
+    /// (`StandardInput=tty-fail`), a program that draws in text, or held for
+    /// it by its console's holder, which a compositor's session is bound to
+    /// (`BindsTo=<unit>-console.service`, decision 0293, rule 2), the
+    /// compositor holding no terminal. A unit of another name shaped like
+    /// one is none.
+    pub(crate) fn is_a_builder_s_session(&self) -> bool {
+        atomos_config::expectations::CONSOLE_SESSIONS.contains(&self.name())
+            && self.path.starts_with(&format!("/{WRITTEN}"))
+            && self
+                .service
+                .last("PAMName")
+                .is_some_and(|name| !name.trim().is_empty())
+            && self
+                .service
+                .last("TTYPath")
+                .and_then(|path| path.trim().strip_prefix("/dev/tty"))
+                .is_some_and(|number| {
+                    !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())
+                })
+            && (self.service.last("StandardInput") == Some("tty-fail") || self.held_for_it())
+    }
+
+    /// Whether its console is held for it by its holder: a unit bound to
+    /// `<its name>-console.service` that holds no terminal as its own input.
+    fn held_for_it(&self) -> bool {
+        let holder = self.name().replace(".service", "-console.service");
+        self.unit.listed("BindsTo").contains(&holder)
+            && !self
+                .service
+                .last("StandardInput")
+                .is_some_and(|input| input.trim().starts_with("tty"))
+    }
+
     /// Its name, as systemd knows it: its file's.
     pub(crate) fn name(&self) -> &str {
         self.path.rsplit('/').next().unwrap_or(&self.path)
@@ -264,6 +335,28 @@ fn no(value: &str) -> bool {
         value.trim().to_ascii_lowercase().as_str(),
         "0" | "no" | "n" | "false" | "f" | "off"
     )
+}
+
+/// Whether `word` names a terminal's device (devices.txt of the kernel's
+/// documentation): the console, a virtual terminal, a serial line or a
+/// hypervisor's console -- by its path under `/dev/`, or by the name a
+/// getty is given its line by (`ttyS0`, `tty1`, `hvc0`, `console`).
+fn names_a_terminal(word: &str) -> bool {
+    let numbered = |name: &str, prefix: &str| {
+        name.strip_prefix(prefix)
+            .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+    };
+    match word.strip_prefix("/dev/") {
+        Some(device) => {
+            device == "console" || device.starts_with("tty") || device.starts_with("hvc")
+        }
+        None => {
+            word == "console"
+                || ["tty", "ttyS", "ttyAMA", "ttyUSB", "hvc"]
+                    .iter()
+                    .any(|prefix| numbered(word, prefix))
+        }
+    }
 }
 
 /// The words of a value that is not empty, trimmed, as systemd splits a

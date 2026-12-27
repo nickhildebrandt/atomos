@@ -70,7 +70,7 @@ keys:
     reason: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes.
 
   - word: administrator_key
-    sense: The one key chord that leads out of a graphical kiosk to the second console's login prompt, two or more of `Ctrl`, `Alt`, `Shift` and `Super` and a function key, joined by `+`.
+    sense: The one key chord that leads out of a graphical kiosk to the second console, two or more of `Ctrl`, `Alt`, `Shift` and `Super` and a function key, joined by `+`.
     form: singular
     shape: value
     source: english
