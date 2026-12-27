@@ -1050,7 +1050,7 @@ fn a_cold_build_says_its_images_bytes_and_never_judges_them() {
     // Technique: boundary, a candidate whose image is nearly twice the
     // size, a part only the seed wrote and an image only
     // the seed wrote. Oracle: decision 0279's 12.4 (F4) -- bytes
-    // measured and shown, never gated -- docs/cli.md's parts of an
+    // measured and shown, never gated -- the command reference's parts of an
     // image beside its UKI, and the run's own: what it did not write
     // is not its.
     let root = tempfile::tempdir().expect("a directory");
