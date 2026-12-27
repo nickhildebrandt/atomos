@@ -418,7 +418,7 @@ fn listener(side: &Side, own: Ipv4Addr, claims: &[Claim], itself: &str) -> Vec<S
 
 /// The first port each crossing the claims name is let through on, by its two
 /// networks: the port a route narrowed to ports is crossed on.
-fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
+pub(super) fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
     let mut out = BTreeMap::new();
     for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
         if let [from, to, written] = &claim.fields[..]
