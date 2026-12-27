@@ -200,22 +200,6 @@ fn changed(
     }
 }
 
-/// A site called `name` in `timezone`, as recommended: one person, and
-/// nothing else said of it.
-fn site(name: String, timezone: String) -> crate::project::Site {
-    crate::project::Site {
-        name: nowhere(name),
-        timezone: nowhere(timezone),
-        country: None,
-        position: None,
-        rooms: Vec::new(),
-        power_feeds: None,
-        people: Some(nowhere(1)),
-        hours: None,
-        cluster: None,
-    }
-}
-
 /// One missing choice written as recommended.
 fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill: Fill) {
     let days = |days: u64| Some(nowhere(Duration::of_days(days)));
@@ -323,6 +307,7 @@ fn site(name: String, timezone: String) -> crate::project::Site {
         rooms: Vec::new(),
         power_feeds: None,
         people: Some(nowhere(1)),
+        hours: None,
         cluster: None,
     }
 }
