@@ -35,7 +35,7 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
         );
         for claim in &claims {
             assert_eq!(claim.level, Level::Two, "{}", claim.id);
-            assert_eq!(claim.origin.field, "target", "{}", claim.id);
+            assert_eq!(claim.origin.field(), "target", "{}", claim.id);
             let Check::CommandSucceeds { argv } = &claim.check else {
                 panic!("{}: a command", claim.id);
             };
@@ -346,7 +346,7 @@ fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
             .unwrap_or_else(|| panic!("no machine ID claim for {source:?}"));
         assert_eq!(claim.check, Check::MachineIdKept, "{source}");
         assert_eq!(claim.level, Level::Three);
-        assert_eq!(claim.origin.field, "target");
+        assert_eq!(claim.origin.field(), "target");
     }
     // Nothing claims the first-boot unit any more: it never existed.
     assert!(
@@ -367,8 +367,8 @@ fn every_target_s_uki_is_claimed_at_its_target_and_no_disk_is() {
             .iter()
             .find(|expectation| expectation.id == "output:built/uki")
             .expect("the uki claim");
-        assert_eq!(claim.origin.field, "target");
-        assert!(claim.origin.line.is_some(), "{:?}", claim.origin);
+        assert_eq!(claim.origin.field(), "target");
+        assert!(claim.origin.line().is_some(), "{:?}", claim.origin);
         assert!(matches!(
             &claim.check,
             Check::ArtefactExists { kind } if kind == "uki"

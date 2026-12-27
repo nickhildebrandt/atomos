@@ -146,7 +146,7 @@ own command holds, broken by the claim's own breaker it fails with the root's
 file still there, mended it holds again and the directory is as it was.
 
 **Derived claims**, from the project's entry of the first machine that serves
-its clock over NTS (`atomos.project.yaml: machines.name:<line>`), made
+its clock over NTS (`atomos.project.yaml: machines.name:<line>:<column>`), made
 only where the root was there to give:
 
 | Claim | Level | What is asked | What it proves |

@@ -154,7 +154,7 @@ pub(super) fn held(asked: Vec<Asked>, answers: Vec<Answer>) -> Result<Vec<Reach>
 /// test's own world after the acts before it (decision 0277 §3): what the
 /// machine answers there is the run's, not the ruleset's alone.
 fn of_a_test_s_steps(claim: &Expectation) -> bool {
-    claim.origin.field.starts_with("tests.steps.")
+    claim.origin.field().starts_with("tests.steps.")
 }
 
 /// The question `check` asks of the ruleset, and whether it is to be

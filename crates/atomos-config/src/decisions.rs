@@ -200,7 +200,7 @@ fn cluster(config: &Config) -> Vec<Decision> {
             "a server of {}'s cluster of {count}, a voter of its etcd, {starts}, on {} at {}",
             cluster.name, cluster.network, cluster.address
         ),
-        because: if cluster.network_written {
+        because: if cluster.network_at.is_some() {
             "the site's `cluster` block names this machine, and the network its members speak \
              on"
             .to_owned()

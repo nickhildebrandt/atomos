@@ -46,8 +46,8 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
         .iter()
         .find(|expectation| expectation.id == "hardware:amd_graphics/installed")
         .expect("the claim");
-    assert_eq!(installed.origin.field, "hardware");
-    assert_eq!(installed.origin.line, Some(1));
+    assert_eq!(installed.origin.field(), "hardware");
+    assert_eq!(installed.origin.line(), Some(1));
 }
 
 #[test]
@@ -131,8 +131,8 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     assert_eq!(
         (
             claim.origin.file(),
-            claim.origin.field.as_str(),
-            claim.origin.line
+            claim.origin.field(),
+            claim.origin.line()
         ),
         ("atomos.project.yaml: ".to_owned(), "sites.country", Some(4))
     );
@@ -162,7 +162,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
         .expect("the callers' claim");
     assert_eq!(claim.level, atomos_config::expectations::Level::Three);
     assert_eq!(
-        (claim.origin.field.as_str(), claim.origin.line),
+        (claim.origin.field(), claim.origin.line()),
         ("hardware", Some(1))
     );
     assert_eq!(

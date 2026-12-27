@@ -60,3 +60,45 @@ fn contradiction(
 pub(crate) fn refused_at(error: &Error) -> String {
     error.field().to_owned()
 }
+
+/// What reading said of `secret`, typed where a vault reference belongs:
+/// refused as it is read, before any check (the type admits nothing else),
+/// as a value refused at its field -- what is wrong, what is taken, what
+/// was there and what to do, each its own part (D-20261225-0413-6) -- in
+/// the file and at the line and column it returns, and said without the
+/// secret or its length.
+pub(crate) fn expect_secret_refused<T>(
+    read: Result<T, Error>,
+    secret: &str,
+) -> (String, atomos_config::error::Location) {
+    let invalid = match read {
+        Err(Error::Invalid(invalid)) => invalid,
+        Err(other) => panic!(
+            "expected the secret refused as it is read, got:\n{}",
+            atomos_error::said(&other)
+        ),
+        Ok(_) => panic!("expected {secret:?} refused where a vault reference belongs"),
+    };
+    // Every part said beside the place, whose line and column are digits
+    // a length could be mistaken for.
+    let said = [
+        &invalid.field,
+        &invalid.problem,
+        &invalid.expected,
+        &invalid.found,
+        &invalid.remedy,
+    ]
+    .map(String::as_str)
+    .join("\n");
+    assert_eq!(invalid.problem, "a value where a vault reference belongs");
+    assert_eq!(
+        invalid.found,
+        "a value, not repeated here: written in this place, it is the secret itself"
+    );
+    let length = secret.chars().count().to_string();
+    assert!(
+        !said.contains(secret) && !said.contains(&length),
+        "the secret or its length was said: {said}"
+    );
+    (invalid.path, invalid.location)
+}

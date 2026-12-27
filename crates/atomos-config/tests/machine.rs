@@ -248,7 +248,7 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
         }
     );
     assert_eq!(
-        claim("networks:on_port/lan").origin.field,
+        claim("networks:on_port/lan").origin.field(),
         "networks.socket"
     );
     assert_eq!(
@@ -265,7 +265,7 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
             needle: "guests         | 20  | ".to_owned(),
         }
     );
-    assert_eq!(claim("networks:tagged/guests").origin.line, Some(7));
+    assert_eq!(claim("networks:tagged/guests").origin.line(), Some(7));
     assert!(
         !claims
             .iter()
@@ -430,7 +430,7 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
             .iter()
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("no {id}"));
-        (claim.origin.field.clone(), claim.origin.line)
+        (claim.origin.field().to_owned(), claim.origin.line())
     };
     assert_eq!(
         origin("networks:bonded/uplink"),

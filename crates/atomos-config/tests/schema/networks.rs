@@ -641,11 +641,12 @@ fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
         "wan",
         "    pppoe:\n      username: ISP-user\n      password: hunter2\n",
     );
-    let error = on(&theirs("wan", ""), &source).expect_err("rejected");
-    assert!(
-        error.to_string().contains("vault:"),
-        "{}",
-        atomos_error::said(&error)
+    // Refused as the machine's file is read, at the value's line and column.
+    let (path, at) =
+        crate::common::refusals::expect_secret_refused(on(&theirs("wan", ""), &source), "hunter2");
+    assert_eq!(
+        (path.as_str(), at.line, at.column),
+        ("gw.atomos.yaml", 5, 17)
     );
 }
 
