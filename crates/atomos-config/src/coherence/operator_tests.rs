@@ -13,7 +13,7 @@ use atomos_yaml::Spanned;
 
 use super::Anchor;
 use crate::accounts::Kind;
-use crate::error::{Contradiction, Error, Location};
+use crate::error::{Contradiction, Error};
 use crate::schema::operator_tests::{Test, TestFile};
 use crate::schema::{Config, at as location};
 
@@ -108,7 +108,7 @@ fn files_placed_where_atomos_writes_nothing(path: &str, config: &Config) -> Resu
         }) {
             Some((
                 "files.to".to_owned(),
-                Some(copy.to.defined.line()),
+                Some(location(&copy.to)),
                 format!("copies {} into the image", copy.from.value),
             ))
         } else {
@@ -117,18 +117,18 @@ fn files_placed_where_atomos_writes_nothing(path: &str, config: &Config) -> Resu
                 .iter()
                 .find(|claim| {
                     !claim.id.starts_with("tests:")
-                        && !claim.origin.field.starts_with("files")
+                        && !claim.origin.field().starts_with("files")
                         && claim.check.file() == Some(to)
                 })
                 .map(|claim| {
                     (
-                        claim.origin.field.clone(),
-                        claim.origin.line,
+                        claim.origin.field().to_owned(),
+                        claim.origin.place(),
                         format!("says what is in it, which {} checks", claim.id),
                     )
                 })
         };
-        let Some((field, line, note)) = written else {
+        let Some((field, place, note)) = written else {
             continue;
         };
         return Err(Contradiction {
@@ -143,10 +143,10 @@ fn files_placed_where_atomos_writes_nothing(path: &str, config: &Config) -> Resu
                 field: "tests.files.to".to_owned(),
                 note: format!("placed by {:?}", test.name.value),
             },
-            related: line
-                .map(|line| Anchor {
+            related: place
+                .map(|location| Anchor {
                     file: None,
-                    location: Location { line, column: 1 },
+                    location,
                     field: field.clone(),
                     note,
                 })

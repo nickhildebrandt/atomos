@@ -37,12 +37,131 @@ impl fmt::Display for Measure {
     }
 }
 
+/// A field that refers to a secret: what a [`super::Reference`] is of, and
+/// what a [`Floor`] is held by -- by its type, never by a path written out,
+/// which a field spelled otherwise would miss. A field added goes at the end
+/// of [`Self::ALL`] as well, in the order written here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SecretField {
+    /// A WLAN's passphrase.
+    WifiPassphrase,
+    /// The password a PPPoE uplink dials with.
+    PppoePassword,
+    /// The password of the account the domain is kept with.
+    DyndnsPassword,
+    /// The TSIG key the domain is kept with.
+    DyndnsKey,
+    /// A keyed threat feed's key.
+    ThreatsKey,
+    /// The location service's key.
+    LocationKey,
+    /// A `WireGuard` access, whose server key the vault keeps under its
+    /// network's name.
+    WireguardNetwork,
+    /// A link between sites, whose end's key the vault keeps.
+    LinksName,
+    /// The providing network's role, for which the internal CA's root is
+    /// kept.
+    NetworksRole,
+    /// A pair's instances, for which the pair's authority is kept.
+    MachinesInstances,
+    /// A hub's pool that holds backups, for which a machine's keys there are
+    /// kept.
+    PoolsHolds,
+    /// A machine's site, for which its backup's keys are kept.
+    MachinesSite,
+    /// The administrators, for which the receiver's key is kept.
+    Administrators,
+    /// The telemetry, for which the shipper's certificate is kept.
+    Telemetry,
+    /// A service's bearer token for its metrics' endpoint (decision 0278).
+    MetricsBearerToken,
+    /// A site's cluster, for which its authorities and token are kept.
+    SitesCluster,
+}
+
+impl SecretField {
+    /// Every field that refers to a secret, in the order declared.
+    pub const ALL: &'static [Self] = &[
+        Self::WifiPassphrase,
+        Self::PppoePassword,
+        Self::DyndnsPassword,
+        Self::DyndnsKey,
+        Self::ThreatsKey,
+        Self::LocationKey,
+        Self::WireguardNetwork,
+        Self::LinksName,
+        Self::NetworksRole,
+        Self::MachinesInstances,
+        Self::PoolsHolds,
+        Self::MachinesSite,
+        Self::Administrators,
+        Self::Telemetry,
+        Self::MetricsBearerToken,
+        Self::SitesCluster,
+    ];
+
+    /// The field's path, as the file writes it.
+    #[must_use]
+    pub const fn path(self) -> &'static str {
+        match self {
+            Self::WifiPassphrase => "networks.wifi.passphrase",
+            Self::PppoePassword => "networks.pppoe.password",
+            Self::DyndnsPassword => "dyndns.password",
+            Self::DyndnsKey => "dyndns.key",
+            Self::ThreatsKey => "threats.key",
+            Self::LocationKey => "location.key",
+            Self::WireguardNetwork => "wireguard.network",
+            Self::LinksName => "links.name",
+            Self::NetworksRole => "networks.role",
+            Self::MachinesInstances => "machines.instances",
+            Self::PoolsHolds => "pools.holds",
+            Self::MachinesSite => "machines.site",
+            Self::Administrators => "administrators",
+            Self::Telemetry => "telemetry",
+            Self::MetricsBearerToken => "services.metrics.bearer_token",
+            Self::SitesCluster => "sites.cluster",
+        }
+    }
+}
+
+impl SecretField {
+    /// The least the secret it refers to must be, where it has a floor: one
+    /// arm for each field, so that a field added says whether it has one.
+    #[must_use]
+    pub const fn floor(self) -> Option<&'static Floor> {
+        match self {
+            Self::WifiPassphrase => Some(&SAE_PASSPHRASE),
+            Self::PppoePassword
+            | Self::DyndnsPassword
+            | Self::DyndnsKey
+            | Self::ThreatsKey
+            | Self::LocationKey
+            | Self::WireguardNetwork
+            | Self::LinksName
+            | Self::NetworksRole
+            | Self::MachinesInstances
+            | Self::PoolsHolds
+            | Self::MachinesSite
+            | Self::Administrators
+            | Self::Telemetry
+            | Self::MetricsBearerToken
+            | Self::SitesCluster => None,
+        }
+    }
+}
+
+impl fmt::Display for SecretField {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.path())
+    }
+}
+
 /// The least the secret of one field must be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Floor {
-    /// The field whose secret it holds, as the file writes it and
-    /// [`super::Reference::field`] names it.
-    pub field: &'static str,
+    /// The field whose secret it holds.
+    pub field: SecretField,
     /// The least it must be, in `measure`.
     pub least: usize,
     /// What `least` counts.
@@ -51,12 +170,9 @@ pub struct Floor {
     pub because: &'static str,
 }
 
-/// The field a WLAN's passphrase is written in.
-pub const WIFI_PASSPHRASE: &str = "networks.wifi.passphrase";
-
 /// A WLAN's passphrase, which SAE alone is joined with.
 pub const SAE_PASSPHRASE: Floor = Floor {
-    field: WIFI_PASSPHRASE,
+    field: SecretField::WifiPassphrase,
     least: 12,
     measure: Measure::Characters,
     because: "SAE takes the guessing of a passphrase off the air, where WPA2 let an \
@@ -64,9 +180,6 @@ pub const SAE_PASSPHRASE: Floor = Floor {
               exchange with it, and a short passphrase is within reach of guessing online \
               all the same (the cryptography standard of 2026-12-13, 5.2)",
 };
-
-/// Every floor a secret is held to.
-pub const FLOORS: &[Floor] = &[SAE_PASSPHRASE];
 
 /// Why a secret falls short of its floor: named by the vault's entry and the
 /// place that refers to it, never by the secret, nor its length.
@@ -101,17 +214,11 @@ pub enum Error {
         /// Where its field refers to it.
         place: String,
         /// The field.
-        field: &'static str,
+        field: SecretField,
     },
 }
 
 impl Floor {
-    /// The floor of `field`, where it has one.
-    #[must_use]
-    pub fn of(field: &str) -> Option<&'static Self> {
-        FLOORS.iter().find(|floor| floor.field == field)
-    }
-
     /// Why `secret`, the vault's entry `entry`, falls short of it -- `place`
     /// being where its field refers to it -- or nothing where it reaches it.
     #[must_use]
@@ -154,13 +261,46 @@ impl Floor {
 
 #[cfg(test)]
 mod tests {
-    use super::{FLOORS, Floor, Measure, SAE_PASSPHRASE, WIFI_PASSPHRASE};
+    use super::{Floor, Measure, SAE_PASSPHRASE, SecretField};
 
-    const AT: &str = "networks.wifi.passphrase, line 9";
+    const AT: &str = "networks.wifi.passphrase:9:19";
+
+    #[test]
+    fn every_floor_is_found_by_the_type_of_the_field_it_holds() {
+        // Property over every field there is: a field's floor is the floor
+        // of that field, so a floor is never found for another one; each
+        // path is one field's; each floor ends with its source.
+        for field in SecretField::ALL {
+            if let Some(floor) = field.floor() {
+                assert_eq!(floor.field, *field);
+                assert!(floor.because.ends_with(')'), "{field}");
+            }
+            assert_eq!(field.to_string(), field.path());
+        }
+        let paths: std::collections::BTreeSet<&str> =
+            SecretField::ALL.iter().map(|field| field.path()).collect();
+        assert_eq!(paths.len(), SecretField::ALL.len(), "one path, one field");
+        // The list holds every field once, in the order declared: a field
+        // left out would shift each one after it off its place, and the last
+        // one declared ends it.
+        for (index, field) in SecretField::ALL.iter().enumerate() {
+            assert_eq!(*field as usize, index, "{field} listed out of order");
+        }
+        assert_eq!(SecretField::ALL.last(), Some(&SecretField::SitesCluster));
+        // The floors there are, as the cryptography standard of 2026-12-13
+        // sets them for a secret a configuration refers to (5.2): SAE's
+        // passphrase alone, until M4.39 adds the TSIG key's.
+        let floored: Vec<SecretField> = SecretField::ALL
+            .iter()
+            .copied()
+            .filter(|field| field.floor().is_some())
+            .collect();
+        assert_eq!(floored, [SecretField::WifiPassphrase]);
+    }
 
     #[test]
     fn an_sae_passphrase_reaches_its_floor_at_twelve_characters_of_text() {
-        let floor = Floor::of(WIFI_PASSPHRASE).expect("the SAE floor");
+        let floor = SecretField::WifiPassphrase.floor().expect("the SAE floor");
         assert_eq!(*floor, SAE_PASSPHRASE);
         assert_eq!((floor.least, floor.measure), (12, Measure::Characters));
         let admits = |secret: &[u8]| floor.refused("home-wifi", AT, secret).is_none();
@@ -171,7 +311,7 @@ mod tests {
         // six of them -- twelve bytes -- do not.
         assert!(admits("\u{e4}".repeat(12).as_bytes()));
         assert!(!admits("\u{e4}".repeat(6).as_bytes()));
-        assert_eq!(Floor::of("networks.pppoe.password"), None);
+        assert_eq!(SecretField::PppoePassword.floor(), None);
         assert_eq!(
             floor.text("home-wifi", AT, b"twelve chars"),
             Ok("twelve chars")
@@ -185,7 +325,7 @@ mod tests {
             .expect("refused");
         let said = refused.to_string();
         for part in [
-            "\"home-wifi\", which networks.wifi.passphrase, line 9 refers to",
+            "\"home-wifi\", which networks.wifi.passphrase:9:19 refers to",
             "shorter than the 12 characters networks.wifi.passphrase needs",
             "the cryptography standard of 2026-12-13",
             "atomos vault set",
@@ -207,13 +347,14 @@ mod tests {
             .expect_err("not text")
             .to_string();
         assert!(said.contains("is not text"), "{said}");
-        assert!(FLOORS.iter().all(|floor| floor.because.ends_with(')')));
     }
 
     #[test]
     fn a_floor_of_bytes_counts_bytes_whatever_they_are_and_text_is_asked_apart() {
+        // A TSIG key's floor counts bytes (roadmap M4.39, which absorbs
+        // M4.38's 32 bytes): any field held to one is measured this way.
         let floor = Floor {
-            field: "a.key",
+            field: SecretField::DyndnsKey,
             least: 4,
             measure: Measure::Bytes,
             because: "a test's",
@@ -223,7 +364,7 @@ mod tests {
             .refused("k", AT, &[0xff; 3])
             .expect("short")
             .to_string();
-        assert!(short.contains("the 4 bytes a.key needs"), "{short}");
+        assert!(short.contains("the 4 bytes dyndns.key needs"), "{short}");
         let said = floor
             .text("k", AT, &[0xff; 4])
             .expect_err("not text")
