@@ -65,18 +65,25 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   red one hides its cause behind theirs (the wlan's QEMU run of
 ///   2026-12-25: the stand-in a holding claim left running failed three
 ///   claims of hardening after it). Each of its asks of systemd is given
-///   five seconds -- but the stop of an attack's units, `gone`, [`ENDING`]:
-///   a claim is over only once its attack's units have left the manager
-///   and their groups are empty, and one whose attack is not gone so fails,
-///   naming what is left (QA's effect of 2026-12-26 on build22:
-///   `exhaustion:fork_bomb`'s stop returned after its five seconds while
-///   its killed bombs took thirteen more to exit, and the next attack's
-///   first unit could not take its name, "already loaded") -- and a `TERM`
-///   that comes while it runs does not cut it short, so that a stop systemd
-///   is slow to finish leaves no attack running, and the claim's own time
-///   holds its attack and [`ENDING`] (`exhaustion`'s `claimed`), so that
-///   only a claim already out of its time is killed in it
-///   ([`KILLED_AFTER`]);
+///   five seconds -- but the stop of an attack's units and of the claim's
+///   own, `gone`, [`ENDING`]: a claim is over only once its attack's units
+///   and its own (`atomos-layers-*`: its sentinel, stand-in, start and
+///   marker) have left the manager and their groups are empty, and one
+///   whose units are not gone so fails, naming what is left (QA's effect of
+///   2026-12-26 on build22: `exhaustion:fork_bomb`'s stop returned after
+///   its five seconds while its killed bombs took thirteen more to exit, and
+///   the next attack's first unit could not take its name, "already
+///   loaded"; measurement 0456: after a broken fork bomb in the base, PID 1
+///   took nineteen seconds to stop the sentinel, the five-second stop ended
+///   before the stand-in's was asked, and the next claim's stand-in could
+///   not take its name) -- and a `TERM` that comes while it runs does not
+///   cut it short, so that a stop systemd is slow to finish leaves no attack
+///   running. An attack's claim's own time holds its attack and [`ENDING`]
+///   (`exhaustion`'s `claimed`), so that only a claim already out of its
+///   time is killed in it ([`KILLED_AFTER`]); a claim of the layers alone,
+///   whose time is not sized to hold [`ENDING`] beside its own work, may
+///   have a wait for what a claim before it left cut by its `TERM`, and
+///   then fails, as it failed at its stand-in's name before;
 ///   a `timeout` inside a claim runs in the claim's own process group
 ///   (`--foreground`), where the `TERM` of the claim's `timeout` reaches it
 ///   at once (pairwise v1 of 2026-12-25 on build11: `exhaustion:fork_bomb`'s
@@ -208,9 +215,10 @@ const PRELUDE_BEGINS: &str = "set -u; \
     /tmp/atomos-attack-* /dev/shm/atomos-attack-* /run/atomos-attack-release.$$; gone || { \
     trap - EXIT; echo \"$unended\"; noted \"failed: $unended\"; exit 1; }; [ -z \"$unthawed\" ] \
     || { trap - EXIT; echo \"$unthawed\"; noted \"failed: $unthawed\"; exit 1; }; }; \
-    attacked() { { systemctl list-units --all --plain --no-legend --full 'atomos-attack-*' \
-    2>/dev/null | awk '{ print $1 \" (\" $3 \"/\" $4 \")\" }'; for group in \
-    /sys/fs/cgroup/*/atomos-attack-*.service /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! \
+    remaining() { { systemctl list-units --all --plain --no-legend --full 'atomos-attack-*' \
+    'atomos-layers-*' 2>/dev/null | awk '{ print $1 \" (\" $3 \"/\" $4 \")\" }'; for group in \
+    /sys/fs/cgroup/*/atomos-attack-*.service /sys/fs/cgroup/*/*/atomos-attack-*.service \
+    /sys/fs/cgroup/*/atomos-layers-*.service /sys/fs/cgroup/*/*/atomos-layers-*.service; do [ ! \
     -e \"$group\" ] || echo \"${group##*/}'s group ($(wc -l < \"$group/cgroup.procs\") \
     processes)\"; done; } | paste -sd ',' | sed 's/,/, /g'; }; \
     fail() { echo \"$*\"; noted \"failed: $*\"; [ \"$BASHPID\" = \"$$\" ] || cleanup; exit 1; }; \
@@ -295,11 +303,12 @@ fn attack_words() -> String {
     )
 }
 
-/// [`prelude`]'s `gone`: where `attacked` names any attack's unit the
-/// manager holds or group the kernel has, every attack's units stopped --
-/// systemd's stop job, waited for as it ends, which it does once the
+/// [`prelude`]'s `gone`: where `remaining` names any unit of an attack's or
+/// of a claim's own -- its sentinel, stand-in, start or marker -- that the manager
+/// holds, or such a unit's group the kernel has, every one of them stopped
+/// -- systemd's stop job, waited for as it ends, which it does once the
 /// unit's group is empty, [`ENDING`] seconds at most -- and only then their
-/// failed runs forgotten, so that the next attack's units may take their
+/// failed runs forgotten, so that the next claim's units may take their
 /// names; and whatever of them is left named in `$unended`, by the unit and
 /// its state and by the group and its processes: a stop that did not end
 /// within [`ENDING`], a group left after it. A claim out of its time has
@@ -307,11 +316,12 @@ fn attack_words() -> String {
 /// same; the next claim's first `cleanup` then waits for what is left.
 fn gone_words() -> String {
     format!(
-        "gone() {{ unended=$(attacked); [ -n \"$unended\" ] || return 0; timeout --foreground \
-         {ENDING} systemctl stop 'atomos-attack-*' >/dev/null 2>&1; timeout --foreground 5 \
-         systemctl reset-failed 'atomos-attack-*' >/dev/null 2>&1; unended=$(attacked); [ -z \
-         \"$unended\" ] || unended=\"the attack's units were not gone {ENDING} seconds after their \
-         stop: $unended\"; [ -z \"$unended\" ]; }}; "
+        "gone() {{ unended=$(remaining); [ -n \"$unended\" ] || return 0; timeout --foreground \
+         {ENDING} systemctl stop 'atomos-attack-*' 'atomos-layers-*' >/dev/null 2>&1; timeout \
+         --foreground 5 systemctl reset-failed 'atomos-attack-*' 'atomos-layers-*' >/dev/null \
+         2>&1; unended=$(remaining); [ -z \"$unended\" ] || unended=\"the attack's units and the \
+         claim's own were left after their stop, given {ENDING} seconds: $unended\"; [ -z \
+         \"$unended\" ]; }}; "
     )
 }
 
