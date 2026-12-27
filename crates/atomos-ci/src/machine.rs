@@ -130,11 +130,7 @@ pub fn cores(told: &Told, available: usize) -> Result<usize, Error> {
 /// The total memory `/proc/meminfo`'s text says, in bytes.
 #[must_use]
 pub fn total_memory(meminfo: &str) -> Option<u64> {
-    meminfo.lines().find_map(|line| {
-        let rest = line.strip_prefix("MemTotal:")?;
-        let kibibytes: u64 = rest.trim().strip_suffix("kB")?.trim().parse().ok()?;
-        kibibytes.checked_mul(1024)
-    })
+    meminfo_field(meminfo, "MemTotal:")
 }
 
 /// The tightest memory limit of the control group `cgroup` -- the path
@@ -145,25 +141,72 @@ pub fn total_memory(meminfo: &str) -> Option<u64> {
 /// under `root`.
 #[must_use]
 pub fn group_limit(root: &Path, cgroup: &str) -> Option<u64> {
-    let own = cgroup
+    bounding_group(root, cgroup).map(|(_, limit)| limit)
+}
+
+/// The control group whose `memory.max` is the tightest of `cgroup`'s and
+/// those above it, as [`group_limit`] reads them, and that limit: the group
+/// whose bound the kernel holds `cgroup`'s processes to first. The nearest
+/// of several equal ones; none where none is set.
+#[must_use]
+pub fn bounding_group(root: &Path, cgroup: &str) -> Option<(PathBuf, u64)> {
+    bounded_groups(root, cgroup)
+        .into_iter()
+        .reduce(|tightest, group| {
+            if group.1 < tightest.1 {
+                group
+            } else {
+                tightest
+            }
+        })
+}
+
+/// Every control group of `cgroup`'s and those above it whose
+/// `memory.max` is a figure, as [`group_limit`] reads them, the nearest
+/// first, each with its limit: every bound the kernel holds `cgroup`'s
+/// processes to.
+#[must_use]
+pub fn bounded_groups(root: &Path, cgroup: &str) -> Vec<(PathBuf, u64)> {
+    let Some(own) = cgroup
         .lines()
-        .find_map(|line| line.strip_prefix("0::"))?
-        .trim_start_matches('/');
+        .find_map(|line| line.strip_prefix("0::"))
+        .map(|own| own.trim_start_matches('/'))
+    else {
+        return Vec::new();
+    };
     if own.split('/').any(|part| part == ".." || part == ".") {
-        return None;
+        return Vec::new();
     }
     let mut group = root.join(own);
-    let mut tightest: Option<u64> = None;
+    let mut bounded = Vec::new();
     loop {
         if let Ok(text) = std::fs::read_to_string(group.join("memory.max"))
             && let Ok(limit) = text.trim().parse::<u64>()
         {
-            tightest = Some(tightest.map_or(limit, |tightest| tightest.min(limit)));
+            bounded.push((group.clone(), limit));
         }
         if group == root || !group.pop() || !group.starts_with(root) {
-            return tightest;
+            return bounded;
         }
     }
+}
+
+/// The memory `/proc/meminfo`'s text says is available, in bytes: what the
+/// kernel can give a program without swapping (`MemAvailable`), its own
+/// reserves already kept back.
+#[must_use]
+pub fn available_memory(meminfo: &str) -> Option<u64> {
+    meminfo_field(meminfo, "MemAvailable:")
+}
+
+/// A field of `/proc/meminfo`'s text in kibibytes, `name` with its colon, in
+/// bytes.
+fn meminfo_field(meminfo: &str, name: &str) -> Option<u64> {
+    meminfo.lines().find_map(|line| {
+        let rest = line.strip_prefix(name)?;
+        let kibibytes: u64 = rest.trim().strip_suffix("kB")?.trim().parse().ok()?;
+        kibibytes.checked_mul(1024)
+    })
 }
 
 /// The key of the machine the kernel names `name`: the name, in lower case
@@ -190,6 +233,8 @@ pub struct Kernel {
     pub groups: PathBuf,
     /// `/proc/sys/kernel/hostname`, the machine's name.
     pub hostname: PathBuf,
+    /// `/proc`, where each process's files are.
+    pub processes: PathBuf,
 }
 
 impl Kernel {
@@ -201,6 +246,7 @@ impl Kernel {
             cgroup: PathBuf::from("/proc/self/cgroup"),
             groups: PathBuf::from("/sys/fs/cgroup"),
             hostname: PathBuf::from("/proc/sys/kernel/hostname"),
+            processes: PathBuf::from("/proc"),
         }
     }
 }
@@ -248,7 +294,10 @@ pub fn measured_by(told: &Told, available: usize, kernel: &Kernel) -> Result<Mac
 
 #[cfg(test)]
 mod tests {
-    use super::{Kernel, Told, cores, group_limit, key, measured, measured_by, total_memory};
+    use super::{
+        Kernel, Told, available_memory, bounding_group, cores, group_limit, key, measured,
+        measured_by, total_memory,
+    };
 
     fn told(cores: Option<&str>, cargo_jobs: Option<&str>) -> Told {
         Told {
@@ -328,6 +377,45 @@ mod tests {
         assert_eq!(group_limit(&inner, "0::/x\n"), None, "stays under it");
     }
 
+    /// Verifies: REQ-CI-641. Technique: boundary (a bound above, below and
+    /// equal to another). Oracle: specification: the group the kernel holds
+    /// the run to first is the one of the tightest bound, the nearest of two
+    /// equal ones.
+    #[test]
+    fn the_bounding_group_is_the_one_of_the_tightest_limit_and_the_nearest_of_equals() {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let slice = root.path().join("gate.slice");
+        let scope = slice.join("run.scope");
+        std::fs::create_dir_all(&scope).expect("made");
+        std::fs::write(slice.join("memory.max"), "1024\n").expect("written");
+        std::fs::write(scope.join("memory.max"), "max\n").expect("written");
+        let cgroup = "0::/gate.slice/run.scope\n";
+        assert_eq!(
+            bounding_group(root.path(), cgroup),
+            Some((slice.clone(), 1024)),
+            "the slice bounds the scope below it"
+        );
+        std::fs::write(scope.join("memory.max"), "1024\n").expect("written");
+        assert_eq!(
+            bounding_group(root.path(), cgroup),
+            Some((scope.clone(), 1024)),
+            "of two equal, the nearest"
+        );
+        std::fs::write(scope.join("memory.max"), "512\n").expect("written");
+        assert_eq!(bounding_group(root.path(), cgroup), Some((scope, 512)));
+        assert_eq!(bounding_group(root.path(), "0::/elsewhere\n"), None);
+    }
+
+    /// Verifies: REQ-CI-641. Technique: partition (the field there, absent,
+    /// not in kibibytes). Oracle: specification: proc(5), `MemAvailable`.
+    #[test]
+    fn the_available_memory_is_the_kernel_s_estimate() {
+        let meminfo = "MemTotal: 131072 kB\nMemAvailable:    65536 kB\n";
+        assert_eq!(available_memory(meminfo), Some(65_536 * 1024));
+        assert_eq!(available_memory("MemTotal: 1 kB\n"), None);
+        assert_eq!(available_memory("MemAvailable: 1 MB\n"), None);
+    }
+
     #[test]
     fn the_key_is_the_host_name_and_never_a_path() {
         assert_eq!(key("atomos-build5\n").as_deref(), Some("atomos-build5"));
@@ -372,6 +460,7 @@ mod tests {
             cgroup: at("cgroup"),
             groups: at("groups"),
             hostname: at("hostname"),
+            processes: at("processes"),
         };
         let measured =
             |told: &Told| measured_by(told, 8, &kernel).map_err(|error| atomos_error::said(&error));
