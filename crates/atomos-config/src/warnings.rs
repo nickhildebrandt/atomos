@@ -1458,7 +1458,7 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
                     .iter()
                     .map(|unbuilt| of_its_project(config, unbuilt.warning())),
             )
-            .chain(crate::coverage::findings(config))
+            .chain(crate::reach::findings(config))
             .chain(crate::observation::of_services(config))
             .collect(),
     )

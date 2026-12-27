@@ -462,6 +462,12 @@ atomos-syscall = { path = "../crates/atomos-syscall" }
 # (`read_control_group_files`).
 atomos-syscall-process = { path = "../crates/atomos-syscall-process" }
 atomos-template = { path = "../crates/atomos-template" }
+# A claim's conclusion as the hardware harness writes it and the CI reads
+# it, read alone (`read_hardware_record`); and the reports people's own
+# suites write -- JUnit's XML, CTRF and TAP -- as the test daemon reads
+# them for their cases (`read_junit_report`, `read_ctrf_report`,
+# `read_tap_report`, decision 0277 §5).
+atomos-test-record = { path = "../crates/atomos-test-record" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), a
 # test daemon's answer as `atomos test` reads it off a console
@@ -1294,8 +1300,8 @@ name = "read_brake_ledger"
 path = "targets/read_brake_ledger.rs"
 
 [[bin]]
-name = "read_coverage_record"
-path = "targets/read_coverage_record.rs"
+name = "read_reach_record"
+path = "targets/read_reach_record.rs"
 
 [[bin]]
 name = "read_brake_approval"

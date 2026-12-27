@@ -25,8 +25,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_output::Output;
+use atomos_test_record::Verdict;
 
-use super::record::{Row, Verdict};
+use super::record::Row;
 use super::remote::{CONNECT, Remote};
 use super::{
     COPY, DIRECTORY, Error, Fault, LEAST_SLEEP, MOST_CYCLES, MOST_SAMPLES, MOST_SECONDS,

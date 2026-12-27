@@ -12,13 +12,13 @@
 //! is refused); the static map by equivalence partitions over the item
 //! kinds, whose oracle is the documented meaning of each test kind
 //! (`docs/schema/README.md`, "Where your own assertions fit"); the record by
-//! its documented form (`coverage::record`).
+//! its documented form (`reach::record`).
 
 mod common;
 
-use atomos_config::coverage::record::{self, Connection, Record};
-use atomos_config::coverage::{Coverage, Item, Repeated, Unproposed, covered, surface};
 use atomos_config::expectations::derive;
+use atomos_config::reach::record::{self, Connection, Record};
+use atomos_config::reach::{Item, Reach, Repeated, Unproposed, reached, surface};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_config::schema::operator_tests::open_part;
@@ -54,18 +54,18 @@ fn accepted(rest: &str) -> Config {
 
 /// What asks the surface of the machine with `rest`, of every claim it
 /// carries.
-fn coverage_of(rest: &str) -> Coverage {
+fn reach_of(rest: &str) -> Reach {
     let config = accepted(rest);
-    covered(&config, &derive(&config))
+    reached(&config, &derive(&config))
 }
 
-/// The item of `coverage` that is `item`'s.
-fn item<'a>(coverage: &'a Coverage, item: &Item) -> &'a atomos_config::coverage::Covered {
-    coverage
+/// The item of `reach` that is `item`'s.
+fn item<'a>(reach: &'a Reach, item: &Item) -> &'a atomos_config::reach::ItemReach {
+    reach
         .items
         .iter()
-        .find(|covered| covered.item == *item)
-        .unwrap_or_else(|| panic!("no {item} among {:?}", coverage.items))
+        .find(|part| part.item == *item)
+        .unwrap_or_else(|| panic!("no {item} among {:?}", reach.items))
 }
 
 /// The release page's port from home.
@@ -91,7 +91,7 @@ fn a_machine_without_a_service_has_an_empty_surface() {
         with_a_test("a-file", "    file: /srv/work/x\n")
     ));
     assert_eq!(surface(&config), []);
-    assert_eq!(covered(&config, &derive(&config)).reached(), (0, 0));
+    assert_eq!(reached(&config, &derive(&config)).reached(), (0, 0));
 }
 
 #[test]
@@ -176,12 +176,12 @@ fn a_dataset_is_on_the_surface_where_it_holds_a_read_path_deepest_or_lies_below_
     );
     // The one below the path is asked by a file of its own, which its
     // author names: the test proposed writes its mount and leaves the file.
-    let coverage = covered(&config, &derive(&config));
-    let below = coverage
+    let reach = reached(&config, &derive(&config));
+    let below = reach
         .items
         .iter()
-        .find(|covered| {
-            covered.item.to_string() == "the dataset tank/archive at /srv/work/releases/archive"
+        .find(|part| {
+            part.item.to_string() == "the dataset tank/archive at /srv/work/releases/archive"
         })
         .expect("on the surface");
     assert_eq!(
@@ -270,8 +270,8 @@ fn a_port_is_asked_from_its_network_by_each_kind_that_asks_a_port_and_by_no_othe
     // derived claims that ask it are `services:reachable` and the scan of
     // the ports that answer from home, which asks every TCP port.
     let naming = |lines: &str| -> Vec<String> {
-        let coverage = coverage_of(&format!("{RELEASES}{}", with_a_test("asked", lines)));
-        item(&coverage, &releases_from_home()).tests.clone()
+        let reach = reach_of(&format!("{RELEASES}{}", with_a_test("asked", lines)));
+        item(&reach, &releases_from_home()).tests.clone()
     };
     let asked = vec!["tests:asked".to_owned()];
     for lines in [
@@ -294,9 +294,9 @@ fn a_port_is_asked_from_its_network_by_each_kind_that_asks_a_port_and_by_no_othe
     ] {
         assert_eq!(naming(lines), Vec::<String>::new(), "{lines}");
     }
-    let coverage = coverage_of(RELEASES);
+    let reach = reach_of(RELEASES);
     assert_eq!(
-        item(&coverage, &releases_from_home()).claims,
+        item(&reach, &releases_from_home()).claims,
         [
             "firewall:answers/home",
             "services:reachable/releases/home/tcp/80"
@@ -305,7 +305,7 @@ fn a_port_is_asked_from_its_network_by_each_kind_that_asks_a_port_and_by_no_othe
     // `reachable` asks a port from its network as well; asking exactly the
     // ports that answer from home, it asks what the scan asks, and so
     // counts as the scan, not as the project's own test.
-    let repeating = coverage_of(&format!(
+    let repeating = reach_of(&format!(
         "{RELEASES}{}",
         with_a_test("asked", "    reachable: [tcp/80]\n    from: home\n")
     ));
@@ -330,13 +330,13 @@ fn a_udp_port_is_asked_by_a_resolver_s_test_or_a_clock_s_from_its_network() {
     // kinds' documented meaning (`docs/schema/README.md`).
     let served = RELEASES.replace("speaks: [tcp/80]", "speaks: [udp/53, udp/123]");
     let naming = |lines: &str, number: u16| -> Vec<String> {
-        let coverage = coverage_of(&format!("{served}{}", with_a_test("asked", lines)));
+        let reach = reach_of(&format!("{served}{}", with_a_test("asked", lines)));
         let port = Item::Port {
             service: "releases".to_owned(),
             network: "home".to_owned(),
             port: Port::udp(number),
         };
-        item(&coverage, &port).tests.clone()
+        item(&reach, &port).tests.clone()
     };
     let asked = vec!["tests:asked".to_owned()];
     assert_eq!(
@@ -374,8 +374,8 @@ fn a_unit_is_named_by_a_word_that_is_it_and_a_path_also_below_it() {
         path: "/srv/work".to_owned(),
     };
     let tests = |lines: &str, of: &Item| -> Vec<String> {
-        let coverage = coverage_of(&format!("{RELEASES}{POOL}{}", with_a_test("asked", lines)));
-        item(&coverage, of).tests.clone()
+        let reach = reach_of(&format!("{RELEASES}{POOL}{}", with_a_test("asked", lines)));
+        item(&reach, of).tests.clone()
     };
     let asked = vec!["tests:asked".to_owned()];
     assert_eq!(
@@ -409,8 +409,8 @@ fn a_unit_is_named_by_a_word_that_is_it_and_a_path_also_below_it() {
         asked
     );
     // The derived claims of each, by their ids.
-    let coverage = coverage_of(&format!("{RELEASES}{POOL}"));
-    let claims = |of: &Item| item(&coverage, of).claims.clone();
+    let reach = reach_of(&format!("{RELEASES}{POOL}"));
+    let claims = |of: &Item| item(&reach, of).claims.clone();
     assert!(claims(&unit).contains(&"services:running/releases".to_owned()));
     assert!(claims(&unit).contains(&"services:confined/releases".to_owned()));
     assert!(claims(&path).contains(&"services:reads/releases/srv/work/releases".to_owned()));
@@ -428,9 +428,9 @@ fn a_test_that_asks_what_a_derived_claim_asks_repeats_it_and_is_said_as_informat
          port: tcp/80\n    from: lab\n    holds: false\n  - name: releases-stopped\n    unit: \
          releases.service\n    holds: false\n"
     );
-    let coverage = coverage_of(&rest);
+    let reach = reach_of(&rest);
     assert_eq!(
-        coverage.repeated,
+        reach.repeated,
         [
             Repeated {
                 test: "tests:releases-runs".to_owned(),
@@ -452,12 +452,12 @@ fn a_test_that_asks_what_a_derived_claim_asks_repeats_it_and_is_said_as_informat
         service: "releases".to_owned(),
         unit: "releases.service".to_owned(),
     };
-    assert_eq!(item(&coverage, &unit).tests, ["tests:releases-stopped"]);
+    assert_eq!(item(&reach, &unit).tests, ["tests:releases-stopped"]);
     assert_eq!(
-        item(&coverage, &releases_from_home()).tests,
+        item(&reach, &releases_from_home()).tests,
         Vec::<String>::new()
     );
-    assert_eq!(coverage.tests, ["tests:releases-stopped"]);
+    assert_eq!(reach.tests, ["tests:releases-stopped"]);
     // Said by `validate` and `build` among the configuration's findings, as
     // a note at the test's name: information, which holds nothing.
     let notes: Vec<_> = warnings::of_the_configuration(&accepted(&rest))
@@ -484,18 +484,18 @@ fn every_proposal_filled_in_reads_as_a_test_and_unfilled_is_refused_at_its_part(
     // dataset the path's test reaches carry why instead, which names them.
     let udp = RELEASES.replace("speaks: [tcp/80]", "speaks: [tcp/80, udp/53, udp/5683]");
     let rest = format!("{udp}{POOL}");
-    let coverage = coverage_of(&rest);
-    assert_eq!(coverage.reached(), (0, 6));
+    let reach = reach_of(&rest);
+    assert_eq!(reach.reached(), (0, 6));
     let mut proposed = 0;
-    for covered in &coverage.items {
-        let Some(proposal) = &covered.proposal else {
-            let why = covered.unproposed.expect("why none is proposed");
-            let (expected, named) = match &covered.item {
+    for part in &reach.items {
+        let Some(proposal) = &part.proposal else {
+            let why = part.unproposed.expect("why none is proposed");
+            let (expected, named) = match &part.item {
                 Item::Unit { .. } => (Unproposed::Unit, "a unit"),
                 Item::Dataset { .. } => (Unproposed::ByItsPath, "the path"),
                 _ => (Unproposed::Udp, "UDP port"),
             };
-            assert_eq!(why, expected, "{}", covered.item);
+            assert_eq!(why, expected, "{}", part.item);
             assert!(why.why().contains(named), "{}", why.why());
             continue;
         };
@@ -507,14 +507,14 @@ fn every_proposal_filled_in_reads_as_a_test_and_unfilled_is_refused_at_its_part(
             .replace("<name>", "www.example.org")
             .replace("<file>", "index.html");
         let written = format!("{rest}tests:\n{filled}");
-        let reached = coverage_of(&written);
+        let written_reach = reach_of(&written);
         assert!(
-            item(&reached, &covered.item)
+            item(&written_reach, &part.item)
                 .tests
                 .contains(&format!("tests:{}", proposal.name)),
             "{} does not reach {}:\n{filled}",
             proposal.name,
-            covered.item
+            part.item
         );
         let refused = expect_invalid_on(
             NETWORKS,
@@ -541,13 +541,13 @@ fn a_page_is_proposed_at_the_machine_s_name_and_its_domain_by_its_port_s_scheme(
     // scheme's (section 6.2.3), and `http:`'s documented form.
     let ports = RELEASES.replace("speaks: [tcp/80]", "speaks: [tcp/80, tcp/443, tcp/8080]");
     let entry = |config: &Config, number: u16| {
-        let coverage = covered(config, &derive(config));
+        let reach = reached(config, &derive(config));
         let port = Item::Port {
             service: "releases".to_owned(),
             network: "home".to_owned(),
             port: Port::tcp(number),
         };
-        let proposal = item(&coverage, &port).proposal.clone().expect("proposed");
+        let proposal = item(&reach, &port).proposal.clone().expect("proposed");
         proposal.entry.lines().nth(2).expect("its kind").to_owned()
     };
     let bare = accepted(&ports);
@@ -560,7 +560,7 @@ fn a_page_is_proposed_at_the_machine_s_name_and_its_domain_by_its_port_s_scheme(
     )
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(entry(&named, 80), "    http: http://gw.home.arpa/<page>");
-    let page = item(&covered(&named, &derive(&named)), &releases_from_home())
+    let page = item(&reached(&named, &derive(&named)), &releases_from_home())
         .proposal
         .clone()
         .expect("proposed");
@@ -575,7 +575,7 @@ fn a_page_is_proposed_at_the_machine_s_name_and_its_domain_by_its_port_s_scheme(
 fn a_proposal_takes_a_name_no_test_has() {
     // Technique: boundary value -- the name a proposal would take is a
     // test's already. Oracle: the documented rule, a number after it.
-    let coverage = coverage_of(&format!(
+    let reach = reach_of(&format!(
         "{RELEASES}{}",
         with_a_test("releases-reads", "    file: /etc/hostname\n")
     ));
@@ -584,7 +584,7 @@ fn a_proposal_takes_a_name_no_test_has() {
         path: "/srv/work/releases".to_owned(),
     };
     assert_eq!(
-        item(&coverage, &path)
+        item(&reach, &path)
             .proposal
             .as_ref()
             .map(|proposal| proposal.name.as_str()),
@@ -637,7 +637,7 @@ fn a_run_s_connections_reach_their_port_and_take_its_proposal_away() {
     // the port and its network, and the same again, counted once; another
     // network's, port's or machine's; and a test it no longer has. Oracle: the record's documented form,
     // joined to the configuration's map by machine, test, network and port.
-    let coverage = coverage_of(&format!(
+    let reach = reach_of(&format!(
         "{RELEASES}{}",
         with_a_test("pages", "    file: /etc/hostname\n")
     ));
@@ -656,8 +656,8 @@ fn a_run_s_connections_reach_their_port_and_take_its_proposal_away() {
         ],
         services: Vec::new(),
     };
-    assert_eq!(coverage.uncounted(&record), [&gone]);
-    let seen = coverage.with(&record);
+    assert_eq!(reach.uncounted(&record), [&gone]);
+    let seen = reach.with(&record);
     let port = item(&seen, &releases_from_home());
     assert_eq!(port.connected, ["tests:pages"]);
     assert_eq!(port.proposal, None);
@@ -1116,7 +1116,7 @@ fn an_application_with_no_test_proposed_says_why_none_is() {
     // The partition of a service with no test proposed for any part: no
     // port and no path it reads -- its unit is its whole surface, which no
     // kind of test asks yet. Oracle: the unit's
-    // reason, as `atomos coverage show` gives it (`Unproposed::Unit`).
+    // reason, as `atomos reach show` gives it (`Unproposed::Unit`).
     let config = sensor_with(
         "services:\n  - name: worker\n    package: nginx\n    command: [/usr/sbin/nginx, -g, \
          \"daemon off;\"]\n",
