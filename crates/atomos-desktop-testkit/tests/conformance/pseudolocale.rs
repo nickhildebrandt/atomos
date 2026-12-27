@@ -20,23 +20,23 @@ use super::{CONFORMING, app_crate, identified, showing};
 pub(crate) fn tests() -> Vec<Test> {
     vec![
         Test::new(
-            "labels_ellipsized_squeezed_or_drawn_past_their_clip_are_said_cut",
+            "labels_ellipsized_squeezed_or_drawn_past_their_clip_are_found_cut",
             cut,
         ),
         Test::new(
-            "a_message_shown_in_english_in_a_pseudo_locale_is_said",
+            "a_message_shown_in_english_in_a_pseudo_locale_is_found",
             unmarked,
         ),
         Test::new(
-            "a_layout_that_keeps_its_children_where_they_were_from_right_to_left_is_said",
+            "a_layout_that_keeps_its_children_where_they_were_from_right_to_left_is_found",
             unmirrored,
         ),
         Test::new(
-            "an_app_s_window_left_in_english_is_said_in_both_pseudo_locales",
+            "an_app_s_window_left_in_english_is_found_in_both_pseudo_locales",
             untranslated,
         ),
         Test::new(
-            "a_window_that_does_not_settle_in_a_pseudo_locale_is_said",
+            "a_window_that_does_not_settle_in_a_pseudo_locale_is_found",
             never_settled,
         ),
         Test::new(
