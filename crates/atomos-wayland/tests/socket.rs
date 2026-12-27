@@ -556,6 +556,15 @@ fn an_event_of_another_source_while_the_socket_waits_is_passed_over() {
 /// What a sandbox's socket handed the loop, in order.
 type ContextSeen = Vec<Accepted>;
 
+/// An app id a launcher may give that would break a line written raw: a
+/// line feed and a forged field after it, a control sequence, and a
+/// bidirectional mark.
+const FORGED_ID: &str = "org.example\nATOMOS_FORGED=1\x1b[2J\u{202e}";
+
+/// Verifies: REQ-COMPOSITOR-4. Technique: scenario (a sandbox's socket out
+/// of descriptors, then free again), with a forged app id. Oracle:
+/// specification (the backoff's lines name the socket by its app's id in
+/// the one quoted form, each one line).
 #[test]
 fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     use std::os::fd::AsFd as _;
@@ -580,9 +589,12 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     let listener = UnixListener::bind_addr(&address).expect("a listener");
     let (_kept, handed) = UnixStream::pair().expect("a pair");
     let context = manager.create_listener(listener.as_fd(), handed.as_fd(), &world.queue(), ());
+    context.set_app_id(common::wire(FORGED_ID));
     context.commit();
     world.assert_served();
     let source = ContextListenerSource::new(world.server.contexts.remove(0));
+    let name = r#"the sandbox's socket of app="org.example\nATOMOS_FORGED=1\x1b[2J\u{202e}""#;
+    assert_eq!(source.name(), name);
     let mut event_loop = EventLoop::<ContextSeen>::new().expect("an event loop");
     event_loop
         .handle()
@@ -602,12 +614,24 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     };
     let (_, line) = said.as_ref().expect("the first failure said");
     assert!(
-        line.starts_with(
-            "the sandbox's socket of an unnamed app: a connection could not be accepted"
-        ),
+        line.starts_with(&format!("{name}: a connection could not be accepted")),
         "{line}"
     );
-    // Descriptors free again: the waiting client is taken.
+    assert!(!line.contains('\n'), "{line}");
+    // Descriptors free again: the waiting client is taken, and the socket
+    // said to accept again, by the same name.
     drop(exhausted);
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
+    let resumed = seen
+        .iter()
+        .find_map(|accepted| match accepted {
+            Accepted::Resumed((_, line)) => Some(line),
+            _ => None,
+        })
+        .expect("accepting again said");
+    assert!(
+        resumed.starts_with(&format!("{name}: accepting again")),
+        "{resumed}"
+    );
+    assert!(!resumed.contains('\n'), "{resumed}");
 }

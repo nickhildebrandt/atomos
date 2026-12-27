@@ -258,6 +258,9 @@ pub fn serve<S: Screen + 'static>(
     loop {
         let stopping = session.may_stop(session.now_us()?);
         if stopping {
+            // What was said before the stop -- the stop's own words first --
+            // before what giving the screen up switches off and says.
+            session.say_said(&mut say, journal);
             session.give_up_screen();
         }
         // A switch's summary before the line that says it was switched:
