@@ -426,6 +426,18 @@ dependencies = [
 [[package]]
 name = "atomos-bus-policy"
 version = "0.1.0"
+dependencies = [
+ "atomos-accounts",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-testkit",
+ "atomos-xml",
+ "atomos-yaml",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-cache"
@@ -1442,6 +1454,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",
+ "atomos-bus-policy",
  "atomos-cache",
  "atomos-cargo",
  "atomos-catalogue",
@@ -2537,6 +2550,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",
+ "atomos-bus-policy",
  "atomos-cache",
  "atomos-catalogue",
  "atomos-composition",

@@ -6,13 +6,12 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The D-Bus bus's policy, one library its two sides share: which bus of its kind, and who may own which well-known name, in the form the bus judges by and its launcher compiles (decision 0240)"
+description = "The D-Bus bus's policy, one library its two sides share: dbus-daemon's configuration language read by one reader, compiled by one compiler into one typed policy per bus of its kind, and its wire form -- which the bus judges every name owned and every message sent and received by, and the image's build and the modules compile what they ship and write with (decision 0228)"
 
 [package.metadata.atomos]
-# A format both sides of §5 hold: the bus judges by it on the machine, the
-# test kit's bus too, and with the compiler of dbus-daemon's files the
-# build and the modules compile it (roadmap M22.37) -- knowing nothing of
-# any one of them.
+# A format both sides of §5 hold: the bus reads it on the machine, the
+# build and the modules compile with it (and the test kit's bus judges by
+# it), knowing nothing of any one of them.
 domain = "foundation"
 
 [package.metadata.atomos.origin]
@@ -23,6 +22,36 @@ licence = "AFL-2.1 OR GPL-2.0-or-later"
 name = "dbus"
 source = "git+https://gitlab.freedesktop.org/dbus/dbus"
 version = "dbus-1.16.6"
+
+[dependencies]
+# The users and groups a policy's `<policy user=...>` and `group=` name,
+# looked up in the machine's passwd(5) and group(5) by the one reader of
+# their lines (decision 0290).
+atomos-accounts = { workspace = true }
+# A rule's names and kinds, each read by its grammar, and the policy's
+# wire form, as the controller carries it (decision 0150).
+atomos-dbus = { workspace = true }
+# The policy files, dbus-daemon's configuration format, read by the one
+# XML reader (decision 0248).
+atomos-xml = { workspace = true }
+# The place a refused rule is named by, the one place type of every text
+# format atomos reads.
+atomos-yaml = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal's text, said with every cause under it, as a test reads it.
+atomos-error = { workspace = true }
+# The names the tests' messages carry, coined in atomos's test namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# A test's directory of policy files, removed when the test ends (§5d rule
+# 31, decision 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true
