@@ -337,6 +337,7 @@ fn absent(clocks: &gio::ListStore, taken: &[(u32, WorldItem)]) -> Vec<(u32, Worl
 mod tests {
     use std::time::Duration;
 
+    use atomos_clocks_model::alarm::Identifiers;
     use atomos_clocks_model::locale::Words;
     use atomos_clocks_model::{TimeZone, Timestamp};
     use atomos_places::{Kind, Name, Place, UnknownZone};
@@ -351,6 +352,7 @@ mod tests {
             TimeZone::UTC,
             Duration::ZERO,
             Words::english(),
+            Identifiers::drawn().expect("the kernel's randomness"),
         );
         let atlantis: &'static Place = Box::leak(Box::new(Place {
             identifier: "XX/Atlantis",

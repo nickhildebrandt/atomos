@@ -22,7 +22,7 @@ use atomos_desktop_kit::journal;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_journal::Priority;
 
-use crate::clock::Clock;
+use crate::clock::{Clock, Unstarted};
 use crate::keys;
 use crate::locale;
 use crate::messages::{self, DOMAIN};
@@ -146,7 +146,7 @@ fn activated(application: &adw::Application, settings: &gio::Settings) {
 pub fn opened(
     application: &adw::Application,
     settings: &gio::Settings,
-    clock: Result<Clock, atomos_system_clock::Error>,
+    clock: Result<Clock, Unstarted>,
 ) {
     match clock {
         Ok(clock) => {
