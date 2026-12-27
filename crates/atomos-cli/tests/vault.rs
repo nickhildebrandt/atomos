@@ -306,9 +306,9 @@ fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
 }
 
 fn an_empty_passphrase_makes_no_key() {
-    // A script with nothing on its standard input, or Enter pressed twice.
+    // Enter pressed twice on the terminal.
     let at = project_of_gw("empty");
-    let (ok, said) = run(&at, &ADA, &[]);
+    let (ok, said) = run(&at, &ADA, &["", ""]);
     assert!(!ok, "{said}");
     assert!(said.contains("empty passphrase"), "{said}");
     assert!(!at.join("atomos.project.vault").exists());
@@ -438,23 +438,32 @@ fn an_empty_secret_is_refused_and_changes_nothing() {
 
 /// Partition of where a secret comes from, its one class without a source
 /// (class P, CLI-026): no `--file`, no `--generate`, and nobody at a
-/// terminal -- standard input is the test's, not one -- refused before the
-/// passphrase is asked, naming the three sources, the vault as it was.
+/// terminal -- standard input is the test's, not one, and the passphrase
+/// comes from its file -- refused before anything is read, naming the
+/// secret's flag, the vault as it was.
 fn a_secret_from_nowhere_is_refused_naming_where_it_can_come_from() {
     let at = project_of_gw("no-source");
     run(&at, &ADA, &[PHRASE, PHRASE]);
     let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    std::fs::write(at.join("passphrase"), format!("{PHRASE}\n")).expect("written");
 
-    let (ok, said) = run(
+    let (ok, said) = piped(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
-        &[PHRASE, "a secret on a line"],
+        &[
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "pppoe-isp",
+            "--passphrase-file",
+            "passphrase",
+        ],
+        "a secret on a line\n",
     );
     assert!(!ok, "{said}");
     assert!(
         said.contains(
-            "nobody is there to type the secret for \"pppoe-isp\": name where it comes from -- \
-             --file <FILE>, --file - for standard input, or --generate"
+            "the secret for \"pppoe-isp\" is typed on a terminal, and there is no terminal to \
+             type it on: name its file with --file <PATH>"
         ),
         "{said}"
     );
@@ -467,12 +476,13 @@ fn a_secret_from_nowhere_is_refused_naming_where_it_can_come_from() {
 fn a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_asked() {
     // Oracle: the secret typed where it is asked for is never shown; a
     // terminal shows what is typed on it, and `--file -` reads it there as
-    // any other input -- so it is refused, before the passphrase is asked.
+    // any other input -- so it is refused, before the passphrase is read.
     use atomos_syscall::fs::{Mode, OFlags};
 
     let at = project_of_gw("input-terminal");
     run(&at, &ADA, &[PHRASE, PHRASE]);
     let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    std::fs::write(at.join("passphrase"), format!("{PHRASE}\n")).expect("written");
     let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
     let typed_at = atomos_syscall::fs::open(
         terminal.path().as_path(),
@@ -484,7 +494,16 @@ fn a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_aske
         .env(atomos_testkit::run::STATE_HOME, common::state())
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(&at))
         .current_dir(&*at)
-        .args(["vault", "set", "gw.atomos.yaml", "pppoe-isp", "--file", "-"])
+        .args([
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "pppoe-isp",
+            "--file",
+            "-",
+            "--passphrase-file",
+            "passphrase",
+        ])
         .stdin(std::process::Stdio::from(typed_at))
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -497,8 +516,11 @@ fn a_secret_from_standard_input_at_a_terminal_is_refused_before_anything_is_aske
     assert!(
         ended
             && !out.status.success()
-            && said.contains("which is a terminal here and would show it as it is typed")
-            && !said.contains("passphrase"),
+            && said.contains(
+                "--file - names standard input, which is the terminal and would show what is \
+                 typed"
+            )
+            && !said.contains("the passphrase of your administrator key"),
         "{said}"
     );
     assert_eq!(
@@ -682,6 +704,110 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
 }
 
+/// Verifies: CLI-026, REQ-VAULT-241 -- a build of a machine whose vault
+/// opens at boot opens the project's vault with the administrator's key,
+/// and under `--yes` with no file named for its passphrase it is refused
+/// before its first step that writes, naming the flag. Technique: the
+/// partition's class a script's run with the passphrase's source unnamed.
+/// Oracle: the refusal's words, no step of the key material run, nothing
+/// fetched.
+fn a_build_whose_passphrase_cannot_be_had_is_refused_before_its_first_step() {
+    let at = project_of_gw("passphrase-unhad");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - network: wan\n    \
+         role: consumer\n    address: dhcp\n    \
+         socket: pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("a configuration");
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    pushed_on(&at, "gw", "wan");
+    as_its_bench(&at);
+    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let (ok, said) = run(
+        &at,
+        &common::stood_in("build", Some("gw.atomos.yaml"), &[]),
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains(
+            "the passphrase of your administrator key is typed on a terminal, and --yes says \
+             nobody is there to type it: name its file with --passphrase-file <PATH>"
+        ),
+        "{said}"
+    );
+    assert!(
+        !said.contains("key material"),
+        "no step that writes ran: {said}"
+    );
+    assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
+}
+
+/// Verifies: REQ-VAULT-241 -- every command that builds a machine whose
+/// vault opens at boot says before its first step whether the passphrase
+/// of the administrator's key can be had: `test`, `install` and `lock
+/// update`, as `build` does. Technique: each command of the class that
+/// opens the key, a script's run with the passphrase's source unnamed.
+/// Oracle: the refusal's words, and nothing made -- no cache, no disk, no
+/// lock list.
+fn every_command_that_builds_is_refused_before_its_first_step_without_the_passphrase() {
+    let at = project_of_gw("passphrase-unhad-everywhere");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - network: wan\n    \
+         role: consumer\n    address: dhcp\n    \
+         socket: pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("a configuration");
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    pushed_on(&at, "gw", "wan");
+    as_its_bench(&at);
+    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let locked = std::fs::read(at.join("atomos.project.lock")).ok();
+    let install: Vec<String> = [
+        "--yes",
+        "install",
+        "gw.atomos.yaml",
+        "--settings",
+        "gw.settings.yaml",
+        "--disk",
+        "disk=disk.img",
+        "--cache",
+        "cache",
+    ]
+    .map(str::to_owned)
+    .into();
+    let update: Vec<String> = ["--yes", "lock", "update", "--cache", "cache"]
+        .map(str::to_owned)
+        .into();
+    for arguments in [
+        common::stood_in("test", Some("gw.atomos.yaml"), &[]),
+        install,
+        update,
+    ] {
+        let (ok, said) = run(&at, &arguments, &[]);
+        assert!(!ok, "{arguments:?}: {said}");
+        assert!(
+            said.contains(
+                "the passphrase of your administrator key is typed on a terminal, and --yes \
+                 says nobody is there to type it: name its file with --passphrase-file <PATH>"
+            ),
+            "{arguments:?}: {said}"
+        );
+        for made in ["cache", "disk.img"] {
+            assert!(!at.join(made).exists(), "{arguments:?} made {made}: {said}");
+        }
+        assert_eq!(
+            std::fs::read(at.join("atomos.project.lock")).ok(),
+            locked,
+            "{arguments:?} left the lock list as it was: {said}"
+        );
+    }
+}
+
 /// The project in `at` with every held finding its machines raise
 /// acknowledged (decision 0154): its one administrator (decision 0097), a
 /// receiver the internet reaches, what a machine without a pool keeps in
@@ -795,6 +921,53 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
         std::fs::read_to_string(kept.join("wireguard-vpn.pub")).expect("still there"),
         public
     );
+}
+
+/// Verifies: REQ-VAULT-241, CLI-026 -- the passphrase had, a build of a
+/// machine whose vault opens at boot goes on past what it checks before
+/// its first step: the key material its configuration wants loaded and
+/// made -- a peer's pair the project generates -- and the vault of its own
+/// it carries brought up to date, before the files it writes are found to
+/// have nowhere to go. Technique: the partition's class a script's run
+/// with the passphrase on standard input, stopped at the output's
+/// directory. Oracle: the steps said, in their order, and the refusal
+/// naming the directory.
+fn a_build_whose_passphrase_is_had_makes_its_key_material_and_its_own_vault() {
+    let at = gw_with_a_tunnel("passphrase-had");
+    let project = at.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&project).expect("the project");
+    std::fs::write(
+        &project,
+        text.replacen(
+            "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "key: generate",
+            1,
+        ),
+    )
+    .expect("a peer whose pair the build makes");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    // Its way out is the settings', as its build is given them (Q-119).
+    let settings = common::fixtures::settings_binding_slots(&at, "gw", &["wan"]);
+    let arguments: Vec<String> = common::stood_in("build", Some("gw.atomos.yaml"), &[])
+        .into_iter()
+        .chain(["--settings".to_owned(), settings])
+        .chain(["--output".to_owned(), "nowhere/gw".to_owned()])
+        .collect();
+    let (ok, said) = run(&at, &arguments, &[PHRASE]);
+    assert!(!ok, "{said}");
+    let steps = [
+        "Load key material from",
+        "Generate key material",
+        "Bring the machine's vault",
+        "the directory nowhere the files of `--output nowhere/gw` go in is not there",
+    ];
+    let at_each: Vec<Option<usize>> = steps.iter().map(|step| said.find(step)).collect();
+    assert!(
+        at_each.iter().all(Option::is_some) && at_each.is_sorted(),
+        "{steps:?} in their order: {said}"
+    );
+    assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
 }
 
 fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
@@ -1288,6 +1461,7 @@ fn revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
     let output = common::atomos()
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(at))
         .args(["vault", "show", "gw.atomos.yaml", entry, "--reveal"])
+        .args(["--passphrase-file", "-"])
         .current_dir(at)
         .stdin(format!("{phrase}\n"))
         .timeout(Timeout::Start)
@@ -1354,9 +1528,162 @@ fn a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64
     let (ok, said) = run(
         &at,
         &["vault", "set", "gw.atomos.yaml", "x", "--file", "nowhere"],
-        &[],
+        &[PHRASE],
     );
     assert!(!ok && said.contains("nowhere"), "{said}");
+    assert!(
+        !said.contains("the passphrase of your administrator key: "),
+        "nothing asked: {said}"
+    );
+}
+
+/// `atomos <arguments>` in `at`, its standard input `input`, on no
+/// terminal: whether it succeeded, and what it said.
+fn piped(at: &Path, arguments: &[&str], input: &str) -> (bool, String) {
+    let produced = common::atomos()
+        .env("ATOMOS_ADMIN_KEY", common::administrator_key(at))
+        .args(arguments)
+        .current_dir(at)
+        .stdin(input)
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (produced.status.success(), common::said(&produced))
+}
+
+/// Verifies: CLI-026, CLI-030, REQ-VAULT-240, REQ-VAULT-241 -- a secret
+/// comes from the terminal, from the file its `--<secret>-file` flag
+/// names, or from standard input where that says `-`, and from no flag's
+/// value; `-` once in a run; and under `--yes`, from a named source alone. Technique: equivalence partition of
+/// a secret's source -- {terminal, file, `-`, two `-`, neither under
+/// `--yes`} -- for the two secrets of `vault set`. Oracle: the entry the
+/// vault holds afterward, revealed; each refusal naming the flags, with
+/// the vault as it was.
+fn a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once() {
+    let at = filled("sources");
+    // The terminal: both typed (the person's run of `filled`), and the
+    // passphrase typed for a secret from a file.
+    std::fs::write(at.join("secret"), "from a file").expect("written");
+    let (ok, said) = run(
+        &at,
+        &[
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "typed-for",
+            "--file",
+            "secret",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    // A file: the passphrase's one line, its line's end not part of it.
+    std::fs::write(at.join("passphrase"), format!("{PHRASE}\n")).expect("written");
+    let from_files = [
+        "--yes",
+        "vault",
+        "set",
+        "gw.atomos.yaml",
+        "from-files",
+        "--file",
+        "secret",
+        "--passphrase-file",
+        "passphrase",
+    ];
+    let (ok, said) = piped(&at, &from_files, "");
+    assert!(ok, "{said}");
+    // `-`: standard input, to its end, for the one secret that names it.
+    let (ok, said) = piped(
+        &at,
+        &[
+            "--yes",
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "from-input",
+            "--file",
+            "-",
+            "--passphrase-file",
+            "passphrase",
+        ],
+        "from standard input\n",
+    );
+    assert!(ok, "{said}");
+    for (entry, held) in [
+        ("typed-for", "from a file"),
+        ("from-files", "from a file"),
+        ("from-input", "from standard input\n"),
+    ] {
+        assert_eq!(revealed(&at, entry, PHRASE), (true, held.to_owned()));
+    }
+    each_source_not_named_is_refused(&at);
+}
+
+/// [`a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once`]'s
+/// refusals: two `-`, and a secret neither typed nor named, under `--yes`
+/// or with no terminal, `test --vault`'s too -- each with the vault in `at`
+/// as it was.
+fn each_source_not_named_is_refused(at: &Path) {
+    let vault = || std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    // Two `-`: refused before anything is read, naming both.
+    let before = vault();
+    let (ok, said) = piped(
+        at,
+        &[
+            "--yes",
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "twice",
+            "--file",
+            "-",
+            "--passphrase-file",
+            "-",
+        ],
+        &format!("{PHRASE}\nsecret\n"),
+    );
+    assert!(
+        !ok && said.contains("--passphrase-file - and --file - both name standard input"),
+        "{said}"
+    );
+    // Neither, under `--yes`: no terminal is asked, and the flag is named.
+    let (ok, said) = piped(
+        at,
+        &[
+            "--yes",
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "unnamed",
+            "--file",
+            "secret",
+        ],
+        &format!("{PHRASE}\n"),
+    );
+    assert!(!ok && said.contains("--passphrase-file"), "{said}");
+    // Nor a person's run with no terminal to type on.
+    let (ok, said) = piped(
+        at,
+        &[
+            "vault",
+            "set",
+            "gw.atomos.yaml",
+            "untyped",
+            "--file",
+            "secret",
+        ],
+        &format!("{PHRASE}\n"),
+    );
+    assert!(!ok && said.contains("--passphrase-file"), "{said}");
+    // A test's copy of a vault, under `--yes`, its passphrase not named:
+    // refused before anything is built.
+    let (ok, said) = piped(
+        at,
+        &["--yes", "test", "--vault", "atomos.project.vault"],
+        "",
+    );
+    assert!(!ok && said.contains("--vault-passphrase-file"), "{said}");
+    assert_eq!(vault(), before, "the vault as it was");
 }
 
 fn a_generated_secret_is_letters_and_digits_nobody_typed() {
@@ -1630,8 +1957,13 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     atomos_config::recommended::write(&at).expect("its choices written");
     pushed_on(&at, "gw", "wan");
     as_its_bench(&at);
+    std::fs::write(at.join("secret"), "a secret").expect("written");
     for entry in ["isp", "stale"] {
-        let (ok, said) = stored(&at, &["--yes", "vault", "set", entry], (PHRASE, "a secret"));
+        let (ok, said) = run(
+            &at,
+            &["--yes", "vault", "set", entry, "--file", "secret"],
+            &[PHRASE],
+        );
         assert!(ok, "{said}");
     }
     // Its one machine's network is the settings', as its build is given
@@ -2147,7 +2479,7 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
     let asked = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
 
     // Nobody there to ask, with or without --yes, and no fingerprint.
-    let (ok, said) = run(&at, &["admin", "add", "anna", "--right", "full"], &[PHRASE]);
+    let (ok, said) = run(&at, &["admin", "add", "anna", "--right", "full"], &[]);
     assert!(!ok && said.contains("--fingerprint"), "{said}");
     let (ok, said) = run(
         &at,
@@ -2333,6 +2665,10 @@ const TESTS: &[Test] = &[
         body: a_vault_is_made_filled_and_listed,
     },
     Test {
+        name: "a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once",
+        body: a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once,
+    },
+    Test {
         name: "a_vault_file_is_readable_by_nobody_else",
         body: a_vault_file_is_readable_by_nobody_else,
     },
@@ -2402,12 +2738,24 @@ const TESTS: &[Test] = &[
             an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault_and_its_owner_is_told_to_make_it,
     },
     Test {
+        name: "a_build_whose_passphrase_cannot_be_had_is_refused_before_its_first_step",
+        body: a_build_whose_passphrase_cannot_be_had_is_refused_before_its_first_step,
+    },
+    Test {
+        name: "every_command_that_builds_is_refused_before_its_first_step_without_the_passphrase",
+        body: every_command_that_builds_is_refused_before_its_first_step_without_the_passphrase,
+    },
+    Test {
         name: "an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it",
         body: an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it,
     },
     Test {
         name: "a_build_makes_the_root_and_the_server_key_the_vault_lacks_once",
         body: a_build_makes_the_root_and_the_server_key_the_vault_lacks_once,
+    },
+    Test {
+        name: "a_build_whose_passphrase_is_had_makes_its_key_material_and_its_own_vault",
+        body: a_build_whose_passphrase_is_had_makes_its_key_material_and_its_own_vault,
     },
     Test {
         name: "a_project_s_test_and_build_make_the_root_before_they_build_any_machine",

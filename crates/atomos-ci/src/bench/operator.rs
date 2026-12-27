@@ -22,7 +22,8 @@
 //! The administrator's key and its passphrase are the bench run's alone: a
 //! key made by `atomos admin init` in the run's own directory, removed when
 //! the run is done, under a passphrase drawn for the run, which every
-//! `atomos` of the project is given on its standard input.
+//! `atomos` of the project that opens the key reads from its standard
+//! input, named by `--passphrase-file -`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -193,14 +194,23 @@ fn entry_asked(refusal: &str) -> Option<&str> {
 }
 
 impl Operator<'_> {
-    /// `atomos` with `arguments`, in the project, as its administrator,
-    /// `lines` of the passphrase on its standard input.
-    fn atomos(&self, arguments: &[&str], lines: usize) -> Program {
-        Program::new(self.atomos)
+    /// `atomos` with `arguments`, in the project, as its administrator:
+    /// where it `unlocks` the key, told by `--passphrase-file -` to read
+    /// the passphrase from its standard input, which holds it once -- a
+    /// secret is never typed on a script's standard input unasked
+    /// (CLI-026).
+    fn atomos(&self, arguments: &[&str], unlocks: bool) -> Program {
+        let program = Program::new(self.atomos)
             .args(arguments)
             .current_dir(self.project)
-            .env("ATOMOS_ADMIN_KEY", self.key)
-            .input(format!("{}\n", self.passphrase).repeat(lines))
+            .env("ATOMOS_ADMIN_KEY", self.key);
+        if unlocks {
+            program
+                .args(["--passphrase-file", "-"])
+                .input(format!("{}\n", self.passphrase))
+        } else {
+            program
+        }
     }
 
     /// `program` run to its end: what it said, both streams, and whether
@@ -245,7 +255,10 @@ impl Operator<'_> {
     /// it, or -- for the candidate -- the data holds what `atomos` never
     /// asked for.
     pub fn operated(&self, operation: &Operation) -> Result<(), Unoperated> {
-        Self::prepared(&self.atomos(&["admin", "init", ".", "bench", "--mail", MAIL, "--yes"], 2))?;
+        Self::prepared(&self.atomos(
+            &["admin", "init", ".", "bench", "--mail", MAIL, "--yes"],
+            true,
+        ))?;
         let mut answered = Answered {
             written: vec![false; operation.writes.len()],
             generated: vec![false; operation.entries.len()],
@@ -282,7 +295,7 @@ impl Operator<'_> {
             .chain(["--yes"])
             .collect();
         loop {
-            let program = self.atomos(&validate, 1);
+            let program = self.atomos(&validate, false);
             let (said, valid) = Self::said(&program)?;
             if valid {
                 return Ok(());
@@ -330,7 +343,7 @@ impl Operator<'_> {
             }
             if !answered.generated[index] {
                 let generating = ["vault", "set", ".", entry, "--generate", "--yes"];
-                Self::prepared(&self.atomos(&generating, 1))?;
+                Self::prepared(&self.atomos(&generating, true))?;
                 answered.generated[index] = true;
             }
             return Ok(());
@@ -360,7 +373,8 @@ impl Operator<'_> {
             };
             let probe = self.project.join(".bench-probe");
             let program = self
-                .atomos(&["build", machine, "--yes", "--cache"], 1)
+                .atomos(&["build", machine, "--yes"], true)
+                .arg("--cache")
                 .arg(&probe)
                 .env("http_proxy", NO_ARCHIVE);
             let (said, _) = Self::said(&program)?;
@@ -402,7 +416,7 @@ mod tests {
     /// `built` where there is one, and fails.
     const PLANTED: &str = r#"#!/bin/sh
 printf '%s %s\n' "$*" "$ATOMOS_ADMIN_KEY" >> asked.log
-read -r passphrase; printf '%s\n' "$passphrase" >> passphrases.log
+case " $* " in *" --passphrase-file - "*) read -r passphrase; printf '%s\n' "$passphrase" >> passphrases.log ;; esac
 case "$1" in
   admin|vault) [ "$(cat fails 2>/dev/null)" = "$1" ] && { echo 'it would not'; exit 1; }; exit 0 ;;
   validate)
@@ -533,7 +547,7 @@ esac
         assert_eq!(
             commands[0],
             format!(
-                "admin init . bench --mail bench@example.org --yes {}",
+                "admin init . bench --mail bench@example.org --yes --passphrase-file - {}",
                 key.display()
             )
         );
@@ -546,23 +560,39 @@ esac
             1,
             "an entry asked twice in a round is generated once: {asked}"
         );
-        let generated = format!("vault set . uplink --generate --yes {}", key.display());
+        let generated = format!(
+            "vault set . uplink --generate --yes --passphrase-file - {}",
+            key.display()
+        );
         assert!(commands.contains(&generated.as_str()));
         assert!(
-            commands
-                .iter()
-                .any(|line| line.starts_with("build desk.atomos.yaml --yes --cache ")),
+            commands.iter().any(|line| line
+                .starts_with("build desk.atomos.yaml --yes --passphrase-file - --cache ")),
             "{asked}"
         );
         assert!(
             !planted.1.join(".bench-probe").exists(),
             "the probe's cache removed"
         );
+        // The key's passphrase named as standard input to each program that
+        // opens the key, and read there once; `validate`, which opens none,
+        // is given neither.
+        let opening = commands
+            .iter()
+            .filter(|line| !line.starts_with("validate "))
+            .count();
         assert!(
-            read("passphrases.log")
-                .lines()
-                .all(|line| line == "drawn for the run"),
-            "every program is given the passphrase"
+            commands
+                .iter()
+                .filter(|line| line.starts_with("validate "))
+                .all(|line| !line.contains("--passphrase-file")),
+            "{asked}"
+        );
+        let passphrases = read("passphrases.log");
+        assert_eq!(passphrases.lines().count(), opening, "{asked}");
+        assert!(
+            passphrases.lines().all(|line| line == "drawn for the run"),
+            "every program that opens the key is given the passphrase"
         );
     }
 
