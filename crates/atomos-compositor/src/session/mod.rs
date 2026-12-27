@@ -107,6 +107,7 @@ use crate::lock_record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::questions::{Cancel, Questions};
+use crate::scene::Painted;
 use crate::shell::greeter::{Ended, Greeter};
 use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
@@ -1711,6 +1712,9 @@ impl<S: Screen> Session<S> {
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
+        if self.desktop.take_motion_woken() {
+            self.statistics.record_motion_wakeup();
+        }
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
@@ -2041,6 +2045,28 @@ impl<S: Screen> Session<S> {
         }
     }
 
+    /// A frame of `view` drawn in `took_us`, `painted` as it was, counted:
+    /// in the pace, in the statistics, and as a motion's frame where it
+    /// shows one.
+    fn counted(&mut self, view: &View, painted: &Painted, neutral: bool, took_us: i64) {
+        let output = u64::from(view.size.width) * u64::from(view.size.height);
+        // A frame of the handover frame alone hides what it covers and
+        // draws little: it tells nothing of the pace. One of a part of an
+        // output tells a screen too slow alone (`Pace::judged`).
+        if !neutral {
+            if painted.damaged >= output {
+                self.desktop.pace_mut().record(took_us);
+            } else {
+                self.desktop.pace_mut().record_part(took_us);
+            }
+        }
+        self.statistics
+            .record_drawn(took_us, output, painted.damaged, painted.drawn);
+        if self.desktop.take_motion_frame(view.area()) {
+            self.statistics.record_motion_frame();
+        }
+    }
+
     fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
         // Stopping behind the handover frame, which the frame before drew
         // whole on this head: every frame after it would be the same
@@ -2116,19 +2142,7 @@ impl<S: Screen> Session<S> {
         if self.switched.diagnosing {
             self.diagnose_frame(index, done_us - started_us, &painted);
         }
-        let output = u64::from(view.size.width) * u64::from(view.size.height);
-        // A frame of the handover frame alone hides what it covers and
-        // draws little: it tells nothing of the pace. One of a part of an
-        // output tells a screen too slow alone (`Pace::judged`).
-        if !neutral {
-            if painted.damaged >= output {
-                self.desktop.pace_mut().record(done_us - started_us);
-            } else {
-                self.desktop.pace_mut().record_part(done_us - started_us);
-            }
-        }
-        self.statistics
-            .record_drawn(done_us - started_us, output, painted.damaged, painted.drawn);
+        self.counted(&view, &painted, neutral, done_us - started_us);
         let recorded = self.frames.drawn(index, started_us, done_us);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
