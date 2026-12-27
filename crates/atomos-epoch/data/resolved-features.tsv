@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	ff85bd1810dca216
+inputs	be1ca74872ee54f9
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -304,6 +304,7 @@ workspace	atomos-terminal-input 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
 workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
+workspace	atomos-test-record 0.1.0	-
 workspace	atomos-test-setup 0.1.0	-
 workspace	atomos-test-world 0.1.0	-
 workspace	atomos-testd 0.1.0	-
@@ -964,6 +965,7 @@ workspace-tests	atomos-terminal-input 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
 workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
+workspace-tests	atomos-test-record 0.1.0	-
 workspace-tests	atomos-test-setup 0.1.0	-
 workspace-tests	atomos-test-world 0.1.0	-
 workspace-tests	atomos-testd 0.1.0	-
@@ -1550,6 +1552,7 @@ release	atomos-systemd-client 0.1.0	-
 release	atomos-template 0.1.0	-
 release	atomos-terminal-text 0.1.0	-
 release	atomos-test-image 0.1.0	-
+release	atomos-test-record 0.1.0	-
 release	atomos-test-setup 0.1.0	-
 release	atomos-test-world 0.1.0	-
 release	atomos-testd 0.1.0	-
@@ -1979,6 +1982,7 @@ atomos-cli	atomos-systemd-client 0.1.0	-
 atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
+atomos-cli	atomos-test-record 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
@@ -2243,6 +2247,7 @@ atomos-manual-build	atomos-systemd-client 0.1.0	-
 atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
+atomos-manual-build	atomos-test-record 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-

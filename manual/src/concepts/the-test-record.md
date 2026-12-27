@@ -31,20 +31,21 @@ entry says:
 
 | Field | What it holds |
 | --- | --- |
-| `id` | The claim's id, the same from one run to the next: `tests:<name>` for a test of the project's own, and `tests:<name>/<case>` for each case of a suite it ran, from the report the suite wrote -- the case's name as the suite says it, a `%`, `#`, space or control character in it written as `%` and two hexadecimal digits, and `#2`, `#3` after a name said before |
+| `claim` | The claim's id, the same from one run to the next: `tests:<name>` for a test of the project's own, and `tests:<name>/<case>` for each case of a suite it ran, from the report the suite wrote -- the case's name as the suite says it, a `%`, `#`, space or control character in it written as `%` and two hexadecimal digits, and `#2`, `#3` after a name said before |
 | `machine` and `whose` | The machine it is about, and whose claim it is: `project` for one of the project's own tests, `atomos` for one atomos derived |
 | `kind` | The kind of check, as the claims file names it: `port-open`, `file-equals` |
 | `place` | The file, the field, the line and, for the project's own tests, the column it was declared at; no line for a default nobody wrote |
 | `phase` | `first`, `after:<disturbance>` or `breaking`; for a degraded link, `after:delay` and `after:loss` cover the round asked through it too |
-| `outcome` | One of six, below |
-| `reason` | Why, as the test daemon said it |
+| `verdict` | How it came out: one of the verdicts below |
+| `evidence` | Why, as the test daemon said it, a sentence each |
+| `measures` | Each number measured, an integer in a named unit: always there, empty where the claim measures none |
 | `expected` and `found` | The value the claim expects and the one the machine had, where the kind has values and the claim did not hold; a latency always has both |
 | `asked_by` and `from` | Who answered it: `machine`, the machine's own test daemon; `prober`, the prober, from the network `from` names; or `run`, the run itself, for what crossed the wires and what the build wrote |
 | `duration_ms` | How long asking took, where it was measured |
 | `asked`, `raw` and `at_ms` | The answer's evidence, whether the claim held or not, as the daemon that answered said it: what was asked -- the claim's fields, a tab between two -- and the raw answer a claim that held was drawn from, each `{"text": ...}` whole or `{"length": <bytes>, "sha256": "<hexadecimal>"}` by its digest -- content, a file's or what a command printed, always by its digest, a value whole where it is at most 256 bytes -- and when its verdict was given, in milliseconds since the Unix epoch by the answerer's clock. A claim the run answers itself, the image or what crossed the wires, carries them from the run's own line. A breaking run's entry says what the first round asked, the breaking verdict as its raw answer (`failed while broken: <why>`, `held while broken: ...`, `did not hold again once mended: ...`, `did not hold before anything was broken: ...`, `was not judged before anything was broken: ...`, `nothing broke it: ...`) and when. A round after a disturbance carries only its own answer's, and none where the claim said nothing |
-| `evidence` | The files kept of a claim that failed or held while broken, by their absolute paths: the machine's serial console -- which holds what the machine's network held, its ruleset's counters and sets, its connection table and its neighbours, the moment the prober said a claim it asked across the machine failed, and the prober's own state beside it on the prober's console -- and for what the prober or the run answered, the frames of each card (`card<N>.pcap`) and the log of each provider the run stood in front of (`provider<N>.log`); for the breaking run, both machines' consoles |
+| `attachments` | The files kept of a claim that failed or held while broken, by their absolute paths: the machine's serial console -- which holds what the machine's network held, its ruleset's counters and sets, its connection table and its neighbours, the moment the prober said a claim it asked across the machine failed, and the prober's own state beside it on the prober's console -- and for what the prober or the run answered, the frames of each card (`card<N>.pcap`) and the log of each provider the run stood in front of (`provider<N>.log`); for the breaking run, both machines' consoles |
 | `rerun` | The command that runs the machine's test again: `atomos test '<file>'` |
-| `verifies` | The requirements it verifies, by their ids, where it names any |
+| `requirements` | The requirements it verifies, by their ids: always there, empty where it names none |
 
 A claim's id is what a service tracks it by across runs: it stays the same
 when the line the test was written on moves.
@@ -69,9 +70,9 @@ failure it marks `# TODO`, a JUnit `<skipped>`, a CTRF `skipped`,
 `pending` or `other` -- with what the suite said. The test itself holds only where its
 command ended with 0, its report was read and no case of it failed.
 
-## Six outcomes, each said in every format
+## One set of verdicts, each said in every format
 
-| Outcome | What it means | CTRF | JUnit | TAP |
+| Verdict | What it means | CTRF | JUnit | TAP |
 | --- | --- | --- | --- | --- |
 | `held` | The machine does what the claim says; in the breaking run, the claim failed while broken and held again once mended | `passed` | a plain case | `ok` |
 | `failed` | It does not; in the breaking run, the claim could not be broken or did not hold again | `failed` | `failure` | `not ok` |
@@ -79,10 +80,21 @@ command ended with 0, its report was read and no case of it failed.
 | `not_asked` | Nobody asked it -- it was left out, or no daemon answered -- and why | `skipped` | `skipped` | `ok # SKIP` |
 | `not_built` | It is about what is not built yet | `skipped` | `skipped` | `ok # SKIP` |
 | `not_breakable` | Nothing breaks it, and why | `other` | `skipped` | `ok # SKIP` |
+| `unmet` | What the claim needs is not there, so it was not asked: the machine's state, neither a pass nor a failure | `skipped` | `skipped` | `ok # SKIP` |
+| `unjudged` | It was asked and could not be judged, and why -- an attack not made after one whose units outlived being stopped: neither held nor failed, and never a pass | `other` | `error` | `not ok` |
+| `invalid` | The measurement could not be trusted, and is to be made again | `other` | `error` | `not ok` |
+| `recorded` | Measured and kept, with no bound to hold it to yet | `other` | `skipped` | `ok # SKIP` |
+| `undecided` | Measured, and its samples decide its bound neither way: to be made again | `other` | `error` | `not ok` |
 
-A claim nobody asked never counts as passed. Each format keeps the outcome's
-own word as well -- CTRF in `rawStatus`, JUnit in a failure's `type` and a
-skip's message, TAP in the test point's YAML block.
+`unmet`, `invalid`, `recorded` and `undecided` are the hardware test
+harness's, which says its claims in the same record: one set of words for
+every runner.
+
+A claim nobody asked never counts as passed. `failed`, `held_while_broken`,
+`unjudged`, `invalid` and `undecided` let no run pass. Each format keeps
+the verdict's own word as well -- CTRF in `rawStatus`, JUnit in a failure's
+or an error's `type` and a skip's message, TAP in the test point's YAML
+block.
 
 ## The reports
 
@@ -95,34 +107,36 @@ are: the same record whichever of their tests ran at once.
   test whose `testId` is `<machine>/<id>`, with `@<phase>` after it for any
   phase but the first. Its `name` is the claim's id, its `suite` the
   machine and the claim's family, its `filePath` and `line` the entry's
-  place, its `rawStatus` the outcome's own word and its `message` the
+  place, its `rawStatus` the verdict's own word and its `message` the
   reason. Its `assertionFailures` carry the expected and found values, its
-  `attachments` the evidence, and every field of the entry is under
-  `extra`, in `de.ts13.atomos.test`.
+  `attachments` the files kept, and every field of the entry -- its
+  evidence a sentence each among it -- is under `extra`, in
+  `de.ts13.atomos.test`.
 - **`junit`** is JUnit's XML in the flat form most services read: a
   `testsuite` for each machine, and a `testcase` for each entry. A case's
   `classname` is the machine and the claim's family, its `name` the claim's
   id with the phase after it for any phase but the first, and its `file`
   and `line` the entry's place. The case's `system-out` holds the
   answer's evidence, a line each (`asked:` or `asked digest:`, `raw:` or
-  `raw digest:`, `at_ms:`), then the evidence kept, as
+  `raw digest:`, `at_ms:`), then the files kept, as
   `[[ATTACHMENT|<path>]]`.
 - **`tap`** is the Test Anything Protocol, version 14: a test point for
   each entry, described by its test id with `#` and `\` escaped, and a YAML
-  block of its id, machine, phase, outcome, place, reason, values and
-  evidence (`asked` or `asked_digest`, `raw` or `raw_digest`, `at_ms`),
-  each text a double-quoted scalar.
+  block of its claim, machine, phase, verdict, place and values, its
+  evidence, requirements and measures as lists, and what was asked, the
+  raw answer and when (`asked` or `asked_digest`, `raw` or `raw_digest`,
+  `at_ms`), each text a double-quoted scalar.
 - **`events`** is CTRF Stream 0.4, one JSON object a line, each written as
   it happens: `stream.started` at the run's start; an `attempt.finished`
   for each claim as it is answered; once the record takes the claim in, an
-  `attempt.attachment` for its evidence and an `execution.finished`; and
+  `attempt.attachment` for the files kept and an `execution.finished`; and
   `stream.finished` at the run's end.
-- **`coverage`** is not a report of the claims but of what the run saw of
+- **`reach`** is not a report of the claims but of what the run saw of
   each machine's surface -- each port that took a connection while a test
   of the project's was asked -- and, in a coverage run (`--coverage`), each
   service's share of the lines and functions of the project's files it
   ran, or why no coverage was recorded of it, never 0 %: what `atomos
-  coverage show --record` reads. See [what a run saw of the
+  reach show --record` reads. See [what a run saw of the
   surface](#what-a-run-saw-of-the-surface).
 - **`lcov`** and **`cobertura`**, only in a coverage run, are the code of
   the project's own files that ran -- every service of every machine
@@ -161,13 +175,13 @@ each as it was at the end of the last phase.
 
 ## What a run saw of the surface
 
-`--report coverage=<file>` writes, beside the record, what the run saw of
+`--report reach=<file>` writes, beside the record, what the run saw of
 the surface each machine declares for its own software: each port of a
 machine that took a connection from the prober while one of the project's
 own tests was asked. The file is JSON, a list of `connections`, each with
 the machine by its host name, the test, the network and the port, and a
 list of `services`, which only a coverage run fills.
-`atomos coverage show --record <file>` reads it, and counts a port the run
+`atomos reach show --record <file>` reads it, and counts a port the run
 saw so as reached by that test, whatever the test names.
 
 The run reads the connections from the captures of the machine's cards
@@ -208,13 +222,13 @@ of the project's files it ran, or why no coverage was recorded:
  "unrecorded": "the service does not exit on SIGTERM"}
 ```
 
-`atomos coverage show --record` shows each service's code beside its
+`atomos reach show --record` shows each service's code beside its
 surface and atomos's claims, in one report, as a row of its own, `Its
 code`: the shares, `no coverage recorded:` and why, or `not measured`,
 where the run measured other services but not this one. A record of a run
 that measured nothing says nothing of code.
 
-`atomos coverage show` says, and counts for nothing, a connection of a test
+`atomos reach show` says, and counts for nothing, a connection of a test
 the machine no longer has, a connection of a test that repeats a derived
 claim, and a record that names none of the machines shown. A machine whose
 settings give it another host name is such a case, as the command does not

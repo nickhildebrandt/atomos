@@ -43,19 +43,18 @@ pass unnoticed.
 
 Your own suites run on a machine of the project's test world alone, never
 on the machines that ship, so that their images carry none of the suites'
-tools. The suite is a program compiled of its own -- a Go suite built with
-`go test -c`, a Rust test binary -- handed to that machine as the test's
-file: its image, like every image, carries no interpreter's scripts, so
-pytest, Playwright and bats are refused when it is built, until the owner
-decides whether an image nothing delivers may. Write
-`target: test_world` in that machine's file; `atomos test` builds and boots
-it beside the others, and nothing ever delivers it. In the project file,
-name it as the machine that asks a test, with `by`. Give that test your
-compiled suite in `files`, the `command` that runs it -- for example
-`[/srv/suite/wiki.test, -report, /var/tmp/wiki.xml]` -- and, in `report`,
-the file the suite writes, here `/var/tmp/wiki.xml`; a `timeout` bounds the
-whole run. A report that holds no case says nothing was asked: the test is
-not asked, neither passed nor failed.
+tools. Write `target: test_world` in that machine's file; `atomos test`
+builds and boots it beside the others, and nothing ever delivers it. Its
+image, like every image, carries no interpreter for your suite: a suite --
+pytest, Playwright, k6 or a compiled one -- is software of your own, and
+comes as its own finished container image, run as a workload of the test
+world. That workload is not built yet (roadmap M3.302); what stands is how
+its report is read. In the project file, name the machine of the test
+world as the one that asks a test, with `by`. Give that test the `command`
+that runs the suite and, in `report`, the file the suite writes -- for
+example `/var/tmp/wiki.xml`; a `timeout` bounds the whole run. A report
+that holds no case says nothing was asked: the test is not asked, neither
+passed nor failed.
 
 The report may be JUnit's XML, CTRF or TAP; atomos reads it by what the
 file is. Each case of it becomes a result of its own in the record --
@@ -81,28 +80,31 @@ port 23 is closed on the router's LAN, as a run wrote it (its project in
 
 ```text
 {
-  "duration": 2030,
+  "duration": 2053,
   "extra": {
     "de.ts13.atomos.test": {
       "asked_by": "prober",
+      "claim": "tests:no-telnet-on-lan",
+      "evidence": [],
       "from": "lan",
-      "id": "tests:no-telnet-on-lan",
       "kind": "port-closed",
       "machine": "router",
-      "outcome": "held",
+      "measures": [],
       "phase": "first",
       "place": {
         "column": 11,
         "field": "tests.port",
         "file": "<dir>/neighbours/atomos.project.yaml",
-        "line": 36
+        "line": 44
       },
+      "requirements": [],
       "rerun": "atomos test '<dir>/neighbours/router.atomos.yaml'",
+      "verdict": "held",
       "whose": "project"
     }
   },
   "filePath": "<dir>/neighbours/atomos.project.yaml",
-  "line": 36,
+  "line": 44,
   "name": "tests:no-telnet-on-lan",
   "parameters": {
     "phase": "first"
@@ -117,7 +119,7 @@ port 23 is closed on the router's LAN, as a run wrote it (its project in
 }
 ```
 
-What each field and each outcome means, in each format, is explained in
+What each field and each verdict means, in each format, is explained in
 [the test record and its reports](../../concepts/the-test-record.md).
 
 ## Measure your code
@@ -150,9 +152,9 @@ nothing was recorded says why, never 0 %:
   measured, which runs in the browser, not in your service; and **a
   workload in k3s**, which the run does not reach yet.
 
-With `--report coverage=coverage.json` each service's share is in the
-coverage record, and `atomos coverage show --record coverage.json` shows it
-beside the surface your tests reach and the claims atomos asks of it. The
+With `--report reach=reach.json` each service's share is in the reach
+record, and `atomos reach show --record reach.json` shows it as its code
+coverage beside the surface your tests reach and the claims atomos asks of it. The
 reports are explained in [the test record and its
 reports](../../concepts/the-test-record.md#the-reports).
 

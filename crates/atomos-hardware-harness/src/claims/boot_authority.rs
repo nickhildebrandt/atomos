@@ -45,10 +45,10 @@ use atomos_cryptography::digest::{Standard, content, standard};
 use atomos_image::boot_order;
 use atomos_image::pcr::SHA256_BANK;
 use atomos_image::signature_list::{self, IMAGE_SECURITY_DATABASE};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "boot-authority";
@@ -152,11 +152,11 @@ struct Authorities {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let mut evidence = Vec::new();
     let (verdict, measures) =
         judgement(machine, &mut evidence).unwrap_or_else(|verdict| (verdict, Vec::new()));
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -411,12 +411,12 @@ mod tests {
     use atomos_image::signature_list::{
         self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, Signature, X509,
     };
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
     use proptest::prelude::*;
 
     use super::{EVENT_LOG, PCR_7, SECURE_BOOT, SETUP_MODE, global, run};
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::{Measure, Record, Unit, Verdict};
 
     /// shim's vendor, 605dab50-e046-4300-abb6-3dd810dd8b23, stored: the
     /// vendor of the authorities shim measures of its own.
@@ -577,12 +577,12 @@ mod tests {
 
     /// The claim's record of a boot of `events`, its PCR 7 the TPM's, with
     /// Secure Boot `secure_boot`.
-    fn judged(events: &[Logged], secure_boot: bool) -> Record {
+    fn judged(events: &[Logged], secure_boot: bool) -> Conclusion {
         judged_after(|machine| lay_out(machine, &log(events), pcr_7(events), secure_boot))
     }
 
     /// The claim's record of a machine `laid` lays out.
-    fn judged_after(laid: impl FnOnce(&Machine)) -> Record {
+    fn judged_after(laid: impl FnOnce(&Machine)) -> Conclusion {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = Machine::under(directory.path());
         laid(&machine);
@@ -590,7 +590,7 @@ mod tests {
     }
 
     /// The record's measures, each a count.
-    fn counts(record: &Record) -> Vec<(&str, i64)> {
+    fn counts(record: &Conclusion) -> Vec<(&str, i64)> {
         record
             .measures
             .iter()
@@ -707,7 +707,7 @@ mod tests {
     }
 
     /// That `record` is invalid, measures nothing and says `why` last.
-    fn invalid(record: &Record, why: &str) {
+    fn invalid(record: &Conclusion, why: &str) {
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert_eq!(record.evidence.last().map(String::as_str), Some(why));
         assert_eq!(record.measures, Vec::<Measure>::new(), "{record:?}");
@@ -862,7 +862,7 @@ mod tests {
         entries: &[Entry],
         (vendor, name): (Guid, &str),
         entry: &[u8],
-    ) -> Record {
+    ) -> Conclusion {
         let events = firmware(entries, &[]);
         let mut logged = read(&log(&events)).expect("a log");
         logged

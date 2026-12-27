@@ -23,13 +23,13 @@
 use std::time::Duration;
 
 use atomos_syscall::uinput::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, Event, KEY_ESCAPE};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::injection::{Hardware, Touching, Typing};
 use crate::input::{Uinput, finger_added, fingers_down, fingers_up, surface_pressed};
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "clicks";
@@ -251,14 +251,14 @@ const fn button_name(button: u16) -> &'static str {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
     played(&mut drive, &clicks())
 }
 
 /// `clicks` played through `drive`'s touchpad, each followed by Escape on
 /// its keyboard.
-pub fn played(drive: &mut (impl Touching + Typing), clicks: &[Click]) -> Record {
+pub fn played(drive: &mut (impl Touching + Typing), clicks: &[Click]) -> Conclusion {
     let mut evidence = Vec::new();
     let mut done = 0_i64;
     let attached = drive
@@ -331,7 +331,7 @@ pub fn played(drive: &mut (impl Touching + Typing), clicks: &[Click]) -> Record 
             atomos_error::said(&error)
         ));
     }
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -349,6 +349,7 @@ mod tests {
         MULTITOUCH_POSITION_Y,
     };
     use atomos_syscall_process::Errno;
+    use atomos_test_record::Verdict;
 
     use super::{
         Click, Made, PRESSED, SETTLE, SHOWN, Step, TAP_TIMEOUT, TAPPED, clicks, played, run,
@@ -358,7 +359,6 @@ mod tests {
     use crate::injection::{Drive, Error, Touching, Typing};
     use crate::input::{self, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION, TOUCHPAD_WIDTH};
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// What a drive refuses.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

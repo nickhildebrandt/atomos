@@ -56,9 +56,10 @@
 use std::io::Write as _;
 use std::path::Path;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::command::Settings;
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The trial's word.
 pub const TRIAL_CLAIM: &str = "rollback-trial";
@@ -687,8 +688,13 @@ fn armed(machine: &Machine) -> Result<(String, String), Unarmed> {
 }
 
 /// A record of `claim` with `verdict`, `measures` and `evidence`.
-fn record(claim: &str, verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(
+    claim: &str,
+    verdict: Verdict,
+    measures: Vec<Measure>,
+    evidence: Vec<String>,
+) -> Conclusion {
+    Conclusion {
         claim: claim.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -699,7 +705,7 @@ fn record(claim: &str, verdict: Verdict, measures: Vec<Measure>, evidence: Vec<S
 
 /// `rollback-trial` asked of the machine: the trial armed, or why not.
 #[must_use]
-pub fn trial(machine: &Machine, _settings: &Settings) -> Record {
+pub fn trial(machine: &Machine, _settings: &Settings) -> Conclusion {
     match armed(machine) {
         Ok((path, uki)) => record(
             TRIAL_CLAIM,
@@ -773,7 +779,7 @@ fn spent(name: &str, text: &str, selected: &str) -> (bool, Vec<String>) {
 /// started once and the machine came back, uncounted, on the version it
 /// ran; the trial taken away whatever was found.
 #[must_use]
-pub fn judged(machine: &Machine, _settings: &Settings) -> Record {
+pub fn judged(machine: &Machine, _settings: &Settings) -> Conclusion {
     let esp = match esp(machine) {
         Ok(esp) => esp,
         Err(why) => {
@@ -862,6 +868,7 @@ mod tests {
     use std::path::Path;
 
     use atomos_syscall_process::replacement::{Existing, Name, moved};
+    use atomos_test_record::{Conclusion, Verdict};
 
     use super::{
         ARMED, EFIVARS, GLOBAL, LOADER, SECURE_BOOT, SPENT, TEMPLATE, UDEV_DATA, counter, judged,
@@ -869,7 +876,6 @@ mod tests {
     };
     use crate::command::Settings;
     use crate::machine::Machine;
-    use crate::record::{Record, Verdict};
 
     /// The partition the loader started from, as the firmware names it.
     const PARTITION: &str = "3B599EEF-711F-4E85-848C-AEAF99AFC259";
@@ -1023,11 +1029,11 @@ mod tests {
         directory
     }
 
-    fn armed(root: &Path) -> Record {
+    fn armed(root: &Path) -> Conclusion {
         trial(&Machine::under(root), &Settings::default())
     }
 
-    fn judgement(root: &Path) -> Record {
+    fn judgement(root: &Path) -> Conclusion {
         judged(&Machine::under(root), &Settings::default())
     }
 

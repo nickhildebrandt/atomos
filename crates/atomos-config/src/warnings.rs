@@ -1572,7 +1572,7 @@ pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), cr
 /// says that nothing builds yet -- what `validate` and `build` hold it to
 /// before anything is built -- and what its own tests leave: the
 /// information that one repeats a derived claim, and an application of its
-/// own no test asks ([`crate::coverage::findings`]); each raised at a line
+/// own no test asks ([`crate::reach::findings`]); each raised at a line
 /// of the project's file with the project named among its facts
 /// ([`Warning::in_the_project`]).
 #[must_use]
@@ -1586,7 +1586,7 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
                     .iter()
                     .map(|unbuilt| of_its_project(config, unbuilt.warning())),
             )
-            .chain(crate::coverage::findings(config))
+            .chain(crate::reach::findings(config))
             .chain(crate::observation::of_services(config))
             .collect(),
     )

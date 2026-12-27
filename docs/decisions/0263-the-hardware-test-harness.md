@@ -1238,6 +1238,30 @@ gestures after it were heard, as in the failure.
   attaching's, made before the motions' recording starts; each measured
   interval runs from a motion's mark to its answer, as before.
 
+## Amended 2026-12-26: the record is the one record's conclusion
+
+The record this decision gives each claim is the one record of a claim's
+verdict (archreview-r19 R19-10, roadmap M3.230; decision 0277 §6, amended
+the same day): its type is `atomos-test-record`'s `Conclusion` -- the
+claim, the requirements it traces to, the verdict, the measures in named
+units and the evidence as sentences -- and the JSON line is that type's own
+form, written by the harness and read by `cargo xtask hardware` with the
+same type, a leaf both link while the driver still links nothing of the
+product. The driver's copy of the format, which this decision's
+"Consequences" let it keep, is gone, and with it the two lists of the
+words: the lines the harness wrote on the test laptop
+(`atomos-hardware-harness/data/records.jsonl`) are read and written back
+byte for byte by the one type's own test, the harness's claims and the
+driver's reading held to the same file. The verdicts are the one
+vocabulary's: `held`, `failed`, `unmet`, `invalid` and `recorded` keep
+their words and senses, beside the words of `atomos test`'s entries; the
+program's exit status by its verdicts (`exit_status`) is the library's,
+which the driver checks the harness's status against. A claim's measures
+are no code coverage: that is the one measure the word "coverage" names, a
+coverage run's of a project's services, shown in its rows labelled "Code
+coverage" beside the reach of the project's tests (decision 0277 §9, as
+amended the same day and folded on 2026-12-27).
+
 ## Amended 2026-12-27: the two sources of a device's taking, one wait
 
 The coordinator's ruling of 2026-12-27 on the amendment above: the

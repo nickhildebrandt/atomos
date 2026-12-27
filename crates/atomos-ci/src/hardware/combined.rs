@@ -15,8 +15,9 @@
 //! decision is reached the claim is undecided, and says so.
 
 use atomos_statistics::{Evidence, Level, Runs};
+use atomos_test_record::Conclusion;
 
-use super::record::{Record, Row};
+use super::record::Row;
 
 /// The measure of a run's stopped e-value against its quantile being
 /// within the budget, as the harness names it
@@ -32,7 +33,7 @@ pub const CONFIDENCE: Level = Level::percent::<95>();
 
 /// The evidence `record` kept, where it keeps both its stopped e-values.
 #[must_use]
-pub fn evidence(record: &Record) -> Option<Evidence> {
+pub fn evidence(record: &Conclusion) -> Option<Evidence> {
     let measure = |name: &str| {
         record
             .measures
@@ -82,9 +83,10 @@ pub fn rows(text: &str) -> Result<Vec<Row>, usize> {
 #[cfg(test)]
 mod tests {
     use atomos_statistics::Standing;
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
     use super::{EVIDENCE_AGAINST_ABOVE, EVIDENCE_AGAINST_WITHIN, combined, evidence, rows};
-    use crate::hardware::record::{Measure, Record, Row, Unit, Verdict};
+    use crate::hardware::record::Row;
 
     /// A row of `claim` on `image`, of `verdict`, keeping the evidence
     /// `kept` where it keeps any.
@@ -111,7 +113,7 @@ mod tests {
             harness: Some("atomos-hardware-harness 0.1.0".to_owned()),
             status: Some(75),
             renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU".to_owned(),
-            record: Record {
+            record: Conclusion {
                 claim: claim.to_owned(),
                 requirements: Vec::new(),
                 verdict,

@@ -393,6 +393,7 @@ dependencies = [
  "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-toolchain-file",
  "atomos-tsv",
@@ -1339,7 +1340,6 @@ dependencies = [
  "atomos-sound-recorder-model",
  "atomos-statement",
  "atomos-status",
- "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-sysroot",
@@ -1349,6 +1349,7 @@ dependencies = [
  "atomos-template",
  "atomos-terminal-input",
  "atomos-terminal-text",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testd",
  "atomos-testkit",
@@ -1473,17 +1474,16 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-node",
- "atomos-output",
  "atomos-peer",
  "atomos-programs",
  "atomos-secret",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-version",
  "hex",
  "memchr",
- "serde",
  "thiserror",
 ]
 
@@ -3163,17 +3163,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-suite-report"
-version = "0.1.0"
-dependencies = [
- "atomos-json",
- "atomos-xml",
- "atomos-yaml",
- "serde",
- "thiserror",
-]
-
-[[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
@@ -3280,11 +3269,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-output",
+ "atomos-terminal-text",
+ "atomos-xml",
+ "atomos-yaml",
+ "hex",
+ "jiff",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
+ "atomos-test-record",
  "hex",
  "thiserror",
 ]
@@ -3335,11 +3341,11 @@ dependencies = [
  "atomos-serving",
  "atomos-signer",
  "atomos-statistics",
- "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-time-record",
  "atomos-uri",
@@ -3388,6 +3394,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-test-harness",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-uri",
  "atomos-version",
