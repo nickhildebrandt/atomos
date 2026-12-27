@@ -45,6 +45,7 @@
 pub mod accepted;
 mod accuracy;
 mod attributes;
+mod beneath;
 mod binaries;
 mod blessing;
 mod cargo_lock;
@@ -579,6 +580,7 @@ pub const RULES: &[Rule] = &[
     hardening::BASELINE,
     hardening::UNIT_WRITERS,
     hardening::SWITCHES,
+    beneath::RULE,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -919,6 +921,7 @@ mod tests {
         "C-HARDENING-1",
         "C-HARDENING-2",
         "C-HARDENING-3",
+        "C-HARDENING-4",
         "C-FORM-1",
         "C-FORM-2",
         "C-ERROR-1",

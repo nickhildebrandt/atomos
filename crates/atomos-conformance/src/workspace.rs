@@ -55,6 +55,12 @@ impl Member {
             .get("atomos")?
             .as_table()
     }
+
+    /// What its `[package.metadata.atomos]` declares under `key`, the facts
+    /// of the program it builds among them (`atomos-programs`).
+    pub(crate) fn fact(&self, key: &str) -> Option<&toml::Value> {
+        self.metadata()?.get(key)
+    }
 }
 
 /// The workspace: its root manifest and its members, in the order of
@@ -303,6 +309,7 @@ mod tests {
             Some("atomos-b")
         );
         assert_eq!(workspace.holding("crates/bc/src/lib.rs"), None);
+        assert_eq!(a.fact("role"), None);
     }
 
     /// Verifies: REQ-CI-38. Technique: fault-injection. Oracle: specification
