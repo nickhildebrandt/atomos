@@ -141,7 +141,7 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     );
     the_keys_of(&first, &second);
     let record = first.join("image.manifest.json");
-    let other = built_from_record(&second, &flagship, &record);
+    let other = built_from_record(&second, &flagship, false, &record);
     assert_eq!(
         archive_state(&record_of(&first)),
         archive_state(&record_of(&second)),
@@ -217,7 +217,11 @@ fn the_desktop_built_twice_is_the_same_image() {
     // the linker's -- each a program's output, which records what it read.
     // The desktop holds every one of them, so its image built twice, each
     // time in a cache of its own and from one project and one set of keys,
-    // is one file byte for byte, as the flagship's is.
+    // is one file byte for byte, as the flagship's is. The second build
+    // takes the first's record, and with it the one answer the archive gave
+    // the first -- from the archive where it is still in that state, and
+    // from snapshot.debian.org where it has moved on: a publication of
+    // Debian's between the two cannot reach the proof.
     let at = workspace();
     let (first, second) = (at.directory("first"), at.directory("second"));
     let public = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHCqk2kP4xB2tfuL6WwqnMvFtPKy6WkZf0iZ4Jr0lXl3 \
@@ -227,27 +231,27 @@ fn the_desktop_built_twice_is_the_same_image() {
         a_desktop_project(&second, public, ""),
     );
     signing_keys(&first.join("keys"));
-    let mut image = build_alone(&first, &machine.display().to_string());
+    let image = build_alone(&first, &machine.display().to_string());
     // The keys the first build made -- root's SSH key among them, which
     // the configuration has generated -- are the second's too.
     the_keys_of(&first, &second);
-    let rebuilt = build_alone(&second, &its_copy.display().to_string());
-    if record_of(&first)["archive"] != record_of(&second)["archive"] {
-        // Debian published between the two builds (Q-079): the first is
-        // built once more, in the world the second was built in -- and in
-        // a cache of its own again, as every build here is: a release file
-        // signed again over the same indexes moves the archive's state and
-        // no step's key, and the first build's own cache answered all 41
-        // steps of it (part 1 of QA's look at d13bb87ea43).
-        std::fs::remove_dir_all(first.join("cache")).expect("the first build's cache removed");
-        image = build_alone(&first, &machine.display().to_string());
-    }
+    let rebuilt = built_from_record(
+        &second,
+        &its_copy.display().to_string(),
+        true,
+        &first.join("image.manifest.json"),
+    );
     assert_eq!(
         archive_state(&record_of(&first)),
         archive_state(&record_of(&second)),
-        "one lock list, one state"
+        "one record, one state"
     );
-    assert_eq!(what_was_built(&first), what_was_built(&second));
+    // When each was built is the one thing the two may say differently,
+    // and where the second took its release files from.
+    assert_eq!(
+        what_was_built_wherever(&first),
+        what_was_built_wherever(&second)
+    );
     each_in_a_cache_of_its_own(&[&first, &second]);
     assert!(
         image == rebuilt,
