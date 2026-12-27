@@ -334,8 +334,11 @@ atomos-app-id = { workspace = true }
 # bound of what it leaves unbuilt: a development dependency only (§5d
 # rule 3).
 atomos-base-line = { workspace = true }
-# The lock, read for the SHA-256 the list of a program's crates the release
-# step writes is held to (tests/released.rs).
+# The lock, read by its one reader for the SHA-256 the list of a program's
+# crates the release step writes is held to (tests/released.rs).
+atomos-cargo = { workspace = true }
+# The crates' manifests, read for the release tools they declare
+# (tests/released.rs).
 atomos-cargo-workspace = { workspace = true }
 # Each frame's record a booted desktop's compositor says, read by their
 # one definition's reader, the fluidity harness's (FL-15, roadmap
