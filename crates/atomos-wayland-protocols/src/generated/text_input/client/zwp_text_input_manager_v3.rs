@@ -6,7 +6,7 @@
 
 //! text input manager
 //!
-//! `zwp_text_input_manager_v3` version 1, as a client speaks it.
+//! `zwp_text_input_manager_v3` version 2, as a client speaks it.
 
 #![allow(
     clippy::large_enum_variant,
