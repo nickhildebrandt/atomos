@@ -54,7 +54,8 @@ mod tone;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use atomos_metadata::{Orientation, Record};
+use atomos_metadata::Orientation;
+use atomos_metadata::allowed::Record;
 
 use crate::auto::{self, Suggestion};
 use crate::edit::{self, Edit};
@@ -703,7 +704,8 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use atomos_metadata::{Orientation, Record};
+    use atomos_metadata::Orientation;
+    use atomos_metadata::allowed::Record;
 
     use super::{Error, Renderer, Source, render};
     use crate::edit::{self, Edit};

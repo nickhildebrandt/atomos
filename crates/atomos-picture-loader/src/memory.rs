@@ -2,7 +2,7 @@
 
 //! A frame handed to the program: its pixels written into the memory file
 //! its request brought (`memfd_create(2)`, the program's), then the
-//! picture's record and the frame's header sent (decision 0247).
+//! picture's orientation and the frame's header sent (decision 0247).
 //!
 //! The program made the memory, empty and open to sealing, and seals it
 //! against writing, growing, shrinking and further seals once the header
@@ -39,14 +39,12 @@ use crate::Answer;
 ///
 /// # Errors
 ///
-/// What the kernel answered where a message was not sent; a record the
-/// writer refuses, which a record the reader read never is.
+/// What the kernel answered where a message was not sent.
 pub fn handed(channel: &UnixDatagram, answer: &Answer, memory: &File) -> Result<(), io::Error> {
-    let block = answer.metadata().map_err(io::Error::other)?;
     if written(memory, &answer.pixels).is_err() {
         return refused(channel, Refusal::Memory);
     }
-    channel.send(&Message::Metadata(block).bytes())?;
+    channel.send(&Message::Metadata(answer.metadata()).bytes())?;
     channel.send(&Message::Frame(answer.header).bytes())?;
     Ok(())
 }

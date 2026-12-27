@@ -18,8 +18,8 @@
 //! - [`protocol`]: the messages, their bounds and their readers;
 //! - [`client`]: the helper started, asked for a frame at the size it is
 //!   shown at, and the answer checked -- against the protocol, the
-//!   request, the one metadata reader (decision 0233) and its memory's
-//!   seals.
+//!   request, the orientation the one metadata engine read in the helper
+//!   (decisions 0233 and 0315) and its memory's seals.
 //!
 //! The first frame of a photo is the one the screen shows: the helper
 //! decodes the picture and resizes it to the screen, so that only the

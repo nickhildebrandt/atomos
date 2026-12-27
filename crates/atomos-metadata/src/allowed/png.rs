@@ -72,7 +72,7 @@ mod tests {
     use atomos_png::SIGNATURE;
 
     use super::{chunks, read, with_exif};
-    use crate::{Error, Found};
+    use crate::allowed::{Error, Found};
 
     fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
         atomos_png::framed(kind, data).expect("a chunk")

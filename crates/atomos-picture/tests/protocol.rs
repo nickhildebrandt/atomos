@@ -6,10 +6,10 @@
 //! promises -- property tests of the framing, and a case for each
 //! refusal.
 
-use atomos_metadata::jpeg::LARGEST_BLOCK;
 use atomos_picture::protocol::{
-    self, Colour, FRAME_LENGTH, Format, Header, LONGEST_MESSAGE, METADATA_HEADER_LENGTH, Malformed,
-    MemoryFormat, Message, REFUSED_LENGTH, REQUEST_LENGTH, Refusal, Request, Size, Space,
+    self, Colour, FRAME_LENGTH, Format, Header, LONGEST_MESSAGE, LONGEST_METADATA,
+    METADATA_HEADER_LENGTH, Malformed, MemoryFormat, Message, REFUSED_LENGTH, REQUEST_LENGTH,
+    Refusal, Request, Size, Space,
 };
 use proptest::prelude::{Just, Strategy, any, prop_assert, prop_assert_eq, prop_oneof, proptest};
 use proptest::sample::select;
@@ -256,7 +256,7 @@ fn a_message_of_each_malformation_is_refused_with_its_reason() {
         ),
         (b"ATPI\x09".to_vec(), Malformed::Tag { tag: 9 }),
         (
-            [b"ATPI\x01".as_slice(), &vec![0; LARGEST_BLOCK + 1]].concat(),
+            [b"ATPI\x01".as_slice(), &vec![0; LONGEST_METADATA + 1]].concat(),
             Malformed::Length {
                 expected: LONGEST_MESSAGE,
                 length: LONGEST_MESSAGE + 1,
