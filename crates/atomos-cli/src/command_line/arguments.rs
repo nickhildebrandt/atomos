@@ -684,7 +684,7 @@ pub struct FormatArguments {
     /// Change nothing: name each file not in its canonical form, with the
     /// first line that differs (exit 4).
     #[arg(long, conflicts_with = "dry_run")]
-    pub check: bool,
+    pub verify: bool,
 }
 
 /// What `atomos reach show` is told.

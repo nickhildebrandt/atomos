@@ -55,16 +55,11 @@ fn entry(claim: &str, verdict: Verdict, reason: &str, phase: Phase) -> Entry {
     }
 }
 
-/// A run's record of every verdict: the first round, the breaking run, a
-/// round after a disturbance, the hardware harness's verdicts, a machine
-/// that never answered, and a reason of every character XML must escape or
-/// cannot hold.
-pub(crate) fn sample() -> Record {
-    let held = Entry {
-        duration_ms: Some(1),
-        ..entry("system:hostname/live", Verdict::Held, "", Phase::First)
-    };
-    let failed = Entry {
+/// The first round's failure, with all a record says beside its verdict:
+/// where it is in the configuration, what was expected and found, and
+/// the logs kept with it.
+fn failed() -> Entry {
+    Entry {
         place: Place {
             file: Some("/srv/gw config.yaml".to_owned()),
             field: "tests.forwarding-off".to_owned(),
@@ -90,6 +85,17 @@ pub(crate) fn sample() -> Record {
             "/proc/sys/net/ipv4/ip_forward holds \"1\"",
             Phase::First,
         )
+    }
+}
+
+/// A run's record of every verdict: the first round, the breaking run, a
+/// round after a disturbance, the hardware harness's verdicts, a machine
+/// that never answered, and a reason of every character XML must escape or
+/// cannot hold.
+pub(crate) fn sample() -> Record {
+    let held = Entry {
+        duration_ms: Some(1),
+        ..entry("system:hostname/live", Verdict::Held, "", Phase::First)
     };
     let odd = Entry {
         asked_by: Some(Asker::Prober),
@@ -116,7 +122,7 @@ pub(crate) fn sample() -> Record {
         stopped_ms: 4_500,
         entries: vec![
             held.clone(),
-            failed,
+            failed(),
             odd,
             entry(
                 "vault:sealed",

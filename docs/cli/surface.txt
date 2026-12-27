@@ -163,7 +163,7 @@ atomos format
     [MACHINE]...
     -p, --project <PATH>
     -n, --dry-run
-    --check
+    --verify
 
 atomos init
     [DIRECTORY]

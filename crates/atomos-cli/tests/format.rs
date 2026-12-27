@@ -2,7 +2,7 @@
 
 //! `atomos format` from the outside (decision 0282, rule S-FORM-1, roadmap
 //! M3.183): a project's files put in their one canonical form, written
-//! together, rehearsed with `--dry-run`, and checked with `--check` -- the
+//! together, rehearsed with `--dry-run`, and checked with `--verify` -- the
 //! check the contract stage holds every project of the repository to
 //! (`contract/canonical`), whose breaker is the project here that is not
 //! in its form.
@@ -81,7 +81,7 @@ fn file_text(at: &Path, name: &str) -> String {
 #[test]
 fn a_check_names_each_file_out_of_its_form_with_its_first_difference_and_exits_4() {
     let at = project_laid("check", PROJECT, Some(MACHINE));
-    let (exit, said) = formatted(&at, &["--check"]);
+    let (exit, said) = formatted(&at, &["--verify"]);
     assert_eq!(exit, Some(4), "{said}");
     for row in [
         "Format checked",
@@ -125,7 +125,7 @@ fn a_project_is_rehearsed_then_written_in_its_form_and_stays_in_it() {
     assert_eq!(file_text(&at, "atomos.project.yaml"), PROJECT_FORMED);
     assert_eq!(file_text(&at, "gw.atomos.yaml"), MACHINE_FORMED);
 
-    let (exit, said) = formatted(&at, &["--check"]);
+    let (exit, said) = formatted(&at, &["--verify"]);
     assert_eq!(exit, Some(0), "{said}");
     assert!(
         said.contains("./gw.atomos.yaml       in its form"),
@@ -242,7 +242,7 @@ fn what_is_no_project_or_no_file_the_editor_edits_is_refused_saying_where() {
         "name: p\nmachines:\n  - name: gw\n    instances: one\n",
         Some("a: &x 1\nb: *x\n"),
     );
-    let (exit, said) = formatted(&anchored, &["--check"]);
+    let (exit, said) = formatted(&anchored, &["--verify"]);
     assert_eq!(exit, Some(1), "{said}");
     assert!(said.contains("gw.atomos.yaml"), "{said}");
     assert_eq!(file_text(&anchored, "gw.atomos.yaml"), "a: &x 1\nb: *x\n");
@@ -250,7 +250,7 @@ fn what_is_no_project_or_no_file_the_editor_edits_is_refused_saying_where() {
 
 /// Verifies: S-FORM-1. Technique: partition of a project's files -- one the
 /// form refuses (two comments beside one value) before one out of its
-/// form. Oracle: specification (`--check` names each file; a refusal
+/// form. Oracle: specification (`--verify` names each file; a refusal
 /// writes nothing and ends the command after every file is judged).
 #[test]
 fn a_file_the_form_refuses_is_said_beside_every_other_file_and_nothing_is_written() {
@@ -262,7 +262,7 @@ fn a_file_the_form_refuses_is_said_beside_every_other_file_and_nothing_is_writte
         Some(refusing),
     );
     std::fs::write(at.join("files.atomos.yaml"), MACHINE).expect("the machine's file");
-    let (exit, said) = formatted(&at, &["--check"]);
+    let (exit, said) = formatted(&at, &["--verify"]);
     assert_eq!(exit, Some(1), "{said}");
     for row in [
         "./gw.atomos.yaml       refused: keyboard: two comments stand beside one value",

@@ -7,7 +7,6 @@ target: vm
 
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
-sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
 
 users:
   - name: ada
@@ -27,10 +26,6 @@ ssh:
     - user: ada
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
-
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
 acknowledge:
   - warning: unbuilt-receiver
     digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179

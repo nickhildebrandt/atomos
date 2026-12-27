@@ -1143,7 +1143,8 @@ mod tests {
     const REFERENCES: &[(&str, &str, &str)] = &[
         ("Project", "sites", "machines"),
         ("Project", "networks", "machines"),
-        ("Project", "networks", "dns"),
+        ("Project", "networks", "allowances"),
+        ("Project", "machines", "allowances"),
         ("Project", "machines", "links"),
         ("Project", "machines", "database_clusters"),
         ("Project", "machines", "key_value_stores"),

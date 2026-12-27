@@ -127,7 +127,7 @@ never judge it, so that a release day turns no block red (the
 coordinator's rulings of 2026-12-23, archreview-r41 R41-7, and of
 2026-12-24 11:50). `contract/canonical` builds `atomos` and holds every
 project of the index -- each example, fixture and listing, and the
-reference -- to its one canonical form by `atomos format --check` (the
+reference -- to its one canonical form by `atomos format --verify` (the
 configuration rulebook's S-FORM-1, roadmap M3.183).
 Every job is a program in a process group
 of its own, the driver's own work among them -- the driver's own program,

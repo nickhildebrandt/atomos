@@ -16,10 +16,6 @@ keyboard: de
 locale: de_DE.UTF-8
 file_cache: 50%  # of the memory left once what the machine runs has its share
 
-files:
-  - from: ./motd
-    to: /etc/motd
-
 # A person's account, in no group. Only the project's administrators who
 # hold `full` on this machine act as root here, through run0 and under their
 # own names (Q-364 as changed on 2026-12-23); there is no sudo, and no group
@@ -29,6 +25,10 @@ users:
   - name: nick
     shell: /bin/bash  # the login shell of the person
     service: false
+
+files:
+  - from: ./motd
+    to: /etc/motd
 
 # The project's networks it is on. It runs `private` and `admin` -- its
 # address on each is the range's first host, 192.168.10.1 and 192.168.11.1 --

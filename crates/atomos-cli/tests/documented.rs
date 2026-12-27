@@ -11,7 +11,7 @@
 //! - **What is run:** a transcript whose every command reads and writes
 //!   nothing but files the repository holds or a page shows --
 //!   `atomos validate`, `atomos validate --settings`, `atomos reach show`,
-//!   `atomos format --check` and `--dry-run`, `atomos module`,
+//!   `atomos format --verify` and `--dry-run`, `atomos module`,
 //!   `atomos --version`. Each is run as a reader runs it,
 //!   from the repository's root.
 //! - **The files it reads:** an argument with a `/` in it is a path from the
@@ -182,7 +182,7 @@ fn runnable(command: &[String]) -> bool {
             ) || (matches!(words.as_slice(), ["format", ..])
                 && words
                     .iter()
-                    .any(|word| ["--check", "-n", "--dry-run"].contains(word)))
+                    .any(|word| ["--verify", "-n", "--dry-run"].contains(word)))
                 || (matches!(words.as_slice(), ["--version" | "-V"])
                     && atomos_version::COMMIT.is_some())
         }

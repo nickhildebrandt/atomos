@@ -44,7 +44,9 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                              cargo metadata of both workspaces, every test target in the stages of its suite, the driver's own program: cargo xtask job contract/suites
   21  contract/obsolete      1 core, 0.50 GiB; the feature tier runs it
                              the rows of ci/obsolete.tsv against the index, its base and the list's history, the driver's own program: cargo xtask job contract/obsolete
-  22  clippy/legacy          1 core, 8 GiB, builds in target; the feature tier runs it
+  22  contract/canonical     1 core, 8 GiB, builds in target; the feature tier runs it
+                             atomos built, and atomos format --verify over every project of the index, the driver's own program: cargo xtask job contract/canonical
+  23  clippy/legacy          1 core, 8 GiB, builds in target; the feature tier runs it
                              bash ci/legacy.sh clippy
   24  clippy/refusals        1 core, 8 GiB, builds in target/clippy-refusals; the feature tier runs it
                              cargo clippy over the product's code of each crate ci/owners.tsv refuses a path of its own, with the configuration it generates for it, the driver's own program: cargo xtask job clippy/refusals

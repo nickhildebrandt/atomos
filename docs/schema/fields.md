@@ -154,7 +154,7 @@ it is one of a closed set, `block` where it holds others.
 | `pools.datasets.name` | identity | text | Refused: the dataset's name, `<pool>/<name>` |
 | `pools.datasets.path` | fact | text | Refused: where it is mounted; nothing else says it |
 | `pools.capacity` | fact | size | none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else |
-| `pools.holds` | fact | `backups`, `state` | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
+| `pools.holds` | fact | list of `backups`, `state`, `builds`, `tests` | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
 | `mounts` | list | list of block | none |
 | `mounts.path` | fact | text | Refused: where the filesystem is mounted; nothing else says it |
 | `mounts.uuid` | fact | text | none; one of `uuid` and `label` is written |
@@ -169,6 +169,12 @@ it is one of a closed set, `block` where it holds others.
 | `services.reachable_from` | opening | list of text | none |
 | `services.countries` | narrowing | list of text | the whole internet: a service is reached from every country the networks it names reach it from |
 | `services.reads` | fact | list of text | none |
+| `services.metrics` | part | block | none: its folder, dashboard and data sources are there all the same (decision 0278 section 1) |
+| `services.metrics.port` | fact | count | Refused: where it serves them; a fact of the program |
+| `services.metrics.path` | fact | text | `/metrics`, Prometheus's convention, assumed conservatively (`PATH`) |
+| `services.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
+| `services.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
+| `services.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
 | `kiosk` | feature | block | nothing |
 | `kiosk.user` | fact | text | Refused: the account the kiosk runs as; never guessed, and never root |
 | `kiosk.url` | fact | text | none; one of `url` and `command` is written |
@@ -239,70 +245,6 @@ it is one of a closed set, `block` where it holds others.
 | `tests.files.to` | fact | text | Refused: where the test places it; nothing else says it |
 | `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
 | `tests.files.owner` | fact | text | root |
-| `kiosk` | feature | block | nothing |
-| `kiosk.user` | fact | text | Refused: the account the kiosk runs as; never guessed, and never root |
-| `kiosk.url` | fact | text | none; one of `url` and `command` is written |
-| `kiosk.command` | fact | program | none; one of `url` and `command` is written |
-| `kiosk.allow` | opening | list of text | none |
-| `kiosk.deny` | narrowing | list of text | none |
-| `kiosk.display` | fact | `graphical`, `text` | graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4) |
-| `kiosk.administrator_key` | opening | chord | none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it |
-| `kiosk.blank_after` | narrowing | duration | none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error |
-| `desktop` | feature | block | nothing |
-| `desktop.users` | fact | list of text | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
-| `ssh` | feature | block | none, and SSH off |
-| `ssh.reachable_from` | opening | list of text | none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing |
-| `ssh.users` | list | list of block | Refused: who logs in; SSH that lets nobody in is SSH off |
-| `ssh.users.user` | fact | text | Refused: which account is let in |
-| `ssh.users.keys` | fact | list of text | Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's |
-| `dyndns` | feature | block | none |
-| `dyndns.dyndns2` | fact | text | none; one of `dyndns2` and `rfc2136` is written |
-| `dyndns.rfc2136` | fact | text | none; one of `dyndns2` and `rfc2136` is written |
-| `dyndns.username` | fact | text | none; beside `dyndns2`, which needs it, refused without |
-| `dyndns.password` | fact | secret | none; beside `dyndns2`, which needs it, refused without |
-| `dyndns.key_name` | fact | text | none; beside `rfc2136`, which needs it, refused without |
-| `dyndns.key` | fact | secret | none; beside `rfc2136`, which needs it, refused without |
-| `dyndns.address_from` | fact | text | the exposed network's own address |
-| `dyndns.every` | removed | none | none: refused wherever it is written: the domain is asked about every five minutes, a bound of the standard (Q-518, decision 0100) |
-| `postgres` | removed | none | none: refused wherever it is written -- PostgreSQL runs only through `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed |
-| `services` | list | list of block | none |
-| `services.name` | identity | text | Refused: the service's name, its unit's |
-| `services.package` | fact | text | none |
-| `services.command` | fact | program | Refused: the program it runs; nothing else says it |
-| `services.speaks` | opening | list of protocol | none: the service answers nobody |
-| `services.ports` | removed | none | none: refused wherever it is written -- a service says what it speaks, never which port (Q-336, decision 0082) |
-| `services.reachable_from` | opening | list of text | none |
-| `services.countries` | narrowing | list of text | the whole internet: a service is reached from every country the networks it names reach it from |
-| `services.reads` | fact | list of text | none |
-| `services.metrics` | part | block | none: its folder, dashboard and data sources are there all the same (decision 0278 section 1) |
-| `services.metrics.port` | fact | count | Refused: where it serves them; a fact of the program |
-| `services.metrics.path` | fact | text | `/metrics`, Prometheus's convention, assumed conservatively (`PATH`) |
-| `services.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
-| `services.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
-| `services.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
-| `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
-| `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
-| `pools` | list | list of block | none, and a stateless machine |
-| `pools.name` | identity | text | Refused: the pool's name, which the installer and the settings name it by |
-| `pools.disks` | fact | count | Refused: how many disks; a wrong count silently changes what the pool keeps (D4) |
-| `pools.mirrored` | standard | boolean | true, the standard: its disks keep each other's copy |
-| `pools.encrypted` | standard | boolean | false, until the vault opens at boot by a TPM and encryption is the standard (M8.4) |
-| `pools.external` | fact | boolean | false |
-| `pools.datasets` | list | list of block | none |
-| `pools.datasets.name` | identity | text | Refused: the dataset's name, `<pool>/<name>` |
-| `pools.datasets.path` | fact | text | Refused: where it is mounted; nothing else says it |
-| `pools.capacity` | fact | size | none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else |
-| `pools.holds` | fact | list of `backups`, `state`, `builds`, `tests` | nothing but its datasets; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454) |
-| `mounts` | list | list of block | none |
-| `mounts.path` | fact | text | Refused: where the filesystem is mounted; nothing else says it |
-| `mounts.uuid` | fact | text | none; one of `uuid` and `label` is written |
-| `mounts.label` | fact | text | none; one of `uuid` and `label` is written |
-| `mounts.subvolume` | fact | text | its top |
-| `journal` | removed | none | none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention.security_evidence` writes once for every machine (decision 0160), and its share of the pool, a tenth at most 4 GiB, is the standard's bound (Q-518) |
-| `file_cache` | choice | share | choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one |
-| `target` | choice | `installation`, `vm`, `test_world` | choice-not-written: on every machine; installation is recommended |
-| `updates` | feature | block | choice-not-written: on a single machine on the project's networks where it admits an administrator, who could sign a version -- its `reachable_from`; nothing elsewhere; refused where the project admits none, and naming a network on a class |
-| `updates.reachable_from` | opening | list of text | Refused: the block's one field: `updates` written says where its receiver answers; written empty, nowhere, and versions reach the machine by stick alone (`updates-by-stick-alone`) |
 | `acknowledge` | list | list of block | none |
 | `acknowledge.warning` | identity | text | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `acknowledge.subject` | fact | text | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
@@ -327,6 +269,8 @@ it is one of a closed set, `block` where it holds others.
 | `emergency_contacts.duty` | identity | text | Refused: the duty whoever is reached holds, on one line |
 | `emergency_contacts.phone` | fact | text | no telephone number: the duty is reached by its mailbox |
 | `emergency_contacts.mail` | fact | text | no mailbox: the duty is reached by its telephone number |
+| `domain` | fact | text | none |
+| `authorities` | fact | list of text | none: the machines trust the distribution's roots and the instance's own alone; written, each the certificate of an authority of the organisation's, which every machine trusts for the project's `domain` and every name below it alone, narrower where its own name constraints are -- refused with no `domain`, or with own constraints that leave no name of it |
 | `variables` | list | list of block | none |
 | `variables.name` | identity | text | Refused: the variable's name, which `${name}` writes |
 | `variables.value` | fact | datum | none; one of `value`, `file` and `command` is written |
@@ -335,8 +279,6 @@ it is one of a closed set, `block` where it holds others.
 | `variables.working_directory` | fact | text | the file's own directory |
 | `variables.timeout` | tool | limit | 60s |
 | `variables.parse` | fact | `yaml` | none: the value is the text as it is |
-| `domain` | fact | text | none |
-| `authorities` | fact | list of text | none: the machines trust the distribution's roots and the instance's own alone; written, each the certificate of an authority of the organisation's, which every machine trusts for the project's `domain` and every name below it alone, narrower where its own name constraints are -- refused with no `domain`, or with own constraints that leave no name of it |
 | `sites` | list | list of block | choice-not-written: a project writes its sites, each its clock |
 | `sites.name` | identity | text | Refused: the site's name, which a machine's `site` names |
 | `sites.timezone` | fact | text | Refused: the site's clock, the one thing a site is for |
@@ -387,7 +329,27 @@ it is one of a closed set, `block` where it holds others.
 | `machines.site` | fact | text | the project's one site; refused where it has several |
 | `machines.room` | fact | text | none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201) |
 | `machines.power_supplies` | fact | count | one supply, the assumption that makes the risk analysis stricter (D5) |
-| `machines.instances` | fact | `one`, `many`, `pair` | Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4) |
+| `machines.file` | fact | text | `<name>.atomos.yaml`, the file named after the machine |
+| `threats` | list | list of block | choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one |
+| `threats.feed` | fact | text | none; one of `feed` and `collection` is written: a feed of the catalogue, by its word |
+| `threats.collection` | fact | text | none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175) |
+| `threats.key` | fact | secret | none, for a free feed, where it is refused; refused where not written beside a feed published under a key, or a collection, whose key is its credentials, `<user>:<password>` |
+| `allowances` | list | list of block | none: every name a threat feed lists is refused, but those the machines and atomos need |
+| `allowances.name` | identity | text | Refused: the name let through, with every name below it, on every machine the block is written for |
+| `allowances.because` | fact | text | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
+| `allowances.networks` | narrowing | list of text | every network the machine serves; in the project's block, every client of every machine |
+| `allowances.machines` | narrowing | list of text | every machine of the project that asks upstream |
+| `allowances.client_groups` | removed | none | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
+| `time` | part | block | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
+| `time.servers` | choice | list of text | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
+| `proprietary` | choice | boolean | choice-not-written: in every project, whether its images take processor microcode, non-free firmware and codecs under patent pools; `true` is recommended, and `false` is `proprietary-left-out` wherever a machine would take any of it, which names what stays: Mesa's Vulkan Video decoders |
+| `retention` | part | block | choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals |
+| `retention.personal_detail` | choice | duration | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
+| `retention.security_evidence` | choice | duration | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
+| `retention.anonymous_aggregates` | choice | duration | choice-not-written: where the project keeps anonymous aggregates, which nothing it builds does before the telemetry stores (roadmap M7.6), and refused before; 397d is recommended |
+| `location` | part | block | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201) |
+| `location.lookup` | choice | `beacondb`, `google`, `none` | choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only` |
+| `location.key` | fact | secret | none, beside `beacondb` or `none`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |
 | `plane` | choice | text | choice-not-written: in a managed project -- a machine of it serves a network, offers a service, ends a site link or holds its site's backups, or it has two administrators or more (Q-511, Q-515, Q-621) -- the single machine its atomos Management Plane runs on, whole and indivisible; the refusal proposes the machine the placement model picks, which depends on the project -- off the perimeter, no desktop session, a redundant pool, never asleep -- and a class, a router pair or an unknown machine is refused at its line; nothing in an image project, which a plane written makes a managed one |
 | `links` | list | list of block | none |
 | `links.name` | identity | text | Refused: the link's own name, its interface's |
@@ -479,6 +441,12 @@ it is one of a closed set, `block` where it holds others.
 | `workloads.uses.workload` | fact | text | Refused: the workload it calls, by its name |
 | `workloads.uses.restore` | choice | `together`, `apart` | choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere |
 | `workloads.own_access` | removed | none | none: refused wherever it is written, as nothing reads it before the per-service restore (roadmap M10.30, M10.31) |
+| `workloads.metrics` | part | block | none: its folder, dashboard and data sources are there all the same (decision 0278 section 1) |
+| `workloads.metrics.port` | fact | count | Refused: where it serves them; a fact of the program |
+| `workloads.metrics.path` | fact | text | `/metrics`, Prometheus's convention, assumed conservatively (`PATH`) |
+| `workloads.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
+| `workloads.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
+| `workloads.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
 | `tests` | list | list of block | none |
 | `tests.name` | identity | text | Refused: the test's name, which its claim carries |
 | `tests.on` | fact | text | none: the test is of the machine whose file writes it |
@@ -593,83 +561,6 @@ it is one of a closed set, `block` where it holds others.
 | `recovery.rotated.by` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
 | `use` | removed | none | none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100) |
-| `allowances` | list | list of block | none: every name a threat feed lists is refused, but those the machines and atomos need |
-| `allowances.name` | identity | text | Refused: the name let through, with every name below it, on every machine the block is written for |
-| `allowances.because` | fact | text | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
-| `allowances.networks` | narrowing | list of text | every network the machine serves; in the project's block, every client of every machine |
-| `allowances.machines` | narrowing | list of text | every machine of the project that asks upstream |
-| `allowances.client_groups` | removed | none | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
-| `time` | part | block | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
-| `time.servers` | choice | list of text | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
-| `threats` | list | list of block | choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one |
-| `threats.feed` | fact | text | none; one of `feed` and `collection` is written: a feed of the catalogue, by its word |
-| `threats.collection` | fact | text | none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175) |
-| `threats.key` | fact | secret | none, for a free feed, where it is refused; refused where not written beside a feed published under a key, or a collection, whose key is its credentials, `<user>:<password>` |
-| `proprietary` | choice | boolean | choice-not-written: in every project, whether its images take processor microcode, non-free firmware and codecs under patent pools; `true` is recommended, and `false` is `proprietary-left-out` wherever a machine would take any of it, which names what stays: Mesa's Vulkan Video decoders |
-| `location` | part | block | choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201) |
-| `location.lookup` | choice | `beacondb`, `google`, `none` | choice-not-written: where a machine of the project has a desktop session, whom it asks the position of the access points around it and of its public address; `beacondb` is recommended, `google` is `location-on-google-maps-only` |
-| `location.key` | fact | secret | none, beside `beacondb` or `none`, where it is refused; refused where not written beside `google`, which is asked with the project's own key |
-| `cache` | part | block | its defaults: no cap |
-| `cache.size` | narrowing | size | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
-| `telemetry` | feature | block | none: no machine ships its journal |
-| `telemetry.to` | fact | text | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
-| `telemetry.authority` | fact | text | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
-| `telemetry.security` | feature | block | none: no receiver but the journal's, which is sent every security event already, with its OCSF class |
-| `telemetry.security.to` | fact | text | Refused: the receiver the security events are sent to, `https://` with a domain and the receiver's name, never an address (decision 0122); atomos cannot know where it is |
-| `telemetry.security.authority` | fact | text | none: the receiver is under the project's domain, which the project's CA certifies; refused for a receiver outside it, whose authority atomos cannot know (decision 0122, item 7) |
-| `retention` | part | block | choice-not-written: in every project, with the period of each class of data it keeps a kind of (decision 0160) -- the security evidence's in every one, its machines keeping their journals |
-| `retention.personal_detail` | choice | duration | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
-| `retention.security_evidence` | choice | duration | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
-| `retention.anonymous_aggregates` | choice | duration | choice-not-written: where the project keeps anonymous aggregates, which nothing it builds does before the telemetry stores (roadmap M7.6), and refused before; 397d is recommended |
 | `firewall` | removed | none | none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100) |
-| `workloads` | list | list of block | none: the project runs nothing in a cluster |
-| `workloads.name` | identity | text | Refused: the workload's name, <name>.<domain> and its identity's last part |
-| `workloads.image` | fact | text | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
-| `workloads.command` | fact | program | the image's own program |
-| `workloads.replicas` | choice | count | choice-not-written: on a workload that mounts no volume, how many copies run; 2 is recommended; refused written beside a mount, which makes it one |
-| `workloads.memory` | choice | size | choice-not-written: on every workload, the memory one copy is granted; nothing is recommended, as only the application's load says |
-| `workloads.database` | fact | text | none: no database |
-| `workloads.migrations` | feature | block | none, where the workload has no database; beside `database` refused absent: how its schema changes is a fact only the image's maker knows (the platform-services research, §4.3), which its `command` writes -- a block holds others, so the fact is its leaves' kind |
-| `workloads.migrations.command` | fact | program | none, where `at_start` is written; beside `database` otherwise refused absent: the program of the image that migrates its schema, a fact only the image's maker knows (the platform-services research, §4.3) |
-| `workloads.migrations.at_start` | standard | boolean | the migrator's command, the standard; written `true` where the application migrates itself when it starts -- the warning `database-migrates-at-start`; `false`, which does nothing, is turned away |
-| `workloads.key_value_stores` | fact | list of text | none: no key-value store |
-| `workloads.buckets` | fact | list of text | none: no bucket |
-| `workloads.mounts` | list | list of block | none: no volume, and the workload is spread by the scheduler |
-| `workloads.mounts.volume` | fact | text | Refused: the volume mounted, by its name |
-| `workloads.mounts.path` | fact | text | Refused: where the volume appears in the container, an absolute path, once |
-| `workloads.uses` | list | list of block | none |
-| `workloads.uses.workload` | fact | text | Refused: the workload it calls, by its name |
-| `workloads.uses.restore` | choice | `together`, `apart` | choice-not-written: where both workloads keep data that is backed up, whether they come back to one instant; `together` is recommended; refused written elsewhere |
-| `workloads.own_access` | removed | none | none: refused wherever it is written, as nothing reads it before the per-service restore (roadmap M10.30, M10.31) |
-| `workloads.metrics` | part | block | none: its folder, dashboard and data sources are there all the same (decision 0278 section 1) |
-| `workloads.metrics.port` | fact | count | Refused: where it serves them; a fact of the program |
-| `workloads.metrics.path` | fact | text | `/metrics`, Prometheus's convention, assumed conservatively (`PATH`) |
-| `workloads.metrics.bearer_token` | fact | secret | none: its endpoint asks for no token |
-| `workloads.metrics.series_limit` | standard | count | 20000 series a scrape keeps, the standard (`SERIES_LIMIT`) |
-| `workloads.dashboards` | fact | list of text | none: the dashboard atomos makes for it alone |
-| `database_clusters` | list | list of block | none |
-| `database_clusters.name` | identity | text | Refused: the cluster's name, which its endpoints and objects carry |
-| `database_clusters.machines` | choice | list of text | choice-not-written: where several single machines that provide no network may hold workloads' data, the machines with an instance each; refused written where one may, which holds them all, and naming a machine that provides a network (F11) |
-| `database_clusters.memory` | choice | size | choice-not-written: on every cluster, one instance's memory, from which its settings follow; 1GiB is recommended |
-| `database_clusters.databases` | list | list of block | Refused: a cluster holds one database at least, and one of none is nothing to run |
-| `database_clusters.databases.name` | identity | text | Refused: the database's name, which a workload's `database` names; one namespace with the key-value stores, buckets and volumes |
-| `database_clusters.databases.extensions` | fact | list of text | none: no extension created |
-| `database_clusters.databases.connection_limit` | choice | count | choice-not-written: on each database of a cluster of several, its share of the cluster's connections; refused written on a cluster's one database, whose limit follows (DAS-106) |
-| `database_clusters.databases.reachable_from` | opening | list of text | only the workloads that refer to it |
-| `database_clusters.databases.password_authentication` | standard | `scram-sha-256` | a certificate alone, the standard; written `scram-sha-256` for an outside system that cannot present one, beside the networks it reaches from -- the warning `database-password` -- and turned away where a workload refers to the database |
-| `database_clusters.postgresql` | removed | none | none: refused wherever it is written -- atomos releases the newest stable PostgreSQL major, and a new one reaches a cluster only with an atomos release that tested it (the owner's decision of 2026-12-22, 21:39) |
-| `key_value_stores` | list | list of block | none |
-| `key_value_stores.name` | identity | text | Refused: the store's name, which a workload's `key_value_stores` names; one namespace with the databases, buckets and volumes |
-| `key_value_stores.memory` | choice | size | choice-not-written: on every store, its maxmemory; 256MiB is recommended |
-| `key_value_stores.evicting` | fact | boolean | Refused: whether it evicts the least recently used key when full -- a cache -- or keeps every key and persists -- a queue; only what it is for says |
-| `key_value_stores.machines` | choice | list of text | choice-not-written: on a store that does not evict, where several single machines that provide no network may hold workloads' data, the one whose pool holds it; refused on one that evicts, where one machine may, and naming a machine that provides a network (F11) |
-| `key_value_stores.backed_up` | standard | boolean | backed up, the standard, where the store does not evict; written only `false` -- the warning `not-backed-up` -- and turned away on a store that evicts, which keeps nothing; `true`, the standard written, is turned away |
-| `buckets` | list | list of block | none |
-| `buckets.name` | identity | text | Refused: the bucket's name, and its name in the S3 API; one namespace with the databases, key-value stores and volumes |
-| `buckets.backed_up` | standard | boolean | backed up, the standard; written only `false`, for content its workload fetches or rebuilds -- the warning `not-backed-up`; `true`, the standard written, is turned away |
-| `volumes` | list | list of block | none |
-| `volumes.name` | identity | text | Refused: the volume's name, which a workload's `mounts` names; one namespace with the databases, key-value stores and buckets |
-| `volumes.machines` | choice | list of text | choice-not-written: where several single machines that provide no network may hold workloads' data, the ones whose pools hold it, recommended where its workload's other local entries are; refused written where one may, and naming a machine that provides a network (F11) |
-| `volumes.backed_up` | standard | boolean | backed up, the standard; written only `false` -- the warning `not-backed-up`; `true`, the standard written, is turned away |
 
 <!-- End of the generated part. -->

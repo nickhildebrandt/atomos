@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos format [MACHINE]... [-p <path>] [-n] [--check]`: a project's
+//! `atomos format [MACHINE]... [-p <path>] [-n] [--verify]`: a project's
 //! files written in their one canonical form (decision 0282, rule
 //! S-FORM-1, roadmap M3.183) -- each block's keys in the schema's order, a
 //! list of single words or names in flow style, the rest in block style, a
@@ -15,7 +15,7 @@
 //! to read as the file did and to keep its comments. Every file whose form
 //! differs is written by the editor's one writer, all of them together or
 //! none ([`atomos_config::edit::replaced`]). `--dry-run` says what would be
-//! written (CLI-060); `--check` writes nothing either and ends with exit 4,
+//! written (CLI-060); `--verify` writes nothing either and ends with exit 4,
 //! the subject not holding, where a file is not in its form, naming each
 //! with the first line that differs -- the check a pipeline holds a
 //! repository's configuration to.
@@ -57,7 +57,7 @@ impl Formed {
 
 /// `atomos format`: the files of the project, or of the machines named,
 /// read and put in their form -- written where it differs, said where
-/// `--dry-run` or `--check` asks.
+/// `--dry-run` or `--verify` asks.
 pub(crate) fn command(arguments: &FormatArguments, output: &Output) -> Result<ExitCode, Error> {
     let project = project_file(arguments.project.project.as_deref())?;
     let route = output.route(format!("Format {}", project.display()));
@@ -79,7 +79,7 @@ pub(crate) fn command(arguments: &FormatArguments, output: &Output) -> Result<Ex
         .map(|(path, _)| route.add(format!("Read {}", path.display())))
         .collect();
     let writing =
-        (!arguments.rehearsal.dry_run && !arguments.check).then(|| route.add("Write the files"));
+        (!arguments.rehearsal.dry_run && !arguments.verify).then(|| route.add("Write the files"));
     route.plan();
     // Every file is judged, a refused one too: each is said in the summary,
     // and a refusal ends the command with its error after it.
@@ -105,7 +105,7 @@ pub(crate) fn command(arguments: &FormatArguments, output: &Output) -> Result<Ex
         route.run(step, || written(&differing))?;
     }
     output.summary(&summary(&formed, arguments));
-    let out_of_form = arguments.check && !differing.is_empty();
+    let out_of_form = arguments.verify && !differing.is_empty();
     if out_of_form {
         output.note(&format!(
             "{} not in {} canonical form: it exits with {}",
@@ -119,7 +119,7 @@ pub(crate) fn command(arguments: &FormatArguments, output: &Output) -> Result<Ex
         "{} not put in {} canonical form{}: {}",
         files_named(refused.len()),
         if refused.len() == 1 { "its" } else { "their" },
-        if arguments.check || arguments.rehearsal.dry_run {
+        if arguments.verify || arguments.rehearsal.dry_run {
             ""
         } else {
             ", and nothing is written"
@@ -238,10 +238,10 @@ fn written(differing: &[&Formed]) -> Result<(), Error> {
 }
 
 /// What `atomos format` says of each file: written anew or in its form
-/// already, or -- under `--dry-run` and `--check` -- to be written, with
+/// already, or -- under `--dry-run` and `--verify` -- to be written, with
 /// the first line that differs.
 fn summary(formed: &[Result<Formed, (String, Error)>], arguments: &FormatArguments) -> Summary {
-    let (title, differing) = if arguments.check {
+    let (title, differing) = if arguments.verify {
         ("Format checked", "not in its form")
     } else if arguments.rehearsal.dry_run {
         ("Format rehearsed", "to be written anew")
@@ -262,7 +262,7 @@ fn summary(formed: &[Result<Formed, (String, Error)>], arguments: &FormatArgumen
         };
         match file.difference() {
             None => summary.row([file.display.clone(), "in its form".to_owned()]),
-            Some(difference) if arguments.check || arguments.rehearsal.dry_run => summary.row([
+            Some(difference) if arguments.verify || arguments.rehearsal.dry_run => summary.row([
                 file.display.clone(),
                 format!("{differing}, from {}", differed(&difference)),
             ]),

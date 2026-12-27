@@ -408,7 +408,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             },
             Example {
                 does: "Name each file not in its form, changing nothing (exit 4).",
-                line: "atomos format --check",
+                line: "atomos format --verify",
                 runs: Runs::InOrder,
             },
         ],

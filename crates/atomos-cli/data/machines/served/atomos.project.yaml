@@ -3,6 +3,10 @@
 
 name: served
 
+organisation: Example Bench
+title: The test bench of the fixture served
+language: en
+
 sites:
   - name: lab
     timezone: UTC  # the machines' clocks: the zone they stand in
@@ -20,7 +24,3 @@ proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: pr
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 plane: served  # where the atomos Management Plane runs, whole
-
-organisation: Example Bench
-title: The test bench of the fixture served
-language: en

@@ -1082,19 +1082,6 @@
           "x-atomos-kind": "list",
           "x-atomos-absent": "none"
         },
-        "variables": {
-          "description": "Values looked up before the file is read, for each `${name}` in this file and in every machine's file of the project.",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Variable"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none"
-        },
         "domain": {
           "description": "The one name the instance answers to, inside and out.",
           "type": "string",
@@ -1111,6 +1098,19 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the machines trust the distribution's roots and the instance's own alone; written, each the certificate of an authority of the organisation's, which every machine trusts for the project's `domain` and every name below it alone, narrower where its own name constraints are -- refused with no `domain`, or with own constraints that leave no name of it"
+        },
+        "variables": {
+          "description": "Values looked up before the file is read, for each `${name}` in this file and in every machine's file of the project.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Variable"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none"
         },
         "sites": {
           "description": "The places the machines are, each with its timezone: a choice, one site at least (Q-518) -- a cloud project's says `UTC`.",
@@ -1164,6 +1164,19 @@
           "x-atomos-kind": "list",
           "x-atomos-absent": "choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one"
         },
+        "allowances": {
+          "description": "The names the threat feeds never block, each with why it is safe: on every machine of the project, for every client or the clients of the networks each names -- their one home (decision 0089; decision 0282's layout, L4).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Allowance"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: every name a threat feed lists is refused, but those the machines and atomos need"
+        },
         "time": {
           "description": "Whose clocks the project trusts: the servers every machine of it that takes time from the internet keeps time from, over NTS -- a choice written where one does (Q-150, Q-518).",
           "allOf": [
@@ -1173,16 +1186,6 @@
           ],
           "x-atomos-kind": "part",
           "x-atomos-absent": "choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere"
-        },
-        "dns": {
-          "description": "What holds for the resolver of every machine of the project: the names the threat feeds never block (decision 0089).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/ProjectDns"
-            }
-          ],
-          "x-atomos-kind": "part",
-          "x-atomos-absent": "none: no name let through"
         },
         "proprietary": {
           "description": "Whether the project's images take what is proprietary -- codecs under patent pools, non-free firmware, processor microcode -- or none of it: the project's one consent, a choice written in every project (the owner, 2026-12-18; Q-521, `crate::proprietary`).",
@@ -1261,66 +1264,6 @@
           ],
           "x-atomos-kind": "part",
           "x-atomos-absent": "its defaults: atomos's limits for every class of security-critical acts, for one administrator and for the project (decision 0097)"
-        },
-        "use": {
-          "description": "What the project's machines were used for: removed, and refused where written (`crate::schema::removed::UseOfFeeds`).",
-          "not": {},
-          "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100)"
-        },
-        "allowances": {
-          "description": "The names the threat feeds never block, each with why it is safe: on every machine of the project, for every client or the clients of the networks each names -- their one home (decision 0089; decision 0282's layout, L4).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Allowance"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "none: every name a threat feed lists is refused, but those the machines and atomos need"
-        },
-        "time": {
-          "description": "Whose clocks the project trusts: the servers every machine of it that takes time from the internet keeps time from, over NTS -- a choice written where one does (Q-150, Q-518).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/Time"
-            }
-          ],
-          "x-atomos-kind": "part",
-          "x-atomos-absent": "choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere"
-        },
-        "threats": {
-          "description": "The threat feeds the project takes, for the resolver and the firewall alike -- a choice written where a machine of it resolves upstream or forwards (Q-496, Q-518, decision 0100).",
-          "type": "array",
-          "items": {
-            "allOf": [
-              {
-                "$ref": "#/definitions/Threat"
-              }
-            ]
-          },
-          "x-atomos-kind": "list",
-          "x-atomos-absent": "choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one"
-        },
-        "proprietary": {
-          "description": "Whether the project's images take what is proprietary -- codecs under patent pools, non-free firmware, processor microcode -- or none of it: the project's one consent, a choice written in every project (the owner, 2026-12-18; Q-521, `crate::proprietary`).",
-          "type": "boolean",
-          "x-atomos-value": "boolean",
-          "x-atomos-kind": "choice",
-          "x-atomos-absent": "choice-not-written: in every project, whether its images take processor microcode, non-free firmware and codecs under patent pools; `true` is recommended, and `false` is `proprietary-left-out` wherever a machine would take any of it, which names what stays: Mesa's Vulkan Video decoders",
-          "x-atomos-recommended": "true"
-        },
-        "location": {
-          "description": "Whom the project's desktops ask where they are: a choice written where a machine of it has a desktop session (decision 0201).",
-          "allOf": [
-            {
-              "$ref": "#/definitions/Location"
-            }
-          ],
-          "x-atomos-kind": "part",
-          "x-atomos-absent": "choice-not-written: where a machine of the project has a desktop session, its `lookup`; refused where none has (decision 0201)"
         },
         "cache": {
           "description": "How much of the build machine's disk the project's builds may keep in atomos's cache; without it, what an image or a record still uses is kept and nothing else (the owner, 2026-12-15).",

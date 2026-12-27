@@ -2,6 +2,10 @@
 # somebody else runs, which the internet is not on.
 
 name: pooled
+
+organisation: Example Bench
+title: The test bench of the fixture pooled
+language: en
 sites:
   - name: pooled
     timezone: UTC  # the machines' clocks: the zone they stand in
@@ -14,11 +18,7 @@ networks:
 machines:
   - name: pooled
     instances: one
-sites:
-  - name: pooled
-    timezone: UTC  # the machines' clocks: the zone they stand in
-    people: 10
 
-organisation: Example Bench
-title: The test bench of the fixture pooled
-language: en
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)

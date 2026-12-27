@@ -5,10 +5,10 @@
 //! M3.183): every project the index holds -- each example, each fixture the
 //! command line's tests read, each listing of the documentation and the
 //! manual, the reference -- held to its one canonical form by `atomos format
-//! --check`, the very command a person runs, built from the tree.
+//! --verify`, the very command a person runs, built from the tree.
 //!
 //! The projects are the directories of the index's `atomos.project.yaml`
-//! files; `atomos format --check -p <directory>` reads the project's file
+//! files; `atomos format --verify -p <directory>` reads the project's file
 //! and each machine's, and ends with 0 where every one is in its form and
 //! with 4 where one is not, naming each with the first line that differs.
 //! The job builds the program first -- `cargo build -p atomos-cli --bin
@@ -170,7 +170,7 @@ fn projects_of<'p>(paths: impl Iterator<Item = &'p str>) -> Vec<String> {
 fn arguments(project: &str) -> [String; 4] {
     [
         "format".to_owned(),
-        "--check".to_owned(),
+        "--verify".to_owned(),
         "-p".to_owned(),
         project.to_owned(),
     ]
@@ -191,13 +191,13 @@ fn judged(project: &str, said: &Said) -> Option<String> {
     match said.exit {
         Exit::Code(0) => None,
         // Done, and the subject does not hold: the exit `atomos format
-        // --check` ends with where a file is not in its form.
+        // --verify` ends with where a file is not in its form.
         Exit::Code(code) if code == i32::from(atomos_output::DOES_NOT_HOLD) => Some(format!(
             "{project}: a file not in its canonical form -- {}",
             told(&said.output)
         )),
         other => Some(format!(
-            "{project}: atomos format --check ended with {} and no verdict -- {}",
+            "{project}: atomos format --verify ended with {} and no verdict -- {}",
             other.status(),
             told(&said.errors)
         )),
@@ -246,7 +246,7 @@ mod tests {
         );
         assert_eq!(
             arguments("examples/office").join(" "),
-            "format --check -p examples/office"
+            "format --verify -p examples/office"
         );
         assert_eq!(BUILD.join(" "), "build --locked -p atomos-cli --bin atomos");
         assert_eq!(built(Path::new("/t")), Path::new("/t/debug/atomos"));
@@ -289,13 +289,13 @@ mod tests {
             )
             .as_deref(),
             Some(
-                "examples/office: atomos format --check ended with 1 and no verdict -- error: \
+                "examples/office: atomos format --verify ended with 1 and no verdict -- error: \
                  cannot read | the file"
             )
         );
         assert_eq!(
             judged("a", &said(Exit::Signal(9), "", "")).as_deref(),
-            Some("a: atomos format --check ended with 137 and no verdict -- ")
+            Some("a: atomos format --verify ended with 137 and no verdict -- ")
         );
     }
 
@@ -339,11 +339,11 @@ mod tests {
         };
         assert_eq!(
             why,
-            "the canonical form: 2 of 2 project(s) not in it -- a: atomos format --check ended \
-             with 1 and no verdict -- ; b: atomos format --check ended with 1 and no verdict -- "
+            "the canonical form: 2 of 2 project(s) not in it -- a: atomos format --verify ended \
+             with 1 and no verdict -- ; b: atomos format --verify ended with 1 and no verdict -- "
         );
         assert!(
-            said.starts_with("  FAIL  a: atomos format --check"),
+            said.starts_with("  FAIL  a: atomos format --verify"),
             "{said}"
         );
         let (said, outcome) = ran(&projects, "/bin/false", "/bin/true");

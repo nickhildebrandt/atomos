@@ -131,7 +131,7 @@ pub enum Work {
     /// ([`crate::refusals`]).
     Refusals,
     /// Every project of the index held to its canonical form by `atomos
-    /// format --check`, the program built from the tree first
+    /// format --verify`, the program built from the tree first
     /// ([`crate::canonical`]).
     Canonical,
 }
@@ -302,7 +302,8 @@ impl Job {
                                for it"
                 .to_owned(),
             Work::Canonical => {
-                "atomos built, and atomos format --check over every project of the index".to_owned()
+                "atomos built, and atomos format --verify over every project of the index"
+                    .to_owned()
             }
         };
         format!(
@@ -473,6 +474,16 @@ pub const OWN: Need = Need {
     build: None,
 };
 
+/// What the job of the canonical form needs: one core, and the memory
+/// to build `atomos` into cargo's own directory, as the documentation's
+/// stage builds it, before it runs over every project of the index.
+pub const CANONICAL: Need = Need {
+    cores: 1,
+    memory: 8 * GIB,
+    tests: false,
+    build: Some(TARGET),
+};
+
 /// What cargo is asked for the doc tests: those of every crate of the
 /// workspace, its lock held as it is -- a gate never writes it.
 ///
@@ -615,19 +626,9 @@ fn jobs_of(
             }
             jobs.push(job("suites", Work::Suites, OWN));
             jobs.push(job("obsolete", Work::Obsolete, OWN));
-            // The program a person formats with, built into cargo's own
-            // directory as the documentation's stage builds it, and run
-            // over every project of the index (decision 0282, S-FORM-1).
-            jobs.push(job(
-                "canonical",
-                Work::Canonical,
-                Need {
-                    cores: 1,
-                    memory: 8 * GIB,
-                    tests: false,
-                    build: Some(TARGET),
-                },
-            ));
+            // The program a person formats with, run over every project of
+            // the index (decision 0282, S-FORM-1).
+            jobs.push(job("canonical", Work::Canonical, CANONICAL));
             jobs
         }
         // Beside the script's tests, the lists of compromised passwords

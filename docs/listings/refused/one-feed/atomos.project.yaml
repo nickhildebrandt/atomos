@@ -4,6 +4,10 @@
 
 name: one-feed
 
+organisation: Example Office
+title: The server room of the office one-feed
+language: en
+
 sites:
   - name: berlin
     timezone: Europe/Berlin
@@ -31,7 +35,3 @@ proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: pr
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 plane: files  # where the atomos Management Plane runs, whole
-
-organisation: Example Office
-title: The server room of the office one-feed
-language: en

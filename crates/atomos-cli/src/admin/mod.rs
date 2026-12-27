@@ -2171,6 +2171,10 @@ mod tests {
             "{said}"
         );
         assert!(super::rotation("isp", &unread).contains("atomos vault set isp"));
+    }
+
+    #[test]
+    fn a_key_s_public_half_is_the_file_beside_it_with_pub_added() {
         assert_eq!(
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")

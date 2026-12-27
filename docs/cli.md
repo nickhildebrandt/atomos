@@ -1026,13 +1026,13 @@ anew from what the reader read of it, then read again and held to mean
 exactly what the file meant and to keep every comment at its place -- a
 form that does not is refused, and nothing is written. A file is written
 only where its form differs, and every file of a run is written together
-or none. `--dry-run` says which files would be written; `--check` writes
+or none. `--dry-run` says which files would be written; `--verify` writes
 nothing and names each file not in its form with the first line that
 differs, and exits with 4 where one is not -- as the contract stage holds
 every project of this repository to the form (`contract/canonical`):
 
 ```
-$ atomos format --check -p examples/office
+$ atomos format --verify -p examples/office
 Format examples/office/atomos.project.yaml · 3 steps
  ✓ [1/3] Read examples/office/atomos.project.yaml                                            [..] s
  ✓ [2/3] Read examples/office/gw01.atomos.yaml                                               [..] s

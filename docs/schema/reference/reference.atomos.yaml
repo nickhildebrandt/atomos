@@ -59,8 +59,11 @@ users:
     # Its login shell, an absolute path. A choice, written on a person's
     # account; /bin/bash is recommended.
     shell: /bin/sh
-    # Its supplementary groups. Default: none.
-    groups: [sudo]
+    # Its supplementary groups. Default: none. No group grants root: only
+    # the project's administrators who hold `full` on the machine act as
+    # root, through run0 (Q-364 as changed on 2026-12-23), once atomos's
+    # authority behind it is built (roadmap M4.125).
+    groups: [audio]
     # A person's account, false, or a service's, true: a fact. Required.
     service: false
   - name: reports
@@ -96,23 +99,20 @@ files:
     # That this one named file replaces a file atomos writes. Default: false.
     replaces_atomos: true
 
-# Accounts and their groups. Default: none.
-users:
-  # The account's name. Required.
-  - name: ada
-    # A person's account, false, or a service's, true: a fact. Required.
-    service: false
-    # Its supplementary groups. Default: none. No group grants root: only
-    # the project's administrators who hold `full` on the machine act as
-    # root, through run0 (Q-364 as changed on 2026-12-23), once atomos's
-    # authority behind it is built (roadmap M4.125).
-    groups: [audio]
-    # Its login shell, an absolute path. A choice, written on a person's
-    # account; /bin/bash is recommended.
-    shell: /bin/sh
-  - name: reports
-    # A service's account: no shell, no password, no way in.
-    service: true
+# Sockets bundled into one bond a network's `socket` names. Default: none.
+bonds:
+  # The bond's name. Required.
+  - name: trunk
+    # What the switch it is plugged into is set to: lacp, active-backup,
+    # balance-rr, balance-xor, balance-tlb or balance-alb. Required.
+    mode: active-backup
+    # The sockets it bundles, by PCI slot or hardware address. Required.
+    sockets: [pci-0000:03:00.0, pci-0000:03:00.1]
+    # How many independent switches its sockets reach: a fact of the
+    # wiring, at most one for each socket. Default: one is assumed, and the
+    # risk analysis says so where machines others depend on reach a network
+    # through it (single-switch).
+    switches: 2
 
 # The project's networks this machine is on, and what it is there.
 # Default: none, and no network at all.
@@ -252,6 +252,12 @@ pools:
   - name: system
     # How many disks it needs; the installer picks them. Required.
     disks: 2
+    # What is mounted from it. Default: none.
+    datasets:
+      # The dataset's name, `<pool>/<name>`. Required.
+      - name: srv
+        # Where it is mounted. Required.
+        path: /srv
     # What it holds besides its datasets, a list of words, each once:
     # `state`, the journal, the device vault and what the services keep, on
     # one of several pools; `backups` makes the machine its site's backup
@@ -260,17 +266,6 @@ pools:
     # the machine, a single one -- refused in an image project. Nothing on
     # the one pool of a machine, which holds the state.
     holds: [state, builds, tests]
-    # What is mounted from it. Default: none.
-    datasets:
-      # The dataset's name, `<pool>/<name>`. Required.
-      - name: srv
-        # Where it is mounted. Required.
-        path: /srv
-    # What it holds besides its datasets: `state`, the journal, the runtime
-    # vault and what the services keep, on one of several pools; `backups`
-    # makes the machine its site's backup hub. Nothing on the one pool of a
-    # machine, which holds the state.
-    holds: state
   - name: archive
     disks: 1
     # Whether every block is kept twice, so an error is repaired. Default: true.
@@ -279,11 +274,10 @@ pools:
     encrypted: true
     # Whether its members may be on disks anybody can take out. Default: false.
     external: true
-    holds: [backups]
     datasets:
       - name: archive
         path: /srv-archive
-    holds: backups
+    holds: [backups]
 
 # Filesystems that exist already, mounted at every boot. Default: none.
 mounts:

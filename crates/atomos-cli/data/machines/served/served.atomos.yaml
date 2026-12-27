@@ -5,7 +5,6 @@
 # test took its connections on.
 
 target: vm
-
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 

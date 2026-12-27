@@ -234,16 +234,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
         Fill::Shell(index, user, shell) => changed(files, index, |file| {
             file.users[user].shell = Some(nowhere(shell));
         }),
-        Fill::Site(name, timezone) => project.sites.push(crate::project::Site {
-            name: nowhere(name),
-            timezone: nowhere(timezone),
-            country: None,
-            position: None,
-            rooms: Vec::new(),
-            power_feeds: None,
-            people: Some(nowhere(1)),
-            cluster: None,
-        }),
+        Fill::Site(name, timezone) => project.sites.push(site(name, timezone)),
         Fill::People(index) => {
             if let Some(site) = project.sites.get_mut(index) {
                 site.people = Some(nowhere(1));
@@ -295,14 +286,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
             }
         }
         Fill::Plane(machine) => project.plane = Some(nowhere(machine)),
-        // Asked of a site's cluster alone: the block is there.
-        Fill::ClusterNetwork(site, network) => {
-            let cluster = &mut project.sites[site].cluster;
-            *cluster = cluster.take().map(|mut block| {
-                block.value.advertised_on = Some(nowhere(network));
-                block
-            });
-        }
+        Fill::ClusterNetwork(site, network) => advertised_on(project, site, network),
         Fill::Tunnel(network, peer, tunnel) => {
             if let Some(tunnelled) = project.networks[network].wireguard.as_mut() {
                 tunnelled.value.peers.value[peer].tunnel = Some(nowhere(tunnel));
@@ -310,6 +294,32 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
         }
         Fill::Platform(fill) => platform_written(project, fill),
     }
+}
+
+/// The site `name`, of the zone `timezone`, a missing site written as
+/// recommended: one person works from it, and nothing else is said of it.
+fn site(name: String, timezone: String) -> crate::project::Site {
+    crate::project::Site {
+        name: nowhere(name),
+        timezone: nowhere(timezone),
+        country: None,
+        position: None,
+        rooms: Vec::new(),
+        power_feeds: None,
+        people: Some(nowhere(1)),
+        cluster: None,
+    }
+}
+
+/// The network `network` written as the one the cluster of the site at
+/// `site` is advertised on: asked of a site's cluster alone, whose block
+/// is there.
+fn advertised_on(project: &mut Project, site: usize, network: String) {
+    let cluster = &mut project.sites[site].cluster;
+    *cluster = cluster.take().map(|mut block| {
+        block.value.advertised_on = Some(nowhere(network));
+        block
+    });
 }
 
 /// What the helper writes for a project's `organisation`, a fact nothing

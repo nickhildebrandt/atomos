@@ -328,7 +328,7 @@ const STORY: &[Making] = &[
     // the recovery key's block, the host keys -- is in the canonical form
     // already (S-FORM-1): the check finds nothing to write.
     Making {
-        line: "atomos format --check",
+        line: "atomos format --verify",
         by: By::Reader,
         typed: &[],
     },

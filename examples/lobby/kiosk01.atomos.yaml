@@ -14,7 +14,7 @@ target: installation  # installed on the machine's own disks; vm for a virtual m
 
 keyboard: de
 locale: de_DE.UTF-8
-sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)
 
 packages: [chromium]
 
@@ -33,8 +33,3 @@ networks:
 kiosk:
   user: kiosk
   url: https://intranet.example.com/lobby
-
-# Installed on the display's own disk, like every machine. No `pools`: a kiosk
-# keeps nothing, and every start is its first.
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

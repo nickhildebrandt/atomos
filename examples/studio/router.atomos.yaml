@@ -9,10 +9,13 @@ keyboard: de
 locale: de_DE.UTF-8
 file_cache: 50%  # of the memory left once what the machine runs has its share
 
+# A person's account, in no group: only the project's administrators who
+# hold `full` on this machine act as root here, through run0 (Q-364 as
+# changed on 2026-12-23), and atomos's authority behind run0 is roadmap
+# M4.125, not built yet.
 users:
   - name: lena
     shell: /bin/bash  # the login shell of the person
-    groups: [sudo]
     service: false
 
 networks:
@@ -33,16 +36,6 @@ networks:
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
-# What it keeps -- the leases it handed out, the threat feeds' zones --
-# outlives a reboot on a pool of two disks, each in a dataset of its own
-# that atomos makes (decision 0094). Without one both are in memory, which
-# the build refuses until it is acknowledged. Encrypted, as every pool the
-# site's hub pulls is.
-pools:
-  - name: state
-    disks: 2
-    encrypted: true
-
 # Who reaches whom through the router. A machine says which of its ports
 # answer on `servers`; this says who outside it may reach them: the desks
 # and the laptops the files and the intranet. The intranet pulls the
@@ -61,15 +54,6 @@ firewall:
     - from: remote
       to: servers
       ports: [tcp/22, tcp/80]
-
-# A person's account, in no group: only the project's administrators who
-# hold `full` on this machine act as root here, through run0 (Q-364 as
-# changed on 2026-12-23), and atomos's authority behind run0 is roadmap
-# M4.125, not built yet.
-users:
-  - name: lena
-    shell: /bin/bash  # the login shell of the person
-    service: false
 
 ssh:
   reachable_from: [staff]

@@ -6,7 +6,6 @@
 # test, beside `files` as when tested itself.
 
 target: vm
-
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 file_cache: 50%  # of the memory left once what the machine runs has its share
@@ -17,13 +16,6 @@ networks:
     socket: pci-0000:00:10.0
     tagged: false
 
-pools:
-  - name: backups
-    capacity: 2GiB
-    disks: 1
-    mirrored: false
-    holds: [backups]
-
 vault:
   unlock: passphrase
 
@@ -32,7 +24,7 @@ pools:
     disks: 1
     mirrored: false
     capacity: 2GiB
-    holds: backups
+    holds: [backups]
 
 acknowledge:
   - warning: pool-without-integrity

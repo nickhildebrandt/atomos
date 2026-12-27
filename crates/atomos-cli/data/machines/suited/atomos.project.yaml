@@ -8,6 +8,10 @@
 # adds the test that runs it, which names that file.
 
 name: suited
+
+organisation: Example Bench
+title: The test bench of the fixture suited
+language: en
 domain: suited.example.com
 
 sites:
@@ -33,6 +37,10 @@ threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
 
-organisation: Example Bench
-title: The test bench of the fixture suited
-language: en
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: router  # where the atomos Management Plane runs, whole
