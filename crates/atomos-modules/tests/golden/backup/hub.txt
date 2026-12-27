@@ -183,7 +183,10 @@ X-AtomosStartedBecause=the datasets the backup needs and its accounts' powers ov
 Description=Answer the backup's hub, or a machine fetching its backups back
 Requires=atomos-backup-delegation.service
 Wants=network-online.target
-After=network-online.target atomos-keyring.service atomos-backup-delegation.service
+After=network-online.target atomos-backup-delegation.service
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=simple
@@ -234,7 +237,10 @@ X-AtomosStartedBecause=the hub, or a machine fetching its backups back, connects
 Description=Pull the backups of files
 Requires=atomos-backup-delegation.service
 Wants=network-online.target
-After=atomos-backup-delegation.service atomos-pool-import-backups.service network-online.target atomos-keyring.service
+After=atomos-backup-delegation.service atomos-pool-import-backups.service network-online.target
+Requires=atomos-vault-opened.service
+After=atomos-vault-opened.service
+ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
 Type=oneshot
@@ -1094,8 +1100,9 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
-enable atomos-ask-password-serial.service
+enable atomos-ask-password-serial.path
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is

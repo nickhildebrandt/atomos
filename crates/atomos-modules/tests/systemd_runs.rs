@@ -1172,7 +1172,7 @@ fn a_service_whose_reads_and_writes_are_counted_says_so_and_no_other_does() {
 fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes() {
     let unit = unit_of(&Service::declared(ProgramManifest {
         kind: Kind::Notify,
-        refused_status: Some(255),
+        declared_status: Some(255),
         start_patience: Some(Patience::Span("90s")),
         ..plain()
     }));
@@ -1181,7 +1181,7 @@ fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes(
     // Beside an agent's own status, both: the list adds up.
     let unit = unit_of(&Service::declared(ProgramManifest {
         stopped: Stopped::AsAnSshAgent,
-        refused_status: Some(3),
+        declared_status: Some(3),
         start_patience: Some(Patience::APerson),
         ..plain()
     }));
@@ -1190,7 +1190,7 @@ fn a_unit_says_how_it_is_stopped_what_ends_it_well_and_how_long_its_start_takes(
     for (program, named) in [
         (
             ProgramManifest {
-                refused_status: Some(0),
+                declared_status: Some(0),
                 ..plain()
             },
             "status 0 is a success already",
@@ -1456,7 +1456,7 @@ fn verified_shapes() -> [Service; 4] {
             imported_credentials: vec!["atomos.key".to_owned()],
             boot_in: Some("ATOMOS_BOOT".to_owned()),
             refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
-            refused_status: Some(3),
+            declared_status: Some(3),
             limits: Limits {
                 unswapped: true,
                 ..Limits::default()

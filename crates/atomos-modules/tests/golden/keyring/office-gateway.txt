@@ -314,6 +314,7 @@ DevicePolicy=closed
 WantedBy=multi-user.target
 X-AtomosStartedBecause=a passphrase the keyring left to seal is sealed at the start it was made
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-vault-opened.service  link to ../atomos-vault-opened.service, 0777, 0:0
 == /etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf  file, 0644, 0:0
 # Written by atomos: decision 0065's barrier, before any network.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -367,6 +368,7 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
+enable atomos-vault-opened.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is

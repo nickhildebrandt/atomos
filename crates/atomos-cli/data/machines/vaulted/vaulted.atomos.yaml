@@ -52,7 +52,7 @@ dyndns:
 # What its services keep is in memory, with no pool (decision 0094).
 acknowledge:
   - warning: state-in-memory
-    digest: 74b471efd8e062b130bc0a18010dfe5a12905669271c2f355bda35a2c0642aa6
+    digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: a test machine, started for its claims and thrown away with all it handed out
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

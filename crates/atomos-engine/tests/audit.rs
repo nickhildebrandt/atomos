@@ -1689,7 +1689,8 @@ fn a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused() {
 }
 
 /// Verifies: STD-SEC-77. Requirement: a unit that loads a credential from
-/// a keyring starts after the keyring's unit, so the credential is
+/// a keyring starts after the unit until which nothing answers there --
+/// for the vault's keyring its gate (Q-499) -- so the credential is
 /// there when it is asked for (decision 0033). Technique: partition --
 /// by the giver (the keyring, the early unlock, a file), by the setting
 /// (`LoadCredential=`, `LoadCredentialEncrypted=`), by where `After=` is
@@ -1711,7 +1712,7 @@ fn a_unit_given_a_credential_by_a_keyring_is_ordered_after_it() {
         vec![(
             site.as_str(),
             format!(
-                "[Unit]\nAfter=atomos-keyring.service\n[Service]\nLoadCredential=key:{keyring}\n"
+                "[Unit]\nAfter=atomos-vault-opened.service\n[Service]\nLoadCredential=key:{keyring}\n"
             ),
         )],
         vec![(
@@ -1733,7 +1734,7 @@ fn a_unit_given_a_credential_by_a_keyring_is_ordered_after_it() {
             (
                 drop_in.as_str(),
                 format!(
-                    "[Unit]\nAfter=atomos-keyring.service\n\
+                    "[Unit]\nAfter=atomos-vault-opened.service\n\
                      [Service]\nLoadCredential=nts.key:{keyring}\n"
                 ),
             ),
@@ -1749,7 +1750,17 @@ fn a_unit_given_a_credential_by_a_keyring_is_ordered_after_it() {
         (
             site.as_str(),
             format!("[Service]\nLoadCredential=key:{keyring}\n"),
-            "atomos-keyring.service",
+            "atomos-vault-opened.service",
+            keyring,
+        ),
+        // The keyring is ready before it is known whether it gives: the
+        // vault's gate is what says so (Q-499).
+        (
+            site.as_str(),
+            format!(
+                "[Unit]\nAfter=atomos-keyring.service\n[Service]\nLoadCredential=key:{keyring}\n"
+            ),
+            "atomos-vault-opened.service",
             keyring,
         ),
         (
@@ -1764,14 +1775,14 @@ fn a_unit_given_a_credential_by_a_keyring_is_ordered_after_it() {
         (
             template.as_str(),
             format!("[Unit]\nAfter=network.target\n[Service]\nLoadCredential=key:{keyring}\n"),
-            "atomos-keyring.service",
+            "atomos-vault-opened.service",
             keyring,
         ),
         // `After=` said in the wrong section is not said.
         (
             packaged.as_str(),
-            format!("[Service]\nAfter=atomos-keyring.service\nLoadCredential=key:{keyring}\n"),
-            "atomos-keyring.service",
+            format!("[Service]\nAfter=atomos-vault-opened.service\nLoadCredential=key:{keyring}\n"),
+            "atomos-vault-opened.service",
             keyring,
         ),
     ] {
@@ -1806,7 +1817,7 @@ fn a_build_refuses_a_unit_given_a_credential_before_its_keyring_and_says_what_or
     let said = audit::every_credential_after_its_giver(&unordered)
         .expect_err("refused")
         .to_string();
-    assert!(said.contains("After=atomos-keyring.service"), "{said}");
+    assert!(said.contains("After=atomos-vault-opened.service"), "{said}");
     assert!(matches!(
         audit::fit_to_ship(&unordered),
         Err(audit::Carries::Unordered { .. })
@@ -2560,7 +2571,7 @@ fn every_unit_that_holds_a_terminal_is_a_declared_console_and_a_login_is_refused
         console_beside(&[
             (
                 &agent,
-                "[Service]\nExecStart=/usr/bin/systemd-tty-ask-password-agent --watch \
+                "[Service]\nExecStart=/usr/bin/systemd-tty-ask-password-agent --query \
                  --console=/dev/ttyS0\n",
             ),
             (&session, session_says),

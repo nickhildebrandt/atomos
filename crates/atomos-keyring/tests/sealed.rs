@@ -177,7 +177,8 @@ fn each_state_without_an_unlock_key_is_said_by_its_kind() {
         opened(Device::Emulator { port: 1 }, &places),
         Err(Unopened::Tpm(_))
     ));
-    // A seal of another Secure Boot state: refused, not opened.
+    // A seal of another Secure Boot state: refused, not opened, and told
+    // apart as the machine's measured state (Q-499).
     let other = directory.path().join("other/vault.tpm");
     machine.sealed(&UNLOCK, true, &other);
     match opened(
@@ -191,7 +192,10 @@ fn each_state_without_an_unlock_key_is_said_by_its_kind() {
             assert_eq!(refused.len(), 1, "{refused:?}");
             assert_eq!(refused[0].0, other);
             assert!(
-                matches!(refused[0].1, atomos_tpm::Error::NotTheSeal(_)),
+                matches!(
+                    refused[0].1,
+                    atomos_tpm::Error::AnotherSecureBootState { .. }
+                ),
                 "{refused:?}"
             );
         }

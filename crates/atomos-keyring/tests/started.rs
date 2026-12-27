@@ -55,7 +55,7 @@ fn the_start_says_its_periods_to_journald_by_their_identity_and_field() {
 /// What runs as root of the namespace: `/run` a file system of its own,
 /// journald's socket bound at its place, and the keyring started with no
 /// vault and no configuration of its own -- it says its periods, then why
-/// it stops.
+/// the vault did not open, then why it stops.
 fn inside() {
     for place in [atomos_keyring::VAULT, atomos_keyring::configuration::FILE] {
         assert!(
@@ -111,13 +111,23 @@ fn inside() {
             && fields.contains(&"SYSLOG_IDENTIFIER=atomos-keyring"),
         "{datagrams:?}"
     );
-    // The plain line, why it stops, on the stream as text.
+    // The plain lines on the stream as text: the alarm of a vault that does
+    // not open, with its cause (Q-499) -- the machine runs on without its
+    // secrets -- then why it stops: the socket it refuses hand-overs on,
+    // whose runtime directory the test's own `/run` does not hold.
     let text = std::fs::read_to_string(stream.path()).expect("the stream");
+    let lines: Vec<&str> = text.lines().collect();
     assert!(
-        text.starts_with(&format!(
-            "<2>atomos-keyring: the vault at {} cannot be read",
-            atomos_keyring::VAULT
-        )) && text.lines().count() == 1,
+        lines.len() == 2
+            && lines[0].starts_with(&format!(
+                "<2>atomos-keyring: warning[vault-not-opened]: the vault did not open at this \
+                 start: what it is kept as cannot be read, or is damaged: the vault at {} \
+                 cannot be read",
+                atomos_keyring::VAULT
+            ))
+            && lines[1].starts_with(
+                "<2>atomos-keyring: the socket at /run/atomos-keyring/keep cannot be made"
+            ),
         "{text}"
     );
 }

@@ -189,6 +189,10 @@ atomos-ruleset = { workspace = true }
 # it may run -- one place, the program's own, as the broker's socket is
 # atomos-wake's.
 atomos-scand = { workspace = true }
+# What systemd gives a unit for a credential it starts without, which the
+# one reader of a credential takes for none: one default between the units
+# and the programs (Q-499).
+atomos-secret = { workspace = true }
 # Who names a machine, which what an image declares of its installation
 # says (roadmap M8.29).
 atomos-settings = { workspace = true }
