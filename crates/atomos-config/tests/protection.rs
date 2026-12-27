@@ -950,11 +950,12 @@ const OPENED_BY_ISOLATION_NONE: [(Class, Layer); 6] = [
 ];
 
 proptest! {
-    // Fewer than the tier's count: a case assembles a project of up to
-    // eight machines and derives every machine's claims and matrix, each
-    // finding's cells again; 64 cover the generator's four choices and
-    // their sizes many times over.
-    #![proptest_config(atomos_testkit::properties::with_cases(64))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        64,
+        "Fewer than the tier's count: a case assembles a project of up to eight machines and \
+        derives every machine's claims and matrix, each finding's cells again; 64 cover the \
+        generator's four choices and their sizes many times over."
+    ))]
 
     /// Verifies: REQ-FIREWALL-72. Technique: property. Oracle: §7.2 and
     /// §7.4 of research network-isolation, the findings each project raises

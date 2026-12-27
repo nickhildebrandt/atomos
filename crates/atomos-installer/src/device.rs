@@ -2204,7 +2204,7 @@ mod tests {
         );
         let device = directory.path().join("device");
         let said = atomos_error::said(
-            stood_in(&device, 4 * 4096, sector::Size::Bytes4096)
+            &stood_in(&device, 4 * 4096, sector::Size::Bytes4096)
                 .written(
                     (&image, unreadable),
                     4 * 4096..4 * 4096,
