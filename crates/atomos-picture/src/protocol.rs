@@ -13,9 +13,11 @@
 //!   descriptor, the frame's memory: a memory file the parent made, empty
 //!   and open to sealing, which the helper writes the frame's pixels into.
 //! - **The answer**, the helper's: either a [`Message::Refused`] with why,
-//!   or a [`Message::Metadata`] -- the record of the one metadata reader
-//!   (decision 0233) written as a fresh EXIF block by that reader's own
-//!   writer -- followed by a [`Message::Frame`], whose [`Header`] says the
+//!   or a [`Message::Metadata`] -- the orientation the picture is shown
+//!   in, as the one metadata engine reads it in the helper
+//!   (`atomos_metadata::Record::orientation`, decisions 0233 and 0315), in
+//!   a block of at most one byte ([`metadata`]) -- followed by a
+//!   [`Message::Frame`], whose [`Header`] says the
 //!   frame's size, memory format and colour space once its pixels are in
 //!   the memory. The parent then seals the memory against every change and
 //!   holds its length to the header ([`crate::client`]).
@@ -29,7 +31,7 @@
 //! as every program does.
 //!
 //! A frame's pixels are as the file stores them: never turned by the
-//! orientation the record names, which the program applies as it shows
+//! orientation the metadata names, which the program applies as it shows
 //! them (the Image Viewer model's `pipeline::Source` does). Its samples are
 //! eight bits, or sixteen bits little-endian, its alpha straight, not
 //! premultiplied -- GDK's memory formats of the same names.
@@ -37,12 +39,14 @@
 //! The reader of every message, [`read`], and of the request,
 //! [`Request::read`], are total and pure: every input is a value that holds
 //! to the bounds below or a [`Malformed`] that says why, never a panic
-//! (both fuzzed in `read_picture_message`). What a
+//! (both fuzzed in `read_picture_message`), and so is the reader of a
+//! metadata block, [`orientation`], which takes none but the blocks
+//! [`metadata`] writes. What a
 //! message is checked against beyond itself -- the frame's size against
 //! the request, its memory against its header -- is the client's
 //! ([`crate::client`]).
 
-use atomos_metadata::jpeg::LARGEST_BLOCK;
+use atomos_metadata::Orientation;
 
 /// The longest side of a picture the helper decodes, in pixels: a JPEG's
 /// limit, and the research's (`image-editor.md` §4.2); it keeps every index
@@ -70,11 +74,18 @@ pub const REFUSED_LENGTH: usize = 6;
 /// The bytes of a metadata message before its block.
 pub const METADATA_HEADER_LENGTH: usize = 5;
 
+/// The bytes of the longest metadata block a message may carry: 65,527,
+/// the longest EXIF block a JPEG's `APP1` segment holds, the bound of the
+/// record the helper handed over before decision 0315. Its block names the
+/// orientation alone now ([`metadata`]), and the client takes no other;
+/// the bound is the protocol's still, the room of the engine's own
+/// encoding of the whole record (decision 0247 as amended by 0315).
+pub const LONGEST_METADATA: usize = 65_527;
+
 /// The bytes of the longest message: a metadata message whose block is the
-/// longest a JPEG's `APP1` segment holds, which every record the reader
-/// keeps fits (decision 0233). Within the 64 KiB of the archive reader's
+/// longest one may carry. Within the 64 KiB of the archive reader's
 /// messages (roadmap M12.26).
-pub const LONGEST_MESSAGE: usize = METADATA_HEADER_LENGTH + LARGEST_BLOCK;
+pub const LONGEST_MESSAGE: usize = METADATA_HEADER_LENGTH + LONGEST_METADATA;
 
 /// The bytes of a picture's file the helper reads at most: a picture longer
 /// is refused, unread beyond them. Four times the largest camera files of
@@ -441,8 +452,9 @@ pub struct Header {
     /// Its colour space.
     pub space: Space,
     /// Whether the file holds images beside the one decoded -- a JPEG's
-    /// further pictures, a PNG's animation -- as the metadata reader finds
-    /// them: no save of the picture keeps them.
+    /// further pictures, which the metadata engine finds (a Multi-Picture
+    /// index or data after its end), a PNG's animation, which its decoder
+    /// does: no save of the picture keeps them.
     pub more_images: bool,
 }
 
@@ -525,8 +537,8 @@ impl Refusal {
 /// A message of the helper's.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Message {
-    /// The picture's metadata: the record of the one reader, written as a
-    /// fresh EXIF block by its writer; empty where the record is.
+    /// The picture's metadata: the block [`metadata`] writes of the
+    /// orientation it is shown in, which [`orientation`] reads.
     Metadata(Vec<u8>),
     /// A frame's header; its pixels are in the memory its request brought.
     Frame(Header),
@@ -672,13 +684,40 @@ fn word(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(four)
 }
 
+/// The metadata block of a picture shown in `orientation`: empty where it
+/// is upright -- the file names no turn, or names the upright one --, else
+/// the one byte of its EXIF value, 2 to 8 (CIPA DC-008-2023, tag 0x0112).
+#[must_use]
+pub fn metadata(orientation: Orientation) -> Vec<u8> {
+    if orientation == Orientation::UPRIGHT {
+        return Vec::new();
+    }
+    // An EXIF value is 1 to 8: its low byte is all of it.
+    let [value, _] = orientation.exif().to_le_bytes();
+    vec![value]
+}
+
+/// The orientation a metadata block names, read as [`metadata`] writes it:
+/// upright for the empty block, the turn of an EXIF value 2 to 8 for its
+/// one byte; none for any other block, which a helper the picture took
+/// over may send and the client refuses. A helper can say no more in it
+/// than a file could: one of the eight orientations.
+#[must_use]
+pub fn orientation(block: &[u8]) -> Option<Orientation> {
+    match *block {
+        [] => Some(Orientation::UPRIGHT),
+        [value] if value != 1 => Orientation::of_exif(u16::from(value)),
+        _ => None,
+    }
+}
+
 /// A message as the parent reads it, whole: one datagram.
 ///
 /// # Errors
 ///
 /// [`Malformed::Magic`], [`Malformed::Tag`], [`Malformed::Length`] for
-/// other than its kind's length or a metadata block longer than a JPEG's
-/// `APP1` segment holds; for a frame, [`Malformed::Code`],
+/// other than its kind's length or a metadata block longer than
+/// [`LONGEST_METADATA`]; for a frame, [`Malformed::Code`],
 /// [`Malformed::Flag`], [`Malformed::Stored`], [`Malformed::Frame`] and
 /// [`Malformed::Stride`]; for a refusal, [`Malformed::Refusal`].
 pub fn read(input: &[u8]) -> Result<Message, Malformed> {
@@ -795,11 +834,30 @@ pub fn fitted(width: u32, height: u32, box_width: u32, box_height: u32) -> (u32,
 
 #[cfg(test)]
 mod tests {
-    use super::{LONGEST_MESSAGE, word};
+    use atomos_metadata::Orientation;
+
+    use super::{LONGEST_MESSAGE, metadata, orientation, word};
 
     #[test]
     fn the_longest_message_fits_the_archive_readers_bound() {
         const { assert!(LONGEST_MESSAGE <= 64 << 10) };
+    }
+
+    /// Technique: partition -- each of the eight orientations, and each
+    /// kind of block that names none: the upright value written, a value
+    /// outside 1 to 8, two bytes, an EXIF block. Oracle: EXIF's eight
+    /// values (CIPA DC-008-2023, tag 0x0112).
+    #[test]
+    fn a_metadata_block_names_the_orientation_written_and_nothing_else() {
+        for value in 1..=8 {
+            let shown = Orientation::of_exif(value).expect("a value of EXIF's");
+            let block = metadata(shown);
+            assert_eq!(block.len(), usize::from(value != 1), "{value}");
+            assert_eq!(orientation(&block), Some(shown), "{value}");
+        }
+        for block in [&[1][..], &[0], &[9], &[6, 6], b"II*\0\x08\0\0\0"] {
+            assert_eq!(orientation(block), None, "{block:?}");
+        }
     }
 
     #[test]
