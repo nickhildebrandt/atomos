@@ -8,7 +8,8 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use atomos_suite_report::{Case, Format, MOST_CASES, Outcome, Report};
+use atomos_suite_report::{Case, Format, MOST_CASES, Report};
+use atomos_test_record::Status;
 use proptest::prelude::*;
 
 /// One case a generated report says.
@@ -155,11 +156,11 @@ proptest! {
                 escaped(&case.name)
             );
             let (outcome, message) = match case.kind {
-                0 => (Outcome::Passed, String::new()),
-                1 if case.message.is_empty() => (Outcome::Failed, "trace".to_owned()),
-                1 => (Outcome::Failed, case.message.clone()),
-                2 => (Outcome::Failed, prefixed("error", &case.message)),
-                _ => (Outcome::Skipped, case.message.clone()),
+                0 => (Status::Passed, String::new()),
+                1 if case.message.is_empty() => (Status::Failed, "trace".to_owned()),
+                1 => (Status::Failed, case.message.clone()),
+                2 => (Status::Failed, prefixed("error", &case.message)),
+                _ => (Status::Skipped, case.message.clone()),
             };
             expected.push(Case {
                 name: if classed { format!("c.d.{}", case.name) } else { case.name.clone() },
@@ -200,11 +201,11 @@ proptest! {
             }
             tests.push(test);
             let (outcome, message) = match status {
-                "passed" => (Outcome::Passed, case.message.clone()),
-                "failed" => (Outcome::Failed, case.message.clone()),
-                "pending" => (Outcome::Skipped, prefixed("pending", &case.message)),
-                "skipped" => (Outcome::Skipped, case.message.clone()),
-                _ => (Outcome::Skipped, prefixed("other", &case.message)),
+                "passed" => (Status::Passed, case.message.clone()),
+                "failed" => (Status::Failed, case.message.clone()),
+                "pending" => (Status::Skipped, prefixed("pending", &case.message)),
+                "skipped" => (Status::Skipped, case.message.clone()),
+                _ => (Status::Other, prefixed("other", &case.message)),
             };
             expected.push(Case {
                 name: case.name.clone(),
@@ -287,11 +288,11 @@ proptest! {
                 .as_ref()
                 .map_or_default(|block| block["message"].as_str().expect("text"));
             let (outcome, message) = match (&point.directive, point.ok) {
-                (Some((word, why)), _) if word == "SKIP" => (Outcome::Skipped, why.clone()),
-                (Some((_, why)), true) => (Outcome::Passed, format!("todo: {why}")),
-                (Some((_, why)), false) => (Outcome::Skipped, format!("todo: {why}")),
-                (None, true) => (Outcome::Passed, said.to_owned()),
-                (None, false) => (Outcome::Failed, said.to_owned()),
+                (Some((word, why)), _) if word == "SKIP" => (Status::Skipped, why.clone()),
+                (Some((_, why)), true) => (Status::Passed, format!("todo: {why}")),
+                (Some((_, why)), false) => (Status::Skipped, format!("todo: {why}")),
+                (None, true) => (Status::Passed, said.to_owned()),
+                (None, false) => (Status::Failed, said.to_owned()),
             };
             prop_assert_eq!(case.outcome, outcome);
             prop_assert_eq!(&case.message, &message);
