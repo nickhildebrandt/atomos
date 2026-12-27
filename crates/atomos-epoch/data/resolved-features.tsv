@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	980e869926c26a0e
+inputs	3b24c5ad03510fd6
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -154,6 +154,7 @@ workspace	atomos-jpeg 0.1.0	-
 workspace	atomos-jpeg2000 0.1.0	-
 workspace	atomos-json 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
+workspace	atomos-kernel-firmware 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
@@ -789,6 +790,7 @@ workspace-tests	atomos-jpeg 0.1.0	-
 workspace-tests	atomos-jpeg2000 0.1.0	-
 workspace-tests	atomos-json 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
+workspace-tests	atomos-kernel-firmware 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
@@ -1306,6 +1308,7 @@ release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
 release	atomos-attestation 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
+release	atomos-base-line 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
 release	atomos-bus-policy 0.1.0	-
@@ -1388,6 +1391,7 @@ release	atomos-journal 0.1.0	-
 release	atomos-jpeg 0.1.0	-
 release	atomos-json 0.1.0	-
 release	atomos-jsonpath 0.1.0	-
+release	atomos-kernel-firmware 0.1.0	-
 release	atomos-kernel-modules 0.1.0	-
 release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
@@ -1806,6 +1810,7 @@ atomos-cli	atomos-archive-encoder 0.1.0	-
 atomos-cli	atomos-archive-read 0.1.0	-
 atomos-cli	atomos-attestation 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
+atomos-cli	atomos-base-line 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-bus-policy 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
@@ -1859,6 +1864,7 @@ atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
 atomos-cli	atomos-json 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
+atomos-cli	atomos-kernel-firmware 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
@@ -2057,6 +2063,7 @@ atomos-manual-build	atomos-archive-encoder 0.1.0	-
 atomos-manual-build	atomos-archive-read 0.1.0	-
 atomos-manual-build	atomos-attestation 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
+atomos-manual-build	atomos-base-line 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-budget 0.1.0	-
 atomos-manual-build	atomos-bus-policy 0.1.0	-
@@ -2114,6 +2121,7 @@ atomos-manual-build	atomos-journal 0.1.0	-
 atomos-manual-build	atomos-jpeg 0.1.0	-
 atomos-manual-build	atomos-json 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
+atomos-manual-build	atomos-kernel-firmware 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
