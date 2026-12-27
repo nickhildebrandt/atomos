@@ -888,7 +888,10 @@ mod unchecked {
                     }
                 })
                 .collect(),
-            costs: vec![crate::accounting::Cost::default(); from_cache.len()],
+            costs: from_cache
+                .iter()
+                .map(|&cached| (!cached).then(crate::accounting::Cost::default))
+                .collect(),
             ..Report::default()
         }
     }
