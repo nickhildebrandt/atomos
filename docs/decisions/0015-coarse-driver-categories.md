@@ -7,11 +7,17 @@ amended by [0118](0118-one-consent-for-everything-proprietary.md); the
 sound server moved to the `media` module by
 [0220](0220-the-media-stack-is-a-module-of-its-own.md) ·
 **Amended by:** [0118](0118-one-consent-for-everything-proprietary.md);
+[0406](0406-bluetooth-leaves-atomos-1-0.md) (2026-12-27: the category `bluetooth` gone with Bluetooth);
 [0220](0220-the-media-stack-is-a-module-of-its-own.md);
 [0300](0300-the-exit-from-debian.md) (2026-12-24, transitionrecords: the
 kernel and firmware atomos's from stage B2) ·
 **Superseded in part by:** Q-466 (2026-12-16: drivers and firmware derived
 from the configuration)
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the sixth category, `bluetooth`, which
+> 0226 added, is gone with Bluetooth; a configuration that names it is
+> refused at the word.
 
 
 > **Superseded in part 2026-12-16** (Q-466; marked 2026-12-20,

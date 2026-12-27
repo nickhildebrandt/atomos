@@ -48,9 +48,10 @@ pub const COLUMNS: u8 = 2;
 /// system row, then the sliders -- and the toggles after them. A later row
 /// adds its item here, where gnome-shell inserts it: the network's toggle
 /// before [`Item::DoNotDisturb`] and airplane mode after it (roadmap
-/// M22.12's third part), Bluetooth after the network (M22.20), the location
-/// before the network (M12.67) and the power profile after Bluetooth and
-/// before [`Item::KeepAwake`] (M12.51), which is beside it.
+/// M22.12's third part), the location before the network (M12.67) and the
+/// power profile after the network and before [`Item::KeepAwake`]
+/// (M12.51), which is beside it. gnome-shell's Bluetooth toggle has no
+/// place here: atomos 1.0 has no Bluetooth (decision 0406).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Item {
     /// The system row: the battery, Settings, Lock and the power menu.
@@ -113,8 +114,8 @@ impl Item {
 
     /// Whether it opens a submenu under its row (`QuickSettingsItem`'s
     /// `hasMenu`): the system row its power menu, a volume's slider its
-    /// devices; a later menu toggle -- the network's, Bluetooth's, the power
-    /// profiles' -- its own.
+    /// devices; a later menu toggle -- the network's, the power profiles' --
+    /// its own.
     #[must_use]
     pub const fn has_submenu(self) -> bool {
         match self {
@@ -887,7 +888,7 @@ mod tests {
             rows(&[Item::System, Item::KeepAwake]),
             [vec![Item::System], vec![Item::KeepAwake]],
             "a toggle alone in its row: the model's row of one, which the menu has no empty \
-             half beside until a toggle shown only sometimes comes (M12.51, M22.20)"
+             half beside until a toggle shown only sometimes comes (M12.51)"
         );
         assert_eq!(rows(&[]), Vec::<Vec<Item>>::new());
         assert_eq!(Span::Whole.columns(), 2);

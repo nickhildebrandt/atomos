@@ -41,17 +41,8 @@ msgstr "Rangkaian"
 msgid "Control how you connect to the Internet"
 msgstr "Kawal bagaimana anda sambung ke Internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Rangkaian;IP;LAN;Proksi;WAN;Jalur Lebar;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Hidupkan Bluetooth dan matikan, kemudian sambung peranti anda"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "kongsi;perkongsian;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Rangkaian;IP;LAN;Proksi;WAN;Jalur Lebar;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Paparan"
@@ -68,8 +59,8 @@ msgstr "Bunyi"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Ubah aras bunyi, input, output, dan bunyi amaran"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kad;Mikrofon;Volum;Resap;Imbangan;Bluetooth;Set Kepala;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kad;Mikrofon;Volum;Resap;Imbangan;Set Kepala;Audio;Output;Input;"
 
 msgid "Power"
 msgstr "Kuasa"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "_Nama"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Tiada Bluetooth Ditemui"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth Dimatikan"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Peranti-Peranti"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
