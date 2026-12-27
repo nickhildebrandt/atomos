@@ -3,8 +3,8 @@
 //! The one catalogue of encodings (decision 0296, roadmap M22.213): what
 //! the desktop can write, how, and what each choice does -- without GTK or
 //! `GStreamer`, so that it is tested to every line and read alike by the
-//! Camera, which records by it, and by Files' converting window, which
-//! converts by it.
+//! Camera and the Sound Recorder, which record by it, and by Files'
+//! converting window, which converts by it.
 //!
 //! - the [`codec`]s, each with its consent class (decision 0118) and the
 //!   purposes it serves;

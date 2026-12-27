@@ -68,8 +68,8 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `cups-client` | Debian 13's | tests | lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image |
 | `linux-libc-dev` | Debian 13's | tests | the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157) |
 | `gnome-calculator` | Debian 13's | tests | GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106) |
-| `gstreamer1.0-plugins-base` | Debian 13's | tests | Vorbis, Opus, encodebin and playbin3, which the Sound Recorder's tests record and play with (decision 0111) |
-| `gstreamer1.0-plugins-good` | Debian 13's | tests | FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111) |
+| `gstreamer1.0-plugins-base` | Debian 13's | tests | Vorbis, Opus, Ogg's muxer, the sound's converters and playbin3, which the Sound Recorder's tests record and play with (decision 0111; its recording graph made element by element, decision 0296 point 6) |
+| `gstreamer1.0-plugins-good` | Debian 13's | tests | FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111), and FLAC's and MP3's parsers and decoders, `mpg123audiodec` among them, which read a recording back to its samples (decision 0143 point 4) |
 | `gstreamer1.0-pulseaudio` | Debian 13's | tests | the PulseAudio protocol's source, which records on the image as on the host (decision 0111) |
 | `gstreamer1.0-gtk4` | Debian 13's | tests | GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223) |
 | `gstreamer1.0-pipewire` | Debian 13's | tests | PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223) |

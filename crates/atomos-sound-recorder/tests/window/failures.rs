@@ -124,7 +124,7 @@ fn undated() {
         size: 1,
         modified: i64::MAX,
     };
-    let someday = Recording::new(&file(&places, "Someday"), origin, None);
+    let someday = Recording::new(&file(&places, "Someday"), origin);
     let row = window
         .row_for(someday.upcast_ref())
         .downcast::<Row>()

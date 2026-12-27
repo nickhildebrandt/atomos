@@ -779,7 +779,7 @@ fn recording(path: &Path, info: &gio::FileInfo) -> Recording {
         size: u64::try_from(info.size()).unwrap_or(0),
         modified,
     };
-    Recording::new(path, origin, info.content_type().as_deref())
+    Recording::new(path, origin)
 }
 
 /// The cache of the file `origin` describes, from the cache file as it was

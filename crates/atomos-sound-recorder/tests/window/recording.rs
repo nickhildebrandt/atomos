@@ -297,7 +297,7 @@ fn as_chosen() {
         .set(keys::MICROPHONE, (HEADSET.name, HEADSET.description))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settings
-        .set_string(keys::AUDIO_PROFILE, "flac")
+        .set_string(keys::AUDIO_FORMAT, "flac")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let _ = asked();
     started(&window);

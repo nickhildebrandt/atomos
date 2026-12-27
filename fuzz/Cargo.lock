@@ -1862,6 +1862,7 @@ dependencies = [
 name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-encoding",
  "atomos-gettext",
  "atomos-matching",
  "thiserror",

@@ -59,7 +59,7 @@ use crate::devices::Devices;
 use crate::messages::{self, translated};
 use crate::places::Places;
 use crate::player::Player;
-use crate::recorder::{Encoding, Recorder, Status};
+use crate::recorder::{Recorder, Status};
 use crate::recording::Recording;
 use crate::recording_list::RecordingList;
 use crate::row::Row;
@@ -94,7 +94,6 @@ impl Window {
             .property("recorder", &recorder)
             .property("player", &player)
             .build();
-        settings::bind(settings, &window);
         window.imp().devices.set(devices);
         window.imp().filter.set_filter_func(glib::clone!(
             #[weak]
@@ -556,7 +555,7 @@ impl Window {
         self.set_page(page);
     }
 
-    /// Starts a recording in the profile, quality and channels the settings
+    /// Starts a recording in the format, quality and channels the settings
     /// choose, from the microphone they choose -- or from the default, said
     /// in a toast, where that one is not connected -- after stopping
     /// playback, leaving a rename (upstream's `onRecorderStarted`) and
@@ -580,11 +579,7 @@ impl Window {
                 .build();
             self.imp().toasts.add_toast(toast);
         }
-        let encoding = Encoding {
-            profile: self.audio_profile().into(),
-            quality: self.audio_quality().into(),
-            channels: self.audio_channel().resolved(captured.channels),
-        };
+        let encoding = settings::encoding(&self.settings(), captured.channels);
         self.recorder().start(
             self.devices(),
             captured.device,

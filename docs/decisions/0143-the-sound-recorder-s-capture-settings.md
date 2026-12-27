@@ -1,8 +1,13 @@
 # 0143 -- The Sound Recorder's capture settings: microphone, quality, channels and folder
 
-**Date:** 2026-12-20 · **Status:** accepted (the owner's answers Q10 and
-Q11, 2026-12-20; the rest decided in the block and reported) · **Amends:**
+**Date:** 2026-12-20 · **Status:** amended; accepted (the owner's answers
+Q10 and Q11, 2026-12-20; the rest decided in the block and reported);
+points 3 and 4 amended 2026-12-26 (below; roadmap M22.223) ·
+**Amends:**
 [decision 0111](0111-the-sound-recorder-records-through-gstreamer.md) ·
+**Amended by:**
+[decision 0296](0296-files-is-the-one-place-for-work-on-a-person-s-files.md):
+the formats and steps the catalogue's, the graph explicit ·
 [measurement
 0132](../measurements/0132-the-sound-recorder-s-quality-steps.md) · roadmap
 M12.21 · design: `research/desktop-unification.md` §5.3
@@ -76,6 +81,51 @@ not name.
    plugins, and a host without them made no MP3 at all; decision 0111's
    "base and good plugins" now holds for every profile. The file has no
    ID3 tag.
+
+   *Amended 2026-12-26 ([decision
+   0296](0296-files-is-the-one-place-for-work-on-a-person-s-files.md)
+   points 5 and 6; roadmap M22.223), points 3 and 4:* the formats and the
+   steps are the one catalogue of encodings' (`atomos-encoding`), and the
+   recording's graph is built element by element from it -- `queue !
+   audiorate ! audioconvert ! audioresample ! audio/x-raw,channels=N !
+   <encoder> [! <muxer>] ! filesink`, the encoder and the muxer the
+   catalogue's (`opusenc` and `vorbisenc` into `oggmux`, `lamemp3enc`
+   and `flacenc` alone), each setting given to the element
+   itself, read by its property's type -- with no `encodebin` and no bin
+   that chooses an element by rank (the owner, 2026-12-22 23:33). The
+   three steps are the catalogue's Smallest, Standard and Best with point
+   3's values unchanged; the settings hold the catalogue's words
+   (`audio-format`: `automatic`, `opus`, `flac`, `vorbis`, `mp3`;
+   `audio-quality`: `automatic`, `smallest`, `standard`, `best`), the
+   machine's own choice first -- Opus at Standard, the defaults point 3
+   and upstream had -- and each choice is explained in the kit's choice
+   row by the catalogue's sentence and the size a minute takes, as the
+   Camera's are (D-20261224-0145-3). Nothing stands between the encoder
+   and the file but the container's muxer: `encodebin` had put
+   `flacparse` and `flactag` behind `flacenc`, which took the encoder's
+   rewrite of its `STREAMINFO` at the end for their own, so that no FLAC
+   recording said its length or the signature of its samples. Every file
+   now says its exact length when it is finished, paused and resumed too:
+   FLAC's `STREAMINFO` written anew at its head, Ogg's last page marked
+   the stream's end, and MP3's Info frame filled in place. `xingmux` is
+   not used and not in the image: it counts its own Xing frame among the
+   frames, and the frame it writes has no room for LAME's tag of the
+   encoder's delay and padding (block soundrecorderencode's first fix
+   round, 2026-12-26). So the Sound Recorder writes the MP3's first frame
+   itself (the coordinator's answer, 2026-12-26): the file is made with an
+   empty Info frame of the smallest size that holds Xing's fields and
+   LAME's tag -- 192 bytes at 48 kHz, stereo or mono -- the encoder's
+   stream is appended behind it (`filesink append=true`), and at the end
+   one read of the frames fills it in place with the frames of sound,
+   the bytes, the seek points, the delay of 576 samples and the padding
+   behind the samples the encoder took, counted on its input, and LAME's
+   two checksums. An MP3 is recorded at 48 kHz, fixed on both sides of
+   the encoder, so that LAME does not resample and the frame's size is
+   known before the first sound; nothing moves, no second file is
+   written. An Info frame that cannot be filled is the recording's
+   failure, said, the recording kept. A recording cut off before its end
+   keeps every frame written -- an MP3 its empty Info frame, which says
+   no count -- its length unknown, and every reader plays it.
 5. **The folder** is `Recordings` in the person's music directory (the XDG
    user directory `MUSIC`, else `~/Music`). The folder's name is not
    translated: it stays the same when the language changes, as Android's
@@ -152,7 +202,8 @@ not name.
   PipeWire's own compatibility layer and the one decision 0111 chose.
 - **The bad plugins in the image** for `id3mux`. Rejected: one plugin set
   more for a tag nobody reads while D8 is deferred, against decision
-  0111's list; the Xing frame of `xingmux` is the part a player needs.
+  0111's list; the Info frame ahead of the stream is the part a player
+  needs.
 - **A translated folder name.** Rejected for stability: a change of
   language would start a second folder.
 - **D8, the title tag.** GStreamer re-tags Vorbis, FLAC and MP3 without

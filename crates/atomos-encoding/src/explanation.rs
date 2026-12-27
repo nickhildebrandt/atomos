@@ -4,7 +4,8 @@
 //! choice's effect on quality, file size and the machine's load (the
 //! owner, 2026-12-24 01:45, D-20261224-0145-3), which every app that
 //! offers an encoding shows beside each choice -- the Camera's settings
-//! first, Files' converting window (decision 0296) as it is.
+//! first, the Sound Recorder's preferences, Files' converting window
+//! (decision 0296) as it is.
 //!
 //! An [`Explanation`] is a sentence of plain words, without a codec's name,
 //! and the facts that differ from choice to choice: the size a minute or
@@ -16,7 +17,7 @@
 
 use atomos_gettext::Message;
 
-use crate::codec::VideoCodec;
+use crate::codec::{SoundCodec, VideoCodec};
 use crate::picture::PictureFormat;
 use crate::step::{Kind, Step};
 
@@ -106,6 +107,20 @@ pub const fn video_codec(codec: VideoCodec) -> Message {
     }
 }
 
+/// A sound codec's sentence, by what plays it and what it saves: the
+/// choice of a sound's format, written alone -- the Sound Recorder's, and
+/// a sound converted by itself.
+#[must_use]
+pub const fn sound_codec(codec: SoundCodec) -> Message {
+    match codec {
+        SoundCodec::Aac => SOUND_AAC,
+        SoundCodec::Opus => SOUND_OPUS,
+        SoundCodec::Mp3 => SOUND_MP3,
+        SoundCodec::Flac => SOUND_FLAC,
+        SoundCodec::Vorbis => SOUND_VORBIS,
+    }
+}
+
 /// A quality step's sentence for `kind`.
 #[must_use]
 pub const fn step(kind: Kind, step: Step) -> Message {
@@ -173,6 +188,21 @@ pub const VIDEO_HEVC: Message =
 pub const VIDEO_AV1: Message = Message::new("A modern free format; older devices cannot play it.");
 /// VP9's sentence.
 pub const VIDEO_VP9: Message = Message::new("A free format most computers and browsers play.");
+
+/// AAC's sentence.
+pub const SOUND_AAC: Message = Message::new("Plays on every phone, computer and car radio.");
+/// Opus's sentence.
+pub const SOUND_OPUS: Message =
+    Message::new("The best sound for its size; plays on most devices from recent years.");
+/// MP3's sentence.
+pub const SOUND_MP3: Message =
+    Message::new("Plays on every device, old ones too; larger files for the same sound.");
+/// FLAC's sentence.
+pub const SOUND_FLAC: Message =
+    Message::new("Keeps every detail of the sound; files many times larger.");
+/// Vorbis's sentence.
+pub const SOUND_VORBIS: Message =
+    Message::new("An older free format most computers play; larger files for the same sound.");
 
 /// The smallest video step's sentence.
 pub const VIDEO_SMALLEST: Message =
@@ -251,6 +281,11 @@ pub fn messages() -> Vec<Message> {
         VIDEO_HEVC,
         VIDEO_AV1,
         VIDEO_VP9,
+        SOUND_AAC,
+        SOUND_OPUS,
+        SOUND_MP3,
+        SOUND_FLAC,
+        SOUND_VORBIS,
         VIDEO_SMALLEST,
         VIDEO_SMALL,
         VIDEO_STANDARD,

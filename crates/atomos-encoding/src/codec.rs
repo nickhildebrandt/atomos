@@ -153,6 +153,18 @@ impl SoundCodec {
     /// Every sound codec.
     pub const ALL: [Self; 5] = [Self::Aac, Self::Opus, Self::Mp3, Self::Flac, Self::Vorbis];
 
+    /// Its word in a setting.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Aac => "aac",
+            Self::Opus => "opus",
+            Self::Mp3 => "mp3",
+            Self::Flac => "flac",
+            Self::Vorbis => "vorbis",
+        }
+    }
+
     /// Its consent class.
     #[must_use]
     pub const fn consent(self) -> Consent {

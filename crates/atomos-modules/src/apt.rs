@@ -354,6 +354,13 @@ path-exclude /usr/lib/systemd/system/zfs-trim@.service
 path-exclude /usr/lib/systemd/system/zfs-trim-weekly@.timer
 path-exclude /usr/lib/systemd/system/zfs-trim-monthly@.timer
 
+# GStreamer's xingmux, of the good plugins: its Xing frame counts itself
+# among an MP3's frames and has no room for LAME's tag, so a player reads
+# the recording a frame too long. The Sound Recorder writes its MP3's Info
+# frame itself (decision 0143 point 4), and nothing else muxes MP3; left
+# out, no bin can pick it by its rank either. The good plugins' others stay.
+path-exclude /usr/lib/*/gstreamer-1.0/libgstxingmux.so
+
 # And what is deliberately **kept**, against the answer of Docker's slim
 # images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
 # where `man nft` works for somebody sitting at the console at three in the
@@ -1498,6 +1505,19 @@ mod tests {
             ("/usr/lib/systemd/system/zfs-trim-monthly@.timer", true),
             ("/usr/lib/systemd/system/zfs-zed.service", false),
             ("/usr/lib/systemd/system/fstrim.timer", false),
+            // GStreamer's xingmux, its neighbours of the good plugins kept.
+            (
+                "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstxingmux.so",
+                true,
+            ),
+            (
+                "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstaudioparsers.so",
+                false,
+            ),
+            (
+                "/usr/lib/x86_64-linux-gnu/gstreamer-1.0/libgstlame.so",
+                false,
+            ),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

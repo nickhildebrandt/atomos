@@ -8,19 +8,21 @@
 //! are the preferences ([`crate::preferences`]), written the moment a
 //! person chooses -- upstream's main menu had the format and the channels
 //! as radio items, which the rulebook's primary menu has no place for
-//! (R23.2), and had no other. The three enumerations are mirrored by
-//! [`glib::Enum`]s, [`AudioProfile`], [`AudioQuality`] and
-//! [`AudioChannel`], whose nicks a test holds to the schema's; the window
-//! binds their keys to properties of those types, which a recording reads
-//! as it starts. The window's size and whether it is maximised are the
-//! kit's keys (`atomos_desktop_kit::window_state`), as every app of the
-//! desktop keeps them; upstream's `window-size` and `window-position`,
-//! which nothing read or wrote, are not ported.
+//! (R23.2), and had no other. The format and the quality hold the one
+//! catalogue of encodings' words (`atomos_encoding`), `automatic` first
+//! for the machine's own choice, as every setting of an encoding does; the
+//! channels' enumeration is mirrored by the [`glib::Enum`]
+//! [`AudioChannel`]. A test holds each enumeration's nicks to the
+//! schema's. A recording reads them as it starts ([`encoding`]). The
+//! window's size and whether it is maximised are the kit's keys
+//! (`atomos_desktop_kit::window_state`), as every app of the desktop keeps
+//! them; upstream's `window-size` and `window-position`, which nothing
+//! read or wrote, are not ported.
 
 use std::path::{Path, PathBuf};
 
+use atomos_sound_recorder_model::encoding::{Channels, Encoding};
 use atomos_sound_recorder_model::location;
-use atomos_sound_recorder_model::profile::{Channels, Profile, Quality};
 use gio::prelude::*;
 
 /// The schema's identifier: the application's.
@@ -28,9 +30,11 @@ pub const SCHEMA: &str = "de.ts13.atomos.SoundRecorder";
 
 /// The keys of the schema.
 pub mod keys {
-    /// The profile a recording is made in.
-    pub const AUDIO_PROFILE: &str = "audio-profile";
-    /// The step of its encoder's settings.
+    /// The format a recording is made in: `automatic` or a sound codec's
+    /// word.
+    pub const AUDIO_FORMAT: &str = "audio-format";
+    /// The quality step of its encoder's settings: `automatic` or a step's
+    /// word.
     pub const AUDIO_QUALITY: &str = "audio-quality";
     /// The channels a recording keeps.
     pub const AUDIO_CHANNEL: &str = "audio-channel";
@@ -39,62 +43,6 @@ pub mod keys {
     pub const MICROPHONE: &str = "microphone";
     /// The folder of recordings, a URI; empty for the default.
     pub const RECORDINGS_FOLDER: &str = "recordings-folder";
-}
-
-/// The schema's `de.ts13.atomos.SoundRecorder.AudioProfile`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, glib::Enum)]
-#[enum_type(name = "AtomosSoundRecorderAudioProfile")]
-pub enum AudioProfile {
-    /// Vorbis in Ogg.
-    #[enum_value(nick = "vorbis")]
-    Vorbis,
-    /// Opus in Ogg, the schema's default.
-    #[default]
-    #[enum_value(nick = "opus")]
-    Opus,
-    /// FLAC.
-    #[enum_value(nick = "flac")]
-    Flac,
-    /// MP3.
-    #[enum_value(nick = "mp3")]
-    Mp3,
-}
-
-impl From<AudioProfile> for Profile {
-    fn from(chosen: AudioProfile) -> Self {
-        match chosen {
-            AudioProfile::Vorbis => Self::Vorbis,
-            AudioProfile::Opus => Self::Opus,
-            AudioProfile::Flac => Self::Flac,
-            AudioProfile::Mp3 => Self::Mp3,
-        }
-    }
-}
-
-/// The schema's `de.ts13.atomos.SoundRecorder.AudioQuality`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, glib::Enum)]
-#[enum_type(name = "AtomosSoundRecorderAudioQuality")]
-pub enum AudioQuality {
-    /// For a voice.
-    #[enum_value(nick = "speech")]
-    Speech,
-    /// The schema's default.
-    #[default]
-    #[enum_value(nick = "standard")]
-    Standard,
-    /// For music.
-    #[enum_value(nick = "high")]
-    High,
-}
-
-impl From<AudioQuality> for Quality {
-    fn from(chosen: AudioQuality) -> Self {
-        match chosen {
-            AudioQuality::Speech => Self::Speech,
-            AudioQuality::Standard => Self::Standard,
-            AudioQuality::High => Self::High,
-        }
-    }
 }
 
 /// The schema's `de.ts13.atomos.SoundRecorder.AudioChannel`.
@@ -126,25 +74,26 @@ impl AudioChannel {
     }
 }
 
-/// Binds the window's `audio-profile`, `audio-quality` and `audio-channel`
-/// to the keys of the same names: GSettings maps an enumeration key to an
-/// enumeration property by its nicks, and the property follows every
-/// change.
-pub fn bind(settings: &gio::Settings, window: &impl IsA<glib::Object>) {
-    for key in [
-        keys::AUDIO_PROFILE,
-        keys::AUDIO_QUALITY,
-        keys::AUDIO_CHANNEL,
-    ] {
-        settings.bind(key, window, key).get().build();
-    }
+/// The encoding a recording from a microphone of `count` channels is made
+/// in, as `settings` choose it: the format and the step of their words,
+/// the machine's own choice of each where they leave it to the machine
+/// ([`Encoding::chosen`]), and the channels [`keys::AUDIO_CHANNEL`] keeps
+/// of such a microphone.
+#[must_use]
+pub fn encoding(settings: &gio::Settings, count: Option<u32>) -> Encoding {
+    Encoding::chosen(
+        &settings.string(keys::AUDIO_FORMAT),
+        &settings.string(keys::AUDIO_QUALITY),
+        audio_channel(settings).resolved(count),
+    )
 }
 
-/// The profile `settings` choose.
+/// The channels' choice `settings` hold: the default where its nick is
+/// none of the enumeration's, which the schema never holds.
 #[must_use]
-pub fn audio_profile(settings: &gio::Settings) -> AudioProfile {
-    glib::EnumClass::new::<AudioProfile>()
-        .to_value_by_nick(&settings.string(keys::AUDIO_PROFILE))
+pub fn audio_channel(settings: &gio::Settings) -> AudioChannel {
+    glib::EnumClass::new::<AudioChannel>()
+        .to_value_by_nick(&settings.string(keys::AUDIO_CHANNEL))
         .and_then(|value| value.get().ok())
         .unwrap_or_default()
 }

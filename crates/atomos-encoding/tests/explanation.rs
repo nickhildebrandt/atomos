@@ -7,10 +7,10 @@
 
 use std::collections::BTreeSet;
 
-use atomos_encoding::codec::VideoCodec;
+use atomos_encoding::codec::{SoundCodec, VideoCodec};
 use atomos_encoding::explanation::{
     self, AUTOMATIC, Explanation, SIZE_MINUTE, SIZE_PICTURE, Size, VIDEO_STANDARD, Work, messages,
-    note, picture_format, step, step_label, video_codec,
+    note, picture_format, sound_codec, step, step_label, video_codec,
 };
 use atomos_encoding::picture::PictureFormat;
 use atomos_encoding::step::{Kind, Step};
@@ -74,6 +74,9 @@ fn every_choice_has_a_sentence_of_its_own_listed_for_translation() {
     let mut sentences = Vec::new();
     for codec in VideoCodec::ALL {
         sentences.push(video_codec(codec));
+    }
+    for codec in SoundCodec::ALL {
+        sentences.push(sound_codec(codec));
     }
     for kind in Kind::ALL {
         for each in Step::ALL {

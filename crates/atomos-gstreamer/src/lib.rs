@@ -34,8 +34,14 @@
 //! `gstreamer::init` is refused everywhere but here
 //! (`ci/owners.tsv`). What the start costs a program's first frame is
 //! measurement 0347's.
+//!
+//! Beside the start, [`element::configured`]: an element made with its
+//! settings, read by its properties' types -- the one way every recording
+//! graph of atomos gives an element the catalogue's settings.
 
 #![forbid(unsafe_code)]
+
+pub mod element;
 
 use std::sync::OnceLock;
 

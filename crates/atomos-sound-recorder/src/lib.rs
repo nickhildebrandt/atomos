@@ -3,7 +3,7 @@
 //! The Sound Recorder of the atomos Desktop: GNOME Sound Recorder's window,
 //! recorder, list of recordings, waveforms, settings and translations,
 //! ported to Rust on GTK 4, libadwaita and `GStreamer`. What it decides
-//! without a screen -- clocks, ages, names, profiles, waveforms, states --
+//! without a screen -- clocks, ages, names, encodings, waveforms, states --
 //! is `atomos-sound-recorder-model`.
 //!
 //! The program is `src/main.rs`, which only runs [`application::run`]. The

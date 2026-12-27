@@ -373,7 +373,8 @@ atomos-places = { path = "../crates/atomos-places" }
 # The forecast service's answer as the Weather's model reads it
 # (`read_weather_forecast`).
 atomos-weather-model = { path = "../crates/atomos-weather-model" }
-# The Sound Recorder's waveform cache (`read_waveform`).
+# The Sound Recorder's waveform cache (`read_waveform`) and an MP3
+# recording's frames (`finish_mp3`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
 # The kernel's files under /proc and the accounts the System Monitor reads
 # (`read_proc`).
@@ -1176,6 +1177,10 @@ path = "targets/read_notification_record.rs"
 [[bin]]
 name = "read_waveform"
 path = "targets/read_waveform.rs"
+
+[[bin]]
+name = "finish_mp3"
+path = "targets/finish_mp3.rs"
 
 [[bin]]
 name = "read_console_title"

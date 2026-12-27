@@ -117,7 +117,8 @@ Three facts decide what a machine can do:
 4. **Each library is set in its own terms, from the model**
    (`Video::settings`), and applied by one function that reads each value
    by the property's own type and refuses a property the element lacks
-   (`atomos_camera::pipeline::configured`): libvpx as measurement 0164
+   (`atomos_gstreamer::element::configured`, the Camera's own until the
+   Sound Recorder's block soundrecorderencode shared it, 2026-12-26): libvpx as measurement 0164
    chose; SVT-AV1 at preset 11 (0185); VA-API at the bit rate in
    kilobits and a key frame every two seconds, its rate control and speed
    the driver's defaults, which the laptop's measurement may change.

@@ -85,8 +85,12 @@ pub(crate) fn kept_tone(device: Option<&str>) -> Result<gstreamer::Element, glib
 
 /// The source [`kept_tone`] made last on this thread.
 pub(crate) fn kept() -> gstreamer::Element {
+    last_kept().unwrap_or_else(|| panic!("no source yet"))
+}
+
+/// The source [`kept_tone`] made last on this thread, where it made one.
+pub(crate) fn last_kept() -> Option<gstreamer::Element> {
     KEPT.with(|kept| kept.borrow().clone())
-        .unwrap_or_else(|| panic!("no source yet"))
 }
 
 /// Posts `message` from the kept source to its pipeline's bus.

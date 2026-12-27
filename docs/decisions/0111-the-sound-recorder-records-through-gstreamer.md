@@ -7,7 +7,10 @@ which this decision does not settle) · **Paragraphs:** §3, §4, §11 · [the
 port's specification](../desktop/ports/sound-recorder.md) · **Amended by:**
 [decision 0143](0143-the-sound-recorder-s-capture-settings.md): the MP3
 profile, the microphone and the capture's settings; §6 amended 2026-12-25
-(below): GStreamer started first in `main`
+(below): GStreamer started first in `main`;
+[decision 0296](0296-files-is-the-one-place-for-work-on-a-person-s-files.md):
+point 1 amended 2026-12-26 (below; roadmap M22.223), the capture encodes
+by an explicit graph of the one catalogue of encodings, no `encodebin`
 
 ## Context
 
@@ -36,6 +39,15 @@ feature, linked against Debian 13's GStreamer 1.26** -- in the program,
    (`GstPlayer`, upstream's, is deprecated since 1.20); the durations are
    the `Discoverer`'s and the waveforms a decoding pipeline's `level`, as
    upstream's are.
+
+   *Amended 2026-12-26 ([decision
+   0296](0296-files-is-the-one-place-for-work-on-a-person-s-files.md)
+   point 6; roadmap M22.223):* the capture encodes by an explicit graph,
+   `... ! level ! queue ! audiorate ! audioconvert ! audioresample !
+   audio/x-raw,channels=N ! <encoder> [! <muxer>] ! filesink`, its encoder
+   and muxer the one catalogue of encodings' (`atomos-encoding`), in place
+   of `encodebin` and upstream's profiles (decision 0143's amendment of
+   the same day says how).
 2. **Linked as §3 allows**: an established C library through its
    maintained `-sys` crates, against Debian's own (decision 0039), at
    Debian 13's feature level, so that nothing newer than the image's

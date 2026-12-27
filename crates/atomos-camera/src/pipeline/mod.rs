@@ -144,6 +144,7 @@ use atomos_encoding::picture::PictureFormat;
 use atomos_encoding::recording;
 use atomos_encoding::step::Step;
 use atomos_encoding::unit::Unit;
+use atomos_gstreamer::element::{Unconfigured, configured};
 use atomos_journal::Priority;
 use gstreamer::prelude::*;
 use gstreamer_base::prelude::*;
@@ -293,6 +294,25 @@ pub enum Error {
 impl From<glib::BoolError> for Error {
     fn from(source: glib::BoolError) -> Self {
         Self::Built(source)
+    }
+}
+
+/// An element not made with its settings: one no plugin has is not built,
+/// a setting it cannot take unset.
+impl From<Unconfigured> for Error {
+    fn from(unconfigured: Unconfigured) -> Self {
+        match unconfigured {
+            Unconfigured::Made { source, .. } => Self::Built(source),
+            Unconfigured::Unset {
+                element,
+                property,
+                value,
+            } => Self::Unset {
+                element,
+                property,
+                value,
+            },
+        }
     }
 }
 
@@ -1655,41 +1675,6 @@ fn codes_of(
     let image = atomos_qr::Grey::new(width, side(frame.height()), bytes, pixels)
         .map_err(Unread::Refused)?;
     Ok(atomos_qr::read(&image))
-}
-
-/// The element `name` with `settings`, each a property's name and its
-/// value as `GStreamer` reads it from text (the catalogue's,
-/// [`atomos_encoding::recording::Recording::settings`]): one way for every
-/// encoder, whichever library it drives.
-///
-/// # Errors
-///
-/// Where the element is not installed, or has no property of a setting
-/// that can be written once it is made, or takes not its value.
-pub fn configured(
-    name: &'static str,
-    settings: &[(&'static str, String)],
-) -> Result<gstreamer::Element, Error> {
-    use gstreamer::prelude::GstValueExt as _;
-    let element = gstreamer::ElementFactory::make(name).build()?;
-    for (property, value) in settings {
-        let unset = || Error::Unset {
-            element: name,
-            property,
-            value: value.clone(),
-        };
-        let spec = element
-            .find_property(property)
-            .filter(|spec| {
-                let flags = spec.flags();
-                flags.contains(glib::ParamFlags::WRITABLE)
-                    && !flags.contains(glib::ParamFlags::CONSTRUCT_ONLY)
-            })
-            .ok_or_else(unset)?;
-        let read = glib::Value::deserialize_with_pspec(value, &spec).map_err(|_| unset())?;
-        element.set_property_from_value(property, &read);
-    }
-    Ok(element)
 }
 
 /// Whether the graphics processor turns frames by `orientation` on the

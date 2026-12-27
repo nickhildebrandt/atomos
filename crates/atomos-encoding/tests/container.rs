@@ -82,7 +82,7 @@ fn each_container_names_its_muxer() {
             Some("matroskamux"),
             Some("webmmux"),
             Some("oggmux"),
-            Some("xingmux"),
+            None,
             None
         ]
     );
@@ -328,6 +328,42 @@ fn a_codec_s_word_chooses_it_and_any_other_word_leaves_the_choice_to_the_machine
     }
     for other in [atomos_encoding::AUTOMATIC, "H264", "", "vp8"] {
         assert_eq!(VideoCodec::chosen(other), None, "{other}");
+    }
+    assert_eq!(
+        SoundCodec::ALL.map(SoundCodec::word),
+        ["aac", "opus", "mp3", "flac", "vorbis"]
+    );
+}
+
+/// Verifies: R22.20. Technique: partition. Oracle: specification.
+///
+/// The sound codecs, each by the container it is written in alone: the
+/// containers' own forms -- Ogg for Opus (RFC 7845) and Vorbis, MP3's and
+/// FLAC's own streams, AAC in MP4 as an `m4a` file -- each accepted by
+/// the catalogue, of its codec's consent.
+#[test]
+fn a_sound_alone_is_written_in_its_codec_s_own_container() {
+    let written: Vec<(Container, &str, &str)> = SoundCodec::ALL
+        .map(Format::sound)
+        .iter()
+        .map(|format| (format.container, format.extension(), format.media_type()))
+        .collect();
+    assert_eq!(
+        written,
+        [
+            (Container::Mp4, "m4a", "audio/mp4"),
+            (Container::Ogg, "opus", "audio/ogg"),
+            (Container::Mp3, "mp3", "audio/mpeg"),
+            (Container::Flac, "flac", "audio/flac"),
+            (Container::Ogg, "ogg", "audio/ogg"),
+        ]
+    );
+    for codec in SoundCodec::ALL {
+        let format = Format::sound(codec);
+        assert!(format.holds(), "{format:?}");
+        assert_eq!(format.video, None);
+        assert_eq!(format.sound, Some(codec));
+        assert_eq!(format.consent(), codec.consent());
     }
 }
 

@@ -24,7 +24,7 @@ pub enum Container {
     WebM,
     /// Ogg (RFC 3533), the royalty-free sound's.
     Ogg,
-    /// MP3's own stream, a Xing frame ahead of it for its length and
+    /// MP3's own stream, an Info frame ahead of it for its length and
     /// seeking (decision 0143, point 4).
     Mp3,
     /// FLAC's own stream, which its encoder writes whole.
@@ -43,7 +43,11 @@ impl Container {
     ];
 
     /// The `GStreamer` element that writes it: none for FLAC, whose
-    /// encoder writes the file's own form.
+    /// encoder writes the file's own form, and none for MP3, whose stream
+    /// is the encoder's frames behind a first frame -- the Info frame
+    /// that says its length -- the program writing it writes itself
+    /// (`GStreamer`'s `xingmux` has no room in its frame for the encoder's
+    /// delay and padding).
     #[must_use]
     pub const fn muxer(self) -> Option<&'static str> {
         match self {
@@ -51,8 +55,7 @@ impl Container {
             Self::Matroska => Some("matroskamux"),
             Self::WebM => Some("webmmux"),
             Self::Ogg => Some("oggmux"),
-            Self::Mp3 => Some("xingmux"),
-            Self::Flac => None,
+            Self::Mp3 | Self::Flac => None,
         }
     }
 
@@ -131,6 +134,25 @@ pub struct Format {
 }
 
 impl Format {
+    /// A sound of `codec` alone, in the container its codec is written in
+    /// by itself: Opus and Vorbis in Ogg, MP3 and FLAC in their own
+    /// streams, AAC in MP4 (an `m4a` file) -- the form a sound recording
+    /// and a sound converted alone take.
+    #[must_use]
+    pub const fn sound(codec: SoundCodec) -> Self {
+        let container = match codec {
+            SoundCodec::Aac => Container::Mp4,
+            SoundCodec::Opus | SoundCodec::Vorbis => Container::Ogg,
+            SoundCodec::Mp3 => Container::Mp3,
+            SoundCodec::Flac => Container::Flac,
+        };
+        Self {
+            container,
+            video: None,
+            sound: Some(codec),
+        }
+    }
+
     /// Whether its container accepts both its streams, and it has one.
     #[must_use]
     pub fn holds(&self) -> bool {

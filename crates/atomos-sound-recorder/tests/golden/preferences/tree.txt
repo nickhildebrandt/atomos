@@ -53,26 +53,28 @@ Dialog AtomosSoundRecorderPreferences [named]
                                                 Label GtkLabel "Recording" [named]
                                             Generic GtkBox
                                               List GtkListBox [named] [described]
-                                                ComboBox AdwComboRow [named] [described]
+                                                ComboBox AtomosKitChoiceRow [named] [described]
                                                   Generic GtkBox
                                                     Generic GtkBox
                                                       Label GtkLabel "Preferred Format" [named]
+                                                      Label GtkLabel "The best sound for its size; plays on most devices from recent years.\nAbout 720.0\u{a0}kB a minute \u{b7} Little work for the processor" [named]
                                                     Generic GtkBox
                                                       List GtkListView
                                                         ListItem GtkListItemWidget
                                                           Generic GtkBox
-                                                            Label GtkLabel "Opus" [named]
+                                                            Label GtkLabel "Automatic (recommended)" [named]
                                                       Generic GtkBox
                                                         Presentation GtkImage
-                                                ComboBox AdwComboRow [named] [described]
+                                                ComboBox AtomosKitChoiceRow [named] [described]
                                                   Generic GtkBox
                                                     Generic GtkBox
                                                       Label GtkLabel "Quality" [named]
+                                                      Label GtkLabel "Good for speech and music.\nAbout 720.0\u{a0}kB a minute \u{b7} Little work for the processor" [named]
                                                     Generic GtkBox
                                                       List GtkListView
                                                         ListItem GtkListItemWidget
                                                           Generic GtkBox
-                                                            Label GtkLabel "Standard" [named]
+                                                            Label GtkLabel "Automatic (recommended)" [named]
                                                       Generic GtkBox
                                                         Presentation GtkImage
                                                 ComboBox AdwComboRow [named] [described]

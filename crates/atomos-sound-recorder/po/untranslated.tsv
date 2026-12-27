@@ -4,9 +4,6 @@
 	Microphone	new in the port, step 4 of the desktop's unification (decision 0143): the preferences' group and row of the microphone, and its key's summary; upstream recorded from the default only
 	Input Level	new in the port, step 4 of the desktop's unification (decision 0143): the microphone's level in the preferences
 	Quality	new in the port, step 4 of the desktop's unification (decision 0143): the preferences' row of the encoder's step; upstream recorded at its encoders' defaults
-	Speech	new in the port, step 4 of the desktop's unification (decision 0143): a step of the quality
-	Standard	new in the port, step 4 of the desktop's unification (decision 0143): a step of the quality
-	High	new in the port, step 4 of the desktop's unification (decision 0143): a step of the quality
 	Automatic	new in the port, step 4 of the desktop's unification (decision 0143): the channels following the microphone (the owner's answer to Q11)
 	Location	new in the port, step 4 of the desktop's unification (decision 0143): the preferences' group of the folder (the owner's answer to Q10)
 	Recordings Folder	new in the port, step 4 of the desktop's unification (decision 0143): the preferences' row and the chooser's title of the folder
@@ -22,6 +19,19 @@
 	The name cannot contain “%s”	new in the port: a name refused with its reason, where upstream only turned the entry red
 	The name cannot be “.” or “..”	new in the port: a name refused with its reason, where upstream only turned the entry red
 	The name is too long	new in the port: a name refused with its reason, where upstream only turned the entry red
+	Automatic (recommended)	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): the choice that leaves the format or the quality to the computer
+quality step	Smallest	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): a quality step's name
+quality step	Standard	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): a quality step's name
+quality step	Best	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): a quality step's name
+	Enough for speech; music sounds dull.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): what a choice does, said beside it in the row
+	Good for speech and music.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): what a choice does, said beside it in the row
+	Hardly told apart from the original; the largest sound.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): what a choice does, said beside it in the row
+	The best sound for its size; plays on most devices from recent years.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): what a choice does, said beside it in the row
+	Keeps every detail of the sound; files many times larger.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): what a choice does, said beside it in the row
+	An older free format most computers play; larger files for the same sound.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): what a choice does, said beside it in the row
+	Plays on every device, old ones too; larger files for the same sound.	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): what a choice does, said beside it in the row
+	About %s a minute	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): the size a minute of a choice takes, said beside it in the row
+	Little work for the processor	new in the catalogue of encodings, atomos-encoding (roadmap M22.213), in the port's preferences (roadmap M22.223; the owner, D-20261224-0145-3): the work a choice gives the processor, said beside it in the row
 	Keyboard Shortcuts	the kit's shortcuts dialog's title; upstream's help overlay had none of its own
 	_Preferences	the primary menu's standard group, new in the atomos Desktop's kit (the rulebook, R23): upstream has no preferences
 	_Help	the primary menu's standard group, new in the atomos Desktop's kit (the rulebook, R23): upstream has no help
@@ -74,8 +84,10 @@ shortcut window	Search	new in the port, step 4 of the desktop's unification (dec
 	Only a folder on this computer can hold recordings	new in the port, step 4 of the desktop's unification (decision 0143): a folder of no local path refused
 	Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos.	the metainfo's first paragraph: main's text under the generic name, without 43.beta's claim of editing
 	Ogg Vorbis, Opus, FLAC and MP3	the metainfo's formats: the four the recorder records, where both upstream texts named MOV
+	Recording format	new in the port (roadmap M22.223): the settings schema's key of the format, where upstream's audio-profile said "Maps media types to audio encoder preset names."
+	The format a recording is made in, or automatic for the recommended one, Opus.	new in the port (roadmap M22.223): the settings schema's key of the format, the catalogue of encodings' words
 	Recording quality	new in the port, step 4 of the desktop's unification (decision 0143): the settings schema's key of the quality
-	The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none.	new in the port, step 4 of the desktop's unification (decision 0143): the settings schema's key of the quality
+	The quality step a recording's sound is encoded at, or automatic for the recommended one, standard. FLAC, which is lossless, has none.	new in the port (roadmap M22.223): the settings schema's key of the quality, the catalogue of encodings' words
 	The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo.	new in the port, step 4 of the desktop's unification (decision 0143): the channel key's description, rewritten for its new default, automatic; upstream's said stereo
 	The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone.	new in the port, step 4 of the desktop's unification (decision 0143): the settings schema's key of the microphone
 	Recordings folder	new in the port, step 4 of the desktop's unification (decision 0143): the settings schema's key of the folder

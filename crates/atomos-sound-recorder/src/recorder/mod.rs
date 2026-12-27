@@ -4,21 +4,32 @@
 //! pipeline it records with (upstream's `Recorder`, `src/recorder.ts`).
 //!
 //! A recording is captured by `<source> ! audioconvert ! audio/x-raw !
-//! level ! encodebin ! filesink`, made anew for each recording, from the
-//! microphone the preferences chose, in their profile, quality and
-//! channels, into a file named with its profile's extension (the port's
-//! D3). The quality is the encoder's settings, which `encodebin` gives the
-//! encoder it makes (the profile's element properties). Its status
+//! level`, and encoded by the graph its [`Encoding`] lists -- `queue !
+//! audiorate ! audioconvert ! audioresample ! audio/x-raw,channels=N !
+//! <encoder> [! <muxer>]` -- into a `filesink`: the one catalogue of
+//! encodings' encoder at its step and its container's muxer, each element
+//! made by name with its settings (`atomos_gstreamer::element`), no
+//! `encodebin` and no bin that chooses an element by rank (decision 0296
+//! point 6). It is made anew for each recording, from the microphone the
+//! preferences chose, in their format, step and channels, into a file
+//! named with its format's extension (the port's D3). Its status
 //! follows the model's [`State`]; its `duration` and each new peak come
 //! from the `level` element's messages -- a peak every tenth of a second,
 //! and the time the measured interval ends -- where upstream polled the
 //! pipeline's position every 100 ms with a timer and kept it in a property
 //! that held 32 microseconds at most.
 //!
+//! An MP3's file is made holding an empty Info frame, and the stream is
+//! appended behind it, its encoder's samples counted as they go in.
 //! Stopping sends the pipeline an end of stream and waits for it, so that
-//! the encoder writes its last frames and the muxer finishes the container
-//! (FLAC's length, MP3's header); upstream set the pipeline to `NULL` at
-//! once (#76). A recording that ends with no peak at all -- stopped before
+//! the encoder writes its last frames and the file is finished: FLAC's
+//! `STREAMINFO` written anew at the file's head with its count of
+//! samples, Ogg's last page marked the stream's end with its count of
+//! samples (the model's [`Encoding`] says why nothing may stand between
+//! them and the file), and an MP3's Info frame filled in place, on a
+//! thread of its own, with its frames, bytes, seek points, the encoder's
+//! delay and the padding behind the samples ([`mp3::finish`]); upstream
+//! set the pipeline to `NULL` at once (#76). A recording that ends with no peak at all -- stopped before
 //! a sound arrived -- is not kept. A recording cancelled is kept as well,
 //! marked discarded: the window deletes it once its toast's Undo is not
 //! taken (the rulebook, R23.8), where upstream asked first and deleted at
@@ -31,18 +42,20 @@
 
 mod imp;
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use atomos_sound_recorder_model::naming;
+use atomos_gstreamer::element::{Unconfigured, configured};
+use atomos_sound_recorder_model::encoding::Encoding;
 use atomos_sound_recorder_model::peaks::amplitude;
-use atomos_sound_recorder_model::profile::{Channels, Profile, Quality, Value};
 use atomos_sound_recorder_model::recorder::{Command, State};
+use atomos_sound_recorder_model::{mp3, naming};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 use gstreamer::prelude::*;
-use gstreamer_pbutils::prelude::*;
 
 use crate::devices::{Devices, Source};
 
@@ -128,7 +141,12 @@ pub enum Error {
         #[source]
         source: glib::BoolError,
     },
-    /// A caps or a profile could not be read or linked.
+    /// An element of the graph not made with the catalogue's settings:
+    /// its plugin missing, or a setting it does not take -- the one maker's
+    /// failure, in its own words.
+    #[error(transparent)]
+    Configured(#[from] Unconfigured),
+    /// The pipeline's elements could not be added or linked.
     #[error("the recording's pipeline could not be built")]
     Pipeline {
         /// What `GStreamer` said.
@@ -151,11 +169,21 @@ pub enum Error {
         #[source]
         source: glib::Error,
     },
-    /// A plugin the profile needs is missing.
+    /// A plugin the recording needs is missing.
     #[error("a GStreamer plugin is missing: {description}")]
     Plugin {
         /// What `GStreamer` says is missing.
         description: String,
+    },
+    /// An MP3's Info frame could not be filled: the recording is kept,
+    /// playable, its length not said in it.
+    #[error("the length of the recording {path} could not be written into it")]
+    Finished {
+        /// The file.
+        path: PathBuf,
+        /// Why the frame could not be filled.
+        #[source]
+        source: mp3::Unfinished,
     },
 }
 
@@ -180,17 +208,6 @@ pub struct Kept {
     /// Whether it was cancelled: to be deleted unless the deletion is
     /// undone.
     pub discarded: bool,
-}
-
-/// How a recording is encoded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Encoding {
-    /// The container and codec.
-    pub profile: Profile,
-    /// The step of the encoder's settings.
-    pub quality: Quality,
-    /// The channels it keeps.
-    pub channels: Channels,
 }
 
 glib::wrapper! {
@@ -226,7 +243,7 @@ impl Recorder {
     /// Starts a recording from `devices`' source -- the microphone named
     /// `device`, or the default one -- into `directory`, encoded as
     /// `encoding` says, named by the translated `template` ("Recording
-    /// %d") with the first free number and the profile's extension. The
+    /// %d") with the first free number and the format's extension. The
     /// file is made on a thread of its own, and the capture starts when it
     /// is there; a failure is the recorder's.
     pub fn start(
@@ -248,9 +265,11 @@ impl Recorder {
             #[weak(rename_to = recorder)]
             self,
             async move {
-                let extension = encoding.profile.extension();
+                let extension = encoding.format().extension();
+                let head = encoding.info_frame().unwrap_or_default();
                 let made =
-                    gio::spawn_blocking(move || created(&directory, &template, extension)).await;
+                    gio::spawn_blocking(move || created(&directory, &template, extension, &head))
+                        .await;
                 match made {
                     Ok(Ok(path)) => recorder.capture(&devices, device.as_deref(), path, encoding),
                     Ok(Err(error)) => recorder.ended(Some(error)),
@@ -346,7 +365,7 @@ impl Recorder {
     /// state the recorder reached while the file was made: recording,
     /// paused, or already stopped.
     fn capture(&self, devices: &Devices, device: Option<&str>, path: PathBuf, encoding: Encoding) {
-        let (pipeline, source) = match pipeline(devices, device, &path, encoding) {
+        let (pipeline, source, counted) = match pipeline(devices, device, &path, encoding) {
             Ok(made) => made,
             Err(error) => {
                 remove(&path);
@@ -374,6 +393,7 @@ impl Recorder {
             source,
             _watch: watch,
             path,
+            counted,
             peaks: Vec::new(),
             cancelled: false,
             deadline: None,
@@ -381,7 +401,7 @@ impl Recorder {
         // Stopped or cancelled while the file was being made: it ends as it
         // begins, with no peak.
         if self.state() == State::Finishing {
-            self.finish(capture);
+            self.finish(capture, false);
             return;
         }
         self.imp().capture.replace(Some(capture));
@@ -557,27 +577,74 @@ impl Recorder {
         self.emit_by_name::<()>("peak", &[&peak]);
     }
 
-    /// Ends `capture`: the pipeline stopped, and the recording kept or
-    /// deleted.
-    fn finish(&self, capture: imp::Capture) {
-        if let Some(deadline) = capture.deadline {
+    /// Ends `capture`, `failed` where a failure ended it: the pipeline
+    /// stopped, and the recording deleted, or kept -- an MP3's Info frame
+    /// filled first, on a thread of its own, with the samples its encoder
+    /// took, while the recorder is still finishing.
+    fn finish(&self, capture: imp::Capture, failed: bool) {
+        let imp::Capture {
+            pipeline,
+            path,
+            counted,
+            peaks,
+            cancelled,
+            deadline,
+            ..
+        } = capture;
+        if let Some(deadline) = deadline {
             deadline.abort();
         }
-        let _ = capture.pipeline.set_state(gstreamer::State::Null);
-        if capture.peaks.is_empty() {
-            remove(&capture.path);
-        } else {
-            self.imp().kept.replace(Some(Kept {
-                path: capture.path,
-                peaks: capture.peaks,
-                discarded: capture.cancelled,
-            }));
+        let _ = pipeline.set_state(gstreamer::State::Null);
+        if peaks.is_empty() {
+            remove(&path);
+            self.settled(None, failed);
+            return;
+        }
+        let kept = Kept {
+            path,
+            peaks,
+            discarded: cancelled,
+        };
+        let Some((counted, sample_bytes)) = counted else {
+            self.settled(Some(kept), failed);
+            return;
+        };
+        let samples = counted.load(Ordering::Relaxed) / sample_bytes;
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = recorder)]
+            self,
+            async move {
+                let path = kept.path.clone();
+                let filled = gio::spawn_blocking(move || {
+                    finished(&path, samples).map_err(|source| Error::Finished { path, source })
+                })
+                .await
+                .unwrap_or(Err(Error::Panicked));
+                let unfinished = filled.err();
+                let failed = failed || unfinished.is_some();
+                if unfinished.is_some() {
+                    recorder.imp().failure.replace(unfinished);
+                }
+                recorder.settled(Some(kept), failed);
+            }
+        ));
+    }
+
+    /// The recorder back to idle, having kept `kept` where a recording is
+    /// kept, and said so -- and said a failure, where `failed`.
+    fn settled(&self, kept: Option<Kept>, failed: bool) {
+        let keeps = kept.is_some();
+        if keeps {
+            self.imp().kept.replace(kept);
         }
         self.imp().duration.set(0);
         self.notify_duration();
         self.set_state(State::Idle);
-        if self.imp().kept.borrow().is_some() {
+        if keeps {
             self.emit_by_name::<()>("kept", &[]);
+        }
+        if failed {
+            self.emit_by_name::<()>("failed", &[]);
         }
     }
 
@@ -590,20 +657,23 @@ impl Recorder {
             self.imp().failure.replace(failure);
         }
         match self.imp().capture.take() {
-            Some(capture) => self.finish(capture),
-            None => self.set_state(State::Idle),
-        }
-        if failed {
-            self.emit_by_name::<()>("failed", &[]);
+            Some(capture) => self.finish(capture, failed),
+            None => self.settled(None, failed),
         }
     }
 }
 
-/// Makes the recordings directory and an empty file in it under the first
-/// free name `template` offers with `extension` -- free of every file's
-/// name shown without its extension -- made exclusively, so that no other
-/// recording is written over.
-fn created(directory: &Path, template: &str, extension: &str) -> Result<PathBuf, Error> {
+/// Makes the recordings directory and a file in it under the first free
+/// name `template` offers with `extension` -- free of every file's name
+/// shown without its extension -- made exclusively, so that no other
+/// recording is written over, holding `head`: an MP3's empty Info frame,
+/// which the stream is appended behind, or nothing.
+fn created(
+    directory: &Path,
+    template: &str,
+    extension: &str,
+    head: &[u8],
+) -> Result<PathBuf, Error> {
     std::fs::create_dir_all(directory).map_err(|source| Error::Directory {
         path: directory.to_owned(),
         source,
@@ -617,13 +687,25 @@ fn created(directory: &Path, template: &str, extension: &str) -> Result<PathBuf,
             .write(true)
             .create_new(true)
             .open(&path)
+            .and_then(|mut file| file.write_all(head))
         {
-            Ok(_) => return Ok(path),
+            Ok(()) => return Ok(path),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(source) => return Err(Error::File { path, source }),
         }
     }
     Err(Error::Unnamed)
+}
+
+/// Fills the Info frame of the MP3 at `path`, whose encoder took `samples`
+/// samples of each channel, in place ([`mp3::finish`]).
+fn finished(path: &Path, samples: u64) -> Result<(), mp3::Unfinished> {
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .map_err(mp3::Unfinished::Read)?;
+    mp3::finish(&mut file, samples)
 }
 
 /// Removes a file the recorder made and does not keep; one already gone is
@@ -632,85 +714,74 @@ fn remove(path: &Path) {
     gio::File::for_path(path).delete_async(glib::Priority::DEFAULT, gio::Cancellable::NONE, |_| {});
 }
 
-/// The element `factory` makes.
-fn element(factory: &'static str) -> Result<gstreamer::Element, Error> {
-    named(factory, gstreamer::ElementFactory::make(factory).build())
-}
-
 /// The element `made` -- or the source made of one -- or why the one
 /// named `element` could not be made.
 fn named<T>(element: &'static str, made: Result<T, glib::BoolError>) -> Result<T, Error> {
     made.map_err(|source| Error::Element { element, source })
 }
 
-/// The encoding profile of `encoding`: its codec with its channels, and
-/// its encoder's settings at its quality, which `encodebin` gives the
-/// encoder of the profile's factory.
-fn profile(encoding: Encoding) -> Result<gstreamer_pbutils::EncodingContainerProfile, Error> {
-    let Encoding {
-        profile,
-        quality,
-        channels,
-    } = encoding;
-    let mut audio = gstreamer::Caps::from_str(profile.audio_caps())?;
-    for structure in audio.make_mut().iter_mut() {
-        structure.set("channels", channels.count());
-    }
-    // The settings go to the encoder of the factory named, on the audio
-    // profile: on the container's they reach no encoder (measurement 0132).
-    let encoder = profile.encoder(quality);
-    let mut item = gstreamer_pbutils::ElementPropertiesMapItem::builder(encoder.element);
-    for &(name, value) in encoder.settings {
-        item = match value {
-            Value::Integer(integer) => item.field(name, integer),
-            Value::Real(real) => item.field(name, real),
-        };
-    }
-    let audio = gstreamer_pbutils::EncodingAudioProfile::builder(&audio)
-        .presence(1)
-        .element_properties(
-            gstreamer_pbutils::ElementProperties::builder_map()
-                .item(item.build())
-                .build(),
-        )
-        .build();
-    Ok(
-        gstreamer_pbutils::EncodingContainerProfile::builder(&gstreamer::Caps::from_str(
-            profile.container_caps(),
-        )?)
-        .name("record")
-        .add_profile(audio)
-        .build(),
-    )
-}
+/// The bytes the encoder took so far, counted as they go into it, and the
+/// bytes one sample of every channel takes there.
+type Counted = (Arc<AtomicU64>, u64);
 
 /// The pipeline that records from `devices`' source -- the microphone
 /// named `device`, or the default -- into `path`, encoded as `encoding`
-/// says, and its source.
+/// says, its source, and -- for an MP3 -- what its encoder took: the
+/// capture to the level, then `encoding`'s graph, element by element, then
+/// the file, appended to behind the Info frame it already holds.
 fn pipeline(
     devices: &Devices,
     device: Option<&str>,
     path: &Path,
     encoding: Encoding,
-) -> Result<(gstreamer::Pipeline, Source), Error> {
+) -> Result<(gstreamer::Pipeline, Source, Option<Counted>), Error> {
     atomos_gstreamer::started().map_err(Error::Started)?;
     let captured = named("source", Source::made(devices.source, device))?;
     let source = captured.element();
-    let convert = element("audioconvert")?;
-    let level = element("level")?;
-    let encode = element("encodebin")?;
-    encode.set_property("profile", profile(encoding)?);
-    let sink = element("filesink")?;
+    let convert = configured("audioconvert", &[])?;
+    let level = configured("level", &[])?;
+    let mut encoded = vec![level.clone()];
+    let mut counted = None;
+    for made in encoding.graph() {
+        let element = configured(made.factory, &made.settings)?;
+        if made.factory == encoding.encoder()
+            && let Some(sample_bytes) = encoding.sample_bytes()
+        {
+            counted = Some((counting(&element), sample_bytes));
+        }
+        encoded.push(element);
+    }
+    let appends = encoding.info_frame().map(|_| ("append", true.to_string()));
+    let sink = configured("filesink", appends.as_slice())?;
     sink.set_property("location", path);
+    encoded.push(sink);
     let pipeline = gstreamer::Pipeline::new();
     crate::devices::timed(&pipeline);
     pipeline
-        .add_many([source, &convert, &level, &encode, &sink])
+        .add_many([source, &convert])
+        .and_then(|()| pipeline.add_many(&encoded))
         .and_then(|()| source.link(&convert))
         .and_then(|()| {
             convert.link_filtered(&level, &gstreamer::Caps::new_empty_simple("audio/x-raw"))
         })
-        .and_then(|()| level.link(&encode))
-        .and_then(|()| encode.link(&sink))?;
-    Ok((pipeline, captured))
+        .and_then(|()| gstreamer::Element::link_many(&encoded))?;
+    Ok((pipeline, captured, counted))
+}
+
+/// The bytes `encoder` takes, counted on its sink pad as each buffer goes
+/// in: what it encodes, once its last frames are written at the end of the
+/// stream.
+fn counting(encoder: &gstreamer::Element) -> Arc<AtomicU64> {
+    let counted = Arc::new(AtomicU64::new(0));
+    // An encoder always has its sink pad, and a buffer probe is given a
+    // buffer.
+    encoder.static_pad("sink").into_iter().for_each(|pad| {
+        let adding = Arc::clone(&counted);
+        pad.add_probe(gstreamer::PadProbeType::BUFFER, move |_, info| {
+            let size = info.buffer().map_or(0, |buffer| buffer.size());
+            adding.fetch_add(u64::try_from(size).unwrap_or(u64::MAX), Ordering::Relaxed);
+            gstreamer::PadProbeReturn::Ok
+        });
+    });
+    counted
 }

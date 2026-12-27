@@ -136,9 +136,7 @@ impl Reckoning {
     /// The size a minute of the sound at `step` takes.
     fn sound_minute(&self, step: Step) -> Option<Size> {
         let codec = self.first?.row.sound(self.aac);
-        codec
-            .bitrate(step)
-            .map(|bits| Size::Minute(u64::from(bits) * 60 / 8))
+        codec.bytes_a_minute(step).map(Size::Minute)
     }
 
     /// The size a picture in `format` at `step` takes.

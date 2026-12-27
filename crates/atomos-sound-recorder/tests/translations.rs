@@ -13,7 +13,10 @@
 //! 1. the interface definitions `data/ui/*.ui`, in the order of their names,
 //!    each element marked `translatable="yes"` in document order, with its
 //!    `context` and its `comments`;
-//! 2. the model's messages, [`atomos_sound_recorder_model::text::messages`];
+//! 2. the model's messages, [`atomos_sound_recorder_model::text::messages`],
+//!    then the catalogue of encodings' sentences, labels and facts the
+//!    preferences show, [`atomos_sound_recorder::messages::catalogue`],
+//!    with the notes [`atomos_encoding::explanation::note`] gives them;
 //! 3. the kit's, [`atomos_desktop_kit::translation::MESSAGES`], with the
 //!    notes [`atomos_desktop_kit::translation::note`] gives them;
 //! 4. the program's own, [`atomos_sound_recorder::messages::all`];
@@ -113,6 +116,11 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
             "the model's messages",
             atomos_sound_recorder_model::text::messages(),
             messages::note,
+        )?
+        .messages(
+            "the catalogue of encodings' messages",
+            messages::catalogue(),
+            atomos_encoding::explanation::note,
         )?
         .kit_messages()?
         .messages("the program's messages", messages::all(), messages::note)?

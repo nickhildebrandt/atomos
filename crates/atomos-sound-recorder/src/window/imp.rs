@@ -22,7 +22,6 @@ use crate::recorder_page::RecorderPage;
 use crate::recording::Recording;
 use crate::recording_list::RecordingList;
 use crate::row::Row;
-use crate::settings::{AudioChannel, AudioProfile, AudioQuality};
 
 /// The window's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
@@ -71,15 +70,6 @@ pub struct Window {
     /// Whether the window is narrow, and a row's options a menu.
     #[property(get, set)]
     pub(super) narrow: Cell<bool>,
-    /// The profile a recording is made in, bound to the settings.
-    #[property(get, set, builder(AudioProfile::default()))]
-    pub(super) audio_profile: Cell<AudioProfile>,
-    /// The step of the encoder's settings, bound to the settings.
-    #[property(get, set, builder(AudioQuality::default()))]
-    pub(super) audio_quality: Cell<AudioQuality>,
-    /// The channels a recording keeps, bound to the settings.
-    #[property(get, set, builder(AudioChannel::default()))]
-    pub(super) audio_channel: Cell<AudioChannel>,
     /// The window's settings.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,

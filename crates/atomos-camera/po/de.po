@@ -184,6 +184,21 @@ msgstr "Ein modernes freies Format; ältere Geräte können es nicht abspielen."
 msgid "A free format most computers and browsers play."
 msgstr "Ein freies Format, das die meisten Computer und Browser abspielen."
 
+msgid "Plays on every phone, computer and car radio."
+msgstr "Spielt auf jedem Telefon, Computer und Autoradio."
+
+msgid "The best sound for its size; plays on most devices from recent years."
+msgstr "Der beste Klang für seine Größe; spielt auf den meisten Geräten der letzten Jahre."
+
+msgid "Plays on every device, old ones too; larger files for the same sound."
+msgstr "Spielt auf jedem Gerät, auch auf alten; größere Dateien für denselben Klang."
+
+msgid "Keeps every detail of the sound; files many times larger."
+msgstr "Bewahrt jedes Detail des Klangs; um ein Vielfaches größere Dateien."
+
+msgid "An older free format most computers play; larger files for the same sound."
+msgstr "Ein älteres freies Format, das die meisten Computer abspielen; größere Dateien für denselben Klang."
+
 msgid "The smallest files; fine detail and fast movement look blocky."
 msgstr "Die kleinsten Dateien; feine Details und schnelle Bewegungen wirken klötzchenhaft."
 

@@ -315,6 +315,34 @@ fn each_sound_codec_is_set_at_its_step_on_its_own_scale() {
     assert_eq!(SoundCodec::Opus.bitrate(Step::Standard), Some(96_000));
 }
 
+/// Verifies: R22.20. Technique: boundary. Oracle: specification.
+///
+/// The rate's bounds -- the smallest step's and the best's, and FLAC's,
+/// which has none: a minute is sixty seconds of the rate in bits, eight to
+/// a byte.
+#[test]
+fn a_minute_of_sound_takes_sixty_seconds_of_its_rate() {
+    assert_eq!(
+        SoundCodec::Opus.bytes_a_minute(Step::Smallest),
+        Some(240_000)
+    );
+    assert_eq!(SoundCodec::Opus.bytes_a_minute(Step::Best), Some(1_200_000));
+    assert_eq!(
+        SoundCodec::Mp3.bytes_a_minute(Step::Standard),
+        Some(1_237_500)
+    );
+    assert_eq!(SoundCodec::Flac.bytes_a_minute(Step::Standard), None);
+    for codec in SoundCodec::ALL {
+        for step in Step::ALL {
+            assert_eq!(
+                codec.bytes_a_minute(step),
+                codec.bitrate(step).map(|bits| u64::from(bits) * 60 / 8),
+                "{codec:?} at {step:?}"
+            );
+        }
+    }
+}
+
 /// A machine's elements, of every element an encoder needs.
 fn elements() -> impl Strategy<Value = BTreeSet<&'static str>> {
     let every: Vec<&'static str> = VIDEO_ENCODERS

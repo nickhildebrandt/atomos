@@ -6,6 +6,7 @@
 use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::choice_row::ChoiceRow;
 use atomos_microphones::Microphones;
 use gtk::prelude::*;
 
@@ -30,12 +31,12 @@ pub struct Preferences {
     /// The microphone's level.
     #[template_child]
     pub(super) level: TemplateChild<gtk::LevelBar>,
-    /// The format a recording is made in.
+    /// The format a recording is made in, each explained.
     #[template_child]
-    pub(super) format: TemplateChild<adw::ComboRow>,
+    pub(super) format: TemplateChild<ChoiceRow>,
     /// The step of its encoder's settings.
     #[template_child]
-    pub(super) quality: TemplateChild<adw::ComboRow>,
+    pub(super) quality: TemplateChild<ChoiceRow>,
     /// The channels a recording keeps.
     #[template_child]
     pub(super) channels: TemplateChild<adw::ComboRow>,
@@ -73,6 +74,7 @@ impl ObjectSubclass for Preferences {
     type ParentType = adw::PreferencesDialog;
 
     fn class_init(class: &mut Self::Class) {
+        ChoiceRow::ensure_type();
         class.bind_template();
     }
 

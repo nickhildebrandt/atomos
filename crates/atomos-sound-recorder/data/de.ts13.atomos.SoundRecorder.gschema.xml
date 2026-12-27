@@ -5,18 +5,22 @@
      ported. The window's size and maximised state are the keys every app of the atomos
      Desktop keeps them in (atomos_desktop_kit::window_state; the rulebook, R23.13). New in
      the port, the preferences of step 4 of the desktop's unification: the quality, the
-     microphone, the channels following the microphone (Q11) and the folder (Q10). -->
+     microphone, the channels following the microphone (Q11) and the folder (Q10). The format
+     and the quality hold the catalogue of encodings' words, automatic first (decision 0296;
+     roadmap M22.223), where upstream's audio-profile held its profiles' names. -->
 <schemalist>
-  <enum id="de.ts13.atomos.SoundRecorder.AudioProfile">
-    <value nick="vorbis" value="0"/>
+  <enum id="de.ts13.atomos.SoundRecorder.AudioFormat">
+    <value nick="automatic" value="0"/>
     <value nick="opus" value="1"/>
     <value nick="flac" value="2"/>
-    <value nick="mp3" value="3"/>
+    <value nick="vorbis" value="3"/>
+    <value nick="mp3" value="4"/>
   </enum>
   <enum id="de.ts13.atomos.SoundRecorder.AudioQuality">
-    <value nick="speech" value="0"/>
-    <value nick="standard" value="1"/>
-    <value nick="high" value="2"/>
+    <value nick="automatic" value="0"/>
+    <value nick="smallest" value="1"/>
+    <value nick="standard" value="2"/>
+    <value nick="best" value="3"/>
   </enum>
   <enum id="de.ts13.atomos.SoundRecorder.AudioChannel">
     <value nick="automatic" value="0"/>
@@ -24,15 +28,15 @@
     <value nick="stereo" value="2"/>
   </enum>
   <schema id="de.ts13.atomos.SoundRecorder" path="/de/ts13/atomos/SoundRecorder/" gettext-domain="atomos-sound-recorder">
-    <key name="audio-profile" enum="de.ts13.atomos.SoundRecorder.AudioProfile">
-      <default>'opus'</default>
-      <summary>Maps media types to audio encoder preset names.</summary>
-      <description>Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used.</description>
+    <key name="audio-format" enum="de.ts13.atomos.SoundRecorder.AudioFormat">
+      <default>'automatic'</default>
+      <summary>Recording format</summary>
+      <description>The format a recording is made in, or automatic for the recommended one, Opus.</description>
     </key>
     <key name="audio-quality" enum="de.ts13.atomos.SoundRecorder.AudioQuality">
-      <default>'standard'</default>
+      <default>'automatic'</default>
       <summary>Recording quality</summary>
-      <description>The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none.</description>
+      <description>The quality step a recording's sound is encoded at, or automatic for the recommended one, standard. FLAC, which is lossless, has none.</description>
     </key>
     <key name="audio-channel" enum="de.ts13.atomos.SoundRecorder.AudioChannel">
       <default>'automatic'</default>

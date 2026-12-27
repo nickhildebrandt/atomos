@@ -12,15 +12,15 @@ use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, translations};
+use atomos_encoding::codec::SoundCodec;
+use atomos_encoding::step::Step;
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::keys;
 use atomos_sound_recorder::preferences::{self, Choice};
-use atomos_sound_recorder::settings::{
-    self, AudioChannel, AudioProfile, AudioQuality, keys as key,
-};
+use atomos_sound_recorder::settings::{self, AudioChannel, keys as key};
 use atomos_sound_recorder::window::Window;
+use atomos_sound_recorder_model::encoding::{Channels, Encoding, FORMATS, STEPS};
 use atomos_sound_recorder_model::location;
-use atomos_sound_recorder_model::profile::{Channels, Profile, Quality};
 
 use super::{
     fixture, fresh_settings, golden, places, registered, said, scratch, settled, three, until,
@@ -283,62 +283,45 @@ fn schema_nicks(schema: &str, identifier: &str) -> Vec<String> {
         .collect()
 }
 
-/// The model's profiles and channels are the schema's nicks, in its order
-/// (the rulebook, R8.1).
+/// The schema's format and quality are the catalogue's words of the
+/// model's formats and steps, the machine's own choice first, and its
+/// channels the program's mirror's nicks, in its order (the rulebook,
+/// R8.1); each the default the model's.
 fn enumerations() {
     let schema = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.SoundRecorder.gschema.xml"),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut formats = vec![atomos_encoding::AUTOMATIC];
+    formats.extend(FORMATS.map(SoundCodec::word));
     assert_eq!(
-        nicks::<AudioProfile>(),
-        schema_nicks(&schema, "de.ts13.atomos.SoundRecorder.AudioProfile")
+        schema_nicks(&schema, "de.ts13.atomos.SoundRecorder.AudioFormat"),
+        formats
+    );
+    let mut steps = vec![atomos_encoding::AUTOMATIC];
+    steps.extend(STEPS.map(Step::word));
+    assert_eq!(
+        schema_nicks(&schema, "de.ts13.atomos.SoundRecorder.AudioQuality"),
+        steps
     );
     assert_eq!(
         nicks::<AudioChannel>(),
         schema_nicks(&schema, "de.ts13.atomos.SoundRecorder.AudioChannel")
     );
-    assert_eq!(
-        nicks::<AudioQuality>(),
-        schema_nicks(&schema, "de.ts13.atomos.SoundRecorder.AudioQuality")
-    );
-    // Each mirrored value is the model's of the same place.
-    let profiles = [
-        AudioProfile::Vorbis,
-        AudioProfile::Opus,
-        AudioProfile::Flac,
-        AudioProfile::Mp3,
-    ];
-    assert_eq!(profiles.map(Profile::from), Profile::ALL);
-    let qualities = [
-        AudioQuality::Speech,
-        AudioQuality::Standard,
-        AudioQuality::High,
-    ];
-    assert_eq!(qualities.map(Quality::from), Quality::ALL);
-    // The preferences' rows choose among exactly the schema's values.
-    let sorted = |choice: Choice| {
-        let mut nicks: Vec<String> = choice.nicks.iter().map(ToString::to_string).collect();
-        nicks.sort();
-        nicks
-    };
-    let mut profiles_nicks = nicks::<AudioProfile>();
-    profiles_nicks.sort();
-    let mut channels_nicks = nicks::<AudioChannel>();
-    channels_nicks.sort();
-    let mut quality_nicks = nicks::<AudioQuality>();
-    quality_nicks.sort();
-    assert_eq!(sorted(preferences::FORMAT), profiles_nicks);
-    assert_eq!(sorted(preferences::QUALITY), quality_nicks);
-    assert_eq!(sorted(preferences::CHANNELS), channels_nicks);
-    assert_eq!(Profile::from(AudioProfile::default()), Profile::default());
-    assert_eq!(Quality::from(AudioQuality::default()), Quality::default());
+    // The preferences' rows choose among exactly the schema's values, in
+    // its order.
+    let listed =
+        |choice: Choice| -> Vec<String> { choice.nicks.iter().map(ToString::to_string).collect() };
+    assert_eq!(listed(preferences::FORMAT), formats);
+    assert_eq!(listed(preferences::QUALITY), steps);
+    assert_eq!(listed(preferences::CHANNELS), nicks::<AudioChannel>());
     assert_eq!(AudioChannel::default(), AudioChannel::Automatic);
 }
 
 /// The channels follow the microphone where they are automatic, and the
-/// choice otherwise; the profile is read by its nick; the folder is the
-/// default where none is chosen or the chosen one is not of this computer.
+/// choice otherwise; the format and the step are read by their nicks; the
+/// folder is the default where none is chosen or the chosen one is not of
+/// this computer.
 fn read_settings() {
     for (count, channels) in [
         (None, Channels::Mono),
@@ -355,11 +338,45 @@ fn read_settings() {
         assert_eq!(AudioChannel::Stereo.resolved(count), Channels::Stereo);
     }
     let settings = fresh_settings();
-    assert_eq!(settings::audio_profile(&settings), AudioProfile::Opus);
-    settings
-        .set_string(key::AUDIO_PROFILE, "mp3")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(settings::audio_profile(&settings), AudioProfile::Mp3);
+    assert_eq!(
+        settings::encoding(&settings, Some(2)),
+        Encoding {
+            codec: SoundCodec::Opus,
+            step: Step::Standard,
+            channels: Channels::Stereo
+        },
+        "left to the machine: Opus at Standard, the microphone's channels"
+    );
+    let chosen = [
+        (
+            ("mp3", "best", "mono"),
+            (SoundCodec::Mp3, Step::Best, Channels::Mono),
+        ),
+        (
+            ("flac", "smallest", "stereo"),
+            (SoundCodec::Flac, Step::Smallest, Channels::Stereo),
+        ),
+    ];
+    for ((format, quality, channel), (codec, step, channels)) in chosen {
+        for (key, word) in [
+            (key::AUDIO_FORMAT, format),
+            (key::AUDIO_QUALITY, quality),
+            (key::AUDIO_CHANNEL, channel),
+        ] {
+            settings
+                .set_string(key, word)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        assert_eq!(
+            settings::encoding(&settings, Some(1)),
+            Encoding {
+                codec,
+                step,
+                channels
+            },
+            "{format} {quality} {channel}"
+        );
+    }
     assert_eq!(
         settings::microphone(&settings),
         (String::new(), String::new())

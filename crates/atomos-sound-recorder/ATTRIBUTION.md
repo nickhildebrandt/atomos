@@ -81,7 +81,8 @@ GPL-3.0-or-later with the rest.
   `skip-forward-symbolic.svg`); the rows show Adwaita's seek icons.
 - The `PULSE_PROP_*` environment, whose properties go on the capture's own
   element.
-- The M4A profile, which no setting reaches, and the `window-size` and
+- The M4A profile, which no setting reached (AAC is not offered: the
+  catalogue's patent-pool codec, roadmap M22.223), and the `window-size` and
   `window-position` keys, which nothing reads.
 - The GJS launcher, the GResource bundle, the screenshots and the release
   history.

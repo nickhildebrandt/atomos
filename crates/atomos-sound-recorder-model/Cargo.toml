@@ -6,9 +6,12 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written"
+description = "The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, encodings from the one catalogue, waveforms and the states of recording and playback ported, its waveform cache read and written"
 
 [dependencies]
+# The one catalogue of encodings: the formats, steps, encoders and muxers
+# a recording is made by (decision 0296).
+atomos-encoding = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.

@@ -14,15 +14,16 @@ use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::path::{self as way, CONVERTERS, Drawing, Memory, Shown};
 use atomos_encoding::codec::VideoCodec;
 use atomos_encoding::unit::Unit;
+use atomos_gstreamer::element::Unconfigured;
 use atomos_journal::Priority;
 use atomos_qr::{CharacterSet, Segment};
 use gstreamer::prelude::*;
 
 use super::{
     CODE, Error, Kept, LONGEST_SIDE_READ, PART_INDEX, PART_PARITY, PART_TOTAL, Read, STALL_FLOOR,
-    Span, TEXT, captured, codes_branch, codes_of, configured, conversion, decoder, downloader,
-    drawn, held, linked, made, needs_parser, played, plays, priority, shielded, shown, stall_bound,
-    stalled, turns_by, turns_on_card, withdrawn,
+    Span, TEXT, captured, codes_branch, codes_of, conversion, decoder, downloader, drawn, held,
+    linked, made, needs_parser, played, plays, priority, shielded, shown, stall_bound, stalled,
+    turns_by, turns_on_card, withdrawn,
 };
 use crate::codes::tests::{drawn as picture, symbol};
 use crate::codes::{Reasons, Unread};
@@ -326,60 +327,35 @@ fn a_card_s_encoder_is_fed_and_turned_by_the_post_processor_alone() {
     }
 }
 
+/// Verifies: R22.20. Technique: partition. Oracle: specification.
+///
+/// Each way the one maker refuses an element is the Camera's failure: an
+/// element no plugin has is a branch not built, with GStreamer's own
+/// words; a setting it cannot take is the setting unset, naming the
+/// element, the property and the value (the making itself is
+/// atomos-gstreamer's test).
 #[test]
-fn an_element_is_configured_with_its_settings_read_as_its_properties_types() {
-    atomos_gstreamer::start();
-    if let Err(error) = atomos_gstreamer::started() {
-        panic!("GStreamer does not start: {}", atomos_error::said(&error));
-    }
-    let queue = configured(
-        "queue",
-        &[
-            ("max-size-buffers", "3".to_owned()),
-            ("leaky", "downstream".to_owned()),
-            ("silent", "true".to_owned()),
-            ("max-size-time", "5".to_owned()),
-        ],
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(queue.property::<u32>("max-size-buffers"), 3);
-    assert!(queue.property::<bool>("silent"));
-    assert_eq!(queue.property::<u64>("max-size-time"), 5);
-    assert_eq!(
-        queue
-            .property_value("leaky")
-            .serialize()
-            .map(|text| text.to_string())
-            .ok()
-            .as_deref(),
-        Some("downstream")
-    );
-    match configured("queue", &[("nothing-of-a-queue", "1".to_owned())]) {
-        Err(Error::Unset {
+fn an_element_not_made_with_its_settings_is_the_camera_s_failure_of_the_same_words() {
+    let unset = Error::from(Unconfigured::Unset {
+        element: "queue",
+        property: "max-size-buffers",
+        value: "many".to_owned(),
+    });
+    assert_eq!(unset.to_string(), "queue takes no max-size-buffers of many");
+    assert!(matches!(
+        unset,
+        Error::Unset {
             element: "queue",
-            property: "nothing-of-a-queue",
-            value,
-        }) => assert_eq!(value, "1"),
-        other => panic!("{other:?}"),
-    }
-    match configured("queue", &[("max-size-buffers", "many".to_owned())]) {
-        Err(error @ Error::Unset { .. }) => {
-            assert_eq!(error.to_string(), "queue takes no max-size-buffers of many");
-        }
-        other => panic!("{other:?}"),
-    }
-    match configured("queue", &[("current-level-buffers", "1".to_owned())]) {
-        Err(Error::Unset {
-            property: "current-level-buffers",
+            property: "max-size-buffers",
             ..
-        }) => {}
-        other => panic!("a property only read is no setting: {other:?}"),
-    }
-    match configured("atomos-no-such-element", &[]) {
-        Err(Error::Built(error)) => {
-            let said = atomos_error::said(&error);
-            assert!(said.contains("atomos-no-such-element"), "{said}");
         }
+    ));
+    let missing = Error::from(Unconfigured::Made {
+        element: "atomos-no-such-element",
+        source: glib::BoolError::new("no such element", file!(), module_path!(), line!()),
+    });
+    match missing {
+        Error::Built(source) => assert_eq!(source.message.as_ref(), "no such element"),
         other => panic!("{other:?}"),
     }
 }

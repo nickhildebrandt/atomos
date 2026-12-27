@@ -26,6 +26,9 @@ pub(super) struct Capture {
     pub(super) _watch: Option<gstreamer::bus::BusWatchGuard>,
     /// The file it writes.
     pub(super) path: PathBuf,
+    /// For an MP3, the bytes its encoder took, and the bytes of one sample
+    /// of every channel: its Info frame says the samples.
+    pub(super) counted: Option<super::Counted>,
     /// Its peaks so far.
     pub(super) peaks: Vec<f32>,
     /// Whether it was cancelled: kept marked discarded when it ends.

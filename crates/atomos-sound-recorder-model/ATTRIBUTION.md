@@ -32,8 +32,8 @@ Davis.
 
 - `src/utils.ts` (Copyright 2013 Meg Ford) -> `clock` (`formatTime`) and
   `age` (`displayDateTime`).
-- `src/recorder.ts` (Copyright (c) 2013 Meg Ford) -> `profile` (the
-  encoding profiles and channels), `naming` (the next free name), `peaks`
+- `src/recorder.ts` (Copyright (c) 2013 Meg Ford) -> `encoding` (the
+  encodings, now the one catalogue's, and channels), `naming` (the next free name), `peaks`
   (a level's decibels as a peak), `recorder` (the states of
   `src/recorderWidget.ts` and which commands each allows).
 - `src/recording.ts` -> `peaks` (the waveform's cache, in a format of the

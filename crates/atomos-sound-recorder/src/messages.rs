@@ -8,11 +8,15 @@
 //! A message is the desktop's one message type, [`Message`] (CONTRIBUTING
 //! §5d rule 28), so that the program's messages, the model's and the kit's
 //! are looked up, listed and held to the translation template alike. The
-//! messages of the interface definitions are in `data/ui/`, and the model's
-//! in its own listing ([`atomos_sound_recorder_model::text::messages`]).
+//! messages of the interface definitions are in `data/ui/`, the model's in
+//! its own listing ([`atomos_sound_recorder_model::text::messages`]), and
+//! the catalogue of encodings' the preferences show in [`catalogue`].
 
 use atomos_desktop_kit::translation;
+use atomos_encoding::explanation::{self, Work};
+use atomos_encoding::step::Kind;
 use atomos_gettext::Message;
+use atomos_sound_recorder_model::encoding::{FORMATS, STEPS};
 use atomos_sound_recorder_model::text::Text;
 use atomos_sound_recorder_model::{age, naming};
 
@@ -185,6 +189,22 @@ pub fn all() -> Vec<Message> {
         FOLDER_SELECT,
         FOLDER_NOT_LOCAL,
     ]
+}
+
+/// The one catalogue of encodings' messages the preferences show
+/// ([`crate::preferences`]), in the order the template lists them: the
+/// machine's own choice, the labels and sentences of the steps offered,
+/// the sentences of the formats offered, and the facts of a sound -- its
+/// size a minute and its light work. The recommended format and step are
+/// among those offered.
+#[must_use]
+pub fn catalogue() -> Vec<Message> {
+    let mut catalogue = vec![explanation::AUTOMATIC];
+    catalogue.extend(STEPS.map(explanation::step_label));
+    catalogue.extend(STEPS.map(|step| explanation::step(Kind::Sound, step)));
+    catalogue.extend(FORMATS.map(explanation::sound_codec));
+    catalogue.extend([explanation::SIZE_MINUTE, Work::Light.message()]);
+    catalogue
 }
 
 /// `message`, translated.

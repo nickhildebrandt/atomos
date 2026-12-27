@@ -5,7 +5,6 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
-use atomos_sound_recorder_model::profile::Profile;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -15,7 +14,7 @@ use super::PeaksState;
 #[derive(Debug, Default, glib::Properties)]
 #[properties(wrapper_type = super::Recording)]
 pub struct Recording {
-    /// Its name: its file's, without the extension its profile gave it.
+    /// Its name: its file's, without the extension its format gave it.
     #[property(get, set = Self::set_name, explicit_notify)]
     pub(super) name: RefCell<String>,
     /// When its file was last modified, in microseconds since 1970.
@@ -31,8 +30,6 @@ pub struct Recording {
     pub(super) path: RefCell<PathBuf>,
     /// Its file's size in bytes.
     pub(super) size: Cell<u64>,
-    /// The profile of its content type.
-    pub(super) profile: Cell<Option<Profile>>,
     /// Its peaks, once read.
     pub(super) peaks: RefCell<Vec<f32>>,
 }

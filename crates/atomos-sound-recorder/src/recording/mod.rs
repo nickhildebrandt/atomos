@@ -2,9 +2,9 @@
 
 //! One recording, an item of the list (upstream's `Recording`,
 //! `src/recording.ts`): its file and name -- the file's name without the
-//! extension its profile gave it, which the list does not show (the port's
-//! D3) -- its modification time and size, its profile, its duration once
-//! discovered, and its waveform once read.
+//! extension its format gave it, which the list does not show (the port's
+//! D3) -- its modification time and size, its duration once discovered,
+//! and its waveform once read.
 //!
 //! Upstream asked the file system for its times and type synchronously as
 //! the item was made, and started a `Discoverer` -- a thread -- for each
@@ -17,7 +17,6 @@ use std::path::{Path, PathBuf};
 
 use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::peaks::Origin;
-use atomos_sound_recorder_model::profile::Profile;
 use glib::subclass::prelude::*;
 
 /// Where a recording's waveform stands.
@@ -40,19 +39,15 @@ glib::wrapper! {
 
 impl Recording {
     /// The recording at `path`, modified at `modified` (microseconds since
-    /// 1970), `size` bytes long, of `content_type`.
+    /// 1970), `size` bytes long.
     #[must_use]
-    pub fn new(path: &Path, origin: Origin, content_type: Option<&str>) -> Self {
+    pub fn new(path: &Path, origin: Origin) -> Self {
         let recording: Self = glib::Object::builder()
             .property("name", name_of(path))
             .property("modified", origin.modified)
             .build();
         recording.imp().path.replace(path.to_owned());
         recording.imp().size.set(origin.size);
-        recording
-            .imp()
-            .profile
-            .set(content_type.and_then(Profile::of_content_type));
         recording
     }
 
@@ -89,12 +84,6 @@ impl Recording {
             size: self.imp().size.get(),
             modified: self.modified(),
         }
-    }
-
-    /// The profile it was recorded in, where its type is one of them.
-    #[must_use]
-    pub fn profile(&self) -> Option<Profile> {
-        self.imp().profile.get()
     }
 
     /// Its peaks: none until they are read.

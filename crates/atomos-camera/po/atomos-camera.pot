@@ -180,6 +180,21 @@ msgstr ""
 msgid "A free format most computers and browsers play."
 msgstr ""
 
+msgid "Plays on every phone, computer and car radio."
+msgstr ""
+
+msgid "The best sound for its size; plays on most devices from recent years."
+msgstr ""
+
+msgid "Plays on every device, old ones too; larger files for the same sound."
+msgstr ""
+
+msgid "Keeps every detail of the sound; files many times larger."
+msgstr ""
+
+msgid "An older free format most computers play; larger files for the same sound."
+msgstr ""
+
 msgid "The smallest files; fine detail and fast movement look blocky."
 msgstr ""
 

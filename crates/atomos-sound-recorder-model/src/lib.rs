@@ -12,8 +12,9 @@
 //!   recording, the [`text`] of every message, untranslated;
 //! - what a recording is: its [`naming`] -- the next free name, whether a
 //!   name the person typed can be a file's, and the file's extension --
-//!   and its [`profile`], the container, codec, quality and channels it is
-//!   recorded in;
+//!   and its [`encoding`], the codec, quality step and channels it is
+//!   recorded in, the one catalogue of encodings', and the graph that
+//!   encodes it; an [`mp3`]'s first frame, which says its length;
 //! - where it goes: the [`location`] it is kept in (the microphone it
 //!   captures from is `atomos-microphones`', shared with the Camera);
 //! - its waveform: the [`peaks`] a level measured and the cache file they
@@ -30,12 +31,13 @@
 pub mod age;
 pub mod clock;
 pub mod deletions;
+pub mod encoding;
 pub mod listing;
 pub mod location;
+pub mod mp3;
 pub mod naming;
 pub mod peaks;
 pub mod playback;
-pub mod profile;
 pub mod recorder;
 pub mod text;
 pub mod waveform;

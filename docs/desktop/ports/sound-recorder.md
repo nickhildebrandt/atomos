@@ -52,7 +52,7 @@ the recording, the playback, the durations and the waveforms.
 | `src/main.ts` (34) | `main()` | app `main.rs` |
 | `src/application.ts` (197) | `Adw.Application`: directories, settings, `--version`, actions and keys, about dialog, `PULSE_PROP_*` environment | app `application.rs`, `keys.rs`, `places.rs`, `settings.rs`, `devices.rs` (the session's source, sink and device provider); new in the port: `meter.rs` (a microphone's level), `preferences/`; model `location.rs`; the session's sources in the shared crate `atomos-microphones` (`choice.rs`, `found.rs`, `provider/`), which the Camera uses too |
 | `src/window.ts` (254) | the window: empty, list or recorder page; the delete toasts and their undo; closing | app `window/`; model `deletions.rs` |
-| `src/recorder.ts` (343) | the capture pipeline (`pulsesrc ! audioconvert ! level ! encodebin ! filesink`), the encoding profiles, the next free name, the peaks | app `recorder/` (pipeline), model `profile.rs`, `naming.rs`, `peaks.rs`, `recorder.rs` (states) |
+| `src/recorder.ts` (343) | the capture pipeline (`pulsesrc ! audioconvert ! level ! encodebin ! filesink`), the encoding profiles, the next free name, the peaks | app `recorder/` (pipeline); model `encoding.rs` (the catalogue of encodings' formats and steps, and the explicit graph that replaces `encodebin`, decision 0296), `naming.rs`, `peaks.rs`, `recorder.rs` (states) |
 | `src/recorderWidget.ts` (211) | the recorder page: time, waveform, the `recorder.*` actions, the delete question | app `recorder_page/`, `window/` (the question) |
 | `src/recording.ts` (252) | one recording: file, name, times, duration (a `Discoverer` each), peaks and their cache, rename, delete, export | app `recording/` (the view model), `recording_list.rs` (durations, waveforms, caches, files); model `peaks.rs` (cache format) |
 | `src/recordingList.ts` (117) | the `Gio.ListStore` of recordings: enumeration, directory monitor, sorted insert | app `recording_list.rs`; model `listing.rs` |
@@ -80,15 +80,24 @@ undo. The program holds the GObject view models (`Recorder`, `Recording`,
 - **A recording** is a file in the folder the preferences choose,
   `Recordings` in the person's music directory by default (the owner's
   answer to Q10; upstream kept them in `$XDG_DATA_HOME/<id>/`, out of
-  sight, D2), named as the person named it with its profile's extension,
+  sight, D2), named as the person named it with its format's extension,
   which the list does not show (D3; upstream's had none), in one of four
-  profiles: Ogg Opus (the default, `.opus`), FLAC, Ogg Vorbis (`.ogg`),
-  MP3 (`recorder.ts:10-50`; the fifth, M4A, no setting can choose and is
-  dropped). MP3 is the codec's stream headed by a Xing frame, not upstream's
-  ID3 container, which only GStreamer's "bad" plugins mux (decision 0143).
-  A recording's type is read back by its content type, and only regular,
-  visible files of an audio type are listed (D9). Each lossy profile has
-  three steps of quality, FLAC one (measurement 0132).
+  formats, the one catalogue of encodings' (`atomos-encoding`, decision
+  0296): Ogg Opus (the recommended one, `.opus`), FLAC, Ogg Vorbis
+  (`.ogg`), MP3 (`recorder.ts:10-50`; the fifth, M4A, no setting can
+  choose and is dropped). MP3 is the codec's stream at 48 kHz headed by
+  an Info frame with LAME's tag, which the port writes itself, not
+  upstream's ID3 container, which only GStreamer's "bad" plugins mux
+  (decision 0143). Only regular, visible files of an audio
+  type are listed (D9). Each lossy format has three steps of quality, the
+  catalogue's Smallest, Standard and Best at decision 0143's values, FLAC
+  none (measurement 0132). The graph that encodes it is built element by
+  element from the catalogue's encoder and muxer, no `encodebin` (decision
+  0296 point 6), and every file is finished with its length to the
+  sample: FLAC's `STREAMINFO`, Ogg's last page, and MP3's Info frame,
+  written empty when the file is made and filled in place at the end
+  with the frames, the encoder's delay and the padding (fuzz target
+  `finish_mp3`).
 - **The waveform cache**: upstream writes the peaks as JSON to
   `$XDG_CACHE_HOME/<id>/<name>_data` (`recording.ts:136-137, 170-171`), keyed by the
   recording's name. The port writes its own binary file, which the model
@@ -120,7 +129,7 @@ undo. The program holds the GObject view models (`Recorder`, `Recording`,
 | Search | `GtkSearchBar` under the header bar with a `GtkSearchEntry`; its toggle (`edit-find-symbolic`) beside the main menu button, hidden at the compact width; a status page "No Results Found" | `win.search` Ctrl+F; typing, through the bar's key capture, while there are recordings and none is being made |
 | Row | name, age, the position while the player holds it (D4), duration; revealed: waveform (a spinner while it is read), delete, seek back, play/pause, seek forward, export and rename, or a menu with both where compact | `recording.play`, `recording.pause` (Space), `recording.seek-backward` B, `recording.seek-forward` N, `recording.rename` F2, `recording.delete` (Delete), `recording.export` Ctrl+S, `recording.save` (rename's confirm) |
 | Export | `GtkFileDialog` | |
-| Preferences | `AdwPreferencesDialog`, one page: "Microphone" (the combo row of the system default and the session's microphones, one chosen and unplugged kept as "… (not connected)"; "Input Level", a `GtkLevelBar` measured only while the dialog shows); "Recording" ("Preferred Format": Opus, FLAC, Vorbis, MP3; "Quality": Speech, Standard, High, insensitive for FLAC; "Audio Channel": Automatic, Mono, Stereo); "Location" ("Recordings Folder", its path, a button that chooses another in the file chooser and one that restores the default) | `app.preferences` Ctrl+, (the kit's) |
+| Preferences | `AdwPreferencesDialog`, one page: "Microphone" (the combo row of the system default and the session's microphones, one chosen and unplugged kept as "… (not connected)"; "Input Level", a `GtkLevelBar` measured only while the dialog shows); "Recording" ("Preferred Format": Automatic (recommended), Opus, FLAC, Vorbis, MP3; "Quality": Automatic (recommended), Smallest, Standard, Best, insensitive for FLAC -- both the kit's choice row, each choice explained by the catalogue of encodings' sentence and the size a minute takes (decision 0296); "Audio Channel": Automatic, Mono, Stereo); "Location" ("Recordings Folder", its path, a button that chooses another in the file chooser and one that restores the default) | `app.preferences` Ctrl+, (the kit's) |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
 | Help | the manual's page `desktop/sound-recorder`, installed on the machine, in the default browser (the kit's) | `app.help` F1 |
@@ -132,8 +141,10 @@ of the time's opacity (D10).
 ## 5. Settings
 
 `de.ts13.atomos.SoundRecorder`, path `/de/ts13/atomos/SoundRecorder/`:
-`audio-profile` (enum `vorbis`, `opus`, `flac`, `mp3`; default `opus`),
-`audio-quality` (`speech`, `standard`, `high`; default `standard`),
+`audio-format` (enum `automatic`, `opus`, `flac`, `vorbis`, `mp3`, the
+catalogue's words; default `automatic`, Opus; upstream's `audio-profile`),
+`audio-quality` (`automatic`, `smallest`, `standard`, `best`; default
+`automatic`, Standard),
 `audio-channel` (`automatic`, `mono`, `stereo`; default `automatic`),
 `microphone` (`(ss)`, the sound server's name of the source and its
 description; empty for the system default) and `recordings-folder` (a URI;
@@ -157,12 +168,15 @@ the application is unique, and a second start presents the first window.
 Upstream has no tests at all. The port writes them:
 
 - the model: unit and property tests of every module, the clock and age
-  tables as fixture rows against the upstream functions they port, and a
-  fuzz target `read_waveform` for the cache file;
+  tables as fixture rows against the upstream functions they port, and
+  fuzz targets `read_waveform` for the cache file and `finish_mp3` for an
+  MP3's frames read when its Info frame is filled;
 - the program: window tests on the harness's display, with a live test
   source (`audiotestsrc is-live=true`) for the microphone and a silent sink
   for the speakers; the recorder's own tests make a recording through the
-  real pipeline in each of the four profiles; reference pictures of the
+  real pipeline in each of the four formats, its graph held to the
+  catalogue's, and each file's length read back by the container's own
+  specification; reference pictures of the
   empty page, the list, an expanded row and the narrow window, in English
   and German, dark and high contrast; accessibility trees of those and of
   the recorder, the delete question, the shortcuts dialog and the
@@ -235,7 +249,9 @@ other language out, is the Calculator's (M12.7).
   that sets its own environment is R22.3's; the capture's role and icon go
   on `pulsesrc`'s own `stream-properties`.
 - **The M4A profile**: no setting reaches it (the schema's enumeration ends
-  at `mp3`), and AAC is a patent-pool codec, which DQ-2 is to decide.
+  at `mp3`), and AAC is a patent-pool codec; whether the Sound Recorder
+  offers it where the project consents (decision 0118) is roadmap
+  M22.223's open question.
 - **The `window-size` and `window-position` keys**: nothing reads them.
 - **Upstream's own skip icons**: R10.3 (D7).
 - **The waveform's colours by `lookup_color()`**: they are the widget's

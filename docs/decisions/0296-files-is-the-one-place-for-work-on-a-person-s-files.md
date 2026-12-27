@@ -5,7 +5,11 @@
 convertdesign, 2026-12-23, adapted by filesintake) · **Evidence:**
 [measurement 0211](../measurements/0211-sampled-size-estimates-and-two-pass-size-targets.md);
 the research blocks' reports `convertdesign-report.md` and
-`filesintake-report.md`
+`filesintake-report.md` · **Amends:**
+[0111](0111-the-sound-recorder-records-through-gstreamer.md) and
+[0143](0143-the-sound-recorder-s-capture-settings.md), the Sound
+Recorder's encoding (roadmap M22.223); the other amendments are listed
+below
 
 **Amends:**
 - roadmap M22.23: "the read-only parts of Disks folded in" no longer
@@ -29,7 +33,9 @@ the research blocks' reports `convertdesign-report.md` and
   and [0223](0223-the-camera-reaches-cameras-only-through-the-portal-and-pipewire.md)
   (their JPEG), once the picture writer's users move (M22.225);
   [0143](0143-the-sound-recorder-s-capture-settings.md) (the Sound
-  Recorder's encoding), once M22.223 lands.
+  Recorder's encoding) and
+  [0111](0111-the-sound-recorder-records-through-gstreamer.md) (its
+  point 1: an explicit graph, no `encodebin`), once M22.223 lands.
 - [0262](0262-apps-contribute-to-the-shell-as-declared-providers.md)'s
   first providers (02-fileactions item 4): the Archive Manager and "the
   converter's app" are no providers; Files declares "Convert…" as a file

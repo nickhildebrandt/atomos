@@ -496,4 +496,11 @@ impl SoundCodec {
             Self::Flac => None,
         }
     }
+
+    /// The bytes a minute of its sound takes at `step`, by its
+    /// [`Self::bitrate`]: what a choice's size is said by; none for FLAC.
+    #[must_use]
+    pub fn bytes_a_minute(self, step: Step) -> Option<u64> {
+        self.bitrate(step).map(|bits| u64::from(bits) * 60 / 8)
+    }
 }

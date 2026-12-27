@@ -108,7 +108,7 @@ fn a_file_carries_its_extension_and_is_shown_without_it() {
     assert_eq!(shown("notes.v2"), ("notes.v2", None));
     assert_eq!(shown("song.wav"), ("song.wav", None));
     assert_eq!(shown(".opus"), (".opus", None));
-    assert_eq!(EXTENSIONS, ["ogg", "opus", "flac", "mp3", "oga"]);
+    assert_eq!(EXTENSIONS, ["opus", "flac", "ogg", "mp3", "oga"]);
 }
 
 #[test]

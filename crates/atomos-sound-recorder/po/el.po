@@ -25,28 +25,7 @@ msgstr ""
 msgid "Preferred Format"
 msgstr "Προτιμώμενη μορφή"
 
-msgid "Opus"
-msgstr "Opus"
-
-msgid "FLAC"
-msgstr "FLAC"
-
-msgid "Vorbis"
-msgstr "Vorbis"
-
-msgid "MP3"
-msgstr "MP3"
-
 msgid "Quality"
-msgstr ""
-
-msgid "Speech"
-msgstr ""
-
-msgid "Standard"
-msgstr ""
-
-msgid "High"
 msgstr ""
 
 msgid "Audio Channel"
@@ -190,6 +169,50 @@ msgid "The name cannot be “.” or “..”"
 msgstr ""
 
 msgid "The name is too long"
+msgstr ""
+
+#. Translators: the choice that leaves a setting to the computer.
+msgid "Automatic (recommended)"
+msgstr ""
+
+msgctxt "quality step"
+msgid "Smallest"
+msgstr ""
+
+msgctxt "quality step"
+msgid "Standard"
+msgstr ""
+
+msgctxt "quality step"
+msgid "Best"
+msgstr ""
+
+msgid "Enough for speech; music sounds dull."
+msgstr ""
+
+msgid "Good for speech and music."
+msgstr ""
+
+msgid "Hardly told apart from the original; the largest sound."
+msgstr ""
+
+msgid "The best sound for its size; plays on most devices from recent years."
+msgstr ""
+
+msgid "Keeps every detail of the sound; files many times larger."
+msgstr ""
+
+msgid "An older free format most computers play; larger files for the same sound."
+msgstr ""
+
+msgid "Plays on every device, old ones too; larger files for the same sound."
+msgstr ""
+
+#. Translators: %s is a size, such as "45 MB".
+msgid "About %s a minute"
+msgstr ""
+
+msgid "Little work for the processor"
 msgstr ""
 
 msgid "Keyboard Shortcuts"
@@ -457,16 +480,16 @@ msgstr "Υποστηριζόμενες μορφές ήχου:"
 msgid "Ogg Vorbis, Opus, FLAC and MP3"
 msgstr ""
 
-msgid "Maps media types to audio encoder preset names."
-msgstr "Χαρτογραφεί τύπους πολυμέσων στα προκαθορισμένα ονόματα κωδικοποιητή ήχου."
+msgid "Recording format"
+msgstr ""
 
-msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
-msgstr "Χαρτογραφεί τύπους πολυμέσων στα προκαθορισμένα ονόματα κωδικοποιητή ήχου. Αν δεν υπάρχει ρυθμισμένη χαρτογράφηση, θα χρησιμοποιηθούν οι προεπιλεγμένες ρυθμίσεις κωδικοποιητή."
+msgid "The format a recording is made in, or automatic for the recommended one, Opus."
+msgstr ""
 
 msgid "Recording quality"
 msgstr ""
 
-msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgid "The quality step a recording's sound is encoded at, or automatic for the recommended one, standard. FLAC, which is lossless, has none."
 msgstr ""
 
 msgid "Available channels"

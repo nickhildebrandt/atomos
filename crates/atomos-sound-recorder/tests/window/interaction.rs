@@ -10,6 +10,7 @@
 use std::path::Path;
 
 use adw::prelude::*;
+use atomos_desktop_kit::choice_row::ChoiceRow;
 use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::{about, window_state};
 use atomos_desktop_testkit::harness::Test;
@@ -17,9 +18,8 @@ use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 use atomos_sound_recorder::application::PROGRAM;
 use atomos_sound_recorder::preferences::{self, Preferences};
 use atomos_sound_recorder::recorder::Status;
-use atomos_sound_recorder::settings::{AudioChannel, AudioProfile, AudioQuality, keys as setting};
+use atomos_sound_recorder::settings::keys as setting;
 use atomos_sound_recorder::window::{self, Window};
-use atomos_sound_recorder_model::profile::Profile;
 
 use super::recording::{finished, kept, started, undo_clicked};
 use super::rows::opened;
@@ -321,8 +321,10 @@ fn recorder_keys() {
 }
 
 /// Preferences shows the format, the quality and the channels the settings
-/// hold; a choice is written at once and is the next recording's, a change
-/// from elsewhere shows, and the quality is not offered for FLAC.
+/// hold, the machine's own choice first, each format and step explained by
+/// the catalogue's sentence and the size a minute takes at the other's
+/// choice; a choice is written at once and is the next recording's, a
+/// change from elsewhere shows, and the quality is not offered for FLAC.
 fn preferences_chosen() {
     let settings = fresh_settings();
     let root = scratch("preferences-");
@@ -370,36 +372,112 @@ fn preferences_chosen() {
     let [(format, _), (quality, _), (channels, _)] = dialog.rows();
     assert_eq!(
         (format.selected(), quality.selected(), channels.selected()),
-        (0, 1, 0),
-        "Opus, Standard, Automatic"
+        (0, 0, 0),
+        "each left to the machine"
     );
+    explained_as_the_catalogue_says(&format, &quality);
     assert!(quality.is_sensitive());
-    quality.set_selected(2);
-    assert_eq!(settings.string(setting::AUDIO_QUALITY), "high");
-    assert_eq!(window.audio_quality(), AudioQuality::High);
-    format.set_selected(1);
+    quality.set_selected(3);
+    assert_eq!(settings.string(setting::AUDIO_QUALITY), "best");
+    settled();
+    assert_eq!(
+        quality.selected(),
+        3,
+        "the choice stays chosen as the rows are offered anew"
+    );
+    assert_eq!(
+        explained(&format)[1],
+        format!(
+            "Opus: The best sound for its size; plays on most devices from recent years.\nAbout 1.2\u{a0}MB a minute \u{b7} {LIGHT}"
+        ),
+        "a step changes every format's size"
+    );
+    format.set_selected(2);
     channels.set_selected(1);
-    assert_eq!(settings.string(setting::AUDIO_PROFILE), "flac");
+    assert_eq!(settings.string(setting::AUDIO_FORMAT), "flac");
     assert_eq!(settings.string(setting::AUDIO_CHANNEL), "mono");
-    assert_eq!(window.audio_profile(), AudioProfile::Flac);
-    assert_eq!(window.audio_channel(), AudioChannel::Mono);
+    settled();
+    assert_eq!(format.selected(), 2);
     assert!(!quality.is_sensitive(), "FLAC has no steps");
+    assert_eq!(
+        explained(&quality)[3],
+        format!("Best: Hardly told apart from the original; the largest sound.\n{LIGHT}"),
+        "a lossless sound's size is its own"
+    );
     settings
-        .set_string(setting::AUDIO_PROFILE, "mp3")
+        .set_string(setting::AUDIO_FORMAT, "mp3")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
-    assert_eq!(format.selected(), 3, "MP3");
+    assert_eq!(format.selected(), 4, "MP3");
     assert!(quality.is_sensitive());
-    format.set_selected(1);
+    format.set_selected(2);
     dialog.close();
     settled();
     started(&window);
     act(&window, "recorder.stop", None);
     kept(&window);
     let recording = &window.recordings().recordings()[0];
-    assert_eq!(recording.profile(), Some(Profile::Flac));
+    assert_eq!(recording.extension().as_deref(), Some("flac"));
     fresh_settings();
     window.destroy();
+}
+
+/// Each choice of `row`, an explaining row, as the row shows it: its label,
+/// its sentence and its facts.
+fn explained(row: &adw::ComboRow) -> Vec<String> {
+    row.downcast_ref::<ChoiceRow>()
+        .unwrap_or_else(|| panic!("an explaining row"))
+        .choices()
+        .iter()
+        .map(|choice| format!("{}: {}", choice.label, choice.explanation()))
+        .collect()
+}
+
+/// The work a sound gives the processor, as each choice's facts say it.
+const LIGHT: &str = "Little work for the processor";
+
+/// The format's and the quality's choices, each left to the machine, are
+/// explained by the catalogue's sentences and its sizes: Opus's 96 kbit/s
+/// at the recommended step, a minute of each step's rate.
+fn explained_as_the_catalogue_says(format: &adw::ComboRow, quality: &adw::ComboRow) {
+    let work = LIGHT;
+    // The catalogue's sentences, and its sizes: Opus's 96 kbit/s at the
+    // recommended step, a minute of each step's rate.
+    assert_eq!(
+        explained(format),
+        [
+            format!(
+                "Automatic (recommended): The best sound for its size; plays on most devices from recent years.\nAbout 720.0\u{a0}kB a minute \u{b7} {work}"
+            ),
+            format!(
+                "Opus: The best sound for its size; plays on most devices from recent years.\nAbout 720.0\u{a0}kB a minute \u{b7} {work}"
+            ),
+            format!("FLAC: Keeps every detail of the sound; files many times larger.\n{work}"),
+            format!(
+                "Vorbis: An older free format most computers play; larger files for the same sound.\nAbout 1.2\u{a0}MB a minute \u{b7} {work}"
+            ),
+            format!(
+                "MP3: Plays on every device, old ones too; larger files for the same sound.\nAbout 1.2\u{a0}MB a minute \u{b7} {work}"
+            ),
+        ]
+    );
+    assert_eq!(
+        explained(quality),
+        [
+            format!(
+                "Automatic (recommended): Good for speech and music.\nAbout 720.0\u{a0}kB a minute \u{b7} {work}"
+            ),
+            format!(
+                "Smallest: Enough for speech; music sounds dull.\nAbout 240.0\u{a0}kB a minute \u{b7} {work}"
+            ),
+            format!(
+                "Standard: Good for speech and music.\nAbout 720.0\u{a0}kB a minute \u{b7} {work}"
+            ),
+            format!(
+                "Best: Hardly told apart from the original; the largest sound.\nAbout 1.2\u{a0}MB a minute \u{b7} {work}"
+            ),
+        ]
+    );
 }
 
 /// Over a window that is not the Sound Recorder's, the preferences show

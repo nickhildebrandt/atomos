@@ -11,25 +11,38 @@
 //!   where it is not connected, so that unplugging it does not undo the
 //!   choice -- and its level, measured only while the dialog is shown
 //!   ([`crate::meter`]);
-//! - **Recording**: the format, Opus first as the default and FLAC, the
-//!   lossless one, second; the quality, which FLAC has no steps of; and the
-//!   channels, automatic by default (the owner's answer to Q11);
+//! - **Recording**: the format and the quality, each "Automatic
+//!   (recommended)" first and then the one catalogue of encodings' choices
+//!   (`atomos_encoding`; decision 0296, roadmap M22.223) -- the formats
+//!   Opus, FLAC, Vorbis and MP3, the steps Smallest, Standard and Best --
+//!   each explained beside it by its effect on the sound and the size a
+//!   minute takes, in the kit's choice row
+//!   ([`atomos_desktop_kit::choice_row`]) as the Camera's encodings are
+//!   (the owner, 2026-12-24 01:45, D-20261224-0145-3); the quality not for
+//!   FLAC, which is lossless; and the channels, automatic by default (the
+//!   owner's answer to Q11);
 //! - **Location**: the folder, `Recordings` in the music folder by default
 //!   (the owner's answer to Q10), another chosen in the file chooser, and
 //!   the default restored by its button.
 //!
-//! A combo row chooses one of a setting's values: [`Choice`] names the
-//! row's items' values, the schema's nicks in the row's order, and the row
-//! is bound to its key both ways, so that a choice is written the moment
-//! it is made (R8.3) and a change from elsewhere shows. The microphone and
-//! the folder are no enumerations, and are written by their rows' code.
+//! The format and the quality are written the moment a person chooses
+//! (R8.3), and offered anew, each choice explained again, when either
+//! changes -- a format changes every step's size, a step every format's;
+//! a change from elsewhere shows. The channels' combo row is bound to its
+//! key both ways: [`Choice`] names its items' values, the schema's nicks
+//! in the row's order. The microphone and the folder are no enumerations,
+//! and are written by their rows' code.
 
 mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::choice_row::{self, ChoiceRow};
+use atomos_encoding::codec::SoundCodec;
+use atomos_encoding::explanation::{self, AUTOMATIC, Explanation, Size, Work};
+use atomos_encoding::step::{Kind, Step};
 use atomos_microphones::Microphones;
-use atomos_sound_recorder_model::profile::Profile;
+use atomos_sound_recorder_model::encoding::{Channels, Encoding, FORMATS, RECOMMENDED, STEPS};
 use atomos_sound_recorder_model::text::Text;
 
 use crate::devices::Devices;
@@ -55,17 +68,19 @@ pub struct Choice {
     pub nicks: &'static [&'static str],
 }
 
-/// The format: Opus, the default, then FLAC, the lossless one, then the
-/// older Vorbis and MP3.
+/// The format: the machine's own choice, then Opus, the recommended one,
+/// FLAC, the lossless one, and the older Vorbis and MP3 -- the catalogue's
+/// words of [`FORMATS`].
 pub const FORMAT: Choice = Choice {
-    key: keys::AUDIO_PROFILE,
-    nicks: &["opus", "flac", "vorbis", "mp3"],
+    key: keys::AUDIO_FORMAT,
+    nicks: &[atomos_encoding::AUTOMATIC, "opus", "flac", "vorbis", "mp3"],
 };
 
-/// The quality: from the smallest files to the largest.
+/// The quality: the machine's own choice, then from the smallest files to
+/// the largest -- the catalogue's words of [`STEPS`].
 pub const QUALITY: Choice = Choice {
     key: keys::AUDIO_QUALITY,
-    nicks: &["speech", "standard", "high"],
+    nicks: &[atomos_encoding::AUTOMATIC, "smallest", "standard", "best"],
 };
 
 /// The channels: automatic, the default, then mono, the fewer.
@@ -85,12 +100,10 @@ impl Preferences {
         let imp = preferences.imp();
         let _ = imp.sources.set(microphones.clone());
         imp.devices.set(devices);
-        for (row, choice) in preferences.rows() {
-            bound(settings, &row, choice);
-        }
+        bound(settings, &imp.channels, CHANNELS);
         preferences.follow(settings, microphones);
         preferences.fill();
-        preferences.stepped();
+        preferences.explain();
         preferences.placed();
         preferences
     }
@@ -100,8 +113,8 @@ impl Preferences {
     pub fn rows(&self) -> [(adw::ComboRow, Choice); 3] {
         let imp = self.imp();
         [
-            (imp.format.get(), FORMAT),
-            (imp.quality.get(), QUALITY),
+            (imp.format.get().upcast(), FORMAT),
+            (imp.quality.get().upcast(), QUALITY),
             (imp.channels.get(), CHANNELS),
         ]
     }
@@ -144,8 +157,9 @@ impl Preferences {
     }
 
     /// Follows the settings and the microphones where no binding can: the
-    /// microphone row's items, the quality's sensitivity, the folder's
-    /// row, and the meter; and the rows' own choices.
+    /// microphone row's items, the format's and the quality's choices and
+    /// explanations, the folder's row, and the meter; and the rows' own
+    /// choices.
     fn follow(&self, settings: &gio::Settings, microphones: &Microphones) {
         let imp = self.imp();
         let changed = settings.connect_changed(
@@ -158,7 +172,7 @@ impl Preferences {
                         preferences.fill();
                         preferences.measure();
                     }
-                    keys::AUDIO_PROFILE => preferences.stepped(),
+                    keys::AUDIO_FORMAT | keys::AUDIO_QUALITY => preferences.explain(),
                     keys::RECORDINGS_FOLDER => preferences.placed(),
                     _ => {}
                 }
@@ -181,6 +195,13 @@ impl Preferences {
             self,
             move |row| preferences.chosen(row.selected())
         ));
+        for (row, choice) in [(&*imp.format, FORMAT), (&*imp.quality, QUALITY)] {
+            row.connect_selected_notify(glib::clone!(
+                #[weak(rename_to = preferences)]
+                self,
+                move |row| preferences.written(row, choice)
+            ));
+        }
         imp.choose_folder.connect_clicked(glib::clone!(
             #[weak(rename_to = preferences)]
             self,
@@ -251,10 +272,64 @@ impl Preferences {
             .set(keys::MICROPHONE, (name.as_str(), description.as_str()));
     }
 
-    /// Makes the quality row sensitive where the format has steps.
-    fn stepped(&self) {
-        let profile: Profile = settings::audio_profile(&self.settings()).into();
-        self.imp().quality.set_sensitive(profile.has_steps());
+    /// Writes the nick of `row`'s item a person chose to `choice`'s key;
+    /// nothing while the rows are being made.
+    fn written(&self, row: &ChoiceRow, choice: Choice) {
+        if self.imp().filling.get() {
+            return;
+        }
+        let nick = usize::try_from(row.selected())
+            .ok()
+            .and_then(|place| choice.nicks.get(place))
+            .copied()
+            .unwrap_or(atomos_encoding::AUTOMATIC);
+        // A key of the schema, whose enumeration holds every nick.
+        let _ = self.settings().set_string(choice.key, nick);
+    }
+
+    /// Offers the formats and the steps, each explained by what it does
+    /// and the size a minute of it takes at the other's choice, the ones
+    /// the settings hold selected; the quality only for a format that has
+    /// steps.
+    fn explain(&self) {
+        let imp = self.imp();
+        let settings = self.settings();
+        let format = settings.string(keys::AUDIO_FORMAT);
+        let quality = settings.string(keys::AUDIO_QUALITY);
+        // The catalogue says one size a minute whatever the channels.
+        let chosen = Encoding::chosen(&format, &quality, Channels::default());
+        let of_format = |codec: SoundCodec| Explanation {
+            effect: explanation::sound_codec(codec),
+            size: codec.bytes_a_minute(chosen.step).map(Size::Minute),
+            work: Some(Work::Light),
+        };
+        let of_step = |step: Step| Explanation {
+            effect: explanation::step(Kind::Sound, step),
+            size: chosen.codec.bytes_a_minute(step).map(Size::Minute),
+            work: Some(Work::Light),
+        };
+        let mut formats = vec![explained(&translated(AUTOMATIC), &of_format(RECOMMENDED))];
+        formats.extend(
+            FORMATS
+                .into_iter()
+                .map(|codec| explained(codec.named(), &of_format(codec))),
+        );
+        let mut steps = vec![explained(
+            &translated(AUTOMATIC),
+            &of_step(Step::recommended(Kind::Sound)),
+        )];
+        steps.extend(
+            STEPS
+                .into_iter()
+                .map(|step| explained(&translated(explanation::step_label(step)), &of_step(step))),
+        );
+        imp.filling.set(true);
+        imp.format
+            .set_choices(&formats, place(FORMAT, format.as_str()));
+        imp.quality
+            .set_choices(&steps, place(QUALITY, quality.as_str()));
+        imp.filling.set(false);
+        imp.quality.set_sensitive(!chosen.codec.lossless());
     }
 
     /// Shows the folder the settings choose, and the reset button where
@@ -377,4 +452,22 @@ fn bound(settings: &gio::Settings, row: &adw::ComboRow, choice: Choice) {
             nicks.get(position).map(ToVariant::to_variant)
         })
         .build();
+}
+
+/// `explanation`'s choice labelled `label`: its sentence and its facts
+/// translated in the program's domain, a size as `GLib` writes it.
+fn explained(label: &str, explanation: &Explanation) -> choice_row::Choice {
+    let facts = explanation.facts(translated, |bytes| glib::format_size(bytes).to_string());
+    choice_row::Choice::new(label, &translated(explanation.effect), facts.as_deref())
+}
+
+/// The place of the item of `choice` whose nick is `nick`: the first, the
+/// machine's own choice, where none is.
+fn place(choice: Choice, nick: &str) -> u32 {
+    choice
+        .nicks
+        .iter()
+        .position(|known| *known == nick)
+        .and_then(|place| u32::try_from(place).ok())
+        .unwrap_or(0)
 }

@@ -13,12 +13,14 @@
 //! then refuses is the program's to say.
 //!
 //! Upstream's files had no extension, so that no other program knew them
-//! for sound (#146). Here a recording's file carries its profile's
+//! for sound (#146). Here a recording's file carries its format's
 //! extension ([`file_name`]), which the list does not show ([`shown`]),
 //! and a rename keeps it (the port's D3).
 
+use atomos_encoding::container::Format;
 use atomos_gettext::Message;
 
+use crate::encoding::FORMATS;
 use crate::text::Text;
 
 /// The longest name a file of the recordings directory may have, in bytes:
@@ -144,11 +146,17 @@ pub fn taken<S: AsRef<str>>(name: &str, own: &str, files: &[S]) -> bool {
         .any(|file| file != own && shown(file).0 == name)
 }
 
-/// The extensions a recording's name is shown without: every profile's
-/// and `oga`, the other of Ogg's audio. A name with another extension --
-/// `notes.v2` -- is shown whole, so that nothing a person typed is taken
-/// for an extension.
-pub const EXTENSIONS: [&str; 5] = ["ogg", "opus", "flac", "mp3", "oga"];
+/// The extensions a recording's name is shown without: every offered
+/// format's ([`FORMATS`], in its order) and `oga`, the other of Ogg's
+/// audio. A name with another extension -- `notes.v2` -- is shown whole,
+/// so that nothing a person typed is taken for an extension.
+pub const EXTENSIONS: [&str; FORMATS.len() + 1] = [
+    Format::sound(FORMATS[0]).extension(),
+    Format::sound(FORMATS[1]).extension(),
+    Format::sound(FORMATS[2]).extension(),
+    Format::sound(FORMATS[3]).extension(),
+    "oga",
+];
 
 /// The file name of a recording named `name` with `extension`, or the name
 /// alone where it has none.

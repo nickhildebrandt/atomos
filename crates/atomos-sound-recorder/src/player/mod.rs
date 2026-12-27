@@ -546,7 +546,6 @@ mod tests {
                     size: 0,
                     modified: 0,
                 },
-                None,
             );
             let player = super::Player::new(crate::devices::Devices {
                 source: crate::devices::microphone,

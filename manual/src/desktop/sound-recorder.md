@@ -104,22 +104,36 @@ while Preferences is open, and only then.
 
 ## Choose the format and quality
 
+**Preferred Format** and **Quality** start at **Automatic
+(recommended)**, which leaves the choice to Sound Recorder, which then
+records Opus at Standard. Under each setting, and beside each choice in its list, one
+sentence says what the choice does, followed by the size a minute of
+sound takes in it and the work it gives the processor. The steps and
+sentences are the same as Camera's.
+
 | Format | What it is |
 | --- | --- |
-| Opus | Opus in an Ogg file: small, for speech and music; the format at first |
-| FLAC | Lossless: every sample as recorded, in larger files |
-| Vorbis | Vorbis in an Ogg file: an older compressed format |
-| MP3 | MPEG-1 Layer III: compressed, played almost everywhere |
+| Opus | Opus in an Ogg file (`.opus`): the best sound for its size, for speech and music |
+| FLAC | Lossless: every sample as recorded, in larger files (`.flac`) |
+| Vorbis | Vorbis in an Ogg file (`.ogg`): an older free format |
+| MP3 | MPEG-1 Layer III (`.mp3`): plays on every device, old ones too |
 
 **Quality** sets how much a compressed format keeps:
 
 | Quality | Opus | Vorbis | MP3 | For |
 | --- | --- | --- | --- | --- |
-| Speech | 32 kbit/s | quality 2 | V7 | a voice: the smallest files |
-| Standard | 96 kbit/s | quality 5 | V4 | speech and music; the quality at first |
-| High | 160 kbit/s | quality 8 | V0 | music: the largest files |
+| Smallest | 32 kbit/s | quality 2 | V7 | a voice: the smallest files |
+| Standard | 96 kbit/s | quality 5 | V4 | speech and music |
+| Best | 160 kbit/s | quality 8 | V0 | music: the largest files |
 
-FLAC keeps every sample at any quality, so the row is not offered for it.
+FLAC keeps every sample at any quality, so the row cannot be changed for
+it.
+
+A finished recording says its exact length, in every format, so players
+show it and can jump anywhere in it. A recording cut off -- Sound Recorder stopped by the
+system, or the computer losing power -- keeps the sound it had written
+and plays, but its length may show as unknown until a program rewrites
+the file.
 
 **Audio Channel** is **Automatic** at first: two channels for a stereo
 microphone, one of exactly two channels, and one channel for every other

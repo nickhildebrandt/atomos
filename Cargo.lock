@@ -1390,6 +1390,7 @@ dependencies = [
  "gstreamer",
  "gstreamer-pbutils",
  "gstreamer-video",
+ "thiserror",
 ]
 
 [[package]]
@@ -2952,6 +2953,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
+ "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
  "atomos-gstreamer",
@@ -2975,6 +2977,7 @@ dependencies = [
 name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-encoding",
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",

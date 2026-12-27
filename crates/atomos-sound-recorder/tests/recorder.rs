@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The recorder without a window: a live test tone recorded through the
-//! real pipeline in every profile, step and layout of channels, from the
+//! real pipeline in every format, step and layout of channels, from the
 //! microphone asked for, paused and resumed, stopped and kept, cancelled
 //! and kept to be deleted, and every way it fails said; a source that
 //! lost its sound server replaced, the recording and the level going on,
@@ -9,6 +9,8 @@
 //! tests' device provider lists them.
 
 mod common;
+#[path = "recorder/finished.rs"]
+mod finished;
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
@@ -17,27 +19,29 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_desktop_testkit::main_loop::ran_on;
+use atomos_encoding::codec::SoundCodec;
+use atomos_encoding::step::Step;
 use atomos_microphones::choice::Unavailable;
 use atomos_microphones::{Captured, Microphones};
 use atomos_sound_recorder::devices::Devices;
 use atomos_sound_recorder::meter::Meter;
-use atomos_sound_recorder::recorder::{Encoding, Error, Recorder, Status};
-use atomos_sound_recorder_model::profile::{Channels, Profile, Quality, Value};
+use atomos_sound_recorder::recorder::{Error, Recorder, Status};
+use atomos_sound_recorder_model::encoding::{Channels, Encoding, FORMATS, STEPS};
 use atomos_sound_recorder_model::recorder::{Command, State};
 use atomos_testkit::timeout::Timeout;
 use gio::prelude::*;
 
 use common::elements::{
-    TONE, asked, kept, kept_tone, no_source, posted, silence, tone, unreadable,
+    TONE, asked, kept, kept_tone, last_kept, no_source, posted, silence, tone, unreadable,
 };
 use common::files::chmod;
 use common::provider::{self, Plugged};
 
-/// A recording in `profile` and `channels`, at the standard quality.
-fn encoding(profile: Profile, channels: Channels) -> Encoding {
+/// A recording in `codec` and `channels`, at the standard step.
+fn encoding(codec: SoundCodec, channels: Channels) -> Encoding {
     Encoding {
-        profile,
-        quality: Quality::Standard,
+        codec,
+        step: Step::Standard,
         channels,
     }
 }
@@ -119,13 +123,13 @@ fn recordings_place() -> tempfile::TempDir {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// Records `peaks` peaks of the tone in `profile`, stops, and returns what
+/// Records `peaks` peaks of the tone in `codec`, stops, and returns what
 /// was kept.
 fn recorded(
     context: &glib::MainContext,
     recorder: &Recorder,
     place: &Path,
-    profile: Profile,
+    codec: SoundCodec,
     peaks: usize,
 ) -> atomos_sound_recorder::recorder::Kept {
     let counted = std::rc::Rc::new(std::cell::Cell::new(0_usize));
@@ -140,7 +144,7 @@ fn recorded(
         TONE,
         None,
         place,
-        encoding(profile, Channels::Mono),
+        encoding(codec, Channels::Mono),
         "Recording %d",
     );
     awaited(context, "the peaks", || counted.get() >= peaks);
@@ -154,21 +158,28 @@ fn recorded(
     });
     recorder
         .take_kept()
-        .unwrap_or_else(|| panic!("{profile:?}: nothing kept"))
+        .unwrap_or_else(|| panic!("{codec:?}: nothing kept"))
 }
 
+/// Verifies: R22.20, R22.18. Technique: partition. Oracle: reference.
+///
+/// Decision 0143 point 6, on every format the recorder offers: the file is
+/// named with its format's extension, the system's content sniffing names
+/// it as its format, and `GStreamer`'s discoverer reads a stream of the
+/// format's codec's caps and a length from it.
 #[test]
-fn every_profile_records_a_file_of_its_type() {
+fn every_format_records_a_file_of_its_type() {
     on_context(|context| {
         let place = recordings_place();
         let recorder = Recorder::new();
-        for (profile, number) in Profile::ALL.into_iter().zip(1..) {
-            let kept = recorded(context, &recorder, place.path(), profile, 5);
+        for (codec, number) in FORMATS.into_iter().zip(1..) {
+            let format = encoding(codec, Channels::Mono).format();
+            let kept = recorded(context, &recorder, place.path(), codec, 5);
             assert_eq!(
                 kept.path,
                 place
                     .path()
-                    .join(format!("Recording {number}.{}", profile.extension()))
+                    .join(format!("Recording {number}.{}", format.extension()))
             );
             assert!(!kept.discarded);
             assert!(kept.peaks.len() >= 5);
@@ -179,83 +190,189 @@ fn every_profile_records_a_file_of_its_type() {
                     gio::Cancellable::NONE,
                 )
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            assert!(info.size() > 0, "{profile:?}: the file is empty");
-            assert_eq!(
-                info.content_type().as_deref(),
-                Some(profile.content_type()),
-                "{profile:?}"
-            );
-            let discoverer = gstreamer_pbutils::Discoverer::new(
-                gstreamer::ClockTime::from_seconds(Timeout::Answer.duration().as_secs()),
-            )
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            let info = discoverer
-                .discover_uri(&gio::File::for_path(&kept.path).uri())
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert!(info.size() > 0, "{codec:?}: the file is empty");
+            // shared-mime-info's names, which sniff the codec in Ogg.
+            let sniffed = match codec {
+                SoundCodec::Opus => "audio/x-opus+ogg",
+                SoundCodec::Vorbis => "audio/x-vorbis+ogg",
+                SoundCodec::Flac | SoundCodec::Mp3 | SoundCodec::Aac => format.media_type(),
+            };
+            assert_eq!(info.content_type().as_deref(), Some(sniffed), "{codec:?}");
+            let info = discovered(&kept.path);
             assert!(
                 info.duration()
                     .is_some_and(|duration| duration.nseconds() > 0),
-                "{profile:?}: the file says how long it is"
+                "{codec:?}: the file says how long it is"
             );
+            let streams: Vec<String> = info
+                .audio_streams()
+                .iter()
+                .filter_map(gstreamer_pbutils::prelude::DiscovererStreamInfoExt::caps)
+                .filter_map(|caps| {
+                    caps.structure(0)
+                        .map(|structure| structure.name().to_string())
+                })
+                .collect();
+            assert_eq!(streams, [codec.caps()], "{codec:?}");
         }
         assert!(recorder.take_failure().is_none());
     });
 }
 
-/// The value `element`'s property `name` has, as the model writes it: an
-/// enumeration's by its number.
-fn setting(element: &gstreamer::Element, name: &str) -> Value {
-    use glib::prelude::ObjectExt;
-    let value = element.property_value(name);
-    if let Ok(real) = value.get::<f32>() {
-        return Value::Real(real);
-    }
-    if let Ok(integer) = value.get::<i32>() {
-        return Value::Integer(integer);
-    }
-    let (_, chosen) = glib::EnumValue::from_value(&value)
-        .unwrap_or_else(|| panic!("{name} is no number of the model's"));
-    Value::Integer(chosen.value())
+/// What GStreamer's discoverer reads of the file at `path`.
+fn discovered(path: &Path) -> gstreamer_pbutils::DiscovererInfo {
+    gstreamer_pbutils::Discoverer::new(gstreamer::ClockTime::from_seconds(
+        Timeout::Answer.duration().as_secs(),
+    ))
+    .and_then(|discoverer| discoverer.discover_uri(&gio::File::for_path(path).uri()))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// The pipeline the kept tone of the recording just started is in, once
+/// the recording's file is made and its graph built: the first source
+/// kept after `before`, the one kept before the start.
+fn graph_of(context: &glib::MainContext, before: Option<&gstreamer::Element>) -> gstreamer::Bin {
+    use gstreamer::prelude::*;
+    let found = std::cell::RefCell::new(None);
+    awaited(context, "the recording's graph", || {
+        if let Some(source) = last_kept().filter(|source| Some(source) != before) {
+            found.replace(source.parent().and_downcast::<gstreamer::Bin>());
+        }
+        found.borrow().is_some()
+    });
+    found
+        .take()
+        .unwrap_or_else(|| panic!("the source is in no pipeline"))
+}
+
+/// The name of the factory that made `element`.
+fn factory_of(element: &gstreamer::Element) -> String {
+    use gstreamer::prelude::*;
+    element
+        .factory()
+        .map_or_else(String::new, |factory| factory.name().to_string())
+}
+
+/// The elements of `pipeline` from its source along its links: the
+/// capture's, then the graph's, then the file's.
+fn linked(pipeline: &gstreamer::Bin, source: &gstreamer::Element) -> Vec<gstreamer::Element> {
+    use gstreamer::prelude::*;
+    let mut linked = Vec::new();
+    let mut at = Some(source.clone());
+    while let Some(element) = at {
+        linked.push(element.clone());
+        at = element
+            .static_pad("src")
+            .and_then(|pad| pad.peer())
+            .and_then(|peer| peer.parent_element());
+        assert!(
+            at.as_ref()
+                .is_none_or(|next| next.parent().as_ref() == Some(pipeline.upcast_ref())),
+            "a link leaves the pipeline"
+        );
+    }
+    linked
+}
+
+/// Verifies: R22.20. Technique: combinatorial. Oracle: specification.
+///
+/// Decision 0296 point 6 (an explicit graph, no `encodebin`, no element
+/// outside the catalogue's) and decision 0143 point 3 (each step's setting
+/// on its encoder), for every format, step and layout of channels, held
+/// to the model's graph, which its own test holds to the catalogue: the
+/// running pipeline's elements,
+/// along its links from the source to the file, are exactly the capture's,
+/// the graph's and the file's; every setting reads back from its element
+/// as the catalogue's text reads by its property's type; the encoder's
+/// caps carry the layout's channels.
 #[test]
-fn every_step_of_every_profile_reaches_its_encoder() {
+fn every_step_of_every_format_runs_the_catalogue_s_graph() {
     use gstreamer::prelude::*;
     on_context(|context| {
         let place = recordings_place();
         let recorder = Recorder::new();
-        for profile in Profile::ALL {
-            for quality in Quality::ALL {
+        for codec in FORMATS {
+            for step in STEPS {
                 for channels in Channels::ALL {
                     let encoding = Encoding {
-                        profile,
-                        quality,
+                        codec,
+                        step,
                         channels,
                     };
+                    let before = last_kept();
                     recorder.start(KEPT_TONE, None, place.path(), encoding, "Step %d");
+                    let pipeline = graph_of(context, before.as_ref());
                     awaited(context, "a level", || recorder.duration() > 0);
-                    let source = kept();
-                    let pipeline = source
-                        .parent()
-                        .and_downcast::<gstreamer::Bin>()
-                        .unwrap_or_else(|| panic!("the source is in no pipeline"));
-                    let expected = profile.encoder(quality);
-                    let encoder = pipeline
-                        .iterate_recurse()
+                    let elements: Vec<gstreamer::Element> = pipeline
+                        .iterate_sorted()
                         .into_iter()
                         .filter_map(Result::ok)
+                        .collect();
+                    let source = elements
+                        .iter()
+                        .find(|element| factory_of(element) == "audiotestsrc")
+                        .unwrap_or_else(|| panic!("{encoding:?}: no source"));
+                    let graph = encoding.graph();
+                    let capture = ["audiotestsrc", "audioconvert", "capsfilter", "level"];
+                    let mut expected = capture.to_vec();
+                    expected.extend(graph.iter().map(|element| element.factory));
+                    expected.push("filesink");
+                    let linked = linked(&pipeline, source);
+                    let factories: Vec<String> = linked.iter().map(factory_of).collect();
+                    assert_eq!(factories, expected, "{encoding:?}");
+                    assert_eq!(
+                        elements.len(),
+                        expected.len(),
+                        "{encoding:?}: an element unlinked"
+                    );
+                    // An MP3's file holds its Info frame already: the
+                    // stream is appended behind it.
+                    let file = linked.last().unwrap_or_else(|| panic!("no file"));
+                    assert_eq!(
+                        file.property::<bool>("append"),
+                        encoding.info_frame().is_some(),
+                        "{encoding:?}"
+                    );
+                    // The graph's elements in its order, behind the
+                    // capture's: the capture filters its caps too.
+                    for (made, element) in graph.iter().zip(&linked[capture.len()..]) {
+                        for (name, value) in &made.settings {
+                            let spec = element
+                                .find_property(name)
+                                .unwrap_or_else(|| panic!("{}: no {name}", made.factory));
+                            let wanted = glib::Value::deserialize_with_pspec(value, &spec)
+                                .unwrap_or_else(|error| {
+                                    panic!("{name} {value}: {}", atomos_error::said(&error))
+                                });
+                            let read = element.property_value(name);
+                            assert_eq!(
+                                read.serialize().map(|text| text.to_string()).ok(),
+                                wanted.serialize().map(|text| text.to_string()).ok(),
+                                "{encoding:?}: {} {name}={value}",
+                                made.factory
+                            );
+                        }
+                    }
+                    // The caps reach the encoder on the thread of the queue
+                    // in front of it, the level on the source's, ahead of
+                    // it: a level heard says nothing of them. The pad's
+                    // notification of its caps wakes the wait.
+                    let encoder = elements
+                        .iter()
                         .find(|element| {
                             element
                                 .factory()
-                                .is_some_and(|factory| factory.name() == expected.element)
+                                .is_some_and(|factory| factory.name() == encoding.encoder())
                         })
-                        .unwrap_or_else(|| panic!("{encoding:?}: no {}", expected.element));
-                    for &(name, value) in expected.settings {
-                        assert_eq!(setting(&encoder, name), value, "{encoding:?}: {name}");
-                    }
-                    let caps = encoder
+                        .unwrap_or_else(|| panic!("{encoding:?}: no encoder"));
+                    let sink = encoder
                         .static_pad("sink")
-                        .and_then(|pad| pad.current_caps())
+                        .unwrap_or_else(|| panic!("{encoding:?}: the encoder has no sink"));
+                    awaited(context, "the encoder's caps", || {
+                        sink.current_caps().is_some()
+                    });
+                    let caps = sink
+                        .current_caps()
                         .unwrap_or_else(|| panic!("{encoding:?}: the encoder has no caps"));
                     assert_eq!(
                         caps.structure(0)
@@ -278,6 +395,351 @@ fn every_step_of_every_profile_reaches_its_encoder() {
     });
 }
 
+/// Records the kept tone in `codec`, paused from its start so that the
+/// encoder's input is counted from its first sample on, for two stretches
+/// of `peaks` peaks each, with a pause between them where `paused` says
+/// so, and stops: the recording kept, the samples the encoder took and its
+/// input's rate.
+fn counted_recording(
+    context: &glib::MainContext,
+    recorder: &Recorder,
+    place: &Path,
+    codec: SoundCodec,
+    paused: bool,
+) -> (atomos_sound_recorder::recorder::Kept, u64, i32) {
+    use gstreamer::prelude::*;
+    let before = last_kept();
+    recorder.start(
+        KEPT_TONE,
+        None,
+        place,
+        encoding(codec, Channels::Stereo),
+        "Counted %d",
+    );
+    // Paused before its file is made: the graph is built paused, and a
+    // live source sends nothing until it plays.
+    recorder.pause();
+    let pipeline = graph_of(context, before.as_ref());
+    let encoder = pipeline
+        .iterate_elements()
+        .into_iter()
+        .filter_map(Result::ok)
+        .find(|element| {
+            element
+                .factory()
+                .is_some_and(|factory| factory.name() == codec.encoder())
+        })
+        .unwrap_or_else(|| panic!("{codec:?}: no encoder"));
+    let sink = encoder
+        .static_pad("sink")
+        .unwrap_or_else(|| panic!("{codec:?}: the encoder has no sink"));
+    let taken = finished::counting(&sink, false);
+    let peaks = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+    let handler = recorder.connect_local("peak", false, {
+        let peaks = peaks.clone();
+        move |_| {
+            peaks.set(peaks.get() + 1);
+            None
+        }
+    });
+    recorder.resume();
+    awaited(context, "the first stretch", || peaks.get() >= 5);
+    // The caps the encoder takes, read while it runs: a stopped pad has
+    // none. They reach it on the queue's thread, behind the level's.
+    awaited(context, "the encoder's caps", || {
+        sink.current_caps().is_some()
+    });
+    let rate = sink
+        .current_caps()
+        .and_then(|caps| {
+            caps.structure(0)
+                .and_then(|structure| structure.get::<i32>("rate").ok())
+        })
+        .unwrap_or_else(|| panic!("{codec:?}: the encoder's caps say no rate"));
+    if paused {
+        recorder.pause();
+        assert_eq!(recorder.status(), Status::Paused);
+        awaited(context, "the graph paused", || {
+            gstreamer::prelude::ElementExtManual::current_state(&pipeline)
+                == gstreamer::State::Paused
+        });
+        recorder.resume();
+    }
+    awaited(context, "the second stretch", || peaks.get() >= 10);
+    recorder.disconnect(handler);
+    recorder.stop();
+    awaited(context, "the end of the stream", || {
+        recorder.status() == Status::Idle
+    });
+    let kept = recorder
+        .take_kept()
+        .unwrap_or_else(|| panic!("{codec:?}: nothing kept"));
+    let samples = taken
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .samples;
+    (kept, samples, rate)
+}
+
+/// What the finished MP3 file `file` at `path` says of its length, against
+/// the `taken` samples at `rate` its encoder took, read by the test's own
+/// reader of the Info frame and LAME's tag: the frames of sound and the
+/// file's bytes, its seek points rising from zero, the encoder's delay
+/// and the padding that leave exactly the samples taken, the music's
+/// length and checksum, and the tag's own checksum. Then by `GStreamer`'s
+/// parser, which takes the delay and the padding off the frames: its
+/// decoder's samples exactly those taken, and the discoverer's length
+/// theirs to within a sample's rounding.
+fn mp3_says_its_length(case: &str, path: &Path, file: &[u8], taken: u64, rate: i32) {
+    let frames = finished::frames(file);
+    let bytes = u64::try_from(file.len()).ok();
+    assert_eq!(frames.said_frames, Some(frames.counted), "{case}");
+    assert_eq!(frames.said_bytes, bytes, "{case}");
+    let seek_points = frames
+        .seek_points
+        .unwrap_or_else(|| panic!("{case}: no seek points"));
+    assert_eq!(seek_points.first(), Some(&0), "{case}");
+    assert!(
+        seek_points.is_sorted(),
+        "{case}: the seek points {seek_points:?}"
+    );
+    let lame = frames.lame.unwrap_or_else(|| panic!("{case}: no LAME tag"));
+    assert_eq!(lame.delay, 576, "{case}: LAME's encoder delay");
+    assert_eq!(
+        frames.counted * frames.samples_each - lame.delay - lame.padding,
+        taken,
+        "{case}: {lame:?}"
+    );
+    assert_eq!(Some(lame.music_length), bytes, "{case}");
+    assert_eq!(lame.music_checksum, frames.sound_checksum, "{case}");
+    assert!(lame.checksum_holds, "{case}: the tag's checksum");
+    let decoded = finished::decoded(path, "mpegaudioparse ! mpg123audiodec");
+    assert_eq!(decoded.samples, taken, "{case}: the samples decoded");
+    let rate = u64::try_from(rate).unwrap_or(1);
+    let nanoseconds = |samples: u64| samples * 1_000_000_000 / rate;
+    let read = discovered(path)
+        .duration()
+        .unwrap_or_else(|| panic!("{case}: no length read"))
+        .nseconds();
+    assert!(
+        read.abs_diff(nanoseconds(taken)) <= nanoseconds(1),
+        "{case}: the length read {read} ns for {taken} samples"
+    );
+}
+
+/// Verifies: R22.18. Technique: partition, state-transition. Oracle: specification.
+///
+/// A recording played says its length (the coordinator's addendum to
+/// M22.223, 2026-12-25, which no rule of the rulebook names yet), paused
+/// and resumed too, and decision 0143 point 4 (MP3's Info frame for its
+/// length and seeking): every format, recorded straight through and
+/// paused and resumed. Each container's own specification, read by the
+/// test's own reader, against the samples the encoder took, counted on
+/// its input: FLAC's `STREAMINFO` counts exactly those samples and signs
+/// exactly the samples its frames decode to; Ogg's last page is marked
+/// the stream's end, its granule position exactly those samples --
+/// Opus's at 48 kHz after its pre-skip (RFC 7845); MP3's, recorded at
+/// 48 kHz, exactly as [`mp3_says_its_length`] holds it.
+#[test]
+fn every_format_says_its_exact_length_when_it_is_finished() {
+    on_context(|context| {
+        let place = recordings_place();
+        let recorder = Recorder::new();
+        for codec in FORMATS {
+            for paused in [false, true] {
+                let (kept, taken, rate) =
+                    counted_recording(context, &recorder, place.path(), codec, paused);
+                let case = format!("{codec:?}, paused {paused}: {taken} samples at {rate} Hz");
+                assert!(taken > 0, "{case}");
+                let file = std::fs::read(&kept.path)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                match codec {
+                    SoundCodec::Flac => {
+                        let info = finished::stream_info(&file);
+                        assert_eq!(info.samples, taken, "{case}");
+                        let decoded = finished::decoded(&kept.path, "flacparse ! flacdec");
+                        assert_eq!(decoded.samples, taken, "{case}");
+                        let mut md5 = glib::Checksum::new(glib::ChecksumType::Md5)
+                            .unwrap_or_else(|| panic!("GLib has no MD5"));
+                        md5.update(&decoded.bytes);
+                        assert_eq!(
+                            info.signature,
+                            md5.digest(),
+                            "{case}: the signature of the samples"
+                        );
+                    }
+                    SoundCodec::Vorbis | SoundCodec::Opus => {
+                        let pages = finished::pages(&file);
+                        let last = pages.last().unwrap_or_else(|| panic!("{case}: no page"));
+                        assert!(last.last, "{case}: the last page ends the stream");
+                        let taken = i64::try_from(taken).unwrap_or(i64::MAX);
+                        if codec == SoundCodec::Opus {
+                            // Its granules count at 48 kHz whatever the
+                            // rate it took (RFC 7845 section 4).
+                            assert_eq!(
+                                last.granule - finished::pre_skip(&pages),
+                                taken * 48_000 / i64::from(rate),
+                                "{case}"
+                            );
+                        } else {
+                            assert_eq!(last.granule, taken, "{case}");
+                        }
+                    }
+                    SoundCodec::Mp3 | SoundCodec::Aac => {
+                        assert_eq!(rate, 48_000, "{case}: MP3's one rate");
+                        mp3_says_its_length(&case, &kept.path, &file, taken, rate);
+                    }
+                }
+                std::fs::remove_file(&kept.path)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            }
+        }
+        assert!(recorder.take_failure().is_none());
+    });
+}
+
+/// Verifies: R22.18. Technique: fault-injection. Oracle: specification.
+///
+/// A recording cut off stays readable, its length unknown (the
+/// coordinator's addendum to M22.223, and the model's document of it):
+/// the recorder dropped while it records, its pipeline stopped with no end
+/// of stream, as a program killed leaves it. Each container's
+/// specification: FLAC's `STREAMINFO` counts no samples, "unknown" (RFC
+/// 9639 section 8.2), and its frames decode; Ogg's pages are whole, each
+/// its checksum's (RFC 3533), the last not marked the stream's end, and
+/// its frames decode; MP3's frames are whole behind the empty Info frame
+/// it was made with, which says no count and no LAME tag yet, and they
+/// decode.
+#[test]
+fn a_recording_cut_off_keeps_its_frames_and_says_no_length() {
+    on_context(|context| {
+        let place = recordings_place();
+        for codec in FORMATS {
+            let recorder = Recorder::new();
+            let before = last_kept();
+            recorder.start(
+                KEPT_TONE,
+                None,
+                place.path(),
+                encoding(codec, Channels::Mono),
+                "Cut %d",
+            );
+            let pipeline = graph_of(context, before.as_ref());
+            let peaks = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+            recorder.connect_local("peak", false, {
+                let peaks = peaks.clone();
+                move |_| {
+                    peaks.set(peaks.get() + 1);
+                    None
+                }
+            });
+            awaited(context, "the peaks", || peaks.get() >= 10);
+            drop(recorder);
+            awaited(context, "the stop", || {
+                gstreamer::prelude::ElementExtManual::current_state(&pipeline)
+                    == gstreamer::State::Null
+            });
+            let extension = encoding(codec, Channels::Mono).format().extension();
+            let path = place.path().join(format!("Cut 1.{extension}"));
+            let file = std::fs::read(&path).unwrap_or_else(|error| {
+                panic!("{}: {}", path.display(), atomos_error::said(&error))
+            });
+            match codec {
+                SoundCodec::Flac => {
+                    assert_eq!(finished::stream_info(&file).samples, 0, "unknown");
+                    assert!(finished::decoded(&path, "flacparse ! flacdec").samples > 0);
+                }
+                SoundCodec::Vorbis | SoundCodec::Opus => {
+                    let pages = finished::pages(&file);
+                    assert!(
+                        pages.iter().all(|page| !page.last),
+                        "{codec:?}: no end said"
+                    );
+                    let decoding = if codec == SoundCodec::Opus {
+                        "opusdec"
+                    } else {
+                        "vorbisdec"
+                    };
+                    let decoded = finished::decoded(&path, &format!("oggdemux ! {decoding}"));
+                    assert!(decoded.samples > 0, "{codec:?}");
+                }
+                SoundCodec::Mp3 | SoundCodec::Aac => {
+                    let frames = finished::frames(&file);
+                    assert!(frames.counted > 0, "{codec:?}");
+                    assert_eq!(
+                        (frames.said_frames, frames.said_bytes, frames.lame),
+                        (None, None, None),
+                        "{codec:?}: no length said"
+                    );
+                    let decoded = finished::decoded(&path, "mpegaudioparse ! mpg123audiodec");
+                    assert!(decoded.samples > 0, "{codec:?}");
+                }
+            }
+            std::fs::remove_file(&path)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+    });
+}
+
+/// Verifies: R22.4, R22.18. Technique: fault-injection. Oracle: specification.
+///
+/// An MP3 whose Info frame cannot be filled is kept, and the failure said:
+/// its first byte overwritten while it records, the stream appended
+/// behind it unharmed, so that the file no longer begins with a frame.
+#[test]
+fn an_mp3_whose_info_frame_is_gone_is_kept_and_the_failure_said() {
+    use std::io::Write as _;
+    on_context(|context| {
+        let place = recordings_place();
+        let recorder = Recorder::new();
+        let failures = signalled(&recorder, "failed");
+        let before = last_kept();
+        recorder.start(
+            KEPT_TONE,
+            None,
+            place.path(),
+            encoding(SoundCodec::Mp3, Channels::Mono),
+            "Broken %d",
+        );
+        let _pipeline = graph_of(context, before.as_ref());
+        awaited(context, "a level", || recorder.duration() > 0);
+        let path = place.path().join("Broken 1.mp3");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .and_then(|mut file| file.write_all(&[0]))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        recorder.stop();
+        awaited(context, "the end", || recorder.status() == Status::Idle);
+        let kept = recorder
+            .take_kept()
+            .unwrap_or_else(|| panic!("nothing kept"));
+        assert_eq!(kept.path, path);
+        assert_eq!(failures.get(), 1);
+        let error = recorder
+            .take_failure()
+            .unwrap_or_else(|| panic!("no failure"));
+        assert!(
+            matches!(
+                &error,
+                Error::Finished {
+                    source: atomos_sound_recorder_model::mp3::Unfinished::NoInfo,
+                    ..
+                }
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            atomos_error::said(&error),
+            format!(
+                "the length of the recording {} could not be written into it: the recording does not begin with its Info frame",
+                path.display()
+            )
+        );
+    });
+}
+
 #[test]
 fn a_paused_recording_resumes_and_a_cancelled_one_is_kept_to_be_deleted() {
     on_context(|context| {
@@ -290,7 +752,7 @@ fn a_paused_recording_resumes_and_a_cancelled_one_is_kept_to_be_deleted() {
             TONE,
             Some("alsa_input.usb-test.mono-fallback".to_owned()),
             place.path(),
-            encoding(Profile::Opus, Channels::Stereo),
+            encoding(SoundCodec::Opus, Channels::Stereo),
             "Take %d",
         );
         assert_eq!(recorder.status(), Status::Recording);
@@ -332,7 +794,7 @@ fn a_recording_stopped_before_a_sound_is_not_kept() {
             TONE,
             None,
             place.path(),
-            encoding(Profile::Flac, Channels::Mono),
+            encoding(SoundCodec::Flac, Channels::Mono),
             "Recording %d",
         );
         // Stopped while its file is still being made.
@@ -372,7 +834,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             devices,
             None,
             place.path(),
-            encoding(Profile::Opus, Channels::Mono),
+            encoding(SoundCodec::Opus, Channels::Mono),
             "Missing %d",
         );
         awaited(context, "the failure", || count.get() == 1);
@@ -397,7 +859,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             devices,
             None,
             place.path(),
-            encoding(Profile::Opus, Channels::Mono),
+            encoding(SoundCodec::Opus, Channels::Mono),
             "Broken %d",
         );
         awaited(context, "the failure", || count.get() == 2);
@@ -418,7 +880,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             TONE,
             None,
             &blocked.join("inner"),
-            encoding(Profile::Opus, Channels::Mono),
+            encoding(SoundCodec::Opus, Channels::Mono),
             "R %d",
         );
         awaited(context, "the failure", || count.get() == 3);
@@ -438,12 +900,60 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             TONE,
             None,
             place.path(),
-            encoding(Profile::Opus, Channels::Mono),
+            encoding(SoundCodec::Opus, Channels::Mono),
             "a/%d",
         );
         awaited(context, "the failure", || count.get() == 4);
         assert!(matches!(recorder.take_failure(), Some(Error::Unnamed)));
     });
+}
+
+/// Verifies: R22.4. Technique: partition. Oracle: specification.
+///
+/// Every failure is said: an element of the graph not made with its
+/// settings -- one no plugin has, a setting it cannot take -- is the one
+/// maker's failure itself, said in its words with every cause under them,
+/// never a copy of it that could say other words.
+#[test]
+fn an_element_not_made_with_its_settings_is_the_recorder_s_failure() {
+    use atomos_gstreamer::element::Unconfigured;
+    let unset = || Unconfigured::Unset {
+        element: "opusenc",
+        property: "bitrate",
+        value: "loud".to_owned(),
+    };
+    let missing = || Unconfigured::Made {
+        element: "lamemp3enc",
+        source: glib::BoolError::new("no such element", file!(), module_path!(), line!()),
+    };
+    for (made, said) in [
+        (unset(), "opusenc takes no bitrate of loud"),
+        (
+            missing(),
+            "GStreamer could not make the element lamemp3enc: no such element",
+        ),
+    ] {
+        let words = atomos_error::said(&made);
+        assert_eq!(words, said);
+        let failure = Error::from(made);
+        assert_eq!(atomos_error::said(&failure), words);
+        assert!(matches!(failure, Error::Configured(_)), "{failure:?}");
+    }
+    assert!(matches!(
+        Error::from(unset()),
+        Error::Configured(Unconfigured::Unset {
+            element: "opusenc",
+            property: "bitrate",
+            ..
+        })
+    ));
+    assert!(matches!(
+        Error::from(missing()),
+        Error::Configured(Unconfigured::Made {
+            element: "lamemp3enc",
+            ..
+        })
+    ));
 }
 
 /// The kept tone and silence.
@@ -479,7 +989,7 @@ fn listening(context: &glib::MainContext, recorder: &Recorder, place: &Path) {
         KEPT_TONE,
         None,
         place,
-        encoding(Profile::Vorbis, Channels::Stereo),
+        encoding(SoundCodec::Vorbis, Channels::Stereo),
         "Heard %d",
     );
     awaited(context, "a level", || recorder.duration() > 0);
@@ -499,7 +1009,7 @@ fn a_command_the_state_does_not_allow_changes_nothing() {
                 SAID_TONE,
                 None,
                 place.path(),
-                encoding(Profile::Opus, Channels::Mono),
+                encoding(SoundCodec::Opus, Channels::Mono),
                 "Early %d",
             );
         }
@@ -590,7 +1100,7 @@ fn a_directory_that_takes_no_file_fails_the_start() {
             TONE,
             None,
             place.path(),
-            encoding(Profile::Opus, Channels::Mono),
+            encoding(SoundCodec::Opus, Channels::Mono),
             "Refused %d",
         );
         awaited(context, "the failure", || recorder.status() == Status::Idle);
@@ -683,7 +1193,7 @@ fn a_stream_that_does_not_end_is_kept_at_its_bound() {
             devices,
             None,
             place.path(),
-            encoding(Profile::Vorbis, Channels::Mono),
+            encoding(SoundCodec::Vorbis, Channels::Mono),
             "Endless %d",
         );
         awaited(context, "a level", || recorder.duration() > 0);
@@ -867,7 +1377,7 @@ fn a_recording_whose_source_lost_its_server_records_on_into_the_same_file() {
             devices_of(noted_tone),
             None,
             place.path(),
-            encoding(Profile::Opus, Channels::Mono),
+            encoding(SoundCodec::Opus, Channels::Mono),
             "Restart %d",
         );
         awaited(context, "a level", || recorder.duration() > 0);
@@ -905,15 +1415,9 @@ fn a_recording_whose_source_lost_its_server_records_on_into_the_same_file() {
         assert!(!kept.discarded);
         assert!(kept.peaks.len() >= 6, "the peaks of both sources");
         // Its stream ended: the file says how long it is.
-        let discoverer = gstreamer_pbutils::Discoverer::new(gstreamer::ClockTime::from_seconds(
-            Timeout::Answer.duration().as_secs(),
-        ))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let info = discoverer
-            .discover_uri(&gio::File::for_path(&kept.path).uri())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(
-            info.duration()
+            discovered(&kept.path)
+                .duration()
                 .is_some_and(|duration| duration.nseconds() > 0)
         );
     });
@@ -930,7 +1434,7 @@ fn a_successor_lost_before_it_sent_sound_ends_the_recording() {
             devices_of(tone_then_mute),
             None,
             place.path(),
-            encoding(Profile::Vorbis, Channels::Mono),
+            encoding(SoundCodec::Vorbis, Channels::Mono),
             "Twice %d",
         );
         awaited(context, "a level", || recorder.duration() > 0);
@@ -966,7 +1470,7 @@ fn a_successor_that_cannot_be_linked_ends_the_recording() {
             devices_of(tone_then_padless),
             None,
             place.path(),
-            encoding(Profile::Vorbis, Channels::Mono),
+            encoding(SoundCodec::Vorbis, Channels::Mono),
             "Unlinked %d",
         );
         awaited(context, "a level", || recorder.duration() > 0);
@@ -993,7 +1497,7 @@ fn begun(context: &glib::MainContext, recorder: &Recorder, devices: Devices, pla
         devices,
         None,
         place,
-        encoding(Profile::Opus, Channels::Mono),
+        encoding(SoundCodec::Opus, Channels::Mono),
         "Ended %d",
     );
     awaited(context, "the source", || !sources().is_empty());
