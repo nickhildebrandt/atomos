@@ -1290,7 +1290,7 @@ mod tests {
         // and so does what the build says of it.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let cache = crate::store::Cache::at(directory.path()).expect("a cache");
-        let steps = directory.path().join(crate::store::STEPS);
+        let steps = directory.path().join(atomos_cache::places::STEPS);
         std::fs::create_dir_all(&steps).expect("its place");
         {
             use std::os::unix::fs::PermissionsExt as _;
