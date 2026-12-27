@@ -28,7 +28,7 @@
 //!
 //! let desk = |machine: &str, presence| Member {
 //!     machine: machine.to_owned(),
-//!     runs: "20261201T0000Z".to_owned(),
+//!     runs: "20261201t0000z".to_owned(),
 //!     image: "desks".to_owned(),
 //!     model: Model {
 //!         vendor: "LENOVO".to_owned(),
@@ -45,7 +45,7 @@
 //!     members: vec![desk("desk-1", Presence::InUse), desk("desk-2", Presence::Idle)],
 //! };
 //! let version = Version {
-//!     name: "20261225T0600Z".to_owned(),
+//!     name: "20261225t0600z".to_owned(),
 //!     change: Change::Patch,
 //!     firmware: BTreeSet::new(),
 //! };
@@ -58,7 +58,7 @@
 //! // The canary is seen on the version before, then pushed.
 //! assert!(matches!(rollout.step(), Step::Observe { wave: 1, .. }));
 //! let before = Observation::Runs {
-//!     version: "20261201T0000Z".to_owned(),
+//!     version: "20261201t0000z".to_owned(),
 //!     settled: true,
 //!     failing: BTreeSet::new(),
 //!     fell_back_from: None,
@@ -69,10 +69,10 @@
 //! // It falls back: the rollout halts before its second wave.
 //! rollout.observed("desk-1", &Observation::Unreached, 60)?;
 //! let fallen = Observation::Runs {
-//!     version: "20261201T0000Z".to_owned(),
+//!     version: "20261201t0000z".to_owned(),
 //!     settled: true,
 //!     failing: BTreeSet::new(),
-//!     fell_back_from: Some("20261225T0600Z".to_owned()),
+//!     fell_back_from: Some("20261225t0600z".to_owned()),
 //! };
 //! rollout.observed("desk-1", &fallen, 600)?;
 //! assert!(matches!(rollout.step(), Step::Halted(deviations) if deviations.len() == 1));

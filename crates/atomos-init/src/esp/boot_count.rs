@@ -541,12 +541,12 @@ mod tests {
 
     #[test]
     fn a_name_is_given_back_under_its_own_stem_and_ending() {
-        let named = read("atomos_20261213T0000Z+1-2.EFI").expect("a name");
+        let named = read("atomos_20261213t0000z+1-2.EFI").expect("a name");
         assert_eq!(
             named.given_back().map(|named| named.to_string()),
-            Some("atomos_20261213T0000Z+2-1.EFI".to_owned())
+            Some("atomos_20261213t0000z+2-1.EFI".to_owned())
         );
-        assert_eq!(named.with(None).to_string(), "atomos_20261213T0000Z.EFI");
+        assert_eq!(named.with(None).to_string(), "atomos_20261213t0000z.EFI");
         let given = Named::given_back(&named).expect("given back");
         assert_eq!(given.stem(), named.stem());
     }

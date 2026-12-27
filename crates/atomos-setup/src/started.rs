@@ -239,8 +239,8 @@ impl Started {
 
 /// The version a medium's UKI at `uki` is of, as its name says it --
 /// `atomos_<version>.efi`, as the medium names a machine's UKI
-/// (`atomos_image::installer::boot_image`), in capitals as a moment is
-/// written: the name of the UKI whose signed command line names the root
+/// (`atomos_image::installer::boot_image`), in small letters as every
+/// version is written (`atomos_image::disk::version_of`): the name of the UKI whose signed command line names the root
 /// the kernel verified, as on an installed disk -- the medium trusts what
 /// every installed machine trusts, the UKI's signature and the version it
 /// carries (decision 0078 as amended 2026-12-23 and 2026-12-27). The
@@ -254,7 +254,7 @@ fn named_version(uki: &Path) -> Result<String, Error> {
     uki.file_stem()
         .and_then(std::ffi::OsStr::to_str)
         .and_then(atomos_image::disk::version_of)
-        .map(str::to_ascii_uppercase)
+        .map(str::to_owned)
         .ok_or_else(|| {
             Error::Unsaid(format!(
                 "{} names the root the machine was started with, and is named as no version's \
@@ -751,13 +751,13 @@ pub(crate) mod tests {
         let started = uki(&format!("quiet {}", built.verity.cmdline()));
         made(
             &esp.join(atomos_init::esp::BOOT_IMAGES)
-                .join("atomos_20261223T0900Z.efi"),
+                .join("atomos_20261223t0900z.efi"),
             &started,
         );
         made(&esp.join("EFI/BOOT/BOOTX64.EFI"), b"systemd-boot");
         made(
             &efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED),
-            &variable("atomos_20261223T0900Z.efi@setup"),
+            &variable("atomos_20261223t0900z.efi@setup"),
         );
         made(
             &efivars.join(super::LOADER_IMAGE),
@@ -901,9 +901,9 @@ pub(crate) mod tests {
             read.uki().0,
             laid.esp
                 .join(atomos_init::esp::BOOT_IMAGES)
-                .join("atomos_20261223T0900Z.efi")
+                .join("atomos_20261223t0900z.efi")
         );
-        assert_eq!(read.entry(), "atomos_20261223T0900Z.efi@setup");
+        assert_eq!(read.entry(), "atomos_20261223t0900z.efi@setup");
         let system = read.system();
         assert_eq!(system.image, laid.image);
         assert!(
@@ -911,7 +911,7 @@ pub(crate) mod tests {
             "the build's partition"
         );
         assert_eq!(system.held, laid.built.verity);
-        assert_eq!(system.version, "20261223T0900Z");
+        assert_eq!(system.version, "20261223t0900z");
         assert_eq!(system.loader, b"systemd-boot");
     }
 
@@ -939,7 +939,7 @@ pub(crate) mod tests {
                 &laid
                     .esp
                     .join(atomos_init::esp::BOOT_IMAGES)
-                    .join("atomos_20261223T0900Z.efi"),
+                    .join("atomos_20261223t0900z.efi"),
                 &uki(&line),
             );
         });
@@ -1004,14 +1004,14 @@ pub(crate) mod tests {
             made(&selected, &variable(entry));
             Origin::read(&laid.efivars, "box")
         };
-        let version = "20261223T0900Z";
+        let version = "20261223t0900z";
         assert_eq!(
-            origin("atomos_20261223T0900Z.efi@setup").expect("a version's"),
+            origin("atomos_20261223t0900z.efi@setup").expect("a version's"),
             (
                 Origin::Installed {
                     version: version.to_owned()
                 },
-                "atomos_20261223T0900Z.efi@setup".to_owned()
+                "atomos_20261223t0900z.efi@setup".to_owned()
             )
         );
         for entry in ["box.conf", "BOX.CONF"] {

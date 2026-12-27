@@ -47,7 +47,7 @@ use atomos_vault::administrator::Day;
 /// admitted that an update still taken would not have been.
 pub const RECENT: i64 = crate::manifest::VALID_DAYS;
 
-/// The day the version `version`, `20261213T1200Z`, was built on; nothing
+/// The day the version `version`, `20261213t1200z`, was built on; nothing
 /// for a moment of no day.
 #[must_use]
 pub fn day_of(version: &str) -> Option<Day> {
@@ -484,10 +484,10 @@ mod tests {
 
     #[test]
     fn a_version_is_of_the_day_it_was_built_on() {
-        assert_eq!(day_of("20261213T1200Z"), Some(on("2026-12-13")));
-        assert_eq!(day_of("20261399T0000Z"), None);
+        assert_eq!(day_of("20261213t1200z"), Some(on("2026-12-13")));
+        assert_eq!(day_of("20261399t0000z"), None);
         assert_eq!(day_of("2026"), None);
-        assert_eq!(day_of("2026+213T1200Z"), None);
+        assert_eq!(day_of("2026+213t1200z"), None);
         assert_eq!(day(Floor { count: 1 }).number(), EPOCH_DAY);
         assert_eq!(day(Floor { count: 347 }), on("2026-12-13"));
     }
@@ -496,19 +496,19 @@ mod tests {
     fn the_minimum_is_raised_to_the_day_of_the_version_that_runs_and_never_lowered() {
         let today = on("2026-12-14");
         // From the first count to the day of the version that runs.
-        assert_eq!(target(Floor { count: 1 }, "20261213T1200Z", today), Ok(347));
+        assert_eq!(target(Floor { count: 1 }, "20261213t1200z", today), Ok(347));
         // That day already, or later: its own count.
         assert_eq!(
-            target(Floor { count: 347 }, "20261213T2359Z", today),
+            target(Floor { count: 347 }, "20261213t2359z", today),
             Ok(347)
         );
         assert_eq!(
-            target(Floor { count: 349 }, "20261213T1200Z", today),
+            target(Floor { count: 349 }, "20261213t1200z", today),
             Ok(349)
         );
         // Tomorrow, by a clock a little behind the build host's: taken.
         assert_eq!(
-            target(Floor { count: 347 }, "20261215T0000Z", today),
+            target(Floor { count: 347 }, "20261215t0000z", today),
             Ok(349)
         );
     }
@@ -516,7 +516,7 @@ mod tests {
     #[test]
     fn a_version_of_no_day_or_from_the_future_raises_nothing() {
         let today = on("2026-12-14");
-        let ahead = target(Floor { count: 1 }, "20991231T0000Z", today).expect_err("ahead");
+        let ahead = target(Floor { count: 1 }, "20991231t0000z", today).expect_err("ahead");
         assert!(
             matches!(ahead, Error::Future { .. }),
             "{}",
@@ -557,7 +557,7 @@ mod tests {
         assert_eq!(ahead.enforced(), None);
         // Not raised: a raise past it would be no raise, and the version
         // marked good is not held to it.
-        let refused = target(of("2126-12-16"), "20261213T1200Z", today).expect_err("ahead");
+        let refused = target(of("2126-12-16"), "20261213t1200z", today).expect_err("ahead");
         assert_eq!(
             refused,
             Error::Ahead(Ahead {
@@ -584,7 +584,7 @@ mod tests {
             assert_eq!(
                 held(
                     of("2026-12-13"),
-                    "20261213T0000Z",
+                    "20261213t0000z",
                     clock,
                     Proven::Lost(Lost::Absent)
                 ),
@@ -594,7 +594,7 @@ mod tests {
         // Of a day before a minimum in force: below it.
         let below = held(
             of("2026-12-13"),
-            "20261212T2359Z",
+            "20261212t2359z",
             today,
             Proven::Lost(Lost::Absent),
         )
@@ -602,7 +602,7 @@ mod tests {
         assert_eq!(
             below,
             Error::Below {
-                version: "20261212T2359Z".to_owned(),
+                version: "20261212t2359z".to_owned(),
                 floor: on("2026-12-13")
             }
         );
@@ -618,7 +618,7 @@ mod tests {
         assert_eq!(
             held(
                 of("2027-03-01"),
-                "20261212T2359Z",
+                "20261212t2359z",
                 today,
                 Proven::Of(on("2026-12-12"))
             ),
@@ -644,7 +644,7 @@ mod tests {
         assert_eq!(
             held(
                 pumped,
-                "20261212T2359Z",
+                "20261212t2359z",
                 Clock::Synchronised(on("2026-12-14")),
                 Proven::Of(on("2026-12-12"))
             ),
@@ -655,7 +655,7 @@ mod tests {
         );
         let unset = held(
             pumped,
-            "20261212T2359Z",
+            "20261212t2359z",
             Clock::Unsynchronised,
             Proven::Lost(Lost::Absent),
         )
@@ -663,7 +663,7 @@ mod tests {
         assert_eq!(
             unset,
             Error::Unsynchronised {
-                version: "20261212T2359Z".to_owned(),
+                version: "20261212t2359z".to_owned(),
                 floor: on("2027-03-01")
             }
         );
@@ -672,7 +672,7 @@ mod tests {
         assert!(matches!(
             held(
                 of("2026-12-13"),
-                "20261212T2359Z",
+                "20261212t2359z",
                 Clock::Unsynchronised,
                 Proven::Lost(Lost::Absent)
             ),
@@ -680,7 +680,7 @@ mod tests {
         ));
         let said = unset.to_string();
         for told in [
-            "20261212T2359Z runs, and this machine's TPM holds a minimum version of 2027-03-01, a \
+            "20261212t2359z runs, and this machine's TPM holds a minimum version of 2027-03-01, a \
              later day",
             "the clock was not set when asked -- for 120 seconds, or once where nothing \
              this machine reaches can set it",
@@ -699,7 +699,7 @@ mod tests {
         let (pumped, today) = (of("2027-03-01"), Clock::Synchronised(on("2026-12-14")));
         let below = held(
             pumped,
-            "20261212T2359Z",
+            "20261212t2359z",
             today,
             Proven::Of(on("2026-12-13")),
         )
@@ -707,13 +707,13 @@ mod tests {
         assert_eq!(
             below,
             Error::BelowProven {
-                version: "20261212T2359Z".to_owned(),
+                version: "20261212t2359z".to_owned(),
                 proven: on("2026-12-13")
             }
         );
         let said = below.to_string();
         for told in [
-            "20261212T2359Z runs, and this machine's TPM records 2026-12-13 as the day of the last \
+            "20261212t2359z runs, and this machine's TPM records 2026-12-13 as the day of the last \
              version this machine ran and marked good",
             "One on trial falls back",
         ] {
@@ -723,7 +723,7 @@ mod tests {
         for proven in [Proven::Of(on("2026-12-12")), Proven::Of(on("2026-12-11"))] {
             assert!(
                 matches!(
-                    held(pumped, "20261212T2359Z", today, proven),
+                    held(pumped, "20261212t2359z", today, proven),
                     Ok(Minimum::Ahead { .. })
                 ),
                 "{proven:?}"
@@ -737,12 +737,12 @@ mod tests {
             assert_eq!(
                 held(
                     of("2026-12-12"),
-                    "20261212T2359Z",
+                    "20261212t2359z",
                     clock,
                     Proven::Of(on("2026-12-13"))
                 ),
                 Err(Error::BelowProven {
-                    version: "20261212T2359Z".to_owned(),
+                    version: "20261212t2359z".to_owned(),
                     proven: on("2026-12-13")
                 })
             );
@@ -754,7 +754,7 @@ mod tests {
             Proven::Lost(Lost::Unread),
         ] {
             assert_eq!(
-                held(of("2026-12-12"), "20261212T2359Z", today, proven),
+                held(of("2026-12-12"), "20261212t2359z", today, proven),
                 Ok(Minimum::InForce(on("2026-12-12")))
             );
         }
@@ -770,7 +770,7 @@ mod tests {
         // the last thirty days, and no older.
         let (pumped, today) = (of("2027-03-01"), Clock::Synchronised(on("2026-12-14")));
         for lost in [Lost::Absent, Lost::Empty, Lost::Unbound, Lost::Unread] {
-            for older in ["20261113T2359Z", "20260101T0000Z"] {
+            for older in ["20261113t2359z", "20260101t0000z"] {
                 assert_eq!(
                     held(pumped, older, today, Proven::Lost(lost)),
                     Err(Error::Unrecorded {
@@ -781,7 +781,7 @@ mod tests {
                     "{lost:?} {older}"
                 );
             }
-            for recent in ["20261114T0000Z", "20261212T2359Z"] {
+            for recent in ["20261114t0000z", "20261212t2359z"] {
                 assert!(
                     matches!(
                         held(pumped, recent, today, Proven::Lost(lost)),
@@ -799,7 +799,7 @@ mod tests {
             (Lost::Unread, "it was not read"),
         ] {
             let said = Error::Unrecorded {
-                version: "20261113T2359Z".to_owned(),
+                version: "20261113t2359z".to_owned(),
                 lost,
                 earliest: on("2026-11-14"),
             }
@@ -807,7 +807,7 @@ mod tests {
             for told in [
                 told,
                 "and no record of the last version marked good to hold it to",
-                "is of the last 30 days, from 2026-11-14 on -- 20261113T2359Z is older",
+                "is of the last 30 days, from 2026-11-14 on -- 20261113t2359z is older",
                 "held closed. One on trial falls back",
                 "The next update published for this machine passes its trial",
             ] {
@@ -826,35 +826,35 @@ mod tests {
         // past it.
         let floor = of("2026-12-13");
         assert_eq!(
-            outstanding(floor, "20261214T0000Z", true),
+            outstanding(floor, "20261214t0000z", true),
             Some(Outstanding::Unsynchronised {
-                version: "20261214T0000Z".to_owned(),
+                version: "20261214t0000z".to_owned(),
                 floor: on("2026-12-13"),
                 built: on("2026-12-14"),
             })
         );
         assert_eq!(
-            outstanding(floor, "20261214T0000Z", false),
+            outstanding(floor, "20261214t0000z", false),
             Some(Outstanding::Unsettable {
-                version: "20261214T0000Z".to_owned(),
+                version: "20261214t0000z".to_owned(),
                 floor: on("2026-12-13"),
                 built: on("2026-12-14"),
             })
         );
         for settable in [true, false] {
             assert_eq!(
-                outstanding(floor, "20261213T2359Z", settable),
+                outstanding(floor, "20261213t2359z", settable),
                 None,
                 "raised already"
             );
             assert_eq!(
-                outstanding(floor, "20261212T1200Z", settable),
+                outstanding(floor, "20261212t1200z", settable),
                 None,
                 "below it"
             );
             assert_eq!(outstanding(floor, "TODAY", settable), None, "of no day");
             // The first count, a machine's first start: everything after it.
-            assert!(outstanding(Floor { count: 1 }, "20261214T0000Z", settable).is_some());
+            assert!(outstanding(Floor { count: 1 }, "20261214t0000z", settable).is_some());
         }
     }
 
@@ -867,7 +867,7 @@ mod tests {
         // remedy, a time source in the configuration, and no raise promised
         // that cannot come. Technique: each of the two sentences whole.
         let (version, floor, built) = (
-            "20261226T0800Z".to_owned(),
+            "20261226t0800z".to_owned(),
             on("2026-01-01"),
             on("2026-12-26"),
         );
@@ -878,7 +878,7 @@ mod tests {
                 built,
             }
             .to_string(),
-            "20261226T0800Z is marked good, and this machine's TPM still holds a minimum version \
+            "20261226t0800z is marked good, and this machine's TPM still holds a minimum version \
              of 2026-01-01, not yet raised to 2026-12-26: the clock is not synchronised by a \
              source that proved who it is (`atomos-time status` says why), and the minimum is \
              raised as soon as it is"
@@ -891,7 +891,7 @@ mod tests {
         .to_string();
         assert_eq!(
             unsettable,
-            "20261226T0800Z is marked good, and this machine's TPM still holds a minimum version \
+            "20261226t0800z is marked good, and this machine's TPM still holds a minimum version \
              of 2026-01-01, not raised to 2026-12-26: nothing this machine reaches can set its \
              clock, as its configuration has it -- no time server it has a way to, and no \
              hypervisor's clock -- and only a set clock raises the minimum; a time server the \

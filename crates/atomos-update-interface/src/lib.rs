@@ -12,7 +12,7 @@
 //! use atomos_update_interface::{is_version, sha256, well_named};
 //!
 //! assert_eq!(well_named("gw01").as_deref(), Some("gw01"));
-//! assert!(is_version("20261213T1200Z"));
+//! assert!(is_version("20261213t1200z"));
 //! assert_eq!(sha256(&"ab".repeat(32)), Some([0xab; 32]));
 //! ```
 
@@ -34,15 +34,16 @@ pub fn well_named(name: &str) -> Option<String> {
     well_formed.then(|| name.to_owned())
 }
 
-/// Whether `text` is a version as a build writes one: `20261213T1200Z`.
+/// Whether `text` is a version as a build writes one, in small letters:
+/// `20261213t1200z`.
 #[must_use]
 pub fn is_version(text: &str) -> bool {
     let bytes = text.as_bytes();
     bytes.len() == 14
         && bytes[..8].iter().all(u8::is_ascii_digit)
-        && bytes[8] == b'T'
+        && bytes[8] == b't'
         && bytes[9..13].iter().all(u8::is_ascii_digit)
-        && bytes[13] == b'Z'
+        && bytes[13] == b'z'
 }
 
 /// A SHA-256 as 64 lowercase hexadecimal digits.
@@ -74,18 +75,19 @@ mod tests {
     }
 
     /// Verifies: REQ-UPDATE-151. Technique: boundary -- each position of
-    /// the form. Oracle: specification (`20261213T1200Z`).
+    /// the form, a capital letter. Oracle: specification (`20261213t1200z`).
     #[test]
     fn a_version_is_a_day_a_t_a_time_and_a_z() {
-        assert!(is_version("20261213T1200Z"));
+        assert!(is_version("20261213t1200z"));
         for text in [
             "",
-            "20261213T1200",
-            "20261213T1200Zx",
-            "20261213t1200Z",
-            "2026121xT1200Z",
-            "20261213T120xZ",
+            "20261213t1200",
+            "20261213t1200zx",
             "20261213T1200z",
+            "2026121xt1200z",
+            "20261213t120xz",
+            "20261213t1200Z",
+            "20261213T1200Z",
         ] {
             assert!(!is_version(text), "{text}");
         }

@@ -165,7 +165,7 @@ impl FromStr for Change {
 /// after a wave that holds one the longest of all.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Version {
-    /// Its name, the build's moment: `20261225T0600Z`.
+    /// Its name, the build's moment: `20261225t0600z`.
     pub name: String,
     /// What it changes.
     pub change: Change,
