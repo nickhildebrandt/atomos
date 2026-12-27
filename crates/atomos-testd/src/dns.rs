@@ -39,18 +39,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Server, Uninterrupted};
+use atomos_dns::edns::Edns;
 use atomos_dns::message::{
-    self, CLASS_IN, Data, Flag, Flags, HEADER, Message, RCODE_FORMERR, RCODE_NXDOMAIN, Record,
-    TYPE_A, TYPE_NSEC, TYPE_OPT, TYPE_RRSIG, TYPE_SOA,
+    self, CLASS_IN, Data, Flag, Message, RCODE_FORMERR, RCODE_NXDOMAIN, Record, TYPE_A, TYPE_NSEC,
+    TYPE_RRSIG, TYPE_SOA,
 };
 use atomos_dns::name::Name;
 use atomos_error::said;
-
-/// The port DNS is asked on, over UDP and TCP (RFC 1035, 4.2).
-const PORT: u16 = 53;
-
-/// The port DNS over TLS is asked on (RFC 7858, 3.1).
-const TLS_PORT: u16 = 853;
 
 /// How long a connection may say nothing -- its handshake, a length, the
 /// rest of a message, or room for an answer -- before it is closed: longer
@@ -63,10 +58,6 @@ const IDLE: Duration = Duration::from_secs(10);
 /// the 2020 DNS flag day's 1232).
 const PLAIN: usize = 512;
 const EXTENDED: u16 = 1232;
-
-/// EDNS's DO bit, DNSSEC's records asked for, in its record's TTL (RFC
-/// 3225).
-const DNSSEC_OK: u32 = 0x8000;
 
 /// A set of records, by its owner and its type.
 type Owned = (Name, u16);
@@ -199,55 +190,47 @@ pub(crate) enum Carried {
 
 /// The answer to a query, carried as `carried`, or `None` for a message that
 /// is no query at all: a response, or fewer bytes than a header. A query
-/// atomos-dns cannot read, or one of other than one question, is answered
-/// FORMERR and nothing else.
+/// atomos-dns cannot read, one of other than one question, and one with two
+/// OPTs or an OPT that does not read are answered FORMERR and nothing else.
 pub(crate) fn answer(query: &[u8], zone: &Zone, carried: Carried) -> Option<Vec<u8>> {
-    let header = query.get(..HEADER)?;
-    let asked = Flags::from_bits(u16::from_be_bytes([header[2], header[3]]));
-    if asked.has(Flag::Response) {
+    let header = message::header(query).ok()?;
+    if header.flags.has(Flag::Response) {
         return None;
     }
-    // A response, the query's opcode and its wish for recursion, recursion
-    // available: what a recursive resolver of the world says.
-    let mut reply = Message {
-        id: u16::from_be_bytes([header[0], header[1]]),
-        flags: Flags::default()
-            .with(Flag::Response, true)
-            .with_opcode(asked.opcode())
-            .with(Flag::RecursionDesired, asked.has(Flag::RecursionDesired))
-            .with(Flag::RecursionAvailable, true),
-        ..Message::default()
-    };
-    // One question, and at most one OPT: a query with two is answered
-    // FORMERR (RFC 6891 section 6.1.1).
-    let read = message::read(query).ok().filter(|query| {
-        query.questions.len() == 1
-            && query
-                .additionals
-                .iter()
-                .filter(|record| record.kind() == TYPE_OPT)
-                .count()
-                <= 1
-    });
-    let Some(query) = read else {
-        reply.flags = reply.flags.with_rcode(RCODE_FORMERR);
+    // One question, and what the query says of EDNS (RFC 6891), where it
+    // says anything: how much it takes over UDP, and whether it asks for
+    // DNSSEC's records, its DO bit -- its OPT the additional record of that
+    // type owned by the root. A query with two OPTs is answered FORMERR
+    // (RFC 6891 section 6.1.1).
+    let read = message::read(query)
+        .ok()
+        .filter(|query| query.questions.len() == 1)
+        .and_then(|query| Edns::of(&query).ok().map(|edns| (query, edns)));
+    let Some((query, edns)) = read else {
+        // Said from the header alone, as the rest does not read: its id, a
+        // response, its opcode, its wish for recursion and its checking
+        // disabled, recursion available, and no section.
+        let mut reply = Message::reply_to(&Message {
+            id: header.id,
+            flags: header.flags,
+            ..Message::default()
+        });
+        reply.flags = reply
+            .flags
+            .with(Flag::RecursionAvailable, true)
+            .with_rcode(RCODE_FORMERR);
         return reply.bytes().ok();
     };
-    // The question as it was asked, its case kept: a client that varies
-    // the case of its question's letters (DNS 0x20) holds the answer to
-    // them.
-    let question = query.questions[0].clone();
+    // The query's id and its question as it was asked, its case kept -- a
+    // client that varies the case of its question's letters (DNS 0x20)
+    // holds the answer to them -- a response, the query's opcode, its wish
+    // for recursion and its checking disabled, recursion available: what a
+    // recursive resolver of the world says.
+    let mut reply = Message::reply_to(&query);
+    reply.flags = reply.flags.with(Flag::RecursionAvailable, true);
+    let question = &query.questions[0];
     let name = &question.name;
-    // What the query says of EDNS (RFC 6891), where it says anything: how
-    // much it takes over UDP, its OPT's class, and whether it asks for
-    // DNSSEC's records, its TTL's DO bit. Its OPT is the additional record of
-    // that type owned by the root.
-    let extended = query
-        .additionals
-        .iter()
-        .find(|record| record.kind() == TYPE_OPT && record.name.is_root())
-        .map(|opt| (opt.class, opt.ttl & DNSSEC_OK != 0));
-    let signed = extended.is_some_and(|(_, signed)| signed);
+    let signed = edns.as_ref().is_some_and(|asked| asked.dnssec_ok);
 
     let mut answers: Vec<Owned> = Vec::new();
     let mut authority: Vec<Owned> = Vec::new();
@@ -289,29 +272,27 @@ pub(crate) fn answer(query: &[u8], zone: &Zone, carried: Carried) -> Option<Vec<
             }
         }
     }
-    reply.questions.push(question);
     reply.answers = zone.records(&answers, signed);
     reply.authorities = zone.records(&authority, signed);
-    if extended.is_some() {
+    if edns.is_some() {
         // EDNS again (RFC 6891): this much over UDP, and DNSSEC's bit as it
         // was asked.
-        reply.additionals.push(Record {
-            name: Name::root(),
-            class: EXTENDED,
-            ttl: if signed { DNSSEC_OK } else { 0 },
-            data: Data::Other {
-                kind: TYPE_OPT,
-                data: Vec::new(),
-            },
-        });
+        let said = Edns {
+            payload: EXTENDED,
+            extended_rcode: 0,
+            version: 0,
+            dnssec_ok: signed,
+            attributes: Vec::new(),
+        };
+        reply.additionals.push(said.record().ok()?);
     }
     // Longer than the client takes: the question alone, and that there was
     // more, for it to ask again over TCP.
     let room = match carried {
-        Carried::Datagram => {
-            extended.map_or(PLAIN, |(size, _)| usize::from(size.clamp(512, EXTENDED)))
-        }
-        Carried::Stream => atomos_dns::tcp::LONGEST,
+        Carried::Datagram => edns.map_or(PLAIN, |asked| {
+            usize::from(asked.payload.clamp(512, EXTENDED))
+        }),
+        Carried::Stream => message::LONGEST,
     };
     let whole = reply.bytes().ok()?;
     if whole.len() <= room {
@@ -362,8 +343,8 @@ struct Ports {
 /// The ports a resolver of the world answers on (RFC 1035, 4.2; RFC 7858,
 /// 3.1).
 const PORTS: Ports = Ports {
-    plain: PORT,
-    tls: TLS_PORT,
+    plain: atomos_dns::PORT,
+    tls: atomos_dns::TLS_PORT,
 };
 
 /// The sockets a resolver answers on, had: a datagram socket and a
@@ -554,8 +535,10 @@ mod tests {
     use std::sync::Arc;
 
     use atomos_cryptography::tls::{Server, Uninterrupted};
+    use atomos_dns::edns::{Attribute, Edns, REPORT_CHANNEL};
     use atomos_dns::message::{
-        self, CLASS_IN, Data, Flag, Flags, Message, Question, RCODE_FORMERR, Record, TYPE_OPT,
+        self, CLASS_IN, Data, Flag, Flags, Message, Question, RCODE_FORMERR, RCODE_NOERROR, Record,
+        TYPE_OPT,
     };
     use atomos_dns::name::Name;
     use atomos_testkit::listening::{self, Transport};
@@ -563,11 +546,44 @@ mod tests {
 
     use super::{Carried, Zone, answer, serve};
 
+    /// The response code `reply`'s header says, read as the program reads a
+    /// header.
+    fn rcode(reply: &[u8]) -> u8 {
+        message::header(reply).expect("a header").flags.rcode()
+    }
+
+    /// How many answers `reply`'s header says follow.
+    fn answers(reply: &[u8]) -> u16 {
+        message::header(reply).expect("a header").counts[1]
+    }
+
+    /// Whether `reply`'s header says it was cut short (TC).
+    fn truncated(reply: &[u8]) -> bool {
+        message::header(reply)
+            .expect("a header")
+            .flags
+            .has(Flag::Truncated)
+    }
+
     /// The world as `atomos test` signs it.
     fn world() -> (Zone, String) {
         let world =
             atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         (Zone::read(&world.zone).expect("read"), world.anchor)
+    }
+
+    /// EDNS's record, taking `payload` octets over UDP, asking for DNSSEC's
+    /// records where `dnssec_ok`.
+    fn edns(payload: u16, dnssec_ok: bool) -> Record {
+        Edns {
+            payload,
+            extended_rcode: 0,
+            version: 0,
+            dnssec_ok,
+            attributes: Vec::new(),
+        }
+        .record()
+        .expect("an OPT")
     }
 
     /// A query for one name, of one type, with recursion wished for -- and,
@@ -583,15 +599,7 @@ mod tests {
                 class: CLASS_IN,
             }],
             additionals: if signed {
-                vec![Record {
-                    name: Name::root(),
-                    class: 1232,
-                    ttl: 0x8000,
-                    data: Data::Other {
-                        kind: TYPE_OPT,
-                        data: Vec::new(),
-                    },
-                }]
+                vec![edns(1232, true)]
             } else {
                 Vec::new()
             },
@@ -634,11 +642,24 @@ mod tests {
         let (zone, _) = world();
         let asked = query("A.Root-Servers.NET", 1, false);
         let reply = answer(&asked, &zone, Carried::Datagram).expect("an answer");
-        assert_eq!(&reply[..2], &[0x12, 0x34], "the query's id");
-        assert_eq!(reply[2] & 0x80, 0x80, "a response");
-        assert_eq!(reply[2] & 0x01, 0x01, "recursion as it was wished for");
-        assert_eq!(reply[3], 0x80, "recursion available, no error");
-        assert_eq!(&reply[4..8], &[0, 1, 0, 1], "one question, one answer");
+        let said = message::header(&reply).expect("a header");
+        assert_eq!(said.id, 0x1234, "the query's id");
+        assert!(said.flags.has(Flag::Response), "a response");
+        assert!(
+            said.flags.has(Flag::RecursionDesired),
+            "recursion as it was wished for"
+        );
+        assert_eq!(
+            (
+                said.flags.has(Flag::RecursionAvailable),
+                said.flags.has(Flag::AuthenticData),
+                said.flags.has(Flag::CheckingDisabled),
+                said.flags.rcode(),
+            ),
+            (true, false, false, RCODE_NOERROR),
+            "recursion available, no error"
+        );
+        assert_eq!(said.counts[..2], [1, 1], "one question, one answer");
         assert_eq!(
             &reply[12..asked.len()],
             &asked[12..],
@@ -662,7 +683,7 @@ mod tests {
             Carried::Datagram,
         )
         .expect("an answer");
-        assert_eq!(&reply[6..8], &[0, 1], "one answer");
+        assert_eq!(answers(&reply), 1, "one answer");
         assert_eq!(&reply[reply.len() - 4..], &[192, 168, 1, 5]);
     }
 
@@ -671,8 +692,8 @@ mod tests {
         let (zone, _) = world();
         let asked = query("nowhere.invalid", 1, false);
         let reply = answer(&asked, &zone, Carried::Datagram).expect("an answer");
-        assert_eq!(reply[3] & 0x0f, 3, "NXDOMAIN");
-        assert_eq!(&reply[6..8], &[0, 0], "and no answer");
+        assert_eq!(rcode(&reply), 3, "NXDOMAIN");
+        assert_eq!(answers(&reply), 0, "and no answer");
         assert_eq!(types(&reply), [6], "the zone's SOA alone");
     }
 
@@ -686,11 +707,11 @@ mod tests {
             Carried::Datagram,
         )
         .expect("an answer");
-        assert_eq!(reply[3] & 0x0f, 0);
-        assert_eq!(&reply[6..8], &[0, 0]);
+        assert_eq!(rcode(&reply), 0);
+        assert_eq!(answers(&reply), 0);
         // And a name with nothing of its own, above one that has: there.
         let reply = answer(&query("net", 1, false), &zone, Carried::Datagram).expect("an answer");
-        assert_eq!(reply[3] & 0x0f, 0, "no error for a name above a name");
+        assert_eq!(rcode(&reply), 0, "no error for a name above a name");
     }
 
     #[test]
@@ -699,7 +720,7 @@ mod tests {
         let types_of = |name: &str, kind: u16| {
             let asked = query(name, kind, true);
             let reply = answer(&asked, &zone, Carried::Datagram).expect("an answer");
-            (reply[3] & 0x0f, types(&reply))
+            (rcode(&reply), types(&reply))
         };
         // An address and its signature.
         assert_eq!(types_of("a.root-servers.net", 1), (0, vec![1, 46]));
@@ -736,7 +757,7 @@ mod tests {
         let mut truncated = query("a.root-servers.net", 1, false);
         truncated.truncate(20);
         let reply = answer(&truncated, &zone, Carried::Datagram).expect("an answer");
-        assert_eq!(reply[3] & 0x0f, 1, "FORMERR");
+        assert_eq!(rcode(&reply), 1, "FORMERR");
         // Said as a resolver of the world says it: the query's id, a
         // response, its wish for recursion, recursion available, and
         // nothing else.
@@ -760,16 +781,17 @@ mod tests {
         let mut two = query("a.root-servers.net", 1, false);
         two[5] = 2;
         assert_eq!(
-            answer(&two, &zone, Carried::Datagram).expect("an answer")[3] & 0x0f,
+            rcode(&answer(&two, &zone, Carried::Datagram).expect("an answer")),
             1,
             "a second question counted and not there"
         );
         let mut both = asking("a.root-servers.net", 1, false);
         both.questions.push(both.questions[0].clone());
         assert_eq!(
-            answer(&both.bytes().expect("a message"), &zone, Carried::Datagram).expect("an answer")
-                [3]
-                & 0x0f,
+            rcode(
+                &answer(&both.bytes().expect("a message"), &zone, Carried::Datagram)
+                    .expect("an answer")
+            ),
             1,
             "two questions are one too many"
         );
@@ -778,16 +800,17 @@ mod tests {
             ..Message::default()
         };
         assert_eq!(
-            answer(&none.bytes().expect("a message"), &zone, Carried::Datagram).expect("an answer")
-                [3]
-                & 0x0f,
+            rcode(
+                &answer(&none.bytes().expect("a message"), &zone, Carried::Datagram)
+                    .expect("an answer")
+            ),
             1,
             "and none too few"
         );
         let mut trailing = query("a.root-servers.net", 1, false);
         trailing.push(0);
         assert_eq!(
-            answer(&trailing, &zone, Carried::Datagram).expect("an answer")[3] & 0x0f,
+            rcode(&answer(&trailing, &zone, Carried::Datagram).expect("an answer")),
             1,
             "bytes after the last record are no query, as BIND reads them"
         );
@@ -802,21 +825,10 @@ mod tests {
         };
         let signed = asking("a.root-servers.net", 1, true);
         let mut unsigned = signed.clone();
-        unsigned.additionals[0].ttl = 0;
-        for (asked, bit, kinds) in [(&signed, 0x8000, vec![1, 46]), (&unsigned, 0, vec![1])] {
+        unsigned.additionals[0] = edns(1232, false);
+        for (asked, bit, kinds) in [(&signed, true, vec![1, 46]), (&unsigned, false, vec![1])] {
             let reply = answered(asked);
-            assert_eq!(
-                opt(&reply),
-                [Record {
-                    name: Name::root(),
-                    class: 1232,
-                    ttl: bit,
-                    data: Data::Other {
-                        kind: TYPE_OPT,
-                        data: Vec::new(),
-                    },
-                }]
-            );
+            assert_eq!(opt(&reply), [edns(1232, bit)]);
             assert_eq!(types(&reply), kinds, "signed as DNSSEC's bit asks");
         }
         // An OPT owned by another name is no EDNS: answered without, and
@@ -833,6 +845,34 @@ mod tests {
         let reply = message::read(&answered(&twice)).expect("a message");
         assert_eq!(reply.flags.rcode(), RCODE_FORMERR);
         assert!(reply.questions.is_empty() && reply.additionals.is_empty());
+        // Nor is one whose OPT does not read: an attribute said nine octets
+        // long, with none after it (RFC 6891 section 6.1.2).
+        let mut cut = signed.clone();
+        cut.additionals[0].data = Data::Other {
+            kind: TYPE_OPT,
+            data: vec![0, 15, 0, 9],
+        };
+        let reply = message::read(&answered(&cut)).expect("a message");
+        assert_eq!(reply.flags.rcode(), RCODE_FORMERR);
+        assert!(reply.questions.is_empty() && reply.additionals.is_empty());
+    }
+
+    #[test]
+    fn checking_disabled_is_copied_into_the_answer_and_into_a_formerr() {
+        // RFC 4035 section 3.2.2: the CD bit copied into the response -- to
+        // a query answered, and to one answered FORMERR from its header.
+        let (zone, _) = world();
+        let mut asked = asking("a.root-servers.net", 1, true);
+        asked.flags = asked.flags.with(Flag::CheckingDisabled, true);
+        let mut query = asked.bytes().expect("a message");
+        let answered = answer(&query, &zone, Carried::Datagram).expect("an answer");
+        query.truncate(20);
+        let refused = answer(&query, &zone, Carried::Datagram).expect("an answer");
+        for (reply, rcode) in [(answered, RCODE_NOERROR), (refused, RCODE_FORMERR)] {
+            let read = message::read(&reply).expect("a message");
+            assert!(read.flags.has(Flag::CheckingDisabled), "{read:?}");
+            assert_eq!(read.flags.rcode(), rcode);
+        }
     }
 
     #[test]
@@ -842,7 +882,7 @@ mod tests {
         let zone = Zone::read("").expect("read");
         let reply = answer(&query("nowhere.invalid", 1, true), &zone, Carried::Datagram)
             .expect("an answer");
-        assert_eq!(reply[3] & 0x0f, 3, "NXDOMAIN");
+        assert_eq!(rcode(&reply), 3, "NXDOMAIN");
         assert!(types(&reply).is_empty(), "and nothing to prove it with");
     }
 
@@ -860,7 +900,7 @@ mod tests {
         // And one that says it takes 4096: held to what fits without
         // fragments all the same.
         let mut greedy = asking("many.example", 1, true);
-        greedy.additionals[0].class = 4096;
+        greedy.additionals[0] = edns(4096, true);
         let greedy = greedy.bytes().expect("a message");
         for asked in [
             query("many.example", 1, false),
@@ -868,11 +908,11 @@ mod tests {
             greedy,
         ] {
             let datagram = answer(&asked, &zone, Carried::Datagram).expect("an answer");
-            assert_eq!(datagram[2] & 0x02, 0x02, "truncated, to be asked over TCP");
+            assert!(truncated(&datagram), "truncated, to be asked over TCP");
             assert_eq!(&datagram[6..12], &[0; 6], "and nothing but the question");
             let streamed = answer(&asked, &zone, Carried::Stream).expect("an answer");
-            assert_eq!(streamed[2] & 0x02, 0, "whole");
-            assert_eq!(&streamed[6..8], &[0, 100], "every address");
+            assert!(!truncated(&streamed), "whole");
+            assert_eq!(answers(&streamed), 100, "every address");
             assert!(streamed.len() > 2700, "{}", streamed.len());
         }
     }
@@ -1115,6 +1155,18 @@ mod tests {
         );
     }
 
+    /// Verifies: brief 03-dnsonce2 (the configuration's probe held to
+    /// testd's resolver): the world's resolver is one the check step's
+    /// probe finds answering, over TCP, as a build meets a resolver.
+    /// Technique: use case. Oracle: `atomos_config::advisories::answers`.
+    #[test]
+    fn the_configuration_s_probe_finds_the_world_s_resolver_answering() {
+        let (ports, _, _) = answering_on_the_loopback("dns.quad9.net");
+        assert!(atomos_config::advisories::answers(
+            std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, ports.plain))
+        ));
+    }
+
     #[test]
     fn a_port_another_holds_is_said_with_its_transport_and_nothing_is_answered() {
         // DNS's port over TCP held by another: the datagram socket is had,
@@ -1251,14 +1303,12 @@ mod tests {
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
         let port = socket.local_addr().expect("its address").port();
         let (said, asked) = std::sync::mpsc::channel();
-        // The agent's name in wire form: each label after its length, and
-        // the root's empty label.
-        let mut agent = Vec::new();
-        for label in AGENT.split('.') {
-            agent.push(u8::try_from(label.len()).expect("a label"));
-            agent.extend_from_slice(label.as_bytes());
-        }
-        agent.push(0);
+        // The agent's name in wire form (RFC 9567 section 6.2).
+        let agent = AGENT
+            .parse::<atomos_dns::name::Name>()
+            .expect("a name")
+            .wire()
+            .to_vec();
         std::thread::spawn(move || {
             let mut query = [0u8; 4096];
             while let Ok((length, from)) = socket.recv_from(&mut query) {
@@ -1272,16 +1322,15 @@ mod tests {
                 let _ = said.send(name.clone());
                 if name == atomos_engine::world::BOGUS {
                     for record in &mut read.additionals {
-                        if let Data::Other {
-                            kind: TYPE_OPT,
-                            data,
-                        } = &mut record.data
-                        {
-                            data.extend_from_slice(&18u16.to_be_bytes());
-                            data.extend_from_slice(
-                                &u16::try_from(agent.len()).expect("short").to_be_bytes(),
-                            );
-                            data.extend_from_slice(&agent);
+                        let Ok(mut edns) = Edns::read(record) else {
+                            continue;
+                        };
+                        edns.attributes.push(Attribute {
+                            code: REPORT_CHANNEL,
+                            value: agent.clone(),
+                        });
+                        if let Ok(named) = edns.record() {
+                            *record = named;
                         }
                     }
                 }
