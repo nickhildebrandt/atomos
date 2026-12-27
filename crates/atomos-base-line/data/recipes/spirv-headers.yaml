@@ -13,6 +13,7 @@
 # fb1379425b16e58dcbdda7be0f8604a7f5cdce78, whose signature is GitHub's
 # web-flow key (a merge made on GitHub), not the project's; no tarball.
 name: spirv-headers
+project: spirv-headers
 version: 1.4.370.0
 tag: vulkan-sdk-1.4.370.0
 released: 2026-11-20T21:14:37Z

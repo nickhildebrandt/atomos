@@ -30,6 +30,7 @@
 #
 # Unsigned: the project publishes the tag alone (below).
 name: svt-av1
+project: svt-av1
 version: 4.3.0
 tag: v4.3.0
 # Unsigned, so no signed moment: the time is the GitLab release's
