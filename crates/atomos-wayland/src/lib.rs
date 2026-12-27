@@ -34,6 +34,9 @@
 //! sandboxes' own sockets. [`access`] decides which client sees which of
 //! them: the public socket sees no privileged global, and each privileged
 //! one belongs to the roles of the shell its table names (rules R22.34).
+//! [`naming`] names a client in the compositor's journal by who gave the
+//! name -- the role it granted, a sandbox's id, an app's own claim --, a
+//! name another gave quoted whole (roadmap M22.616).
 //! The compositor's state type implements each module's handler trait and
 //! delegates the protocol's dispatch to the module with its `delegate_*`
 //! macro, as Smithay does.
@@ -70,6 +73,7 @@ pub mod harness;
 pub mod input_method;
 pub mod linux_dmabuf;
 mod locking;
+pub mod naming;
 pub mod output;
 pub mod presentation;
 pub mod primary_selection;
