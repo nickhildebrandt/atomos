@@ -35,6 +35,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`calculator-clipboard-not-read`](#calculator-clipboard-not-read) | `atomos-calculator` | The Calculator could not read the clipboard |
 | [`calculator-search-not-askable`](#calculator-search-not-askable) | `atomos-calculator` | The Calculator's search answers no calculation |
 | [`calculator-search-not-answered`](#calculator-search-not-answered) | `atomos-calculator` | A search's calculation was not answered |
+| [`calculator-randomness-not-drawn`](#calculator-randomness-not-drawn) | `atomos-calculator` | The Calculator could not draw a calculation's random numbers |
 | [`camera-window-state`](#camera-window-state) | `atomos-camera` | The Camera's window came to another state |
 | [`camera-portal-absent`](#camera-portal-absent) | `atomos-camera` | The session has no Camera portal, so the Camera shows no camera |
 | [`camera-portal-appeared`](#camera-portal-appeared) | `atomos-camera` | A Camera portal came on the session bus |
@@ -1197,6 +1198,18 @@ The helper that calculates for the shell's search did not answer one question in
 ### What to do
 
 Nothing, where it happens now and then. Where every search goes unanswered, see the helper's own entries.
+
+## calculator-randomness-not-drawn
+
+**The Calculator could not draw a calculation's random numbers.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=894abe55debd4e4aa8b1a943f5f5b530`
+
+### What it says
+
+Each calculation the Calculator starts draws the seed of its random numbers -- what rand gives -- from the kernel's randomness. The kernel gave none, for the reason the entry says, and the calculation was not started: the Calculator said that it failed, and the equation stays as it was written.
+
+### What to do
+
+Calculate again. Where it stays, the kernel gives the session no randomness: report the entry as a defect of atomos.
 
 ## camera-window-state
 

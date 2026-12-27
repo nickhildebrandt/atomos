@@ -334,6 +334,14 @@ The helper that calculates for the shell's search did not answer one question in
 
 What to do: Nothing, where it happens now and then. Where every search goes unanswered, see the helper's own entries.
 
+-- 894abe55debd4e4aa8b1a943f5f5b530
+Subject: The Calculator could not draw a calculation's random numbers
+Defined-By: atomos
+
+Each calculation the Calculator starts draws the seed of its random numbers -- what rand gives -- from the kernel's randomness. The kernel gave none, for the reason the entry says, and the calculation was not started: the Calculator said that it failed, and the equation stays as it was written.
+
+What to do: Calculate again. Where it stays, the kernel gives the session no randomness: report the entry as a defect of atomos.
+
 -- 422bf4409bc34cd0a2a05b21a472abd9
 Subject: The Camera's window came to another state
 Defined-By: atomos
