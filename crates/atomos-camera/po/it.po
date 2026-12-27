@@ -91,18 +91,6 @@ msgstr "Errore nella riproduzione del flusso della fotocamera"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Codice rilevato"
-
-msgid "Contents"
-msgstr "Contenuti"
-
-msgid "Copy to Clipboard"
-msgstr "Copiato negli appunti"
-
-msgid "Open Link"
-msgstr "Apri collegamento"
-
 msgid "Picture Mode"
 msgstr "Modalità fotografia"
 
@@ -127,6 +115,18 @@ msgstr "Cambia fotocamera"
 
 msgid "Select Camera"
 msgstr "Seleziona fotocamera"
+
+msgid "Code Detected"
+msgstr "Codice rilevato"
+
+msgid "Contents"
+msgstr "Contenuti"
+
+msgid "Copy to Clipboard"
+msgstr "Copiato negli appunti"
+
+msgid "Open Link"
+msgstr "Apri collegamento"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

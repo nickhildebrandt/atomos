@@ -91,18 +91,6 @@ msgstr "Kwerekana amashusho ya kamera byanze"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr ""
-
-msgid "Contents"
-msgstr ""
-
-msgid "Copy to Clipboard"
-msgstr ""
-
-msgid "Open Link"
-msgstr ""
-
 msgid "Picture Mode"
 msgstr "Gufata amafoto"
 
@@ -127,6 +115,18 @@ msgstr "Guhindura Kamera"
 
 msgid "Select Camera"
 msgstr "Guhitamo Kamera"
+
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

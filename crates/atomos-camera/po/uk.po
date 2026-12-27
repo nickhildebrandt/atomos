@@ -91,18 +91,6 @@ msgstr "Не вдалося відтворити потокові дані з к
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Виявлено код"
-
-msgid "Contents"
-msgstr "Вміст"
-
-msgid "Copy to Clipboard"
-msgstr "Скопіювати до буфера"
-
-msgid "Open Link"
-msgstr "Відкрити посилання"
-
 msgid "Picture Mode"
 msgstr "Режим зображення"
 
@@ -127,6 +115,18 @@ msgstr "Перемкнути фотоапарат"
 
 msgid "Select Camera"
 msgstr "Вибір камери"
+
+msgid "Code Detected"
+msgstr "Виявлено код"
+
+msgid "Contents"
+msgstr "Вміст"
+
+msgid "Copy to Clipboard"
+msgstr "Скопіювати до буфера"
+
+msgid "Open Link"
+msgstr "Відкрити посилання"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

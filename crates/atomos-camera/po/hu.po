@@ -91,18 +91,6 @@ msgstr "Nem sikerült lejátszani a kamera adatfolyamát"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kód felismerve"
-
-msgid "Contents"
-msgstr "Tartalom"
-
-msgid "Copy to Clipboard"
-msgstr "Másolás a vágólapra"
-
-msgid "Open Link"
-msgstr "Hivatkozás megnyitása"
-
 msgid "Picture Mode"
 msgstr "Képkészítési mód"
 
@@ -127,6 +115,18 @@ msgstr "Kamera váltása"
 
 msgid "Select Camera"
 msgstr "Kamera kiválasztása"
+
+msgid "Code Detected"
+msgstr "Kód felismerve"
+
+msgid "Contents"
+msgstr "Tartalom"
+
+msgid "Copy to Clipboard"
+msgstr "Másolás a vágólapra"
+
+msgid "Open Link"
+msgstr "Hivatkozás megnyitása"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

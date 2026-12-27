@@ -91,18 +91,6 @@ msgstr "Kamera akımı oynatılamadı"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kod Algılandı"
-
-msgid "Contents"
-msgstr "İçerik"
-
-msgid "Copy to Clipboard"
-msgstr "Panoya Kopyala"
-
-msgid "Open Link"
-msgstr "Bağlantıyı Aç"
-
 msgid "Picture Mode"
 msgstr "Resim Kipi"
 
@@ -127,6 +115,18 @@ msgstr "Kamera Değiştir"
 
 msgid "Select Camera"
 msgstr "Kamera Seç"
+
+msgid "Code Detected"
+msgstr "Kod Algılandı"
+
+msgid "Contents"
+msgstr "İçerik"
+
+msgid "Copy to Clipboard"
+msgstr "Panoya Kopyala"
+
+msgid "Open Link"
+msgstr "Bağlantıyı Aç"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

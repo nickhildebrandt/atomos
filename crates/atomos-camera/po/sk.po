@@ -91,18 +91,6 @@ msgstr "Nepodarilo sa prehrať prúd z kamery"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Kód rozpoznaný"
-
-msgid "Contents"
-msgstr "Obsah"
-
-msgid "Copy to Clipboard"
-msgstr "Skopíruje do schránky"
-
-msgid "Open Link"
-msgstr "Otvorí odkaz"
-
 msgid "Picture Mode"
 msgstr "Režim obrázka"
 
@@ -127,6 +115,18 @@ msgstr "Prepne kameru"
 
 msgid "Select Camera"
 msgstr "Vyberie kameru"
+
+msgid "Code Detected"
+msgstr "Kód rozpoznaný"
+
+msgid "Contents"
+msgstr "Obsah"
+
+msgid "Copy to Clipboard"
+msgstr "Skopíruje do schránky"
+
+msgid "Open Link"
+msgstr "Otvorí odkaz"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

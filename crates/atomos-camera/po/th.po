@@ -90,18 +90,6 @@ msgstr "ไม่สามารถเล่นสตรีมจากกล้
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr ""
-
-msgid "Contents"
-msgstr ""
-
-msgid "Copy to Clipboard"
-msgstr ""
-
-msgid "Open Link"
-msgstr ""
-
 msgid "Picture Mode"
 msgstr "โหมดถ่ายภาพ"
 
@@ -126,6 +114,18 @@ msgstr "สลับกล้อง"
 
 msgid "Select Camera"
 msgstr "เลือกกล้อง"
+
+msgid "Code Detected"
+msgstr ""
+
+msgid "Contents"
+msgstr ""
+
+msgid "Copy to Clipboard"
+msgstr ""
+
+msgid "Open Link"
+msgstr ""
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

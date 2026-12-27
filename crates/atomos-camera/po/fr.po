@@ -91,18 +91,6 @@ msgstr "Impossible de diffuser le flux de la caméra"
 msgid "Viewfinder"
 msgstr ""
 
-msgid "Code Detected"
-msgstr "Code détecté"
-
-msgid "Contents"
-msgstr "Contenu"
-
-msgid "Copy to Clipboard"
-msgstr "Copier vers le presse-papiers"
-
-msgid "Open Link"
-msgstr "Ouvrir le lien"
-
 msgid "Picture Mode"
 msgstr "Mode photo"
 
@@ -127,6 +115,18 @@ msgstr "Changer de caméra"
 
 msgid "Select Camera"
 msgstr "Sélectionner la caméra"
+
+msgid "Code Detected"
+msgstr "Code détecté"
+
+msgid "Contents"
+msgstr "Contenu"
+
+msgid "Copy to Clipboard"
+msgstr "Copier vers le presse-papiers"
+
+msgid "Open Link"
+msgstr "Ouvrir le lien"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"

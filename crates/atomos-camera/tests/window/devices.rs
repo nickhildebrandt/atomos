@@ -40,7 +40,44 @@ pub(crate) fn devices_tests() -> Vec<Test> {
             "a_camera_whose_source_takes_no_client_name_streams",
             foreign,
         ),
+        Test::new(
+            "a_code_s_sheet_closes_and_its_code_is_forgotten_when_its_camera_is_gone",
+            code_gone_with_its_camera,
+        ),
     ]
+}
+
+/// Verifies: R15.3. Technique: state-transition. Oracle: specification.
+///
+/// A code's sheet open when its camera is unplugged: the page that says no
+/// camera is found shows without it, and the code read is forgotten, so
+/// that nothing copies or opens what a camera gone read.
+fn code_gone_with_its_camera() {
+    let root = scratch("code-gone-");
+    let settings = fresh_settings();
+    settings
+        .set_string(keys::CAPTURE_MODE, "qr-detection")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let camera = Plugged {
+        sends: Sends::Link,
+        ..USB
+    };
+    let window = opened_with(
+        places(root.path()),
+        &[camera],
+        Answers::Granted,
+        TESTED,
+        &settings,
+    );
+    streaming(&window);
+    until("the code is read", || window.code().is_some());
+    let sheet: adw::BottomSheet = part(&window, "code_sheet");
+    assert!(sheet.is_open());
+    provider::plug(&[]);
+    until("no camera is left", || window.state() == State::Absent);
+    assert!(!sheet.is_open());
+    assert_eq!(window.code(), None);
+    closed(&window);
 }
 
 /// A camera whose source is not `pipewiresrc` -- it takes no
