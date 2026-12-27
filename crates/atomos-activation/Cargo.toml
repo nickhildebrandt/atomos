@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239)"
+description = "An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, over atomos's own D-Bus client and, by its default feature, over GIO (decision 0239)"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -15,14 +15,20 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
-gio = { workspace = true }
+# The request asked over atomos's own synchronous client, which links no
+# GLib (decision 0150): the half that lasts.
+atomos-dbus = { workspace = true }
+gio = { optional = true, workspace = true }
 # A desktop entry's keys, read through GIO's desktop app info.
-gio-unix = { workspace = true }
-glib = { workspace = true }
+gio-unix = { optional = true, workspace = true }
+glib = { optional = true, workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error said whole, with the causes under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The app a test plays owns a name of atomos's own (decision 0319).
+atomos-namespace = { workspace = true }
 # The run with installed entries, started and waited for within its
 # bound (§5d rule 35).
 atomos-testkit = { workspace = true }
@@ -30,6 +36,15 @@ atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The directory of installed entries the run reads.
 tempfile = { workspace = true }
+
+[features]
+# The half over GIO: the request asked through GDBus, and an app found by
+# GIO's desktop app info. It leaves atomos with GLib (D-20261226-2224, its
+# carrier the launcher's block, 00-foreignlaunch), and the half over
+# atomos-dbus, which every build has, is the one that stays; a program
+# that links no GLib takes the crate without it.
+default = ["gio"]
+gio = ["dep:gio", "dep:gio-unix", "dep:glib"]
 
 [lints]
 workspace = true

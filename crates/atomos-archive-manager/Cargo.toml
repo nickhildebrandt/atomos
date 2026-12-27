@@ -67,7 +67,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The one launcher of D-Bus activation, which the tests ask the app by
 # as Files and the dock ask it (decision 0239).
-atomos-activation = { workspace = true }
+atomos-activation = { features = ["gio"], workspace = true }
 # The reader's work, which the window tests' own program does when it is
 # started under the reader's name, confined as the reader confines itself:
 # the archives the windows show are read by the helper.

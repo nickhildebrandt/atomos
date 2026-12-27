@@ -41,7 +41,7 @@ name = "window"
 adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the gallery's last capture
 # opens in its type's app (decisions 0239 and 0266).
-atomos-activation = { workspace = true }
+atomos-activation = { features = ["gio"], workspace = true }
 # The camera model: which camera and which of its modes, the names, the
 # orientation and the states of capture, without a screen.
 atomos-camera-model = { workspace = true }

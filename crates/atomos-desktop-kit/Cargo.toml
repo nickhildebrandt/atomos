@@ -110,7 +110,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The one launcher of D-Bus activation, which the tests ask the app by
 # as Files and the dock ask it (decision 0239).
-atomos-activation = { workspace = true }
+atomos-activation = { features = ["gio"], workspace = true }
 # The headless display the kit's own tests draw on (decision 0104).
 atomos-desktop-testkit = { workspace = true }
 # How long a test waits for the main loop: the categories every test of

@@ -488,7 +488,7 @@ zune-jpeg = "0.5.17"
 # warns of a workspace dependency nobody uses. atomos-cli is, for the grammar
 # of its command line, which atomos-manual-build renders the manual's
 # reference from.
-atomos-activation = { path = "crates/atomos-activation", version = "0.1.0" }
+atomos-activation = { path = "crates/atomos-activation", version = "0.1.0", default-features = false }
 atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }
 atomos-archive-read = { path = "crates/atomos-archive-read", version = "0.1.0" }
 atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }

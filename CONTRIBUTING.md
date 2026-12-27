@@ -1648,7 +1648,7 @@ can test.
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies: a thread per processor, each with its own listener and event loop, every connection's buffers and deadlines bounded, TLS without blocking, and datagrams steered to the thread that holds their connection |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
-| `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
+| `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, over atomos's own D-Bus client and, by its default feature, over GIO (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the shell's models keep them by, and the tests look for |
@@ -3203,6 +3203,9 @@ inherited from the workspace, each by the crate it is:
   unit name its `power` claim reads (decisions 0227 and 0239), on
   `atomos-motion`, a leaf, whose one duration its animation claims judge
   atomos's compositor by, never a copy of it (decision 0257), on
+  `atomos-activation` without its GIO half, by whose half over
+  `atomos-dbus` it opens an app as a launcher does, on the person's session
+  bus (decision 0239), linking no GLib, on
   `atomos-syscall-process`, `atomos-version` and
   `atomos-error`, as every program does; nothing depends on it but its fuzz
   targets. It is a program of its own, not a task of `atomos-ci`, because
@@ -3424,9 +3427,12 @@ inherited from the workspace, each by the crate it is:
   there, and every launcher -- Files, the dock, the shell's search, the
   alarm service, a test -- reaches it by `atomos-activation`, never by a
   copy of its own; a launch whose command line asks work of its own runs
-  apart (`program::separate`). `atomos-activation` depends on GLib and GIO
-  alone, no GTK, so that a service without a display asks an app as an app
-  does. `atomos-multiprecision` depends on nothing of this project and
+  apart (`program::separate`). `atomos-activation` depends on
+  `atomos-dbus`, whose synchronous client its lasting half asks an app
+  over, and -- by its default feature `gio`, which leaves with GLib
+  (D-20261226-2224) -- on GLib and GIO, no GTK, so that a service without
+  a display asks an app as an app does; a program that links no GLib, the
+  hardware harness, takes it without that feature. `atomos-multiprecision` depends on nothing of this project and
   links GMP, MPFR and MPC alone; the Calculator's model is the one crate
   that depends on it. `atomos-giac` depends on nothing of this project and
   links Giac alone; nothing depends on it but the Calculator's helper

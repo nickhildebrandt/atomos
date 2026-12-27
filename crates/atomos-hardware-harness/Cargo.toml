@@ -24,6 +24,10 @@ name = "atomos-hardware-harness"
 path = "src/main.rs"
 
 [dependencies]
+# An app opened as a launcher opens it, by D-Bus activation on its
+# person's session bus (decision 0239): the half over atomos's own client
+# alone, so that the program links no GLib (D-20261226-2224).
+atomos-activation = { default-features = false, workspace = true }
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }

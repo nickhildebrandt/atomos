@@ -50,7 +50,7 @@ name = "window"
 adw = { workspace = true }
 # The desktop's one launcher: whether an entry is D-Bus activatable, and
 # an app's Activate with the activation token (decision 0239).
-atomos-activation = { workspace = true }
+atomos-activation = { features = ["gio"], workspace = true }
 # Who a launcher entry's sender is, as the bus says it: the one answer of
 # GetConnectionCredentials the kit asks for over GDBus.
 atomos-dbus = { workspace = true }

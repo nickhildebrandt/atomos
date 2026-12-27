@@ -119,7 +119,7 @@ fn an_id_without_the_desktop_suffix_is_refused() {
 
 #[test]
 fn the_activate_request_carries_only_platform_data() {
-    let (method, parameters) = Request::Activate.call(platform_data(None));
+    let (method, parameters) = Request::<glib::Variant>::Activate.call(platform_data(None));
     assert_eq!(method, ACTIVATE);
     assert_eq!(parameters.type_().as_str(), "(a{sv})");
     assert_eq!(parameters.print(false).as_str(), "({},)");
@@ -128,7 +128,7 @@ fn the_activate_request_carries_only_platform_data() {
 #[test]
 fn the_open_request_carries_uris_then_platform_data() {
     let uris = ["a".to_owned(), "b".to_owned()];
-    let (method, parameters) = Request::Open(&uris).call(platform_data(None));
+    let (method, parameters) = Request::<glib::Variant>::Open(&uris).call(platform_data(None));
     assert_eq!(method, OPEN);
     assert_eq!(parameters.type_().as_str(), "(asa{sv})");
     assert_eq!(parameters.print(false).as_str(), "(['a', 'b'], {})");
@@ -149,7 +149,7 @@ fn the_action_request_boxes_its_parameter() {
 
 #[test]
 fn an_action_without_parameter_sends_an_empty_array() {
-    let request = Request::Action {
+    let request = Request::<glib::Variant>::Action {
         name: "quit",
         parameter: None,
     };
@@ -163,9 +163,9 @@ fn an_action_without_parameter_sends_an_empty_array() {
 #[test]
 fn strings_holding_a_nul_are_sent_empty() {
     let uris = ["file:///a\0b".to_owned(), "c".to_owned()];
-    let (_method, parameters) = Request::Open(&uris).call(platform_data(None));
+    let (_method, parameters) = Request::<glib::Variant>::Open(&uris).call(platform_data(None));
     assert_eq!(parameters.print(false).as_str(), "(['', 'c'], {})");
-    let request = Request::Action {
+    let request = Request::<glib::Variant>::Action {
         name: "zoom\0in",
         parameter: None,
     };

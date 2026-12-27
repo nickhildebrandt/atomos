@@ -29,7 +29,7 @@ name = "conformance"
 adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the check asks an app
 # as a launcher does (decision 0239).
-atomos-activation = { workspace = true }
+atomos-activation = { features = ["gio"], workspace = true }
 # An app's desktop entry, read by the one reader of the format (decision
 # 0342): the keys its activation is held to and the messages its template
 # takes.

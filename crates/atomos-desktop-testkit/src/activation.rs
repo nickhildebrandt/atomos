@@ -390,7 +390,11 @@ pub fn violations(
 ///
 /// What the bus or the app answered: an app that opens no files answers
 /// `Open` with `org.freedesktop.DBus.Error.NotSupported`.
-pub fn ask(identifier: &str, request: Request<'_>, token: Option<&str>) -> Result<(), glib::Error> {
+pub fn ask(
+    identifier: &str,
+    request: Request<'_, glib::Variant>,
+    token: Option<&str>,
+) -> Result<(), glib::Error> {
     glib::MainContext::default().block_on(activation::ask(identifier, request, token))
 }
 
@@ -447,7 +451,7 @@ pub struct Served {
 pub fn started_by_the_bus(
     program: &Path,
     identifier: &str,
-    request: Request<'_>,
+    request: Request<'_, glib::Variant>,
     prepared: impl FnOnce(&mut Command),
 ) -> Served {
     let (_bus, connection, said, mut running) = started_as_a_service(program, prepared);

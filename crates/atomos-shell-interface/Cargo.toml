@@ -37,7 +37,7 @@ name = "file_actions"
 [dependencies]
 # A file action run by the app's own action, by the one launcher
 # (decisions 0239 and 0329).
-atomos-activation = { workspace = true }
+atomos-activation = { features = ["gio"], workspace = true }
 # A provider's violations said with every cause under them (§5d rule 39).
 atomos-error = { workspace = true }
 # The items' meaning and bounds, and the file actions' (decisions 0262

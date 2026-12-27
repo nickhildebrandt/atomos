@@ -98,6 +98,29 @@ fn the_program_links_the_c_library_s_own_parts_journald_s_decompressors_and_open
     );
 }
 
+/// Verifies: the harness takes atomos-activation without its GIO half
+/// (`default-features = false`), so that the program a person's app is
+/// opened by links no GLib (decision 0263, D-20261226-2224). Cargo unifies
+/// a crate's features over everything one build compiles, where another
+/// member takes the GIO half, so the manifest's word proves nothing of the
+/// program built: what it needs is read from the program itself.
+/// Technique: inspection of the built program's dynamic section. Oracle:
+/// the ELF specification's `DT_NEEDED` entries, as the loader reads them.
+#[test]
+fn the_program_built_links_no_gio_and_no_glib() {
+    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
+    let glib: Vec<&String> = linked
+        .libraries
+        .iter()
+        .filter(|library| {
+            ["libgio-", "libglib-", "libgobject-", "libgmodule-"]
+                .iter()
+                .any(|prefix| library.starts_with(prefix))
+        })
+        .collect();
+    assert_eq!(glib, Vec::<&String>::new(), "{:?}", linked.libraries);
+}
+
 #[test]
 fn a_claim_asked_of_a_laid_out_machine_answers_its_record_and_says_the_journal_was_not_there() {
     // A machine with no camera at all: the claim fails, and says why.
