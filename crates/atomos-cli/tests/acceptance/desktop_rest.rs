@@ -183,12 +183,12 @@ impl Attributed {
     /// The entry `-o json` writes as `line`: each field a string, a field
     /// said more than once an array of them.
     fn read(line: &str) -> Option<Self> {
-        let entry: serde_json::Value = serde_json::from_str(line).ok()?;
+        let entry: atomos_json::Value = atomos_json::from_str(line).ok()?;
         let number = |name: &str| entry.get(name)?.as_str()?.parse::<u64>().ok();
         let sources = match entry.get("ATOMOS_FRAME_SOURCE") {
             None => Vec::new(),
-            Some(serde_json::Value::String(one)) => vec![Source::read(one)?],
-            Some(serde_json::Value::Array(many)) => many
+            Some(atomos_json::Value::String(one)) => vec![Source::read(one)?],
+            Some(atomos_json::Value::Array(many)) => many
                 .iter()
                 .map(|line| Source::read(line.as_str()?))
                 .collect::<Option<Vec<_>>>()?,
