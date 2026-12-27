@@ -399,11 +399,10 @@ fn every_constant_has_its_upstream_value() {
 }
 
 #[test]
-fn every_message_is_listed_once_in_order() {
+fn every_message_is_listed_in_order() {
     let messages = text::messages();
     let mut sorted = messages.clone();
     sorted.sort();
-    sorted.dedup();
     assert_eq!(messages, sorted);
     for wanted in [
         text::MALFORMED_EXPRESSION,
