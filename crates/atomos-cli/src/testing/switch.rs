@@ -214,6 +214,10 @@ impl Ports {
 }
 
 /// The port `port`'s queue, `outgoing`, sent to its card until `stop`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test world's switch forwards a frame to the datagram socket of the QEMU card its port joins (ci/datagram-senders.tsv)"
+)]
 fn sending_out(shared: &Ports, port: usize, outgoing: &Receiver<Vec<u8>>, stop: &AtomicBool) {
     // A card that takes nothing for LOOKING loses the frame; the stop is
     // looked for between frames.
@@ -435,6 +439,10 @@ mod tests {
             }
         }
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test world's switch forwards a frame to the datagram socket of the QEMU card its port joins (ci/datagram-senders.tsv)"
+        )]
         fn send(&self, frame: &[u8]) {
             self.socket.send_to(frame, &self.switch).expect("sent");
         }
@@ -745,6 +753,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test world's switch forwards a frame to the datagram socket of the QEMU card its port joins (ci/datagram-senders.tsv)"
+    )]
     fn a_port_patched_into_a_provider_s_end_joins_a_card_to_it() {
         // Requirement: the provider's wire runs through the switch, its port
         // bound where the provider sends to the card, sending where the

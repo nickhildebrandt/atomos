@@ -307,6 +307,10 @@ fn said(what: &str, samples: &[Duration], renderer: &str) -> String {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when the machine to measure runs nothing else"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn how_long_the_renderer_s_thread_is_held_by_a_read_back() {
     // A 1920x1080 frame of forty textured quads blended over it, the work
     // a GPU -- or the software rasteriser -- is still doing when the read
