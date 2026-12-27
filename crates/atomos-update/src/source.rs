@@ -124,9 +124,7 @@ impl Request {
         }
         asked
             .split_once('.')
-            .filter(|(version, _)| {
-                version.len() == 14 && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
-            })
+            .filter(|(version, _)| atomos_init::esp::is_version(version))
             .and_then(|(version, _)| {
                 Part::ALL
                     .into_iter()
@@ -322,12 +320,12 @@ mod tests {
         assert_eq!(Request::read("quorum\n").expect("read"), Request::Quorum);
         assert_eq!(Request::Quorum.file(), "quorum");
         for part in Part::ALL {
-            let file = part.file("20261213T1200Z");
+            let file = part.file("20261213t1200z");
             let request = Request::read(&format!("{file}\n")).expect("read");
             assert_eq!(
                 request,
                 Request::Part {
-                    version: "20261213T1200Z".to_owned(),
+                    version: "20261213t1200z".to_owned(),
                     part,
                     from: 0,
                 }
@@ -340,7 +338,7 @@ mod tests {
             assert_eq!(
                 past,
                 Request::Part {
-                    version: "20261213T1200Z".to_owned(),
+                    version: "20261213t1200z".to_owned(),
                     part,
                     from: 314_572_800,
                 }
@@ -375,10 +373,10 @@ mod tests {
             &format!("approval.{}", "ab".repeat(31)),
             &format!("approval.{}/../x", "ab".repeat(32)),
             "../../etc/shadow",
-            "20261213T1200Z.root.raw/../x",
-            "2026121/T1200Z.efi",
-            "20261213T1200.efi",
-            "20261213T1200Z.tar",
+            "20261213t1200z.root.raw/../x",
+            "2026121/t1200z.efi",
+            "20261213t1200.efi",
+            "20261213t1200z.tar",
             "manifest.sig",
             "quorum.risked",
             "",
@@ -387,15 +385,15 @@ mod tests {
             // second space, nothing past 64 bits.
             "manifest 5",
             &format!("approval.{} 5", "ab".repeat(32)),
-            "20261213T1200Z.efi 0",
-            "20261213T1200Z.efi 05",
-            "20261213T1200Z.efi +5",
-            "20261213T1200Z.efi -5",
-            "20261213T1200Z.efi 5 ",
-            "20261213T1200Z.efi  5",
-            "20261213T1200Z.efi ",
-            "20261213T1200Z.efi 0x10",
-            "20261213T1200Z.efi 18446744073709551616",
+            "20261213t1200z.efi 0",
+            "20261213t1200z.efi 05",
+            "20261213t1200z.efi +5",
+            "20261213t1200z.efi -5",
+            "20261213t1200z.efi 5 ",
+            "20261213t1200z.efi  5",
+            "20261213t1200z.efi ",
+            "20261213t1200z.efi 0x10",
+            "20261213t1200z.efi 18446744073709551616",
         ] {
             let refused = Request::read(asked).expect_err("refused");
             assert_eq!(refused.asked, asked);

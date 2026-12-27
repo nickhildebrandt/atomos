@@ -751,13 +751,13 @@ pub(crate) mod tests {
         let started = uki(&format!("quiet {}", built.verity.cmdline()));
         made(
             &esp.join(atomos_init::esp::BOOT_IMAGES)
-                .join("atomos_20261223T0900Z.efi"),
+                .join("atomos_20261223t0900z.efi"),
             &started,
         );
         made(&esp.join("EFI/BOOT/BOOTX64.EFI"), b"systemd-boot");
         made(
             &efivars.join(atomos_init::slot::LOADER_ENTRY_SELECTED),
-            &variable("atomos_20261223T0900Z.efi@setup"),
+            &variable("atomos_20261223t0900z.efi@setup"),
         );
         made(
             &efivars.join(super::LOADER_IMAGE),
@@ -901,9 +901,9 @@ pub(crate) mod tests {
             read.uki().0,
             laid.esp
                 .join(atomos_init::esp::BOOT_IMAGES)
-                .join("atomos_20261223T0900Z.efi")
+                .join("atomos_20261223t0900z.efi")
         );
-        assert_eq!(read.entry(), "atomos_20261223T0900Z.efi@setup");
+        assert_eq!(read.entry(), "atomos_20261223t0900z.efi@setup");
         let system = read.system();
         assert_eq!(system.image, laid.image);
         assert!(
@@ -911,7 +911,7 @@ pub(crate) mod tests {
             "the build's partition"
         );
         assert_eq!(system.held, laid.built.verity);
-        assert_eq!(system.version, "20261223T0900Z");
+        assert_eq!(system.version, "20261223t0900z");
         assert_eq!(system.loader, b"systemd-boot");
     }
 
@@ -939,7 +939,7 @@ pub(crate) mod tests {
                 &laid
                     .esp
                     .join(atomos_init::esp::BOOT_IMAGES)
-                    .join("atomos_20261223T0900Z.efi"),
+                    .join("atomos_20261223t0900z.efi"),
                 &uki(&line),
             );
         });
@@ -1004,14 +1004,14 @@ pub(crate) mod tests {
             made(&selected, &variable(entry));
             Origin::read(&laid.efivars, "box")
         };
-        let version = "20261223T0900Z";
+        let version = "20261223t0900z";
         assert_eq!(
-            origin("atomos_20261223T0900Z.efi@setup").expect("a version's"),
+            origin("atomos_20261223t0900z.efi@setup").expect("a version's"),
             (
                 Origin::Installed {
                     version: version.to_owned()
                 },
-                "atomos_20261223T0900Z.efi@setup".to_owned()
+                "atomos_20261223t0900z.efi@setup".to_owned()
             )
         );
         for entry in ["box.conf", "BOX.CONF"] {

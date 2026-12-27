@@ -1,6 +1,6 @@
 mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm, by its report
 to wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
-atomos 20261223T0130Z
+atomos 20261223t0130z
 7 warnings                                   read 2026-12-26 14:02 UTC as anyone
 atomos-node is not answering since 2026-12-26 13:52 UTC: 1 item waits for it
 

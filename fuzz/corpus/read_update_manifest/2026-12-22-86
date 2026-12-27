@@ -1,7 +1,7 @@
 atomos-proof 1
 project idboad
 machine gi
-version 91940307T0910Z
+version 91940307t0910z
 requires none
 root-hash 2d45b140525b2e377c4bcde1f43ff107d2fd8a0a7c1f633db08b5f08f1b11b18
 system 64811 9a89c93a34cad86eb72f847e0a91908206796f212229ebf1a75e4d242743d5da

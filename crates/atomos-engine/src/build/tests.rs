@@ -44,7 +44,7 @@ fn the_verity_partition_is_made_again_byte_for_byte_from_the_system_and_its_line
         let system = super::slotted(
             &config,
             vec![3; 5 * atomos_image::verity::BLOCK],
-            ("20261223T0900Z".to_owned(), b"MZ".to_vec()),
+            ("20261223t0900z".to_owned(), b"MZ".to_vec()),
         )
         .expect("slotted");
         let (root, salt) = atomos_image::verity::rooted(&system.verity.verity.cmdline())
@@ -393,12 +393,12 @@ fn the_version_is_the_newest_moment_of_the_inputs_the_lock_holds() {
         // 1_796_774_459 s is 2026-12-09 00:00:59 UTC: its minute.
         assert_eq!(
             super::versioned(None, &upstream).expect("a version"),
-            "20261209T0000Z"
+            "20261209t0000z"
         );
         // A version asked for is the version, whatever the inputs.
         assert_eq!(
-            super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
-            "20261214T0517Z"
+            super::versioned(Some("20261214t0517z"), &upstream).expect("asked"),
+            "20261214t0517z"
         );
     }
 }
@@ -419,8 +419,8 @@ fn an_image_whose_inputs_have_no_moment_and_no_version_asked_is_refused() {
             atomos_error::said(&refused)
         );
         assert_eq!(
-            super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
-            "20261214T0517Z"
+            super::versioned(Some("20261214t0517z"), &upstream).expect("asked"),
+            "20261214t0517z"
         );
     }
 }
@@ -449,14 +449,28 @@ fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
         .expect("written");
     let stamped = super::stamped(
         &config,
-        (Some("20261214T0517Z"), &super::Asked::Nothing),
+        (Some("20261214t0517z"), &super::Asked::Nothing),
         &mut rootfs,
     )
     .expect("stamped");
-    assert_eq!(stamped, "20261214T0517Z");
+    assert_eq!(stamped, "20261214t0517z");
+    // A version asked for in another spelling: refused, and the root
+    // keeps the version stamped before.
+    let refused = super::stamped(
+        &config,
+        (Some("20261214T0517Z"), &super::Asked::Nothing),
+        &mut rootfs,
+    )
+    .expect_err("no version");
+    assert!(
+        matches!(&refused, super::Error::Misversioned(asked) if asked == "20261214T0517Z")
+            && refused.to_string().contains("20261209t0130z"),
+        "{}",
+        atomos_error::said(&refused)
+    );
     assert_eq!(
         String::from_utf8_lossy(rootfs.read("/usr/lib/os-release").expect("there")),
-        format!("ID=debian\nIMAGE_VERSION=20261214T0517Z\n{declared}\n")
+        format!("ID=debian\nIMAGE_VERSION=20261214t0517z\n{declared}\n")
     );
     // No moment and none asked: refused before the root is touched.
     let refused = super::stamped(&config, (None, &super::Asked::Nothing), &mut rootfs)
@@ -473,7 +487,7 @@ fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
         .expect("written");
     let refused = super::stamped(
         &config,
-        (Some("20261214T0517Z"), &super::Asked::Nothing),
+        (Some("20261214t0517z"), &super::Asked::Nothing),
         &mut blocked,
     )
     .expect_err("refused");
@@ -491,14 +505,14 @@ fn a_system_is_carried_in_a_disk_s_slot_as_it_was_built() {
     let system = super::System {
         image: image.clone(),
         verity: verity.clone(),
-        version: "20261214T0517Z".to_owned(),
+        version: "20261214t0517z".to_owned(),
         loader: b"MZ, systemd-boot".to_vec(),
     };
     let slot = system.in_its_slot();
     assert_eq!(slot.image, image.as_slice());
     assert_eq!(slot.verity, verity.partition.as_slice());
     assert_eq!(slot.held, verity.verity);
-    assert_eq!(slot.version, "20261214T0517Z");
+    assert_eq!(slot.version, "20261214t0517z");
     assert_eq!(slot.loader, b"MZ, systemd-boot");
 }
 

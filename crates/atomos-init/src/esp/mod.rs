@@ -227,14 +227,46 @@ pub fn holds_storage(modalias: &str) -> bool {
 /// before it puts it in place (decision 0067).
 pub const BOOT_IMAGES: &str = "EFI/Linux";
 
+/// Whether `text` is a version as a build writes one (Q-325): its build's
+/// moment, UTC to the minute, `20261209t0130z` -- eight digits of the day,
+/// `t`, four of the hour and minute, `z` -- in small letters alone. The one
+/// reader of the spelling, here in the lowest crate every side reaches: the
+/// build that writes it, the update that compares it, PID 1 that reads it
+/// from the entry systemd-boot started.
+///
+/// Small letters because systemd-boot 257 folds every name it is told to
+/// start (`LoaderEntryOneShot`, `LoaderEntryDefault`, `loader.conf`'s
+/// `default`) to small letters and matches it case-sensitively, while the
+/// entry of a UKI that counts its tries keeps its file name's case
+/// (`boot_entry_parse_tries`, src/boot/boot.c:1362; mended in systemd 263,
+/// 1402519771a4): a version on trial written with capitals could never be
+/// named to it. ISO 8601's basic form, its designators in small letters as
+/// RFC 3339 (5.6) allows them in its profile of it. A UKI's file name is read
+/// in any case before it is held to this ([`crate::slot::version`]), as FAT
+/// holds the same file under every case of its name.
+#[must_use]
+pub fn is_version(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let digits = |range: std::ops::Range<usize>| {
+        bytes
+            .get(range)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_digit))
+    };
+    bytes.len() == 14
+        && digits(0..8)
+        && bytes.get(8) == Some(&b't')
+        && digits(9..13)
+        && bytes.get(13) == Some(&b'z')
+}
+
 /// What systemd-boot says it started this boot, as [`forgotten`] reads it:
 /// the version of the entry it chose (`LoaderEntrySelected`), and the file
 /// whose tries it counts, by its name (`LoaderBootCountPath`) -- none where
 /// the entry it started counts none.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Started {
-    /// The version of the entry started, in capitals, as
-    /// [`crate::slot::version`] reads it.
+    /// The version of the entry started, as [`crate::slot::version`] reads
+    /// it.
     pub version: Option<String>,
     /// The name of the file whose tries are counted, as
     /// [`crate::slot::counted_file`] reads it.
@@ -242,13 +274,12 @@ pub struct Started {
 }
 
 /// The version a staged UKI's name says, `<version>.new` as an update
-/// writes it -- letters and digits, `.new` in small letters: nothing for
-/// any other name.
+/// writes it -- a version ([`is_version`]), `.new` in small letters:
+/// nothing for any other name.
 #[must_use]
 pub fn staged_version(name: &str) -> Option<&str> {
-    name.strip_suffix(".new").filter(|version| {
-        !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
-    })
+    name.strip_suffix(".new")
+        .filter(|version| is_version(version))
 }
 
 /// Whether `name` is named as a staged UKI is, `.new` in any case, but under
@@ -385,7 +416,7 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
         started
             .version
             .as_ref()
-            .is_some_and(|version| lower == format!("atomos_{}.efi", version.to_ascii_lowercase()))
+            .is_some_and(|version| lower == format!("atomos_{version}.efi"))
     };
     let counted = names.iter().find(|(name, _)| {
         started
@@ -433,7 +464,8 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
 mod tests {
     use super::{
         Entries, Started, a_try_left, alias_of_a_uki, entries, forgotten, fresh_machine_id, guid,
-        holds_storage, machine_id, partition_guid, partition_number, staged_version, stray,
+        holds_storage, is_version, machine_id, partition_guid, partition_number, staged_version,
+        stray,
     };
 
     /// `names` as the directory lists them.
@@ -441,9 +473,32 @@ mod tests {
         names.iter().map(|name| (*name).to_owned()).collect()
     }
 
+    /// Verifies: REQ-BOOT-207. Technique: syntax. Oracle: specification.
+    #[test]
+    fn a_version_is_its_minute_in_digits_and_small_letters_alone() {
+        for version in ["20261209t0130z", "00000000t0000z", "99999999t9999z"] {
+            assert!(is_version(version), "{version}");
+        }
+        for none in [
+            "20261209T0130Z",
+            "20261209t0130Z",
+            "20261209T0130z",
+            "20261209t0130",
+            "20261209t013z",
+            "2026120at0130z",
+            "20261209t01a0z",
+            "20261209x0130z",
+            "20261209t0130x",
+            "20261209t0130zz",
+            "",
+        ] {
+            assert!(!is_version(none), "{none}");
+        }
+    }
+
     #[test]
     fn a_staged_name_is_a_version_s_or_a_stray_alias() {
-        assert_eq!(staged_version("20261213T1200Z.new"), Some("20261213T1200Z"));
+        assert_eq!(staged_version("20261213t1200z.new"), Some("20261213t1200z"));
         for none in [
             "20261~1.NEW",
             "20261~1.new",
@@ -457,7 +512,7 @@ mod tests {
         for stray_one in ["20261~1.NEW", "20261~1.new", "1.NEW"] {
             assert!(stray(stray_one), "{stray_one}");
         }
-        for not in ["20261213T1200Z.new", "atomos_1.efi", "1.doubled", ".new"] {
+        for not in ["20261213t1200z.new", "atomos_1.efi", "1.doubled", ".new"] {
             assert!(!stray(not), "{not}");
         }
     }
@@ -543,10 +598,10 @@ mod tests {
         // An update's staged UKI and the name it was put in place under.
         assert_eq!(
             forgotten(
-                &set(&["20261213T1200Z.new", "atomos_20261213T1200Z+3-0.efi"]),
+                &set(&["20261213t1200z.new", "atomos_20261213t1200z+3-0.efi"]),
                 &none
             ),
-            ["20261213T1200Z.new"]
+            ["20261213t1200z.new"]
         );
         // systemd-boot's count, the lower kept; a UKI marked good, tried
         // once more where nothing says it started; one marked bad, bad; in

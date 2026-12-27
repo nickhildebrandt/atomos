@@ -1368,7 +1368,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(release.parent().expect("a parent")).expect("made");
         for (named, versioned, runs) in [
             (name.as_str(), version.clone(), Running::TheImage),
-            (name.as_str(), "20261210T0000Z".to_owned(), Running::Another),
+            (name.as_str(), "20261210t0000z".to_owned(), Running::Another),
             ("another", version.clone(), Running::Another),
         ] {
             std::fs::write(
