@@ -2170,8 +2170,8 @@ dependencies = [
  "atomos-budget",
  "atomos-error",
  "atomos-syscall",
+ "atomos-test-harness",
  "atomos-testkit",
- "libtest-mimic",
  "proptest",
  "thiserror",
  "zune-jpeg",
@@ -2981,8 +2981,8 @@ dependencies = [
  "atomos-jpeg2000",
  "atomos-pdf-syntax",
  "atomos-syscall",
+ "atomos-test-harness",
  "atomos-testkit",
- "libtest-mimic",
  "proptest",
 ]
 

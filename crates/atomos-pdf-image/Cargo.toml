@@ -44,11 +44,13 @@ atomos-pdf-syntax = { workspace = true }
 atomos-error = { workspace = true }
 # The address space a decode may take, limited to its reservations.
 atomos-syscall = { workspace = true }
+# The trials the `heap` target lists and runs, with libtest's options
+# read by the one reader of command lines and libtest's output, on the
+# main thread where they need it (decision 0104).
+atomos-test-harness = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The trials the `heap` target lists and runs (decision 0104).
-libtest-mimic = { workspace = true }
 # Any bytes decoded without a panic (§7).
 proptest = { workspace = true }
 

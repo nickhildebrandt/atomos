@@ -22,9 +22,11 @@
 
 mod common;
 
+use std::process::ExitCode;
+
 use atomos_jpeg::{Damage, Jpeg, Output, Size};
 use atomos_syscall::process::{Resource as Limited, Rlimit, getrlimit, setrlimit};
-use libtest_mimic::{Arguments, Failed, Trial};
+use atomos_test_harness::{Failed, Threads, Trial};
 
 use common::{fixture, unlimited};
 
@@ -217,10 +219,7 @@ fn segments_between_scans_take_no_memory_beyond_their_reservation() -> Result<()
     held_to_its_reservations(&carrying, Output::Screen, Size::Whole)
 }
 
-fn main() {
-    let mut arguments = Arguments::from_args();
-    // The main thread alone: the address space is the decode's.
-    arguments.test_threads = Some(1);
+fn main() -> ExitCode {
     let trials = vec![
         Trial::test(
             "a_whole_decode_takes_no_memory_beyond_its_reservations",
@@ -255,5 +254,6 @@ fn main() {
             segments_between_scans_take_no_memory_beyond_their_reservation,
         ),
     ];
-    libtest_mimic::run(&arguments, trials).exit();
+    // The main thread alone: the address space is the decode's.
+    atomos_test_harness::main(Threads::Main, |_| trials)
 }

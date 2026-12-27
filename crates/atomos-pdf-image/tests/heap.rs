@@ -22,9 +22,11 @@
 
 mod common;
 
+use std::process::ExitCode;
+
 use atomos_pdf_image::ImageAttributes;
 use atomos_syscall::process::{Resource as Limited, Rlimit, getrlimit, setrlimit};
-use libtest_mimic::{Arguments, Failed, Trial};
+use atomos_test_harness::{Failed, Threads, Trial};
 
 use common::{context, decode_inline, fixture};
 
@@ -168,10 +170,7 @@ fn a_fax_picture_takes_no_memory_beyond_its_reservations() -> Result<(), Failed>
     )
 }
 
-fn main() {
-    let mut arguments = Arguments::from_args();
-    // The main thread alone: the address space is the decode's.
-    arguments.test_threads = Some(1);
+fn main() -> ExitCode {
     let trials = vec![
         Trial::test(
             "a_jpeg_2000_image_takes_no_memory_beyond_its_reservations",
@@ -186,5 +185,6 @@ fn main() {
             a_fax_picture_takes_no_memory_beyond_its_reservations,
         ),
     ];
-    libtest_mimic::run(&arguments, trials).exit();
+    // The main thread alone: the address space is the decode's.
+    atomos_test_harness::main(Threads::Main, |_| trials)
 }
