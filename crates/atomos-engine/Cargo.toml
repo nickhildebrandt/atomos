@@ -63,6 +63,13 @@ atomos-archive-read = { workspace = true }
 # The one reader of a moment of the backup's, the spelling an import of
 # snapshot.debian.org shares (Q-454).
 atomos-backup-moment = { workspace = true }
+# The base line's keys and tag objects and its finished releases: a
+# release fetched is held to the key the line carries, and the finished
+# releases a build lays are the line's (roadmap M24.15); in its tests, the
+# line's recipes and toolchain, the base laid from the line's own outputs and
+# the toolchain's root held to no file of the environment (roadmap M24.3,
+# M24.5).
+atomos-base-line = { workspace = true }
 # The bus's policy files, compiled at build by the bus's one compiler over
 # the image's tree, so that an image whose bus would not start for them is
 # refused (roadmap M22.37): the policy's library, which the bus reads too,
@@ -238,7 +245,8 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # Indexes, packages and tarballs compressed as Debian and the upstreams
-# compress them, by the one encoder (C-TECHNOLOGIES-1).
+# compress them, and a release published in xz or gzip, made for the tests
+# of its tag's tree, by the one encoder (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate", "xz"], workspace = true }
 # The line's recipes, its toolchain and the keys they name: the base laid
 # from the line's own outputs, each release's pin held to its project's key,
