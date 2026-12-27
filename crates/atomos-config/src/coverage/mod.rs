@@ -405,8 +405,8 @@ pub fn covered(config: &Config, claims: &[Expectation]) -> Coverage {
                 connected: Vec::new(),
                 proposal,
                 unproposed,
-                field: declared.origin.field,
-                line: declared.origin.line,
+                field: declared.origin.field().to_owned(),
+                line: declared.origin.line(),
                 item: declared.item,
             }
         })
