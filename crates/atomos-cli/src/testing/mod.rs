@@ -24,6 +24,7 @@ mod handing;
 mod impairment;
 mod leaving;
 pub(crate) mod measuring;
+mod network_state;
 mod plan;
 mod pulling;
 mod qemu;

@@ -68,6 +68,7 @@ mod horizon;
 mod ingress;
 mod journal;
 mod memory;
+mod network_state;
 mod nts;
 mod page;
 mod probe;
@@ -123,9 +124,10 @@ const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
 /// is all it does before it returns.
 const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Where this machine is read out: its connection table, and what each of
-/// its parts held at most.
-const READ_FROM: (&str, &memory::Machine<'static>) = (tracked::NETFILTER, &memory::MACHINE);
+/// Where this machine is read out: its network -- its connection table
+/// among it -- and what each of its parts held at most.
+const READ_FROM: (&network_state::Network<'static>, &memory::Machine<'static>) =
+    (&network_state::MACHINE, &memory::MACHINE);
 
 #[expect(
     clippy::print_stdout,
@@ -582,12 +584,16 @@ fn round(
 }
 
 /// What `readout` asks the machine for, said: how full the connection table
-/// under `netfilter` is, or what each part of `machine` held at most -- a
-/// line each.
-fn read_out(readout: asked::ReadOut, (netfilter, machine): (&str, &memory::Machine<'_>)) -> String {
+/// of `network` is, what `network` holds, or what each part of `machine`
+/// held at most -- a line each.
+fn read_out(
+    readout: asked::ReadOut,
+    (network, machine): (&network_state::Network<'_>, &memory::Machine<'_>),
+) -> String {
     match readout {
-        asked::ReadOut::Tracked => tracked::said(tracked::read(netfilter)),
+        asked::ReadOut::Tracked => tracked::said(tracked::read(network.netfilter)),
         asked::ReadOut::Memory => memory::told(machine).join("\n"),
+        asked::ReadOut::Network => network_state::told(network).join("\n"),
     }
 }
 
@@ -1127,7 +1133,7 @@ mod tests {
     }
 
     #[test]
-    fn a_readout_on_the_line_says_the_table_or_each_part_s_memory() {
+    fn a_readout_on_the_line_says_the_table_the_network_or_each_part_s_memory() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         std::fs::write(directory.path().join("nf_conntrack_count"), "3\n").expect("written");
         std::fs::write(directory.path().join("nf_conntrack_max"), "131072\n").expect("written");
@@ -1148,10 +1154,20 @@ mod tests {
             root: &absent,
             groups: &absent,
         };
-        let read_out = |readout| super::read_out(readout, (&netfilter, &machine));
+        let network = crate::network_state::Network {
+            netfilter: &netfilter,
+            ruleset: &["printf", "table inet atomos {\n}\n"],
+            neighbours: &["printf", ""],
+        };
+        let read_out = |readout| super::read_out(readout, (&network, &machine));
         assert_eq!(
             read_out(crate::asked::ReadOut::Tracked),
             "TESTD tracked 3 131072"
+        );
+        assert_eq!(
+            read_out(crate::asked::ReadOut::Network),
+            "TESTD network tracked 3 131072\nTESTD network ruleset\ttable inet atomos {\n\
+             TESTD network ruleset\t}\nTESTD network done"
         );
         // A root that says no memory blocks: said, and the rest read.
         let memory = read_out(crate::asked::ReadOut::Memory);
