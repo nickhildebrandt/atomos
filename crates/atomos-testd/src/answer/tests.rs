@@ -1761,9 +1761,6 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "answers-for",
         "answers-not-for",
         "reached-apart",
-        "file-matches-source",
-        "mode-from-source",
-        "tree-matches-source",
         "artefact",
         // A test's steps and its acts, which the run does and asks
         // (decision 0277 §3).
@@ -1776,6 +1773,27 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
             panic!("{kind} is not a question for the machine itself");
         };
         assert!(!who.is_empty(), "and it says whose question it is");
+    }
+}
+
+/// Verifies: REQ-TEST-862. Technique: partition. Oracle: specification.
+#[test]
+fn a_copy_s_claim_is_held_to_the_record_of_its_source_and_elsewhere_without_one() {
+    // Roadmap M3.227: asked of the machine, held to the record the test
+    // lays -- which no test laid here, so said to be the project's.
+    for (kind, fields) in [
+        ("file-matches-source", &["/etc/motd", "./motd"][..]),
+        ("mode-from-source", &["/etc/motd", "./motd"]),
+        (
+            "tree-matches-source",
+            &["/srv/www", "./site", "no-dotfiles"],
+        ),
+    ] {
+        assert_eq!(
+            about(&claim(kind, fields)),
+            Answer::Elsewhere(crate::sources::UNHANDED),
+            "{kind}"
+        );
     }
 }
 
