@@ -177,7 +177,7 @@ fn runs() {
 fn no_clock() {
     let application = alone();
     let refused = atomos_system_clock::Error::Timer(std::io::Error::other("refused"));
-    application::opened(&application, &fresh_settings(), Err(refused));
+    application::opened(&application, &fresh_settings(), Err(refused.into()));
     assert_eq!(windows(&application).len(), 0);
     application::opened(&application, &fresh_settings(), Ok(fixed()));
     let opened = windows(&application);
@@ -321,7 +321,12 @@ fn system_refused() {
     );
     setrlimit(Resource::Nofile, limit).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
-        matches!(made, Err(atomos_system_clock::Error::Timer(_))),
+        matches!(
+            made,
+            Err(clock::Unstarted::Timer(atomos_system_clock::Error::Timer(
+                _
+            )))
+        ),
         "{:?}",
         made.map(|_| ())
     );

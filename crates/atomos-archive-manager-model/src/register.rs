@@ -37,10 +37,8 @@
 //! was measured on, 75 seconds for 5,000 folders).
 
 use std::collections::HashSet;
-use std::collections::hash_map::RandomState;
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
-use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
@@ -197,7 +195,7 @@ impl Register {
     /// made [`unrecorded`] then.
     fn made(&self) -> Result<Mark, io::Error> {
         fs::create_dir_all(&self.folder)?;
-        let token = format!("{}.{:016x}", std::process::id(), random());
+        let token = format!("{}.{:016x}", std::process::id(), random()?);
         // Living before its file exists, so that no sweep of this process
         // ever opens it.
         living(|tokens| tokens.insert(token.clone()));
@@ -274,16 +272,19 @@ fn living<T>(with: impl FnOnce(&mut HashSet<String>) -> T) -> T {
     )
 }
 
-/// 64 bits under the random keys of a new [`RandomState`], which the
-/// standard library draws from the operating system's randomness once per
-/// thread and steps for each state: a token tells one mark from another
-/// and guards nothing, so it need not be unpredictable, only unique -- the
-/// reason no cryptographic generator is asked, as for an alarm's
-/// identifier (`atomos_clocks_model::alarm::new_id`).
-fn random() -> u64 {
-    let mut hasher = RandomState::new().build_hasher();
-    hasher.write_u32(std::process::id());
-    hasher.finish()
+/// 64 bits of the kernel's randomness (`atomos_syscall_process::random`):
+/// a token tells one mark from another and guards nothing, so it need not
+/// be secret, only unique -- the reason no cryptographic generator is
+/// asked (decision 0074), as for an alarm's identifier
+/// (`atomos_clocks_model::alarm::Identifiers`).
+///
+/// # Errors
+///
+/// What the kernel answered.
+fn random() -> Result<u64, io::Error> {
+    let mut bits = [0_u8; 8];
+    atomos_syscall_process::random::fill(&mut bits)?;
+    Ok(u64::from_ne_bytes(bits))
 }
 
 /// `file`, open at `path`, locked where no living holder has it and it is
@@ -634,5 +635,16 @@ mod tests {
         .open(&path)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(super::locked(file, &path).is_err());
+    }
+
+    /// Two tokens' bits are two draws of the kernel's randomness.
+    #[test]
+    fn two_tokens_bits_are_two_draws() {
+        let (one, two) = (
+            super::random().expect("drawn"),
+            super::random().expect("drawn"),
+        );
+        assert_ne!(one, two);
+        assert!(is_token(&format!("{}.{one:016x}", std::process::id())));
     }
 }

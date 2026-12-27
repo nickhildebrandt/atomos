@@ -53,7 +53,7 @@ use atomos_journal::{Journal as _, Priority};
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
 use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall::seccomp;
-use atomos_syscall::thread::{self, CapabilitySet, CapabilitySets};
+use atomos_syscall::thread;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
 
@@ -257,7 +257,8 @@ fn bounded(resource: &'static str, bytes: u64) -> Result<(), Error> {
 
 /// The second layer: every capability dropped -- out of the bounding set
 /// where the helper holds `CAP_SETPCAP`, and out of its own three sets,
-/// the ambient set with them.
+/// the ambient set with them -- by the one way a thread gives its
+/// capabilities up, [`thread::give_up_capabilities`].
 ///
 /// A helper that holds none is left as it is, with no `capset` made: its
 /// effective, permitted and inheritable sets are empty already; its
@@ -273,31 +274,7 @@ fn bounded(resource: &'static str, bytes: u64) -> Result<(), Error> {
 ///
 /// [`Error::Capabilities`], with what the kernel answered.
 pub fn drop_capabilities() -> Result<(), Error> {
-    let held = thread::capabilities().map_err(Error::Capabilities)?;
-    let none = CapabilitySet::empty();
-    if held.effective == none && held.permitted == none && held.inheritable == none {
-        return Ok(());
-    }
-    if held.effective.contains(CapabilitySet::SETPCAP) {
-        (0..u64::BITS)
-            .try_for_each(out_of_bounds)
-            .map_err(Error::Capabilities)?;
-    }
-    thread::set_capabilities(CapabilitySets {
-        effective: none,
-        permitted: none,
-        inheritable: none,
-    })
-    .map_err(Error::Capabilities)
-}
-
-/// Capability number `bit` taken out of the bounding set: past the last
-/// capability the kernel knows (`EINVAL`), there is none to take out.
-fn out_of_bounds(bit: u32) -> Result<(), Errno> {
-    match thread::remove_capability_from_bounding_set(CapabilitySet::from_bits_retain(1 << bit)) {
-        Err(Errno::INVAL) => Ok(()),
-        dropped => dropped,
-    }
+    thread::give_up_capabilities().map_err(Error::Capabilities)
 }
 
 /// The third layer: `no_new_privs` set for the thread, and the process
