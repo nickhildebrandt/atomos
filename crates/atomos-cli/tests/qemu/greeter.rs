@@ -66,7 +66,7 @@ fn unit_state(seated: &Seated, unit: &str) -> String {
     shown
 }
 
-/// The journal's cursor now: what [`awaited`] reads after.
+/// The journal's cursor now: what [`journal_awaited`] reads after.
 fn cursor(seated: &Seated) -> String {
     let said = seated.as_root("journalctl -b -n 1 --no-pager --show-cursor -o cat");
     said.lines()
@@ -85,7 +85,7 @@ fn cursor(seated: &Seated) -> String {
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn awaited(seated: &Seated, after: &str, needle: &str) -> String {
+fn journal_awaited(seated: &Seated, after: &str, needle: &str) -> String {
     let seconds = Timeout::Answer.duration().as_secs();
     let screen = login_screen_unit();
     // Within single quotes, a single quote is ended, escaped and begun
@@ -202,13 +202,13 @@ fn greeter_started(seated: &Seated) -> (u32, String, String) {
         "{placed}"
     );
     // Served by its compositor, and answered by the daemon, by that unit.
-    let served = awaited(
+    let served = journal_awaited(
         seated,
         &start,
         &format!("the greeter is served, process {screen_pid} of its unit {screen}"),
     );
     assert!(served.contains(&screen), "{served}");
-    let answered = awaited(seated, &start, "a connection of the greeter is answered");
+    let answered = journal_awaited(seated, &start, "a connection of the greeter is answered");
     assert!(answered.contains("answered"), "{answered}");
     (uid, screen_pid, compositor_pid)
 }
@@ -234,14 +234,14 @@ fn refused_elsewhere(seated: &Seated, uid: u32) {
         daemon = atomos_login::protocol::SOCKET,
     ));
     println!("READ greeter: a process of the account elsewhere\n{refused}");
-    let unanswered = awaited(seated, &elsewhere, "a connection is not answered");
+    let unanswered = journal_awaited(seated, &elsewhere, "a connection is not answered");
     assert!(
         unanswered.contains(&format!(
             "of user {uid} is in none of the units that may ask"
         )),
         "{unanswered}"
     );
-    let closed = awaited(seated, &elsewhere, CLOSED_UNREAD);
+    let closed = journal_awaited(seated, &elsewhere, CLOSED_UNREAD);
     assert!(closed.contains(CLOSED_UNREAD), "{closed}");
 
     // A unit of the same name in the account's own service manager: its
@@ -274,7 +274,7 @@ fn refused_elsewhere(seated: &Seated, uid: u32) {
         )),
         "{refused}"
     );
-    let closed = awaited(seated, &named_alike, CLOSED_UNREAD);
+    let closed = journal_awaited(seated, &named_alike, CLOSED_UNREAD);
     assert!(closed.contains(CLOSED_UNREAD), "{closed}");
     nothing_failed_to_start(&plain(&seated.machine.said()));
 }
@@ -288,7 +288,7 @@ fn a_compositor_killed(seated: &Seated, screen_pid: &str, compositor_pid: &str) 
     // screen ended, with it -- served by the new compositor.
     let killed = cursor(seated);
     seated.as_root(&format!("kill -KILL {compositor_pid}"));
-    let again = awaited(seated, &killed, "the greeter is served, process ");
+    let again = journal_awaited(seated, &killed, "the greeter is served, process ");
     let (later_screen, later_compositor) = main_pids(seated);
     assert!(
         again.contains(&format!("process {later_screen} of its unit {screen}")),
@@ -324,7 +324,7 @@ fn a_login_screen_killed_until_its_starts_are_spent(seated: &Seated) {
     for restart in 1..=2 {
         let killed = cursor(seated);
         seated.as_root(&format!("kill -KILL {current}"));
-        let again = awaited(seated, &killed, "the greeter is served, process ");
+        let again = journal_awaited(seated, &killed, "the greeter is served, process ");
         let (next, compositor) = main_pids(seated);
         assert!(
             again.contains(&format!("process {next} of its unit {screen}")),
@@ -347,9 +347,9 @@ fn a_login_screen_killed_until_its_starts_are_spent(seated: &Seated) {
     seated.as_root(&format!("kill -KILL {current}"));
     // systemd refuses the fourth start, and keeps the third failure's
     // cause as the unit's result (systemd 257: `signal`, the kill).
-    let failed = awaited(seated, &spent, "Start request repeated too quickly");
+    let failed = journal_awaited(seated, &spent, "Start request repeated too quickly");
     assert!(failed.contains(&screen), "{failed}");
-    let stopped = awaited(
+    let stopped = journal_awaited(
         seated,
         &spent,
         &format!("{COMPOSITOR}: Deactivated successfully"),
