@@ -6,7 +6,7 @@
 use indoc::indoc;
 
 use super::accepts;
-use crate::common::refusals::{expect_contradiction, expect_contradiction_on};
+use crate::common::refusals::{expect_contradiction, expect_contradiction_on, expect_invalid};
 
 #[test]
 fn two_copies_to_one_destination_are_rejected() {
@@ -76,10 +76,115 @@ fn a_copy_into_a_filesystem_replaced_at_boot_is_rejected() {
     for to in ["/run/app.conf", "/tmp/seed", "/proc/x", "/sys/y", "/dev/z"] {
         let c = expect_contradiction(&format!("files:\n  - from: ./f\n    to: {to}\n"));
         assert!(
-            c.problem.contains("replaced at boot"),
+            c.problem.contains("covered by a mount at boot"),
             "for {to}: {}",
             c.problem
         );
+        assert!(c.remedy.contains("tmpfiles rule"), "for {to}: {}", c.remedy);
+    }
+}
+
+/// Verifies: REQ-RESOURCE-50. Technique: equivalence partitioning, one copy
+/// under each kind of filesystem mounted over it at boot -- one mounted by
+/// its identity, a pool's dataset, one the kernel mounts fresh -- and one
+/// beside each. Oracle: specification (decision 0276 point 6: a mount's
+/// claim on everything below its path takes effect at every boot over the
+/// copy's; the addendum of archreview-r19: one relation, one text, a
+/// remedy per cause).
+#[test]
+fn a_copy_covered_at_boot_is_one_finding_whatever_covers_it() {
+    let identity = expect_contradiction(indoc! {"
+        files:
+          - from: ./x
+            to: /srv/media/x
+        mounts:
+          - path: /srv/media
+            uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+    "});
+    let dataset = expect_contradiction(indoc! {"
+        files:
+          - from: ./x
+            to: /srv/media/x
+        pools:
+          - name: data
+            disks: 2
+            datasets:
+              - name: media
+                path: /srv/media
+    "});
+    let kernel = expect_contradiction("files:\n  - from: ./x\n    to: /run/x\n");
+    for (refused, field, remedy) in [
+        (
+            &identity,
+            Some("mounts.path"),
+            "onto the filesystem that is mounted there",
+        ),
+        (
+            &dataset,
+            Some("pools.datasets.path"),
+            "create it at first boot",
+        ),
+        (&kernel, None, "tmpfiles rule"),
+    ] {
+        assert!(
+            refused
+                .problem
+                .ends_with("is written into the image and then covered by a mount at boot"),
+            "{refused:?}"
+        );
+        assert_eq!(refused.primary.field, "files.to");
+        assert_eq!(
+            refused.related.first().map(|anchor| anchor.field.as_str()),
+            field
+        );
+        assert!(refused.remedy.contains(remedy), "{refused:?}");
+    }
+    // Beside a mount, not under it: nothing covers the copy.
+    accepts("files:\n  - from: ./x\n    to: /runx\n");
+    accepts(indoc! {"
+        files:
+          - from: ./x
+            to: /srv/mediax
+        mounts:
+          - path: /srv/media
+            uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+    "});
+}
+
+/// Verifies: REQ-RESOURCE-1. Technique: metamorphic, two spellings of one
+/// file through a link of the merged /usr. Oracle: specification (one
+/// spelling of every object: `/bin/x` is `/usr/bin/x`, so two copies to
+/// them are two claims on one path, a contradiction).
+#[test]
+fn two_copies_to_one_file_by_two_spellings_are_two_copies_to_it() {
+    let c = expect_contradiction(indoc! {"
+        files:
+          - from: ./a
+            to: /bin/tool
+            mode: '0755'
+          - from: ./b
+            to: /usr/bin/tool
+            mode: '0755'
+    "});
+    assert!(c.problem.starts_with("two files are copied to"), "{c:?}");
+    assert_eq!(c.related.len(), 1);
+}
+
+/// Verifies: REQ-RESOURCE-45. Technique: equivalence partitioning over the
+/// files of the locked core a copy can name. Oracle: specification
+/// (decision 0276 point 9: a claim on the locked core is a contradiction,
+/// never a displacement, even where the copy says it replaces atomos's).
+#[test]
+fn a_copy_that_replaces_atomos_s_file_of_the_locked_core_is_refused() {
+    for (to, owner) in [
+        ("/etc/nftables.conf", "firewall"),
+        ("/etc/atomos/time.yaml", "time"),
+    ] {
+        let c = expect_contradiction(&format!(
+            "files:\n  - from: ./x\n    to: {to}\n    replaces_atomos: true\n"
+        ));
+        assert!(c.problem.contains(to), "{c:?}");
+        assert!(c.problem.contains(owner), "{to}: {c:?}");
     }
 }
 
@@ -217,4 +322,17 @@ fn a_copy_onto_what_every_image_generates_is_refused_before_the_build() {
         assert!(c.problem.contains(to), "{}", c.problem);
         assert!(c.problem.contains(owner), "{to}: {}", c.problem);
     }
+}
+
+/// Verifies: REQ-RESOURCE-50. Technique: boundary, a destination of one
+/// control character that level one's form of a path lets through. Oracle:
+/// specification (REQ-RESOURCE-1: an object is a path in its one
+/// spelling, which holds no control character) -- such a copy names no
+/// file the judgement could weigh, and is refused at its line.
+#[test]
+fn a_copy_to_a_path_with_a_control_character_names_no_file() {
+    let refused = expect_invalid("files:\n  - from: ./x\n    to: \"/etc/a\\x07b\"\n");
+    assert_eq!(refused.field, "files.to");
+    assert_eq!(refused.problem, "a path that names no file of the system");
+    assert!(refused.remedy.contains("control character"), "{refused:?}");
 }
