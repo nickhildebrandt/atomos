@@ -1256,6 +1256,10 @@ SPECIAL_ROWS = [
     ("Complex::inverse_cosine", 53, 8, [(MINUS_ZERO, PLUS_ZERO)], [PI_53 / 2, MINUS_ZERO]),
     ("Complex::inverse_sine", 53, 8, [(PLUS_ZERO, PLUS_ZERO)], [PLUS_ZERO, PLUS_ZERO]),
     ("Complex::inverse_tangent", 53, 8, [(PLUS_ZERO, PLUS_ZERO)], [PLUS_ZERO, PLUS_ZERO]),
+    # catanh(+inf + iy) = +0 + i pi/2 for a finite positive y, and so
+    # catan(x + i inf) = pi/2 + 0i for a finite positive x.
+    ("Complex::inverse_hyperbolic_tangent", 53, 8, [(PLUS_INFINITY, 1)], [PLUS_ZERO, PI_53 / 2]),
+    ("Complex::inverse_tangent", 53, 8, [(1, PLUS_INFINITY)], [PI_53 / 2, PLUS_ZERO]),
     # ISO C99 G.6 cabs and carg are hypot and atan2 of the parts: F.9.4.3
     # hypot(inf, NaN) is +inf; F.9.1.4 atan2(+-0, -0) is +-pi, atan2(+-0, +0)
     # +-0, atan2(+-0, x) for x below zero +-pi, atan2(+inf, +inf) pi/4.
@@ -1312,6 +1316,13 @@ def hyperbola_point(k, real_sign, imaginary_sign):
     return (real_sign * (half + gap), imaginary_sign * (half - gap))
 
 
+def hexadecimal_fraction(digits, exponent):
+    """The value of hexadecimal digits with a point, times 2^exponent, as C's
+    %a writes a float: "1.8", 4 is 24."""
+    whole, _, fraction = digits.partition(".")
+    return Fraction(int(whole + fraction, 16), 16 ** len(fraction)) * Fraction(2) ** exponent
+
+
 # The inputs found to run away, each named, and the points of their class:
 # the unit hyperbola x^2 - y^2 = 1, where MPC's inverse sine -- and through
 # it the inverse cosine and both inverse hyperbolic functions -- raises its
@@ -1347,9 +1358,44 @@ FOUND.append(("Complex::inverse_cosine", 53, 12, [(Fraction(-5, 4), Fraction(3, 
 # at 2 bits is -0x1.8p-8, MPC says -0x2p-8. A known row: tests/rounding.rs
 # holds that it still disagrees until roadmap M12.113 mends it.
 FOUND.append(("Complex::natural_logarithm", 2, 11, [(Fraction(1, 32), Fraction(2035, 2048))]))
+# The inputs a hunt found to be misrounded, each named, and the mirror of
+# each through the function's symmetry: the inverse tangent's angle beyond
+# the unit strip (the crate's src/inverse_tangent.rs).
+FOUND.extend([
+    # The property test's case of 2026-12-27 (foldtrainf's affected run,
+    # roundingatanh): atanh(49663/256 + 37541/2048 i) at 7 bits, whose
+    # imaginary part 1.5703135... lies a millionth above the midpoint
+    # 1.5703125 and is 0x1.94p+0, where MPC 1.3.1's -i atan(iz) gives
+    # 0x1.9p+0 (src/atan.c's bound misses the rounding of an atan2 near pi).
+    ("Complex::inverse_hyperbolic_tangent", 7, 17,
+     [(Fraction(49663, 256), Fraction(37541, 2048))]),
+    # atanh(-z) = -atanh(z): the other atan2, of 1 + y below zero.
+    ("Complex::inverse_hyperbolic_tangent", 7, 17,
+     [(Fraction(-49663, 256), Fraction(-37541, 2048))]),
+    # The same angle as the real part of atan(iz), iz = -y + x i.
+    ("Complex::inverse_tangent", 7, 17,
+     [(Fraction(-37541, 2048), Fraction(49663, 256))]),
+    # A hunt of MPC alone over the property's operands, 20 million cases on
+    # 2026-12-27 (roundingatanh; its seed and case after each): no other
+    # function but the logarithm misrounded, and these three, each where
+    # |Re z| > 1 for atanh and |Im z| > 1 for atan.
+    ("Complex::inverse_hyperbolic_tangent", 4, 25,  # seed 1, case 361146
+     [(hexadecimal_fraction("1.1663bd", 4), -hexadecimal_fraction("2.9d705c", 0))]),
+    ("Complex::inverse_hyperbolic_tangent", 18, 278,  # seed 11, case 229649
+     [(hexadecimal_fraction("9.1cc555ba40115002c6e623c0d30c529d3ea7a886ae99c607fbd5a6ca5ec36"
+                            "d841422", 0),
+       hexadecimal_fraction("1.1750066ed4353c48c84090aeda08b5c28f3d83948b9bf6c7137f87bb595d9"
+                            "41dd4b9e", 0))]),
+    ("Complex::inverse_tangent", 108, 249,  # seed 47, case 329946
+     [(-hexadecimal_fraction("e.8a63f7d48334c44cc83d135b9bcd5f7b7dd500ab3e16c70dfc7367fc493d6"
+                             "8", -4),
+       -hexadecimal_fraction("a.9f497e7b369c2b7415b6342465f67a99392efc72c5c438e5415217ee0a73"
+                             "4", 0))]),
+])
 
 
 def found_rows(counts):
+    """The rows of FOUND, their values mpmath's by Ziv's rule."""
     rows = []
     for name, precision, operand_precision, arguments in FOUND:
         function = BY_NAME[name]
@@ -1976,7 +2022,9 @@ def main():
         f"# {len(drawn)} random ones at {', '.join(map(str, PRECISIONS))} bits from seed",
         f"# {SEED}, {len(wide)} at {WIDE} bits, {len(found)} found by a hunt: those",
         "# that ran away and their class, the unit hyperbola x^2 - y^2 = 1, and",
-        "# beside it, and a logarithm MPC misrounds, a known row;",
+        "# beside it, and a logarithm MPC misrounds, a known row; and inputs MPC",
+        "# misrounds, the inverse tangent's angle beyond the unit strip -- the",
+        "# property's case and its mirrors, and three of a hunt of MPC alone;",
         f"# {counts['exact']} of the computed ones",
         f"# exact, {counts['mpmath']} mpmath's. {counts['undecided']} draws were left out and",
         "# drawn again: undecided after the 1024-bit guard, or of a zero result,",
