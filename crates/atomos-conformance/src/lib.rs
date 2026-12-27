@@ -635,6 +635,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
     formats::versions::RULE,
+    character_database::libraries::RULE,
     rule_ids::RULE,
     blessing::RULE,
 ];
@@ -998,6 +999,7 @@ mod tests {
                 "C-ORIGIN-1",
                 "C-CRYPTO-1",
                 "C-CRYPTO-2",
+                "C-UNICODE-2",
             ]
         );
     }
