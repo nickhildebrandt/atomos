@@ -197,7 +197,7 @@ fn mount(place: &Path) -> Result<PathBuf, Error> {
     }
     super::system::a_sys_of_its_own(&merged.join("sys"))?;
     let dev = merged.join("dev");
-    super::a_dev_of_its_own(&dev)?;
+    super::dev::a_dev_of_its_own(&dev)?;
     #[cfg(coverage)]
     super::coverage::mounted_in(&dev)?;
     Ok(merged)

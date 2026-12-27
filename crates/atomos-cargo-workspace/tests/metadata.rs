@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The readers of a manifest and of the lock held to Cargo's own reading
+//! The reader of a manifest, and the lock's one reader (`atomos_cargo::lock`),
+//! held to Cargo's own reading
 //! of the same files, field by field.
 //!
 //! The oracle is Cargo itself: `tests/fixtures/workspace` is a workspace of
@@ -25,7 +26,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use atomos_cargo_workspace::lock::{self, Lock};
+use atomos_cargo::lock::{self, Lock};
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_json::Value;
 
