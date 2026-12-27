@@ -28,6 +28,13 @@ client that offered one is told that it is no longer the selection.
 
 ## Decision
 
+> **Amended 2026-12-27** (roadmap M22.262, block desktopshell): the
+> protocol this record calls `atomos_shell_v1` is `atomos_desktop_shell_v1`
+> (`protocols/atomos-desktop-shell-v1.xml`, the module `desktop_shell`),
+> the protocol of the desktop shell, so that "the atomos Shell" names the
+> adopted fish alone (D-20261223-0426); no former name is kept (decision
+> 0082).
+
 1. **Both selections emptied when the lock engages.** In the step in
    which the compositor engages the lock (`desktop::lock`'s `engage`:
    grabs ended, the last press granting nothing), and before that step

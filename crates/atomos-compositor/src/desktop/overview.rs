@@ -69,7 +69,7 @@
 //!
 //! Each window's caption -- its application's icon and its title, which
 //! the shell's overview draws into two surfaces of its own and hands over
-//! (`atomos_shell_v1.set_caption`) -- is drawn here with the window, in the
+//! (`atomos_desktop_shell_v1.set_caption`) -- is drawn here with the window, in the
 //! same frame and from the same rectangle, so that it moves with the window
 //! at every frame: opening and leaving, closing a window and laying the
 //! others out anew (the owner, 2026-12-24 14:50: "the icons move with their
