@@ -199,8 +199,8 @@ pub(crate) struct Validated {
 }
 
 /// Check a configuration, and say what it is and what a build of it would
-/// do -- bound by the settings at `settings` where they are named, as the
-/// build is ([`crate::machine::bound`]).
+/// do -- bound as the build binds it, by the settings at `settings` where
+/// they are named ([`crate::claiming::bound`]).
 ///
 /// Answers what of it is said of the project ([`Validated`]).
 pub(crate) fn validate(
@@ -217,19 +217,19 @@ pub(crate) fn validate(
     route.plan();
 
     let (display, mut read) = reading::checked(place, &route, &reading)?;
-    reading::trusting(&mut read.config, &[&place.shared_keys()])?;
-    read.lagging =
-        crate::ssh_hosts::bound(&mut read.config, &[&place.shared_keys()], &place.keys())?;
-    // Bound as the build binds it, by the one function -- what the
-    // configuration binds itself, and the settings where they are named --
-    // so that its claims and its plan are the build's, and what the build
-    // would refuse of the files is refused here: a stateless image's
-    // network bound nowhere among it. What a machine that is installed
-    // leaves is the installer's.
-    crate::machine::bound(&display, &mut read.config, settings)?;
-    // Its claims and protection matrix, derived once, of the configuration
-    // as bound.
-    let claimed = reading::derived(&display, &read.config)?;
+    // Bound as the build binds it, by the one function -- the root it
+    // trusts, the host certificate kept for it, what the configuration
+    // binds itself, and the settings where they are named -- making
+    // nothing, so that its claims, its protection matrix and its plan are
+    // the build's, and what the build would refuse of the files is refused
+    // here: a stateless image's network bound nowhere among it. What a
+    // machine that is installed leaves is the installer's.
+    let (claimed, ()) = crate::claiming::bound(
+        &display,
+        &mut read,
+        &crate::claiming::Binding::beside(place, settings),
+        |_| Ok(()),
+    )?;
     let config = &read.config;
 
     // Everything that can still fail comes before the summary: a source the

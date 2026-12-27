@@ -1056,50 +1056,6 @@ pub(crate) fn checked(
     ))
 }
 
-/// What a configuration claims: the claims its image carries, and its
-/// protection matrix read off them (Q-494).
-pub(crate) struct Claimed {
-    /// The claims it derives.
-    pub(crate) claims: Vec<atomos_config::expectations::Expectation>,
-    /// Its protection matrix, per network and flow class.
-    pub(crate) protection: atomos_config::protection::matrix::Matrix,
-}
-
-/// What the configuration claims, derived once, by a command that has bound
-/// it as it binds it -- the root it trusts, the machine's host certificate,
-/// the sockets of its settings, a VLAN one carries untagged, each of which
-/// changes what the image claims (Q-052, decision 0268) -- or, by one that
-/// binds nothing, as it is read.
-///
-/// # Errors
-///
-/// A cell a class of flow requires that nothing accounts for: atomos's own
-/// fault, refused (Q-494).
-pub(crate) fn derived(
-    display: &str,
-    config: &atomos_config::schema::Config,
-) -> Result<Claimed, Error> {
-    let claims = atomos_config::expectations::derive(config);
-    let protection = read_off(display, config, &claims)?;
-    Ok(Claimed { claims, protection })
-}
-
-/// The protection matrix of `config`, read off its `claims`.
-///
-/// # Errors
-///
-/// A cell a class of flow requires that nothing accounts for, said of the
-/// configuration's file.
-fn read_off(
-    display: &str,
-    config: &atomos_config::schema::Config,
-    claims: &[atomos_config::expectations::Expectation],
-) -> Result<atomos_config::protection::matrix::Matrix, Error> {
-    atomos_config::protection::matrix::of(config, claims).map_err(|contradiction| {
-        anyhow::anyhow!("{display}: {}", atomos_error::said(&contradiction))
-    })
-}
-
 /// What is asked of a configuration once it reads, whichever way it was
 /// written.
 fn sound(
@@ -1209,7 +1165,7 @@ impl Read {
     /// The decisions always, never behind a flag: a derived decision that is
     /// only visible to somebody who asked for it is a silent one for everybody
     /// else (§6a).
-    pub(crate) fn told(&self, claimed: &Claimed, summary: &mut Summary) {
+    pub(crate) fn told(&self, claimed: &crate::claiming::Claimed, summary: &mut Summary) {
         match &self.secrets {
             Secrets::None => {}
             Secrets::Held { names, unmade } if unmade.is_empty() => {
@@ -1933,35 +1889,8 @@ mod tests {
 
     use super::{
         Absent, Place, READ, Reading, assembled, backing_up, checked, hand_written, linking,
-        named_by_its_file, places, project_cache, project_read, read_off, restoring, warned,
+        named_by_its_file, places, project_cache, project_read, restoring, warned,
     };
-
-    #[test]
-    fn a_matrix_a_cell_of_lacks_its_claim_is_refused_of_the_configuration_s_file() {
-        // Technique: error guessing -- the one claim of a router's C1
-        // firewall cell taken away. Oracle: Q-494, a required cell nothing
-        // accounts for is atomos's own fault, refused naming the file and
-        // the cell; with the claim, the matrix reads.
-        let project = "name: home\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
-                       Europe/Berlin\n    people: 4\nnetworks:\n  - name: lan\n    range: \
-                       10.0.1.0/24\n    vlan: 11\nmachines:\n  - name: gw\n    instances: one\n";
-        let router = "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: \
-                      passphrase\n";
-        let config = atomos_config::recommended::machine(project, "gw", router).expect("it reads");
-        let claims = atomos_config::expectations::derive(&config);
-        assert!(read_off("gw.atomos.yaml", &config, &claims).is_ok());
-        let lacking: Vec<_> = claims
-            .into_iter()
-            .filter(|claim| claim.id != "networks:peers_counted/lan")
-            .collect();
-        let refused = read_off("gw.atomos.yaml", &config, &lacking).expect_err("refused");
-        let said = atomos_error::said(refused.as_ref());
-        assert!(
-            said.starts_with("gw.atomos.yaml: the protection matrix's cell C1 lan")
-                && said.contains("networks:peers_counted/lan"),
-            "{said}"
-        );
-    }
 
     /// The journal of one write, `id`, under `key`, in `directory`: the
     /// project's file there given `after` where it holds `before`, its new

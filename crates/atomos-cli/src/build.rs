@@ -103,7 +103,7 @@ struct Ready {
     display: String,
     read: Read,
     /// What it claims, and its protection matrix, as bound.
-    claimed: reading::Claimed,
+    claimed: crate::claiming::Claimed,
     /// The init, and the atomos Manual and Desktop for a machine with a
     /// desktop session.
     booted: Booted,
@@ -182,26 +182,6 @@ impl Carried {
             own,
         })
     }
-}
-
-/// [`crate::machine::bound`], as a step of `route`, where the build was handed a settings
-/// file or the configuration has a network to bind: nothing otherwise.
-pub(crate) fn bound_where_asked(
-    route: &Route,
-    display: &str,
-    read: &mut Read,
-    settings: Option<&PathBuf>,
-) -> Result<(), Error> {
-    if settings.is_none() && read.config.networks.is_empty() {
-        return Ok(());
-    }
-    let step = match settings {
-        Some(settings) => format!("Bind machine settings from {}", settings.display()),
-        None => "Bind networks to their sockets".to_owned(),
-    };
-    route.step(step, || {
-        crate::machine::bound(display, &mut read.config, settings)
-    })
 }
 
 /// The machine's vault in `kept_in` and its passphrase in its project's
@@ -381,43 +361,54 @@ fn ready(
     if let reading::Secrets::Held { unmade, .. } = &mut read.secrets {
         unmade.clear();
     }
-    // The instance's root, from where the build keeps the rest of the keys
-    // when it is told, or else beside the project.
-    let shared = place.shared_keys();
-    let given: Vec<&Path> = asked
-        .keys
-        .map(PathBuf::as_path)
-        .into_iter()
-        .chain([shared.as_path()])
-        .collect();
-    reading::trusting(&mut read.config, &given)?;
+    // The instance's public halves -- its root, its SSH host authority, a
+    // link's other end, the backup's -- from where the build keeps the rest
+    // of the keys when it is told, then beside the project; the machine's
+    // own where the build keeps them; and its settings file.
+    let binding = crate::claiming::Binding {
+        keys: asked
+            .keys
+            .cloned()
+            .into_iter()
+            .chain([place.shared_keys()])
+            .collect(),
+        machine_keys: kept_in.clone(),
+        settings: asked.settings,
+    };
+    let given: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
     reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
     reading::backing_up(&display, &mut read.config, &given, reading::Absent::Refused)?;
-    // What the operator already has, before anything is built: a second image
-    // of one machine is an update, and an update that rotates the identity
-    // every client trusts is an update that breaks them all (§13). Made
-    // before the configuration is bound, as a generated peer's public half
-    // is in the profiles that binding writes (Q-158).
-    // The project's SSH host authority's public half, and the machine's
-    // certificate of it -- issued where none that holds is kept (decision
-    // 0268).
-    // What is said of it -- a certificate that ends soon, shipped by a build
-    // no owner's key opens the vault for -- said as it is found, before
-    // anything that can still stop the build.
-    crate::ssh_hosts::bound(&mut read.config, &given, &kept_in)?;
-    for warning in crate::ssh_hosts::issued(place, &mut read.config, &kept_in, (route, asking))? {
-        reading::warn(output, &warning);
-    }
-    // The restore orders `atomos restore` wrote beside the machine's keys,
-    // which the image carries (Q-300).
-    reading::restoring(&display, &mut read.config, &kept_in)?;
-    let wants = atomos_engine::material::Material::wanted(&read.config);
-    let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
-    bound_where_asked(route, &display, &mut read, asked.settings)?;
-    // What the image claims, and the build report's matrix, derived once,
-    // of the configuration as bound: a host certificate, a VLAN its socket
-    // carries untagged, change both.
-    let claimed = reading::derived(&display, &read.config)?;
+    // Bound as `validate` and `protection show` bind it, by the one
+    // function, so that what the image claims, and the build report's
+    // matrix, are what they say of the same files. Between the SSH host
+    // authority's binding and the sockets', what the build makes of its own.
+    let (claimed, (wants, made, handed)) =
+        crate::claiming::bound(&display, &mut read, &binding, |read| {
+            // The machine's certificate of the authority just bound, issued
+            // where none that holds is kept (decision 0268). What is said of
+            // it -- a certificate that ends soon, shipped by a build no
+            // owner's key opens the vault for -- said as it is found, before
+            // anything that can still stop the build: of the certificate the
+            // image ships, where the binding's `read.lagging`, which
+            // `validate` says, is of the one kept before.
+            for warning in
+                crate::ssh_hosts::issued(place, &mut read.config, &kept_in, (route, asking))?
+            {
+                reading::warn(output, &warning);
+            }
+            // The restore orders `atomos restore` wrote beside the machine's
+            // keys, which the image carries (Q-300).
+            reading::restoring(&display, &mut read.config, &kept_in)?;
+            // What the operator already has, before anything is built: a
+            // second image of one machine is an update, and an update that
+            // rotates the identity every client trusts is an update that
+            // breaks them all (§13). Made before the sockets are bound, as a
+            // generated peer's public half is in the profiles that binding
+            // writes (Q-158).
+            let wants = atomos_engine::material::Material::wanted(&read.config);
+            let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
+            Ok((wants, made, handed))
+        })?;
     let config = &read.config;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
@@ -880,7 +871,7 @@ struct Done<'a> {
     named: &'a placing::Named,
     /// What it read, and what that claims with its protection matrix, as
     /// bound: the two the summary says together.
-    read: (&'a Read, &'a reading::Claimed),
+    read: (&'a Read, &'a crate::claiming::Claimed),
     built: &'a atomos_engine::build::Built,
     kept_in: &'a Path,
     /// What the project derives that the build made.
@@ -1175,7 +1166,7 @@ fn sized(bytes: u64) -> String {
 fn summary(
     display: &str,
     named: &placing::Named,
-    (read, claimed): (&Read, &reading::Claimed),
+    (read, claimed): (&Read, &crate::claiming::Claimed),
     built: &atomos_engine::build::Built,
     kept_in: &Path,
     route: &Route,
@@ -1494,57 +1485,6 @@ mod tests {
         );
     }
 
-    /// A machine bound on the sockets it names is claimed, and its
-    /// protection matrix read, as it is bound: a VLAN its socket carries
-    /// untagged is judged by no tag, a tagged one still is (Q-052, Q-494).
-    #[test]
-    fn a_machine_bound_on_its_sockets_is_claimed_and_its_matrix_read_as_bound() {
-        // Technique: state transition, read then bound. Oracle: the
-        // gateway fixture's file, which carries `dmz` untagged and `voice`
-        // tagged; the ingress program judges a frame by its tag alone
-        // (`ingress:judged`). Its `updates` line is left out: the project
-        // admits no administrator here, which a push needs.
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-bound-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let fixture =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/gateway");
-        std::fs::copy(
-            fixture.join("atomos.project.yaml"),
-            directory.path().join("atomos.project.yaml"),
-        )
-        .expect("the project");
-        let machine: String = std::fs::read_to_string(fixture.join("gateway.atomos.yaml"))
-            .expect("the machine")
-            .lines()
-            .filter(|line| !line.starts_with("updates:"))
-            .flat_map(|line| [line, "\n"])
-            .collect();
-        std::fs::write(directory.path().join("gateway.atomos.yaml"), machine)
-            .expect("the machine written");
-        let located = crate::reading::located(Some(directory.path())).expect("the project");
-        let places =
-            crate::reading::chosen(located.places, &["gateway".to_owned()]).expect("its machine");
-        let route = atomos_output::Output::new(false).route("Build gateway");
-        let reading = crate::reading::Reading::on(&route);
-        let (display, mut read) =
-            crate::reading::checked(&places[0], &route, &reading).expect("it reads");
-        let judged = |read: &crate::reading::Read, network: &str| {
-            let id = format!("ingress:judged/{network}");
-            let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
-            (
-                claimed.claims.iter().any(|claim| claim.id == id),
-                claimed.protection.said().contains(&format!("`{id}`")),
-            )
-        };
-        // Unbound, every VLAN is a tag on its socket.
-        assert_eq!(judged(&read, "dmz"), (true, true));
-        super::bound_where_asked(&route, &display, &mut read, None).expect("it binds");
-        assert_eq!(judged(&read, "dmz"), (false, false));
-        assert_eq!(judged(&read, "voice"), (true, true));
-    }
-
     /// A build's tables end with the hardware its image needs, as the
     /// record's requirements say it, and say it nowhere else (C-DOCS-4;
     /// state: a build with key material made and one without).
@@ -1561,10 +1501,16 @@ mod tests {
         atomos_config::recommended::write(&file).expect("its choices written");
         let route = atomos_output::Output::new(false).route("Build gw");
         let reading = crate::reading::Reading::on(&route);
-        let (display, read) =
-            crate::reading::checked(&crate::reading::Place::File(file.clone()), &route, &reading)
-                .expect("it reads");
-        let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
+        let place = crate::reading::Place::File(file.clone());
+        let (display, mut read) =
+            crate::reading::checked(&place, &route, &reading).expect("it reads");
+        let (claimed, ()) = crate::claiming::bound(
+            &display,
+            &mut read,
+            &crate::claiming::Binding::beside(&place, None),
+            |_| Ok(()),
+        )
+        .expect("it claims");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
         let mut built = built();
         let mut expected = Summary::new(super::NEEDS);
@@ -2212,10 +2158,16 @@ mod tests {
         atomos_config::recommended::write(&file).expect("its choices written");
         let route = atomos_output::Output::new(false).route("Build gw");
         let reading = crate::reading::Reading::on(&route);
-        let (display, read) =
-            crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
-                .expect("it reads");
-        let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
+        let place = crate::reading::Place::File(file);
+        let (display, mut read) =
+            crate::reading::checked(&place, &route, &reading).expect("it reads");
+        let (claimed, ()) = crate::claiming::bound(
+            &display,
+            &mut read,
+            &crate::claiming::Binding::beside(&place, None),
+            |_| Ok(()),
+        )
+        .expect("it claims");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
         let said = format!(
             "{:?}",
