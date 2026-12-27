@@ -9,6 +9,7 @@ use atomos_config::error::Error;
 use atomos_config::project::{self, ClusterMember as Member};
 
 use super::{office_of, refused};
+use crate::common::places::written;
 
 /// Three servers of the site `lab` and a desk beside them on `lab`, which
 /// runs no cluster.
@@ -114,7 +115,7 @@ fn every_member_is_told_the_cluster_and_the_first_founds_it() {
             (
                 cluster.name.as_str(),
                 cluster.network.as_str(),
-                cluster.network_written,
+                cluster.network_at.is_some(),
                 cluster.address.as_str(),
                 cluster.founder(),
             ),
@@ -580,10 +581,41 @@ fn the_cluster_s_network_is_the_one_shared_or_the_one_written() {
     assert_eq!(
         (
             cluster.network.as_str(),
-            cluster.network_written,
+            cluster.network_at.is_some(),
             cluster.address.as_str()
         ),
         ("storage", true, "10.9.2.12")
+    );
+    // Its claims of the network at the network's value, and of the voters
+    // at the first member the block names -- each of the project's file.
+    let claims = atomos_config::expectations::derive(&machines[1]);
+    let said_at = |id: &str| {
+        let origin = &claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no {id}"))
+            .origin;
+        (
+            origin.field().to_owned(),
+            origin.place(),
+            origin.in_project(),
+        )
+    };
+    assert_eq!(
+        said_at("k3s:tls/etcd_peers"),
+        (
+            "sites.cluster.network".to_owned(),
+            Some(written(&named, "network:", "storage")),
+            true
+        )
+    );
+    assert_eq!(
+        said_at("k3s:voters"),
+        (
+            "sites.cluster.machines".to_owned(),
+            Some(written(&named, "machines: [", "node1")),
+            true
+        )
     );
     // And said so: the network written, as the block names it.
     let said = atomos_config::decisions::derive(&machines[1]);
