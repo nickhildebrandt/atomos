@@ -446,7 +446,10 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # A claim's conclusion as the hardware harness writes it and the CI reads
-# it, read alone (`read_hardware_record`).
+# it, read alone (`read_hardware_record`); and the reports people's own
+# suites write -- JUnit's XML, CTRF and TAP -- as the test daemon reads
+# them for their cases (`read_junit_report`, `read_ctrf_report`,
+# `read_tap_report`, decision 0277 §5).
 atomos-test-record = { path = "../crates/atomos-test-record" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`), the world's clock as a line (`read_world_clock`), and a
@@ -576,10 +579,6 @@ atomos-openraster = { path = "../crates/atomos-openraster" }
 # atomos's one XML reader, under every document a scanner or a project file
 # holds (`read_xml`).
 atomos-xml = { path = "../crates/atomos-xml" }
-# The reports people's own suites write -- JUnit's XML, CTRF and TAP -- as
-# the test daemon reads them for their cases (`read_junit_report`,
-# `read_ctrf_report`, `read_tap_report`, decision 0277 §5).
-atomos-suite-report = { path = "../crates/atomos-suite-report" }
 # The decode helper's messages and requests (`read_picture_message`), and
 # a picture worked as the helper works it, JPEG and PNG
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).

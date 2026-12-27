@@ -3,7 +3,7 @@
 //! A person's suite and its report (`command-reports`, decision 0277 §5,
 //! roadmap M3.153): the command run as every command of a claim is, and the
 //! report it wrote read by what the file is -- JUnit's XML, CTRF or TAP --
-//! with `atomos-suite-report`'s readers, each case of it said as a result of
+//! with `atomos-test-record`'s readers (`atomos_test_record::suite`), each case of it said as a result of
 //! its own after the claim's own answer.
 //!
 //! What is read is this run's alone: a report left at the place -- by an
@@ -14,10 +14,10 @@
 use std::io::Read as _;
 use std::path::Path;
 
-use atomos_suite_report::{Case, Report};
 use atomos_syscall::fs::{CWD, Mode, OFlags, openat};
 use atomos_syscall_process::Errno;
 use atomos_test_record::Status;
+use atomos_test_record::suite::{Case, Report};
 use atomos_test_world::answer::Verdict;
 
 use super::Answer;
@@ -166,7 +166,7 @@ fn read(report: &Path) -> Result<Report, String> {
         return Err(no_file(report));
     }
     let document = whole(file, report)?;
-    atomos_suite_report::read(&document).map_err(|refusal| {
+    atomos_test_record::suite::read(&document).map_err(|refusal| {
         format!(
             "the report {} was refused: {}",
             report.display(),
@@ -181,7 +181,7 @@ fn read(report: &Path) -> Result<Report, String> {
 fn whole(source: impl std::io::Read, report: &Path) -> Result<Vec<u8>, String> {
     let mut document = Vec::new();
     source
-        .take(u64::try_from(atomos_suite_report::LONGEST).unwrap_or(u64::MAX) + 1)
+        .take(u64::try_from(atomos_test_record::suite::LONGEST).unwrap_or(u64::MAX) + 1)
         .read_to_end(&mut document)
         .map_err(|error| unread(report, &error))?;
     Ok(document)

@@ -3973,13 +3973,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-suite-report"
-version = "0.1.0"
-dependencies = [
- "atomos-test-record",
-]
-
-[[package]]
 name = "atomos-syscall"
 version = "0.1.0"
 dependencies = [
@@ -4248,7 +4241,6 @@ dependencies = [
  "atomos-reflect",
  "atomos-secret",
  "atomos-signer",
- "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
