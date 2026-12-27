@@ -101,18 +101,6 @@ msgstr "Kunde inte spela upp kameraström"
 msgid "Viewfinder"
 msgstr "Sökare"
 
-msgid "Code Detected"
-msgstr "Kod upptäckt"
-
-msgid "Contents"
-msgstr "Innehåll"
-
-msgid "Copy to Clipboard"
-msgstr "Kopiera till urklipp"
-
-msgid "Open Link"
-msgstr "Öppna länk"
-
 msgid "Picture Mode"
 msgstr "Bildläge"
 
@@ -138,6 +126,18 @@ msgstr "Växla kamera"
 
 msgid "Select Camera"
 msgstr "Välj kamera"
+
+msgid "Code Detected"
+msgstr "Kod upptäckt"
+
+msgid "Contents"
+msgstr "Innehåll"
+
+msgid "Copy to Clipboard"
+msgstr "Kopiera till urklipp"
+
+msgid "Open Link"
+msgstr "Öppna länk"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
