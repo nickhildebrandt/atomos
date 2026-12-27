@@ -23,6 +23,11 @@
 //! started by the one thread of `atomos_confinement::launch`'s own, which
 //! keeps the processors it was made with (found by pinnedcounts,
 //! 2026-12-26), and GStreamer's streaming threads by a pool of its own.
+//! A test whose verdict compares the counts of two processes -- the archive
+//! reader's shares, a sign test over paired runs it takes until they
+//! decide -- runs whole in such a process ([`done_on`]), and asks of each
+//! process it counts that it was held there ([`processors_of`])
+//! (measurement 0427).
 //!
 //! Two of the kernel's counts of each processor say it, each where the
 //! other cannot ([`Counts`]):
@@ -56,6 +61,8 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_syscall::process::{sched_getaffinity, sched_setaffinity};
 use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 
 /// Where the kernel says each processor's times in ticks.
 const STAT: &str = "/proc/stat";
@@ -257,6 +264,66 @@ pub fn held() -> Option<usize> {
     {
         [processor] => Some(*processor),
         _ => None,
+    }
+}
+
+/// The processor the calling thread runs on: the one it last ran on, the
+/// 39th field of its `/proc/thread-self/stat`, the name in parentheses
+/// before it counted as one (proc(5)). For a thread just made it is the
+/// one the scheduler placed it on, the idlest it found
+/// (`SD_BALANCE_FORK`).
+///
+/// # Panics
+///
+/// Where the kernel's line cannot be read or holds no processor.
+#[must_use]
+pub fn this_processor() -> usize {
+    let stat = std::fs::read_to_string("/proc/thread-self/stat").expect("this thread's state");
+    processor_in(&stat).unwrap_or_else(|| panic!("no processor in a thread's state: {stat}"))
+}
+
+/// The processor a line of `/proc/<pid>/stat` says its thread last ran on.
+fn processor_in(stat: &str) -> Option<usize> {
+    let (_, after) = stat.rsplit_once(')')?;
+    after.split_whitespace().nth(36)?.parse().ok()
+}
+
+/// What `work` returned, done on a thread of its own held to `processor`
+/// from its start ([`hold_to`]): each thread and process it starts is held
+/// there with it, and no other thread of this process is -- the one way a
+/// process is started held, a run apart ([`runs`]) as a test of two
+/// processes' counts compared whole (the archive reader's shares).
+///
+/// # Panics
+///
+/// Where the thread cannot be held there -- a processor this process may
+/// not run on -- and where `work` panics, with its panic.
+pub fn done_on<T: Send>(processor: usize, work: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                hold_to(processor);
+                work()
+            })
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+/// The processors the process `id` -- its first thread -- may run on, by
+/// number, in order: one, the one it is held to, where it is held. What a
+/// test asks of a process it did not start itself: a helper started for
+/// it by `atomos_confinement::launch`'s thread.
+///
+/// # Panics
+///
+/// Where there is no such process.
+#[must_use]
+pub fn processors_of(id: u32) -> Vec<usize> {
+    let process = Pid::from_child(id).ok_or(Errno::SRCH);
+    match process.and_then(sched_getaffinity) {
+        Ok(processors) => processors,
+        Err(error) => panic!("the processors of {id}: {}", said(&error)),
     }
 }
 
@@ -528,18 +595,12 @@ fn runs_on<P, T: Measure>(
                 .expect("a processor this test may run on")
         });
         before = now;
-        let output = std::thread::scope(|scope| {
-            scope
-                .spawn(|| {
-                    hold_to(processor);
-                    crate::run::Run::new(&program)
-                        .args([test, "--exact", "--nocapture", "--test-threads=1"])
-                        .env(APART, "1")
-                        .timeout(crate::timeout::Timeout::Start)
-                        .output()
-                })
-                .join()
-                .expect("the thread that starts the run apart")
+        let output = done_on(processor, || {
+            crate::run::Run::new(&program)
+                .args([test, "--exact", "--nocapture", "--test-threads=1"])
+                .env(APART, "1")
+                .timeout(crate::timeout::Timeout::Start)
+                .output()
         });
         let run = output.map_err(|error| said(&error)).and_then(|output| {
             apart_said(&output.stdout, &output.stderr, processor).map_err(|error| said(&error))
@@ -636,9 +697,11 @@ mod tests {
 
     use super::{
         Count, Counts, Held, Measure as _, Processor, SIBLING_SHARE, alone, apart_said, counts,
-        held, hold_to, listed_processors, processors, running_in, runs, runs_on, thread_time,
-        ticks_in,
+        done_on, held, hold_to, listed_processors, processor_in, processors, processors_of,
+        running_in, runs, runs_on, this_processor, thread_time, ticks_in,
     };
+    use crate::run::Run;
+    use crate::timeout::Timeout;
 
     /// What `measured` returned while a neighbour, held to `processor`, did
     /// `work` again and again: a breaker of a budget's runs alone, whose runs
@@ -1024,5 +1087,86 @@ mod tests {
                 alone: true
             }
         );
+    }
+
+    /// Verifies: REQ-CI-619. Technique: equivalence (the first processor
+    /// this process may run on and the last). Oracle: specification --
+    /// `sched_setaffinity(2)` and proc(5): work done held to a processor
+    /// runs there and is listed there alone, the process it starts and the
+    /// process that one starts inherit the hold, and the thread that asked
+    /// for the work is not held.
+    #[test]
+    fn work_held_to_a_processor_runs_there_and_what_it_starts_is_held_there_too() {
+        let asking = || {
+            std::fs::read_to_string("/proc/thread-self/status")
+                .expect("this thread's status")
+                .lines()
+                .find(|line| line.starts_with("Cpus_allowed_list:"))
+                .map(str::to_owned)
+        };
+        let before = asking();
+        let allowed = processors_of(std::process::id());
+        for processor in [allowed[0], allowed[allowed.len() - 1]] {
+            let (ran, thread, started) = done_on(processor, || {
+                let thread = std::fs::read_to_string("/proc/thread-self/status")
+                    .expect("this thread's status");
+                // GNU timeout, which starts grep as its own child: the
+                // grandchild says its processors.
+                let started = Run::new("/usr/bin/timeout")
+                    .args([
+                        "30",
+                        "/usr/bin/grep",
+                        "Cpus_allowed_list:",
+                        "/proc/self/status",
+                    ])
+                    .timeout(Timeout::Answer)
+                    .output()
+                    .expect("ran");
+                (this_processor(), thread, started)
+            });
+            assert_eq!(ran, processor, "{thread}");
+            assert!(
+                thread.contains(&format!("Cpus_allowed_list:\t{processor}\n")),
+                "{thread}"
+            );
+            assert!(started.status.success(), "{started:?}");
+            assert_eq!(
+                String::from_utf8_lossy(&started.stdout),
+                format!("Cpus_allowed_list:\t{processor}\n")
+            );
+            assert_eq!(asking(), before, "the asking thread held");
+        }
+    }
+
+    /// Verifies: REQ-CI-619. Technique: error guessing (a processor beyond
+    /// any machine's, a process ID no process has, a line cut short).
+    /// Oracle: specification -- `sched_setaffinity(2)` refuses a mask of no
+    /// processor the process may have, and the work is not done; proc(5)'s
+    /// processor is the 39th field.
+    #[test]
+    fn work_that_cannot_be_held_is_not_done_and_what_is_not_there_is_said() {
+        let done = AtomicBool::new(false);
+        let refused =
+            std::panic::catch_unwind(|| done_on(1023, || done.store(true, Ordering::SeqCst)))
+                .expect_err("held to a processor this process may not run on")
+                .downcast::<String>()
+                .expect("a message");
+        assert!(refused.starts_with("held to its processor: "), "{refused}");
+        assert!(!done.load(Ordering::SeqCst));
+        for id in [0, u32::MAX, i32::MAX.cast_unsigned()] {
+            let absent = std::panic::catch_unwind(|| processors_of(id))
+                .expect_err("no process")
+                .downcast::<String>()
+                .expect("a message");
+            assert!(
+                absent.starts_with(&format!("the processors of {id}: ")),
+                "{absent}"
+            );
+        }
+        let fields: Vec<String> = (4..=38).map(|field| field.to_string()).collect();
+        let line = format!("7 (a (name) with spaces) S {} 5 0", fields.join(" "));
+        assert_eq!(processor_in(&line), Some(5));
+        assert_eq!(processor_in("7 (short) S 1 2 3"), None);
+        assert_eq!(processor_in("no name"), None);
     }
 }
