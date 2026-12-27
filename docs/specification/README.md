@@ -1592,6 +1592,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
 | crates/atomos-modules/src/openssl.rs | critical | REQ-SEC-244; REQ-SEC-247 | the one writer of the machine's `openssl.cnf` and Debian's link to it; a fault leaves every program that says nothing to OpenSSL's defaults |
 | crates/atomos-modules/src/packages.rs | major | CONTRIBUTING §5b | the list of packages a system needs |
+| crates/atomos-modules/src/printing.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md); M12.72; M12.103 | the print service's package, account, unit and socket where a person prints; a fault leaves printing absent or its unit reaching wider than the local networks |
 | crates/atomos-modules/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector's unit and its table on a machine; a fault leaves announcements unreflected, visibly |
 | crates/atomos-modules/src/rooms.rs | major | Q-308; [measurement 0382](../measurements/0382-what-a-step-s-programs-write.md) | how much a step that installs packages may write besides them; a fault fails such a step by name |
 | crates/atomos-modules/src/services.rs | major | M3.22; Q-314 | an operator's native service written through the unit module's hardening |
