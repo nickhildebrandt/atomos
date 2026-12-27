@@ -5,8 +5,8 @@
 //! battery runs low ([`atomos_power::program`]).
 //!
 //! It takes no argument but `--version`; systemd starts it, handing it its
-//! socket as its standard input (`atomos-power.socket`), and what it says
-//! goes to the journal.
+//! socket as its standard input (`atomos-power.socket`), `SIGTERM` stops
+//! it, and what it says goes to the journal.
 
 #![forbid(unsafe_code)]
 
@@ -16,9 +16,10 @@ use std::process::ExitCode;
 use atomos_journal::Priority;
 use atomos_journal::notify::Systemd;
 use atomos_power::program::{Kernel, Pace, Places, say, serve};
+use atomos_syscall_process::process::Signal;
 
 fn main() -> ExitCode {
-    // Its last line, that systemd asked it to stop, comes right before it
+    // Its last line, that SIGTERM stopped it, comes right before it
     // ends: journald learns a datagram's unit from its sender's /proc,
     // which an ended process no longer has, and a stream's as it is opened
     // (decision 0256, roadmap M0.206), so the line goes by the stream that
@@ -40,14 +41,15 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    // systemd's word to stop blocked first, before any thread is started.
-    let kernel = Kernel::open();
+    // systemd's word to stop is blocked first by `serve`, which no thread
+    // is started before.
     ExitCode::from(serve(
         &Places::machine(),
         std::io::stdin().as_fd().try_clone_to_owned(),
         &mut Systemd::of_the_process(),
-        kernel,
+        Kernel::open(),
         journal,
         Pace::MACHINE,
+        &[Signal::TERM],
     ))
 }

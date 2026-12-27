@@ -28,8 +28,8 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::accepting::Backoff;
 use atomos_journal::notify::Supervisor;
+use atomos_serving::accepting::Failures;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
@@ -287,7 +287,7 @@ pub fn serve<D: Discovery + 'static>(
         by_user: BTreeMap::new(),
         ended: Instant::now(),
     }));
-    let mut backoff = Backoff::default();
+    let mut backoff = Failures::default();
     loop {
         let waiting = {
             let open = open.lock().unwrap_or_else(PoisonError::into_inner);
@@ -323,7 +323,7 @@ pub fn serve<D: Discovery + 'static>(
                 }
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "a failed accept's backoff (atomos_journal::accepting): the descriptor or the \
+                    reason = "a failed accept's backoff (atomos_serving::accepting): the descriptor or the \
                               memory it wanted comes back when something is closed, which no event says"
                 )]
                 std::thread::sleep(pause);

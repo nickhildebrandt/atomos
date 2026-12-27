@@ -1073,6 +1073,7 @@ impl<S: Screen> Session<S> {
                 self.serve(stream, access().with_process(process.map(Arc::new)));
             }
             Accepted::Resumed(said)
+            | Accepted::Shut(said)
             | Accepted::Refused {
                 said: Some(said), ..
             } => self.said.push(said),

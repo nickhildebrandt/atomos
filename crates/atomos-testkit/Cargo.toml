@@ -78,9 +78,6 @@ atomos-error = { workspace = true }
 # atomos (decision 0336): what a test's server is held to is what the
 # product's are.
 atomos-http = { workspace = true }
-# A failure to accept a connection, waited out as every server of atomos's
-# waits it out: the directory the harness serves a guest over HTTP.
-atomos-journal = { workspace = true }
 # The names a stand-in owns on a test's bus, each built from atomos's
 # namespace or a standard's, as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }
@@ -114,6 +111,9 @@ atomos-secret-patterns = { workspace = true }
 # The one definition of a quantile an absolute budget's percentile is
 # taken by, Hyndman and Fan's eighth (decision 0343).
 atomos-statistics = { workspace = true }
+# atomos-serving's accepting path: a connection that could not be accepted waited
+# out and said (atomos_serving::accepting).
+atomos-serving = { workspace = true }
 # Whose a port is, and a port held that refuses: a socket bound and never
 # listening, which the standard library cannot make, and a server that never
 # listened signalled to end -- by its process id, the handle being the

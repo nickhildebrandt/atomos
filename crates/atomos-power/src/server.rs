@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The service's socket (decision 0202): its connections accepted, their
-//! calls read by [`crate::interface`] and answered from the policy, a
-//! person's choice and a program's hold handed to it where [`MAY_CHANGE`]
-//! admits the caller, and each new state sent to the subscribers.
+//! The service's socket (decision 0202): its connections, accepted on the
+//! serving loop ([`atomos_serving::Serving`]) and each a source of it
+//! ([`atomos_serving::Conversation`]), their calls read by
+//! [`crate::interface`] and answered from the policy, a person's choice
+//! and a program's hold handed to it where [`MAY_CHANGE`] admits the
+//! caller, and each new state sent to the subscribers.
 //!
 //! **Who may change the profile** (decision 0202 as amended on
 //! 2026-12-23): root, and a process of the person in front of the machine
@@ -32,19 +34,23 @@
 //! than [`LONGEST`], or descriptors, is ended.
 //!
 //! **Bounds.** At most [`CONNECTIONS`] connections at once and
-//! [`PER_USER`] of one user's, [`CALLS`] calls of a connection read in a
-//! round, and a subscriber more than [`QUEUE`] bytes behind is cut off,
-//! never waited for.
+//! [`PER_USER`] of one user's -- and past the total, [`PER_USER`] more of
+//! the callers [`MAY_CHANGE`] admits, so that nobody else's connections
+//! keep the person from the machine's power ([`caps`]) --, [`CALLS`] calls
+//! of a connection read in a round, and a subscriber more than [`QUEUE`]
+//! bytes behind is cut off, never waited for; a connection with as much
+//! queued is read no further until it drains.
 
 use std::collections::BTreeMap;
-use std::io;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::os::unix::net::UnixListener;
+use std::num::{NonZeroU32, NonZeroUsize};
+use std::os::fd::OwnedFd;
+use std::os::unix::net::{UnixListener, UnixStream};
 
 use atomos_error::said;
+use atomos_event_loop::RegistrationToken;
 use atomos_journal::Priority;
 use atomos_json::Map;
-use atomos_syscall::event::PollFlags;
+use atomos_serving::{Caps, Conversation, HighWater, Place, Queued, Turn};
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
@@ -62,16 +68,82 @@ pub const MAY_CHANGE: [atomos_peer::Rule<'static>; 2] = [
 ];
 
 /// The most connections held at once.
-pub const CONNECTIONS: usize = 64;
+pub const CONNECTIONS: NonZeroU32 = match NonZeroU32::new(64) {
+    Some(count) => count,
+    None => panic!("a cap is more than none"),
+};
 
 /// The most connections of one user's held at once.
-pub const PER_USER: usize = 16;
+pub const PER_USER: NonZeroU32 = match NonZeroU32::new(16) {
+    Some(count) => count,
+    None => panic!("a cap is more than none"),
+};
 
 /// The most calls of one connection read in a round.
 pub const CALLS: usize = 16;
 
 /// How many bytes a subscriber may be behind before it is cut off.
 pub const QUEUE: usize = 64 * 1024;
+
+/// A connection with [`QUEUE`] bytes queued is read no further until it
+/// drains below.
+const HIGH_WATER: HighWater = HighWater::new(match NonZeroUsize::new(QUEUE) {
+    Some(bytes) => bytes,
+    None => panic!("a queue is more than none"),
+});
+
+/// The socket's caps: [`CONNECTIONS`] in all and [`PER_USER`] of one
+/// user's, and [`PER_USER`] past the total for the callers [`MAY_CHANGE`]
+/// admits.
+#[must_use]
+pub const fn caps() -> Caps {
+    Caps::new(CONNECTIONS, PER_USER).with_reserve(PER_USER.get())
+}
+
+/// The rule of the reserve past the total, as the socket asks it of a
+/// caller: whether the caller on the other end of a stream is one the
+/// reserve is kept for -- one [`MAY_CHANGE`] admits, as the files under
+/// `roots` say.
+pub fn reserving(roots: atomos_peer::Roots) -> impl Fn(&UnixStream) -> bool + 'static {
+    move |stream| {
+        atomos_peer::Caller::of(stream)
+            .is_ok_and(|caller| caller.admitted(&roots, &MAY_CHANGE).is_ok())
+    }
+}
+
+/// Why what systemd handed the service is not its socket.
+#[derive(Debug, thiserror::Error)]
+pub enum Handed {
+    /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
+    /// no socket, `EBADF` for none open.
+    #[error("what it is could not be asked")]
+    Asked(#[source] Errno),
+    /// A socket, but no Unix stream socket that listens.
+    #[error("it is no Unix stream socket that listens")]
+    Other,
+}
+
+/// The socket systemd listens on for the service and hands it, `socket`,
+/// taken: a Unix stream socket that listens, and nothing else. systemd
+/// binds it from `sockets.target` on and keeps it while the service is
+/// started again, so that a connection made while the service is not
+/// running waits for it rather than fails (roadmap M12.50,
+/// systemd.socket(5)); the service binds nothing itself. Who may connect
+/// is the socket unit's mode, 0666: anyone may read the state, and
+/// [`MAY_CHANGE`] who may change it.
+///
+/// # Errors
+///
+/// [`Handed`], where `socket` is not such a socket.
+pub fn handed(socket: OwnedFd) -> Result<UnixListener, Handed> {
+    let family = sockopt::socket_domain(&socket).map_err(Handed::Asked)?;
+    let kind = sockopt::socket_type(&socket).map_err(Handed::Asked)?;
+    let listens = sockopt::socket_is_listening(&socket).map_err(Handed::Asked)?;
+    if family != AddressFamily::UNIX || kind != SocketType::STREAM || !listens {
+        return Err(Handed::Other);
+    }
+    Ok(UnixListener::from(socket))
+}
 
 /// A stream a connection's last call holds open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +164,12 @@ struct Caller {
     connection: Connection,
     peer: atomos_peer::Caller,
     stream: Option<Stream>,
+    /// What its source waits for room to send.
+    waiting: Queued,
+    /// Its source's registration in the loop.
+    token: RegistrationToken,
+    /// Its place in the socket's census, given back with it.
+    _place: Place,
 }
 
 impl Caller {
@@ -129,9 +207,12 @@ fn info() -> Info {
 /// Why a connection could not be taken or went on no further.
 #[derive(Debug, thiserror::Error)]
 enum Error {
-    /// A connection could not be accepted.
-    #[error("a connection could not be accepted")]
-    Accept(#[source] io::Error),
+    /// Its descriptor could not be duplicated for its source.
+    #[error("a connection could not be waited for")]
+    Watched(#[source] std::io::Error),
+    /// The loop refused its source.
+    #[error("a connection could not be waited for")]
+    Loop(#[from] atomos_event_loop::Error),
     /// The connection failed.
     #[error("the connection failed")]
     Connection(#[from] atomos_varlink::connection::Error),
@@ -141,20 +222,6 @@ enum Error {
     /// The kernel could not say who connected.
     #[error(transparent)]
     Caller(#[from] atomos_peer::Refusal),
-}
-
-/// The next connection `listener` has waiting, taken, and the caller on
-/// its other end, as the kernel says it (`atomos-peer`, decision 0216):
-/// the caller [`MAY_CHANGE`] judges; none where none waits.
-fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::Caller, Connection)>, Error> {
-    let stream = match listener.accept() {
-        Ok((stream, _)) => stream,
-        Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
-        Err(error) => return Err(Error::Accept(error)),
-    };
-    let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-    let caller = atomos_peer::Caller::of(&connection)?;
-    Ok(Some((caller, connection)))
 }
 
 /// What one round reads and changes besides the connection it reads.
@@ -285,25 +352,9 @@ pub struct Served {
     pub chose: bool,
 }
 
-/// Why what systemd handed the service is not its socket.
-#[derive(Debug, thiserror::Error)]
-pub enum Handed {
-    /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
-    /// no socket, `EBADF` for none open.
-    #[error("what it is could not be asked")]
-    Asked(#[source] Errno),
-    /// A socket, but no Unix stream socket that listens.
-    #[error("it is no Unix stream socket that listens")]
-    Other,
-    /// It could not be made not to wait.
-    #[error("it could not be made not to wait")]
-    Waiting(#[source] io::Error),
-}
-
-/// The socket and its connections.
-#[derive(Debug)]
+/// The socket's connections.
+#[derive(Debug, Default)]
 pub struct Server {
-    listener: UnixListener,
     callers: BTreeMap<u64, Caller>,
     next: u64,
     /// The connection read first in the next round: the one after the
@@ -314,63 +365,92 @@ pub struct Server {
     published: Option<State>,
     /// What happened that the journal is to hear.
     notes: Vec<(Priority, String)>,
+    /// The sources of the connections ended, which the loop is to remove.
+    left: Vec<RegistrationToken>,
+}
+
+/// What the loop is to do with the connections' sources.
+#[derive(Debug, Default)]
+pub struct Registrations {
+    /// The sources of the connections ended, to remove.
+    pub left: Vec<RegistrationToken>,
+    /// The sources of those whose queue changed what they are waited for,
+    /// to register again.
+    pub changed: Vec<RegistrationToken>,
 }
 
 impl Server {
-    /// The socket systemd listens on for the service and hands it,
-    /// `socket`, taken: a Unix stream socket that listens, and nothing
-    /// else. systemd binds it from `sockets.target` on and keeps it while
-    /// the service is started again, so that a connection made while the
-    /// service is not running waits for it rather than fails (roadmap
-    /// M12.50, systemd.socket(5)); the service binds nothing itself. Who
-    /// may connect is the socket unit's mode, 0666: anyone may read the
-    /// state, and [`MAY_CHANGE`] who may change it.
-    ///
-    /// # Errors
-    ///
-    /// [`Handed`], where `socket` is not such a socket or cannot be made not
-    /// to wait.
-    pub fn handed(socket: OwnedFd) -> Result<Self, Handed> {
-        let family = sockopt::socket_domain(&socket).map_err(Handed::Asked)?;
-        let kind = sockopt::socket_type(&socket).map_err(Handed::Asked)?;
-        let listens = sockopt::socket_is_listening(&socket).map_err(Handed::Asked)?;
-        if family != AddressFamily::UNIX || kind != SocketType::STREAM || !listens {
-            return Err(Handed::Other);
-        }
-        Self::listening(UnixListener::from(socket)).map_err(Handed::Waiting)
+    /// A connection `held` by the socket, its caller named by the kernel
+    /// (`atomos-peer`, decision 0216), kept; its stream a source of the
+    /// loop, which `insert` puts in with the connection's number. Said
+    /// where the loop refused it.
+    pub fn admit(
+        &mut self,
+        held: atomos_serving::Connection,
+        insert: impl FnOnce(
+            Conversation<UnixStream>,
+            u64,
+        ) -> Result<RegistrationToken, atomos_event_loop::Error>,
+    ) {
+        let admitted = self.admitted(held, insert);
+        self.notes
+            .extend(admitted.err().map(|error| (Priority::Error, said(&error))));
     }
 
-    /// The socket `listener` listens on.
-    ///
-    /// # Errors
-    ///
-    /// Where it cannot be made not to wait.
-    pub fn listening(listener: UnixListener) -> Result<Self, io::Error> {
-        listener.set_nonblocking(true)?;
-        Ok(Self {
-            listener,
-            callers: BTreeMap::new(),
-            next: 0,
-            first: 0,
-            published: None,
-            notes: Vec::new(),
-        })
+    /// [`admit`](Self::admit), which may fail.
+    fn admitted(
+        &mut self,
+        held: atomos_serving::Connection,
+        insert: impl FnOnce(
+            Conversation<UnixStream>,
+            u64,
+        ) -> Result<RegistrationToken, atomos_event_loop::Error>,
+    ) -> Result<(), Error> {
+        let atomos_serving::Connection { stream, place, .. } = held;
+        let watched = stream.try_clone().map_err(Error::Watched)?;
+        let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
+        let peer = atomos_peer::Caller::of(&connection)?;
+        let waiting = Queued::new(HIGH_WATER);
+        self.next += 1;
+        let token = insert(Conversation::new(watched, waiting.clone()), self.next)?;
+        self.callers.insert(
+            self.next,
+            Caller {
+                connection,
+                peer,
+                stream: None,
+                waiting,
+                token,
+                _place: place,
+            },
+        );
+        Ok(())
     }
 
-    /// The descriptors to wait on, and for what: the socket for a
-    /// connection, each connection for what it sends, and each with bytes
-    /// queued for room to send them.
+    /// What the source of connection `id` says after a readiness: how much
+    /// it has queued -- what it sent and was sent is read and written by
+    /// the round ([`serve`](Self::serve), [`flush`](Self::flush)).
     #[must_use]
-    pub fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
-        let mut watched = vec![(self.listener.as_fd(), PollFlags::IN)];
-        for caller in self.callers.values() {
-            let mut events = PollFlags::IN;
-            if caller.connection.queued() > 0 {
-                events |= PollFlags::OUT;
-            }
-            watched.push((caller.connection.as_fd(), events));
+    pub fn turn(&self, id: u64) -> Turn {
+        self.callers
+            .get(&id)
+            .map_or(Turn::Ended, |caller| Turn::Going {
+                queued: caller.connection.queued(),
+            })
+    }
+
+    /// What the loop is to do with the connections' sources since the last
+    /// call.
+    pub fn registrations(&mut self) -> Registrations {
+        Registrations {
+            left: std::mem::take(&mut self.left),
+            changed: self
+                .callers
+                .values()
+                .filter(|caller| caller.waiting.set(caller.connection.queued()))
+                .map(|caller| caller.token)
+                .collect(),
         }
-        watched
     }
 
     /// What happened that the journal is to hear, since the last call.
@@ -378,18 +458,16 @@ impl Server {
         std::mem::take(&mut self.notes)
     }
 
-    /// New connections taken, every call that came read and answered,
-    /// choices and holds handed to `policy` where [`MAY_CHANGE`] admits
-    /// their caller, as the files under `roots` say, and the holds of
-    /// connections that ended released; what the calls did. `state` is
-    /// what a call that reads it is told.
+    /// Every call that came read and answered, choices and holds handed to
+    /// `policy` where [`MAY_CHANGE`] admits their caller, as the files
+    /// under `roots` say, and the holds of connections that ended released;
+    /// what the calls did. `state` is what a call that reads it is told.
     pub fn serve(
         &mut self,
         policy: &mut Policy,
         state: &State,
         roots: &atomos_peer::Roots,
     ) -> Served {
-        self.accept(roots);
         let mut round = Round {
             policy,
             state,
@@ -437,52 +515,6 @@ impl Server {
                 caller.stream = None;
                 caller.reply(Reply::new(Map::new()), false);
             }
-        }
-    }
-
-    /// Every connection waiting, taken: those past [`PER_USER`] of their
-    /// user's, and those past [`CONNECTIONS`] together but of a caller
-    /// [`MAY_CHANGE`] admits, as the files under `roots` say, are ended at
-    /// once -- nobody else's connections keep the person from the
-    /// machine's power.
-    fn accept(&mut self, roots: &atomos_peer::Roots) {
-        loop {
-            let (peer, connection) = match taken(&self.listener) {
-                Ok(Some(taken)) => taken,
-                Ok(None) => return,
-                Err(error) => {
-                    self.notes.push((Priority::Error, said(&error)));
-                    return;
-                }
-            };
-            let user = peer.user();
-            let uid = user.uid();
-            let own = self
-                .callers
-                .values()
-                .filter(|caller| caller.peer.user() == user)
-                .count();
-            if own >= PER_USER
-                || (self.callers.len() >= CONNECTIONS && peer.admitted(roots, &MAY_CHANGE).is_err())
-            {
-                self.notes.push((
-                    Priority::Warning,
-                    format!(
-                        "a connection of uid {uid} was ended at once: {} are held, {own} of them its user's",
-                        self.callers.len()
-                    ),
-                ));
-                continue;
-            }
-            self.next += 1;
-            self.callers.insert(
-                self.next,
-                Caller {
-                    connection,
-                    peer,
-                    stream: None,
-                },
-            );
         }
     }
 
@@ -549,6 +581,7 @@ impl Server {
         self.callers = kept;
         let mut holding = Vec::new();
         for (id, mut caller) in gone {
+            self.left.push(caller.token);
             // A peer that sent its call and closed its side is sent what
             // waits for it, as far as its socket takes it now.
             let _ = caller.connection.flush();
