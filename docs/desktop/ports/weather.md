@@ -41,6 +41,7 @@ now `atomos-places`.
 | `shared/world.ts`, `world.ts` | `atomos-weather-model::kept`, the places popover |
 | `service/searchProvider.ts` | `atomos-weather-model::search`, `atomos-weather`'s provider |
 | (new) | `atomos-weather-model::trends` |
+| GApplication's `--gapplication-service`, the start of upstream's D-Bus service file | `atomos-weather-model::command_line`, the program's tree |
 | `window.ts`, `city.ts`, `application.ts` | `atomos-weather`: `application`, `window`, `place_page`, `places_popover` |
 
 ## 2. Formats
@@ -113,6 +114,32 @@ matching on reading back (F9).
 for D-Bus activation. Upstream's actions `show-location` and `show-search`
 are kept as `app.show-place` (`s`, a result identifier) and
 `app.show-search` (`s`, its text used: gw upstream ignored it).
+
+The tree is declared in the model, `atomos-weather-model`'s `command_line`
+(`COMMAND_LINE`, D-20261223-0659-4), and is what the program will read its
+words by, as GNU's `getopt_long` reads them and before the toolkit sees
+any, once the own application library takes the hand-over to the first
+instance (uiapplication1); until then GLib reads the command line as
+above. The tree says `atomos-weather [OPTION]...`: no operand, and one
+option of the Weather's own, `--gapplication-service`, under GNOME's name
+-- GApplication's option, which GLib reads for the Weather today and will
+not then: the session bus starts the Weather with it (its service file's
+`Exec`) for the shell's search and date menu. The model reads an
+invocation into the launch it asks (`launch`, a `Launch` whose `service`
+says whether the instance is to be registered as the bus's service, with
+no window and no activation, ending once its calls have ended --
+`G_APPLICATION_IS_SERVICE`, the Weather's `INACTIVITY` after the last call
+-- or activated, which shows the window). `--help` is written from the
+tree, in English as every atomos command line's help (CLI-074);
+`--version` prints `atomos-weather` and the version and exits 0; a word
+the tree does not take is refused on standard error in GNU's words, with
+status 2. Its unit tests read each word through it.
+
+What the tree changes, and why: the version is GNU's `--version` alone, as
+in every program of atomos, and the app's `-v` is refused; none of
+GApplication's own options is taken but `--gapplication-service`, which
+the tree declares itself, so that the service file's start line is read by
+the tree like every start line.
 
 ## 6. Tests
 
