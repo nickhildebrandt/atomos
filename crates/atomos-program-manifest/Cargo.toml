@@ -25,6 +25,9 @@ atomos-programs = { workspace = true }
 # unit module typed as its typed form types it (`written::Line`), with the
 # one rendering of a line a claim compares -- a leaf (roadmap M3.340).
 atomos-unit-file = { workspace = true }
+# Why a name is no variable a unit's processes are started with
+# (`Unsettable`), as every library crate types its errors (decision 0007).
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

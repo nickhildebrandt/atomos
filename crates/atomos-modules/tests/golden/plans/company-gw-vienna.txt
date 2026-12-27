@@ -28,6 +28,7 @@ networks	Configure DHCP and DNS for network vienna-office
 storage	Create and import the pools system and mount /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Vienna
 layers	Place the base and the workload in slices, PID 1 beside the base
+openssl	Hold every program's TLS to the cryptography standard
 sleep	Install the power service: the power profiles and the empty battery's power-off
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring
