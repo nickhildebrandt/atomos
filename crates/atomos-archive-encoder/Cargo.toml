@@ -9,7 +9,7 @@ rust-version.workspace = true
 description = "Each compression a stream is written in -- gzip, zlib and raw deflate, bzip2, xz and lzma, Zstandard and Brotli, each a feature of its own -- and nothing that decodes one"
 
 [package.metadata.atomos]
-# Every encoder of atomos (C-FORMATS-1), as its decoders are
+# Every encoder of atomos (C-TECHNOLOGIES-1), as its decoders are
 # atomos-archive-decoder's: the Archive Manager's, the cache's,
 # atomos-png's and HTTP's content codings (atomos-http).
 domain = "foundation"

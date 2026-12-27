@@ -1,0 +1,34 @@
+# The programs' own writers of their standard error by hand (CONTRIBUTING.md
+# §6b, decision 0256): each file of a crate's code that lifts Clippy's
+# refusal of std::eprint and std::eprintln, and why. ci/owners.tsv's rows of
+# the two macros grant by this list's path column (§7a rule 17), so that each
+# such writer is a row a review reads, with its reason, and a new one needs a
+# row in its diff; test code is granted by place. A program says what
+# happens through atomos-journal's one say and a tool through atomos-output:
+# the rows shrink as 01-diagnosticdetail and 12-journalsaysmachine move the
+# writers onto the one say (ci/technologies.tsv: journal logging).
+# Data: each row states a grant the owner table makes by this list, and why;
+# a row that writes the journal's priority prefix by hand is a debt, its
+# last day and row before its why (the coordinator's ruling 2 of coretech-r27).
+# kind: data
+# columns:	path	why
+crates/atomos-hardware-harness/src/main.rs	the harness answers the unit and the controller that started it: a JSON line on standard output, a word on standard error, never a person (decision 0263, CONTRIBUTING.md §6b)
+crates/atomos-init/src/main.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-node/src/main.rs	a program inside an image answers the unit that runs it on its standard streams -- its version, its usage -- never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/fill.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/horizon.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/journal.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/main.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/probe/alone.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/probe/clock.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/probe/forged.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/probe/ppp.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/probe/starvation.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/probe/timing.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/radios.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/sockets/mod.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/ssh.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/threads.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-testd/src/tls.rs	a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)
+crates/atomos-time/src/main.rs	the usage goes to standard error, which the unit that runs the program reads (CONTRIBUTING.md §6b)
+crates/atomos-trial-generator/src/main.rs	a generator answers systemd, which reads its standard error where the kernel's log cannot be written, never a person (CONTRIBUTING.md §6b)

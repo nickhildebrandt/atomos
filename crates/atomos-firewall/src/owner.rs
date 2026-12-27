@@ -282,6 +282,10 @@ impl Owner {
 
     /// `transaction` sent in one datagram, on buffers made to hold it and
     /// its answers, and its answer read to its end.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "asks the kernel's packet filter over netlink, the firewall owner's own family (ci/raw-datagram-senders.tsv)"
+    )]
     fn commit(&mut self, transaction: &Transaction) -> Result<(), Failed> {
         self.make_room(transaction.room())?;
         atomos_syscall::net::sendto(
@@ -332,6 +336,10 @@ impl Owner {
 
     /// Every message of one dump `request` asks, and the answer that read
     /// them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "asks the kernel's packet filter over netlink, the firewall owner's own family (ci/raw-datagram-senders.tsv)"
+    )]
     fn dumped_once<Q: NetlinkSerializable, T: NetlinkDeserializable>(
         &mut self,
         request: Q,
