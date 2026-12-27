@@ -269,6 +269,10 @@ const IMA_PCR: u32 = 10;
 /// client before it was powered off: each TPM in a directory of its own,
 /// the machines started on it below it, as QEMU reaches every socket of a
 /// machine's by its name in the machine's directory.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -> (Said, String) {
     let directory = tpm.map_or_else(|| at.join(name), Path::to_path_buf);
     let workspace = directory.join(name);
