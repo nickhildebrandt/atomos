@@ -607,7 +607,10 @@ doctor says this under the heading *As a target*.
 It reads the processor's capabilities as CPUID reports them, and everything
 else as the kernel reports it: the memory, the processors online, KVM, the
 IOMMU groups, the TPM, the firmware's `SecureBoot` and `SetupMode`
-variables, the disks fixed in the machine and the wired network ports. It
+variables, the disks fixed in the machine, the wired network ports and the
+PCI functions of the display class in `/sys/bus/pci/devices`: a desktop or
+a graphical kiosk needs a graphics card other than NVIDIA's, or none in PCI
+at all (decision 0407). It
 reads the image's minimum and recommended level from the build record
 beside the unified kernel image that `--image` names. Without `--image`, it
 shows what the machine has and holds it to Secure Boot alone.
