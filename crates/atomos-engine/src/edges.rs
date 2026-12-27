@@ -9,7 +9,7 @@
 //!   interpreter, hard; and the libraries its dlopen notes name at their
 //!   priority, `required` hard and the others soft -- through the feature
 //!   the note names where the feature is that one note's, so that a module
-//!   can ask for the feature (`systemd:tpm2`), and by its soname where a
+//!   can ask for the feature (`systemd:tpm`), and by its soname where a
 //!   feature is several notes, each of which is wanted (systemd's `tpm` is
 //!   three); every file read by the one reader, `atomos_elf`;
 //! - a script needs the interpreter its `#!` names, as the kernel reads the
@@ -441,9 +441,9 @@ pub enum Undrawn {
         /// The feature, as the notes name it.
         feature: String,
     },
-    /// A file with dlopen notes that belongs to no package, whose name a
-    /// feature is owned by.
-    #[error("{path} has dlopen notes and belongs to no package, which owns its features")]
+    /// A file with dlopen notes that belongs to no package, whose project
+    /// a feature is owned by.
+    #[error("{path} has dlopen notes and belongs to no package, whose project owns its features")]
     Unowned {
         /// The file.
         path: String,
@@ -489,9 +489,10 @@ pub enum Undrawn {
         /// The extension point.
         point: String,
     },
-    /// A plugin a registry names, or a manifest that makes its package a
-    /// role's member, that belongs to no package, which a slot's member is.
-    #[error("{file} is a plugin or a manifest and belongs to no package")]
+    /// A plugin a registry names, a manifest that makes its package a
+    /// role's member, or a catalogue whose place makes its package a text
+    /// domain's member, that belongs to no package, which a slot's member is.
+    #[error("{file} is a plugin, a manifest or a catalogue and belongs to no package")]
     Unpackaged {
         /// The file, where it really is.
         file: String,
@@ -519,19 +520,32 @@ pub enum Undrawn {
     },
 }
 
+/// What a file of a tree belongs to: the component that ships it, which a
+/// plugin's slot has as its member, and the upstream project whose release
+/// it is, which owns the features its dlopen notes name -- never the
+/// component's name, so that a recipe split from one release, or renamed,
+/// keeps meeting a need on the feature (roadmap M15.65).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Owner {
+    /// The component that ships the file.
+    pub component: Component,
+    /// The upstream project whose release the file is: `systemd`.
+    pub project: String,
+}
+
 /// Draws the edges of every file of `rootfs`, as the tree `tree` of the
 /// composition, into `builder`: each ELF file's, each script's and each
 /// unit's, each plugin registry's, each edge with the nodes it joins and
-/// its evidence. `owner` gives the component a file belongs to: the package
-/// whose name owns the features its dlopen notes name, and the member of
-/// the slot of a plugin it holds.
+/// its evidence. `owner` gives what a file belongs to ([`Owner`]): its
+/// project owns the features its dlopen notes name, its component is the
+/// member of the slot of a plugin it holds.
 ///
 /// What a file does not say is no edge: every such file is in the answer,
 /// in the tree's order, for the caller to report.
 pub fn draw(
     rootfs: &Rootfs,
     tree: &Tree,
-    owner: &dyn Fn(&str) -> Option<Component>,
+    owner: &dyn Fn(&str) -> Option<Owner>,
     builder: &mut Builder,
 ) -> Vec<Undrawn> {
     let entries = rootfs.entries();
@@ -618,7 +632,7 @@ impl Drawing<'_> {
     /// An ELF file's edges: its libraries, its interpreter, its dlopen
     /// notes. One for another machine, an object file and a kernel module
     /// load nothing the loader loads here, and draw none.
-    fn binary(&mut self, contents: &[u8], owner: &dyn Fn(&str) -> Option<Component>) {
+    fn binary(&mut self, contents: &[u8], owner: &dyn Fn(&str) -> Option<Owner>) {
         let path = self.path;
         let unreadable = |why| Undrawn::Unreadable {
             path: path.to_owned(),
@@ -664,16 +678,16 @@ impl Drawing<'_> {
             Ok(notes) => notes,
             Err(why) => return self.undrawn.push(unreadable(why)),
         };
-        let name = match owner(self.path) {
-            Some(Component::Debian(package)) => package.name,
-            Some(Component::Local(recipe)) => recipe.name.text().to_owned(),
-            _ => {
-                return self.undrawn.push(Undrawn::Unowned {
-                    path: self.path.to_owned(),
-                });
-            }
+        let Some(Owner {
+            component: Component::Debian(_) | Component::Local(_),
+            project,
+        }) = owner(self.path)
+        else {
+            return self.undrawn.push(Undrawn::Unowned {
+                path: self.path.to_owned(),
+            });
         };
-        self.notes(&name, &notes);
+        self.notes(&project, &notes);
     }
 
     /// The loads of a library, by its `soname` or its path below
@@ -698,7 +712,8 @@ impl Drawing<'_> {
         }
     }
 
-    /// The edges of a file's dlopen notes, its features owned by `owner`.
+    /// The edges of a file's dlopen notes, its features owned by `owner`,
+    /// the file's project.
     fn notes(&mut self, owner: &str, notes: &[Dlopen]) {
         let mut by_feature: BTreeMap<Option<&str>, Vec<&Dlopen>> = BTreeMap::new();
         for note in notes {
@@ -849,7 +864,7 @@ mod tests {
     use atomos_objects::TreePath;
     use atomos_testkit::elf::Builder as Object;
 
-    use super::{Drawing, Shebang, Undrawn, draw, started};
+    use super::{Drawing, Owner, Shebang, Undrawn, draw, started};
 
     /// Verifies: REQ-IMAGE-335. Technique: fault-injection. Oracle: specification.
     /// A load no metadata declares whose file the libraries' directory makes
@@ -1126,7 +1141,14 @@ mod tests {
         use atomos_composition::{Component, Derivation, File, Node, Package, Reason};
         let rootfs = tree();
         let mut builder = Builder::new();
-        let owner = |path: &str| path.contains("systemd").then(|| package("systemd"));
+        // The library's package is named for its file, its project is
+        // systemd: the features are the project's.
+        let owner = |path: &str| {
+            path.contains("systemd").then(|| Owner {
+                component: package("libsystemd-shared"),
+                project: "systemd".to_owned(),
+            })
+        };
         let undrawn = draw(&rootfs, &Tree::System, &owner, &mut builder);
         let package = Node::Component(Component::Debian(Package {
             name: "base".to_owned(),
@@ -1376,7 +1398,12 @@ mod tests {
         let undrawn = draw(
             &rootfs,
             &Tree::System,
-            &|path: &str| path.ends_with("libx.so").then(|| package("x")),
+            &|path: &str| {
+                path.ends_with("libx.so").then(|| Owner {
+                    component: package("x"),
+                    project: "x".to_owned(),
+                })
+            },
             &mut Builder::new(),
         );
         assert_eq!(
