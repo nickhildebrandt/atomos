@@ -249,10 +249,6 @@ deny = [
     # atomos-wayland-server (M22.5) and gone from the graph.
     { crate = "wayland-scanner", wrappers = ["wayland-client"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)" },
     { crate = "wayland-protocols", reason = "protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)" },
-    # D-20261227-1953-2, the owner's decision of 2026-12-27: atomos reads XML
-    # through its own reader, atomos-xml, whose tokeniser is adopted from
-    # quick-xml; no crate of the workspace depends on quick-xml.
-    { crate = "quick-xml", wrappers = ["wayland-scanner"], reason = "XML is read by atomos-xml alone, which adopted quick-xml's tokeniser (D-20261227-1953-2); quick-xml stays in the build only under wayland-scanner, which wayland-client and wayland-server run, until they leave (M22.132)" },
     # STD-SEC-40 (foreign input is hostile and bounded): a C decoder's binding
     # is reached only through the safe crate built on it, which the reader of
     # its format depends on (CONTRIBUTING.md §4, one owner per data format), so

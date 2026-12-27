@@ -43,10 +43,6 @@ $B poweroff -f
 /// Whether the guest of [`GUEST`], booted with `words` after the serial
 /// console's and its level in a workspace of its own below `at`, holds the
 /// claim: its hierarchy seen at its place has the option among its own.
-#[expect(
-    clippy::print_stderr,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
 fn holds_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> bool {
     let mut fs = disk_guest(parts, GUEST);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
@@ -65,11 +61,9 @@ fn holds_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> bool {
         },
     );
     let said = plain(&machine.finished(Timeout::Boot.duration()));
-    // The whole console, kept in the run's log as its evidence.
-    eprintln!("the guest booted with {line}:\n{said}");
     assert!(
         said.contains("PROBE done"),
-        "the guest did not reach the end of its script:\n{said}"
+        "the guest booted with {line} did not reach the end of its script:\n{said}"
     );
     assert_eq!(reported(&said).get("mounted"), Some(&"0"), "{said}");
     let table = said

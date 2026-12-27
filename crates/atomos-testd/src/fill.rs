@@ -52,6 +52,7 @@ const NO_SPACE: i32 = 28;
 /// <n> bytes of <file>` said.
 #[expect(
     clippy::print_stdout,
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

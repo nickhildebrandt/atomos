@@ -691,6 +691,10 @@ fn a_tree_that_will_not_take_zfs_s_files_says_which_and_writes_nothing_after_it(
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_arc_s_unit_under_the_sizing_ceiling() {
     // Requirement: the ARC's unit holds root's rights only as far as writing
     // OpenZFS's parameter needs (decision 0067's amendment of 2026-12-23).
