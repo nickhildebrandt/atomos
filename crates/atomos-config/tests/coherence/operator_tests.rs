@@ -62,7 +62,7 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
             "not declared",
         ),
         (
-            "  - name: x\n    port: tcp/22\n    network: office\n    from: lan\n",
+            "  - name: x\n    port: tcp/22\n    network: office\n    from: lan\n    holds: false\n",
             "tests.network",
             "not declared",
         ),
@@ -82,7 +82,7 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
             "no wire carries",
         ),
         (
-            "  - name: x\n    ntp: office\n    from: lan\n",
+            "  - name: x\n    ntp: office\n    from: lan\n    holds: false\n",
             "tests.ntp",
             "not declared",
         ),
