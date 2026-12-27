@@ -213,7 +213,8 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
 }
 
 /// [`a_desktop_to_log_in_to`], its configuration saying `also` besides,
-/// on the `hardware` the caller gives -- with no disk yet, its card
+/// on the `hardware` the caller gives -- its disks beside the one the
+/// machine starts from, which goes first, its card
 /// plugged into the network the test reaches SSH through.
 pub(crate) fn a_desktop_with(
     at: &Path,
@@ -237,13 +238,16 @@ pub(crate) fn a_desktop_with(
     looked_up_by_nobody(at);
     built_with_its_desktop(at, &configuration.display().to_string());
     let (machine, port) = with_ssh_forwarded(|network| {
+        let given = hardware(network);
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-                disks: vec![booted_from(&started_from(at))],
+                disks: std::iter::once(booted_from(&started_from(at)))
+                    .chain(given.disks)
+                    .collect(),
                 ports: vec![asked(at)],
-                ..hardware(network)
+                ..given
             },
         )
     });

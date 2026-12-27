@@ -4,12 +4,17 @@
 //! 0332](../../../docs/decisions/0332-atomos-pipewire-the-one-native-protocol-client.md)):
 //! SPA's POD read and written, bounded and checked in full ([`pod`]); the
 //! protocol's messages, their header and their footer ([`message`]); the
-//! methods and events of the core, the registry, a client, a node, a link
-//! and a port ([`protocol`]); an object's properties ([`properties`]); a
-//! client's permissions ([`permissions`]); a client's view of the
-//! registry ([`registry`]); and a synchronous client on the caller's
-//! thread ([`connection`]) that reads the registry and reads and sets a
-//! client's permissions.
+//! methods and events of the core, the registry, a client, a node, a link,
+//! a port, a device, a factory and a metadata object ([`protocol`]); an
+//! object's properties ([`properties`]); the parameters a session policy
+//! reads and sets -- a device's profiles and routes, a node's volumes and
+//! ports, its commands ([`param`]); a client's permissions
+//! ([`permissions`]); a client's view of the registry ([`registry`]); and
+//! a synchronous client on the caller's thread ([`connection`]) that reads
+//! the registry, reads and sets a client's permissions, makes objects in
+//! the daemon through its factories and destroys them, enumerates and
+//! sets an object's parameters, sends a node its commands and sets the
+//! keys of a metadata object.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -23,8 +28,15 @@
 //! binding to `libpipewire-0.3` (a C library, which comes in by the
 //! owner's decision alone), and no second client beside this one.
 //!
+//! A session policy -- which devices the daemon hosts, with which profile
+//! and route, which stream is linked to which sink, which sink is the
+//! default -- is a client of this protocol too: PipeWire's daemon hosts
+//! the device plugins itself (`spa-device-factory`), so that the policy
+//! loads no plugin of PipeWire's and needs no binding to it.
+//!
 //! It depends on nothing of this project but the kernel's interface; the
-//! codec -- [`pod`], [`message`], [`protocol`], [`properties`] -- is pure,
+//! codec -- [`pod`], [`message`], [`protocol`], [`properties`], [`param`]
+//! -- is pure,
 //! and only [`connection`] makes a system call.
 //!
 //! ## The standard
@@ -40,6 +52,7 @@
 
 pub mod connection;
 pub mod message;
+pub mod param;
 pub mod permissions;
 pub mod pod;
 pub mod properties;
