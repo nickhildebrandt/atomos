@@ -409,41 +409,7 @@ impl TryFrom<RawRecipe> for Recipe {
                 why,
             ));
         }
-        let installs_nothing = matches!(raw.build, Build::Cargo(_) | Build::Go(_));
-        // How deep in the release's directory a build that installs nothing
-        // itself runs: so far and no farther may a file's `from` climb.
-        let directory = match &raw.build {
-            Build::Cargo(cargo) => Some(cargo.directory()),
-            Build::Go(go) => go.directory(),
-            _ => None,
-        };
-        let depth = directory.map_or(0, |directory| {
-            directory
-                .as_str()
-                .split('/')
-                .filter(|part| !part.is_empty() && *part != ".")
-                .count()
-        });
-        for output in raw.outputs.all() {
-            if installs_nothing && matches!(output.kind, Kind::Directory) {
-                return Err(Contradiction::UninstalledDirectory(output.path.to_string()));
-            }
-            if let Kind::File { from, .. } = &output.kind
-                && from.is_some() != installs_nothing
-            {
-                return Err(Contradiction::MisplacedFrom(output.path.to_string()));
-            }
-            if let Kind::File {
-                from: Some(from), ..
-            } = &output.kind
-                && !within(from.as_str(), depth)
-            {
-                return Err(Contradiction::FromOutsideSource(output.path.to_string()));
-            }
-        }
-        if raw.outputs.all().next().is_none() {
-            return Err(Contradiction::NothingMade);
-        }
+        outputs_fit(&raw.build, &raw.outputs)?;
         if raw.inputs.of(raw.name.as_str()).is_some() {
             return Err(Contradiction::OwnInput(raw.name.to_string()));
         }
@@ -472,6 +438,50 @@ impl TryFrom<RawRecipe> for Recipe {
             outputs: raw.outputs,
         })
     }
+}
+
+/// Whether `outputs` fit `build`: a build that installs nothing itself --
+/// cargo's or Go's -- lays no directory whole and names where it leaves
+/// each file, one that installs names no such place, a file's `from`
+/// climbs no higher than the release's directory, and something is made.
+/// Returns the first contradiction found.
+fn outputs_fit(build: &Build, outputs: &Outputs) -> Result<(), Contradiction> {
+    let installs_nothing = matches!(build, Build::Cargo(_) | Build::Go(_));
+    // How deep in the release's directory a build that installs nothing
+    // itself runs: so far and no farther may a file's `from` climb.
+    let directory = match build {
+        Build::Cargo(cargo) => Some(cargo.directory()),
+        Build::Go(go) => go.directory(),
+        _ => None,
+    };
+    let depth = directory.map_or(0, |directory| {
+        directory
+            .as_str()
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .count()
+    });
+    for output in outputs.all() {
+        if installs_nothing && matches!(output.kind, Kind::Directory) {
+            return Err(Contradiction::UninstalledDirectory(output.path.to_string()));
+        }
+        if let Kind::File { from, .. } = &output.kind
+            && from.is_some() != installs_nothing
+        {
+            return Err(Contradiction::MisplacedFrom(output.path.to_string()));
+        }
+        if let Kind::File {
+            from: Some(from), ..
+        } = &output.kind
+            && !within(from.as_str(), depth)
+        {
+            return Err(Contradiction::FromOutsideSource(output.path.to_string()));
+        }
+    }
+    if outputs.all().next().is_none() {
+        return Err(Contradiction::NothingMade);
+    }
+    Ok(())
 }
 
 /// Whether the relative path `from`, taken in a directory `depth` levels

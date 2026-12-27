@@ -411,25 +411,7 @@ impl fmt::Display for Step {
                 log,
                 symbols,
                 asked,
-            } => {
-                write!(formatter, "hold {record}, {format}, to the switches asked")?;
-                if let Some(Logged { path, log }) = log {
-                    let checks = "every run-check having run its program";
-                    write!(formatter, ", and {path}, {log}, to {checks}")?;
-                }
-                if !symbols.is_empty() {
-                    let named = format!(
-                        ", and {}, the symbols, to every string the link sets naming a variable",
-                        symbols.join(", ")
-                    );
-                    formatter.write_str(&named)?;
-                }
-                write!(formatter, ", and keep what it took as {SWITCHES}:")?;
-                for entry in asked {
-                    write!(formatter, "\n    {}", entry.said(*format))?;
-                }
-                Ok(())
-            }
+            } => write_hold(formatter, record, *format, log.as_ref(), symbols, asked),
             Self::Guest {
                 directory,
                 command,
@@ -480,24 +462,7 @@ impl fmt::Display for Step {
                 list,
                 test,
                 except,
-            } => {
-                let list: Vec<String> = list.iter().map(|word| quoted(word)).collect();
-                let test: Vec<String> = test.iter().map(|word| quoted(word)).collect();
-                let each = format!(
-                    "test in {directory}: {} with each package {} prints",
-                    test.join(" "),
-                    list.join(" ")
-                );
-                formatter.write_str(&each)?;
-                if !except.is_empty() {
-                    let held = ", held to print each of these, which it leaves out:";
-                    formatter.write_str(held)?;
-                }
-                for package in except {
-                    write!(formatter, "\n    {package}")?;
-                }
-                Ok(())
-            }
+            } => write_go_tests(formatter, directory, list, test, except),
             Self::Write { path, lines } => {
                 write!(formatter, "write {path}:")?;
                 for line in lines {
@@ -514,6 +479,66 @@ impl fmt::Display for Step {
             ),
         }
     }
+}
+
+/// Writes a [`Step::Hold`] as a plan prints it: the record `record` in
+/// `format` held to the switches asked, the configuration's `log` to every
+/// run-check having run, the programs' `symbols` to the link's strings,
+/// and each entry of `asked` on a line of its own, as the record says it.
+/// Returns what the formatter returns.
+fn write_hold(
+    formatter: &mut fmt::Formatter<'_>,
+    record: &str,
+    format: Format,
+    log: Option<&Logged>,
+    symbols: &[String],
+    asked: &[Requested],
+) -> fmt::Result {
+    write!(formatter, "hold {record}, {format}, to the switches asked")?;
+    if let Some(Logged { path, log }) = log {
+        let checks = "every run-check having run its program";
+        write!(formatter, ", and {path}, {log}, to {checks}")?;
+    }
+    if !symbols.is_empty() {
+        let named = format!(
+            ", and {}, the symbols, to every string the link sets naming a variable",
+            symbols.join(", ")
+        );
+        formatter.write_str(&named)?;
+    }
+    write!(formatter, ", and keep what it took as {SWITCHES}:")?;
+    for entry in asked {
+        write!(formatter, "\n    {}", entry.said(format))?;
+    }
+    Ok(())
+}
+
+/// Writes a [`Step::GoTests`] as a plan prints it: `test` run in
+/// `directory` with each package `list` prints, held to printing each of
+/// `except`, which follow a line each. Returns what the formatter returns.
+fn write_go_tests(
+    formatter: &mut fmt::Formatter<'_>,
+    directory: &str,
+    list: &[String],
+    test: &[String],
+    except: &[String],
+) -> fmt::Result {
+    let list: Vec<String> = list.iter().map(|word| quoted(word)).collect();
+    let test: Vec<String> = test.iter().map(|word| quoted(word)).collect();
+    let each = format!(
+        "test in {directory}: {} with each package {} prints",
+        test.join(" "),
+        list.join(" ")
+    );
+    formatter.write_str(&each)?;
+    if !except.is_empty() {
+        let held = ", held to print each of these, which it leaves out:";
+        formatter.write_str(held)?;
+    }
+    for package in except {
+        write!(formatter, "\n    {package}")?;
+    }
+    Ok(())
 }
 
 impl Plan {
@@ -710,27 +735,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         passed,
         record: Record::of(&recipe.build),
     };
-    let mut environment: Vec<(String, String)> = placement
-        .environment
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-        .collect();
-    // The moment its project signed the release, which every program of
-    // the build stamps for now (Q-277 as amended by decision 0300; the
-    // reproducible-builds specification's `SOURCE_DATE_EPOCH`): so that
-    // the recipe built on any day gives the same bytes, and a recipe's
-    // date moves only with its release.
-    environment.push((
-        "SOURCE_DATE_EPOCH".to_owned(),
-        recipe.released.seconds().to_string(),
-    ));
-    // Every C and C++ compile of a recipe -- a cargo build's build scripts
-    // and their `cc` crate too -- by its compiler; the kernel's Makefile
-    // takes its own on each make line.
-    if placement.compiler && !recipe.build.kernel_s_own() {
-        environment.push(("CC".to_owned(), recipe.compiler.c().to_owned()));
-        environment.push(("CXX".to_owned(), recipe.compiler.cxx().to_owned()));
-    }
+    let mut environment = seen_first(recipe, placement);
     // Each input at a place of its own ([`super::key::INPUTS`]), found
     // where every kind of build looks for what it builds against:
     // pkg-config's path, CMake's prefixes, and the compile and link lines.
@@ -771,33 +776,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
             cargo_steps(&given, cargo)
         }
         Build::Kernel(own) => {
-            // The line's processor level for every C file of the kernel,
-            // by Kbuild's own variable, which it appends after the
-            // architecture's flags (`Makefile:1234@v7.3.10`, after
-            // `arch/x86/Makefile:172`'s `-march=x86-64 -mtune=generic`):
-            // the later `-march` is the one the compiler takes, and the
-            // architecture's `-mno-sse`, `-mno-avx` and the rest stand
-            // (decision 0301; the coordinator, 2026-12-24, on basebuildplan
-            // section 9 question 5).
-            environment.push((
-                "KCFLAGS".to_owned(),
-                format!("-march={}", line.baseline.word()),
-            ));
-            // What the kernel writes of its build into `uname -v` and
-            // `/proc/version` and dates its built-in initramfs by, which
-            // Kbuild takes from these and not from `SOURCE_DATE_EPOCH`
-            // (`init/Makefile:33@v7.3.10`, `usr/Makefile:67`;
-            // `Documentation/kbuild/reproducible-builds.rst`): the
-            // release's moment and the builder atomos, as OpenZFS's module
-            // is built (`atomos_modules::zfs`).
-            environment.extend(
-                [
-                    ("KBUILD_BUILD_TIMESTAMP", recipe.released.to_string()),
-                    ("KBUILD_BUILD_USER", "atomos".to_owned()),
-                    ("KBUILD_BUILD_HOST", "atomos".to_owned()),
-                ]
-                .map(|(name, value)| (name.to_owned(), value)),
-            );
+            environment.extend(kernel_environment(recipe, line));
             kernel(&given, own)
         }
         Build::Headers(_) => headers(&given),
@@ -832,6 +811,63 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         check: checked_in(&recipe.build).map_or_else(Vec::new, |directory| given.check(&directory)),
         effective: given.record,
     }
+}
+
+/// What every build of `recipe` placed as `placement` sees before the
+/// variables of its kind: the placement's own, the release's moment, and
+/// the recipe's compilers where the placement names them. Returns the
+/// variables in that order.
+fn seen_first(recipe: &Recipe, placement: &Placement<'_>) -> Vec<(String, String)> {
+    let mut environment: Vec<(String, String)> = placement
+        .environment
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+        .collect();
+    // The moment its project signed the release, which every program of
+    // the build stamps for now (Q-277 as amended by decision 0300; the
+    // reproducible-builds specification's `SOURCE_DATE_EPOCH`): so that
+    // the recipe built on any day gives the same bytes, and a recipe's
+    // date moves only with its release.
+    environment.push((
+        "SOURCE_DATE_EPOCH".to_owned(),
+        recipe.released.seconds().to_string(),
+    ));
+    // Every C and C++ compile of a recipe -- a cargo build's build scripts
+    // and their `cc` crate too -- by its compiler; the kernel's Makefile
+    // takes its own on each make line.
+    if placement.compiler && !recipe.build.kernel_s_own() {
+        environment.push(("CC".to_owned(), recipe.compiler.c().to_owned()));
+        environment.push(("CXX".to_owned(), recipe.compiler.cxx().to_owned()));
+    }
+    environment
+}
+
+/// What a kernel build of `recipe` in `line` sees beside the common
+/// variables: the line's processor level for every C file, and the moment
+/// and builder the kernel writes of its build. Returns the variables.
+fn kernel_environment(recipe: &Recipe, line: &Line) -> [(String, String); 4] {
+    // The line's processor level for every C file of the kernel, by
+    // Kbuild's own variable, which it appends after the architecture's
+    // flags (`Makefile:1234@v7.3.10`, after `arch/x86/Makefile:172`'s
+    // `-march=x86-64 -mtune=generic`): the later `-march` is the one the
+    // compiler takes, and the architecture's `-mno-sse`, `-mno-avx` and
+    // the rest stand (decision 0301; the coordinator, 2026-12-24, on
+    // basebuildplan section 9 question 5).
+    let level = format!("-march={}", line.baseline.word());
+    // What the kernel writes of its build into `uname -v` and
+    // `/proc/version` and dates its built-in initramfs by, which Kbuild
+    // takes from these and not from `SOURCE_DATE_EPOCH`
+    // (`init/Makefile:33@v7.3.10`, `usr/Makefile:67`;
+    // `Documentation/kbuild/reproducible-builds.rst`): the release's
+    // moment and the builder atomos, as OpenZFS's module is built
+    // (`atomos_modules::zfs`).
+    [
+        ("KCFLAGS", level),
+        ("KBUILD_BUILD_TIMESTAMP", recipe.released.to_string()),
+        ("KBUILD_BUILD_USER", "atomos".to_owned()),
+        ("KBUILD_BUILD_HOST", "atomos".to_owned()),
+    ]
+    .map(|(name, value)| (name.to_owned(), value))
 }
 
 /// Where pkg-config and `CMake` search for what a build is built against:
