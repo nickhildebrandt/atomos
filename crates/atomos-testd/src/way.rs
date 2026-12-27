@@ -21,21 +21,14 @@ const ROUTE: &[&str] = &["ip", "-4", "-o", "route", "get"];
 /// not.
 const RESOLVER: u16 = 53;
 
-/// Say which way out `address` is reached by, on the daemon's line: `TESTD
-/// way <address> <device>`, and why after a tab where the world's resolver
-/// there did not answer by it.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-pub(crate) fn tell(address: Ipv4Addr) {
-    println!(
-        "{}",
-        line(address, &out(ROUTE, SocketAddrV4::new(address, RESOLVER)))
-    );
+/// Which way out `address` is reached by, as the daemon's line says it:
+/// `TESTD way <address> <device>`, and why after a tab where the world's
+/// resolver there did not answer by it.
+pub(crate) fn told(address: Ipv4Addr) -> String {
+    line(address, &out(ROUTE, SocketAddrV4::new(address, RESOLVER)))
 }
 
-/// The line [`tell`] says of `address` and the way it was found to go.
+/// The line [`told`] says of `address` and the way it was found to go.
 fn line(address: Ipv4Addr, way: &Result<String, (String, String)>) -> String {
     match way {
         Ok(by) => format!("TESTD way {address} {by}"),
@@ -222,8 +215,11 @@ mod tests {
             super::line(world, &Err(("lte".to_owned(), "silent".to_owned()))),
             "TESTD way 9.9.9.9 lte\tsilent"
         );
-        // Said on the daemon's line, of a world nothing here routes or answers
-        // for in time.
-        super::tell(Ipv4Addr::new(192, 0, 2, 1));
+        // Of a world nothing here answers for: its way, and why not.
+        let told = super::told(Ipv4Addr::new(192, 0, 2, 1));
+        assert!(
+            told.starts_with("TESTD way 192.0.2.1 ") && told.contains('\t'),
+            "{told}"
+        );
     }
 }

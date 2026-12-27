@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use atomos_port::{Port, Protocol};
 
-use super::{PATIENCE, Prober, itself};
+use super::{PATIENCE, Prober, as_argument, itself};
 use crate::answer::{Answer, output_within};
 
 impl Prober {
@@ -20,7 +20,7 @@ impl Prober {
             Ok(approached) => approached,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
-        let program = match itself() {
+        let program = match itself().and_then(|path| as_argument(&path)) {
             Ok(program) => program,
             Err(why) => return Answer::Failed(why),
         };
@@ -34,14 +34,8 @@ impl Prober {
             "ask-time",
             &at,
         ];
-        match output_within(&argv, PATIENCE) {
-            Ok(ran) if ran.worked == should => Answer::Ok,
-            Ok(ran) if should => Answer::Failed(ran.said.trim().to_owned()),
-            Ok(_) => Answer::Failed(format!(
-                "the clock at {address} answers a time request from {network}"
-            )),
-            Err(why) => Answer::Failed(why),
-        }
+        let ran = output_within(&argv, PATIENCE).map(|ran| (ran.worked, ran.said));
+        clock_answered(ran, should, (address, network))
     }
 
     /// Whether the machine's clock, at its own address on `network`, serves
@@ -64,7 +58,10 @@ impl Prober {
             Ok(approached) => approached,
             Err(why) => return unasked(why),
         };
-        let (roots, program) = match roots().and_then(|roots| Ok((roots, itself()?))) {
+        let (roots, program) = match roots().and_then(|roots| {
+            let program = as_argument(&itself()?)?;
+            Ok((roots, program))
+        }) {
             Ok(both) => both,
             Err(why) => return unasked(why),
         };
@@ -115,7 +112,7 @@ impl Prober {
             return unasked(format!("{} is no TCP port", port.written()));
         }
         let number = port.number.to_string();
-        let program = match itself() {
+        let program = match itself().and_then(|path| as_argument(&path)) {
             Ok(program) => program,
             Err(why) => return Answer::Failed(why),
         };
@@ -135,15 +132,46 @@ impl Prober {
             Ok(ran) => return Answer::Failed(ran.said.trim().to_owned()),
             Err(why) => return Answer::Failed(why),
         };
-        let Ok(micros) = ran.said.trim().parse::<u64>() else {
-            return Answer::Failed(format!("no time was said: {:?}", ran.said.trim()));
-        };
-        judged(
-            &format!("{} at {address} from {network}", port.written()),
-            micros,
-            (within, should),
-        )
+        connections_answered(&ran.said, (port, address, network), within, should)
     }
+}
+
+/// What the machine's clock at `address` answers a time request from
+/// `network` that `ran` -- whether `ask-time` worked, and what it said -- or
+/// could not be asked, where it `should` answer or not.
+fn clock_answered(
+    ran: Result<(bool, String), String>,
+    should: bool,
+    (address, network): (Ipv4Addr, &str),
+) -> Answer {
+    match ran {
+        Ok((worked, _)) if worked == should => Answer::Ok,
+        Ok((_, said)) if should => Answer::Failed(said.trim().to_owned()),
+        Ok(_) => Answer::Failed(format!(
+            "the clock at {address} answers a time request from {network}"
+        )),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// What the time `said` by `time-connections` -- the middle of its
+/// connections to `port` at `address` from `network`, in microseconds --
+/// answers where it `should` be `within` milliseconds or not, as
+/// [`judged`] judges it; a time that is none fails, with what was said.
+fn connections_answered(
+    said: &str,
+    (port, address, network): (Port, Ipv4Addr, &str),
+    within: u64,
+    should: bool,
+) -> Answer {
+    let Ok(micros) = said.trim().parse::<u64>() else {
+        return Answer::Failed(format!("no time was said: {:?}", said.trim()));
+    };
+    judged(
+        &format!("{} at {address} from {network}", port.written()),
+        micros,
+        (within, should),
+    )
 }
 
 /// The answer to whether `what` -- a port, where, from where -- answers
@@ -231,10 +259,17 @@ fn middle_of(at: std::net::SocketAddrV4) -> Result<u128, String> {
 mod tests {
     use std::cell::RefCell;
     use std::net::Ipv4Addr;
+    use std::process::ExitCode;
+
+    use atomos_port::Port;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Prober, Side, Stand};
+    use super::{clock_answered, connections_answered, time_connections};
     use crate::answer::Answer;
+
+    /// The machine's address on `lan`, where `on_lan` stands.
+    const MACHINE: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
 
     #[test]
     fn a_time_is_judged_against_its_bound_either_way_with_both_values() {
@@ -300,9 +335,7 @@ mod tests {
             named: None,
             another: None,
         }]);
-        prober
-            .targets
-            .insert("lan".to_owned(), Ipv4Addr::new(192, 0, 2, 1));
+        prober.targets.insert("lan".to_owned(), MACHINE);
         prober
     }
 
@@ -332,6 +365,7 @@ mod tests {
                                      stratum 3, offset 120000 ns, within 12200000 ns")
         ));
         let program = super::super::itself().expect("this test's program");
+        let program = program.display();
         assert_eq!(
             ran.borrow().first().map(String::as_str),
             Some(
@@ -376,6 +410,108 @@ mod tests {
             Answer::Failed("not asked: no wire is on wan".to_owned())
         );
         assert_eq!(ran.borrow().len(), 3);
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// A `clocked` claim holds where the machine's clock answers a time request from the
+    /// network exactly where the claim says it should (decision 0132).
+    ///
+    /// The cases: whether `ask-time` worked, whether it should, and an ask that could not be
+    /// made.
+    ///
+    /// Decided by: the claim's meaning; a failure says what the client said, or that the clock
+    /// answered where it should not.
+    #[test]
+    fn a_time_request_is_judged_by_whether_the_clock_answered_as_it_should() {
+        let at = (MACHINE, "lan");
+        assert_eq!(
+            clock_answered(Ok((true, String::new())), true, at),
+            Answer::Ok
+        );
+        assert_eq!(
+            clock_answered(Ok((false, String::new())), false, at),
+            Answer::Ok
+        );
+        assert_eq!(
+            clock_answered(
+                Ok((false, "no answer from 192.0.2.1\n".to_owned())),
+                true,
+                at
+            ),
+            Answer::Failed("no answer from 192.0.2.1".to_owned())
+        );
+        assert_eq!(
+            clock_answered(Ok((true, String::new())), false, at),
+            Answer::Failed("the clock at 192.0.2.1 answers a time request from lan".to_owned())
+        );
+        assert_eq!(
+            clock_answered(Err("ip ended".to_owned()), true, at),
+            Answer::Failed("ip ended".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// What `time-connections` printed is read as a time in microseconds and judged against the
+    /// claim's bound -- the judging itself is
+    /// `a_time_is_judged_against_its_bound_either_way_with_both_values`' -- or, where it is no
+    /// time, said (Q-256).
+    ///
+    /// The cases: a time on a line of its own, and a line that is none.
+    ///
+    /// Decided by: the claim's meaning; the answer names the port, where and from where, and
+    /// the time to the microsecond; a line that is no time is said as it was printed, trimmed.
+    #[test]
+    fn what_time_connections_printed_is_read_as_a_time_or_said() {
+        let at = (Port::tcp(443), MACHINE, "lan");
+        assert_eq!(
+            connections_answered("4999\n", at, 5, true),
+            Answer::compared(
+                true,
+                "tcp/443 at 192.0.2.1 from lan answers in 4.999 ms".to_owned(),
+                "within 5 ms".to_owned(),
+                "4.999 ms".to_owned()
+            )
+        );
+        assert_eq!(
+            connections_answered(" refused\n", at, 5, true),
+            Answer::Failed("no time was said: \"refused\"".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A connection's time is a TCP connection's (Q-256).
+    ///
+    /// The cases: a UDP port on a network the prober approaches.
+    ///
+    /// Decided by: not asked, and why, before anything is run.
+    #[test]
+    fn a_latency_is_not_asked_of_a_port_that_is_no_tcp_port() {
+        assert_eq!(
+            on_lan().waited(("lan", "lan"), Port::udp(53), 5, true),
+            Answer::Failed("not asked: udp/53 is no TCP port".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// `time-connections` says the middle time and ends well where its connections are made,
+    /// and says why and ends badly where one is not (Q-256).
+    ///
+    /// The cases: a port a server the test holds listens on, and port 0, to which no connection
+    /// is made.
+    ///
+    /// Decided by: the program's exit status.
+    #[test]
+    fn time_connections_ends_well_where_connections_are_made_and_badly_where_not() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let asked = |port: u16| time_connections(&["127.0.0.1".to_owned(), port.to_string()]);
+        assert_eq!(asked(port), ExitCode::SUCCESS);
+        assert_eq!(asked(0), ExitCode::FAILURE);
+        drop(listener);
     }
 
     #[test]

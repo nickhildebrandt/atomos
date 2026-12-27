@@ -259,7 +259,7 @@ use acceptance::login::{
 };
 use acceptance::manual::every_page_followed;
 use acceptance::prober::{
-    GATEWAY_WIRES, gateway_with_wireguard, handed_to_the_prober, standing,
+    GATEWAY_WIRES, gateway_with_wireguard, handed_to_the_prober, standing, the_daemon_never_ended,
     the_prober_asked_every_one, the_prober_built, the_prober_goes_without_the_package_tooling,
 };
 use acceptance::projects::{
@@ -1645,6 +1645,10 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         GATEWAY,
         its_uki(&output(&gateway_at, "manifest.json")),
     );
+    // Both daemons still at work once everything was asked: neither ended,
+    // with any exit code.
+    the_daemon_never_ended("gateway", &gateway.said());
+    the_daemon_never_ended("prober", &prober.said());
 }
 
 // --- Secure Boot -------------------------------------------------------------

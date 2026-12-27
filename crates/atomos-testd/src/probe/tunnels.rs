@@ -92,6 +92,14 @@ impl Prober {
                 device,
             });
         }
+        self.stood_on_tunnels(joined, tunnels);
+        Ok(())
+    }
+
+    /// Where the prober stands, `joined`, as each device it was handed the
+    /// file of, kept -- and on each network of its own `WireGuard` makes
+    /// in `tunnels` that no wire is on, a side as a device on it.
+    fn stood_on_tunnels(&mut self, joined: Vec<Joined>, tunnels: &[Network]) {
         // A network of its own no wire is on is stood on as a device on it:
         // one whose tunnel is whole where there is one, as what a route
         // takes the network to it reaches -- so that what is asked from the
@@ -124,7 +132,6 @@ impl Prober {
             });
         }
         self.joined = Ok(joined);
-        Ok(())
     }
 
     /// Where the prober stands as the device `name` of `network`, or why it
@@ -151,21 +158,51 @@ impl Prober {
         match self.stood_as(network, name) {
             Ok(joined) if !out => handshaken(joined),
             Ok(joined) => match self.world() {
-                Some(world) => {
-                    match Self::reachable(&joined.namespace, world, Asked::Port(CROSSING)) {
-                        Ok(true) => Answer::Ok,
-                        Ok(false) => Answer::Failed(format!(
-                            "{} at {world}, the world's, does not answer through the tunnel",
-                            CROSSING.written()
-                        )),
-                        Err(why) => Answer::Failed(why),
-                    }
-                }
+                Some(world) => through_the_tunnel(
+                    world,
+                    Self::reachable(&joined.namespace, world, Asked::Port(CROSSING)),
+                ),
                 None => unasked("the prober is not the world beyond the machine".to_owned()),
             },
             Err(why) => unasked(why),
         }
     }
+}
+
+/// What came of reaching the world at `world` through a device's tunnel
+/// ([`Prober::reachable`]), as the claim that it is reached answers it:
+/// [`CROSSING`] answering there, or why the world was not asked.
+fn through_the_tunnel(world: Ipv4Addr, reached: Result<bool, String>) -> Answer {
+    match reached {
+        Ok(true) => Answer::Ok,
+        Ok(false) => Answer::Failed(format!(
+            "{} at {world}, the world's, does not answer through the tunnel",
+            CROSSING.written()
+        )),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// Where a route through a device's tunnel goes, as `ip route add` names
+/// it (ip-route(8)): what goes through it as its file says, and everything
+/// -- `0.0.0.0/0`, which `ip` reads as no prefix -- as `default`.
+fn route_to(through: &str) -> &str {
+    if through == "0.0.0.0/0" {
+        "default"
+    } else {
+        through
+    }
+}
+
+/// Whether `wg show <interface> latest-handshakes` printed a handshake
+/// made with the machine: a peer's public key and, after a tab, the time of
+/// its last handshake in seconds since the epoch, `0` for none (wg(8),
+/// `show`).
+fn handshake_made(shown: &str) -> bool {
+    shown
+        .split_whitespace()
+        .nth(1)
+        .is_some_and(|when| when != "0")
 }
 
 /// The `index`th device's tunnel: its interface made in the namespace
@@ -181,9 +218,7 @@ fn tunnelled(
     let namespace = format!("device{index}");
     let interface = format!("join{index}");
     let key = Path::new(RUN).join(format!("{namespace}.key"));
-    std::fs::write(&key, format!("{}\n", device.private))
-        .map_err(|error| format!("{}: {}", key.display(), atomos_error::said(&error)))?;
-    run(&["chmod", "0600", &key.to_string_lossy()])?;
+    crate::restricted::file(&key, format!("{}\n", device.private).as_bytes())?;
     run(&["ip", "netns", "add", &namespace])?;
     run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;
     run(&[
@@ -228,11 +263,7 @@ fn tunnelled(
     ])?;
     run(&["ip", "-n", &namespace, "link", "set", &interface, "up"])?;
     for through in &device.allowed {
-        let to = if through == "0.0.0.0/0" {
-            "default"
-        } else {
-            through.as_str()
-        };
+        let to = route_to(through);
         run(&[
             "ip", "-n", &namespace, "route", "add", to, "dev", &interface,
         ])?;
@@ -276,12 +307,9 @@ fn handshaken(joined: &Joined) -> Answer {
     let started = std::time::Instant::now();
     while started.elapsed() < Duration::from_secs(10) {
         let _ = within(&["busybox", "ping", "-c", "1", "-W", "1", &target]);
-        if within(&["wg", "show", interface, "latest-handshakes"]).is_ok_and(|shown| {
-            shown
-                .split_whitespace()
-                .nth(1)
-                .is_some_and(|when| when != "0")
-        }) {
+        if within(&["wg", "show", interface, "latest-handshakes"])
+            .is_ok_and(|shown| handshake_made(&shown))
+        {
             return Answer::Ok;
         }
     }
@@ -292,9 +320,9 @@ fn handshaken(joined: &Joined) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::standing_nowhere;
-    use super::super::{Device, Joined};
-    use super::devices;
+    use super::super::tests::{standing, standing_nowhere};
+    use super::super::{Device, Joined, Side, Stand};
+    use super::{devices, handshake_made, route_to, through_the_tunnel};
     use crate::answer::Answer;
     use crate::probe::layout::networks;
 
@@ -389,5 +417,148 @@ mod tests {
                 .contains("no address with a prefix")
         );
         assert!(why.contains("line 1"), "{why}");
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The world is reached through a device's tunnel where the echo port answers at the
+    /// world's address through it (Q-159).
+    ///
+    /// The cases: answered, not answered, not asked.
+    ///
+    /// Decided by: the claim's definition.
+    #[test]
+    fn the_world_is_reached_through_the_tunnel_only_where_it_answers_there() {
+        let world = "198.18.0.1".parse().expect("an address");
+        assert_eq!(through_the_tunnel(world, Ok(true)), Answer::Ok);
+        assert_eq!(
+            through_the_tunnel(world, Ok(false)),
+            Answer::Failed(
+                "tcp/7 at 198.18.0.1, the world's, does not answer through the tunnel".to_owned()
+            )
+        );
+        assert_eq!(
+            through_the_tunnel(world, Err("ip netns exec device0: refused".to_owned())),
+            Answer::Failed("ip netns exec device0: refused".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// What a device's file sends through its tunnel is routed through it, everything as the
+    /// default route (ip-route(8) reads `0.0.0.0/0` as no prefix at all).
+    ///
+    /// The cases: everything, a network.
+    ///
+    /// Decided by: iproute2's names.
+    #[test]
+    fn everything_through_a_tunnel_is_routed_as_the_default() {
+        assert_eq!(route_to("0.0.0.0/0"), "default");
+        assert_eq!(route_to("10.99.0.0/24"), "10.99.0.0/24");
+        assert_eq!(route_to("0.0.0.0/1"), "0.0.0.0/1");
+    }
+
+    /// Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A device's handshake is made once `wg show latest-handshakes` prints a time other than 0
+    /// for the machine's key (wg(8): `<public key>\t<seconds since the epoch>`, 0 for never).
+    ///
+    /// The cases: 0, 1, a time, no peer.
+    ///
+    /// Decided by: wg(8).
+    #[test]
+    fn a_handshake_is_made_once_its_time_is_other_than_none() {
+        let key = "c2VydmVyc2VydmVyc2VydmVyc2VydmVyc2VydmVyc2U=";
+        assert!(!handshake_made(&format!("{key}\t0\n")));
+        assert!(handshake_made(&format!("{key}\t1\n")));
+        assert!(handshake_made(&format!("{key}\t1798268400\n")));
+        assert!(!handshake_made(""));
+        assert!(!handshake_made(key));
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// A network of its own `WireGuard` makes, that no wire is on, is stood on as a device on
+    /// it -- one whose tunnel takes everything where there is one, the first otherwise -- at
+    /// that device's address, the machine at its own there (Q-159).
+    ///
+    /// The cases: a network with a device of everything beside another, one with a narrower
+    /// device alone, one with no device, one a side stands on already.
+    ///
+    /// Decided by: the devices' files.
+    #[test]
+    fn a_tunnel_s_network_is_stood_on_as_the_device_whose_tunnel_takes_everything() {
+        let tunnels = crate::probe::world::world(
+            "tunnel\tvpn\t10.99.0.1/24\t51820\t-\t-\n\
+             tunnel\tlab\t10.98.0.1/24\t51821\t-\t-\n\
+             tunnel\tspare\t10.97.0.1/24\t51822\t-\t-\n\
+             tunnel\toffice\t10.96.0.1/24\t51823\t-\t-\n",
+        )
+        .expect("the world")
+        .tunnels;
+        let handed = "vpn\tsensor-hall\t10.99.0.2\tcA==\tcw==\t51820\t10.99.0.0/24\n\
+                      vpn\tlaptop\t10.99.0.3\tcA==\tcw==\t51820\t0.0.0.0/0\n\
+                      lab\tprinter\t10.98.0.2\tcA==\tcw==\t51821\t10.98.0.0/24\n\
+                      office\tdesk\t10.96.0.2\tcA==\tcw==\t51823\t0.0.0.0/0\n";
+        let joined: Vec<Joined> = devices(handed, &[], &tunnels)
+            .expect("read")
+            .into_iter()
+            .enumerate()
+            .map(|(index, device)| Joined {
+                namespace: format!("device{index}"),
+                interface: format!("join{index}"),
+                endpoint: "203.0.113.2:51820".to_owned(),
+                device,
+            })
+            .collect();
+        let office = tunnels
+            .iter()
+            .find(|tunnel| tunnel.name == "office")
+            .expect("office")
+            .clone();
+        let mut prober = standing(vec![Side {
+            network: office,
+            wire: None,
+            namespace: "probe3".to_owned(),
+            stand: Stand::Peer,
+            named: None,
+            another: None,
+        }]);
+        prober.stood_on_tunnels(joined, &tunnels);
+        let stood: Vec<(&str, &str, Stand)> = prober
+            .sides
+            .iter()
+            .map(|side| {
+                (
+                    side.network.name.as_str(),
+                    side.namespace.as_str(),
+                    side.stand,
+                )
+            })
+            .collect();
+        assert_eq!(
+            stood,
+            [
+                ("office", "probe3", Stand::Peer),
+                ("vpn", "device1", Stand::Peer),
+                ("lab", "device2", Stand::Peer),
+            ]
+        );
+        assert!(prober.sides.iter().all(|side| side.wire.is_none()));
+        let at = |text: &str| text.parse::<std::net::Ipv4Addr>().expect("an address");
+        assert_eq!(prober.own.get("vpn"), Some(&at("10.99.0.3")));
+        assert_eq!(prober.targets.get("vpn"), Some(&at("10.99.0.1")));
+        assert_eq!(prober.own.get("lab"), Some(&at("10.98.0.2")));
+        assert_eq!(prober.targets.get("lab"), Some(&at("10.98.0.1")));
+        assert_eq!(prober.own.get("spare"), None);
+        assert_eq!(prober.own.get("office"), None);
+        let names: Vec<&str> = prober
+            .joined
+            .as_ref()
+            .expect("stood as each device")
+            .iter()
+            .map(|joined| joined.device.name.as_str())
+            .collect();
+        assert_eq!(names, ["sensor-hall", "laptop", "printer", "desk"]);
     }
 }

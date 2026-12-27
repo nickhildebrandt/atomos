@@ -37,7 +37,7 @@ use atomos_test_world::claim::Flood;
 
 use super::dhcp::{self, Runner};
 use super::forged::handed_until;
-use super::{Prober, Stand, itself};
+use super::{Prober, Stand, as_argument, itself};
 use crate::answer::Answer;
 use crate::ingress::frames::{
     Answered, answered, discovery, made_up, request, sent_from, tagged, to_a_server,
@@ -289,7 +289,7 @@ impl Prober {
         if let Stand::Not(why) = &side.stand {
             return Err(format!("{network}: {why}"));
         }
-        Ok((side, itself()?))
+        Ok((side, as_argument(&itself()?)?))
     }
 
     /// The client that holds a lease leased on `network`'s wire at

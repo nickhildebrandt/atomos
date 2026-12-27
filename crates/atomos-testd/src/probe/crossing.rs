@@ -38,53 +38,80 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 /// Listen at `address` on every one of `ports` until stopped -- each
 /// `tcp/<port>` or `udp/<port>` -- taking each connection and closing it, and
 /// sending each datagram back: what a probe asks is whether it gets an
-/// answer, and a UDP port that never answers is not open to a scanner.
+/// answer, and a UDP port that never answers is not open to a scanner. Every
+/// port is had before any is answered on, so that nothing answers where one
+/// of them could not be had.
 ///
 /// # Errors
 ///
 /// A port that is not one, or could not be had.
 pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
-    let mut answering = Vec::new();
-    for written in ports {
-        let held =
-            |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
-        match Port::read(written) {
-            Some(Port {
-                protocol: Protocol::Tcp,
-                number,
-            }) => {
-                let listener =
-                    std::net::TcpListener::bind((address, number.get())).map_err(held)?;
-                let socket = format!("{address}:{written}");
-                answering.push(std::thread::spawn(move || {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "the accept loop's backoff (atomos_journal::accepting): a \
-                                  process out of descriptors is let time pass before it accepts \
-                                  again, and nothing says when a descriptor is closed"
-                    )]
-                    taken(listener.incoming(), &socket, std::thread::sleep);
-                }));
+    let answering = ports
+        .iter()
+        .map(|written| bound(address, written))
+        .collect::<Result<Vec<_>, _>>()?;
+    std::thread::scope(|scope| {
+        for socket in &answering {
+            scope.spawn(|| socket.answer());
+        }
+    });
+    Ok(())
+}
+
+/// A port [`listen`] has, and answers on.
+enum Answering {
+    /// A stream port, by the name it is said by where a connection to it
+    /// cannot be accepted.
+    Stream(std::net::TcpListener, String),
+    /// A datagram port.
+    Datagrams(std::net::UdpSocket),
+}
+
+/// The port `written` at `address`, had: or why it is no port, or could not
+/// be had.
+fn bound(address: Ipv4Addr, written: &str) -> Result<Answering, String> {
+    let held =
+        |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
+    match Port::read(written) {
+        Some(Port {
+            protocol: Protocol::Tcp,
+            number,
+        }) => Ok(Answering::Stream(
+            std::net::TcpListener::bind((address, number.get())).map_err(held)?,
+            format!("{address}:{written}"),
+        )),
+        Some(Port {
+            protocol: Protocol::Udp,
+            number,
+        }) => Ok(Answering::Datagrams(
+            std::net::UdpSocket::bind((address, number.get())).map_err(held)?,
+        )),
+        None => Err(format!("{written:?} is no port")),
+    }
+}
+
+impl Answering {
+    /// Each connection taken and closed, or each datagram sent back to its
+    /// sender, for as long as the port is had.
+    fn answer(&self) {
+        match self {
+            Self::Stream(listener, socket) => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the accept loop's backoff (atomos_journal::accepting): a process \
+                              out of descriptors is let time pass before it accepts again, and \
+                              nothing says when a descriptor is closed"
+                )]
+                taken(listener.incoming(), socket, std::thread::sleep);
             }
-            Some(Port {
-                protocol: Protocol::Udp,
-                number,
-            }) => {
-                let socket = std::net::UdpSocket::bind((address, number.get())).map_err(held)?;
-                answering.push(std::thread::spawn(move || {
-                    let mut datagram = [0_u8; 2048];
-                    while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
-                        let _ = socket.send_to(&datagram[..length], sender);
-                    }
-                }));
+            Self::Datagrams(socket) => {
+                let mut datagram = [0_u8; 2048];
+                while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
+                    let _ = socket.send_to(&datagram[..length], sender);
+                }
             }
-            None => return Err(format!("{written:?} is no port")),
         }
     }
-    for thread in answering {
-        let _ = thread.join();
-    }
-    Ok(())
 }
 
 /// Each of `connections` taken and closed, for as long as they come: one
@@ -129,22 +156,35 @@ impl Prober {
                 "not asked: the prober stands on {from} and {to} not both"
             ));
         };
-        let sent = match asked {
-            Asked::Echo => format!("an echo from {from} to {own} on {to}"),
-            Asked::Port(_) => format!("a connection from {from} to {own} on {to}, port {asked},"),
-        };
-        match Self::reachable(&source.namespace, *own, asked) {
-            Ok(crossed) if crossed == should => Answer::Ok,
-            Ok(crossed) => Answer::Failed(format!(
-                "{sent} {}",
-                if crossed {
-                    "got through"
-                } else {
-                    "did not get through"
-                }
-            )),
-            Err(why) => Answer::Failed(why),
-        }
+        let reached = Self::reachable(&source.namespace, *own, asked);
+        crossed((from, to, *own), asked, reached, should)
+    }
+}
+
+/// What a connection from `from` to the prober's own address `own` on `to`
+/// -- or an echo -- that `reached` across the machine, or did not, or could
+/// not be sent, answers where it `should` get through or not.
+fn crossed(
+    (from, to, own): (&str, &str, Ipv4Addr),
+    asked: Asked,
+    reached: Result<bool, String>,
+    should: bool,
+) -> Answer {
+    let sent = match asked {
+        Asked::Echo => format!("an echo from {from} to {own} on {to}"),
+        Asked::Port(_) => format!("a connection from {from} to {own} on {to}, port {asked},"),
+    };
+    match reached {
+        Ok(crossed) if crossed == should => Answer::Ok,
+        Ok(crossed) => Answer::Failed(format!(
+            "{sent} {}",
+            if crossed {
+                "got through"
+            } else {
+                "did not get through"
+            }
+        )),
+        Err(why) => Answer::Failed(why),
     }
 }
 
@@ -152,7 +192,20 @@ impl Prober {
 /// for `address` -- with the hardware address it answers for its own, as a
 /// host on the wire would be told -- and whether it should.
 pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: bool) -> Answer {
-    let machine = match neighbour(namespace, &own.to_string()) {
+    answered_for(own, address, should, |asked| neighbour(namespace, asked))
+}
+
+/// Whether the hardware address that answers for `address`, as `answers`
+/// finds the one that answers for an address on the wire, is the one that
+/// answers for the machine's own address `own` -- and whether it should be:
+/// [`answering`]'s verdict, the wire asked by `answers`.
+fn answered_for(
+    own: Ipv4Addr,
+    address: &str,
+    should: bool,
+    answers: impl Fn(&str) -> Result<Option<String>, String>,
+) -> Answer {
+    let machine = match answers(&own.to_string()) {
         Ok(Some(machine)) => machine,
         Ok(None) => {
             return Answer::Failed(format!(
@@ -161,7 +214,7 @@ pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: b
         }
         Err(why) => return Answer::Failed(why),
     };
-    match neighbour(namespace, address) {
+    match answers(address) {
         Ok(Some(answered)) if answered == machine => {
             if should {
                 Answer::Ok
@@ -299,8 +352,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::super::tests::standing;
-    use super::super::{Address, Internet, Network, Side, Stand};
-    use super::{SENT, acknowledged, listen, reaching, replied, taken};
+    use super::super::{Address, Asked, Internet, Network, Side, Stand};
+    use super::{SENT, acknowledged, answered_for, crossed, listen, reaching, replied, taken};
     use crate::answer::Answer;
 
     #[test]
@@ -571,5 +624,114 @@ mod tests {
                           Sent 2 probe(s) (0 broadcast(s))\n\
                           Received 0 response(s) (0 request(s), 0 broadcast(s))\n";
         assert_eq!(replied(unanswered), None);
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// A route claim holds where a connection, or an echo, from one network to the prober's
+    /// address on another gets through the machine exactly where the claim says it should
+    /// (Q-144, Q-255).
+    ///
+    /// The cases: what was asked (a port, an echo), whether it got through, whether it should,
+    /// and a probe that could not be sent.
+    ///
+    /// Decided by: the claim's meaning -- held where the two agree, else a failure that names
+    /// what was sent and what came of it.
+    #[test]
+    fn a_crossing_holds_where_it_got_through_as_it_should_and_says_what_was_sent() {
+        let own = Ipv4Addr::new(10, 1, 0, 2);
+        let port = Asked::Port(Port::tcp(80));
+        let at = ("lan", "wan", own);
+        assert_eq!(crossed(at, port, Ok(true), true), Answer::Ok);
+        assert_eq!(crossed(at, Asked::Echo, Ok(false), false), Answer::Ok);
+        assert_eq!(
+            crossed(at, port, Ok(true), false),
+            Answer::Failed(
+                "a connection from lan to 10.1.0.2 on wan, port tcp/80, got through".to_owned()
+            )
+        );
+        assert_eq!(
+            crossed(at, Asked::Echo, Ok(false), true),
+            Answer::Failed("an echo from lan to 10.1.0.2 on wan did not get through".to_owned())
+        );
+        assert_eq!(
+            crossed(at, port, Err("nmap failed".to_owned()), true),
+            Answer::Failed("nmap failed".to_owned())
+        );
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// A claim that the machine answers on the wire for an address (a proxied neighbour) holds
+    /// where the hardware address answering for it is the one answering for the machine's own
+    /// address, and the claim that it does not holds where another, or nothing, answers.
+    ///
+    /// The cases: what answers for the machine's own address (its card, nothing, a failed ask)
+    /// and for the address (the machine, another, nothing, a failed ask), each way the claim
+    /// may say it should.
+    ///
+    /// Decided by: the claim's meaning, and the failure naming who answered.
+    #[test]
+    fn an_address_is_answered_for_by_the_machine_where_its_own_hardware_answers() {
+        const MACHINE: &str = "52:54:00:00:30:02";
+        let own = Ipv4Addr::new(192, 168, 10, 1);
+        let wire = |address: &'static str, answer: Result<Option<&'static str>, &'static str>| {
+            move |asked: &str| -> Result<Option<String>, String> {
+                if asked == "192.168.10.1" {
+                    return Ok(Some(MACHINE.to_owned()));
+                }
+                assert_eq!(asked, address, "only the claim's address is asked");
+                answer
+                    .map(|found| found.map(str::to_owned))
+                    .map_err(str::to_owned)
+            }
+        };
+        let by_machine = wire("192.168.10.30", Ok(Some(MACHINE)));
+        assert_eq!(
+            answered_for(own, "192.168.10.30", true, by_machine),
+            Answer::Ok
+        );
+        assert_eq!(
+            answered_for(own, "192.168.10.30", false, by_machine),
+            Answer::Failed(format!(
+                "the machine answers for 192.168.10.30, as {MACHINE}"
+            ))
+        );
+        let by_another = wire("192.168.10.31", Ok(Some("52:54:00:00:31:01")));
+        assert_eq!(
+            answered_for(own, "192.168.10.31", true, by_another),
+            Answer::Failed(format!(
+                "192.168.10.31 is answered by 52:54:00:00:31:01, and the machine is {MACHINE}"
+            ))
+        );
+        assert_eq!(
+            answered_for(own, "192.168.10.31", false, by_another),
+            Answer::Ok
+        );
+        let by_nobody = wire("192.168.10.32", Ok(None));
+        assert_eq!(
+            answered_for(own, "192.168.10.32", true, by_nobody),
+            Answer::Failed("nothing answers for 192.168.10.32".to_owned())
+        );
+        let unasked = wire("192.168.10.33", Err("arping ended"));
+        assert_eq!(
+            answered_for(own, "192.168.10.33", false, unasked),
+            Answer::Failed("arping ended".to_owned())
+        );
+        // The machine's own address unanswered, or not asked: nothing to
+        // compare with, and the claim's address is never asked.
+        let silent = |asked: &str| -> Result<Option<String>, String> {
+            assert_eq!(asked, "192.168.10.1", "the machine's own address first");
+            Ok(None)
+        };
+        assert_eq!(
+            answered_for(own, "192.168.10.30", true, silent),
+            Answer::Failed("nothing answers for the machine's own address 192.168.10.1".to_owned())
+        );
+        let failing = |_: &str| -> Result<Option<String>, String> { Err("no wire".to_owned()) };
+        assert_eq!(
+            answered_for(own, "192.168.10.30", false, failing),
+            Answer::Failed("no wire".to_owned())
+        );
     }
 }

@@ -114,11 +114,17 @@ pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Message> {
 ///
 /// The port or the device could not be had, or the wire could not be read
 /// or written.
-pub(crate) fn serve(device: &str, offer: Offer, taken: &std::path::Path) -> Result<(), String> {
-    let socket = bound(device, SERVER_PORT)?;
-    let to = SocketAddrV4::new(Ipv4Addr::BROADCAST, CLIENT_PORT);
-    served(&socket, to, (offer, taken))
+pub(crate) fn serve(
+    device: &str,
+    offer: Offer,
+    taken: &std::path::Path,
+) -> Result<std::convert::Infallible, String> {
+    served(&bound(device, SERVER_PORT)?, ANSWERED_AT, (offer, taken))
 }
+
+/// Where every answer goes: the clients' port at the broadcast address, the
+/// only one a client without an address hears.
+const ANSWERED_AT: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::BROADCAST, CLIENT_PORT);
 
 /// [`serve`]'s loop: what arrives at `socket` answered, at `to`, until the
 /// socket fails.
@@ -126,7 +132,7 @@ fn served(
     socket: &UdpSocket,
     to: SocketAddrV4,
     (offer, taken): (Offer, &std::path::Path),
-) -> Result<(), String> {
+) -> Result<std::convert::Infallible, String> {
     let failed = |what: &str, error: std::io::Error| format!("{what}: {}", said(&error));
     let mut message = [0u8; 1500];
     loop {
@@ -267,8 +273,9 @@ mod tests {
     fn a_client_on_the_server_s_device_is_offered_and_acknowledged() {
         // The loop on its one socket, bound to the loopback device at a port
         // of the test's own, answering at a client's socket rather than the
-        // broadcast address: a discover offered, a request acknowledged, and
-        // the address written down.
+        // broadcast address: a message that is no client's passed over (the
+        // module's "nothing to anything else"), a discover offered, a request
+        // acknowledged, and the address written down.
         let scratch = tempfile::Builder::new()
             .prefix("atomos-served-")
             .tempdir()
@@ -276,12 +283,14 @@ mod tests {
         let taken = scratch.path().join("taken");
         let socket = super::bound("lo", 0).expect("bound");
         let port = socket.local_addr().expect("a port").port();
-        let asking = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a client");
-        let std::net::SocketAddr::V4(at) = asking.local_addr().expect("its address") else {
-            panic!("an IPv4 address");
-        };
+        let (asking, at) = loopback();
         let path = taken.clone();
         std::thread::spawn(move || super::served(&socket, at, (OFFERED, &path)));
+        // Answered by nothing: the first datagram back is the offer, the
+        // discover's answer.
+        asking
+            .send_to(b"no DHCP", (Ipv4Addr::LOCALHOST, port))
+            .expect("sent");
         let mut reply = [0u8; 1500];
         // The address is written as the acknowledgement left, which the
         // client may hear first; the server reads its next message only
@@ -318,6 +327,54 @@ mod tests {
         let port = held.local_addr().expect("a port").port();
         let why = super::bound("lo", port).expect_err("held");
         assert!(why.starts_with(&format!("port {port} on lo: ")), "{why}");
+    }
+
+    /// A socket of the test's own on the loopback, at a port the kernel
+    /// picks at its bind and the socket keeps, and its address.
+    fn loopback() -> (std::net::UdpSocket, std::net::SocketAddrV4) {
+        let socket = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a socket");
+        let std::net::SocketAddr::V4(at) = socket.local_addr().expect("its address") else {
+            panic!("an IPv4 address");
+        };
+        (socket, at)
+    }
+
+    /// Technique: fault-injection. Oracle: specification.
+    ///
+    /// The server ends when its wire cannot be read or written, saying which (`serve`'s
+    /// errors).
+    ///
+    /// The cases: a socket with nothing to read that does not wait, and an answer to the
+    /// broadcast address from a socket not let send there.
+    ///
+    /// Decided by: the error names what was being done, "reading the wire" or "answering".
+    #[test]
+    fn a_wire_that_cannot_be_read_or_answered_on_ends_the_server_saying_which() {
+        let scratch = tempfile::Builder::new()
+            .prefix("atomos-unserved-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let taken = scratch.path().join("taken");
+        let (unread, at) = loopback();
+        unread.set_nonblocking(true).expect("not waiting");
+        let why = super::served(&unread, at, (OFFERED, &taken)).expect_err("nothing to read");
+        assert!(why.starts_with("reading the wire: "), "{why}");
+
+        let (unanswering, port) = loopback();
+        let (asking, _) = loopback();
+        asking
+            .send_to(&client(Kind::Discover, &[]).bytes(), port)
+            .expect("asked");
+        // The discover seen there within the bound an answer is given, and
+        // the socket left read within it: one that never came fails the
+        // test, saying so, rather than the server waiting for it.
+        Uninterrupted::new(&unanswering, Timeout::Answer.duration())
+            .received(|socket| socket.peek_from(&mut [0u8; 1500]))
+            .expect("the discover, within its bound");
+        let why = super::served(&unanswering, super::ANSWERED_AT, (OFFERED, &taken))
+            .expect_err("no broadcast for it");
+        assert!(why.starts_with("answering: "), "{why}");
+        assert!(!taken.exists(), "nothing is handed out");
     }
 
     #[test]

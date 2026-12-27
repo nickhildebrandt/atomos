@@ -131,7 +131,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "every claim was asked by one of the two:\n{said}"
     );
     // And the operator's own tests from outside, asked on the prober's line
-    // once the gateway had answered (Q-186).
+    // once the gateway had answered (Q-186) -- and the two of its journal,
+    // a line there and none of a severity, answered by its daemon.
     for test in [
         "ssh-from-private",
         "no-telnet-from-private",
@@ -151,6 +152,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "the-internet-reaches-nothing",
         "no-remote-desktop",
         "ssh-holds-up",
+        "the-resolver-was-started",
+        "the-resolver-said-nothing-critical",
     ] {
         assert!(
             said.contains(&format!("\u{2713} tests:{test} [")),

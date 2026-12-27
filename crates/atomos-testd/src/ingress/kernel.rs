@@ -41,7 +41,7 @@ use super::stopped::{self, Stopped};
 use super::units::{Kea, Process, Units, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::{Running, output_within, talk_to};
-use crate::probe::itself;
+use crate::probe::{as_argument, itself};
 
 /// How long `ip` is given.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -150,7 +150,7 @@ impl Runner {
     /// The daemon started on `frame`, and the lines it says, read by a
     /// thread of their own as it says them.
     fn started(frame: &[u8]) -> Result<(Self, Receiver<Result<String, String>>), String> {
-        let myself = itself()?;
+        let myself = as_argument(&itself()?)?;
         let mut running = talk_to(&[&myself, stopped::COMMAND, &hex::encode(frame)])?;
         let pid = i32::try_from(running.id())
             .ok()

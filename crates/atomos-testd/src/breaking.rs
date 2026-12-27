@@ -40,6 +40,9 @@ use crate::systemd;
 /// Where the build puts how each claim is broken, where its kind does not say.
 pub(crate) const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
+/// Where the kernel says its command line.
+pub(crate) const CMDLINE: &str = "/proc/cmdline";
+
 /// How long a claim is asked again once broken, for a breaker whose effect
 /// takes a moment, and once mended, for a service that takes a moment to come
 /// back.
@@ -55,9 +58,10 @@ const PATIENCE: Patience = Patience {
     mending: Duration::from_secs(30),
 };
 
-/// Whether this boot asks for the breaking run.
-pub(crate) fn asked() -> bool {
-    std::fs::read_to_string("/proc/cmdline")
+/// Whether this boot asks for the breaking run: whether the kernel's
+/// command line, which `cmdline` says, holds [`BREAK`] as a word of its own.
+pub(crate) fn asked(cmdline: &Path) -> bool {
+    std::fs::read_to_string(cmdline)
         .is_ok_and(|line| line.split_whitespace().any(|word| word == BREAK))
 }
 
@@ -244,7 +248,12 @@ fn copied_aside(back: &Path, aside: &Path) -> Result<Undo, String> {
 
 /// Run `script` with `sh -c`, as root, as the daemon is.
 fn run(script: &str) -> Result<(), String> {
-    match answer::output_within(&["sh", "-c", script], PATIENCE.mending) {
+    run_within(script, PATIENCE.mending)
+}
+
+/// [`run`], given `patience` to end in.
+fn run_within(script: &str, patience: Duration) -> Result<(), String> {
+    match answer::output_within(&["sh", "-c", script], patience) {
         Ok(ran) if ran.worked => Ok(()),
         Ok(ran) => Err(format!("{script:?} failed: {}", ran.said.trim())),
         Err(why) => Err(format!("{script:?} could not be run: {why}")),
@@ -566,13 +575,10 @@ fn by_its_kind(check: &Check) -> Result<ByItsKind, String> {
 
 /// Break a claim as its kind says to, and how to put it back.
 fn applied(planned: ByItsKind) -> Result<Undo, String> {
-    let failed = |what: &str, path: &Path, error: std::io::Error| {
-        format!("{what} {}: {}", path.display(), said(&error))
-    };
     match planned {
         ByItsKind::Replaced(path, content) => {
-            let was = std::fs::read(&path).map_err(|error| failed("reading", &path, error))?;
-            std::fs::write(&path, content).map_err(|error| failed("writing", &path, error))?;
+            let was = std::fs::read(&path).map_err(failed("reading", &path))?;
+            std::fs::write(&path, content).map_err(failed("writing", &path))?;
             Ok(Undo::Write(path, was))
         }
         ByItsKind::MovedAside(path) => {
@@ -581,54 +587,68 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             let aside = PathBuf::from(aside);
             // Moved as rename(2) moves: what an earlier break left aside
             // under the name gives way to what is moved now.
-            match moved(Name::path(&path), Name::path(&aside), Existing::Replaced) {
-                Ok(()) => Ok(Undo::Rename { aside, back: path }),
-                // A directory the image itself holds, which the overlay over
-                // it does not move: copied aside and taken away, and copied
-                // back -- its modes and its owners with it.
-                Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
-                    copied_aside(&path, &aside)
-                }
-                Err(error) => Err(failed("moving", &path, error)),
-            }
+            set_aside(
+                moved(Name::path(&path), Name::path(&aside), Existing::Replaced),
+                path,
+                aside,
+            )
         }
         ByItsKind::Relinked(link, elsewhere) => relinked(&link, &elsewhere),
         ByItsKind::Flipped(path) => {
             let mode = std::fs::metadata(&path)
-                .map_err(|error| failed("reading", &path, error))?
+                .map_err(failed("reading", &path))?
                 .permissions()
                 .mode()
                 & 0o7777;
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode ^ 0o001))
-                .map_err(|error| failed("changing the mode of", &path, error))?;
+                .map_err(failed("changing the mode of", &path))?;
             Ok(Undo::Chmod(path, mode))
         }
         ByItsKind::Reowned(path) => {
-            let found =
-                std::fs::metadata(&path).map_err(|error| failed("reading", &path, error))?;
+            let found = std::fs::metadata(&path).map_err(failed("reading", &path))?;
             let (uid, gid) = (found.uid(), found.gid());
             let other = |id: u32| if id == NOBODY { 0 } else { NOBODY };
             std::os::unix::fs::chown(&path, Some(other(uid)), Some(other(gid)))
-                .map_err(|error| failed("changing the owner of", &path, error))?;
+                .map_err(failed("changing the owner of", &path))?;
             Ok(Undo::Chown(path, uid, gid))
         }
         ByItsKind::Unlisted(path) => {
-            let value =
-                atomos_syscall::fs::getxattr(&path, crate::answer::ACL).map_err(|error| {
-                    failed("reading the access control list of", &path, error.into())
-                })?;
-            atomos_syscall::fs::removexattr(&path, crate::answer::ACL).map_err(|error| {
-                failed(
-                    "taking away the access control list of",
-                    &path,
-                    error.into(),
-                )
-            })?;
+            let value = atomos_syscall::fs::getxattr(&path, crate::answer::ACL)
+                .map_err(failed("reading the access control list of", &path))?;
+            atomos_syscall::fs::removexattr(&path, crate::answer::ACL)
+                .map_err(failed("taking away the access control list of", &path))?;
             Ok(Undo::Acl(path, value))
         }
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
         ByItsKind::Scripted { breaks, mends } => scripted(&breaks, mends),
+    }
+}
+
+/// What a breaking says where `what` could not be done to `path`.
+fn failed<'a, E: Into<std::io::Error>>(
+    what: &'a str,
+    path: &'a Path,
+) -> impl FnOnce(E) -> String + 'a {
+    move |error| format!("{what} {}: {}", path.display(), said(&error.into()))
+}
+
+/// `path` moved aside to `aside`, as the rename of it `renamed`: put back by
+/// a rename -- or, where the rename was refused across devices, as a
+/// directory the image itself holds is, which the overlay over it does not
+/// move, copied aside and taken away, and copied back, its modes and its
+/// owners with it.
+fn set_aside(
+    renamed: Result<(), std::io::Error>,
+    path: PathBuf,
+    aside: PathBuf,
+) -> Result<Undo, String> {
+    match renamed {
+        Ok(()) => Ok(Undo::Rename { aside, back: path }),
+        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+            copied_aside(&path, &aside)
+        }
+        Err(error) => Err(failed("moving", &path)(error)),
     }
 }
 
@@ -827,11 +847,10 @@ const NOBODY: u32 = 65534;
 
 /// `link` pointed at `elsewhere`, and how to point it back.
 fn relinked(link: &Path, elsewhere: &Path) -> Result<Undo, String> {
-    let target = std::fs::read_link(link)
-        .map_err(|error| format!("reading the link {}: {}", link.display(), said(&error)))?;
+    let target = std::fs::read_link(link).map_err(failed("reading the link", link))?;
     std::fs::remove_file(link)
         .and_then(|()| std::os::unix::fs::symlink(elsewhere, link))
-        .map_err(|error| format!("pointing {} elsewhere: {}", link.display(), said(&error)))?;
+        .map_err(failed("redirecting the link", link))?;
     Ok(Undo::Relink {
         link: link.to_owned(),
         target,
@@ -1126,8 +1145,8 @@ mod tests {
     use atomos_test_world::claim::Claim;
 
     use super::{
-        Arriving, BROKEN, Broken, ByItsKind, DHCP_SERVER, Declared, OneByOne, Patience, Undo,
-        broken, declared, keymap_broken, run_over,
+        Arriving, BROKEN, Broken, ByItsKind, DHCP_SERVER, Declared, NOBODY, OneByOne, Patience,
+        Undo, applied, broken, declared, keymap_broken, relinked, run_over, run_within, set_aside,
     };
     use crate::answer::{self, Answer};
     use crate::systemd::tests::stand_in::Manager;
@@ -1626,17 +1645,25 @@ mod tests {
     #[test]
     fn a_claim_unbreakable_or_not_its_own_again_once_mended_is_said_so() {
         let held = claim("file-equals", &["/nonexistent/hostname", "gw"]);
-        let none = quick(
-            &held,
-            Some(&Declared::Unbreakable(
-                "the daemon's own environment".to_owned(),
-            )),
+        let manager = Manager::forgetting();
+        let none = broken(
+            (
+                &held,
+                Some(&Declared::Unbreakable(
+                    "the daemon's own environment".to_owned(),
+                )),
+            ),
+            QUICK,
+            (manager.machine(), unasked),
+            &answer::about,
         );
         assert_eq!(
             none,
             Broken::None("the daemon's own environment".to_owned())
         );
         assert_eq!(none.word(), "none");
+        // Nothing is done to it: not even systemd is asked.
+        assert_eq!(manager.times_asked(), 0);
         // Broken and mended by scripts that change nothing, the claim
         // asked as `answers` answers it, every time.
         let nothing = Declared::Commands {
@@ -2281,5 +2308,249 @@ mod tests {
         let why = by_its_kind("unbuilt", &["the installer", "command-succeeds", "true"])
             .expect_err("a command's claim");
         assert!(why.contains("a command-succeeds claim"), "{why}");
+    }
+
+    /// Technique: partition, boundary. Oracle: specification.
+    ///
+    /// Q-230, the breaking run is asked for by `atomos.break` on the kernel's command line, a
+    /// word of its own.
+    ///
+    /// The cases: the word, a longer word that begins with it, no line at all.
+    ///
+    /// Decided by: kernel-command-line(7), words apart by spaces.
+    #[test]
+    fn the_breaking_run_is_asked_by_its_word_on_the_kernel_s_line_alone() {
+        let temporary = scratch("cmdline");
+        let cmdline = temporary.path().join("cmdline");
+        assert!(!super::asked(&cmdline), "no line, nothing asked");
+        std::fs::write(&cmdline, "quiet atomos.break console=ttyS0\n").expect("written");
+        assert!(super::asked(&cmdline));
+        std::fs::write(&cmdline, "quiet atomos.breakage atomos.break=0\n").expect("written");
+        assert!(!super::asked(&cmdline));
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// A breaker's script that does not end within its time is a breaker that could not be run,
+    /// and says so.
+    ///
+    /// The cases: a script that outlasts the patience it is given.
+    ///
+    /// Decided by: that patience, the script's end awaited no longer.
+    #[test]
+    fn a_script_that_does_not_end_in_time_could_not_be_run() {
+        // `exec`: the sleep is the process stopped at the bound, and none of
+        // the test's is left running after it.
+        let Err(why) = run_within("exec sleep 30", QUICK.mending) else {
+            panic!("a script that did not end was taken to have run");
+        };
+        assert!(
+            why.starts_with("\"exec sleep 30\" could not be run: ")
+                && why.contains("did not answer"),
+            "{why}"
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// docs/boot/testd.md, `timezone`'s breaker: another zone whose offset is no other zone's
+    /// -- Kathmandu where Chatham is the one claimed.
+    ///
+    /// The cases: of the claimed zone.
+    ///
+    /// Decided by: the specification's breakers table.
+    #[test]
+    fn a_zone_is_broken_by_one_whose_offset_no_other_zone_keeps() {
+        for (claimed, other) in [
+            ("Europe/Berlin", "Pacific/Chatham"),
+            ("Pacific/Chatham", "Asia/Kathmandu"),
+        ] {
+            let Ok(ByItsKind::Relinked(link, elsewhere)) = by_its_kind("timezone", &[claimed])
+            else {
+                panic!("a zone is broken by the machine's link pointed at another");
+            };
+            assert_eq!(link, Path::new("/etc/localtime"));
+            assert_eq!(
+                elsewhere,
+                Path::new("/usr/share/zoneinfo").join(other),
+                "{claimed}"
+            );
+        }
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A page the breaker cannot find the port of is said to be no page.
+    ///
+    /// The cases: a URL of a scheme no page is served by.
+    ///
+    /// Decided by: `Page::of`, http and https alone.
+    #[test]
+    fn a_page_of_no_scheme_a_page_is_served_by_is_no_page() {
+        assert_eq!(
+            by_its_kind(
+                "http",
+                &[
+                    "lan",
+                    "lan",
+                    "ftp://a.example/",
+                    "200",
+                    "5",
+                    "GET",
+                    "-",
+                    "-",
+                    "-"
+                ]
+            )
+            .map(|_| ()),
+            Err("\"ftp://a.example/\" is no page".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// A breaking that cannot be done says what, to which path, and why.
+    ///
+    /// The cases: a path that is not there moved aside, a file without an access control list
+    /// unlisted, a file no link relinked.
+    ///
+    /// Decided by: rename(2) ENOENT, getxattr(2) ENODATA, readlink(2) EINVAL.
+    #[test]
+    fn a_breaking_that_cannot_be_done_says_what_to_which_path_and_why() {
+        let temporary = scratch("cannot");
+        let missing = temporary.path().join("missing");
+        let file = temporary.path().join("file");
+        std::fs::write(&file, "x").expect("written");
+        let failed = |planned| match applied(planned) {
+            Ok(_) => panic!("broken where it could not be"),
+            Err(why) => why,
+        };
+        let why = failed(ByItsKind::MovedAside(missing.clone()));
+        assert!(
+            why.starts_with(&format!("moving {}: ", missing.display()))
+                && why.ends_with("(os error 2)"),
+            "{why}"
+        );
+        let why = failed(ByItsKind::Unlisted(file.clone()));
+        assert!(
+            why.starts_with(&format!(
+                "reading the access control list of {}: ",
+                file.display()
+            )) && why.ends_with("(os error 61)"),
+            "{why}"
+        );
+        let Err(why) = relinked(&file, Path::new("/elsewhere")) else {
+            panic!("a file that is no link was pointed elsewhere");
+        };
+        assert!(
+            why.starts_with(&format!("reading the link {}: ", file.display()))
+                && why.ends_with("(os error 22)"),
+            "{why}"
+        );
+        assert_eq!(std::fs::read_to_string(&file).expect("untouched"), "x");
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// docs/boot/testd.md, `file-owner`'s breaker: made nobody's, or root's where it was
+    /// nobody's -- which only root may do.
+    ///
+    /// The cases: by who runs it, root or anybody else, as the process's effective user says.
+    ///
+    /// Decided by: chown(2): root changes a file's owner to nobody, or to root where it was
+    /// nobody's, and puts it back; anybody else is refused, said with the kernel's own refusal of
+    /// the same call, and the file is left as it was.
+    #[test]
+    fn an_owner_is_changed_by_root_alone_and_a_refusal_says_so() {
+        use std::os::unix::fs::MetadataExt as _;
+        let temporary = scratch("reowned");
+        let file = temporary.path().join("file");
+        std::fs::write(&file, "x").expect("written");
+        let owner = |path: &Path| {
+            let found = std::fs::metadata(path).expect("there");
+            (found.uid(), found.gid())
+        };
+        let was = owner(&file);
+        let other = |id: u32| if id == NOBODY { 0 } else { NOBODY };
+        let another = (other(was.0), other(was.1));
+        let changed = applied(ByItsKind::Reowned(file.clone()));
+        if atomos_syscall::process::geteuid().is_root() {
+            let undo = changed.expect("root changes a file's owner");
+            assert_eq!(owner(&file), another);
+            undo.apply().expect("put back");
+        } else {
+            let Err(why) = changed else {
+                panic!("a file's owner changed by another than root");
+            };
+            let refused = std::os::unix::fs::chown(&file, Some(another.0), Some(another.1))
+                .expect_err("refused to anybody but root");
+            assert_eq!(
+                why,
+                format!(
+                    "changing the owner of {}: {}",
+                    file.display(),
+                    atomos_error::said(&refused)
+                )
+            );
+        }
+        assert_eq!(owner(&file), was);
+    }
+
+    /// Technique: fault-injection. Oracle: specification.
+    ///
+    /// A directory the overlay will not rename across devices is moved aside by a copy, and put
+    /// back.
+    ///
+    /// The cases: the kernel's EXDEV handed in as the rename's answer.
+    ///
+    /// Decided by: rename(2), EXDEV for an overlay's lower directory; the directory gone while
+    /// broken and whole again when mended.
+    #[test]
+    fn a_directory_the_kernel_will_not_rename_is_copied_aside_and_back() {
+        let temporary = scratch("exdev");
+        let back = temporary.path().join("held");
+        let aside = temporary.path().join("held.atomos-broken");
+        std::fs::create_dir(&back).expect("made");
+        std::fs::write(back.join("one"), "1").expect("written");
+        let undo = set_aside(
+            Err(std::io::Error::from(std::io::ErrorKind::CrossesDevices)),
+            back.clone(),
+            aside.clone(),
+        )
+        .expect("copied aside");
+        assert!(!back.exists() && aside.join("one").exists());
+        undo.apply().expect("mended");
+        assert_eq!(
+            std::fs::read_to_string(back.join("one")).expect("back"),
+            "1"
+        );
+        assert!(!aside.exists());
+    }
+
+    /// Technique: fault-injection. Oracle: specification.
+    ///
+    /// Q-230, a breaker whose mending fails is a breaker that is wrong, and says why.
+    ///
+    /// The cases: broken, then a mending script that fails.
+    ///
+    /// Decided by: the specification's "every breaker mended what it broke".
+    #[test]
+    fn a_mending_that_fails_is_unmended() {
+        let manager = Manager::forgetting();
+        let held = claim("file-equals", &["/nonexistent/atomos-testd", "gw"]);
+        let unmending = Declared::Commands {
+            breaks: "true".to_owned(),
+            mends: "false".to_owned(),
+            voter: false,
+        };
+        assert_eq!(
+            broken(
+                (&held, Some(&unmending)),
+                QUICK,
+                (manager.machine(), unasked),
+                &|_: &Claim| Answer::Failed("broken".to_owned()),
+            ),
+            Broken::Unmended("\"false\" failed: ".to_owned())
+        );
     }
 }

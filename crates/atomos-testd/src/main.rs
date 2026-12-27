@@ -66,6 +66,7 @@ mod hardware;
 mod horizon;
 mod ingress;
 mod journal;
+mod line;
 mod memory;
 mod nts;
 mod page;
@@ -74,6 +75,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod restricted;
 mod scanners;
 mod service_manager;
 mod settling;
@@ -118,14 +120,6 @@ const FAILING: &str = "/run/credentials/@system/atomos.failing";
 /// processor for half a minute and more, which every other claim of the
 /// start, and every test that watches it, would meet.
 const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
-
-/// How long `systemctl reboot` is given to hand the reboot to systemd, which
-/// is all it does before it returns.
-const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
-
-/// Where this machine is read out: its connection table, and what each of
-/// its parts held at most.
-const READ_FROM: (&str, &memory::Machine<'static>) = (tracked::NETFILTER, &memory::MACHINE);
 
 #[expect(
     clippy::print_stdout,
@@ -192,8 +186,8 @@ fn main() -> ExitCode {
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
     // has one, so that a prober can finish asking first.
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
-    let broke = !breaking::asked()
-        || asked::present()
+    let broke = !breaking::asked(std::path::Path::new(breaking::CMDLINE))
+        || asked::present(std::path::Path::new(asked::PORT))
         || breaking::run_over(&claims, &held, &breakers, systemd::MACHINE);
 
     // A machine handed another machine's claims, networks and wires is the
@@ -206,52 +200,14 @@ fn main() -> ExitCode {
     // done to it -- the breaking run, and one claim broken and mended while a
     // prober asks it.
     let mut rounds = 1;
-    let mut one_by_one = breaking::OneByOne::new(&breakers, systemd::MACHINE);
-    asked::serve(|command| match command {
-        asked::Command::Round => {
-            rounds += 1;
-            println!("TESTD round {rounds}");
-            // A round on the line is no start: its attacks are not made
-            // again.
-            let _ = round(&claims, (&[], &failing, false), &Monotonic, fixtures::ask);
-        }
-        asked::Command::Breaking if breaking::asked() => {
-            let _ = breaking::run_over(&claims, &held, &breakers, systemd::MACHINE);
-        }
-        asked::Command::Break(id) => reply("broke", &id, one_by_one.broke(&claims, &id)),
-        asked::Command::Mend(id) => reply("mended", &id, one_by_one.mended(&id)),
-        // Started again cleanly, as an operator would: the daemon answers
-        // on the way up as at the first boot. Said first, as nothing is
-        // after.
-        asked::Command::Reboot => {
-            println!("TESTD rebooting");
-            match answer::output_within(&["systemctl", "reboot"], REBOOTING) {
-                Ok(ran) if ran.worked => {}
-                Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
-                Err(why) => println!("TESTD rebooting failed\t{why}"),
-            }
-        }
-        // Whether the other voters keep the quorum without this one, once
-        // another member that was stopped goes on, waited for whole
-        // (decision 0148, amended 2026-12-26).
-        asked::Command::Quorum => reply("quorum", "whole", quorum::whole()),
-        // Its access points, on a machine that joins a WLAN: off the air,
-        // and on it again.
-        asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
-        // Each place it writes to full, and emptied again (Q-265).
-        asked::Command::Full => full::fill_each(),
-        // Which way out the world is reached by now (Q-272).
-        asked::Command::Way(address) => way::tell(address),
-        // One claim asked once, as the round asks it: what a link carries
-        // while a way out is gone (Q-274).
-        asked::Command::Ask(id) => asked_once(&claims, &id),
-        // What one call answers -- what the machine holds, read out: how
-        // full its connection table is, around a flood (measurement 0097),
-        // and what each part held at most, once a test asked everything of it
-        // (decision 0099) -- said; the prober's commands, and the breaking
-        // run on a boot that asks for none, nothing.
-        asked => print!("{}", asked::answered(&asked, READ_FROM)),
-    });
+    let mut machine = line::Machine {
+        claims: &claims,
+        held: &held,
+        breakers: &breakers,
+        failing: &failing,
+        one_by_one: breaking::OneByOne::new(&breakers, systemd::MACHINE),
+    };
+    asked::serve(|command| print!("{}", line::on_the_line(command, &mut rounds, &mut machine)));
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {
@@ -430,25 +386,6 @@ fn say(priority: atomos_journal::Priority, line: &str) {
     atomos_journal::say(priority, line);
 }
 
-/// What came of breaking or mending the claim `id`, answered on the
-/// daemon's line ([`said`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn reply(word: &str, id: &str, came: Result<(), String>) {
-    println!("{}", said(word, id, came));
-}
-
-/// What came of breaking or mending the claim `id`, as the daemon says it:
-/// `TESTD <word> <id>`, and after a tab why nothing was, where nothing was.
-fn said(word: &str, id: &str, came: Result<(), String>) -> String {
-    match came {
-        Ok(()) => format!("TESTD {word} {id}"),
-        Err(why) => format!("TESTD {word} {id}\t{why}"),
-    }
-}
-
 /// Answer every claim, a line each and a summary -- asking again what the
 /// machine does, while it fails, until it has settled ([`settling`]) -- with
 /// a line for each line of the claims file that could not be read. Each
@@ -591,19 +528,16 @@ fn read_out(readout: asked::ReadOut, (netfilter, machine): (&str, &memory::Machi
     }
 }
 
-/// The claim `id` asked once and said, or said to be none of the machine's.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn asked_once(claims: &[claim::Claim], id: &str) {
+/// The claim `id` asked once, its line as the daemon says it -- or the
+/// line that it is none of the machine's.
+fn asked_once(claims: &[claim::Claim], id: &str) -> String {
     match claim::by_id(claims, id) {
         Some(claim) => {
             let started = std::time::Instant::now();
             let answer = fixtures::ask(claim);
-            tell(claim, &answer, started.elapsed());
+            told(claim, &answer, started.elapsed())
         }
-        None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
+        None => format!("TESTD failed {id} [-]\tnot asked: no such claim"),
     }
 }
 
@@ -615,14 +549,16 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Machine,
-            claim,
-            (None, took)
-        )
-    );
+    println!("{}", told(claim, answer, took));
+}
+
+/// [`tell`]'s line.
+fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) -> String {
+    answer.line(
+        atomos_test_world::answer::Speaker::Machine,
+        claim,
+        (None, took),
+    )
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
@@ -657,9 +593,10 @@ fn serving(arguments: &[String]) -> ExitCode {
         );
         return ExitCode::FAILURE;
     };
+    // It serves until it cannot: it ends only by a failure.
     exited(
         "serve-dhcp",
-        dhcp::serve(device, offer, std::path::Path::new(taken)),
+        dhcp::serve(device, offer, std::path::Path::new(taken)).map(|never| match never {}),
     )
 }
 
@@ -715,9 +652,15 @@ fn updating(arguments: &[String]) -> ExitCode {
         eprintln!("serve-update <address:port> <the provider's directory>");
         return ExitCode::FAILURE;
     };
+    let directory = std::path::Path::new(directory);
+    let (listener, terms) = match provider::bound(at, directory) {
+        Ok(bound) => bound,
+        Err(why) => return exited("serve-update", Err(why)),
+    };
+    // It serves until it cannot: it ends only by a failure.
     exited(
         "serve-update",
-        provider::serve(at, std::path::Path::new(directory)),
+        provider::serving(listener.incoming(), at, &terms, directory).map(|never| match never {}),
     )
 }
 
@@ -732,7 +675,11 @@ fn answering(arguments: &[String]) -> ExitCode {
         eprintln!("serve-dns <address> <the world's zone> [<the world's certificate> <its key>]");
         return ExitCode::FAILURE;
     };
-    exited("serve-dns", dns::serve(address, &zone, certified))
+    // It answers until it cannot: it ends only by a failure.
+    exited(
+        "serve-dns",
+        dns::serve(address, &zone, certified).map(|never| match never {}),
+    )
 }
 
 /// The world's certificate's file and its key's, where a resolver is told
@@ -1174,8 +1121,15 @@ pub(crate) mod tests {
             claim::read("links:carries/ber-ham\t4\tlinks.between:3\tpath-is\t/\tdirectory\n");
         // Said on the daemon's line: that it holds, and that the other is
         // none of the machine's.
-        super::asked_once(&claims, "links:carries/ber-ham");
-        super::asked_once(&claims, "links:carries/ber-muc");
+        let held = super::asked_once(&claims, "links:carries/ber-ham");
+        assert!(
+            held.starts_with("TESTD ok links:carries/ber-ham "),
+            "{held}"
+        );
+        assert_eq!(
+            super::asked_once(&claims, "links:carries/ber-muc"),
+            "TESTD failed links:carries/ber-muc [-]\tnot asked: no such claim"
+        );
         assert_eq!(claims.len(), 1);
     }
 
@@ -1328,17 +1282,6 @@ pub(crate) mod tests {
             super::subcommand(&arguments).map(exit),
             Some(exit(std::process::ExitCode::FAILURE))
         );
-    }
-
-    #[test]
-    fn what_came_of_a_break_is_said_with_why_nothing_was() {
-        assert_eq!(super::said("broke", "dns:x", Ok(())), "TESTD broke dns:x");
-        assert_eq!(
-            super::said("mended", "dns:x", Err("no such claim".to_owned())),
-            "TESTD mended dns:x\tno such claim"
-        );
-        // And answered so on the daemon's line, its standard output.
-        super::reply("broke", "dns:x", Ok(()));
     }
 
     #[test]
