@@ -38,7 +38,7 @@ fn the_keyring_reads_what_the_build_writes_where_it_writes_it() {
 
 /// The one table of the TPM's NV indices atomos defines (state model 0094),
 /// each by the constant that defines it, with what it holds.
-fn nv_table() -> [(u32, &'static str); 5] {
+fn nv_table() -> [(u32, &'static str); 4] {
     [
         (floor::INDEX, "the minimum version"),
         (floor::proven::INDEX, "the last version marked good"),
@@ -46,10 +46,6 @@ fn nv_table() -> [(u32, &'static str); 5] {
         (
             floor::first::INDEX,
             "the count the brake's ledger was begun at",
-        ),
-        (
-            vault::MARK_INDEX,
-            "the mark that the vault is sealed in full",
         ),
     ]
 }
@@ -85,11 +81,4 @@ fn the_nv_table_is_the_one_the_state_model_writes_down() {
     let mut defined: Vec<u32> = nv_table().iter().map(|(index, _)| *index).collect();
     defined.sort_unstable();
     assert_eq!(written, defined);
-}
-
-#[test]
-fn the_vault_s_mark_is_a_counter_as_the_minimum_version_is() {
-    // Decision 0258: defined and counted once, with the minimum version's
-    // attributes -- a counter nobody but its owner counts.
-    assert_eq!(vault::MARK_ATTRIBUTES, floor::ATTRIBUTES);
 }

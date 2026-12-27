@@ -292,9 +292,6 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
-enable atomos-vault-mark.service
-enable atomos-vault-open.service
-enable atomos-vault-seal.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is
