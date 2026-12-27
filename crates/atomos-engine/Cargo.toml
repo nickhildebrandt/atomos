@@ -245,7 +245,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # Indexes, packages and tarballs compressed as Debian and the upstreams
 # compress them, and a release published in bzip2, xz or gzip, made for the
-# tests of its tag's tree, by the one encoder (C-FORMATS-1).
+# tests of its tag's tree, by the one encoder (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["bzip2", "deflate", "xz"], workspace = true }
 # The line's recipes, its toolchain and the keys they name: the base laid
 # from the line's own outputs, each release's pin held to its project's key,

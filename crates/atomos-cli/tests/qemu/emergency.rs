@@ -210,6 +210,10 @@ fn times(said: &str, marker: &str) -> usize {
 /// What the machine said in emergency mode, once it said all of it: held
 /// to its words -- the version, what failed and the step, what it does,
 /// no login and no shell, every console it said it on opened.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn said_in_emergency_mode(machine: &Machine) -> String {
     let said = plain(&machine.until(&[VERSION, STEP, WAITS], Timeout::Boot.duration()));
     eprintln!("emergency mode:\n{}", tail(&said));
@@ -247,6 +251,10 @@ fn said_in_emergency_mode(machine: &Machine) -> String {
 /// tried and failed again, its failure in the journal -- and the mode,
 /// entered again, says it again, on the serial line and on the screen,
 /// which changes from `screen`. What was said by then.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn enter_tried_again(
     machine: &Machine,
     before: &str,
@@ -288,6 +296,10 @@ fn sshd_s_lines(said: &str) -> Vec<&str> {
 
 /// Verifies: REQ-BOOT-229, REQ-BOOT-175.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_machine_whose_file_systems_do_not_mount_says_what_failed_and_invites_no_login() {
     // Technique: scenario, and the breaker. Oracle: the brief's words --
     // the failed unit's description, the version, the boot menu's step --

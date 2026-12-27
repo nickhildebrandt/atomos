@@ -247,6 +247,10 @@ fn activated(machine: &Machine) -> usize {
 /// dial waited out as a refusal would leave a gap of 39 s at the least. What
 /// each dial took from its last look to its verdict is printed: the time the
 /// keyring adds to a dial is in it.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn refused_cut_and_restarted(at: &Path, provider: &Concentrator, machine: &Machine, port: u16) {
     let within = |stated: Duration| stated * 6 / 5 + DIALLING.duration();
     // The first wait after a refusal, and the second: the first doubled
