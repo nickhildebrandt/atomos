@@ -854,6 +854,8 @@ pub fn laid_after_fits(
         owned(path, entry, (&users, &groups))?;
     }
     Ok(())
+}
+
 /// Who asked for the packages of an image: the person, by the project's
 /// `packages`, and atomos, by every other step of the build that installs
 /// one by name -- a module's -- or by Debian's base, which every image
