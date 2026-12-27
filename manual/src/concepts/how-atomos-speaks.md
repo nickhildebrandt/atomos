@@ -200,23 +200,48 @@ over WireGuard, or acknowledged.
 
 `error[<id>]:` is a refusal. The command stops, and an error is never
 acknowledged: you fix what it names. An error of the configuration says
-the following, in this order:
+the following, in this order, as a compiler shows its errors:
 
-- Its identifier.
+- Its identifier, and the field, by the name you wrote it under.
 - The file, the line and the column.
-- The field, by the name you wrote it under.
+- The line, with what is refused marked beneath it.
 - What was expected, against what was found.
-- What to do.
+- What to do, after `help:`.
+
+```text
+error[value-refused]: locale: missing the codeset
+ --> ./gw.atomos.yaml:4:9
+  |
+4 | locale: *****
+  |         ^^^^^
+  = expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
+  = found:    "de_DE"
+  = help: a codeset is required, and it must be UTF-8
+error: refused: 1 refusal above
+```
 
 A misspelt key is answered with every key that would have been accepted in
-its place. The lines around a mistake are never quoted: any of them could
-be a secret written where a reference to the vault belongs, and an error
-goes to terminals and the logs of continuous integration services. The
-file, the line and the column say where to look.
+its place, and the nearest of them after `help:`. Every value and comment
+in the line shown is asterisks: any of them could be a secret written
+where a reference to the vault belongs, and an error goes to terminals and
+the logs of continuous integration services. A value under a field that a
+secret is referred to in, or under a key its block does not take, is the
+same number of asterisks whatever its length.
 
-A failure that no entry of atomos's list names, such as a file that cannot
-be read, is said as a plain `error:`, with every cause once. Either way, the
-error is the last thing the command says.
+```text
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+ --> ./gw.atomos.yaml:3:1
+  |
+3 | keybord: ********
+  | ^^^^^^^
+  = help: did you mean `keyboard`?
+error: refused: 1 refusal above
+```
+
+Every refusal of the files read is said, each once, and after the last,
+how many there were. A failure that no entry of atomos's list names, such
+as a file that cannot be read, is said as a plain `error:`, with every
+cause once. Either way, the errors are the last thing the command says.
 
 ### An alert
 
@@ -259,6 +284,11 @@ Nothing is written without `ATOMOS_TIMINGS`, and what the terminal shows is
 the same with and without it. A file that cannot be made stops the command
 before its first step, since whoever asked for it is measuring.
 
+A build keeps its steps' times in its record all the same, as `durations`:
+the times its lines said, so that a step grown slower is seen by name in
+any two records, whether a timeline was asked for or not. [What a build
+delivers](what-a-build-delivers.md) explains the record.
+
 ## Which atomos it is
 
 `atomos --version`, or `-V`, says exactly which atomos it is, in one line:
@@ -282,7 +312,7 @@ of every image names the commit of the atomos that built it as well.
 
 ## Shell completion and manual pages
 
-`atomos completions <shell>` prints the script a shell needs to complete
+`atomos completion <shell>` prints the script a shell needs to complete
 every command, option and value, for bash, zsh, fish, Elvish and
 PowerShell. It is made from the same grammar the program parses with, so
 it never offers what the program would refuse.
@@ -294,11 +324,11 @@ Where atomos is installed otherwise, put the script where your shell looks:
 
 | Shell | Where the script goes |
 | --- | --- |
-| bash | `atomos completions bash > ~/.local/share/bash-completion/completions/atomos` |
-| zsh | `atomos completions zsh > ~/.zfunc/_atomos`, with `fpath+=~/.zfunc` before `compinit` in your `.zshrc` |
-| fish | `atomos completions fish > ~/.config/fish/completions/atomos.fish` |
-| Elvish | `atomos completions elvish >> ~/.config/elvish/rc.elv` |
-| PowerShell | `atomos completions powershell >> $PROFILE` |
+| bash | `atomos completion bash > ~/.local/share/bash-completion/completions/atomos` |
+| zsh | `atomos completion zsh > ~/.zfunc/_atomos`, with `fpath+=~/.zfunc` before `compinit` in your `.zshrc` |
+| fish | `atomos completion fish > ~/.config/fish/completions/atomos.fish` |
+| Elvish | `atomos completion elvish >> ~/.config/elvish/rc.elv` |
+| PowerShell | `atomos completion powershell >> $PROFILE` |
 
 ## Related
 

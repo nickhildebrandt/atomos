@@ -557,7 +557,7 @@ impl Machine<'_> {
                 .collect(),
             credentials,
             // Its journal, as it is written, beside its console: kept with it
-            // where the run fails (docs/cli.md "Its machines' consoles").
+            // where the run fails (the Manual's "The machines' consoles").
             ports: [
                 (self.lines.asked, TESTD_PORT, "asked.sock"),
                 (self.lines.timekeeping.is_some(), CLOCK_PORT, "clock.sock"),
