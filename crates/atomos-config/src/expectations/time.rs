@@ -469,7 +469,7 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
             level: Level::One,
             origin: origin.clone(),
             check: Check::FileContains {
-                path: atomos_time::configuration::FILE.to_owned(),
+                path: atomos_time_interface::CONFIGURATION.to_owned(),
                 needle: format!("\n  - name: {clock}\n    nearby: true\n"),
             },
         });

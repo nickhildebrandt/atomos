@@ -57,8 +57,8 @@ atomos-dns = { workspace = true }
 atomos-doc-model = { workspace = true }
 # Where `atomos-dyndns` reads its settings and the credential its unit is
 # given, which the dyndns block's claims name: the program's own names, one
-# each (decision 0367).
-atomos-dyndns = { workspace = true }
+# each, from the interface crate both depend on (decision 0367, §5d rule 4).
+atomos-dyndns-interface = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The DNS threat feeds' catalogue -- each feed's terms, its host, its zone --
@@ -168,9 +168,9 @@ atomos-test-world = { workspace = true }
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
 # Where the time service reads its file, which the time block's claims and
-# the project's coherence name: the program's own place, one name (decision
-# 0367).
-atomos-time = { workspace = true }
+# the project's coherence name: the program's own place, one name, from the
+# interface crate both depend on (decision 0367, §5d rule 4).
+atomos-time-interface = { workspace = true }
 # The networks file a test image carries, written and read by the one
 # reader of tab-separated values, its columns declared once beside its
 # writer (roadmap M0.296).
