@@ -286,7 +286,7 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
         .map(|expectation| {
             (
                 expectation.id.clone(),
-                format!("{:?} {}", expectation.check, expectation.origin.field),
+                format!("{:?} {}", expectation.check, expectation.origin.field()),
             )
         })
         .collect()
@@ -437,7 +437,7 @@ fn what_the_compositor_is_handed_of_its_screen_is_claimed_where_it_is_written() 
             (
                 expectation.id.clone(),
                 argv[2].clone(),
-                expectation.origin.field.clone(),
+                expectation.origin.field().to_owned(),
             )
         })
         .collect()

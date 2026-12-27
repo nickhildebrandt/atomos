@@ -125,7 +125,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
         .iter()
         .find(|claim| claim.id == "dns:validates")
         .expect("claimed");
-    assert_eq!(validates.origin.field, "dns.upstream");
+    assert_eq!(validates.origin.field(), "dns.upstream");
     assert!(
         checked
             .iter()
@@ -161,7 +161,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
         .find(|claim| claim.id == "dns:passes_answers_unchecked")
         .expect("claimed");
     assert_eq!(
-        (passed.origin.field.as_str(), passed.origin.line),
+        (passed.origin.field(), passed.origin.line()),
         (
             "dns.dnssec",
             file.lines()
@@ -192,7 +192,7 @@ fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
             needle: "\n; EDE: 6 (DNSSEC Bogus)\n".to_owned(),
         }
     );
-    assert_eq!(explained.origin.field, "dns.upstream");
+    assert_eq!(explained.origin.field(), "dns.upstream");
     let Breaker::Commands { breaks, mends } = &explained.breaker else {
         panic!("a breaker of commands")
     };
@@ -435,7 +435,7 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
         .find(|claim| claim.id == "dns:nothing_in_the_clear")
         .expect("claimed");
     assert_eq!(claim.level, Level::Four);
-    assert_eq!(claim.origin.field, "dns.upstream");
+    assert_eq!(claim.origin.field(), "dns.upstream");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("{:?}", claim.check);
     };
@@ -532,7 +532,7 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
             needle: "forward-tls-upstream: yes\n".to_owned(),
         }
     );
-    assert_eq!(over_tls.origin.field, "dns.upstream");
+    assert_eq!(over_tls.origin.field(), "dns.upstream");
     let reached = claims
         .iter()
         .find(|claim| claim.id == "dns:reaches/149.112.112.112")

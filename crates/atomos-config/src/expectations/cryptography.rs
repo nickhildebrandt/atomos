@@ -30,7 +30,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(Expectation {
             id: format!("cryptography:excepted/{kind}/{}", name.value),
             level: Level::One,
-            origin: Origin::in_the_project(field, Some(name.defined.line())),
+            origin: Origin::in_the_project(field, Some(crate::schema::at(name))),
             check: Check::FileContains {
                 path: EXCEPTIONS.to_owned(),
                 needle: format!("\n{named}"),
@@ -42,7 +42,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::One,
             origin: Origin::in_the_project(
                 "cryptographic_exceptions.allows",
-                Some(exception.allows.defined.line()),
+                Some(crate::schema::at(&exception.allows)),
             ),
             check: Check::FileContains {
                 path: EXCEPTIONS.to_owned(),

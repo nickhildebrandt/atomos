@@ -313,8 +313,9 @@ pub struct VolumeMount {
 pub struct Named {
     /// The entry.
     pub entry: String,
-    /// The field that names it, as the project's file writes it.
-    pub field: &'static str,
+    /// The field that names it, by its type: its path the project's file
+    /// writes.
+    pub field: crate::schema::secret_floor::SecretField,
     /// Where.
     pub at: crate::error::Location,
     /// Whether the build makes it: the workload's `generated` names it.
@@ -324,6 +325,7 @@ pub struct Named {
 /// Every entry `workload`'s lines name, each where it is named.
 #[must_use]
 pub fn named(workload: &Workload) -> Vec<Named> {
+    use crate::schema::secret_floor::SecretField;
     let generated = |entry: &str| {
         workload
             .generated
@@ -335,14 +337,14 @@ pub fn named(workload: &Workload) -> Vec<Named> {
         .iter()
         .filter_map(EnvironmentVariable::source)
         .map(|source| match source {
-            Source::SecretFile(entry) => ("workloads.environment.secret_file", entry),
-            Source::Secret(entry) => ("workloads.environment.secret", entry),
+            Source::SecretFile(entry) => (SecretField::WorkloadsEnvironmentSecretFile, entry),
+            Source::Secret(entry) => (SecretField::WorkloadsEnvironmentSecret, entry),
         })
         .chain(
             workload
                 .secret_files
                 .iter()
-                .map(|file| ("workloads.secret_files", file.clone())),
+                .map(|file| (SecretField::WorkloadsSecretFiles, file.clone())),
         )
         .map(|(field, reference)| Named {
             entry: reference.value.entry().to_owned(),

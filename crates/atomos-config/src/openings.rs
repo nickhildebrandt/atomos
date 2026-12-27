@@ -1345,7 +1345,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                 (&shared.network, Protocol::Tcp),
                 &Of::Failover(shared.partner.clone()),
                 |what| format!("{what}, for {} at {} alone", pair.partner, shared.partner),
-                &Origin::in_the_project("machines.instances", Some(pair.entered.line)),
+                &Origin::in_the_project("machines.instances", Some(pair.entered)),
             ));
         }
     }
@@ -1380,7 +1380,7 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                 (public.name.value.clone(), Protocol::Udp, link.port),
                 format!("WireGuard link {} to {}", link.name, link.peer.name),
                 Of::Link(link.name.clone()),
-                Origin::in_the_project("links.name", Some(link.entered.line)),
+                Origin::in_the_project("links.name", Some(link.entered)),
             ));
         }
     }
@@ -1408,12 +1408,12 @@ fn backed_up(config: &Config) -> Vec<Opening> {
         .to
         .iter()
         .map(|hub| {
-            let site = Origin::in_the_project("machines.site", Some(backup.entered.line));
+            let site = Origin::in_the_project("machines.site", Some(backup.entered));
             (hub.network.clone(), hub.address.clone(), site)
         })
         .chain(backup.holding.iter().flat_map(|holding| {
             holding.sources.iter().map(|source| {
-                let holds = Origin::declared("pools.holds", holding.at.line);
+                let holds = Origin::at("pools.holds", holding.at);
                 (source.network.clone(), source.address.clone(), holds)
             })
         }))
@@ -1444,7 +1444,7 @@ fn reflected(config: &Config) -> Vec<Opening> {
                 (&network.name, Protocol::Udp),
                 &Of::Reflector,
                 str::to_owned,
-                &Origin::located("networks.name", network.entered),
+                &Origin::at("networks.name", network.entered),
             )
             .into_iter()
             .filter(|opening| searched || opening.port != REFLECTOR_SEARCH_PORT),
@@ -1620,7 +1620,7 @@ fn cluster(config: &Config, out: &mut Vec<Opening>) {
                             cluster.name, member.name, member.address
                         )
                     },
-                    &Origin::in_the_project("sites.cluster", Some(cluster.entered.line)),
+                    &Origin::in_the_project("sites.cluster", Some(cluster.entered)),
                 ));
             }
         }

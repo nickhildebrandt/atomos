@@ -111,7 +111,7 @@ pub(super) fn derive(
     for spanned in declared {
         let driver = spanned.value;
         let name = driver.word();
-        let origin = Origin::declared("hardware", spanned.defined.line());
+        let origin = Origin::placed("hardware", spanned);
 
         out.push(Expectation {
             // Removed, as dpkg would say of it, and back.

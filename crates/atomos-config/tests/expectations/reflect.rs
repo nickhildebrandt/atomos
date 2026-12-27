@@ -151,8 +151,8 @@ fn a_route_narrowed_to_ports_makes_each_claim_of_its_pair_once_in_order() {
     // file's thirteenth, where the route is written.
     for claim in &claims {
         assert_eq!(claim.level, Level::Four, "{}", claim.id);
-        assert_eq!(claim.origin.field, "firewall.routes.from", "{}", claim.id);
-        assert_eq!(claim.origin.line, Some(13), "{}", claim.id);
+        assert_eq!(claim.origin.field(), "firewall.routes.from", "{}", claim.id);
+        assert_eq!(claim.origin.line(), Some(13), "{}", claim.id);
     }
 }
 
@@ -426,8 +426,8 @@ fn within_an_isolated_network_a_client_speaking_for_a_machine_is_claimed_unseen(
         claims[0].breaker
     );
     for claim in &claims {
-        assert_eq!(claim.origin.field, "machines.name", "{}", claim.id);
-        assert!(claim.origin.in_project, "{}", claim.id);
-        assert_eq!(claim.origin.line, Some(13), "{}", claim.id);
+        assert_eq!(claim.origin.field(), "machines.name", "{}", claim.id);
+        assert!(claim.origin.in_project(), "{}", claim.id);
+        assert_eq!(claim.origin.line(), Some(13), "{}", claim.id);
     }
 }

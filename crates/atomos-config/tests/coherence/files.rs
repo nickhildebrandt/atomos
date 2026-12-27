@@ -301,13 +301,20 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
         "{}",
         replaced[0].because
     );
-    // And claimed, at that line: the file is the copy's.
+    // And claimed once, by the content's claim, which names that line
+    // beside its source's: the file is the copy's.
     let claim = atomos_config::expectations::derive(&config)
         .into_iter()
-        .find(|claim| claim.id == "files:replaced/etc/apt/sources.list")
+        .find(|claim| claim.id == "files:content/etc/apt/sources.list")
         .expect("the replacement is claimed");
-    assert_eq!(claim.origin.field, "files.replaces_atomos");
-    assert_eq!(claim.origin.line, Some(4));
+    assert_eq!(claim.origin.field(), "files.from");
+    let also: Vec<(&str, u64)> = claim
+        .origin
+        .also()
+        .iter()
+        .map(|(field, at)| (field.as_str(), at.line))
+        .collect();
+    assert_eq!(also, [("files.replaces_atomos", 4)]);
 }
 
 /// Requirement: Q-099 and roadmap M18.55, an operator's test is no second
@@ -323,7 +330,7 @@ fn an_operator_s_test_may_check_a_copy_that_replaces_what_atomos_writes() {
     );
     let claim = atomos_config::expectations::derive(&config)
         .into_iter()
-        .find(|claim| claim.origin.field == "tests.file")
+        .find(|claim| claim.origin.field() == "tests.file")
         .expect("the operator's test is claimed");
     assert_eq!(claim.check.file(), Some("/etc/motd"));
 }
