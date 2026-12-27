@@ -44,6 +44,16 @@ bitflags! {
         const CREATE = libc::IN_CREATE;
         /// `IN_DELETE`: a name removed.
         const DELETE = libc::IN_DELETE;
+        /// `IN_DELETE_SELF`: the watched file or directory itself removed.
+        const DELETE_SELF = libc::IN_DELETE_SELF;
+        /// `IN_MOVE_SELF`: the watched file or directory itself moved.
+        const MOVE_SELF = libc::IN_MOVE_SELF;
+        /// `IN_ONLYDIR`: the path watched only where it is a directory, the
+        /// kernel's own check at the watch's making.
+        const ONLYDIR = libc::IN_ONLYDIR;
+        /// `IN_EXCL_UNLINK`: nothing told of a name once it is removed,
+        /// though a process still has its file open.
+        const EXCL_UNLINK = libc::IN_EXCL_UNLINK;
     }
 }
 
@@ -66,6 +76,18 @@ pub fn init(flags: CreateFlags) -> Result<OwnedFd, Errno> {
 /// [`Errno::ACCESS`] where it may not be read.
 pub fn add_watch(inotify: impl AsFd, path: impl Argument, flags: WatchFlags) -> Result<i32, Errno> {
     path.with_c_str(|path| raw::fs::inotify_add_watch(inotify.as_fd(), path, flags.bits()))
+}
+
+/// `inotify_rm_watch(2)`: the watch numbered `watch` taken away; the kernel
+/// tells its end as an [`EventFlags::IGNORED`] event of it.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] where no watch of the
+/// descriptor has that number -- one taken away already, or ended by the
+/// kernel as its file went.
+pub fn remove_watch(inotify: impl AsFd, watch: i32) -> Result<(), Errno> {
+    raw::fs::inotify_rm_watch(inotify.as_fd(), watch)
 }
 
 #[cfg(test)]
@@ -115,6 +137,82 @@ mod tests {
     }
 
     #[test]
+    fn a_watch_taken_away_tells_its_end_and_is_taken_away_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let inotify = made();
+        let watch =
+            super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
+        assert_eq!(super::remove_watch(&inotify, watch), Ok(()));
+        let mut buffer = [0_u8; 4096];
+        assert_eq!(
+            super::read_events(&inotify, &mut buffer),
+            Ok(vec![event(watch, EventFlags::IGNORED, None)])
+        );
+        // Nothing is told of the directory any more, and the number is
+        // no watch's.
+        std::fs::write(directory.path().join("unheard"), b"").expect("made");
+        assert_eq!(super::read_events(&inotify, &mut buffer), Err(Errno::AGAIN));
+        assert_eq!(super::remove_watch(&inotify, watch), Err(Errno::INVAL));
+    }
+
+    #[test]
+    fn several_events_are_read_at_once_in_their_order() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let inotify = made();
+        let watch =
+            super::add_watch(&inotify, directory.path(), WatchFlags::CREATE).expect("watched");
+        std::fs::write(directory.path().join("first"), b"").expect("made");
+        std::fs::create_dir(directory.path().join("second")).expect("made");
+        let mut buffer = [0_u8; 4096];
+        assert_eq!(
+            super::read_events(&inotify, &mut buffer),
+            Ok(vec![
+                event(watch, EventFlags::CREATE, Some("first")),
+                event(
+                    watch,
+                    EventFlags::CREATE | EventFlags::ISDIR,
+                    Some("second")
+                ),
+            ])
+        );
+        // A buffer too small for the next event: the kernel's refusal.
+        std::fs::write(directory.path().join("third"), b"").expect("made");
+        assert_eq!(
+            super::read_events(&inotify, &mut [0_u8; 8]),
+            Err(Errno::INVAL)
+        );
+    }
+
+    /// Syntax testing of `struct inotify_event`, oracle inotify(7): the
+    /// name ends at its first nought, a length of nought is no name, a
+    /// bit no flag names is kept, and bytes cut short are refused.
+    #[test]
+    fn events_are_read_whole_with_every_bit_and_cut_ones_refused() {
+        let unnamed = EventFlags::from_bits_retain(EventFlags::Q_OVERFLOW.bits() | (1 << 12));
+        let bytes = [
+            written(3, EventFlags::CREATE.bits(), b"a", 16),
+            written(-1, unnamed.bits(), b"", 0),
+        ]
+        .concat();
+        assert_eq!(
+            super::events(&bytes),
+            Ok(vec![
+                Event {
+                    cookie: 7,
+                    ..event(3, EventFlags::CREATE, Some("a"))
+                },
+                Event {
+                    cookie: 7,
+                    ..event(-1, unnamed, None)
+                },
+            ])
+        );
+        assert_eq!(super::events(&[]), Ok(Vec::new()));
+        assert_eq!(super::events(&bytes[..10]), Err(Errno::INVAL));
+        assert_eq!(super::events(&bytes[..20]), Err(Errno::INVAL));
+    }
+
+    #[test]
     fn every_flag_is_the_kernel_s_bit_for_it() {
         use linux_raw_sys::general as kernel;
         for (ours, theirs) in [
@@ -129,6 +227,26 @@ mod tests {
             (WatchFlags::MOVED_TO.bits(), kernel::IN_MOVED_TO),
             (WatchFlags::CREATE.bits(), kernel::IN_CREATE),
             (WatchFlags::DELETE.bits(), kernel::IN_DELETE),
+            (WatchFlags::DELETE_SELF.bits(), kernel::IN_DELETE_SELF),
+            (WatchFlags::MOVE_SELF.bits(), kernel::IN_MOVE_SELF),
+            (WatchFlags::ONLYDIR.bits(), kernel::IN_ONLYDIR),
+            (WatchFlags::EXCL_UNLINK.bits(), kernel::IN_EXCL_UNLINK),
+            (EventFlags::ACCESS.bits(), kernel::IN_ACCESS),
+            (EventFlags::MODIFY.bits(), kernel::IN_MODIFY),
+            (EventFlags::ATTRIB.bits(), kernel::IN_ATTRIB),
+            (EventFlags::CLOSE_WRITE.bits(), kernel::IN_CLOSE_WRITE),
+            (EventFlags::CLOSE_NOWRITE.bits(), kernel::IN_CLOSE_NOWRITE),
+            (EventFlags::OPEN.bits(), kernel::IN_OPEN),
+            (EventFlags::MOVED_FROM.bits(), kernel::IN_MOVED_FROM),
+            (EventFlags::MOVED_TO.bits(), kernel::IN_MOVED_TO),
+            (EventFlags::CREATE.bits(), kernel::IN_CREATE),
+            (EventFlags::DELETE.bits(), kernel::IN_DELETE),
+            (EventFlags::DELETE_SELF.bits(), kernel::IN_DELETE_SELF),
+            (EventFlags::MOVE_SELF.bits(), kernel::IN_MOVE_SELF),
+            (EventFlags::UNMOUNT.bits(), kernel::IN_UNMOUNT),
+            (EventFlags::Q_OVERFLOW.bits(), kernel::IN_Q_OVERFLOW),
+            (EventFlags::IGNORED.bits(), kernel::IN_IGNORED),
+            (EventFlags::ISDIR.bits(), kernel::IN_ISDIR),
         ] {
             assert_eq!(ours, theirs);
         }
