@@ -4,7 +4,7 @@
 //! D-20261227-2253-12, Q-412): what each server its clients ask, and each
 //! site it serves, is allowed below the strict form, by the name the
 //! project's file names it for -- and the file a machine keeps them in,
-//! [`EXCEPTIONS`], which this module alone reads and writes (C-FORMATS-1),
+//! [`EXCEPTIONS`], which this module alone reads and writes (C-TECHNOLOGIES-1),
 //! so that every client of the machine's ([`super::Client::machine`]) and
 //! its servers apply the same, and no program a list of its own. A server
 //! atomos itself fetches from below the strict form is no exception: it is

@@ -118,6 +118,10 @@ impl Card {
 }
 
 impl Wire for Card {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its test's wire sends a frame on a packet socket to the card the client listens on (ci/raw-datagram-senders.tsv)"
+    )]
     fn send(&mut self, frame: &[u8]) {
         let read = ethernet::read(frame).expect("the client's frame");
         let (socket, protocol) = if read.ethertype == ethernet::PPPOE_DISCOVERY {
