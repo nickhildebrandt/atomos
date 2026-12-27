@@ -348,6 +348,7 @@ dependencies = [
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
+ "atomos-bus-policy",
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
@@ -377,6 +378,10 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
 ]
+
+[[package]]
+name = "atomos-bus-policy"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-cache"
@@ -847,6 +852,7 @@ name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
  "atomos-bus",
+ "atomos-bus-policy",
  "atomos-compositor-interface",
  "atomos-dbus",
  "atomos-desktop-kit",
@@ -4334,6 +4340,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-attestation",
  "atomos-bus",
+ "atomos-bus-policy",
  "atomos-config",
  "atomos-crc",
  "atomos-cryptography",
