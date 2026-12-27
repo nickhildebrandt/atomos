@@ -137,8 +137,12 @@ status 2. Its unit tests read each word through it.
 
 What the tree changes, and why: the version is GNU's `--version` alone, as
 in every program of atomos, and the app's `-v` is refused; none of
-GApplication's own options is taken but `--gapplication-service`, which
-the tree declares itself, so that the service file's start line is read by
+GApplication's own options is taken but `--gapplication-service`, the
+switch every app's unit starts it with, which every app's tree takes from
+its one declaration beside the help and the version
+(`atomos_arguments::APP_SERVICE`, decision 0239): its name is GLib's as
+long as GLib reads the words, and the own application library changes that
+one declaration (uiapplication1); the service file's start line is read by
 the tree like every start line.
 
 ## 6. Tests

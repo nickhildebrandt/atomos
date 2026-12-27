@@ -109,6 +109,7 @@ pub fn violations<W: IsA<gtk::Window>>(
         crate_directory,
     ));
     found.extend(command_line::unread(program.command_line, crate_directory));
+    found.extend(command_line::unserved(program.command_line));
     found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
     found.extend(operations::fits_while_working(
         window,
