@@ -350,7 +350,7 @@ fn started_on_ubuntu(
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(&[&format!("{ENDED}done ")], Timeout::Scenario.duration()));
+    let said = plain(&machine.until(&[&format!("{ENDED}done ")], Timeout::Scenario));
     drop(machine);
     (at, said)
 }
@@ -361,12 +361,19 @@ fn started_on_ubuntu(
 fn payload(at: &Path) -> PathBuf {
     let payload = at.join("payload");
     std::fs::create_dir_all(payload.join("programs")).expect("the payload's directory");
+    // Each program written into the payload as the kit writes a program
+    // (`executable::write`), executable by everyone as installed.
     for program in programs() {
-        std::fs::copy(as_released(program), payload.join("programs").join(program))
-            .unwrap_or_else(|why| panic!("{program}, into the payload: {why}"));
+        atomos_testkit::executable::write(
+            payload.join("programs").join(program),
+            std::fs::read(as_released(program))
+                .unwrap_or_else(|why| panic!("{program}, to the payload: {why}")),
+            0o755,
+        );
     }
-    std::fs::copy(PROFILE, payload.join("apparmor")).expect("the profiles, into the payload");
-    std::fs::copy(
+    atomos_testkit::mode::copied(PROFILE, payload.join("apparmor"))
+        .expect("the profiles, into the payload");
+    atomos_testkit::mode::copied(
         Path::new(MANUAL).join("listings/get-started/first-image/first-image.atomos.yaml"),
         payload.join("first-image.atomos.yaml"),
     )
@@ -398,7 +405,7 @@ fn payload(at: &Path) -> PathBuf {
     )
     .expect("the machine's network, into the payload");
     for package in &UIDMAP {
-        std::fs::copy(downloaded(package), payload.join(package.name))
+        atomos_testkit::mode::copied(downloaded(package), payload.join(package.name))
             .unwrap_or_else(|why| panic!("{}, into the payload: {why}", package.name));
     }
     compiled(&payload);

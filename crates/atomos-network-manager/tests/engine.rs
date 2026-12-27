@@ -207,7 +207,8 @@ fn ended(mut child: Child) -> (Vec<String>, std::process::ExitStatus) {
             break;
         }
     }
-    (lines, child.wait().expect("waited for"))
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited for");
+    (lines, status)
 }
 
 /// The process of an attempt: the slot's socket made on `a0` and placed,
@@ -233,6 +234,7 @@ fn attempt(what: &str, confined: bool) -> ! {
         layers::confine(&Confinement {
             limits: LIMITS,
             system_calls: &list,
+            beneath: &[],
         });
         eprintln!("{CONFINED}");
     }
@@ -349,7 +351,7 @@ fn a_confined_engine_reads_its_slot_and_answers_on_its_connection() {
             }
         }
         child.kill().expect("ended");
-        let status = child.wait().expect("waited for");
+        let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("waited for");
         assert_eq!(status.signal(), Some(9), "ended by the test: {status:?}");
         lines
     };
@@ -668,7 +670,8 @@ fn an_engine_tells_its_link_s_neighbours_until_its_connection_ends() {
         }})]
     );
     drop(connection);
-    let status = child.wait().expect("the engine ended");
+    let status =
+        atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("the engine ended");
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(0), "{status:?}: {said}");
     assert!(said.contains("serving a0 confined"), "{said}");
@@ -707,7 +710,7 @@ fn a_neighbour_is_gone_when_its_time_to_live_passes() {
     );
     assert_eq!(gone[0]["neighbourGone"]["portIdentifier"], "73777037");
     drop(connection);
-    let status = child.wait().expect("ended");
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("ended");
     assert_eq!(
         status.code(),
         Some(0),
@@ -758,7 +761,7 @@ fn a_link_of_more_neighbours_than_the_table_holds_is_said_once() {
         .collect();
     assert_eq!(held, link, "{told:?}");
     drop(connection);
-    let status = child.wait().expect("ended");
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("ended");
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(0), "{status:?}: {said}");
     assert_eq!(
@@ -782,7 +785,7 @@ fn an_engine_ends_at_a_message_sent_with_its_call() {
     connection.send(&call, vec![lldp_socket("a0", Waiting::Returns)]);
     connection.send(&call, Vec::new());
     assert!(connection.flush().expect("sent"));
-    let status = child.wait().expect("ended");
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("ended");
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(1), "{status:?}: {said}");
     assert!(said.contains("second message"), "{said}");
@@ -799,7 +802,7 @@ fn an_engine_ends_without_a_call_it_can_serve() {
     two_wires();
     let directory = tempfile::tempdir().expect("a directory");
     let ended = |child: &mut Child| {
-        let status = child.wait().expect("ended");
+        let status = atomos_testkit::run::reaped(child, Timeout::Answer).expect("ended");
         let said = engine_said(child);
         assert_eq!(status.code(), Some(1), "{status:?}: {said}");
         assert!(!said.contains("confined"), "{said}");
@@ -849,7 +852,7 @@ fn an_engine_refuses_a_call_whose_sockets_are_not_its_slots() {
         Some("org.varlink.service.InvalidParameter")
     );
     assert_eq!(refused.parameters["parameter"], "slots");
-    let status = child.wait().expect("ended");
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("ended");
     let said = engine_said(&mut child);
     assert_eq!(status.code(), Some(1), "{status:?}: {said}");
     assert!(said.contains("refused"), "{said}");
@@ -888,6 +891,8 @@ fn a_flood_of_frames_never_keeps_an_engine_from_answering() {
         let flooding = Arc::clone(&flooding);
         std::thread::spawn(move || {
             let mut sent = 0_usize;
+            // Ordering: Relaxed -- a stop flag that is only polled and publishes no data: on
+            // seeing it the flood only stops, reading nothing the test wrote before it.
             while flooding.load(Ordering::Relaxed) {
                 // A frame the kernel could not queue is a frame of the
                 // flood all the same.
@@ -911,12 +916,14 @@ fn a_flood_of_frames_never_keeps_an_engine_from_answering() {
             break;
         }
     }
+    // Ordering: Relaxed -- the flood's stop flag, publishing no data; the count of its
+    // frames comes back by the join, which orders it.
     flooding.store(false, Ordering::Relaxed);
     let sent = flood.join().expect("the flood ended");
     assert!(sent > FRAMES_A_TURN, "a flood: {sent} frames");
     assert!(replies >= 2, "{replies} replies");
     drop(connection);
-    let status = child.wait().expect("ended");
+    let status = atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("ended");
     assert_eq!(
         status.code(),
         Some(0),
@@ -976,8 +983,8 @@ fn an_engine_holding_its_most_stays_below_half_its_address_space() {
     let mut round = 2_u8;
     let mut rounds = 0_u32;
     let status = loop {
-        if let Some(status) = child.try_wait().expect("asked") {
-            break status;
+        if atomos_testkit::run::has_ended(&child).expect("asked") {
+            break atomos_testkit::run::reaped(&mut child, Timeout::Answer).expect("reaped");
         }
         assert!(
             began.elapsed() < Timeout::Answer.duration(),
@@ -1177,7 +1184,8 @@ fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
         "{gone:?}"
     );
     let mut first = children.borrow_mut().remove(0);
-    let status = first.wait().expect("the engine ended");
+    let status =
+        atomos_testkit::run::reaped(&mut first, Timeout::Answer).expect("the engine ended");
     let said = engine_said(&mut first);
     assert_eq!(status.code(), Some(0), "{status:?}: {said}");
     assert!(said.contains("serving a0 confined"), "{said}");
@@ -1190,8 +1198,8 @@ fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
     net::send(&a1, &announced(120)).expect("sent again");
     engines_heard_until(&mut engines, |heard| told_present(heard, "a0", 0x0a));
     let mut second = children.borrow_mut().remove(0);
-    second.kill().expect("killed");
-    second.wait().expect("ended");
+    // Killed with its group, and reaped.
+    atomos_testkit::run::stopped(&mut second);
     let ended = engines_heard_until(&mut engines, |heard| {
         !heard.said.is_empty() && !heard.facts.is_empty()
     });
@@ -1209,7 +1217,12 @@ fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
     engines_heard_until(&mut engines, |heard| told_present(heard, "a0", 0x0a));
     drop(engines);
     let mut third = children.borrow_mut().remove(0);
-    assert_eq!(third.wait().expect("ended").code(), Some(0));
+    assert_eq!(
+        atomos_testkit::run::reaped(&mut third, Timeout::Answer)
+            .expect("ended")
+            .code(),
+        Some(0)
+    );
 }
 
 /// Where the engine's list of system calls is kept, beside the crate.

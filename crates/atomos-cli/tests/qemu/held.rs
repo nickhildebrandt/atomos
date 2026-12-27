@@ -15,8 +15,8 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::booted::tail;
 use crate::acceptance::login::{a_machine_to_log_in_to, logged_in_as};
 
-/// The claim broken: the time service's record of the clock, which its
-/// breaker stops the time service for and takes the record away.
+/// The claim broken: the time service keeping the clock, which its breaker
+/// holds stopped with the socket its interface is at.
 const CLAIM: &str = "time:kept";
 
 /// The unit its breaker stops, `atomos-time.service`.
@@ -68,7 +68,7 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
         assert!(ran, "{script}: {said}");
         said
     };
-    let patience = Timeout::Answer.duration();
+    let patience = Timeout::Answer;
 
     // Only stopped, it is not started again by a unit that requires the
     // active target that wants it: that target's start is redundant, and
@@ -142,9 +142,9 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
     // Mended: started, the claim holding, and no hold left.
     let mended = machine.mended(CLAIM, patience);
     assert_eq!(mended.trim_end(), format!("TESTD mended {CLAIM}"));
-    // Asked until the service has written its record again, as the
+    // Asked until the service answers at its interface again, as the
     // breaking run asks a mended claim.
-    let until = std::time::Instant::now() + patience;
+    let until = std::time::Instant::now() + patience.duration();
     let asked = loop {
         let asked = machine.asked_once(CLAIM, patience);
         if asked.starts_with(&format!("TESTD ok {CLAIM} [")) || std::time::Instant::now() > until {
@@ -182,7 +182,7 @@ fn the_swap_is_held_as_a_unit_of_atomos_s_is(
     machine: &mut atomos_testkit::qemu::Machine,
     as_root: &dyn Fn(&str) -> String,
 ) {
-    let patience = Timeout::Answer.duration();
+    let patience = Timeout::Answer;
     let broke = machine.broke(SWAP_CLAIM, patience);
     assert_eq!(broke.trim_end(), format!("TESTD broke {SWAP_CLAIM}"));
     let held = as_root(&format!(

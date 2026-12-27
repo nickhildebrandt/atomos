@@ -954,9 +954,11 @@ Priority: optional",
     }
 
     proptest! {
-        // 20,000 archives: at 256 the run that found the provider chosen
-        // and then passed over was one in many (stage 2 of 2026-12-24).
-        #![proptest_config(atomos_testkit::properties::with_cases(20_000))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            20_000,
+            "20,000 archives: at 256 the run that found the provider chosen and then passed over \
+            was one in many (stage 2 of 2026-12-24)."
+        ))]
 
         /// Whatever the archive, each variant's root holds every package
         /// it starts from, satisfies every relationship of what it holds

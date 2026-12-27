@@ -240,7 +240,7 @@ fn the_compositor_said_the_scale(machine: &Machine, since: usize, scale: &str) -
     let shown = |line: &str| line.contains("Virtual-1: ") && line.contains(&mode);
     let said = plain(&machine.waiting_for(
         &format!("the compositor's mode of Virtual-1 at the scale {scale}"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         |said| plain(said).lines().skip(since).any(shown),
     ));
     let line = said
@@ -308,11 +308,7 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
             .skip(since)
             .any(|line| line.contains(&again))
     };
-    let heard = machine.waiting_for(
-        "the Calculator opened again",
-        Timeout::Boot.duration(),
-        opened,
-    );
+    let heard = machine.waiting_for("the Calculator opened again", Timeout::Boot, opened);
     assert!(
         opened(&heard),
         "the Calculator was not opened again:\n{}",

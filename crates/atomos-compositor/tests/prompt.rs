@@ -1224,10 +1224,12 @@ enum Step {
 }
 
 proptest! {
-    // Each case builds a whole session on a seat logind keeps, its lock
-    // client and up to five dialog connections, each drawn and pumped: 12
-    // keep it among the window tests' durations rather than a parser's.
-    #![proptest_config(atomos_testkit::properties::with_cases(12))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        12,
+        "Each case builds a whole session on a seat logind keeps, its lock client and up to five \
+        dialog connections, each drawn and pumped: 12 keep it among the window tests' durations \
+        rather than a parser's."
+    ))]
 
     /// Verifies: R22.36, R18.6. Technique: property. Oracle: invariant.
     ///

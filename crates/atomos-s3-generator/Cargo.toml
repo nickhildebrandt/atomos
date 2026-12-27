@@ -49,7 +49,8 @@ thiserror = { workspace = true }
 # A refusal said with every cause under it, as every test says one.
 atomos-error = { workspace = true }
 # Each golden file held to what the generator writes, or written where the
-# run blesses: the one compare-or-bless (§5d rule 32).
+# run blesses: the one compare-or-bless (§5d rule 32); and the model's files
+# copied into a test's fixture as a test copies a file (§5d rule 36).
 atomos-testkit = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

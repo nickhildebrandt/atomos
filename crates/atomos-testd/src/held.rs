@@ -209,7 +209,8 @@ fn hold(stop: Stop, units: Units<'_>, held: &mut Held) -> Result<(), String> {
             file: file.clone(),
             made,
         });
-        std::fs::copy(units.drop_in, &file)
+        std::fs::read(units.drop_in)
+            .and_then(|held| std::fs::write(&file, held))
             .map_err(|error| format!("{}: {}", file.display(), said(&error)))?;
     }
     run(&[units.systemctl, "daemon-reload"])?;

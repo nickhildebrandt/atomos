@@ -824,11 +824,7 @@ mod tests {
         ));
         // A state no file can be made in: closed to the test's own user.
         assert!(matches!(
-            failed(&|_, state| std::fs::set_permissions(
-                state,
-                std::os::unix::fs::PermissionsExt::from_mode(0o500)
-            )
-            .expect("closed")),
+            failed(&|_, state| atomos_testkit::mode::set(state, 0o500).expect("closed")),
             Error::Written { .. }
         ));
         assert!(matches!(

@@ -315,16 +315,17 @@ proptest! {
         }
     }
 
+    /// Verifies: M22.12. Technique: property. Oracle: invariant (`StreamSlider.getIcon` -- a louder
+    /// level never a quieter icon, muted the quietest --, `slider.js`'s scroll --
+    /// `SLIDER_SCROLL_STEP` a step, within the range).
+    ///
+    /// M22.12, the volume shown and scrolled as GNOME does.
     #[test]
     fn the_volume_s_icon_rises_with_its_level_and_a_scroll_keeps_its_range(
         level in 0_u8..=100,
         other in 0_u8..=100,
         steps in -60_i32..=60,
     ) {
-        // Requirement: M22.12, the volume shown and scrolled as GNOME does.
-        // Technique: property. Oracle: StreamSlider.getIcon -- a louder
-        // level never a quieter icon, muted the quietest --, slider.js's
-        // scroll -- SLIDER_SCROLL_STEP a step, within the range.
         let (low, high) = (level.min(other), level.max(other));
         for direction in Direction::ALL {
             let rank = |volume, muted| loudness(level_icon(direction, volume, muted));

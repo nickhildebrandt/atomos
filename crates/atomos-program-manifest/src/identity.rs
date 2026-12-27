@@ -3,6 +3,8 @@
 //! Who a program runs as: a user of the moment, an account of its own, or
 //! root for one of a closed list of cases.
 
+use crate::Network;
+
 /// Who a service runs as.
 ///
 /// `root` is not a name a caller may give. Running as `root` is the decision
@@ -48,9 +50,12 @@ pub enum User {
 /// set is the grant, as for every other unit -- `ProtectSystem=strict` still
 /// makes everything but its own paths read-only, and it opens no socket of
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
-/// but a local one where its case answers or asks over one, netlink beside
-/// it where its case hears the kernel's announcements, and never the
-/// network (`Root::local_sockets`, `Root::hears_the_kernel`).
+/// but a local one where its case answers or asks over one -- and, for
+/// the USB admission service, the kernel's device announcements on netlink
+/// beside its local ones, in a network namespace of its own; for the power
+/// service, netlink beside its local socket, where it hears the kernel's
+/// announcements of a power supply -- and never the network
+/// (`Root::sockets`, `Root::hears_the_kernel`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -63,13 +68,13 @@ pub enum User {
 /// has one where it is asked for what else it hides ([`Pids::Own`]): as the
 /// first of one, a program is given
 /// no signal it has no handler for, which would change how a service that
-/// keeps running is stopped -- so root runs only what runs to its end. The
+/// keeps running is stopped -- so root runs only what runs to its end, but
+/// the cases that handle their own stop (`Root::handles_its_stop`). The
 /// cases that tell who asks them by the asking process's number -- the
 /// keyring and systemd's password agent -- cannot see the machine's
 /// processes from a namespace of their own: they run among them, keep
 /// running, and say why in their unit (`Root::shares_processes`), which
-/// the build's audit reads; a case that keeps running in a namespace of its
-/// own handles the signal systemd stops it with (`Root::ends_at_its_stop`).
+/// the build's audit reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Root {
     /// What makes a pool or a dataset (decision 0054, Q-370). ZFS gives the
@@ -114,11 +119,14 @@ pub enum Root {
     /// ESP, which are root's, says the machine's report from them, keeps the
     /// minimum version and the velocity brake's anchor in the TPM, reads the
     /// firmware's variables, and starts the machine again. Each runs to its
-    /// end and opens no socket: the machine started again systemd does as
-    /// one succeeds, the boot loader's variables it reads in its sandbox,
-    /// and a connection
-    /// systemd accepted for it is handed in. Of `/run` the writer and the
-    /// reporter see an empty one of their own.
+    /// end and opens no socket of its case's: the machine started again
+    /// systemd does as one succeeds, the boot loader's variables it reads in
+    /// its sandbox, and a connection systemd accepted for it is handed in.
+    /// Of `/run` the writer and the reporter see an empty one of their own;
+    /// so do the minimum's units, which ask the time service's interface
+    /// over a local socket (D-20261224-1329-4) and are shown its socket
+    /// alone -- the one case of root's that opens a local socket its case
+    /// does not argue (§12b).
     Update,
     /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
     /// directory made, the passphrase opened before `sysinit.target` and
@@ -158,15 +166,16 @@ pub enum Root {
     /// running, among no other process but its own: `SIGTERM`, read from a
     /// descriptor of its own, ends it.
     Power,
-    /// What sizes one of the kernel's tables by the machine's memory at
-    /// every start -- the ARC's most (decision 0054), the connection table
-    /// and the SYN proxy's thresholds of it (measurement 0097): OpenZFS's
-    /// parameter is a file of root's, as are the files of the image's that
-    /// `systemd-sysctl` and the ruleset read, each written in place. None
-    /// asks a capability of root -- the parameter's file is the kernel's
-    /// grant, root's to write -- so the unit holds none, and may write those
-    /// files and nothing else.
-    Sizing,
+    /// What gives the kernel at every start a parameter only the running
+    /// machine knows -- the ARC's most, a share of its memory, and its host
+    /// ID, of its machine ID (decision 0054); the connection table and the
+    /// SYN proxy's thresholds, of its memory (measurement 0097): OpenZFS's
+    /// parameter is a file of root's, as are the host ID's file OpenZFS reads
+    /// and the files of the image's that `systemd-sysctl` and the ruleset
+    /// read, each written in place. None asks a capability of root -- the
+    /// file is the kernel's grant, root's to write -- so the unit holds none,
+    /// and may write those files and nothing else.
+    KernelParameters,
     /// What lays a site's cluster's authorities down where k3s finds them
     /// (decision 0148): k3s, which is root, reads them beside the data it
     /// keeps, and nobody else may -- made by a user of the moment they
@@ -180,6 +189,39 @@ pub enum Root {
     /// for them, by them -- held to [`crate::Exception::ContainerHost`], and
     /// refused without it.
     ContainerHost,
+    /// The USB admission service, `atomos-hotplug serve` (decision 0310;
+    /// the coordinator, 2026-12-24 03:21): the kernel's switches of which
+    /// USB device and interface gets a driver -- each device's and
+    /// interface's `authorized`, each controller's defaults, the bus's
+    /// `drivers_probe` -- are files of root's, mode 0644 or 0200, which the
+    /// kernel checks by owner and no capability. So it runs as root with
+    /// no capability at all and no device: ownership is the one thing it
+    /// needs root for. It hears the kernel announce a device on the
+    /// uevent netlink socket, received only, which is the kernel's and no
+    /// network, and whether a person is present from logind on the system
+    /// bus: `AF_NETLINK` and `AF_UNIX`, in a network namespace of its own,
+    /// which the kernel's announcements reach since Linux 4.18 (the
+    /// coordinator, 2026-12-24 10:05). It keeps running as the
+    /// first of a PID namespace of its own, because it handles `SIGTERM`
+    /// itself, read from a signalfd (`Root::handles_its_stop`). Of
+    /// `/sys` it may write `/sys/devices` and the probe, which its unit
+    /// cannot name more narrowly before the machine's controllers are
+    /// known; the program confines itself further, by Landlock, to the
+    /// controllers it finds, the probe and its runtime directory
+    /// (`Root::calls`). Below a controller that grants what drivers make
+    /// below a USB device as well, which Landlock cannot narrow below a
+    /// directory: a SCSI device's `delete`, `rescan` and `state`, a block
+    /// device's `queue/*`, an input device's `inhibited`, an LED's
+    /// `brightness` and `trigger` -- more than `authorized` gives, each
+    /// named in decision 0310's table of what stays writable.
+    Peripherals,
+    /// What opens every USB gate where the admission service could not run,
+    /// `atomos-hotplug open` (decision 0310, "What opens the gates"),
+    /// started by systemd once the service failed for good: it writes the
+    /// same switches of root's, and `usbcore`'s default for devices to come,
+    /// with no capability, no socket and no device, confined as the
+    /// service is, and runs to its end.
+    PeripheralsOpening,
     /// atomos Setup's install program (roadmap M8.29): what writes the
     /// disks its settings name, which are root's, every one's ESP and the
     /// firmware's boot entries, from the system the machine started, read
@@ -223,19 +265,24 @@ impl Root {
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
-            | Self::Sizing
+            | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::Power
+            | Self::Peripherals
+            | Self::PeripheralsOpening
             | Self::Install => None,
         }
     }
 
-    /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
-    /// that answers or asks over one, argued above. Never the network.
+    /// What it may reach beside nothing: local sockets alone (`AF_UNIX`),
+    /// for a case that answers or asks over one, the power service's among
+    /// them; the kernel's announcements and local sockets, for the admission
+    /// service. Never the network.
     #[must_use]
-    pub fn local_sockets(self) -> bool {
+    pub fn sockets(self) -> Option<Network> {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power => true,
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power => Some(Network::Unix),
+            Self::Peripherals => Some(Network::KernelAndUnix),
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
@@ -244,29 +291,77 @@ impl Root {
             | Self::Update
             | Self::VaultPassphrase
             | Self::Consoles
-            | Self::ConsoleHolder
-            | Self::Sizing
+            | Self::KernelParameters
             | Self::ClusterAuthorities
             | Self::ContainerHost
-            | Self::Install => false,
+            | Self::ConsoleHolder
+            | Self::PeripheralsOpening
+            | Self::Install => None,
         }
     }
 
-    /// Whether it hears the kernel's announcements over netlink beside its
-    /// local sockets: the power service, of a power supply's coming and
-    /// going, argued above.
+    /// Whether it keeps running as the first of a PID namespace of its own,
+    /// which no signal reaches that it has no handler for: a program that
+    /// reads systemd's `SIGTERM` itself, and is stopped by it
+    /// (`pid_namespaces(7)`) -- the admission service and the power service,
+    /// the root units that keep running among none of the machine's
+    /// processes (§12b).
     #[must_use]
-    pub fn hears_the_kernel(self) -> bool {
-        self == Self::Power
+    pub fn handles_its_stop(self) -> bool {
+        matches!(self, Self::Peripherals | Self::Power)
     }
 
-    /// Whether its program ends at `SIGTERM`, which it handles -- the
-    /// signal systemd stops a unit with, and the one a first process of a
-    /// PID namespace is given only where it has a handler for it
-    /// (`pid_namespaces(7)`) -- so that it may keep running in a namespace of
-    /// its own.
+    /// Whether it reads the kernel's module tables under `/usr/lib/modules`,
+    /// which `ProtectKernelModules=` would hide: the admission service, which
+    /// tells by them which driver's family would take an interface.
     #[must_use]
-    pub fn ends_at_its_stop(self) -> bool {
+    pub fn reads_the_module_tables(self) -> bool {
+        matches!(self, Self::Peripherals)
+    }
+
+    /// Whether it holds no capability and no device: what its case argues
+    /// it needs root for is ownership alone.
+    #[must_use]
+    pub fn holds_nothing(self) -> bool {
+        matches!(self, Self::Peripherals | Self::PeripheralsOpening)
+    }
+
+    /// The system calls beyond the baseline's set it makes: the three of
+    /// Landlock, which narrow what the program may write below what its
+    /// unit can name, and lift nothing (`@sandbox`'s, without `seccomp`).
+    #[must_use]
+    pub fn calls(self) -> &'static [&'static str] {
+        match self {
+            Self::Peripherals | Self::PeripheralsOpening => &[
+                "landlock_create_ruleset",
+                "landlock_add_rule",
+                "landlock_restrict_self",
+            ],
+            Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Vault
+            | Self::EarlyKey
+            | Self::PasswordAgent
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::ConsoleHolder
+            | Self::Power
+            | Self::KernelParameters
+            | Self::ClusterAuthorities
+            | Self::ContainerHost
+            | Self::Install => &[],
+        }
+    }
+
+    /// Whether it opens netlink beside the local sockets of its
+    /// [`Self::sockets`], to hear the kernel's announcements: the power
+    /// service, of a power supply's coming and going, argued above. (The
+    /// admission service's netlink is its network's,
+    /// [`Network::KernelAndUnix`].)
+    #[must_use]
+    pub fn hears_the_kernel(self) -> bool {
         self == Self::Power
     }
 
@@ -325,10 +420,10 @@ impl Root {
                  compositor is, would let the console go to the person's processes as it ended \
                  (decision 0293)"
             }
-            Self::Sizing => {
-                "sizes what the kernel holds by the machine's memory: what it writes -- a \
-                 module's parameter, or files systemd-sysctl and the ruleset read -- is root's, \
-                 and none asks a capability"
+            Self::KernelParameters => {
+                "gives the kernel a parameter only the running machine knows: what it writes -- \
+                 a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- \
+                 is root's, and none asks a capability"
             }
             Self::Power => {
                 "writes the power profiles to the processors' and the firmware's settings, root's \
@@ -342,6 +437,18 @@ impl Root {
             Self::ContainerHost => {
                 "is k3s, which starts every container of the machine's and is root to make \
                  each one's namespaces, mounts and control groups (Q-550)"
+            }
+            Self::Peripherals => {
+                "decides which USB device and interface gets a driver: the kernel's switches \
+                 are files of root's, which it writes with no capability; it hears the kernel \
+                 announce devices on netlink, received only, and logind on the system bus, and \
+                 handles its own stop; below the USB controllers it may also write what drivers \
+                 make there -- a USB disk's delete, rescan and state, a block device's queue, an \
+                 input device's inhibited, an LED's brightness and trigger"
+            }
+            Self::PeripheralsOpening => {
+                "opens every USB gate where the admission service could not run: the kernel's \
+                 switches are files of root's, which it writes with no capability"
             }
         }
     }

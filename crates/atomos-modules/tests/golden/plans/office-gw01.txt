@@ -1,12 +1,11 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
 firewall	Configure firewall (nftables): deny by default, 10 openings, 1 forwarding route
-hardening	Harden kernel settings, and enable IP forwarding
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
 memory	Swap to compressed memory (zRAM, zstd), and bound every login
-nss	Find the accounts systemd makes up by name (libnss-systemd)
+nss	Find every account by asking systemd (libnss-systemd, systemd-userdbd)
 setup	Install the libraries atomos Setup's install program links
 time	Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24, 192.168.11.0/28
 updates	Count a new version's boots
@@ -33,6 +32,7 @@ timezone	Set timezone: Europe/Berlin
 users	Create user account: nick
 files	Copy file: ./motd to /etc/motd
 users	Authorize SSH keys for nick: 2 keys
+hardening	Harden kernel settings, and enable IP forwarding
 layers	Place the base and the workload in slices of their own
 sleep	Never sleep: lid, keys and idling ignored
 keyring	Write the units that run atomos-keyring

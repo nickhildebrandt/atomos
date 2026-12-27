@@ -27,6 +27,8 @@
 use std::path::{Path, PathBuf};
 
 use atomos_image::btrfs::{self, Filesystem, Subvolume};
+use atomos_testkit::run::Command;
+use atomos_testkit::timeout::Timeout;
 
 /// The time the writer stamps, which no clock will say.
 const TIME: u64 = 1_600_000_000;
@@ -102,9 +104,10 @@ fn scratch(name: &str) -> tempfile::TempDir {
 /// fails, saying what it said, where it refused. The machine's program
 /// (`atomos_testkit::run::command`) or the pinned one
 /// (`atomos_testkit::run::pinned`), as the caller asks.
-fn run(mut command: std::process::Command, args: &[&str]) -> String {
+fn run(mut command: Command, args: &[&str]) -> String {
     let out = command
         .args(args)
+        .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{command:?}: {}", atomos_error::said(&error)));
     assert!(

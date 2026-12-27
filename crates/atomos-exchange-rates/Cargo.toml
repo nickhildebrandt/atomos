@@ -57,8 +57,8 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against, how long a test waits, the programs
-# a test runs and the publisher the ECB is stood for by.
+# How long a test waits, the programs a test runs and the publisher the
+# ECB is stood for by.
 atomos-testkit = { workspace = true }
 # The calendar, the reader and the rates held to any input (§7); the afl
 # target is fuzz/targets/read_reference_rates.rs.

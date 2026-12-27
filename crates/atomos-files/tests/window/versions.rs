@@ -18,7 +18,6 @@
 //! booted desktop's case (crates/atomos-cli, the desktop acceptance's
 //! earlier versions).
 
-use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
@@ -724,8 +723,7 @@ fn replace_stopped() {
         std::fs::create_dir_all(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     let mode = |path: &Path, bits: u32| {
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits))
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        atomos_testkit::mode::set(path, bits).unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     let window = dataset.window("");
     let now = || std::fs::read_to_string(dataset.at("report.txt")).ok();

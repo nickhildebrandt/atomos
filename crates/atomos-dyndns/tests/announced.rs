@@ -176,15 +176,14 @@ fn inside(at: &Path) {
         said.send(ENDED.to_owned()).unwrap_or(());
     });
 
-    // Both are waited for, each as it is said, within one bound; the
-    // program is killed and reaped whichever way the wait ended.
+    // Both are waited for, each line as it is said within an answer's
+    // liveness bound; the program is killed and reaped whichever way the
+    // wait ended. The clock only stamps the log.
     let start = Instant::now();
-    let end = start + Timeout::Answer.duration();
     let mut log = Vec::new();
     let (mut kept, mut asked) = (false, false);
     while !(kept && asked) {
-        let left = end.saturating_duration_since(Instant::now());
-        let Ok(line) = heard.recv_timeout(left) else {
+        let Ok(line) = atomos_testkit::waited::received(&heard, Timeout::Answer) else {
             break;
         };
         log.push(format!("{:7.3} {line}", start.elapsed().as_secs_f64()));
@@ -194,9 +193,8 @@ fn inside(at: &Path) {
         kept |= line.starts_with("program: ") && line.contains("office.example.com is 203.0.113.7");
         asked |= line.starts_with("provider: /nic/update");
     }
-    let running = program.try_wait().map(|ended| ended.is_none());
-    let _ = program.kill();
-    let _ = program.wait();
+    let running = atomos_testkit::run::has_ended(&program).map(|ended| !ended);
+    atomos_testkit::run::stopped(&mut program);
     assert!(
         kept && asked,
         "never heard the address kept and the provider asked; heard:\n{}",

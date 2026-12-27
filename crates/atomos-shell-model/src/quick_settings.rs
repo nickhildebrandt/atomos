@@ -1050,12 +1050,13 @@ mod tests {
         assert_eq!(slider.shown(), None);
     }
 
+    /// Verifies: M22.12. Technique: boundary (0, 1, 33, 34, 66, 67, 100; muted). Oracle:
+    /// specification (StreamSlider.getIcon -- ceil(3 * volume / norm), muted or nought the first
+    /// icon).
+    ///
+    /// M22.12, the volume shown as GNOME shows it.
     #[test]
     fn a_level_s_icon_is_the_third_it_is_in_rounded_up() {
-        // Requirement: M22.12, the volume shown as GNOME shows it.
-        // Technique: boundary values (0, 1, 33, 34, 66, 67, 100; muted).
-        // Oracle: StreamSlider.getIcon -- ceil(3 * volume / norm), muted or
-        // nought the first icon.
         let output =
             [0, 1, 33, 34, 66, 67, 100].map(|volume| level_icon(Direction::Output, volume, false));
         assert_eq!(
@@ -1103,12 +1104,12 @@ mod tests {
         );
     }
 
+    /// Verifies: M22.12. Technique: boundary. Oracle: specification (`slider.js`'s scroll --
+    /// `SLIDER_SCROLL_STEP` 0.02 a step, up for a scroll up, within the range).
+    ///
+    /// M22.12, the volume scrolled over the top bar.
     #[test]
     fn a_scroll_moves_the_volume_two_percent_a_step() {
-        // Requirement: M22.12, the volume scrolled over the top bar.
-        // Technique: boundary values. Oracle: slider.js's scroll --
-        // SLIDER_SCROLL_STEP 0.02 a step, up for a scroll up, within the
-        // range.
         assert_eq!(scrolled(50, -1.0), 52);
         assert_eq!(scrolled(50, 1.0), 48);
         assert_eq!(scrolled(50, -3.0), 56);
@@ -1117,13 +1118,13 @@ mod tests {
         assert_eq!(scrolled(0, 0.0), 0);
     }
 
+    /// Verifies: M22.12. Technique: state-transition (told, muted, written, asked, gone). Oracle:
+    /// specification (volume.js's _updateVolume -- `muted ? 0 : volume` --, its icon-clicked asking
+    /// the opposite of the muting shown, and the daemon's word the state (decision 0217)).
+    ///
+    /// M22.12, the volume's slider.
     #[test]
     fn a_stream_s_slider_shows_nought_while_it_is_muted() {
-        // Requirement: M22.12, the volume's slider. Technique: state
-        // transition (told, muted, written, asked, gone). Oracle:
-        // volume.js's _updateVolume -- `muted ? 0 : volume` --, its
-        // icon-clicked asking the opposite of the muting shown, and the
-        // daemon's word the state (decision 0217).
         let mut stream = Stream::default();
         assert_eq!(stream.level(), None);
         assert_eq!(stream.icon(Direction::Output), None);
@@ -1193,13 +1194,14 @@ mod tests {
         assert_ne!(stream, Stream::default(), "the tickets kept");
     }
 
+    /// Verifies: M22.12. Technique: decision-table (a device, recording, headphones). Oracle:
+    /// specification (`volume.js` -- `_maybeShowInput`, the output's slider icon by its kind,
+    /// `OutputIndicator`'s icon while the output is shown, no input indicator (the privacy
+    /// indicator's)).
+    ///
+    /// M22.12, the volume's sliders and the top bar's indicator.
     #[test]
     fn the_input_s_slider_shows_only_while_an_app_records() {
-        // Requirement: M22.12, the volume's sliders and the top bar's
-        // indicator. Technique: decision table (a device, recording,
-        // headphones). Oracle: volume.js -- _maybeShowInput, the output's
-        // slider icon by its kind, OutputIndicator's icon while the output
-        // is shown, no input indicator (the privacy indicator's).
         let mut sound = Sound::default();
         assert!(!sound.shown(Direction::Output) && !sound.shown(Direction::Input));
         assert_eq!(sound.indicator(), None);

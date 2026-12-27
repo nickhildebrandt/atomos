@@ -264,6 +264,9 @@ fn the_scanner_reads_every_command_line_as_glibc_s_getopt_long_reads_it() {
         for _ in 0..threads {
             scope.spawn(|| {
                 loop {
+                    // Ordering: Relaxed -- a counter that hands out distinct case indices; the
+                    // read-modify-write alone makes them unique, the differences go through
+                    // their mutex, and the scope's join orders them before they are read.
                     let index = next.fetch_add(1, Ordering::Relaxed);
                     if index >= CASES {
                         break;
