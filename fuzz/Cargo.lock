@@ -1737,8 +1737,6 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
- "netlink-packet-core",
- "netlink-packet-route",
  "thiserror",
 ]
 
