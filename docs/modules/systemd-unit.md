@@ -32,10 +32,13 @@ adds to, so this module declares it replaceable, as the account files are.
 It contributes no build step of its own.
 
 systemd's own units, which no module installs and every image keeps as
-systemd's script enables them -- `getty@tty1.service`, `remote-fs.target`
-and `systemd-pstore.service` (`systemd::OWN`) -- are this module's lines,
+systemd's script enables them -- `remote-fs.target` and
+`systemd-pstore.service` (`systemd::OWN`) -- are this module's lines,
 written by the root's step before systemd's script runs; this module
-declares them its own (`package_units`).
+declares them its own (`package_units`). The third that script enables,
+the login on the first console, is no image's: no text login on any
+console (D-20261226-1715), and its unit is not unpacked
+([hardening](hardening.md#no-login-at-a-console)).
 
 ## Parameters
 
@@ -292,9 +295,10 @@ under a comment in the unit that says atomos decided them:
 - **A session on a console** (`Session`, Q-109), for a service that draws on the
   screen: `PAMName=` with the caller's PAM service, the console as its terminal
   (`TTYPath=/dev/ttyN`, reset, hung up and deallocated around it,
-  `StandardInput=tty-fail` with the output in the journal, a `utmp` entry), the
-  console's getty made way for (`Conflicts=` and `After=`, and after logins are
-  allowed at all), `RuntimeDirectoryMode=0700` unless its `group_access`
+  `StandardInput=tty-fail` with the output in the journal, a `utmp` entry),
+  started after logins are allowed at all (`After=systemd-user-sessions.service`;
+  no console has a getty to make way, D-20261226-1715),
+  `RuntimeDirectoryMode=0700` unless its `group_access`
   opens the directory to its group, `DeviceAllow=/dev/ttyN rw` —
   the one device it opens itself, because the screen and the input are handed
   over by logind; a policy of the unit's cgroup, which the
@@ -578,7 +582,7 @@ written there without either breaks it.
 | `a_held_snapshot_is_mounted_while_its_maker_runs_and_needed_and_enabled_by_nothing`, `a_held_mount_that_cannot_be_said_is_refused` | L1 | A held snapshot's and dataset's mount: bound to its maker, stopped when unneeded, root's directories, no `[Install]` and no link; a relative path, a name that is neither a dataset nor a snapshot, a holder that is no unit and an option that is not one refused |
 | `systemd_verifies_a_held_snapshot_s_mount_and_the_unit_that_takes_it` | oracle | `systemd-analyze verify` loads the held mount and the standing unit it is bound to |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
-| `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
+| `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, starts after logins are allowed, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
 | `a_mount_that_cannot_be_said_is_refused_and_nothing_is_written` | L1 | A relative path, `..`, something that is not a device, `%`, a line break, a trailing space or backslash, and an option with a comma, a space or nothing in it |
 | `a_mount_that_cannot_be_written_says_which` | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |

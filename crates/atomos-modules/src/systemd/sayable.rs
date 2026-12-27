@@ -560,6 +560,18 @@ fn unsayable_session(service: &Service) -> Option<String> {
         }
     }
     if let Some(session) = &service.program.session {
+        // The image's audit lets a session hold its console only where it
+        // is one of the set the unit builder writes sessions for
+        // (D-20261226-1715): no other unit opens one.
+        let unit = format!("{}.service", service.program.name);
+        if !atomos_config::expectations::CONSOLE_SESSIONS.contains(&unit.as_str()) {
+            return Some(format!(
+                "{unit} would open a login session on a console, which only {} do -- the set \
+                 the image's audit lets hold a console (atomos_config::expectations::\
+                 CONSOLE_SESSIONS)",
+                atomos_config::expectations::CONSOLE_SESSIONS.join(" and ")
+            ));
+        }
         if service.program.user == User::Dynamic {
             return Some(
                 "a login session is an account's, and a dynamic user is nobody's".to_owned(),

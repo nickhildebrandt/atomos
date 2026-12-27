@@ -159,8 +159,7 @@ X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
 Description=The kiosk's screen, in its own session
 StartLimitIntervalSec=0
 Wants=atomos-kiosk-program.service
-Conflicts=getty@tty1.service
-After=getty@tty1.service systemd-user-sessions.service
+After=systemd-user-sessions.service
 
 [Service]
 Type=notify
@@ -294,7 +293,6 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
 # The units the systemd-unit module runs:
-enable getty@.service tty1
 enable remote-fs.target
 enable systemd-pstore.service
 

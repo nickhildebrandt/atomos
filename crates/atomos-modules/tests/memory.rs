@@ -313,27 +313,22 @@ fn a_kiosk_s_program_on_its_screen_runs_in_its_account_s_slice() {
 
 #[test]
 fn a_seat_session_s_survivors_are_each_kept_what_they_run_in() {
-    // Each by its measured working set and room to spare, a size -- and a
-    // template's slice as much, which bounds what its instances keep.
+    // Each by its measured working set and room to spare, a size.
     let sandbox = Watching::default();
     let (image, _) = build_in_order(DESKTOP, &sandbox);
-    for (unit, section, kept) in [
-        ("systemd-logind.service", "Service", "4M"),
-        ("systemd-journald.service", "Service", "16M"),
-        ("NetworkManager.service", "Service", "16M"),
-        ("atomos-time.service", "Service", "8M"),
-        ("atomos-time-steer.service", "Service", "8M"),
-        ("getty@.service", "Service", "4M"),
-        ("system-getty.slice", "Slice", "24M"),
-        ("serial-getty@.service", "Service", "4M"),
-        ("system-serial\\x2dgetty.slice", "Slice", "4M"),
+    for (unit, kept) in [
+        ("systemd-logind.service", "4M"),
+        ("systemd-journald.service", "16M"),
+        ("NetworkManager.service", "16M"),
+        ("atomos-time.service", "8M"),
+        ("atomos-time-steer.service", "8M"),
     ] {
         let drop_in = text(
             &image,
             &format!("/etc/systemd/system/{unit}.d/20-atomos-survives.conf"),
         );
         assert!(
-            drop_in.ends_with(&format!("[{section}]\nMemoryMin={kept}\n")),
+            drop_in.ends_with(&format!("[Service]\nMemoryMin={kept}\n")),
             "{unit}: {drop_in}"
         );
         assert!(drop_in.contains("measurement 0193"), "{unit}: {drop_in}");

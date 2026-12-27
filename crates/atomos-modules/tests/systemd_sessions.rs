@@ -19,6 +19,7 @@ use common::units::{directives, plain, unit_of};
 /// A program that draws on the screen, as the kiosk's does.
 fn on_the_screen() -> ProgramManifest {
     ProgramManifest {
+        name: "atomos-kiosk".to_owned(),
         user: User::Fixed("kiosk".to_owned()),
         session: Some(Session {
             pam: "atomos-kiosk".to_owned(),
@@ -52,7 +53,6 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
             "XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS",
         ),
         ("RuntimeDirectoryMode", "0700"),
-        ("Conflicts", "getty@tty1.service"),
         // The console is the one device it opens, and that closes the rest:
         // the screen and the input are logind's to hand over.
         ("DeviceAllow", "/dev/tty1 rw"),
@@ -64,7 +64,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
         );
     }
     assert!(
-        unit.contains("After=getty@tty1.service systemd-user-sessions.service"),
+        unit.contains("\nAfter=systemd-user-sessions.service\n"),
         "{unit}"
     );
     // Whatever network it reaches, a compositor's clients talk to it locally
@@ -175,6 +175,47 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
     );
     let (text, said) = environment_of(Screen::Text);
     assert_eq!(said, ["Environment=XDG_SESSION_TYPE=wayland"], "{text}");
+}
+
+/// Requirement: REQ-LOGIN-169 -- a login session on a console is opened
+/// only by the units the image's audit lets hold one (D-20261226-1715).
+/// Technique: equivalence partitioning of a session's unit by its name --
+/// each of the set's, the kiosk's and the desktop's as their modules name
+/// them, and one of another name. Oracle:
+/// `atomos_config::expectations::CONSOLE_SESSIONS`.
+#[test]
+fn a_session_is_written_only_for_the_units_the_audit_lets_hold_a_console() {
+    let kiosk = format!("{}.service", atomos_config::schema::kiosk::UNIT);
+    let desktop = format!("{}.service", atomos_modules::desktop::SESSION);
+    assert_eq!(
+        atomos_config::expectations::CONSOLE_SESSIONS,
+        [kiosk.as_str(), desktop.as_str()]
+    );
+    for name in [
+        atomos_config::schema::kiosk::UNIT,
+        atomos_modules::desktop::SESSION,
+    ] {
+        let unit = unit_of(&Service::declared(ProgramManifest {
+            name: name.to_owned(),
+            ..on_the_screen()
+        }));
+        assert!(unit.contains("\nPAMName=atomos-kiosk\n"), "{unit}");
+    }
+    let said = systemd::install(
+        &mut Rootfs::new(),
+        atomos_modules::systemd::ID,
+        &Service::declared(ProgramManifest {
+            name: "atomos-shell".to_owned(),
+            ..on_the_screen()
+        }),
+    )
+    .expect_err("a session of another unit")
+    .to_string();
+    assert!(
+        said.contains("atomos-shell.service would open a login session on a console")
+            && said.contains("CONSOLE_SESSIONS"),
+        "{said}"
+    );
 }
 
 #[test]

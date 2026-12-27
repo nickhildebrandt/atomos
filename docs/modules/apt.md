@@ -200,6 +200,7 @@ dpkg runs, and for a package atomos built itself (`atomos-openzfs`).
 | `/etc/X11/Xsession`, `/etc/X11/Xsession.d/*`, `/etc/X11/Xsession.options`, `/etc/X11/Xreset`, `/etc/X11/Xreset.d/*`, `/etc/X11/xinit/*` | The scripts of an X session, x11-common's, xinit's and the input methods': only an X display manager or `xinit` runs them, and no atomos machine has an X server; a desktop's session is atomos's own compositor, which the greeter starts. x11-common's data stays: `rgb.txt`, `app-defaults`, `Xresources` |
 | `/usr/lib/systemd/system/man-db.service`, `man-db.timer` | Units no module runs, of work atomos does another way: `man-db`'s index is made with the image, and nothing changes a read-only image's pages after ([manuals](manuals.md#hardening); the coordinator, 2026-12-23) |
 | `/usr/lib/systemd/system/zfs-scrub@.service`, `zfs-trim@.service`, `zfs-{scrub,trim}-{weekly,monthly}@.timer` | The same, of `atomos-openzfs`, which only an image with pools installs: a pool is scrubbed and trimmed by atomos's own `atomos-scrub-<pool>` and `atomos-trim-<pool>` timers ([storage](storage.md)) |
+| `/usr/lib/systemd/system/getty@.service`, `autovt@.service`, `serial-getty@.service`, `console-getty.service`, `container-getty@.service`, `getty-static.service` and its link in `getty.target.wants` | systemd's text logins on a console: no atomos machine has one on any console, the serial line among them, and is administered by SSH (the owner, D-20261226-1715). The generator that would start them is masked and logind starts none ([hardening](hardening.md#no-login-at-a-console)); `getty.target` and `getty-pre.target`, which other units order themselves against, stay |
 | `su`, `passwd`, `chfn`, `chsh`, `gpasswd`, `chage`, `expiry`, `newgrp` and `sg`, `ssh-keysign`, `dbus-daemon-launch-helper`, `gst-ptp-helper`, each with its manual pages, shell completion and PAM service | The programs Debian ships set-user-ID, set-group-ID or with file capabilities that nothing on an atomos machine calls ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)): root's claims open a login through `runuser`, no account has a password or an expiry, no group a password, host-based SSH authentication is off, every service of the system bus is started by systemd, and nothing asks for GStreamer's PTP clock. Every other file is laid without the bits, by the build |
 
 A unit left out this way is not shipped and disabled: there is nothing for
@@ -261,8 +262,8 @@ finished image changes nothing a package ships.
 
 The root's step writes the root's own lines before its packages are
 installed: systemd's, which no module installs and every image has --
-`getty@tty1.service` (as `enable getty@.service tty1`), `remote-fs.target`
-and `systemd-pstore.service` ([`systemd-unit`](systemd-unit.md)) -- and
+`remote-fs.target` and `systemd-pstore.service`
+([`systemd-unit`](systemd-unit.md)) -- and
 `fstrim.timer`, as Debian enables it. After every run of dpkg, this module
 applies the preset to the units that run's packages ship, as Fedora's
 packages ask `systemctl preset` at their install, whichever module or plain

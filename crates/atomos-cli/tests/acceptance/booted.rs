@@ -326,9 +326,10 @@ pub(crate) fn failed_as_told(said: &str, failing: &[&str]) {
 
 /// That every claim the daemon's first summary in `said` counts as failed
 /// was read: at least as many of its `TESTD failed` lines before that
-/// summary as the summary says. The serial console loses lines -- the
-/// serial getty's start resets the terminal and flushes what journald had
-/// queued for it -- and a failed line lost is a failure no test sees. The
+/// summary as the summary says. A serial console can lose lines -- a
+/// serial getty's start reset the terminal and flushed what journald had
+/// queued for it, until no image had one (D-20261226-1715) -- and a failed
+/// line lost is a failure no test sees. The
 /// lines said ok are not counted: one of those lost fails no claim, and is
 /// the daemon's own line's to carry (roadmap M0.404).
 pub(crate) fn every_failure_read(said: &str) {

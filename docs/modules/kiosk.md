@@ -56,7 +56,9 @@ freely:
 - **No way out by keys**: every key reaches the program — no switch of the
   console, no window switcher, no overview, no closing shortcut, no logout —
   but the administrator's chord, where `administrator_key` names one, which
-  asks logind for the second console and its login prompt -- logind's
+  asks logind for the second console -- no login prompt there since no
+  image starts one on any console (D-20261226-1715), and the chord goes
+  with M22.623 unless the owner gives it another end -- logind's
   `SwitchTo`, the one way of every profile (decision 0293), which logind
   refuses until atomos's authority answers its question (roadmap M4.125).
   Refused, the chord leaves the screen as it is and the compositor says why
@@ -102,7 +104,7 @@ systemd knows no kiosk unit (`desktop:no-kiosk`).
 | `kiosk.deny` | list of entries | none | no | Where it may not go, though `allow` or its own origin would let it: the same form, `https://intranet.example.com/admin/`. The entry that says the most about an address decides it ([below](#where-the-page-may-go)). Only with `url` |
 | `kiosk.command` | list of words | — | this or `url` | An application: its program by its absolute path, then its arguments, run as written — no shell, no `PATH` lookup. Installed with `packages`, put there with `files`. A word with a control character is refused, and so is a program whose path ends in a backslash: the unit's description names it, and systemd would join the next line onto that one |
 | `kiosk.display` | `graphical` or `text` | `graphical` | no | What it is shown on: a graphical screen, the atomos Desktop's compositor in its kiosk profile, or text alone on the first console with no display server, for a command that draws in text. A page needs a graphical screen, and is refused where the project takes nothing proprietary (`proprietary: false`, Q-521): Debian builds Chromium with H.264 and AAC. An application on a graphical screen is not: the compositor links no codec |
-| `kiosk.administrator_key` | key chord | — | no | The one chord that leads out of a graphical kiosk: it switches to the second console, where the machine's login prompt is, for an administrator. Two or more of `Ctrl`, `Alt`, `Shift` and `Super`, in that order, and a function key from `F1` to `F12`, joined by `+`: `Ctrl+Alt+F12`. A function key because it is the same key on every layout, and two modifiers so that nothing typed into the program is the chord by accident. Absent, no key leads out. Refused on `display: text` |
+| `kiosk.administrator_key` | key chord | — | no | The one chord that leads out of a graphical kiosk: it switches to the second console, for an administrator; that console carries no login since no image starts one on any console (D-20261226-1715), and the key goes with M22.623 unless the owner gives it another end. Two or more of `Ctrl`, `Alt`, `Shift` and `Super`, in that order, and a function key from `F1` to `F12`, joined by `+`: `Ctrl+Alt+F12`. A function key because it is the same key on every layout, and two modifiers so that nothing typed into the program is the chord by accident. Absent, no key leads out. Refused on `display: text` |
 | `kiosk.blank_after` | duration | — | no | How long the screen stays lit with nobody touching the machine, from `1s` to `24h`: `10min`. Then the compositor turns the output off; the first key, button or motion turns it on again and reaches nothing, so a touch that wakes the screen presses nothing on it. Absent, the screen never blanks. Refused on `display: text`. Whether the machine itself sleeps is [`sleep`](sleep.md)'s |
 | `kiosk.user` | account name | — | always | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
 
@@ -163,7 +165,7 @@ inside the unit's.
 
 The session:
 
-- **On the first console**, whose getty makes way. logind hands a session the
+- **On the first console**, which carries no getty (D-20261226-1715). logind hands a session the
   screen only while its console is the one in front, and nothing would switch
   to another.
 - **The screen and the input are logind's to hand over.** The session's unit
@@ -439,7 +441,8 @@ root, and nothing where it is not asked; a unit in its account's slice says
 or of no fixed account is refused. The engine's audit test
 (`crates/atomos-engine/tests/audit.rs`) refuses the kiosk's unit beside a
 desktop's session or any other unit that opens a session on a console, and
-passes it beside the account's service manager and a getty. The compositor's
+passes it beside the account's service manager and a unit that holds a
+console with no session of PAM's. The compositor's
 own tests (`crates/atomos-compositor/tests`) hold the kiosk profile itself:
 one socket, one client at a time and a second refused, full screen, the keys,
 the administrator's chord, the blanking, the program leaving and connecting
@@ -609,9 +612,9 @@ the desktop's a disk's.
 
 ## Pitfalls
 
-**The first console is the kiosk's.** Its login prompt makes way; a machine
-with a keyboard has the other consoles, which nothing switches to but the
-administrator's chord, where one is written.
+**The first console is the kiosk's.** No console has a login prompt; a
+machine with a keyboard has the other consoles, which nothing switches to
+but the administrator's chord, where one is written.
 
 **One client at a time.** The compositor serves one connection while it
 lasts: a program that connects once and stays connected -- GTK, Qt,

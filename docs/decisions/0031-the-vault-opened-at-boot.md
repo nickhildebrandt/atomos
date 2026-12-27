@@ -6,7 +6,9 @@ boot](../planning/the-vault-at-boot.md), piece 1 · **Superseded in part
 by:** [0063](0063-one-machine-type.md); Q-499 (2026-12-16: its halt; the
 image runs on without secrets, with an alarm) · **Amended by:**
 [0152](0152-layer-isolation.md) (2026-12-20: the halt goes on every machine,
-not only one that serves networks)
+not only one that serves networks); the owner's decision D-20261226-1715
+(2026-12-26 17:15: no text login on any console, so none to order the
+keyring before)
 
 > **Superseded in part 2026-12-13** ([decision 0063](0063-one-machine-type.md),
 > Q-405): the vault opens by the TPM, on every machine and every virtual
@@ -30,9 +32,10 @@ not only one that serves networks)
 > not open fails its unit, what needs a secret does not start, and the rest
 > of the machine runs on; where an administrator signs its versions, a
 > version on trial falls back. Nothing the network is up by waits for the
-> keyring: it is ordered before the console's logins and the agent that
+> keyring: it is ordered before ~~the console's logins and~~ the agent that
 > would stop the console's, where it asks a person there, and before
-> nothing else.
+> nothing else (**amended 2026-12-27**, D-20261226-1715: no console has a
+> login).
 
 ## Context
 

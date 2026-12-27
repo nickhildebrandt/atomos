@@ -231,11 +231,7 @@ const IMPORTED: &str = "atomos.vault";
 const QUESTIONS: &str = "/run/systemd/ask-password";
 
 /// The serial line's password agent, systemd's own, beside the console's.
-const SERIAL_AGENT: &str = "atomos-ask-password-serial";
-
-/// What the console's login prompts wait for (systemd.special(7)): the
-/// keyring asks a person there before them.
-const CONSOLE_LOGINS: &str = "getty-pre.target";
+const SERIAL_AGENT: &str = atomos_config::expectations::SERIAL_PASSWORD_AGENT;
 
 /// systemd's agent that forwards a question for a passphrase to every
 /// login, and stops the console's as it starts.
@@ -323,11 +319,11 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 /// Above the network, and nothing below it waits for it (decision 0152 §7):
 /// NetworkManager asks it as its secret agent, and a connection that needs a
 /// secret comes up once the agent is there. Where it asks a person, the
-/// console is its while it asks: the login prompts on it wait
-/// (`getty-pre.target`, systemd's place for what uses the console before
-/// them), and so does the agent that forwards questions to every login,
-/// which stops the console's as it starts -- with nothing below the keyring
-/// waiting for it, logins are allowed long before a person typed. A vault
+/// console is its while it asks -- no login is on any console
+/// (D-20261226-1715) -- and the agent that forwards questions to every
+/// login, which stops the console's as it starts, waits for it: with
+/// nothing below the keyring waiting for it, logins over SSH are allowed
+/// long before a person typed. A vault
 /// that does not open fails what needs a secret, the base serving on, and
 /// does as a failed check does on this machine, `failed`: a version on
 /// trial falls back (decisions 0067, 0078). After the system bus,
@@ -340,8 +336,7 @@ fn keyring(way: Unlock, runtime: bool, failed: systemd::Failed) -> Service {
         .wanted_by("multi-user.target");
     service.after.push(crate::bus::UNIT.to_owned());
     if way == Unlock::Passphrase {
-        service.wants = vec![CONSOLE_LOGINS.to_owned()];
-        service.before = vec![CONSOLE_LOGINS.to_owned(), WALL_AGENT.to_owned()];
+        service.before = vec![WALL_AGENT.to_owned()];
     }
     if runtime {
         let mount = format!(
@@ -446,11 +441,7 @@ fn serial_agent() -> Service {
         SERIAL_AGENT,
         "Ask for passwords on the serial line as well as the console",
     )
-    .running(&[
-        "/usr/bin/systemd-tty-ask-password-agent",
-        "--watch",
-        "--console=/dev/ttyS0",
-    ]);
+    .running(atomos_config::expectations::SERIAL_PASSWORD_AGENT_RUNS);
     program.user = User::Root(Root::PasswordAgent);
     program.restart = Restart::Never;
     program.network = Network::Unix;
@@ -1000,23 +991,22 @@ mod tests {
             assert_eq!(set(&unit, "ProcSubset"), ["ProcSubset=pid"], "{unit}");
             assert!(!holds(&unit, "PrivatePIDs=yes"), "{unit}");
             // Nothing the network is up by waits for it (decision 0152 §7):
-            // ordered before the console's logins and the agent that would
-            // stop the console's, where it asks a person there, and before
-            // nothing at all where the hypervisor hands the passphrase over.
+            // ordered before the agent that would stop the console's, where
+            // it asks a person there, and before nothing at all where the
+            // hypervisor hands the passphrase over.
             // A vault that does not open stops nothing else.
             assert!(set(&unit, "FailureAction").is_empty(), "{unit}");
             assert!(set(&unit, "OnFailure").is_empty(), "{unit}");
             if way == Unlock::Passphrase {
                 assert_eq!(
                     set(&unit, "Before"),
-                    ["Before=getty-pre.target systemd-ask-password-wall.service"],
+                    ["Before=systemd-ask-password-wall.service"],
                     "{unit}"
                 );
-                assert_eq!(set(&unit, "Wants"), ["Wants=getty-pre.target"], "{unit}");
             } else {
                 assert!(set(&unit, "Before").is_empty(), "{unit}");
-                assert!(set(&unit, "Wants").is_empty(), "{unit}");
             }
+            assert!(set(&unit, "Wants").is_empty(), "{unit}");
             // The hypervisor's credential for the one way, the password
             // agents' directory for the other, and neither for both; no
             // limit on the start either way -- a person's, or the wait for
@@ -1105,15 +1095,12 @@ mod tests {
             ] {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
-            // The mount wanted, beside the console's logins where a person
-            // is asked there.
-            let wants = match way {
-                Unlock::Passphrase => {
-                    "Wants=getty-pre.target var-lib-atomos\\x2dkeyring-vault.mount"
-                }
-                _ => "Wants=var-lib-atomos\\x2dkeyring-vault.mount",
-            };
-            assert_eq!(set(&unit, "Wants"), [wants], "{unit}");
+            // The mount wanted.
+            assert_eq!(
+                set(&unit, "Wants"),
+                ["Wants=var-lib-atomos\\x2dkeyring-vault.mount"],
+                "{unit}"
+            );
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
             // After the bus and the mount -- and, for the TPM, after the unit
             // that opens the passphrase: one directive, every unit.

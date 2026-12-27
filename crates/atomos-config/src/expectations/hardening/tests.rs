@@ -193,8 +193,8 @@ fn a_pattern_matches_a_unit_by_each_of_its_pieces_in_order() {
         ("dbus.service", "dbus.service", true),
         ("dbus.service", "dbus.services", false),
         ("ssh.service", "lighttpd.service", false),
-        ("getty@*.service", "getty@tty1.service", true),
-        ("getty@*.service", "getty@.socket", false),
+        ("user@*.service", "user@1000.service", true),
+        ("user@*.service", "user@.socket", false),
         (
             "atomos-*-*.service",
             "atomos-pool-create-data.service",
