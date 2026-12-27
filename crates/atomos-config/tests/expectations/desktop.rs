@@ -329,3 +329,38 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
         session.breaker
     );
 }
+
+/// Verifies: STD-SEC-32 (CONTRIBUTING §12b). Requirement: the unit that
+/// makes the places of a desktop person's home, as the person
+/// (D-20261226-1659), is held by its exposure's ceiling on a machine whose
+/// desktop that person uses, and by nothing where the person is no
+/// desktop's -- an account of the machine's beside it, or a machine with no
+/// desktop. Technique: equivalence partitioning of the machine's
+/// desktop's people. Oracle: the ceiling its score was measured under
+/// (`PLACES_EXPOSURE`, the modules' oracle).
+#[test]
+fn a_desktop_person_s_places_unit_is_held_by_its_ceiling() {
+    use atomos_config::expectations::{PLACES_EXPOSURE, UnitHolding, holding};
+    // Eve has an account and a home, and is no person of the desktop's.
+    let desktop = super::common::projects::alone(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n  - name: eve\n    \
+         service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n",
+    )
+    .expect("accepted");
+    assert_eq!(
+        holding(&desktop, "atomos-session-places-ada.service"),
+        UnitHolding::Ceiling(PLACES_EXPOSURE)
+    );
+    assert_eq!(
+        holding(&desktop, "atomos-session-places-eve.service"),
+        UnitHolding::Nothing
+    );
+    let bare = super::common::projects::alone(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n",
+    )
+    .expect("accepted");
+    assert_eq!(
+        holding(&bare, "atomos-session-places-ada.service"),
+        UnitHolding::Nothing
+    );
+}

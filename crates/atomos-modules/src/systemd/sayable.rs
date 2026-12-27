@@ -59,6 +59,15 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_persons_own(service) {
         return Some(problem);
     }
+    if service.exception == Some(super::Exception::OwnHome)
+        && !matches!(service.user, super::User::Fixed(_))
+    {
+        return Some(format!(
+            "{} writes in the home of the account it runs as, and runs as no named account: \
+             it runs as the account whose home it is",
+            service.name
+        ));
+    }
     if let Some(problem) = a_nul_in_its_commands(service) {
         return Some(problem);
     }

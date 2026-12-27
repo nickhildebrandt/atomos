@@ -247,7 +247,9 @@ const KEPT_TIMER: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f9";
 /// is a directory of hers in her home. The alarm service, which writes
 /// nothing until it is asked to keep something, keeps a timer set and
 /// removed over her session bus, as the Clocks ask it, in a file of hers
-/// in her home ([`ALARMS_STORE`]). And a breaker: the top given back to
+/// in her home ([`ALARMS_STORE`]). Her session's places in it were made by
+/// her own unit, which ran as her and succeeded over the dataset's home
+/// (D-20261226-1659). And a breaker: the top given back to
 /// root and opened, as a filesystem made by root leaves it, is read so by
 /// the claim's own question, and the image's rule, applied as the start
 /// applies it, gives it back to her, and she writes in it again.
@@ -299,6 +301,26 @@ pub(crate) fn her_home_is_hers(said: &str, port: u16, (key, root): (&Path, &Path
         "the alarm service kept no timer in her home",
     );
     assert_eq!(alarms.trim(), "ada regular file", "{alarms}");
+    // Her places, made by her own unit as her (D-20261226-1659) over the
+    // home the dataset holds: the unit ran to its end and succeeded.
+    let places = as_root(
+        port,
+        root,
+        &format!(
+            "systemctl show --property=ActiveState,Result,User {}; stat -c '%n %U %a' \
+             /home/ada/.config /home/ada/.config/dconf",
+            atomos_config::schema::desktop::places_unit("ada")
+        ),
+    );
+    for line in [
+        "ActiveState=active",
+        "Result=success",
+        "User=ada",
+        "/home/ada/.config ada 700",
+        "/home/ada/.config/dconf ada 700",
+    ] {
+        assert!(places.lines().any(|said| said == line), "{line}: {places}");
+    }
 
     let asked = "stat -c '%U:%G %a' /home/ada";
     as_root(
