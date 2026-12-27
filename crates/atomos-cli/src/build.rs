@@ -218,14 +218,14 @@ fn own_vault(
     let opens = config
         .vault_opened_at_boot()
         .map(|vault| vault.value.unlock.value);
-    let (Place::Machine { name, .. }, Some(way)) = (place, opens) else {
+    let (Place::Machine { project, name, .. }, Some(way)) = (place, opens) else {
         return Ok((opens, None));
     };
     // Said before anybody is asked for a passphrase of a vault that is not
     // there, with the step that makes it.
     let theirs = crate::vault::beside(place.home());
     if !theirs.is_file() {
-        let makes = crate::vault::made_by(place)?;
+        let makes = crate::vault::made_by(place);
         anyhow::bail!(
             "the machine's vault opens by its {} at boot, so the image carries a vault of its \
              own, made from the project's -- and there is no vault to make it from at {}: \
@@ -266,7 +266,7 @@ fn own_vault(
                         floor: reference.floor(),
                     });
             }
-            crate::vault::of_the_machine(place.home(), asking, name, &wanted, kept_in)
+            crate::vault::of_the_machine(project, asking, name, &wanted, kept_in)
         },
     )?;
     Ok((opens, Some(own)))
@@ -366,7 +366,7 @@ fn ready(
     let (display, mut read) = reading::checked(place, route, &reading)?;
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
-    crate::module::needs_met_in(read.resolution.as_deref())??;
+    crate::module::needs_met(std::slice::from_ref(place))??;
     let registry = atomos_modules::registry().context("building the module registry")?;
     // The programs of atomos's own the configuration's modules run, read
     // before anybody is asked for a passphrase: one that is not there is
@@ -2379,11 +2379,11 @@ mod tests {
         )
         .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
-        let place = crate::reading::Place::Machine {
-            project: std::path::PathBuf::from("office/atomos.project.yaml"),
-            name: "gw".to_owned(),
-            file: std::path::PathBuf::from("office/machines/gw.atomos.yaml"),
-        };
+        let place = crate::reading::machine_at(
+            std::path::Path::new("office/atomos.project.yaml"),
+            "gw",
+            std::path::Path::new("office/machines/gw.atomos.yaml"),
+        );
         let made = Made::of(
             (&config, &place),
             &named,
