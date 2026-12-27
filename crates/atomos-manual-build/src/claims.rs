@@ -3,8 +3,12 @@
 //! The claims a run's machine tests judged, read back from their records
 //! (roadmap M0.268): `cargo xtask claims counted <records> <ran>`, at the
 //! end of the effect stage, over the run's directory of QEMU tests' records
-//! (`ATOMOS_CI_RECORDS`, [`crate::run::RECORDS`]), `<ran>` the number of
-//! acceptance test targets the stage ran.
+//! (`ATOMOS_CI_RECORDS`, the driver's `run::RECORDS`), `<ran>` the number
+//! of acceptance test targets the stage ran. The driver hands the job to
+//! this program, as it hands every task that links what the driver may not
+//! (decision 0200, amended 2026-12-28): a record's lines are unpacked by
+//! the workspace's one bounded decoder, which links Debian's compression
+//! libraries, and no package of the driver's graph says `links`.
 //!
 //! Each test's record (atomos-testkit's evidence module) keeps `claims`:
 //! every answer its machines' test daemons and probers and `atomos test`
@@ -60,45 +64,37 @@ use std::process::ExitCode;
 
 use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 use atomos_output::Output;
+use atomos_test_record::qemu::{CONSOLE_CUT, LEFT_OUT};
 use atomos_test_world::answer::{Answer, Verdict, torn};
 
 /// The claims, in a test's record (atomos-testkit's
 /// `claims::CLAIMS`, held equal by a test).
-pub const CLAIMS: &str = "claims";
-
-/// What a record says it left out, and how a cut `claims` is said there
-/// (atomos-testkit's `evidence::LEFT_OUT`, held equal by a test).
-pub const LEFT_OUT: &str = "left-out";
+pub(crate) const CLAIMS: &str = "claims";
 
 /// A record's consoles.
 const CONSOLES: &str = "consoles";
 
 /// A record's speakers' own lines (atomos-testkit's
 /// `evidence::KEPT_DAEMON`, held equal by a test).
-pub const DAEMON: &str = "daemon";
+pub(crate) const DAEMON: &str = "daemon";
 
 /// What a machine's console is named, alone or after its machine's name.
 const SERIAL_LOG: &str = "serial.log";
 
 /// What a machine's daemon's line is named beside it (atomos-testkit's
 /// `evidence::DAEMON_LOG`, held equal by a test).
-pub const DAEMON_LOG: &str = "testd.log";
+pub(crate) const DAEMON_LOG: &str = "testd.log";
 
 /// `atomos test`'s own console, a speaker's line of its own
 /// (atomos-testkit's `evidence::RUN_CONSOLE`, held equal by a test).
-pub const RUN_CONSOLE: &str = "atomos-test.serial.log";
+pub(crate) const RUN_CONSOLE: &str = "atomos-test.serial.log";
 
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
 
-/// How the line a record puts where it cut a console or a speaker's line
-/// begins (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test):
-/// what stands before it is the head, what after it the tail.
-pub const CONSOLE_CUT: &str = "[the record leaves out ";
-
 /// What a test daemon's summary of a round begins with, wherever a line
 /// puts it (atomos-testkit's `claims::SUMMARY`, held equal by a test).
-pub const SUMMARY: &str = "TESTD summary ";
+pub(crate) const SUMMARY: &str = "TESTD summary ";
 
 /// The most held lines without their evidence a record's findings quote
 /// whole; those beyond are named by their numbers alone, so that a record
@@ -107,7 +103,7 @@ const QUOTED: usize = 5;
 
 /// What could not be read or judged.
 #[derive(Debug, thiserror::Error)]
-pub enum Error {
+pub(crate) enum Error {
     /// A directory or file could not be read.
     #[error("{} could not be read", path.display())]
     Unread {
@@ -122,30 +118,25 @@ pub enum Error {
 /// The answers of a run's records: how many of each kind came out how, and
 /// the tests whose records do not keep what their machines answered.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Judged {
+pub(crate) struct Judged {
     /// The test records read, failed cases set aside not among them.
-    pub tests: usize,
+    pub(crate) tests: usize,
     /// Each kind's answers, by verdict, in [`Verdict::ALL`]'s order: a
     /// claim without a kind under `-`.
-    pub counts: BTreeMap<String, [u64; Verdict::ALL.len()]>,
+    pub(crate) counts: BTreeMap<String, [u64; Verdict::ALL.len()]>,
     /// Each record that does not keep its answers, and why.
-    pub unkept: Vec<String>,
+    pub(crate) unkept: Vec<String>,
     /// Each console a record keeps with no daemon's line beside it: said,
     /// never failed.
-    pub silent: Vec<String>,
+    pub(crate) silent: Vec<String>,
 }
 
-/// `cargo xtask claims <verb> ...`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let judged = match arguments {
-        [verb, records, ran] if verb == "counted" && !records.is_empty() => {
-            match ran.parse::<usize>() {
-                Ok(ran) => judged(Path::new(records)).map(|judged| ran_any(judged, ran, records)),
-                Err(_) => return usage(output),
-            }
-        }
-        _ => return usage(output),
-    };
+/// `cargo xtask claims counted <records> <ran>`: the answers the records
+/// under `records` keep, counted and said, the stage having run `ran`
+/// acceptance test targets; a failure where a record does not keep its
+/// machines' answers.
+pub(crate) fn count(records: &str, ran: usize, output: &Output) -> ExitCode {
+    let judged = judged(Path::new(records)).map(|judged| ran_any(judged, ran, records));
     match judged {
         Ok(judged) => {
             for silent in &judged.silent {
@@ -168,16 +159,6 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-/// The job's use, said through `output`, and its exit.
-fn usage(output: &Output) -> ExitCode {
-    crate::task::usage_error(
-        output,
-        "claims takes counted, the run's directory of QEMU tests' records and the number of \
-         acceptance test targets the stage ran",
-    );
-    ExitCode::from(crate::task::USAGE)
 }
 
 /// `judged`, a stage that ran `ran` acceptance test targets and whose tests
@@ -208,7 +189,7 @@ fn counted(count: u64, one: &str, many: &str) -> String {
 /// # Errors
 ///
 /// A directory or file that could not be read.
-pub fn judged(records: &Path) -> Result<Judged, Error> {
+pub(crate) fn judged(records: &Path) -> Result<Judged, Error> {
     let mut judged = Judged::default();
     for program in directories(records)? {
         for test in directories(&program)? {
@@ -573,7 +554,7 @@ fn silent(test: &Path) -> Result<Vec<String>, Error> {
 
 /// The counts as the stage says them last: a row a kind, the answers of
 /// each verdict, and the whole.
-pub fn table(judged: &Judged) -> String {
+pub(crate) fn table(judged: &Judged) -> String {
     let total: u64 = judged.counts.values().flatten().sum();
     let mut out = format!(
         "claims judged on machines: {} in {}, by kind",
@@ -635,12 +616,12 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_archive_encoder::{Encoder, Encoding};
+    use atomos_output::Output;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_test_world::record::encoded;
 
     use super::{
-        CLAIMS, CONSOLE_CUT, DAEMON, DAEMON_LOG, Judged, LEFT_OUT, RUN_CONSOLE, SUMMARY, judged,
-        main, ran_any, table,
+        CLAIMS, DAEMON, DAEMON_LOG, Judged, RUN_CONSOLE, SUMMARY, count, judged, ran_any, table,
     };
 
     /// A held answer of `kind` about `id`.
@@ -685,13 +666,11 @@ mod tests {
 
     #[test]
     fn the_names_and_the_cut_line_are_the_test_kit_s() {
-        // Oracle: the test kit's own names of the files it keeps and its
-        // own opening of the line it cuts a console at: a change to either
-        // that is not made here too fails this test, rather than every
-        // long console reading its tail as its head.
+        // Oracle: the test kit's own names of the files it keeps: a change
+        // to either that is not made here too fails this test. What is
+        // left out and the cut line are the record's own names, one
+        // definition for both (`atomos_test_record::qemu`).
         assert_eq!(CLAIMS, atomos_testkit::claims::CLAIMS);
-        assert_eq!(LEFT_OUT, atomos_testkit::evidence::LEFT_OUT);
-        assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
         assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
         assert_eq!(DAEMON, atomos_testkit::evidence::KEPT_DAEMON);
         assert_eq!(DAEMON_LOG, atomos_testkit::evidence::DAEMON_LOG);
@@ -901,14 +880,7 @@ mod tests {
         );
         assert_eq!(came.tests, 5);
         assert_eq!(
-            main(
-                &[
-                    "counted".to_owned(),
-                    records.display().to_string(),
-                    "5".to_owned()
-                ],
-                &atomos_output::Output::kept(false).0
-            ),
+            count(&records.display().to_string(), 5, &Output::kept(false).0),
             ExitCode::FAILURE
         );
     }
@@ -1148,10 +1120,7 @@ mod tests {
         );
         let records = file.display().to_string();
         assert_eq!(
-            main(
-                &["counted".to_owned(), records, "1".to_owned()],
-                &atomos_output::Output::kept(false).0
-            ),
+            count(&records, 1, &Output::kept(false).0),
             ExitCode::FAILURE
         );
 
@@ -1287,14 +1256,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            main(
-                &[
-                    "counted".to_owned(),
-                    records.display().to_string(),
-                    "3".to_owned()
-                ],
-                &atomos_output::Output::kept(false).0
-            ),
+            count(&records.display().to_string(), 3, &Output::kept(false).0),
             ExitCode::FAILURE
         );
     }
@@ -1347,14 +1309,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            main(
-                &[
-                    "counted".to_owned(),
-                    records.display().to_string(),
-                    "1".to_owned()
-                ],
-                &atomos_output::Output::kept(false).0
-            ),
+            count(&records.display().to_string(), 1, &Output::kept(false).0),
             ExitCode::SUCCESS
         );
     }
