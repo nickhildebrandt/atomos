@@ -1,42 +1,61 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A `Cargo.lock`, as `atomos-cargo` reads the versions the modules' cache
-//! epochs pin (decision 0159; CONTRIBUTING.md 7: every parser boundary --
-//! the workspace's lock, which every dependency change rewrites). What is
-//! checked, and nothing more:
+//! A `Cargo.lock`, as `atomos-cargo` reads it -- the one reader of a lock:
+//! the versions the modules' cache epochs pin (decision 0159), the crates a
+//! project's command and the image programs' build fetch, the merges and
+//! the CI's judgements (CONTRIBUTING.md 7: every parser boundary -- the
+//! workspace's lock, which every dependency change rewrites, and a
+//! project's). What is checked, and nothing more:
 //!
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
 //! - what is read, written again as Cargo writes a lock -- each string as
-//!   it is, with no escape -- reads as the same packages: no field and no
-//!   dependency is lost or made up, and none holds what TOML would escape
-//!   (a source read from `\e` was, 2026-12-29: its seed `escaped-source`);
+//!   it is, with no escape -- reads as the same packages and the same
+//!   unused patches: no field and no dependency is lost or made up, and none
+//!   holds what TOML would escape (a source read from `\e` was, 2026-12-29:
+//!   its seed `escaped-source`);
 //! - every package read has its name and version, and a dependency
 //!   resolved is a package of the name it names.
 //!
 //! Checksums: none.
 
-use atomos_cargo_workspace::lock::{self, Lock};
+use atomos_cargo::lock::{self, Lock, Package};
 
-/// A lock written again as Cargo writes one, each string as it is: the
-/// reader gives none that TOML would have to escape.
-fn written(read: &Lock) -> String {
-    let mut text = String::from("version = 4\n");
-    for package in &read.packages {
-        text.push_str("\n[[package]]\n");
-        text.push_str(&format!("name = \"{}\"\n", package.name));
-        text.push_str(&format!("version = \"{}\"\n", package.version));
-        if let Some(source) = &package.source {
-            text.push_str(&format!("source = \"{source}\"\n"));
-        }
-        if let Some(checksum) = &package.checksum {
-            text.push_str(&format!("checksum = \"{checksum}\"\n"));
-        }
+/// `package` under `table`, written as Cargo writes one: no string read
+/// holds a quote, a backslash or a control character, so none is escaped.
+fn package(text: &mut String, table: &str, package: &Package) {
+    text.push_str(&format!("[[{table}]]\n"));
+    text.push_str(&format!("name = \"{}\"\n", package.name));
+    text.push_str(&format!("version = \"{}\"\n", package.version));
+    if let Some(source) = &package.source {
+        text.push_str(&format!("source = \"{source}\"\n"));
+    }
+    if let Some(checksum) = &package.checksum {
+        text.push_str(&format!("checksum = \"{checksum}\"\n"));
+    }
+    if !package.dependencies.is_empty() {
         text.push_str("dependencies = [\n");
         for dependency in &package.dependencies {
             text.push_str(&format!(" \"{dependency}\",\n"));
         }
         text.push_str("]\n");
+    }
+}
+
+/// A lock written again as Cargo writes one: its head as the reader kept
+/// it, then each package, a blank line between two.
+fn written(read: &Lock) -> String {
+    let mut text = read.head.clone();
+    let tables = read
+        .packages
+        .iter()
+        .map(|each| ("package", each))
+        .chain(read.unused.iter().map(|each| ("patch.unused", each)));
+    for (at, (table, each)) in tables.enumerate() {
+        if at > 0 {
+            text.push('\n');
+        }
+        package(&mut text, table, each);
     }
     text
 }

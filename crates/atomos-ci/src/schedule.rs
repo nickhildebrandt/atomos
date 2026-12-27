@@ -443,9 +443,11 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// TOML), the pin's (`atomos-toolchain-file`, and the TOML strings of `atomos-cargo`'s
 /// `configuration` it reads the pin's with) and the register of technology
 /// choices' (`atomos_conformance::technology_register`, with the page's reader
-/// and the day's, which the job `technology-choices` counts its looks by), and
-/// the reader of upstream versions the snapshot orders the index's releases by
-/// (`atomos_intake::version`) -- a program that cannot read a line's
+/// and the day's, which the job `technology-choices` counts its looks by), the
+/// one reader of a lock (`atomos-cargo`'s `lock`), which the snapshot reads an
+/// adopted crate's `Cargo.lock` with, and the reader of upstream versions
+/// the snapshot orders the index's releases by (`atomos_intake::version`)
+/// -- a program that cannot read a line's
 /// declarations, pin or register fails every refresh or look of that line
 /// until it is renewed, and one that orders versions otherwise than the line
 /// does keeps another snapshot than it. The reader of the list of the
@@ -460,7 +462,7 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// of the machine's own files the setup looks with, dpkg's status by
 /// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
 /// schedule's own: a change to them renews no machine's program.
-pub const CODE: [(&str, &[u8]); 20] = [
+pub const CODE: [(&str, &[u8]); 21] = [
     (
         "crates/atomos-ci/src/schedule.rs",
         include_bytes!("schedule.rs"),
@@ -504,6 +506,10 @@ pub const CODE: [(&str, &[u8]); 20] = [
     (
         "crates/atomos-cargo/src/configuration.rs",
         atomos_cargo::configuration::SOURCE,
+    ),
+    (
+        "crates/atomos-cargo/src/lock.rs",
+        atomos_cargo::lock::SOURCE,
     ),
     (
         "crates/atomos-intake/src/version.rs",
@@ -2254,6 +2260,7 @@ mod tests {
             "crates/atomos-conformance/src/origin/sums.rs",
             "crates/atomos-toolchain-file/src/lib.rs",
             "crates/atomos-cargo/src/configuration.rs",
+            "crates/atomos-cargo/src/lock.rs",
             "crates/atomos-ci/src/snapshot/index.rs",
         ] {
             assert!(

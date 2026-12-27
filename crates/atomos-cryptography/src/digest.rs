@@ -121,6 +121,13 @@ pub enum Standard {
     /// The OCI image specification's descriptor digest, `sha256:` and the
     /// digest of a manifest's or a blob's bytes as a registry serves them.
     OciDescriptor,
+    /// Go's module hash, `h1:`: a construction over SHA-256 of Go's own,
+    /// golang.org/x/mod's `dirhash.Hash1` -- the digest of a line for each
+    /// file in the order of their names, the file's own [`content`] digest
+    /// in hexadecimal, two spaces and its name, a line feed after each. For
+    /// Go's `h1:` alone: what `go.sum` pins a module's zip and its `go.mod`
+    /// by and `go` checks them by; nothing of atomos's own is named by it.
+    GoModuleHash,
     /// OpenZFS's label checksum: SHA-256 over a label's block with the
     /// block's own offset written as the verifier.
     ZfsLabelChecksum,
@@ -836,6 +843,34 @@ mod tests {
         Shared, SignatureFormat, Standard, content, content_sha512, framed, git_object_name,
         md5_listed, sha1_fingerprint, shared, standard, transcript,
     };
+
+    /// Verifies: [`Standard::GoModuleHash`] is Go's `h1:` -- two real
+    /// modules' `go.mod` files, hashed as `dirhash.Hash1` hashes the one file
+    /// `go.mod`. Technique: example, of real lines. Oracle: reference -- the
+    /// `h1:` lines Go's checksum database, sum.golang.org, publishes for
+    /// them (`github.com/OneOfOne/xxhash v1.2.8/go.mod`,
+    /// `github.com/pkg/errors v0.9.1/go.mod`), the files `atomos-ecosystem`
+    /// keeps as its data (`data/modules`).
+    #[test]
+    fn go_s_module_hash_is_the_h1_go_s_checksum_database_publishes() {
+        for (go_mod, published) in [
+            (
+                "module github.com/OneOfOne/xxhash\n\ngo 1.11\n",
+                "eZbhyaAYD41SGSSsnmcpxVoRiQ/MPUTjUdIIOT9Um7Q=",
+            ),
+            (
+                "module github.com/pkg/errors\n",
+                "bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=",
+            ),
+        ] {
+            let line = format!("{}  go.mod\n", hex::encode(content(go_mod.as_bytes())));
+            assert_eq!(
+                crate::base64::encode(&standard(Standard::GoModuleHash, line.as_bytes())),
+                published,
+                "{go_mod:?}"
+            );
+        }
+    }
 
     /// Verifies: a writer's hash, taken in turn, is the plain digest of what
     /// it wrote. Technique: boundary value analysis around a piece's edge,
