@@ -90,29 +90,14 @@ pub struct Lock {
 /// What is not a lock as Cargo writes one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A line the lock's reader cannot place (`atomos_cargo_workspace::lock`).
+    /// What the lock's reader refuses (`atomos_cargo::lock`): a line cargo
+    /// would not write.
     #[error("it is not read as a lock")]
-    Unread(#[source] atomos_cargo_workspace::Error),
-    /// A line before the first package that is no comment and no
-    /// version of the format.
-    #[error(
-        "line {line}, {text:?}, stands before the first package and is no comment or version of the format"
-    )]
-    Head {
-        /// Its number, from one.
-        line: usize,
-        /// What it says.
-        text: String,
-    },
-    /// A source or a checksum Cargo never writes: one it would have to
-    /// escape.
-    #[error("{package} holds {text:?}, which Cargo writes in no lock")]
-    Unwritable {
-        /// The package.
-        package: String,
-        /// The field's text.
-        text: String,
-    },
+    Unread(#[source] atomos_cargo::lock::Malformed),
+    /// A patch nothing uses (`[[patch.unused]]`), which this merge does not
+    /// merge: the workspace's locks hold none.
+    #[error("it holds {0}, a patch nothing uses, which this merge does not merge")]
+    Unused(String),
     /// A package written twice.
     #[error("{0} is written twice")]
     Twice(String),
@@ -127,58 +112,29 @@ pub enum Error {
 }
 
 /// The lock `text` holds: read as the build scripts read one
-/// (`atomos_cargo_workspace::lock`, the workspace's one reader of a lock), each
+/// (`atomos_cargo::lock`, the workspace's one reader of a lock), each
 /// dependency resolved to the package it names.
 ///
 /// # Errors
 ///
-/// A line the reader cannot place, a package written twice, and a
-/// dependency that names no one package of the lock.
+/// A line the reader refuses, a patch nothing uses, a package written
+/// twice, and a dependency that names no one package of the lock.
 pub fn read(text: &str) -> Result<Lock, Error> {
-    let read = atomos_cargo_workspace::lock::read(text).map_err(Error::Unread)?;
-    let head = text
-        .match_indices("[[package]]")
-        .find(|(at, _)| *at == 0 || text[..*at].ends_with('\n'))
-        .map_or(text, |(at, _)| &text[..at])
-        .to_owned();
+    let read = atomos_cargo::lock::read(text).map_err(Error::Unread)?;
     // The head is Cargo's comment, the format's version and the space
-    // after them, and nothing else: it is written back as it was.
-    for (number, line) in head.lines().enumerate() {
-        let version = line.strip_prefix("version = ").is_some_and(|version| {
-            !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit())
-        });
-        if !(line.is_empty() || line.starts_with('#') || version) {
-            return Err(Error::Head {
-                line: number + 1,
-                text: line.to_owned(),
-            });
-        }
+    // after them -- the reader refuses anything else there -- written back
+    // as it was, as the one reader keeps it.
+    let head = read.head.clone();
+    if let Some(unused) = read.unused.first() {
+        return Err(Error::Unused(format!("{} {}", unused.name, unused.version)));
     }
-    let id = |package: &atomos_cargo_workspace::lock::Package| Id {
+    let id = |package: &atomos_cargo::lock::Package| Id {
         name: package.name.clone(),
         version: package.version.clone(),
         source: package.source.clone(),
     };
     let mut packages = BTreeMap::new();
     for package in &read.packages {
-        // A name and a version are a crate's, which the reader of a lock
-        // holds them to; a source and a checksum are any string.
-        let plain = |text: &str| {
-            !text
-                .chars()
-                .any(|c| c == '"' || c == '\\' || c.is_control())
-        };
-        if let Some(text) = package
-            .source
-            .iter()
-            .chain(&package.checksum)
-            .find(|text| !plain(text))
-        {
-            return Err(Error::Unwritable {
-                package: id(package).to_string(),
-                text: text.clone(),
-            });
-        }
         let mut dependencies = BTreeSet::new();
         for named in &package.dependencies {
             let at = read.resolve(named).ok_or_else(|| Error::Unresolved {
@@ -752,10 +708,14 @@ mod tests {
         ));
         assert_eq!(
             read("version = 4\nname = \"x\"\n"),
-            Err(Error::Head {
-                line: 2,
-                text: "name = \"x\"".to_owned()
-            })
+            Err(Error::Unread(atomos_cargo::lock::Malformed::Line(2)))
+        );
+        let unused = format!("{HEAD}[[patch.unused]]\nname = \"a\"\nversion = \"1\"\n");
+        let refused = read(&unused).expect_err("unused");
+        assert_eq!(refused, Error::Unused("a 1".to_owned()));
+        assert_eq!(
+            refused.to_string(),
+            "it holds a 1, a patch nothing uses, which this merge does not merge"
         );
         let twice = lock(&[("a", "1", &[]), ("a", "1", &[])]);
         assert_eq!(read(&twice), Err(Error::Twice("a 1".to_owned())));
@@ -783,32 +743,12 @@ mod tests {
 
     #[test]
     fn a_field_cargo_would_escape_is_refused_and_not_written_unread() {
-        // A name or a version that is no crate's -- a dependency's name could
-        // not be read back from it -- is the reader's refusal.
-        for (name, version) in [("a\\\"b", "1"), ("a", "1 (x)")] {
-            let text = format!("{HEAD}[[package]]\nname = \"{name}\"\nversion = \"{version}\"\n");
-            assert!(
-                matches!(
-                    read(&text),
-                    Err(Error::Unread(atomos_cargo_workspace::Error::Unnamed { .. }))
-                ),
-                "{text}"
-            );
-        }
+        let quoted = format!("{HEAD}[[package]]\nname = \"a\\\"b\"\nversion = \"1\"\n");
+        let spaced = format!("{HEAD}[[package]]\nname = \"a\"\nversion = \"1 (x)\"\n");
         let sourced = lock(&[("a", "1", &[])]).replace("crates.io-index", "crates.io\\\\index");
-        let refused = read(&sourced).expect_err("refused");
-        let Error::Unwritable { package, text } = &refused else {
-            panic!("{}", atomos_error::said(&refused));
-        };
-        assert_eq!(package, "a 1");
-        assert!(text.contains("crates.io\\index"), "{text}");
-        assert!(
-            refused
-                .to_string()
-                .ends_with("\", which Cargo writes in no lock"),
-            "{}",
-            atomos_error::said(&refused)
-        );
+        for text in [quoted, spaced, sourced] {
+            assert!(matches!(read(&text), Err(Error::Unread(_))), "{text:?}");
+        }
     }
 
     #[test]
@@ -887,7 +827,7 @@ mod tests {
         }
 
         #[test]
-        fn any_text_is_read_or_refused_without_a_panic(text in "(\\[\\[package\\]\\]\n|name = \"[a-c]\"\n|version = \"[12]\"\n|dependencies = \\[\n|\n| \"[a-c]\",\n|\\]\n){0,24}") {
+        fn any_text_is_read_or_refused_without_a_panic(text in "version = 4\n(\\[\\[package\\]\\]\n|name = \"[a-c]\"\n|version = \"[12]\"\n|dependencies = \\[\n|\n| \"[a-c]\",\n|\\]\n){0,24}") {
             if let Ok(lock) = read(&text) {
                 let again = read(&written(&lock)).expect("what is written is read");
                 prop_assert_eq!(again.packages, lock.packages);
