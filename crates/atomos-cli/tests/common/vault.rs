@@ -28,7 +28,8 @@ pub(crate) fn project_of_gw(name: &str) -> Workspace {
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
-         password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n",
+         password: vault:pppoe-isp\n    socket: pci-0000:00:10.0\n    tagged: false\nvault:\n  \
+         unlock: passphrase\n",
     )
     .expect("a machine");
     atomos_config::recommended::write(&at).expect("its choices written");
