@@ -91,8 +91,20 @@ impl Recipe<'_> {
         }
     }
 
+    /// The places of the tree its programs see read-only
+    /// ([`crate::sandbox::Grant::read_only`]): the image programs' crates,
+    /// which cargo holds to nothing once unpacked (measurement 0399); none
+    /// for the others.
+    fn read_only(&self) -> Vec<String> {
+        match self {
+            Self::OpenZfs(_) | Self::XdpIngress(_) => Vec::new(),
+            Self::ImagePrograms(recipe) => vec![recipe.crates.to_owned()],
+        }
+    }
+
     /// Run it in `environment`, in `facility`'s sandbox, under the build
-    /// facility's grant: the environment is what its commands left. The
+    /// facility's grant, the places [`Recipe::read_only`] names seen
+    /// read-only: the environment is what its commands left. The
     /// image programs' `run` calls it, so that the owner table grants the
     /// recipe to its files by a row of its own (§7a rule 17).
     ///
@@ -102,7 +114,7 @@ impl Recipe<'_> {
     /// refused, or the first command that failed.
     fn run(&self, facility: &dyn Facility, environment: &mut Environment) -> Result<(), Refusal> {
         let commands = self.commands()?;
-        facility.run(environment, &commands, &self.variables())
+        facility.run(environment, &commands, &self.variables(), &self.read_only())
     }
 
     /// Build it over `over`, in `facility`'s sandbox, under the build
@@ -369,8 +381,10 @@ impl XdpIngress<'_> {
 /// atomos's own image programs, as [`Recipe::ImagePrograms`] builds them:
 /// cargo of the toolchain at [`ImagePrograms::toolchain`] once for every
 /// package, locked and offline, each program copied out into
-/// [`ImagePrograms::out`], and everything the compile was given and made
-/// but them taken away.
+/// [`ImagePrograms::out`], and the workspace with all the compile made of
+/// it and the toolchain taken away. cargo's home stays: its crates are
+/// read-only to every program (measurement 0399), and what cargo keeps
+/// there of its own is a few small files.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImagePrograms<'a> {
     /// The toolchain's directory, as rustup lays one: its `bin/cargo` is
@@ -380,6 +394,9 @@ pub struct ImagePrograms<'a> {
     pub checkout: &'a str,
     /// cargo's home: its configuration, and the crates.
     pub cargo_home: &'a str,
+    /// The crates, as cargo's directory source below its home: what every
+    /// program sees read-only ([`crate::sandbox::Grant::read_only`]).
+    pub crates: &'a str,
     /// rustup's home, below which the toolchain is.
     pub rustup_home: &'a str,
     /// Where the programs are put, and nothing else.
@@ -403,7 +420,7 @@ impl ImagePrograms<'_> {
     }
 
     /// Its commands: cargo once for every program, each copied out, and
-    /// the trees taken away.
+    /// the workspace and the toolchain taken away.
     ///
     /// # Errors
     ///
@@ -413,6 +430,7 @@ impl ImagePrograms<'_> {
             self.toolchain,
             self.checkout,
             self.cargo_home,
+            self.crates,
             self.rustup_home,
             self.out,
         ] {
@@ -442,13 +460,7 @@ impl ImagePrograms<'_> {
         Ok(vec![
             cargo,
             install,
-            owned_words(&[
-                "/usr/bin/rm",
-                "-rf",
-                self.checkout,
-                self.cargo_home,
-                self.rustup_home,
-            ]),
+            owned_words(&["/usr/bin/rm", "-rf", self.checkout, self.rustup_home]),
         ])
     }
 
@@ -631,6 +643,7 @@ mod tests {
             toolchain,
             checkout: "/atomos",
             cargo_home: "/cargo",
+            crates: "/cargo/registry/src/index.crates.io",
             rustup_home: "/rustup",
             out: "/usr/src/atomos-programs",
             packages,
@@ -858,9 +871,10 @@ mod tests {
 
     /// Verifies: the image programs are one cargo of the toolchain given,
     /// locked and offline, for every package, each copied out, the trees
-    /// taken away, and the revision said where it was stated. Technique:
+    /// taken away but cargo's home, whose crates every program sees
+    /// read-only, and the revision said where it was stated. Technique:
     /// specification-based, with and without a revision. Oracle: decision
-    /// 0045 and decision 0068.
+    /// 0045, decision 0068 and measurement 0399.
     #[test]
     fn the_image_programs_are_one_locked_offline_cargo_each_copied_out_and_the_trees_taken() {
         let packages = ["atomos-init", "atomos-testd"];
@@ -896,9 +910,14 @@ mod tests {
                 "/atomos/target/release/atomos-testd"
             ]
         );
-        assert_eq!(
-            run[2],
-            ["/usr/bin/rm", "-rf", "/atomos", "/cargo", "/rustup"]
+        assert_eq!(run[2], ["/usr/bin/rm", "-rf", "/atomos", "/rustup"]);
+        // Its crates read-only to every program, and nobody else's
+        // (measurement 0399).
+        assert_eq!(recipe.read_only(), ["/cargo/registry/src/index.crates.io"]);
+        assert!(
+            Recipe::XdpIngress(xdp_ingress("clang-19"))
+                .read_only()
+                .is_empty()
         );
         let variables = recipe.variables();
         assert_eq!(variables["PATH"], format!("{toolchain}/bin:/usr/bin"));
