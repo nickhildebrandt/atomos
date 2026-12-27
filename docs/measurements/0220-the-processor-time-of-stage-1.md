@@ -664,7 +664,7 @@ in the three runs; every run found nothing.
 | C-BINARIES-1 | 0.03 s | 0.02 to 0.03 s | 0.03 s | 63 | 0 | 0 | 0 | 62 | 0 |
 | C-ERROR-2 | 0.03 s | 0.02 to 0.04 s | 0.03 s | 62 | 0 | 0 | 0 | 62 | 0 |
 | C-MACROS-1 | 0.03 s | 0.03 to 0.03 s | 0.03 s | 64 | 0 | 0 | 0 | 62 | 0 |
-| C-FORMATS-1 | 0.02 s | 0.02 to 0.03 s | 0.02 s | 28,935 | 0 | 0 | 0 | 1 | 0 |
+| C-TECHNOLOGIES-1 | 0.02 s | 0.02 to 0.03 s | 0.02 s | 28,935 | 0 | 0 | 0 | 1 | 0 |
 | C-PROTECTION-1 | 0.02 s | 0.02 to 0.03 s | 0.02 s | 28,935 | 0 | 0 | 0 | 62 | 0 |
 | C-GOLDEN-1 | 0.02 s | 0.02 to 0.03 s | 0.02 s | 62 | 0 | 0 | 48 | 0 | 0 |
 | C-SPEC-1 | 0.02 s | 0.02 to 0.04 s | 0.02 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
@@ -709,11 +709,12 @@ in the three runs; every run found nothing.
 | the temporary code's rule (since 2026-12-29 part of C-LISTS-3) | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 
 The rows C-BUDGETS-3 and C-BUDGETS-2 carry the ids the one table of
-budgets gave the rules of processor time and of accepted slowdowns; they
-were measured under the ids those rules had before. The row of the
-compositor's one delegation is a rule withdrawn since, with the delegation
-itself, when the compositor came to serve its windows by a Wayland server
-of its own (2026-12-28). The row of the YAML differential's places is a
+budgets gave the rules of processor time and of accepted slowdowns, and
+the row C-TECHNOLOGIES-1 the id the one table of core technologies gave
+the rule of one owner per data format; they were measured under the ids
+those rules had before. The row of the compositor's one delegation is a
+rule withdrawn since, with the delegation itself, when the compositor
+came to serve its windows by a Wayland server of its own (2026-12-28). The row of the YAML differential's places is a
 rule withdrawn since, when the differential came to read the texts it
 froze (M0.674, 2026-12-30).
 

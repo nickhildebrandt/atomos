@@ -45,7 +45,7 @@ atomos-archive-decoder = { features = ["deflate"], workspace = true }
 # fetch, published as their publishers publish them: FIRST's scores
 # gzip-compressed; a red test's consoles and journals, kept compressed; and
 # a ZFS resume token's record, compressed with zlib as OpenZFS compresses
-# it. Written by the one encoder, which decodes nothing (C-FORMATS-1).
+# it. Written by the one encoder, which decodes nothing (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).

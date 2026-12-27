@@ -4,7 +4,7 @@
 //!
 //! The filters of compressed data -- `LZWDecode`, `FlateDecode` and
 //! `BrotliDecode` -- on `atomos-archive-decoder`, the one decoder of every
-//! compressed stream of atomos (C-FORMATS-1, decision 0254): the one way a
+//! compressed stream of atomos (C-TECHNOLOGIES-1, decision 0254): the one way a
 //! filter reads a [`Decoder`] into its budgeted [`Output`], and the two
 //! filters that are the decoder's alone. `FlateDecode`, which reads PDF's
 //! lenient zlib framing first, is `flate`'s.
