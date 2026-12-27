@@ -1892,19 +1892,68 @@ fn said_of_the_start(port: u16, root: &Path) -> Vec<String> {
     .collect()
 }
 
+/// How the minimum's check says its verdict on a version of the minimum's
+/// day, the last line it says (`atomos-update floor held`): the minimum in
+/// force, and the version that runs.
+const THE_CHECK_S_VERDICT: &str = "the minimum version this machine's TPM holds is of";
+
 /// The lines a start's console `said` while [`THE_MINIMUM_S_CHECK`] ran --
-/// from systemd's start of it to its end -- that end a wait for the clock
-/// ([`A_WAIT_ENDED`]), as the program that waited said them: none where
-/// the check called no wait. None as well where the check never ended,
-/// which [`marked_good_without_waiting_for_the_clock`] refuses first.
+/// from systemd's start of it to the check's own last line, its verdict
+/// ([`THE_CHECK_S_VERDICT`]), never systemd's "Finished": the console
+/// writes systemd's line as systemd says it, and the check's as the
+/// journal hands them on, which can be later (14 ms in a capture of
+/// 2026-12-27), so a wait said in between would be missed -- that end a
+/// wait for the clock ([`A_WAIT_ENDED`]), as the program that waited said
+/// them: none where the check called no wait. None as well where the check
+/// said no verdict, which [`marked_good_without_waiting_for_the_clock`]
+/// refuses first.
 fn waits_of_the_check(said: &str) -> Vec<&str> {
     let started = format!("Starting {THE_MINIMUM_S_CHECK}");
-    let ended = format!("Finished {THE_MINIMUM_S_CHECK}");
-    said.lines()
+    let ran: Vec<&str> = said
+        .lines()
         .skip_while(|line| !line.contains(&started))
-        .take_while(|line| !line.contains(&ended))
+        .collect();
+    let Some(verdict) = ran
+        .iter()
+        .position(|line| line.contains(THE_CHECK_S_VERDICT))
+    else {
+        return Vec::new();
+    };
+    ran.into_iter()
+        .take(verdict)
         .filter(|line| A_WAIT_ENDED.iter().any(|wait| line.contains(wait)))
         .collect()
+}
+
+/// Requirement: the check's waits are read up to its own last line, its
+/// verdict, never only to systemd's "Finished", which the console can
+/// write first. Technique: equivalence partitioning -- a wait said before
+/// systemd's line, one said between it and the verdict, one said after
+/// the verdict by another program, and a check that said no verdict.
+/// Oracle: the order of the lines, as a capture of 2026-12-27 wrote them.
+#[test]
+fn the_check_s_waits_are_read_up_to_its_verdict_not_to_systemd_s_line() {
+    let verdict = format!(
+        "atomos-update[788]: atomos-update: {THE_CHECK_S_VERDICT} 2026-12-26, and 20261226T1111Z runs, as its image says"
+    );
+    let said = [
+        "systemd[1]: Starting atomos-update-floor.service - Read this machine's minimum version from its TPM...",
+        "atomos-update[788]: atomos-update: the clock is not synchronised",
+        "systemd[1]: Finished atomos-update-floor.service - Read this machine's minimum version from its TPM.",
+        "atomos-update[788]: atomos-update: the clock is synchronised",
+        &verdict,
+        "atomos-time[900]: atomos-time: the clock is synchronised",
+    ]
+    .join("\n");
+    assert_eq!(
+        waits_of_the_check(&said),
+        [
+            "atomos-update[788]: atomos-update: the clock is not synchronised",
+            "atomos-update[788]: atomos-update: the clock is synchronised"
+        ]
+    );
+    let unended = said.replace(&verdict, "atomos-update[788]: atomos-update: no verdict");
+    assert!(waits_of_the_check(&unended).is_empty());
 }
 
 /// That the start of `what`, whose console said `said` up to its boot's
@@ -1926,6 +1975,12 @@ fn marked_good_without_waiting_for_the_clock(
     assert!(
         said.contains(&format!("Finished {THE_MINIMUM_S_CHECK}")),
         "{what}: the check of the minimum never ended:\n{}",
+        tail(said)
+    );
+    assert!(
+        said.contains(THE_CHECK_S_VERDICT),
+        "{what}: the check of the minimum said no verdict on a version of the minimum's \
+         day:\n{}",
         tail(said)
     );
     let waits = waits_of_the_check(said);
