@@ -113,13 +113,14 @@ pub fn service() -> Service {
     service
 }
 
-/// The signer written into `image` by `step` -- which installs [`LINKS`] --
-/// for `admissions`: nothing where none is admitted.
+/// The signer written into `image` by `step` -- which installs [`LINKS`]
+/// and reaches the TPM ([`systemd::using_the_tpm`]) -- for
+/// `admissions`: nothing where none is admitted.
 ///
 /// # Errors
 ///
 /// [`Error::Tree`] naming a file that could not be written;
-/// [`Error::Unsupported`] where `step` does not install the TPM Software
+/// [`Error::Unsupported`] where `step` does not need the TPM Software
 /// Stack, without which decision 0065's barrier measures nothing.
 pub fn install(image: &mut Rootfs, step: &Step, admissions: &Admissions) -> Result<(), Error> {
     if admissions.is_empty() {
@@ -159,10 +160,10 @@ mod tests {
 
     /// The step a module installs the signer by: its libraries installed.
     fn step() -> Step {
-        crate::apt::installing(
+        crate::systemd::using_the_tpm(crate::apt::installing(
             Step::new(super::ID, "Install the signer", crate::limits::INSTALLS),
             LINKS.iter().copied(),
-        )
+        ))
     }
 
     /// The image `admissions` render.
@@ -318,7 +319,7 @@ mod tests {
         )
         .expect_err("refused");
         assert!(
-            atomos_error::said(&refused).contains("libtss2"),
+            atomos_error::said(&refused).contains("interface:feature:systemd:tpm"),
             "{refused:?}"
         );
     }
