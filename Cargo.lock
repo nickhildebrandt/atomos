@@ -667,6 +667,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-toolchain-file",
@@ -757,13 +758,13 @@ dependencies = [
  "atomos-settings",
  "atomos-signer",
  "atomos-statistics",
- "atomos-suite-report",
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-test-harness",
  "atomos-test-image",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
@@ -2204,13 +2205,13 @@ dependencies = [
  "atomos-mounts",
  "atomos-namespace",
  "atomos-node",
- "atomos-output",
  "atomos-peer",
  "atomos-programs",
  "atomos-secret",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-testkit",
  "atomos-version",
  "atomos-yaml",
@@ -4839,21 +4840,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-suite-report"
-version = "0.1.0"
-dependencies = [
- "atomos-cryptography",
- "atomos-json",
- "atomos-report-oracles",
- "atomos-xml",
- "atomos-yaml",
- "hex",
- "proptest",
- "serde",
- "thiserror",
-]
-
-[[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
@@ -5103,6 +5089,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-test-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-json",
+ "atomos-namespace",
+ "atomos-output",
+ "atomos-report-oracles",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "atomos-xml",
+ "atomos-yaml",
+ "hex",
+ "jiff",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-test-setup"
 version = "0.1.0"
 dependencies = [
@@ -5128,6 +5136,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-test-record",
  "atomos-testkit",
  "hex",
  "proptest",
@@ -5185,12 +5194,12 @@ dependencies = [
  "atomos-serving",
  "atomos-signer",
  "atomos-statistics",
- "atomos-suite-report",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-test-image",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testkit",
  "atomos-time",
@@ -5259,6 +5268,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-test-harness",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-uri",
  "atomos-version",
@@ -5814,6 +5824,7 @@ dependencies = [
  "atomos-json",
  "atomos-recipe",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-testkit",
  "jobserver",
  "tempfile",

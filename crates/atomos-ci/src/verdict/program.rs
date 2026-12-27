@@ -459,11 +459,12 @@ pub(crate) mod tests {
     use std::path::Path;
     use std::process::ExitCode;
 
+    use atomos_test_record::Class;
     use atomos_testkit::run::Run;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Asked, Failed, Judgement, Misused, VERDICT, read};
-    use crate::verdict::{Class, Verdict};
+    use crate::verdict::Verdict;
 
     /// A test program of the test's own: it lists `closes` as libtest
     /// does; it fails, panicking as the stage's log says `closes` did,

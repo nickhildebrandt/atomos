@@ -33,9 +33,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow};
-use atomos_config::coverage::record::Connection;
 use atomos_config::expectations::traffic::{self, Card};
 use atomos_config::expectations::wire::Network;
+use atomos_config::reach::record::Connection;
 
 use super::plan::Wire;
 
@@ -197,7 +197,7 @@ fn carried<'a>(wire: &'a Wire, vlan: Option<u16>, networks: &[Network<'_>]) -> O
 pub(crate) mod tests {
     use std::path::Path;
 
-    use atomos_config::coverage::record::Connection;
+    use atomos_config::reach::record::Connection;
     use atomos_config::schema::firewall::Port;
     use atomos_packet::capture;
 

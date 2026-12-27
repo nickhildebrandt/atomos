@@ -179,9 +179,12 @@ fn a_test_s_workspace_is_recorded_and_its_record_kept_when_it_passes() {
     drop(at);
     assert!(!path.exists(), "a passed test's workspace taken away");
     let program = std::env::current_exe().expect("this program");
-    let (record, _) =
-        crate::evidence::placed(std::env::var_os(crate::evidence::RECORDS), &program, test)
-            .expect("placed");
+    let (record, _) = crate::evidence::placed(
+        std::env::var_os(atomos_test_record::qemu::RECORDS),
+        &program,
+        test,
+    )
+    .expect("placed");
     assert!(
         record.join("timeline.json").is_file(),
         "{}",

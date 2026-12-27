@@ -21,7 +21,7 @@
 //! it there ([`Measured::source`]), and a file no entry copies from the
 //! project -- a package's, the runtime's own -- is none of the project's
 //! code and is left out. What remains is the service's coverage: its
-//! shares taken into the coverage record, its lines joined over every
+//! shares taken into the reach record, its lines joined over every
 //! machine into the LCOV and Cobertura reports. A service of which nothing
 //! was recorded says why, and is never shown as 0 %.
 
@@ -30,7 +30,7 @@ use std::time::Duration;
 
 use anyhow::Error;
 use atomos_code_coverage::{Coverage, lcov};
-use atomos_config::coverage::record::{Measured as Recorded, Outcome, Share};
+use atomos_config::reach::record::{Measured as Recorded, Outcome, Share};
 use atomos_lexical_path::lexically_normal;
 use atomos_output::{Output, Route, Summary};
 use atomos_test_world::coverage::Answered;
@@ -244,7 +244,7 @@ pub(crate) fn asked(told: Told<'_>, measured: &Measured) -> Vec<Answer> {
 }
 
 /// `why`, a reason of several lines -- what a program the daemon ran
-/// complained -- on the one line the coverage record holds a reason on.
+/// complained -- on the one line the reach record holds a reason on.
 fn one_line(why: &str) -> String {
     why.lines()
         .map(str::trim)
@@ -310,7 +310,7 @@ fn count(things: usize) -> u64 {
 }
 
 /// `answers` of the machine `machine` -- its host name -- read as each
-/// service's outcome for the coverage record, and every service's code
+/// service's outcome for the reach record, and every service's code
 /// that ran of the project's files, joined.
 pub(crate) fn taken(
     measured: &Measured,
@@ -410,13 +410,13 @@ pub(crate) fn unmeasurable(display: &str) -> String {
 }
 
 /// What is said of `display`, which makes its name at boot where it has no
-/// `machine` name before, where a coverage record is written -- `surveys`
+/// `machine` name before, where a reach record is written -- `surveys`
 /// -- which holds none of its services.
 fn unnamed(display: &str, machine: Option<&str>, surveys: bool) -> Option<String> {
     (machine.is_none() && surveys).then(|| {
         format!(
-            "{display} is a class's device, which makes its name at boot: the coverage record \
-             holds none of its services, as `atomos coverage show` finds a machine there by its \
+            "{display} is a class's device, which makes its name at boot: the reach record \
+             holds none of its services, as `atomos reach show` finds a machine there by its \
              name"
         )
     })
@@ -425,10 +425,10 @@ fn unnamed(display: &str, machine: Option<&str>, surveys: bool) -> Option<String
 /// Each answer of `answers` to what `measured` measures -- none where the
 /// run measures nothing -- with the disturbances the run left out,
 /// `left_out`, taken in by `recorder`: the services into
-/// the coverage record under `machine`, the machine's host name, and the
+/// the reach record under `machine`, the machine's host name, and the
 /// code that ran into the LCOV and Cobertura reports -- and said in a
 /// summary of `display`'s. A class's device makes its name at boot: its
-/// services are said and their code reported, and the coverage record,
+/// services are said and their code reported, and the reach record,
 /// which names a machine by its host name, holds none of them, which is
 /// said.
 ///
@@ -466,7 +466,7 @@ pub(crate) fn recorded(
 mod tests {
     use std::path::Path;
 
-    use atomos_config::coverage::record::{Outcome, Share};
+    use atomos_config::reach::record::{Outcome, Share};
     use atomos_test_world::coverage::{Answered, Length};
 
     use super::{
@@ -833,7 +833,7 @@ mod tests {
 
     #[test]
     fn the_record_and_the_reports_take_each_machine_s_services_in_and_a_class_s_device_is_said() {
-        // Technique: a run's recording asked for the coverage record, LCOV
+        // Technique: a run's recording asked for the reach record, LCOV
         // and Cobertura, taking in a machine with a host name and a class's
         // device without one. Oracle: the documented reports -- the
         // record's services by the machine's host name, none of a device
@@ -842,7 +842,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let file = |format: ReportFormat| directory.path().join(format.word());
         let reports: Vec<Report> = [
-            ReportFormat::Coverage,
+            ReportFormat::Reach,
             ReportFormat::Lcov,
             ReportFormat::Cobertura,
         ]
@@ -891,8 +891,8 @@ mod tests {
             &output,
         )
         .expect("taken in");
-        let record = atomos_config::coverage::record::read(
-            &std::fs::read(file(ReportFormat::Coverage)).expect("written"),
+        let record = atomos_config::reach::record::read(
+            &std::fs::read(file(ReportFormat::Reach)).expect("written"),
         )
         .expect("a record");
         assert_eq!(
@@ -1020,7 +1020,7 @@ mod tests {
     fn a_class_s_device_is_said_where_a_record_is_written_and_a_run_that_measures_nothing_is_silent()
      {
         // Technique: equivalence partitions of the machine -- named before
-        // boot or not -- and of the run -- writing a coverage record or
+        // boot or not -- and of the run -- writing a reach record or
         // not, measuring or not. Oracle: the note only where a record is
         // written that cannot hold the device's services; nothing taken in
         // where nothing is measured.
@@ -1028,7 +1028,7 @@ mod tests {
             unnamed("sensor.atomos.yaml", None, true).as_deref(),
             Some(
                 "sensor.atomos.yaml is a class's device, which makes its name at boot: the \
-                 coverage record holds none of its services, as `atomos coverage show` finds a \
+                 reach record holds none of its services, as `atomos reach show` finds a \
                  machine there by its name"
             )
         );
@@ -1038,7 +1038,7 @@ mod tests {
         let file = directory.path().join("coverage.json");
         let recording = Recording::new(
             &[Report {
-                format: ReportFormat::Coverage,
+                format: ReportFormat::Reach,
                 file: file.clone(),
             }],
             std::time::SystemTime::now(),
@@ -1067,7 +1067,7 @@ mod tests {
             &atomos_output::Output::new(false),
         )
         .expect("said");
-        let record = atomos_config::coverage::record::read(&std::fs::read(&file).expect("written"))
+        let record = atomos_config::reach::record::read(&std::fs::read(&file).expect("written"))
             .expect("a record");
         assert_eq!(record.services, Vec::new());
     }

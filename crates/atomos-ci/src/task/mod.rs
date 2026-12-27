@@ -1887,10 +1887,6 @@ pub(crate) fn placing(directory: &Path) -> [(String, String); 2] {
     ]
 }
 
-/// The record a test of a run keeps: its own timeline, in the directory of
-/// the run's records named after the test (atomos-testkit's evidence).
-pub(crate) const RECORDED: &str = "timeline.json";
-
 /// `cargo xtask job <stage>/<name> [<argument>...]`: the driver's own work
 /// of the job a run's plan names so ([`crate::plan::own`]), handed what its
 /// stage was handed, in the repository the working directory is in, what

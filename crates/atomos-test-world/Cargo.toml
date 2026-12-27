@@ -24,6 +24,11 @@ atomos-archive-decoder = { features = ["zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# The one record's verdicts, which an answer's words are mapped onto here,
+# on the answer's side, so that the record knows nothing of who reports
+# into it (decision 0277 §6, amended 2026-12-26), and the record's `Said`,
+# which an answer line says what was asked and the raw answer by.
+atomos-test-record = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

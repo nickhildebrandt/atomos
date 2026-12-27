@@ -101,13 +101,6 @@ atomos cache show
 atomos completion
     <SHELL>  one of bash|zsh|fish|elvish|powershell
 
-atomos coverage
-
-atomos coverage show
-    -p, --project <PATH>
-    -m, --machine <NAME>...
-    --record <FILE>
-
 atomos device
 
 atomos device admit
@@ -262,6 +255,13 @@ atomos publish
     --keys <KEYS>
     --planned
     --risk-quorum
+
+atomos reach
+
+atomos reach show
+    -p, --project <PATH>
+    -m, --machine <NAME>...
+    --record <FILE>
 
 atomos restore
     [CONFIG]

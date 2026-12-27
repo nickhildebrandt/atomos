@@ -411,7 +411,9 @@ fn an_attack_the_round_after_leaves_to_the_attack_round_is_not_lost_and_nothing_
 fn each_round_after_a_disturbance_is_its_entries_by_its_word() {
     // Technique: partition -- a claim lost again and one that held.
     // Oracle: decision 0277 §6's phases, `after:<word>`.
-    use crate::testing::record::{Outcome, Phase, Subject};
+    use atomos_test_record::{Phase, Verdict};
+
+    use crate::testing::record::Subject;
     let claims = "a:one\t4\ta.one:1\tfile-equals\t/a\t1\n\
                       a:two\t4\ta.two:2\tfile-equals\t/b\t2\n";
     let image = "TESTD ok a:one [a.one:1]\nTESTD ok a:two [a.two:2]\n";
@@ -433,23 +435,30 @@ fn each_round_after_a_disturbance_is_its_entries_by_its_word() {
         took: None,
         said: "TESTD failed a:one [a.one:1]\t/a holds \"0\"\nTESTD ok a:two [a.two:2]\n".to_owned(),
     }];
-    let after: Vec<(String, Phase, Outcome, String)> = super::after_each(&done, &subject, &first)
+    let after: Vec<(String, Phase, Verdict, String)> = super::after_each(&done, &subject, &first)
         .into_iter()
-        .map(|entry| (entry.id, entry.phase, entry.outcome, entry.reason))
+        .map(|entry| {
+            (
+                entry.conclusion.claim.clone(),
+                entry.phase.clone(),
+                entry.verdict(),
+                entry.conclusion.reason(),
+            )
+        })
         .collect();
     assert_eq!(
         after,
         [
             (
                 "a:one".to_owned(),
-                Phase::After("reset"),
-                Outcome::Failed,
+                Phase::After("reset".to_owned()),
+                Verdict::Failed,
                 "/a holds \"0\"".to_owned()
             ),
             (
                 "a:two".to_owned(),
-                Phase::After("reset"),
-                Outcome::Held,
+                Phase::After("reset".to_owned()),
+                Verdict::Held,
                 String::new()
             ),
         ]

@@ -64,6 +64,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use atomos_output::Output;
+use atomos_test_record::Class;
 
 use crate::affected::{self, Selection};
 use crate::deps::metadata::{self, Members};
@@ -72,7 +73,7 @@ use crate::programs::bound::{self, MachineBound, Network};
 use crate::programs::recorded;
 use crate::programs::schedule::{self, Order, Setting, StepLine};
 use crate::programs::targets;
-use crate::verdict::{self, Class, Judged, Judging, log::Came, rerun};
+use crate::verdict::{self, Judged, Judging, log::Came, rerun};
 
 /// The task's name: `cargo xtask first-answer`.
 pub const TASK: &str = "first-answer";

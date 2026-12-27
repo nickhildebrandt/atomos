@@ -491,9 +491,9 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf, Error> {
 
 /// What names the directory the caller keeps the machines' consoles of
 /// every run in (the manual's "How a machine is tested", "The machines'
-/// consoles"): the test harness's, which takes them into its record
-/// (atomos-testkit's `evidence`).
-pub(super) const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
+/// consoles"): the one name of the record's QEMU part, by which the test
+/// harness takes them into its evidence.
+pub(super) const CONSOLES: &str = atomos_test_record::qemu::CONSOLES;
 
 /// The machines' consoles of the run in `run` -- every `*.serial.log` in
 /// it, its neighbours' in `beside/` with them, and beside each its journal
@@ -903,8 +903,7 @@ pub(super) mod tests {
         // in a directory, a file that is none, a link to a console) and of
         // callers (one that names a directory, one that does not, one whose
         // directory is in the way). Oracle: the copies at the run's paths,
-        // byte for byte, and the variable's one name with the harness's.
-        assert_eq!(super::CONSOLES, atomos_testkit::evidence::CONSOLES);
+        // byte for byte.
         let directory = tempfile::tempdir().expect("a directory");
         let run = directory.path().join("cache/test/a1b2");
         std::fs::create_dir_all(run.join("beside")).expect("made");
