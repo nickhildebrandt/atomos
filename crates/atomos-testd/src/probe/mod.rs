@@ -1300,6 +1300,20 @@ fn said_served(word: &str, service: Service, done: Result<usize, String>) {
     }
 }
 
+/// The claims handed, the claims file's `contents`: every one, which the
+/// prober stands ready for -- it listens on each port a route is let
+/// through on, and crosses a route narrowed to ports on one of them,
+/// whichever of the route's claims the run asks -- and those it asks,
+/// without the ones the run left out, `left_out` (Q-187). A route whose
+/// ports were left out is crossed on a port it lets through all the same,
+/// never on the echo port it drops.
+fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim>) {
+    let (every, _) = crate::claim::read(contents);
+    let mut asked = every.clone();
+    crate::claim::leave_out(&mut asked, left_out);
+    (every, asked)
+}
+
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
@@ -1309,8 +1323,7 @@ fn said_served(word: &str, service: Service, done: Result<usize, String>) {
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn run_handed(handed: &Handed) -> bool {
-    let (mut claims, _) = crate::claim::read(&handed.claims);
-    crate::claim::leave_out(&mut claims, &handed.left_out);
+    let (every, claims) = stood_for_and_asked(&handed.claims, &handed.left_out);
     let prober = handed
         .written
         .clone()
@@ -1325,7 +1338,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             let devices = devices(&handed.devices, &networks, &beyond.tunnels)?;
             Prober::up(
                 sides,
-                &claims,
+                &every,
                 &beyond,
                 (
                     &handed.clock,
@@ -1510,6 +1523,41 @@ mod tests {
         let started = clock.now();
         asked_round(&standing_nowhere(), &claims, &clock, false);
         assert_eq!(clock.now() - started, SETTLING);
+    }
+
+    #[test]
+    fn a_route_whose_ports_were_left_out_is_still_crossed_on_a_port_it_lets_through() {
+        // Requirement: leaving a claim out of a run changes what is asked,
+        // never how another claim is asked (Q-187). Technique: error
+        // guessing from the gateway's breaking test of 2026-12-27, which
+        // left out the route's ports and so crossed private->dmz on the
+        // echo port the route drops. Oracle: the route's own ports, as its
+        // forwards-port claims name them.
+        let claims = "firewall:routes/private->dmz\t4\tfirewall.routes.from:53\troutes\t\
+                      private\tdmz\n\
+                      firewall:port/private->dmz/tcp/22\t4\tfirewall.routes.ports:54\t\
+                      forwards-port\tprivate\tdmz\ttcp/22\n";
+        let (every, asked) =
+            super::stood_for_and_asked(claims, "firewall:port/private->dmz/tcp/22\n");
+        assert_eq!(
+            asked
+                .iter()
+                .map(|claim| claim.id.as_str())
+                .collect::<Vec<_>>(),
+            ["firewall:routes/private->dmz"]
+        );
+        assert_eq!(every.len(), 2);
+        assert_eq!(
+            super::standing::narrowed(&every)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            [(
+                ("private".to_owned(), "dmz".to_owned()),
+                "tcp/22".to_owned()
+            )]
+        );
+        let (every, asked) = super::stood_for_and_asked(claims, "");
+        assert_eq!((every.len(), asked.len()), (2, 2));
     }
 
     #[test]
