@@ -13,6 +13,7 @@ use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
 use anyhow::Error;
+use atomos_test_record::Verdict;
 use atomos_test_world::answer::Speaker;
 
 use super::plan::Failover;
@@ -166,12 +167,20 @@ fn carried_again(
 
 /// Whether the claim the daemon's `line` answers holds, and why not.
 fn holds(line: &str) -> Result<(), String> {
-    match report::answered(line, Speaker::Machine).map(|claim| claim.given) {
-        Some(report::Given::Held) => Ok(()),
-        Some(
-            report::Given::Failed(why) | report::Given::Unbuilt(why) | report::Given::Unjudged(why),
-        ) => Err(why),
-        None => Err(format!("{line:?} is no answer")),
+    let Some(answer) = report::answered(line, Speaker::Machine).map(|claim| claim.answer) else {
+        return Err(format!("{line:?} is no answer"));
+    };
+    match answer.verdict {
+        Verdict::Held => Ok(()),
+        Verdict::Failed
+        | Verdict::NotBuilt
+        | Verdict::Unjudged
+        | Verdict::Unmet
+        | Verdict::NotAsked
+        | Verdict::HeldWhileBroken
+        | Verdict::NotBreakable
+        | Verdict::Invalid
+        | Verdict::Recorded => Err(answer.reason),
     }
 }
 
