@@ -375,3 +375,212 @@ mod browsing {
         }
     }
 }
+
+mod walled {
+    use atomos_config::filtering;
+    use atomos_config::schema::Config;
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_ruleset::evaluation::{Evaluation, Fate, Included, Load, Outcome};
+    use atomos_ruleset::rules::{self, Interval, families, protocols};
+    use atomos_ruleset::space::{Atoms, Boundaries, Dimension};
+
+    use super::super::{Firewall, Walled, rendered, walled};
+
+    /// A router's project: a way out the internet reaches into, and a
+    /// network of its own.
+    const PROJECT: &str = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: \
+                           exposed\n  - name: private\n    range: 192.168.10.0/24\n    vlan: 10\n";
+
+    /// The router of [`PROJECT`], its `dns` block `dns`.
+    fn router(dns: &str) -> Config {
+        atomos_config::recommended::on(
+            PROJECT,
+            &format!(
+                "target: vm\nnetworks:\n  - network: uplink\n  - network: private\n    role: \
+                 provider\n{dns}vault:\n  unlock: hypervisor\n"
+            ),
+        )
+        .expect("the configuration reads")
+    }
+
+    /// The wall's rules on the router, before the addresses it lets
+    /// through.
+    const ASKER: &str = "\t\tmeta skuid \"unbound\" oifname \"uplink\" ";
+
+    /// The wall's last two rules: said, then counted and dropped.
+    fn dropped() -> String {
+        format!(
+            "{ASKER}meta l4proto {{ tcp, udp }} th dport 53 limit rate 10/second burst 20 packets \
+             log prefix \"atomos-in-the-clear unbound.service: \" level warn\n\
+             {ASKER}meta l4proto {{ tcp, udp }} th dport 53 counter name \"clear.unbound\" drop\n"
+        )
+    }
+
+    /// Verifies: REQ-FIREWALL-217. Technique: equivalence partitioning,
+    /// each kind of machine. Oracle: the configuration's own resolvers and
+    /// nft(8)'s grammar of a rule.
+    ///
+    /// A machine that runs its own resolver and has a way out holds the
+    /// resolver's questions to port 53 there to the servers its
+    /// configuration names for it in the clear -- none over TLS, the
+    /// operator's with `tls_name: none` -- and says, counts and drops the
+    /// rest; one with no way out, or no resolver of its own, has no wall.
+    #[test]
+    fn the_resolver_s_way_out_in_the_clear_reaches_the_servers_named_for_it_alone() {
+        let head = "\n\t\t# The resolver's questions to port 53 beyond the house: to the \
+                    servers\n\t\t# its configuration names for it in the clear, and to nobody \
+                    else --\n\t\t# anything else said, ten a second at most, counted and \
+                    dropped.\n";
+        let counted = "\t# What the resolver would have asked in the clear of a server its\n\
+                       \t# configuration does not name.\n\tcounter clear.unbound {\n\t}\n\n";
+        let over_tls = walled(&router("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"));
+        assert_eq!(over_tls.rules, format!("{head}{}", dropped()));
+        assert_eq!(over_tls.counted, counted);
+        let clear = walled(&router(
+            "dns:\n  upstream: [149.112.112.112, 9.9.9.9]\n  tls_name: none\n",
+        ));
+        assert_eq!(
+            clear.rules,
+            format!(
+                "{head}{ASKER}ip daddr {{ 149.112.112.112, 9.9.9.9 }} meta l4proto {{ tcp, udp }} \
+                 th dport 53 accept\n{}",
+                dropped()
+            )
+        );
+        // No way out: nobody is asked beyond the house, and nothing is
+        // held.
+        let alone = atomos_config::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
+             vlan: 10\n    internet: none\n",
+            "target: vm\nnetworks:\n  - network: private\n    role: provider\nvault:\n  unlock: \
+             hypervisor\n",
+        )
+        .expect("the configuration reads");
+        assert_eq!(walled(&alone), Walled::default());
+        // A machine that asks the resolver its network names runs none.
+        let joined = atomos_config::recommended::on(
+            "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n",
+            "target: vm\nnetworks:\n  - network: uplink\n    address: dhcp\n",
+        )
+        .expect("the configuration reads");
+        assert_eq!(walled(&joined), Walled::default());
+        assert!(filtering::walled(&joined).is_none());
+    }
+
+    /// The router's ruleset, as its step writes it, and its evaluation.
+    fn evaluated(config: &Config) -> (String, Evaluation) {
+        let step = Firewall
+            .steps(config, &Generated::default())
+            .expect("its steps, the proof before the version among them")
+            .remove(0);
+        let text = rendered(&step).expect("rendered");
+        let ruleset = rules::read(&text).expect("it reads");
+        let handshakes = step.inputs.get("handshakes").cloned().unwrap_or_default();
+        let evaluation = Evaluation::new(
+            &ruleset,
+            &[
+                (
+                    filtering::HANDSHAKE_LIMITS,
+                    Included::Declarations(&handshakes),
+                ),
+                (atomos_feeds::floor::SETS, Included::Elements(Vec::new())),
+            ],
+            &Boundaries {
+                names: vec!["uplink".to_owned(), "private".to_owned()],
+                intervals: [0x0909_0909, 0x9570_7070]
+                    .map(|address| (Dimension::Ipv4Destination, Interval::of(address)))
+                    .into(),
+                accounts: vec!["root".to_owned()],
+            },
+        )
+        .expect("modelled");
+        (text, evaluation)
+    }
+
+    /// The fates of what the machine sends, by `owner`'s socket, out by
+    /// `on`, over `protocol` to `address` on `port` -- IPv4's, which an
+    /// address of IPv4 is -- in every state of the sets and below the
+    /// limits.
+    fn fates(
+        evaluation: &Evaluation,
+        (owner, on, protocol, address, port): (&str, &str, u128, u128, u128),
+    ) -> Vec<Outcome> {
+        let space = evaluation.space();
+        let point = |dimension, value| space.covering(dimension, &[Interval::of(value)]);
+        let class = space
+            .everything()
+            .narrowed(
+                Dimension::SocketUser,
+                &Atoms::only(space.size(Dimension::SocketUser), space.account(owner)),
+            )
+            .narrowed(Dimension::OutputInterface, &space.matching(on))
+            .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+            .narrowed(Dimension::Protocol, &point(Dimension::Protocol, protocol))
+            .narrowed(
+                Dimension::Ipv4Destination,
+                &point(Dimension::Ipv4Destination, address),
+            )
+            .narrowed(
+                Dimension::DestinationPort,
+                &point(Dimension::DestinationPort, port),
+            );
+        evaluation.sending(&class, Load::Within)
+    }
+
+    /// Verifies: REQ-FIREWALL-217, REQ-FIREWALL-2. Technique: equivalence
+    /// partitioning by each of the wall's tests, over UDP and TCP. Oracle:
+    /// the configuration's own resolvers.
+    ///
+    /// As the kernel decides it, what the resolver's account
+    /// sends to port 53 out by the way out to a server its configuration
+    /// does not name is dropped at the wall, and nothing else is: the
+    /// servers it names, another account's questions, the house, and the
+    /// resolvers' port over TLS -- through the router's whole ruleset by
+    /// the proof's evaluation, the output hook followed (decision 0309,
+    /// amended 2026-12-26).
+    #[test]
+    fn the_wall_drops_the_resolver_s_question_to_a_server_it_was_not_told_and_nothing_else() {
+        let quad9 = 0x0909_0909;
+        let root_server = 0xc629_0004; // a.root-servers.net, 198.41.0.4
+        let (text, over_tls) = evaluated(&router("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"));
+        let (_, in_the_clear) = evaluated(&router(
+            "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
+        ));
+        let at_the_wall = |evaluation: &Evaluation, outcomes: &[Outcome]| {
+            !outcomes.is_empty()
+                && outcomes.iter().all(|outcome| match &outcome.fate {
+                    Fate::Dropped(place) => evaluation.rule(place).is_some_and(|rule| {
+                        rule.text.ends_with("counter name \"clear.unbound\" drop")
+                    }),
+                    Fate::Accepted | Fate::Proxied(_) => false,
+                })
+        };
+        let left = |outcomes: &[Outcome]| {
+            !outcomes.is_empty()
+                && outcomes
+                    .iter()
+                    .all(|outcome| outcome.fate == Fate::Accepted)
+        };
+        for protocol in [protocols::UDP, protocols::TCP] {
+            for evaluation in [&over_tls, &in_the_clear] {
+                // A server nobody named: dropped at the wall.
+                let asked = fates(evaluation, ("unbound", "uplink", protocol, root_server, 53));
+                assert!(at_the_wall(evaluation, &asked), "{asked:?}\n{text}");
+                // Another account, the house, and TLS's port: let through.
+                for sent in [
+                    ("root", "uplink", protocol, root_server, 53),
+                    ("unbound", "private", protocol, root_server, 53),
+                    ("unbound", "uplink", protocol, quad9, 853),
+                ] {
+                    assert!(left(&fates(evaluation, sent)), "{sent:?}\n{text}");
+                }
+            }
+            // The resolvers named in the clear: let through where they are
+            // asked so, dropped where they are asked over TLS.
+            let named = ("unbound", "uplink", protocol, quad9, 53);
+            assert!(left(&fates(&in_the_clear, named)));
+            assert!(at_the_wall(&over_tls, &fates(&over_tls, named)));
+        }
+    }
+}
