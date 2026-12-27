@@ -235,6 +235,7 @@ Each held entry's own impact:
 | [`vulnerable-package`](vulnerable-package.md) | high, where nothing weighed it; the step weighs it as its most severe vulnerability's rating on the machine, a weight `risk::judged` keeps |
 | [`software-against-principles`](software-against-principles.md) | medium |
 | [`processor-vulnerable`](processor-vulnerable.md) | high |
+| [`supplier-document-unassessed`](supplier-document-unassessed.md) | high |
 
 ## Acknowledging a finding
 
@@ -468,3 +469,4 @@ space of the identifiers here.
 | [`malicious-component`](malicious-component.md) | security | The image holds malicious code | refused | -- |
 | [`vulnerabilities-of-little-weight`](vulnerabilities-of-little-weight.md) | security | Vulnerabilities the image holds weigh little on this machine | information | -- |
 | [`component-unmaintained`](component-unmaintained.md) | security | A component of the image is unmaintained, or its maintainers give notice | information | -- |
+| [`supplier-document-unassessed`](supplier-document-unassessed.md) | security | A supplier's document holds part of the image from the advisory step | held until acknowledged | document, by the copy and where the configuration names it -- `/usr/local/bin/shop vendor/shop.cdx.json` |
