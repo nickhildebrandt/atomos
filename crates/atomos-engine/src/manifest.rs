@@ -970,7 +970,7 @@ pub(crate) mod tests {
     #[test]
     fn a_step_is_recorded_as_from_the_cache_or_not_whatever_the_reason_it_ran() {
         use crate::miss::{Miss, Outcome};
-        let step = |outcome| super::Step {
+        let step = |outcome: Outcome| super::Step {
             module: "files",
             summary: "Write files".to_owned(),
             key: "1".to_owned(),
