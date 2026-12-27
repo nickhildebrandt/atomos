@@ -53,7 +53,7 @@ use crate::call::{
 };
 use crate::dconf::{self, Databases};
 use crate::schemas::{self, Schema};
-use crate::settings::{self, Snapshot};
+use crate::settings::{self, Direction, Snapshot};
 use crate::{caller, say, trash};
 
 /// The portal's name on the bus.
@@ -117,6 +117,9 @@ pub struct Places {
     pub schemas: PathBuf,
     /// The desktops `XDG_CURRENT_DESKTOP` names, in order.
     pub desktops: Vec<String>,
+    /// The way the session's language is written, which side of a header
+    /// bar is its right.
+    pub direction: Direction,
     /// `$XDG_DATA_HOME`, whose `Trash` is the person's.
     pub data: PathBuf,
     /// The processes' files, `/proc`.
@@ -546,5 +549,5 @@ fn taken(
     }
     *before = now;
     let desktops: Vec<&str> = places.desktops.iter().map(String::as_str).collect();
-    Snapshot::of(schemas, &databases, &desktops)
+    Snapshot::of(schemas, &databases, &desktops, places.direction)
 }

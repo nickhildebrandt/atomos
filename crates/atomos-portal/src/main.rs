@@ -15,6 +15,7 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::dconf;
 use atomos_portal::say;
 use atomos_portal::service::{NAME, PATIENCE, Places, Portal};
+use atomos_portal::settings::Direction;
 
 /// `RequestName`'s `DO_NOT_QUEUE`: the name now, or not at all.
 const DO_NOT_QUEUE: u32 = 4;
@@ -126,6 +127,7 @@ fn places() -> Places {
             .filter(|desktop| !desktop.is_empty())
             .map(str::to_owned)
             .collect(),
+        direction: Direction::of_environment(|name| std::env::var(name).ok()),
         data: directory("XDG_DATA_HOME", ".local/share"),
         processes: PathBuf::from("/proc"),
     }

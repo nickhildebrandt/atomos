@@ -891,6 +891,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-label-colour",
+ "atomos-portal",
  "atomos-testkit",
  "atomos-xml",
  "gtk4",
