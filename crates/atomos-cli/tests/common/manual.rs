@@ -321,7 +321,17 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
         .expect("a listing's project has a name");
     let project = at.join(name);
     std::fs::create_dir_all(&project).expect("the project's directory");
-    let arguments = ["init", "--mail", "you@example.org", "--people", "1"];
+    let arguments = [
+        "init",
+        "--mail",
+        "you@example.org",
+        "--people",
+        "1",
+        "--organisation",
+        "Example Workshop",
+        "--title",
+        "My first atomos image",
+    ];
     let ran = reader(super::released::alone(), &project, home)
         .args(arguments)
         .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))

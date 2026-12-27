@@ -110,7 +110,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         &[
             Example {
                 does: "Make a project in this directory, for one person.",
-                line: "atomos init --mail you@example.org --people 1",
+                line: "atomos init --mail you@example.org --people 1 --organisation \"Example Workshop\" --title \"My first atomos image\"",
                 runs: Runs::InOrder,
             },
             Example {
@@ -425,7 +425,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         "atomos init",
         &[Example {
             does: "Make a project in this directory, for one person.",
-            line: "atomos init --mail you@example.org --people 1",
+            line: "atomos init --mail you@example.org --people 1 --organisation \"Example Workshop\" --title \"My first atomos image\"",
             runs: Runs::InOrder,
         }],
     ),

@@ -56,7 +56,7 @@ files:
 ```console,ignore
 $ mkdir first-image
 $ cd first-image
-$ atomos init --mail you@example.org --people 1
+$ atomos init --mail you@example.org --people 1 --organisation "Example Workshop" --title "My first atomos image"
 ...
 ```
 
@@ -64,7 +64,11 @@ $ atomos init --mail you@example.org --people 1
 each of them with it, so that whoever reads the list knows whom to ask.
 `--people` is how many people work from the project's site -- here you
 alone. atomos weighs what an outage costs by it, and only you know it, so
-every site states it.
+every site states it. `--organisation` and `--title` are what the document
+of every release says first: the organisation the project is of, as it
+names itself, and what the project is for a reader. They are facts only you
+know, so the project states them, and atomos builds no image of a project
+that leaves them out.
 
 First, `atomos init` asks whether the project's images may take what is not
 free: processor microcode, the firmware most wireless, graphics and audio

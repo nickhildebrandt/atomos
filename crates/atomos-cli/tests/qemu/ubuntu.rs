@@ -906,6 +906,7 @@ fn init() -> String {
         "{PERSON}WorkingDirectory={HOME}/first-image\n\
          ExecStart={HOME}/typist {HOME}/recovery-key 300 true \"{PASSPHRASE}\" \"{PASSPHRASE}\" -- \
          {INSTALLED}/atomos init --mail you@example.org --people 1 \
+         --organisation \"Example Workshop\" --title \"My first atomos image\" \
          --recovery-key-file {HOME}/recovery-key\n\
          ExecStart=/usr/bin/install -m 0644 {PAYLOAD}/first-image.atomos.yaml \
          first-image.atomos.yaml\n"
