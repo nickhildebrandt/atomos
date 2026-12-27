@@ -466,17 +466,17 @@ pub fn configured(stated: &[(String, String)], remaps: Option<&Remaps>) -> Vec<S
 pub fn anew(messages: &str) -> Result<Vec<String>, Error> {
     let mut names = Vec::new();
     for line in messages.lines().filter(|line| !line.trim().is_empty()) {
-        let message: serde_json::Value =
-            serde_json::from_str(line).map_err(|source| Error::Message {
+        let message: atomos_json::Value =
+            atomos_json::from_str(line).map_err(|source| Error::Message {
                 line: line.to_owned(),
                 why: atomos_error::said(&source),
             })?;
         let artefact =
-            message.get("reason").and_then(serde_json::Value::as_str) == Some("compiler-artifact");
-        let fresh = message.get("fresh").and_then(serde_json::Value::as_bool);
+            message.get("reason").and_then(atomos_json::Value::as_str) == Some("compiler-artifact");
+        let fresh = message.get("fresh").and_then(atomos_json::Value::as_bool);
         let name = message
             .pointer("/target/name")
-            .and_then(serde_json::Value::as_str);
+            .and_then(atomos_json::Value::as_str);
         if let (true, Some(false), Some(name)) = (artefact, fresh, name)
             && !names.iter().any(|known| known == name)
         {
@@ -784,12 +784,12 @@ fn target_directory(cargo: &Program) -> Result<PathBuf, Error> {
             .clone()
             .args(["metadata", "--format-version", "1", "--no-deps", "--locked"]);
     let said = answered(&metadata)?;
-    let read: serde_json::Value = serde_json::from_str(&said).map_err(|source| Error::Message {
+    let read: atomos_json::Value = atomos_json::from_str(&said).map_err(|source| Error::Message {
         line: said.clone(),
         why: atomos_error::said(&source),
     })?;
     read.get("target_directory")
-        .and_then(serde_json::Value::as_str)
+        .and_then(atomos_json::Value::as_str)
         .map(PathBuf::from)
         .ok_or_else(|| Error::Unanswered {
             program: metadata.said(),
