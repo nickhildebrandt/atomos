@@ -532,6 +532,9 @@ imports buffers is not offered there.
 | `wp_presentation` | 2 | every connection | always |
 | `wp_viewporter` | 1 | every connection | always |
 | `wp_fractional_scale_manager_v1` | 1 | every connection | always |
+| `wp_single_pixel_buffer_manager_v1` | 1 | every connection | always |
+| `wp_alpha_modifier_v1` | 1 | every connection | always |
+| `atomos_motion_manager_v1` | 1 | every connection | always |
 | `zwp_primary_selection_device_manager_v1` | 1 | every connection | always |
 | `zwp_text_input_manager_v3` | 1 | every connection | always |
 | `zwp_linux_dmabuf_v1` | 5 | every connection | where a GPU imports buffers (version 3 where its device is not known) |
@@ -611,7 +614,7 @@ each request on an object the client holds with arguments of any value,
 and the compositor's acts between them; the oracle is the server's --
 served or a protocol error of an interface the client holds, never a
 panic -- and a second client still served. Pure checks inside have their
-own: `check_viewport`, `read_activation_token`.
+own: `check_viewport`, `check_motion_request`, `read_activation_token`.
 
 **What this slice found and left.**
 
@@ -620,7 +623,7 @@ own: `check_viewport`, `read_activation_token`.
 | P-1 | **wayland-backend panics when a request's handler sends a destructor event on the object that request makes** (`common_poll.rs:284`: the object's data is set after the handler returns). A feedback past its quota answered with `discarded` at once ended the compositor. | `wayland-backend` 0.3.17 | The quota ends the client with `wl_display.no_memory` instead; no handler of the crate ends an object in the request that makes it. A defect of the backend, beside D-1, for its adoption (M22.5's later slice). |
 | P-2 | **GTK 4 cannot be a layer surface without gtk4-layer-shell**, which interposes libwayland's symbols, is version 1.0.4 in trixie (session lock only from 1.1), and is installed on no build host. The shell's lane chose role-placed `xdg_toplevel`s, placed by the window-management lane by their connection's role. | the shell, M22.12, M22.13 | **Changed 2026-12-23** (the owner, 02:51, D-20261223-0251-2: atomos need not support it, since GNOME does not either): the compositor offers no layer shell. Its protocol, its XML and generated code, the module, the privilege, the fuzz targets and the tests went with the block layershellout; the shell's parts stay role-placed toplevels. |
 | P-3 | **The lock client, GTK, has the same limit**: `ext_session_lock_surface_v1` needs gtk4-layer-shell 1.1. | M22.11 | The lock is served to the specification; the login lane's recommendation, a Lock-role client that locks through the protocol and draws in role-placed toplevels, is M22.11's. |
-| P-4 | **Not yet served from the row**: cursor-shape (its XML names the tablet's tool, `zwp_tablet_tool_v2`, whose protocol is not pinned yet), fifo, commit-timing, linux-drm-syncobj, single-pixel-buffer, linux-dmabuf, tearing-control, idle-inhibit, and wayland-backend's adoption (D-1, D-2). | M22.5 | The row's later slices. |
+| P-4 | **Not yet served from the row**: cursor-shape (its XML names the tablet's tool, `zwp_tablet_tool_v2`, whose protocol is not pinned yet), fifo, commit-timing, linux-drm-syncobj, linux-dmabuf, tearing-control, idle-inhibit, and wayland-backend's adoption (D-1, D-2). | M22.5 | The row's later slices. |
 
 ## 8. A client that stops answering (M22.283)
 

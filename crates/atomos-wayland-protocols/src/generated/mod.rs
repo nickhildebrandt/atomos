@@ -50,3 +50,12 @@ pub mod security_context;
 
 /// The protocol `wp_primary_selection_unstable_v1`.
 pub mod primary_selection;
+
+/// The protocol `single_pixel_buffer_v1`.
+pub mod single_pixel_buffer;
+
+/// The protocol `alpha_modifier_v1`.
+pub mod alpha_modifier;
+
+/// The protocol `atomos_motion_v1`.
+pub mod atomos_motion;
