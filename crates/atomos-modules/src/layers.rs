@@ -30,7 +30,7 @@
 //!
 //! How much memory that is, only the machine knows: `atomos-init` works the
 //! floor and the workload's bounds out of the memory at every start and lays
-//! them over the two slices (`atomos_init::layers`). There is no field:
+//! them over the two slices (`atomos_init_interface::layers`). There is no field:
 //! the rule is the same on every machine, and a machine with nothing above
 //! the base has an empty workload slice.
 

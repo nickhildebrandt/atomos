@@ -13,17 +13,14 @@
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{Device, Tpm};
+// The image's signature of PCR 11 and its PCR public key, as `atomos-init`
+// hands them on.
+use atomos_init_interface::policy::{KEY as POLICY_KEY, SIGNATURE};
 use atomos_signer::message;
 use atomos_signer::protocol::{Answer, BootStart, Curve, KeyPublic, Request};
 use atomos_tpm::key::{self, KeyBlob};
 use atomos_tpm::parent;
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
-
-/// The image's signature of PCR 11, as `atomos-init` hands it on.
-const SIGNATURE: &str = atomos_init::policy::FILES[0];
-
-/// The image's PCR public key, as `atomos-init` hands it on.
-const POLICY_KEY: &str = atomos_init::policy::FILES[1];
 
 /// The machine the operations are done on: its TPM, the root its files
 /// are read under, and the boot it runs.
@@ -136,7 +133,9 @@ impl Machine {
                 signature,
             } => {
                 let pcr_11 = tpm
-                    .pcrs(&atomos_tpm::policy::pcrs(atomos_init::sealed_key::POLICED))
+                    .pcrs(&atomos_tpm::policy::pcrs(
+                        atomos_init_interface::sealed_key::POLICED,
+                    ))
                     .map_err(atomos_tpm::Error::from)?;
                 let signed = SignedPolicy::read(&signature, moment.key(), pcr_11.first())?;
                 Ok(Answer::Signed(key::sign(
@@ -152,9 +151,9 @@ impl Machine {
     }
 
     /// Where `atomos-init` handed on `file`, one of
-    /// `atomos_init::policy::FILES`.
+    /// [`atomos_init_interface::policy::FILES`].
     fn handed(&self, file: &str) -> PathBuf {
-        self.root.join(atomos_init::policy::TO).join(file)
+        self.root.join(atomos_init_interface::policy::TO).join(file)
     }
 
     /// The bytes of `path`, a file of the moment's: at most what the
@@ -233,7 +232,7 @@ mod tests {
     /// `5a...`, where `booted` -- and whose TPM refuses every connection.
     fn machine(key: bool, booted: bool) -> (Machine, tempfile::TempDir, std::os::fd::OwnedFd) {
         let root = atomos_testkit::shallow::directory("signer").expect("a directory");
-        let handed = root.path().join(atomos_init::policy::TO);
+        let handed = root.path().join(atomos_init_interface::policy::TO);
         std::fs::create_dir_all(&handed).expect("a directory");
         if key {
             std::fs::write(
