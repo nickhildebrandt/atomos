@@ -1,0 +1,2113 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ro`:
+# 2108 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-e %B %Y
+360,1024	%-e %b_%R
+360	%-e %b_%R:%S
+360	%-e %b_%l:%M %p
+360	%-e %b_%l:%M:%S %p
+360	%A %-e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %-e %b_%R
+360	%a %-e %b_%R:%S
+360	%a %-e %b_%l:%M %p
+360	%a %-e %b_%l:%M:%S %p
+360,800	%a %H:%M
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360	%d
+360,980	%d %%
+360,800	%d %b %H:%M
+360,800	%d %b %Y
+360,890	%d de fișiere fără stea
+360,890	%d de fișiere mutate în gunoi
+360,980	%d de fundaluri eliminate
+360,800	%d dpi
+360,800	%d dpi (ciornă)
+360,800	%d dpi (prestabilit)
+360,800	%d dpi (rezoluție înaltă)
+360,890	%d fișier mutat în gunoi
+360,890	%d fișiere fără stea
+360,890	%d fișiere mutate în gunoi
+360,980	%d fundal eliminat
+360,980	%d fundaluri eliminate
+360	%d-bit
+360	%d-biți
+360	%d-de-biți
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%e %b
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Text
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (nou)
+360,1050	%s / %s
+360,870	%s de minute
+360,870	%s de ore
+360,870	%s de ore în urmă
+360,870	%s de ore înainte
+360,870	%s de zile
+360,870	%s minut
+360,870	%s minute
+360,870	%s ore
+360,870	%s ore în urmă
+360,870	%s ore înainte
+360,870	%s oră
+360,870	%s oră în urmă
+360,870	%s oră înainte
+360,870	%s zi
+360,870	%s zile
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Sună din nou la %s
+360	%u din %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%us%uz
+360,800	%uz%02uh
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minut
+360,870	10 minute
+360,800	10s
+360,870	15 m
+360,870	15 minute
+360	16 biți
+360,870	2 m
+360,870	20 de minute
+360,870	3 m
+360,870	30 de minute
+360,870	30 m
+360	32 biți
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minute
+360	64 biți
+360	8 biți
+360,720	<b>Doar citire</b> — Comanda s-a terminat
+360,720	<b>Doar citire</b> — Comanda s-a terminat cu codul %i
+360,720	<b>Nu s-a putut porni</b> — %s
+360	=
+360	A apărut o eroare la conversia codării, prin urmare s-a utilizat un caracter de rezervă.
+360,890	A apărut o eroare la copierea fișierului în %s.
+360,890	A apărut o eroare la mutarea fișierului în %s.
+360,960	A intervenit o eroare la extragerea fișierelor.
+360,960	A intervenit o eroare la testarea arhivei.
+360,960	A intervenit o eroare la ștergerea fișierelor din arhivă.
+360,870	A sunat ceasul
+360,980	AM / _PM
+360	AND cu biți
+360	AND cu biți este definit doar pentru numere întregi pozitive și zero
+360,960	ARHIVĂ
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,980	A_jutor
+360	Abaterea standard a eșantionului
+360	Abaterea standard a populației
+360,960	Acasă
+360	Accelerația Pământului
+360,890	Accesează și organizează fișiere
+360,1024	Accesibilitate
+360,890	Aceasta va deschide separat %d de ferestre.
+360,890	Aceasta va deschide separat %d de file și de ferestre.
+360,890	Aceasta va deschide separat %d de file.
+360,890	Aceasta va deschide separat %d ferestre.
+360,890	Aceasta va deschide separat %d file și ferestre.
+360,890	Aceasta va deschide separat %d file.
+360,890	Aceasta va deschide separat o fereastră.
+360,890	Aceasta va deschide separat o filă și o fereastră.
+360,890	Aceasta va deschide separat o filă.
+360	Această acțiune nu poate fi anulată
+360,890	Acest loc nu pare a fi un dosar.
+360	Acri
+360,800	Act_ualizează
+360	Activează fragmentele
+360,800	Activează reactualizarea _lină
+360,870	Activează soneria
+360,980	Activează sunetul
+360	Activează utilizarea fragmentelor înregistrate cu GtkSourceView din interiorul editorului de text.
+360,800	Activează înregistrarea sunetului
+360	Activează/Dezactivează suprascrierea
+360,800	Activează/dezactivează actualizarea lină
+360	Activități
+360,1050	Actualizată acum
+360,1050	Actualizată acum %d de luni.
+360,1050	Actualizată acum %d de minute.
+360,1050	Actualizată acum %d de ore.
+360,1050	Actualizată acum %d de săptămâni.
+360,1050	Actualizată acum %d de zile.
+360,1050	Actualizată acum %d luni.
+360,1050	Actualizată acum %d lună.
+360,1050	Actualizată acum %d minut.
+360,1050	Actualizată acum %d minute.
+360,1050	Actualizată acum %d ore.
+360,1050	Actualizată acum %d oră.
+360,1050	Actualizată acum %d săptămâni.
+360,1050	Actualizată acum %d săptămână.
+360,1050	Actualizată acum %d zi.
+360,1050	Actualizată acum %d zile.
+360,800,1050	Actualizează
+360,890	Actualizează afișarea
+360,800	Actualizează lista de aparate
+360,1050	Acum
+360,780	Acum %d an
+360,780	Acum %d ani
+360,780	Acum %d de ani
+360,780	Acum %d de luni
+360,780	Acum %d de săptămâni
+360,780	Acum %d de zile
+360,780	Acum %d luni
+360,780	Acum %d lună
+360,780	Acum %d săptămâni
+360,780	Acum %d săptămână
+360,780	Acum %d zi
+360,780	Acum %d zile
+360	Acum %u an
+360	Acum %u ani
+360	Acum %u de ani
+360	Acum o oră
+360	Acum un an
+360,890	Acțiuni
+360,960	Adaugă
+360,960	Adaugă fișiere
+360,960	Adaugă fișiere la arhiva specificată și părăsește programul
+360,960	Adaugă fișiere la arhivă
+360,960	Adaugă fișierele cerând numele arhivei și ieși
+360	Adaugă funcția
+360,870	Adaugă o _sonerie
+360,870	Adaugă o sonerie
+360	Adaugă o unitate la numărul de sub cursor
+360,870	Adaugă un ceas global
+360,780	Adaugă înregistrări
+360,800	Administrarea documentelor
+360	Administrator
+360,960	Administrator de arhive
+360,800	Adormit
+360	Adunare [+]
+360,890	Afișare conținut
+360,890	Afișare tip grilă
+360,890	Afișare tip listă
+360,890	Afișarea prestabilită a dosarelor
+360,960	Afișează calea
+360,890	Afișează calea completă a dosarului actual
+360,890	Afișează calea completă a dosarului personal
+360,960	Afișează coloana de cale în fereastra principală.
+360,960	Afișează coloana de dimensiune în fereastra principală.
+360,960	Afișează coloana de timp în fereastra principală.
+360,960	Afișează coloana de tip în fereastra principală.
+360,720,780,800,870,1050	Afișează informații despre versiune și închide
+360,800	Afișează memorie și swap în unități CEI
+360,980	Afișează nume posibile pentru panouri și apoi închide fereastra
+360	Afișează număru_l rândului
+360,980	Afișează numărul versiunii
+360,800	Afișează o grilă
+360,870	Afișează ora pentru diferite orașe de pe glob
+360,960	Afișează timpul
+360,960	Afișează tipul
+360	Afișează vederea de _ansamblu
+360,960	Afișează versiunea
+360	Afișează versiunea de lansare
+360,960	Afișează vizualizarea arbore a dosarelor în panoul lateral
+360	Afișează zerouri după virgulă
+360,800	Ajut_or
+360,800	Ajutor
+360	Ald
+360,800	Alege camera
+360	Alege nr. de argumente
+360,800	Alege o culoare pentru „%s”
+360,980	Alege o fotografie
+360,870	Alege timpul
+360,980	Alege un difuzor
+360,870	Alegere rapidă
+360	Alineat
+360	Alineat _automat
+360	Alineat automat
+360	Alineat automat pentru noile rânduri copiind alineatul rândului precedent.
+360,800	Alocată folosită
+360,800	Alocată nefolosită
+360,800	Alte acțiuni
+360	Alte tipuri de documente
+360	Amd
+360	Amortizare dublu-regresivă
+360	Amortizare liniară
+360	Amortizare prin metoda sumei cifrelor anilor („SOFTY”)
+360,890,980	An_ulează
+360,890	An_ulează copierea
+360,890	An_ulează copierea a %d de elemente
+360,890	An_ulează copierea a %d elemente
+360,890	An_ulează copierea unui element
+360,890	An_ulează crearea dosarului
+360,890	An_ulează duplicarea
+360,890	An_ulează duplicarea a %d de elemente
+360,890	An_ulează duplicarea a %d elemente
+360,890	An_ulează duplicarea unui element
+360,890	An_ulează mutarea
+360,890	An_ulează mutarea a %d de elemente
+360,890	An_ulează mutarea a %d elemente
+360,890	An_ulează mutarea unui element
+360,890	An_ulează mutarea în coșul de gunoi
+360,890	An_ulează redenumirea
+360	Ani
+360	Ani lumină
+360,1050	Antonio Marin <gnmer.6qxyg@slmail.me>
+360,780	Anul trecut
+360,960	Anul_ează
+360,890	Anulat
+360,800,890,1024	Anulează
+360	Anulează comanda precedentă
+360,980	Anulează căutarea
+360	Anulează și Repetă
+360,800	Aparatul de la care se efectuează scanarea
+360	Aplicația va reveni la sesiunea precedentă când este pornită
+360,720	Aplicație
+360	Aplică configurările utilizând modelines, editorconfig sau valori prestabilite rezonabile
+360,870	Apune
+360,960	Ara_tă fișierele
+360,890	Aranjare prestabilită
+360,890	Aranjează
+360,800	Arată Memorie în IEC
+360,800	Arată Memorie și Swap în IEC
+360,800	Arată _dependențele
+360,890	Arată _toate filele
+360,800	Arată _totalurile rețelei în biți
+360,720,780,800,870,890,960,980,1050	Arată ajutorul
+360,960	Arată bara laterală
+360,960	Arată ca un d_osar
+360,800	Arată dependențele procesului în formă ierarhică
+360,800	Arată fila Procese
+360,800	Arată fila Resurse
+360,800	Arată fila Sisteme de fișiere
+360,800	Arată graficele pentru CPU, Memorie, Rețea și Disc sub formă de curbe Bezier
+360,980	Arată informații despre sistem
+360	Arată marginea din d_reapta
+360	Arată marginea din dreapta
+360,800	Arată memoria în IEC
+360,800	Arată memoria în scara logaritmică
+360	Arată numărul rândului
+360,890	Arată panoul lateral
+360,720,780,800,870,890,960,980,1050	Arată preferințele
+360,800	Arată procesele
+360,1050	Arată prognoza și condițiile meteorologice
+360,800	Arată resursele
+360,800	Arată scurtăturile
+360,800	Arată sistemele de fișiere
+360,960	Arată toate _fișierele
+360,720,890	Arată toate filele
+360,800	Arată totalurile în biți
+360,800	Arată un grafic cu zone suprapuse pentru procesor
+360	Arată vederea de ansamblu
+360,800	Arată versiunea
+360,890	Arată versiunea programului.
+360,800	Arată viteza rețelei mă_surată în biți
+360,800	Arată viteza rețelei în biți
+360,720	Arată în _Fișiere
+360,890	Arată/Ascunde Fișierele ascunse
+360,890	Arată/Ascunde Panoul lateral
+360	Arată/Ascunde cursorul
+360,800	Arată/Ascunde grila
+360	Arccosinus
+360	Arccosinus hiperbolic
+360	Arccosinus hiperbolic este nu este definit pentru valori mai mici decât unu
+360	Arccosinus nu este definit pentru valori din afara intervalului [-1, 1]
+360	Arcsinus
+360	Arcsinus hiperbolic
+360	Arcsinus nu este definit pentru valori din afara intervalului [-1, 1]
+360	Arctangenta hiperbolică nu este definită pentru valori în afara intervalului [-1, 1]
+360	Arctangenta nu este definită pentru valorile i și -i
+360	Arctangentă
+360	Arctangentă hiperbolică
+360	Argumentul complex
+360	Argumentul nu este definit pentru zero
+360,960	Arhiva nu a fost găsită
+360,960	Arhivează
+360,960	Arhivă _nouă
+360,960	Arhivă nouă
+360	Arie
+360	Asocieri taste
+360	Asocierile de taste de utilizat în aplicație.
+360,980	Aspect
+360	Atmosferă standard
+360	Atmosferă standard,atmosferă standard,Atm,atm
+360	Atomic și Nuclear
+360,780	Audio;Application;Record;Înregistrare;
+360	Autentificare
+360	Automat pe un rând nou
+360	Automat pe un rând nou (Alt+W)
+360	Automat pe un rând nou Activ/Inactiv
+360,800	Automată
+360,800	Avertizează înainte de a termina forțat procesele
+360,800	Avertizează înainte de a termina sau _forța oprirea proceselor
+360,800	Azi %H:%M
+360	Așteaptă
+360,980	Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Fundal;Imagine de fundal;Ecran;Birou;Stil;Luminos;Întunecos;Întunecat;Aspect;
+360	Bar,bar
+360	Bara de sus
+360	Bari
+360,980	Baterie
+360	Bază numerică
+360	Binar
+360,870	Bip-Bip
+360	Biți
+360,980	Bluetooth
+360,980	Bluetooth oprit
+360,870	Bogdan Mințoi\nFlorentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\nAntonio Marin
+360,780	Bogdan Mințoi 2014\nFlorentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>, 2019-2020\nDaniel Șerbănescu <daniel [at] serbanescu [dot] dk>, 2019-2021
+360,1050	Bun venit în Vremea!
+360,720	COMANDĂ
+360,800	CPU
+360,800	CPU%d
+360	C_alculează
+360,960	C_reează
+360,980	Cablu neconectat
+360	Cabluri
+360,800	Cache %s
+360	Calculator
+360	Calculator este o aplicație care rezolvă ecuații matematice. Deși la început pare a fi un calculator simplu care deține doar operațiile aritmetice de bază, se poate trece la modul Avansat, Financiar sau Programare pentru a găsi niște caracteristici surprinzătoare.
+360	Calculatorul Avansat permite multe operații, inclusiv: logaritmi, factoriale, funcții trigonometrice și hiperbolice, împărțirea care dă restul, numere complexe, generare de numere aleatorii și descompunere în factori primi.
+360	Calculează amortizarea liniară a unui activ pentru o perioadă. Metoda liniară de amortizare împarte costul amortizabil în mod egal pe durata de viață utilă a unui activ. Durata de viață utilă este numărul de perioade, de obicei ani, în care un activ este amortizat.
+360	Calculează dobânda periodică necesară pentru a crește o investiție la o valoare viitoare, pe parcursul numărului de perioade de capitalizare.\u{20}
+360	Calculează indemnizația de amortizare pe un activ pentru o anumită perioadă de timp, utilizând metoda balanței dublu-declin.
+360	Calculează indemnizația de amortizare pe un activ pentru o anumită perioadă de timp, utilizând metoda sumei cifrelor anilor („SOFTY”). Această metodă de amortizare accelerează rata amortizării, astfel încât amortizarea este mai rapidă la începutul perioadei și mai lentă la sfârșit. Durata de viață utilă este numărul de perioade, de obicei ani, în care un activ este amortizat.\u{20}
+360	Calculează numărul de perioade de compunere necesar pentru a crește o investiție de valoarea actuală la o valoare viitoare, la o rată fixă a dobânzii pe perioada de compunere.
+360	Calculează numărul de perioade de plată care sunt necesare într-o perioadă de anuitate obișnuită, pentru a acumula o valoare viitoare, cu o dobândă periodică.
+360	Calculează prețul de revânzare al unui produs pe baza costului produsului și a marjei de profit brut dorite.
+360	Calculează rezultatul
+360	Calculează suma plății periodice a unui împrumut, unde plățile se efectuează la sfârșitul fiecărui interval de plată.
+360	Calculează valoare viitoare a unei investiții bazându-se pe o serie de plăți egale cu o rată periodică a dobânzii peste numărul de perioade de plată din termen.
+360	Calculează valoarea actuală a unei investiții, pe baza plăților regulate și a ratei dobânzii periodice, ținând cont de numărul de perioade de plată până la termen.
+360,800	Calitate
+360	Calorii
+360,800	Camera
+360,870	Cameră intimă
+360,780	Canal audio
+360,800	Canal de așteptare
+360,780	Canale disponibile
+360,800	Cantitatea de date din grafice
+360	Caracter
+360,720	Caractere
+360,720	Caractere _personalizate
+360	Caractere neacceptate detectate
+360	Caractere personalizate
+360	Caractere, fără spații
+360,980	Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Microfon;Căști;Volum;Balansat;Echilibru;
+360,720,800,890,960,980	Caută
+360	Caută codări
+360	Caută documente
+360	Caută documente după nume
+360,870	Caută orașe
+360,800	Caută procesele și utilizatorii
+360,720	Caută textul
+360,1050	Caută un oraș
+360,1050	Caută un oraș sau o țară
+360,980	Caută un șir
+360,980	Caută în Preferințe
+360	Caută în document
+360,890	Caută în dosarul actual
+360,720	Caută în terminal
+360	Caută și înlocuiește
+360	Caută și înlocuiește în document
+360	Caută/Înlocuiește
+360,960	Ce criterii trebuie folosite pentru a aranja fișierele. Valori posibile: „name”, „size”, „type”, „time”, „path”.
+360,870	Ceas
+360,870	Ceasul va suna peste %s
+360,870	Ceasuri
+360,870	Ceasuri globale
+360	Cel mai mare divizor comun
+360	Cel mai mare divizor comun este definit doar pentru numere întregi
+360	Cel mai mic multiplu comun
+360	Cel mai mic multiplu comun este definit doar pentru numere întregi
+360	Celsius
+360	Centimetri
+360	Centimetri pătrați
+360,890	Ceva nu a funcționat cum trebuie.
+360,870	Chitară
+360	Cifre lipsă după semnul minus
+360,870	Cinci minute
+360,870	Cincisprezece minute
+360	Ciornă
+360	Ciornă: %s
+360,870	Ciripit
+360,800	Citire
+360,800	Citit de pe disc
+360,800	Citiți în total
+360,980	Clock;Timezone;Location;Ceas;Timp;Fus orar;Locație;Loc;Ora;
+360,870	Clopot de sticlă
+360,870	Clopoțel
+360,870	Clopoțel de școală
+360,800	Cod detectat
+360	Codar_e
+360	Codare UTF-16
+360	Codare UTF-8
+360	Col
+360,800	Coloană de aranjare a listei proceselor
+360,800	Coloană de aranjare a vizualizării discurilor
+360	Combinare
+360	Combinarea este definită doar pentru numere întregi pozitive și zero
+360	Combinarea nu este definită dacă n este mai mic decât r
+360	Comparație (Delta Kronecker)
+360	Complement față de 2
+360	Complementul față de 2 este definit doar pentru numere întregi pozitive și zero
+360,980	Complet încărcată
+360	Completare automată activată
+360	Componenta imaginară
+360	Componenta reală
+360,720,800	Comportament
+360,800	Compresie
+360,960	Comune
+360,980	Con_figurare
+360,980	Conectare nereușită
+360,980	Conectat
+360,800	Conectează o cameră
+360,800	Conexiune de rețea IPv4
+360,800	Conexiune de rețea IPv6
+360	Conjugatul complex
+360,720	Console
+360	Constanta Stefan-Boltzmann
+360	Constanta gravitațională
+360	Constanta lui Boltzmann
+360	Constanta lui Planck
+360	Constanta molară a gazelor
+360	Constanta structurii fine
+360	Constante
+360,800	Context de securitate
+360,1024	Contrast ridicat
+360,980	Controlează conectarea la internet
+360,980	Controlează modul de conectare la rețelele Wi-Fi
+360,980	Contul
+360	Conversie
+360	Conversie necunoscută
+360	Conversie în
+360,800	Conținut
+360,890	Copia %zu
+360,800	Copiat
+360,720,890	Copiază
+360,720	Copiază adresa _legăturii
+360	Copiază textul selecționat
+360	Copiază tot
+360	Copiază și lipește
+360,890	Copie
+360	Cosinus
+360	Cosinus hiperbolic
+360	Cost
+360,890	Coș de gunoi
+360,890	Coșul de gunoi este gol
+360,870	Cr_onometru
+360,960	Creează _dosar
+360,960	Creează dosarul destinație fără a cere confirmarea
+360,960	Creează o nouă arhivă
+360	Creează un document nou (Ctrl+N) sau deschide unul existent (Ctrl+O)
+360,890	Creează un dosar
+360,960	Creează și modifică o arhivă
+360,870	Cronometru
+360,720	Ctrl-clic pentru a deschide:\n%s
+360,890	Cu stea
+360	Cu sunet
+360,800	Culoarea prestabilită pentru graficul de Swap
+360,800	Culoarea prestabilită pentru graficul de citire de pe disc
+360,800	Culoarea prestabilită pentru graficul de memorie
+360,800	Culoarea prestabilită pentru graficul de scriere pe disc
+360,800	Culoarea prestabilită pentru traficul de rețea primit
+360,800	Culoarea prestabilită pentru traficul de rețea trimis
+360,800	Culori CPU
+360,960	Cum se sortează fișierele
+360,720	Cum să fie semnalate avertizările
+360	Cupe metrice
+360	Cuvinte
+360	Cuvinte cheie predefinite
+360,890	Când se deschide un dosar, se folosește acest mod de afișare. Valorile posibile sunt „list-view” (afișare tip listă) și „icon-view” (afișare cu simboluri).
+360	Când utilizatorul va redeschide aplicația, va găsi totul așa cum era înainte să o închidă.
+360,890	Căutare
+360,870	D
+360,960	DOSAR
+360,980	D_ecrescendo
+360,960	D_eschide
+360	D_espre Text
+360,980	Da_ta și Ora
+360	Dacă aplicația ar trebui să introducă mai multe spații mici în locul unuia mare.
+360	Dacă este activată, aplicația va încerca să descopere configurările fișierului din modelines, editorconfig sau din cele prestabilite petru fiecare limbaj.
+360	Dacă este activată, o vedere de ansamblu a fișierului va fi afișată în partea laterală a paginii.
+360	Dacă este activată, va fi evidențiat rândul actual.
+360,800	Dacă este ales „TRUE” (ADEVĂRAT), system-monitor va opera în modul „Solaris” în care utilizarea procesorului de către o sarcină se împarte la numărul total de procesoare. În caz contrar, va opera în modul „Irix”.
+360,890	Dacă este ales „true” (adevărat), fișierele din noile ferestre vor fi aranjate în ordine inversă. De exemplu, la aranjarea după nume, în loc să se facă de la „a” la „z”, se va face de la „z” la „a”; la aranjarea după mărime, în loc să fie aranjate în ordine crescătoare, vor fi aranjate în ordine descrescătoare.
+360,800	Dacă este „TRUE” (ADEVĂRAT), graficul procesorului este afișat ca un grafic cu zone suprapuse în locul unui grafic liniar.
+360,800	Dacă este „TRUE” (ADEVĂRAT), system-monitor arată graficele pentru CPU, Memorie, Rețea și Disc sub formă de grafice cu linii ondulate, altfel sub formă de grafice cu linii drepte.
+360,890	Dacă fereastra de navigare să fie maximizată
+360,890	Dacă fereastra de navigare să fie maximizată de la început.
+360,870	Dacă fereastra este maximizată.
+360,1050	Dacă fereastra este sau nu maximizată.
+360,800	Dacă nu sunt salvate, modificările vor fi pierdute definitiv.
+360	Dacă o linie de margine ar trebui afișată în dreapta paginii.
+360,960	Dacă se afișează bara laterală.
+360,960	Dacă se sortează în ordine crescătoare sau descrescătoare. Valori posibile: „ascending”, „descending”.
+360,800	Dacă să se afișeze informații despre toate sistemele de fișiere (inclusiv sisteme de fișiere precum „autofs” și „procfs”). Util pentru obținerea unei liste cu toate sistemele de fișiere montate în prezent.
+360	Dacă să se afișeze numărul rândului în dreptul fiecărui rând.
+360,800	Dacă să se arate detalii despre toate sistemele de fișiere
+360,800	Dacă să se arate linii sub formă de grilă când se utilizează camera
+360,800	Dacă să se audă un sunet de obturator când se fac poze
+360,800	Dacă să se facă poze sau video
+360,800	Dacă să se salveze pozele ca png sau jpeg
+360,800	Dacă să se înregistreze sunetul când se filmează
+360	Dacă textul să treacă automat pe un rând nou când ajunge la margine.
+360	Dacă trebuie folosit tipul de caractere monospațiat utilizat de sistem.
+360,800	Dan Damian\nMișu Moldovan\nMugurel Tudor\nAdrian Gabor <raziel_theripper [at] yahoo [dot] com\nPascariu Dragoș\nLucian Adrian Grijincu\nFlorentina Mușat\nDaniel Șerbănescu\nAntonio Marin
+360,980	Data și ora
+360,960	De_schide cu
+360,800	Decalare în milisecunde între pagini
+360	Decenii
+360,980	Decrescendo
+360,800	Decupează pagina aleasă
+360,800	Dependențe
+360	Deplasare dreapta [>>]
+360	Deplasare dreapta fără semn [>>>]
+360	Deplasare stânga [<<]
+360	Deplasarea este posibilă doar pentru numere întregi
+360	Depășire. Trebuie o lungime mai mare a cuvântului
+360,720	Derulare înapoi _nelimitată
+360,780	Derulează 10s înainte
+360,780	Derulează 10s înapoi
+360,780	Derulează înainte
+360,780	Derulează înapoi
+360,980	Des_pre
+360,890,960	Deschide
+360,960	Deschide ar_hiva
+360	Deschide ca _administrator
+360,890	Deschide coșul de gunoi
+360,890	Deschide dosarul personal
+360,890	Deschide fila
+360	Deschide fila închisă anterior
+360	Deschide fișierele furnizate într-o fereastră nouă
+360,800	Deschide legătura
+360,960	Deschide locația _elementului
+360,780	Deschide meniu
+360,960	Deschide o arhivă
+360,960	Deschide o arhivă sau creează una nouă.
+360	Deschide o fereastră nouă
+360,800,870	Deschide opțiunile
+360,890	Deschide opțiunile contextuale
+360,800	Deschide preferințele
+360	Deschide proprietățile documentului
+360	Deschide un document
+360	Deschide un document nou
+360	Deschide în administratorul de fișiere
+360,890	Deschide în altă fereastră
+360,890	Deschide în altă filă
+360,720	Deschide în terminal
+360,890	Deschide în_tr-o filă nouă
+360,890	Deschide într-o _fereastră nouă
+360,960	Deschide, modifică și creează fișiere arhivă comprimate
+360,960	Deschidere
+360	Descoperă configurările fișierului
+360,960	Deselectează toate
+360,800	Desenează sche_me ca și grafice netede
+360,980	Despre
+360,800	Despre C_amera
+360,800	Despre Sc_aner de documente
+360,800	Detalii
+360,800	Detalii complete
+360,980	Detalii despre aparat și versiuni ale programelor
+360,800	Determină ce proces să fie arătat.
+360,980	Dezactivat
+360,980	Dezactivează și activează Bluetooth-ul pentru a conecta aparatele
+360,960	Dezar_hivează
+360,960	Dezarhivare
+360,960	Dezarhivarea nu a avut loc
+360,960	Dezarhivarea s-a încheiat cu succes
+360,870	Diferența
+360	Diferitele tipuri de spații care pot fi marcate în editorul de text.
+360,960	Dimensiune
+360,960	Dimensiune comprimată
+360,960	Dimensiune necomprimată
+360,960	Dimensiunea afișajului
+360,1050	Dimineața
+360,800	Disc
+360	Dispersia eșantionului
+360	Dispersia populației
+360,800	Disponibil
+360,800	Dispozitiv
+360,980	Dispozitiv de _ieșire
+360,980	Dispozitiv de _intrare
+360,980	Dispozitiv de ieșire
+360,980	Dispozitiv de intrare
+360,980	Dispozitive
+360	Distinge majus_cule
+360	Diverse
+360	Document nou
+360	Document recuperat
+360,800	Document salvat
+360,800	Document scanat
+360	Documente
+360	Documente utilizate recent
+360	Documentele deschise conțin modificări nesalvate. Modificările care nu sunt salvate vor fi pierdute definitiv.
+360	Documentul nesalvat a fost recuperat.
+360,890	Dosa_r nou
+360,800,960	Dosar
+360,890	Dosar nou
+360,890	Dosar personal
+360,960	Dosare
+360,890	Dosarele cu „.” la începutul numelui sunt ascunse
+360,890	Dosarul destinație este în interiorul dosarului sursă.
+360,960	Dosarul destinație „%s” nu există.\n\nDoriți să-l creați?
+360,890	Dosarul este gol
+360,960	Dosarul implicit folosit pentru comenzile „--add” și „--extract”
+360,800	Dosarul în care să se salveze fișierele
+360,800	Dosarul în care să se salveze fișierele. Dacă nu este definit, fișierele sunt salvate în dosarul de documente.
+360,870	Două minute
+360	Du-te
+360	Du-te la rândul
+360,870	Duce la secțiunea Ceasuri
+360,870	Duce la secțiunea Cronometru
+360,870	Duce la secțiunea Sonerii
+360,870	Duce la secțiunea Timp
+360,870	Duce la secțiunea precedentă
+360,870	Duce la secțiunea următoare
+360,870	Duminica
+360,1050	După-amiaza
+360,870	Durata soneriei
+360,800	Durata în secunde a numărătorii inverse pentru fotografiere
+360	Durată
+360,980	Echi_librat
+360,980	Echili_bru
+360,980	Echilibru
+360,980	Economie de _energie
+360,980	Economisirea energiei a fost activată din cauza bateriei descărcate. Modul precedent va fi restabilit când bateria va fi încărcată.
+360,980	Economisirea energiei activată de „%s”
+360,980	Ecrane
+360	Ecuația precedentă
+360	Ecuația următoare
+360	Ecuație
+360,720	Efecte _vizuale
+360	Efectuează calcule aritmetice, științifice și financiare
+360,870	Efectuează o căutare
+360	Electromagnetism
+360	Electronvolți
+360,890	Elementele șterse definitiv nu pot fi recuperate
+360,890	Elementul nu a putut fi recuperat din coșul de gunoi
+360,890	Elementul nu a putut fi redenumit.
+360	Elimină
+360,980	Elimină fundalul
+360,720	Emite un _sunet
+360,980	Energie
+360	Ergi
+360,1024	Eroare de autentificare
+360	Eroare de depășire
+360	Eroare de subapreciere
+360,800	Eroare la comunicarea cu scanerul
+360,890	Eroare la copiere.
+360,890	Eroare la crearea dosarului „%s”.
+360,890	Eroare la mutare.
+360,890	Eroare la mutarea fișierelor în coșul de gunoi.
+360,890	Eroare la ștergere.
+360	Eroare: numărul de perioade trebuie să fie pozitiv
+360	Este nevoie de un întreg pentru factorizare
+360	Evidențiază parantezele pereche
+360	Evidențiază parantezele și acoladele pereche.
+360	Evidențiază rândul actual
+360	Exabiți
+360	Exaocteți
+360	Exbibiți
+360	Exbiocteți
+360,720	Execută în terminal argumentul acestei opțiuni
+360,870	Există deja o sonerie pentru această oră
+360,890	Există deja un dosar cu acest nume
+360,960	Există deja un fișier cu același nume în „%s”.
+360,890	Există deja un fișier cu acest nume
+360	Există documente nesalvate
+360	Exponent [^ sau **]
+360	Exponentul este prea mare
+360	Exponentul modular este prea mare
+360	Exponențial baza 2
+360	Exponențială naturală
+360	Exponențială în baza 10
+360	Exponențiere modulară
+360,780,800	Exportă
+360,780	Exportă înregistrarea
+360	Expresie eronată
+360	Expresii re_gulate
+360,960	Extensie
+360,960	Extrage arhivele cerând un dosar de destinație și ieși
+360,960	Extrage arhivele în dosarul specificat și ieși
+360,960	Extrage conținutul arhivelor în dosarul de arhive și termină execuția programului
+360,960	Extrage fișierele
+360,960	Extrage fișierele din arhivă
+360,800	FD
+360,780	FLAC
+360,800	Face o copie digitală a fotografiilor și documentelor
+360	Factorial [!]
+360	Factorialul este prea mare
+360	Factorialul nu este definit pentru numere întregi negative
+360	Factorialul numerelor complexe nu este implementat
+360	Factorizează
+360	Factorizează [Ctrl+F]
+360	Fahrenheit
+360,870	Fascinant
+360,720	Fereastră
+360,720	Fereastră _nouă
+360,1024	Fereastră de autentificare
+360,870,1050	Fereastră maximizată
+360,720,890	Fereastră nouă
+360	Ferestre
+360,890	Ferestre și File
+360,720	Fila %i
+360,720	Fila precedentă
+360,720	Fila următoare
+360,720	File
+360,800	Filmare
+360,800	Filmează
+360,890	Filă no_uă
+360,720,890	Filă nouă
+360	Financiar
+360,960	Fișier
+360	Fișier _nou gol
+360	Fișier: %s
+360,890	Fișiere
+360,800	Fișiere _deschise
+360,890	Fișiere cu stea
+360,800	Fișiere deschise
+360,890	Fișiere recente
+360,960	Fișierele _selectate
+360,890	Fișierele cu „.” la începutul numelui sunt ascunse
+360,890	Fișierele nu s-au putut lipi în Coșul de gunoi
+360,890	Fișierele nu s-au putut lipi în Recente
+360,890	Fișierele nu s-au putut lipi în „Cu stea”
+360	Fișierul a fost modificat de către un alt program.
+360	Fișierul a fost modificat pe disc
+360,960	Fișierul există deja în „%s”.  Înlocuirea sa va suprascrie conținutul.
+360,720	Florentina Mușat\nAntonio Marin
+360,800	Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\nAntonio Marin
+360,980	Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\nAntonio Marin <gnmer.6qxyg@slmail.me>
+360,800	Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\nDaniel Șerbănescu <daniel [at] serbanescu [dot] dk>\nAntonio Marin <gnmer.6qxyg@slmail.me>\n\nLaunchpad Contributions:\n  Adi Roiban https://launchpad.net/~adiroiban\n  Angelescu https://launchpad.net/~titus0818\n  Claudia Cotună https://launchpad.net/~special4ti\n  Dan Telecan https://launchpad.net/~telecan-dan\n  Lucian Adrian Grijincu https://launchpad.net/~lucian.grijincu\n  Marian Vasile https://launchpad.net/~marianvasile-ubuntu\n  ValentinV https://launchpad.net/~valentinverde\n  sfantu https://launchpad.net/~sfantus1
+360	Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>, 2023-2024\nAntonio Marin <gnmer.6qxyg@slmail.me>, 2025
+360,800	Foarte ridicată
+360,800	Foarte scăzută
+360,870	Foc de tabără
+360,960	Focalizează locația
+360	Folosește caracterele sistemului
+360,960	Folosește sistemul de notficare pentru a notifica despre completarea operației
+360,720	Folosește tipul _sistemului
+360,780	Folosiți butonul <b>Înregistrare</b> pentru a înregistra clipuri audio
+360,960	Folosiți un nume diferit.
+360,960	Folosiți „all-files” pentru a vizualiza toate fișierele din arhivă într-o singură listă, folosiți „as-folder” pentru a naviga arhiva ca un dosar.
+360,800	Format de fișier care este utilizat pentru salvarea fișierelor imagine
+360	Format număr
+360,780	Format preferat
+360,780	Formate audio suportate:
+360,800	Formatul pozei
+360	Formatul rezultatului
+360	Formatul în care se afișează numerele
+360	Forțează închiderea
+360,800	Fotografiază
+360,800	Fotografiază sau Filmează
+360,800	Fotografiază și filmează
+360,800	Fotografiază și filmează cu calculatorul, tableta sau telefonul.
+360,800	Fotografie
+360	Frecvență
+360	Funcția „%s" acceptă %d argument
+360	Funcția „%s" acceptă %d argumente
+360	Funcția „%s" acceptă %d de argumente
+360	Funcția „%s" acceptă 1 argument
+360	Funcția „%s" acceptă 1 sau 2 argumente
+360	Funcția „%s" acceptă cel puțin 2 argumente
+360	Funcția „%s” nu este definită
+360	Funcției „%s" îi lipsesc argumentele
+360	Funcții definite
+360	Funcții suplimentare
+360,980	Fundal
+360,980	Fundal eliminat
+360,980	Fus _orar
+360,870	Fusul orar actual
+360,870	Fusuri orare configurate
+360,870	Fără sunet
+360,800	Galeria
+360	Galoane americane
+360	Galoane britanice
+360,800	Gata de scanat
+360,720,780,800,870,890,960,980,1050	Generale
+360	Gibibiți
+360	Gibiocteți
+360	Gigabiți
+360	Gigahertz
+360	Gigaocteți
+360,890	Goleș_te coșul de gunoi
+360,890	Goleșt_e coșul
+360	Grad (°)
+360	Grade
+360	Grade (G°M′S″)
+360	Grade (Zecimal)
+360	Grade, Minute, Secunde
+360	Gradiani
+360,800	Graficele resurselor arată o vedere de ansamblu rapidă a ceea ce se petrece cu calculatorul afișând rețeaua recentă, memoria și utilizarea procesorului.
+360	Grame
+360	Gravitația
+360,800	Grup de control
+360	Grupare [()]
+360	Grupează cifrele
+360	Hectare
+360	Hectopascal,hectopascal,hPa
+360	Hectopascali
+360	Hertz
+360	Hexazecimal
+360,800	Hărți de memorie
+360,800	ID
+360,800	ID Proces
+360,800	ID-ul ultimei camere utilizate
+360,980	Identificatorul ultimului panou de preferințe de deschis
+360	Identitate
+360,780,870	Ieri
+360,800	Ieri %H:%M
+360,780,960,980	Ieșire
+360	Ieșire sunet
+360,890	Imaginile peste această mărime (în megaocteți) nu vor fi miniaturizate. Scopul acestei opțiuni este evitarea miniaturizării imaginilor foarte mari, proces ce ar putea dura foarte mult sau ar putea folosi foarte multă memorie.
+360	Impedanța vidului
+360,800	Indicatori
+360	Indică dacă să se afișeze separatoare de mii în numerele mari.
+360	Indică dacă să se afișeze zerouri după virgulă.
+360,980	Indisponibil
+360,980	Informații programe
+360	Ingin_erie
+360,800	Intervalul de act_ualizare în secunde
+360,800	Intervalul pentru scanat pagini multiple
+360,980	Intrare
+360	Intrare sunet
+360	Intrarea standard a fost cerută de mai multe ori. Se ignoră cererea.
+360	Introdu codul caracterului
+360	Introduce emoji în document
+360,890	Introduce locul
+360	Introduce numere exponent
+360	Introduce numere indice
+360	Introduce numere în format științific
+360	Introduce semnul minus la exponent
+360,800	Invers
+360	Inversează unitățile de conversie
+360	Inversă (⁻¹)
+360	Inversă [Ctrl+I]
+360,870	J
+360,800	JPEG (comprimat)
+360,870	Joia
+360	Joule,J,joule,jouli
+360	Jouli
+360,870	Jucării
+360	KJ,kilojouli,kilojoule
+360	Kelvin
+360	Kibibiți
+360	Kibiocteți
+360	Kilobiți
+360	Kilocalorii
+360	Kilograme
+360	Kilohertz
+360	Kilojouli
+360	Kilometeri
+360	Kilometri pe oră
+360	Kilometri pătrați
+360	Kiloocteți
+360	Kilopascal,kilopascal,kPa
+360	Kilopascali
+360	Kilowattore
+360,870	L
+360,870	La _zero
+360,890	La dosarul personal
+360,890	La fila precedentă
+360,890	La fila următoare
+360	La pătrat (²)
+360	La pătrat [Ctrl+2]
+360,800	Le_gal
+360,720,890	Li_pește
+360,800	Liber
+360,800	Linie de comandă
+360,720,890	Lipește
+360	Lipește textul copiat
+360	Lipsesc cifrele după virgulă
+360	Lipsește al doilea simbol (″)
+360,720	Lipsește argumentul pentru --command
+360	Lipsește simbolul de minut (′)
+360,870	Lista fusurilor orare de afișat.
+360,720	Listă de procese
+360	Litri
+360	Livre
+360	Livră pe țol la pătrat
+360	Livră pe țol la pătrat,livră pe țol la pătrat,psi
+360,980	Localizare
+360,960	Locație
+360	Locul
+360,1050	Locuri
+360,890	Locurile „%s” nu sunt acceptate.
+360	Logaritm
+360	Logaritm binar
+360	Logaritm natural
+360	Logaritm zecimal
+360	Logaritmul cu baza 0 sau 1 este nu este definit
+360	Logaritmul lui zero nu este definit
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Usage;Kid;Child;Autentificare;Nume;Amprentă;Poza de profil;Față;Parola;Parental;Restricții;Utilizare;Copil;Copii;
+360	Luminozitate
+360	Luna precedentă
+360,780	Luna trecută
+360	Luna următoare
+360,870	Lunea
+360	Lungime
+360	Luni
+360	Lățime Tab
+360	Lățime alineat
+360,960	Lățimea coloanei nume
+360,1050	Lățimea ferestrei principale.
+360,800	Lățimea hârtiei în zecimi de mm
+360,800	Lățimea hârtiei în zecimi de mm (sau 0 pentru detectarea automată a hârtiei)
+360,960	Lățimea implicită a numelui coloanei în lista de fișiere.
+360,870	M
+360	MJ,megajouli,megajoule
+360,780	MP3
+360	Mac OS Clasic (CR)
+360	Marchează spațiile
+360,890	Marius Andreiana <marius galuna.ro>\nMugurel Tudor <mugurelu@gnome.ro>\nDaniel Șerbănescu <daniel [at] serbanescu [dot] dk>\nLucian Adrian Grijincu <lucian.grijincu@gmail.com>\nBogdan Mințoi <mintoi.bogdan@gmail.com>\nFlorentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\nAntonio Marin <gnmer.6qxyg@slmail.me>
+360	Marjă
+360	Marjă de profit brut
+360,870	Marțea
+360	Masa electronului
+360	Masa protonului
+360	Masă
+360	Matematică
+360	Mebibiți
+360	Mebiocteți
+360	Media
+360	Mediana este definită doar pentru numere reale
+360	Mediană
+360	Megabiți
+360	Megahertz
+360	Megajouli
+360	Megaocteți
+360,800	Memorie
+360,800	Memorie inscripționabilă
+360,800	Memorie partajată
+360,800	Memorie rezidentă
+360,800	Memorie virtuală
+360,800	Memorie și Swap
+360,960	Meniu principal
+360,890	Mesaj de eroare negestionat: %s
+360	Metri
+360	Metri cubi
+360	Metri pe secundă
+360	Metri pătrați
+360	Microfon
+360	Micrograme
+360	Microlitri
+360	Micrometri
+360	Microsecunde
+360	Micșorează
+360	Micșorează fereastra
+360,720	Micșorează textul
+360,870	Miercurea
+360	Mile
+360	Mile marine
+360	Mile pe oră
+360	Mile pătrate
+360	Miligrame
+360	Mililitri
+360	Milimetri
+360	Milimetri coloană de mercur
+360	Milimetri pătrați
+360	Milimetru coloană de mercur,milimetru coloană de mercur,mmHg
+360	Milisecunde
+360,870	Minute
+360,870	Mister
+360	Mișu Moldovan\nLucian Adrian Grijincu\nDaniel Șerbănescu\nFlorentina Mușat\nAntonio Marin\n\nLaunchpad Contributions:\n  Adi Roiban https://launchpad.net/~adiroiban\n  Adrian Harabulă https://launchpad.net/~opensoft\n  Ionuț Jula https://launchpad.net/~ionutjula\n  Mircea MITU https://launchpad.net/~mache
+360,960	Mișu Moldovan\nMugurel Tudor\nBogdan Mințoi\nDaniel Șerbănescu <daniel [at] serbanescu [dot] dk>, 2021\nFlorentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>, 2019-2020, 2023\n\nContribuții Launchpad:\n  Adi Roiban\n  Ionuț Jula\n  Lucian Adrian Grijincu\n  Mircea MITU
+360	Mod exponent [Ctrl]
+360,800	Mod fotografie/video
+360	Mod indice [Alt]
+360,800	Mod „Solaris” pentru procentajul CPU
+360	Modificare
+360,800	Modificarea documentului
+360,890,960	Modificat
+360	Modificator Invers [Shift]
+360	Modifică
+360	Modifică fișiere text
+360,870	Modifică soneria
+360	Modificări recuperate ale ciornei
+360	Modificările nesalvate ale documentului au fost recuperate.
+360	Modificările nesalvate vor fi pierdute definitiv.
+360	Modul Financiar permite mai multe calcule, inclusiv rata dobânzi periodice, valoarea actuală și viitoare, deprecierea accelerată și liniară, și multe altele.
+360,980	Modul Performanță a fost activat de „%s”.
+360,980	Modul Performanță este dezactivat temporar
+360,980	Modul Performanță este dezactivat temporar din cauza temperaturii mari de funcționare
+360	Modul Programare
+360	Modul Programare permite calcularea folosind bazele comune (binar, octal, zecimal și hexazecimal), operații cu biți, complement față de doi, conversie de cod caracter cu caracter, și multe altele.
+360,960	Modul de listare
+360,800	Monitor de sistem
+360,800	Monitor de sistem este o aplicați de afișat procese și un monitor de sistem cu o interfață atractivă, ușor de folosit.
+360,800	Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;Monitor;Sistem;Proces;Memorie;Rețea;Cronologia;Istoric;Utilizare;Resurse;Performanță;Sarcină;Lucru;Administrator;Activitate;
+360,780	Mono
+360,870	Mormăit
+360	Mpb
+360,980	Mut
+360	Mută documentul în fereastra nouă
+360	Mută după fila precedentă
+360	Mută după fila următoare
+360,720	Mută fila la dreapta
+360,720	Mută fila la stânga
+360,890	Mută fila în dreapta
+360,890	Mută fila în stânga
+360	Mută la sfârșitul documentului
+360	Mută la sfârșitul paragrafului următor
+360	Mută la începutul documentului
+360	Mută la începutul paragrafului anterior
+360,800	Mută pagina la dreapta
+360,800	Mută pagina la stânga
+360,890	Mută în coșul de _gunoi
+360,890	Mută în coșul de gunoi
+360	Mută în fila precedentă
+360	Mută în fila următoare
+360	Mută în jos liniile curente sau selectate
+360	Mută în sus liniile curente sau selectate
+360	Mutări
+360,870	Mâine
+360,890	Mă_rime
+360	Mărește
+360,720	Mărește textul
+360,890	Mărime
+360,800	Mărime VM
+360,800	Mărime minimă
+360,800	Mărimea _paginii
+360,890	Mărimea maximă a imaginii de miniaturizat
+360,870	Măsoară timpul scurs cu un cronometru precis
+360	NAND cu biți
+360	NAND cu biți este definit doar pentru numere întregi pozitive și zero
+360	NOR cu biți
+360	NOR cu biți este definit doar pentru numere întregi pozitive și zero
+360	NOT cu biți
+360	NOT cu biți este definit doar pentru numere întregi pozitive și zero
+360,720	NUMEDOSAR
+360	Nanometri
+360	Nanosecunde
+360,890	Navigare
+360	Navighează pentru a deschide un document
+360	Necesită autentificare
+360,980	Necunoscut
+360,980	Negestionat
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;Rețea;Punct de acces;Banda largă;
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Rețea;Banda largă;
+360	Nibbles
+360,800	Nice
+360,890	Nicio aplicație instalată pentru fișierele „%s”
+360,800	Nicio cameră
+360,980	Niciun adaptor Bluetooth
+360,980	Niciun dispozitiv de ieșire
+360,980	Niciun dispozitiv de intrare
+360	Niciun document recent
+360,870,890	Niciun rezultat
+360,720	Niciun tip stabilit
+360,800	Nimic
+360,980	Nivel baterie
+360,960	Nivel de compresie
+360,960	Nivelul de compresie folosit atunci când se adaugă fișiere la o arhivă. Valori posibile: foarte-rapid, rapid, normal, maxim.
+360,980	Niveluri volum
+360,1050	Noaptea
+360,800	Nod de index
+360	Noduri
+360,800	Normală
+360,960	Noul nume este gol, alegeți un nume.
+360,960	Noul nume este identic cu cel vechi, alegeți un alt nume.
+360,800	Nu a fost detectat niciun scaner
+360,1024	Nu a funcționat. Încearcă din nou.
+360	Nu au fost găsite rezultate
+360,960	Nu aveți drepturile necesare creării unei arhive în acest dosar
+360,960	Nu aveți drepturile necesare.
+360	Nu deranja
+360,800	Nu este permis accesul la cameră
+360,1024	Nu este în listă?
+360	Nu există cronologie pentru anulări
+360	Nu există cronologie pentru refaceri
+360	Nu există o valoare validă de stocat
+360,800	Nu poate fi întrerupt
+360,960	Nu puteți adăuga o arhivă la ea însăși.
+360	Nu recupera sesiunea la pornire
+360,960	Nu s-a deschis nicio arhivă
+360,890	Nu s-a putut accesa „%s”
+360,890	Nu s-a putut afișa „%s”
+360,800	Nu s-a putut codifica pagina %i
+360,960	Nu s-a putut crea dosarul destinație: %s.
+360,960	Nu s-a putut creea arhiva
+360,720	Nu s-a putut deschide dosarul
+360	Nu s-a putut deschide fișierul
+360,720	Nu s-a putut deschide legătura
+360,960	Nu s-a putut deschide „%s”
+360,960	Nu s-a putut efectua operațiunea
+360,800	Nu s-a putut filma
+360,800	Nu s-a putut fotografia
+360,890	Nu s-a putut găsi fișierul dorit. Trebuie verificată ortografia și încercat din nou.
+360,890	Nu s-a putut găsi „%s”. Trebuie verificată ortografia și încercat din nou.
+360,720	Nu s-a putut lipi textul
+360,800	Nu s-a putut porni scanarea
+360	Nu s-a putut porni „%s”
+360,800	Nu s-a putut realiza conexiunea la scaner
+360,800	Nu s-a putut reda fluxul camerei
+360,960	Nu s-a putut redenumi dosarul
+360,960	Nu s-a putut redenumi fișierul
+360,890	Nu s-a putut redenumi „%s” deoarece este utilizat de un proces. Dacă este deschis în altă aplicație, trebuie închisă înainte de a redenumi.
+360,960	Nu s-a putut salva arhiva „%s”
+360	Nu s-a putut salva documentul
+360,890	Nu s-a putut stabili locul original pentru „%s”\u{20}
+360,800	Nu s-a putut termina forțat %i: %s
+360,960	Nu s-au putut adăuga fișierele la arhivă
+360,890	Nu se poate copia un dosar în el însuși.
+360,890	Nu se poate gestiona acest tip de loc.
+360,890	Nu se poate muta un dosar în el însuși.
+360,890	Nu se poate redenumi „%s” în „%s”: %s
+360,800	Nu se poate termina forțat procesul
+360,720	Nu se poate utiliza --command și parametrii poziționali
+360	Nu se pot folosi nume predefinite de funcții sau operatori
+360	Nu se pot folosi nume predefinite de variabile sau constante
+360,980	Nu se redă niciun sunet
+360	Nu se salvează modificările la „%s”?
+360,980	Nu se încarcă
+360,890	Nu sunt fișiere cu stea
+360,890	Nu sunt fișiere recente
+360,960	Nu suprascrie fișierele mai n_oi
+360,960	Nu suprascrie fișierele mai noi
+360,960	Nu înlocui _nimic
+360,800,870,890,960	Nume
+360,800	Nume de fișier
+360,1024	Nume de utilizator
+360,890	Nume nou de fișier
+360	Nume variabilă
+360,890	Numele _dosarului
+360,890	Numele dosarelor nu pot conține „/”
+360,890	Numele dosarului este prea lung
+360,890	Numele fișierelor nu pot conține „/”
+360	Numele fișierului
+360,890	Numele fișierului este prea lung
+360	Numele funcției
+360	Numele funcției nu poate începe cu o cifră
+360	Numele funcției poate să conțină doar cifre, litere și liniuță joasă
+360,980	Numele sistemului
+360	Numele variabilei nu poate începe cu o cifră
+360	Numele variabilei poate să conțină doar cifre, litere și liniuță joasă
+360,890	Numele „%s” este deja folosit în acest dosar. Trebuie ales alt nume.
+360,890	Numele „%s” este prea lung. Trebuie folosit alt nume.
+360,890	Numele „%s” nu este corect. Trebuie folosit alt nume.
+360,960	Numele „%s” nu este valid deoarece conține cel puțin unul din următoarele caracterele: %s, introduceți alt nume.
+360	Număr complex
+360	Număr de _zecimale
+360,960	Număr de fișiere
+360	Număr de perioade
+360	Numărul de cifre afișate după virgulă
+360	Numărul de spații mici introduse la apăsarea tastei Tab.
+360	Numărul de spații pentru alineat sau -1 pentru a folosi numărul de spații stabilit pentru tasta Tab.
+360	Numărul de zecimale
+360	Numărul lui Avogadro
+360	Numărul lui Euler
+360,800	Numărătoare inversă
+360,800	O _singură pagină
+360,870	O aplicație ceas simplă și elegantă. Include fusuri orare globale, sonerii, un cronometru și temporizator.
+360,720	O comandă este încă în execuție, închiderea acestei ferestre va opri procesul acesteia și ar putea duce la situații neașteptate
+360,720	O comandă este încă în execuție, închiderea acestei file va opri procesul acesteia și ar putea duce la situații neașteptate
+360,1050	O mică aplicație ce permite monitorizarea condițiilor meteorologice pentru propriul oraș, sau orice localitate din lume.
+360,870	O oră
+360	OR cu biți
+360	OR cu biți este definit doar pentru numere întregi pozitive și zero
+360,800	Obiect
+360	Octal
+360	Octeți
+360,800	Offset VM
+360,800	Opreș_te
+360,800,1024	Oprește
+360,800	Oprește filmarea
+360,800	Oprește scanarea în curs
+360,780	Oprește înregistrarea
+360	Oprește…
+360,800	Oprirea (pauză) proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului
+360,800	Oprirea forțată a proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului
+360,800	Oprit
+360,780	Opus
+360,720,800,870,890,960,980,1050	Opțiuni
+360,890	Opțiuni de afișare
+360	Opțiuni de căutare
+360,980	Opțiuni fus orar și ceas
+360,1024	Opțiuni oprire
+360,980	Opțiuni principale
+360,800	Opțiuni scanare
+360,870	Ora
+360,870	Ora în lume, sonerii, cronometru și temporizator
+360,1050	Orașele pentru care  va fi afișată vremea
+360,800	Ordine de aranjare a listei proceselor
+360,890	Ordine inversă de aranjare în noile ferestre
+360,800	Ordinea coloanelor proceselor
+360,800	Ordinea coloanelor vizualizării discurilor
+360,890	Ordinea prestabilită de aranjare a elementelor afișate.
+360,800	Ordinea vizualizării discurilor
+360,870	Ore
+360,800	PDF (document cu mai multe pagini)
+360,800	PNG (fără pierderi)
+360	Pagina %N din %Q
+360,800	Pagini _multiple de la scanerul cu capac
+360,980	Panou de afișat
+360,870	Panoul actual al ceasului
+360,980	Panouri
+360,1024	Parola
+360	Parseci
+360,800	Partajată folosită
+360,800	Partajată nefolosită
+360	Parte întreagă inferioară
+360	Parte întreagă superioară
+360,800	Partea de scanat a paginii
+360	Partea fracționară
+360,800	Partea paginii care va fi scanată.
+360	Partea întreagă
+360	Pascal,pascal,Pa
+360	Pascali
+360,870	Pasăre
+360,870	Patruzeci și cinci de minute
+360,780	Pauzează înregistrarea
+360,780,870	Pauză
+360,870	Pași precauți
+360,1050	Pe _ore
+360,1050	Pe _zile
+360,720	Pe tot _ecranul
+360,720	Pe tot ecranul
+360	Pe un _rând nou
+360	Pebibiți
+360	Pebiocteți
+360,1050	Pentru a începe, alege o localitate.
+360,980	Per_formanță
+360,980	Performanță și consum de energie reduse
+360,980	Performanță și consum de energie ridicate
+360,980	Performanță și consum de energie standard
+360	Perioada de plată
+360	Perioadă
+360	Permeabilitatea vidului
+360,890	Permisiuni insuficiente pentru a redenumi „%s”.
+360,890	Permisiuni insuficiente pentru accesarea locului dorit.
+360	Permitivitatea vidului
+360	Permutare
+360	Permutarea este definită doar pentru numere întregi pozitive și zero
+360	Permutarea este prea mare
+360	Permutarea nu este definită dacă n este mai mic decât r
+360	Petabiți
+360	Petaocteți
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360	Picioare
+360	Picioare pe secundă
+360	Picioare pătrate
+360	Picior-livre
+360,870	Ping Ping
+360	Pinte americane
+360	Pinte britanice
+360	Plată periodică
+360	Pornește o nouă instanță a aplicației (implică --ignore-session).
+360,800	Pornit
+360	Potrivirea anterioară
+360,720	Potrivirea precedentă
+360,720	Potrivirea următoare
+360,980	Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;Putere;Somn;Suspendă;Hibernează;Baterie;Luminozitate;Întunecos;Vid;În așteptare;Energie;Negru;Inactiv;
+360	Poziția _marginii
+360	Poziția marginii din dreapta
+360	Poziția în caractere la care marginea din dreapta ar trebui afișată.
+360,800	Poză din {date}
+360	Pp
+360	Precizia internă utilizată cu biblioteca MPFR
+360	Precizie internă
+360	Preferate
+360,980	Preferences;Settings;Preferințe;Configurări;Schimbări;Reglări;Opțiuni;
+360,800,980	Preferințe
+360	Presiune
+360	Prezentare generală
+360,890	Prima modi_ficare
+360,800	Primire
+360,800	Primiți în total
+360,980	Prin cablu
+360	Principal
+360,800	Prioritate
+360,980	Probă difuzoare
+360	Procentaj [%]
+360,800	Procese
+360,800	Procese ac_tive
+360,800	Procesele _mele
+360,980	Profil energetic
+360,1050	Prognoza pe ore
+360,1050	Prognoza pe zile
+360	Programare
+360,800,960	Proprietăți
+360	Proprietăți document
+360	Punct de cod Unicode
+360,800	Puncte de date ale s_chemei
+360	Puncte tipografice
+360,870	Pune ceasul să te trezească
+360,870	Pune temporizatoare care să ajute la gătit
+360	Puterea lui zero nu este definită pentru exponenți negativi
+360,800	Părți de _scanat
+360,960	Păstr_ează structura dosarelor
+360	Quarturi americane (sferturi de galon)
+360,870	R_eia
+360	Radiani
+360	Radical
+360	Radical (√)
+360	Radical [Ctrl+R]
+360	Radical de ordinul n
+360	Radicalul este prea mare
+360	Rankine
+360	Raportul de aur
+360	Rata de dobândă periodică
+360	Rată
+360,960	Rată de compresie
+360,800	Rearanjare pagini
+360,890	Recente
+360,960	Recreează dosarele stocate în arhivă
+360,890	Recuperează fila închisă
+360	Recuperează sesiunea
+360,890	Redenu_mește
+360,780,890,960	Redenumește
+360,890	Redenumește dosarul
+360,890	Redenumește fișierul
+360,960	Redenumește fișierul sau dosarul într-o arhivă
+360,780	Redă
+360,780	Redă / Suspendă / Reia
+360,800	Redă sunet obturator
+360	Reface
+360,780,890	Refă
+360,780	Reia înregistrarea
+360,780	Relaționează tipuri media cu nume de predefiniri de codoare audio.
+360,780	Relaționează tipuri media cu nume de predefiniri de codoare audio. Dacă nu este configurată nicio relaționare, codorul implicit va fi folosit.
+360,980	Renunță
+360,870	Repetă
+360	Repetă comanda precedentă
+360,870	Repetă după
+360,870	Repetări
+360,1024	Repornește
+360	Repornește…
+360,720	Restabilește mărimea
+360	Restul împărțirii
+360,800	Resurse
+360,800	Rezoluția pentru scanare imagini
+360,800	Rezoluția pentru scanare text
+360,800	Rezoluția în dpi (dots-per-inch) folosită la scanarea de imagini.
+360,800	Rezoluția în dpi (dots-per-inch) folosită la scanarea de text.
+360,800	Rezoluție _imagine
+360,800	Rezoluție _text
+360	Rezolvă ecuația dată
+360,870	Rezultatele căutării vor apărea aici
+360	Rezultatul este prea lung pentru a fi afișat în format fix. Încearcă alte formate de rezultat
+360,960	Rezultatul testului
+360,960	Reîmprospătează
+360,870	Reîncepe
+360,800,980	Rețea
+360,800	Ridicată
+360,800	Rotește la dreapta (în sens orar)
+360,800	Rotește la stânga (în sens anti-orar)
+360,800	Rotește pagina la dreapta (în sensul acelor de ceasornic)
+360,800	Rotește pagina la stânga (în sens invers acelor de ceasornic)
+360	Rotunjire
+360	Rotunjire [[]]
+360	Rotunjire la partea întreagă inferioară (⌊⌋)
+360	Rotunjire la partea întreagă inferioară [Alt+[]]
+360	Rotunjire la partea întreagă superioară (⌈⌉)
+360	Rotunjire la partea întreagă superioară [Ctrl+[]]
+360	Rotunjirea este doar pentru numerele reale
+360	Rotunjirea la partea întreagă inferioară este doar pentru numerele reale
+360	Rotunjirea la partea întreagă superioară este doar pentru numerele reale
+360,800	Rubrici cu informații
+360	Rân
+360	Rân %u, Col %u
+360	Rând nou
+360	Rânduri
+360,720	Rânduri _derulate înapoi
+360	Rădăcina zero a unui număr nu este definită
+360,870	Răsare
+360,870	S
+360,720	S-a lipit o comandă care trebuie executată ca administrator
+360,890	S-a produs o eroare la crearea dosarului în %s.
+360,960	S-a produs o eroare.
+360	S_alvează cu nume
+360,870	Salturi
+360,800	Salvarea fișierului a eșuat
+360,780,960	Salvează
+360,800	Salvează ca
+360,960	Salvează cu alt nume
+360	Salvează cu nume
+360,800	Salvează documentul scanat
+360,800	Salvează fila actuală
+360,800	Salvez documentul actual?
+360,800	Salvez documentul înainte de închidere?
+360	Sarcina elementară
+360	Sca
+360	Scade o unitate din numărul de sub cursor
+360	Scadențe
+360,800	Scanare
+360,800	Scanare cod QR
+360,800	Scanarea a eșuat
+360,800	Scanează continuu de la un scaner cu capac
+360,800	Scanează o singură pagină
+360,800	Scanează pagini multiple
+360,800	Scanează toate paginile din tava cu documente
+360,800	Scaner de documente
+360	Schimbarea ordinii octeților este posibilă doar pentru numere întregi
+360	Schimbă baza
+360,800	Schimbă camera
+360	Schimbă codar_ea
+360	Schimbă codarea
+360,980	Schimbă imaginea fundalului sau culorile interfeței
+360	Schimbă mărimea cuvântului
+360,980	Schimbă nivelurile sunetului, intrările, ieșirile și sunetele de atenționare
+360	Schimbă ordinea octeților
+360,980	Schimbă scurtăturile și stabilește preferințele de tastare, aranjamentele tastaturilor și sursele de introducere
+360	Schimbă semnul
+360	Schimbă tipul documentului
+360	Scrie pentru a căuta
+360,800	Scriere
+360,800	Scris pe disc
+360,800	Scriși în total
+360,720,800,870,980	Scur_tături
+360,800	Scurtăt_uri
+360,720,800,870,890,980,1050	Scurtături
+360,780,960	Scurtături de _tastatură
+360,780,960	Scurtături de tastatură
+360	Scădere [-]
+360,800	Scăzută
+360,960	Se adaugă fișierele la „%s”
+360	Se calculează
+360,800	Se caută scanere…
+360,890	Se caută…
+360,980	Se conectează
+360,890	Se copiază %'d de fișiere în „%s”
+360,890	Se copiază %'d fișier în „%s”
+360,890	Se copiază %'d fișiere în „%s”
+360,890	Se copiază „%s” în „%s”
+360,960	Se creează „%s”
+360,980	Se descarcă
+360,960	Se dezarhivează fișierele din „%s”
+360,890	Se dorește deschiderea tuturor fișierelor?
+360,890	Se golește coșul de gunoi
+360,890	Se mută %'d de fișiere în coșul de gunoi
+360,890	Se mută %'d de fișiere în „%s”
+360,890	Se mută %'d fișier în coșul de gunoi
+360,890	Se mută %'d fișier în „%s”
+360,890	Se mută %'d fișiere în coșul de gunoi
+360,890	Se mută %'d fișiere în „%s”
+360,890	Se mută în gunoi „%s”
+360,890	Se mută „%s” în „%s”
+360,960	Se obține lista de fișiere
+360,800	Se opresc forțat cele %d de procese alese?
+360,800	Se opresc forțat cele %d procese alese?
+360,800	Se opresc temporar cele %d de procese alese?
+360,800	Se opresc temporar cele %d procese alese?
+360,800	Se oprește forțat %s?
+360,800	Se oprește forțat procesul ales?
+360,800	Se oprește temporar %s?
+360,800	Se oprește temporar procesul ales?
+360	Se poate aștepta puțin timp sau se poate închide forțat aplicația
+360,870	Se poate căuta altfel
+360,960	Se redenumesc fișierele în „%s”
+360,960	Se salvează „%s”
+360,1050	Se simt %.0f°
+360,800	Se termină %s?
+360,800	Se termină cele %d de procese alese?
+360,800	Se termină cele %d procese alese?
+360,800	Se termină procesul?
+360,960	Se testează „%s”
+360,980	Se încarcă
+360,960	Se încarcă „%s”
+360,890	Se încarcă…
+360,720	Se închide fereastra?
+360,720	Se închide fila?
+360,780	Se înregistrează %d
+360,890	Se șterg %'d de fișiere
+360,890	Se șterg %'d fișiere
+360,960	Se șterg fișierele din „%s”
+360,890	Se șterge %'d fișier
+360,890	Se șterge „%s”
+360,1050	Seara
+360	Secole
+360,870	Secunde
+360,960	Selectează toate
+360	Selecții
+360,890	Selecționare
+360,890	Selecțione_ază tot
+360	Selecționează rândul actual
+360,890	Selecționează tot
+360	Semn
+360,800	Sfârșit VM
+360,870	Sfârșiturile de săptămână
+360,980	Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;Scurtătură;Spațiu de lucru;Fereastră;Redimensionează;Lupă;Intrare;Introducere;Sursă;Blochează;Volum;Tastă rapidă;Compune;Caracter;
+360	Simplu
+360,720	Simulator de terminal
+360	Sinus
+360	Sinus hiperbolic
+360,980	Sistem
+360,890	Sistem de operare
+360,800	Sisteme de _fișiere
+360,800	Sisteme de fișiere
+360,870	Sonar
+360,870	Sone_rii
+360,870	Soneria %s a trecut
+360,870	Sonerie
+360,870	Sonerie nouă
+360	Spații per _Tab
+360	Spații per al_ineat
+360	Spațiu
+360,870	Spectacol de clasă
+360,870	St_art
+360,720	Stabilește dosarul de lucru
+360,720	Stabilește titlul inițial al ferestrei
+360,800	Stare
+360,980	Stare necunoscută
+360,870	Starea panoului
+360,870	Start
+360	Statistici
+360,780	Stereo
+360,980	Stil
+360	Stil de alineat
+360	Stocare digitală
+360	Stochează valoarea într-o variabilă existentă sau nouă
+360	Stone
+360,870	Stop
+360,870	Strălucire
+360	Stânjeni
+360,980	Subwoofer
+360	Suma
+360	Suma pătratelor
+360,980	Sunet
+360,720	Sunetul terminalului
+360,870	Sună ceasul
+360,870	Sună din nou la %s
+360,980	Suprafață instabilă detectată: modul Performanță este temporar indisponibil. Aparatul trebuie mutat pe o suprafață stabilă pentru a folosi modul Performanță.
+360,980	Surse de introducere
+360,960	Sus
+360	Suspendă
+360,800	Swap
+360,870	Sâmbăta
+360,890	Să golesc coșul de gunoi?
+360	Să salvez modificările la „%s”?
+360	Să salvez modificările?
+360	Să șterg cronologia fișierelor?
+360,890	Să șterg definitiv %'d de elemente alese?
+360,890	Să șterg definitiv %'d elemente alese?
+360,890	Să șterg definitiv elementul ales?
+360,890	Să șterg definitiv „%s”?
+360	Săptămâna %V
+360,780	Săptămâna trecută
+360	Săptămâni
+360,720	TITLU
+360,890	Taie
+360	Taie textul selecționat
+360	Tangenta nu este definită pentru unghiuri care sunt multipli de π (180°) de la π∕2 (90°)
+360	Tangentă
+360	Tangentă hiperbolică
+360	Tasta Tab
+360	Tastare
+360,980	Tastatură
+360	Tau
+360,800	Tava cu foi de hârtie este goală
+360	Tebibiți
+360	Tebiocteți
+360	Temperatură
+360	Terabiți
+360	Teraocteți
+360	Termen compus
+360	Termen financiar
+360,720	Terminal
+360,800	Terminarea proceselor poate duce la pierderea datelor, blocări și defectări ale sistemului
+360,800	Termină proc_esul
+360	Termină sesiunea…
+360	Termodinamică
+360	Terrahertz
+360	Text
+360,1024	Text mare
+360	Text simplu
+360,870	Timp
+360,800	Timp CPU
+360,870	Timp nou
+360,870	Timpul a expirat!
+360,870	Timpul alocat s-a scurs
+360,800	Timpul în milisecunde între actualizările din lista dispozitivelor
+360,800	Timpul în milisecunde între actualizările graficelor
+360,800	Timpul în milisecunde între actualizările listei de procese
+360	Timpul în secunde de așteptat înainte de a salva automat o ciornă.
+360,960	Tip
+360	Tip de document
+360,960	Tip nesuportat de arhivă.
+360,800	Tipul
+360	Tipul _documentului
+360,960	Tipul arhivei nu poate fi modificat
+360,800	Tipul de document scanat
+360,960	Tipul de sortare
+360	Tipurile de sugestii de completare care vor apărea în lista de completare automată.
+360	Tipărește informațiile versiunii și închide
+360,960	To_ate fișierele
+360,960	Toate arhivele
+360	Toate caracterele
+360,890	Toate elementele din coșul de gunoi vor fi șterse definitiv
+360,960	Toate fișierele
+360,800	Toate p_rocesele
+360,800	Toate paginile din tava cu _foi de hârtie
+360,870	Toate în pauză
+360,870	Ton digital
+360	Tone
+360,800	Total
+360,800	Total citit de pe disc
+360,800	Total scris pe disc
+360,980	Trebuie introdus un dispozitiv pentru a folosi Bluetooth-ul
+360,800	Trebuie permis accesul la cameră din „Confidențialitate și securitate”
+360,720	Trebuie să se verifice ce face comanda:\n%s
+360,960	Trebuie să specificați un nume pentru arhivă.
+360,800	Trebuie verificat dacă scanerul este conectat și pornit
+360	Trece la Binar
+360	Trece la Hexazecimal
+360	Trece la Octal
+360	Trece la Zecimal
+360,720	Trece la fila 10
+360,720	Trece la fila 1–9
+360,870	Trei minute
+360,870	Treizeci de minute
+360	Trigonometrie
+360,800	Trimite semnal de continuare (Continuă)
+360,800	Trimite semnal de oprire (Pauză)
+360,800	Trimite semnal de terminare (Termină procesul)
+360,800	Trimite semnal „kill” (Forțează oprirea)
+360,800	Trimitere
+360,800	Trimiși în total
+360	TrmC
+360,870	Tura %i
+360	U
+360,890	Ultima _modificare
+360,960	Ultima modificare
+360	Ultimul dosar de salvare
+360	Ultimul dosar folosit pentru a salva sau pentru salvarea cu nume.
+360,800	Un ID reprezentând ultima cameră utilizată
+360,800	Un document nou
+360,890	Un dosar nu poate fi numit „.” sau „..”
+360,960	Un dosar numit „%s” există deja.\n\n%s
+360,960	Un fișier cu numele „%s” există deja.  Doriți să-l înlocuiți?
+360,890	Un fișier fără stea
+360,890	Un fișier nu poate fi numit „.” sau „..”
+360,960	Un fișier numit „%s” există deja.\n\n%s
+360,800	Un fișier numit „%s” există deja. Să-l înlocuiesc?
+360,870	Un minut
+360,720	Un simulator de terminal pentru interfața GNOME simplu și ușor de utilizat.
+360	Un tip personalizat de caractere de utilizat în aplicație.
+360	Uncie troy,uncii troy,ozt
+360	Uncii
+360	Uncii troy
+360,720	Unele comenzi sunt încă în execuție, închiderea acestei ferestre va opri procesul acestora și ar putea duce la situații neașteptate
+360,720	Unele comenzi sunt încă în execuție, închiderea acestei file va opri procesul acestora și ar putea duce la situații neașteptate
+360,800	Unește fețele
+360,800	Unește fețele (invers)
+360	Unghi
+360	Unitate de masă atomică
+360	Unitate imaginară
+360	Unitate necunoscută „%s”
+360	Unitate pentru unghi: %s
+360	Unități astronomice
+360	Unități de rack
+360	Unități termice britanice
+360	Unix/Linux (LF)
+360,800	Utilizare
+360,800	Utilizat
+360,800	Utilizator
+360,980	Utilizatori
+360,870	V
+360	Valoare absolută
+360	Valoare absolută [||]
+360	Valoare prezentă
+360	Valoare reziduală
+360	Valoare viitoare
+360,800	Valoarea calității de utilizat pentru compresia JPEG.
+360,800	Valoarea calității pentru compresia JPEG
+360	Valoarea maximă
+360	Valoarea maximă este definită doar pentru numere reale
+360	Valoarea minimă
+360	Valoarea minimă este definită doar pentru numere reale
+360	Variabile definite
+360	Variabile și Constante
+360	Variabilă necunoscută „%s”
+360,1050	Vedere globală
+360,980	Verifică starea bateriei și alege tipul de consum energetic
+360,980	Versiunea sistemului
+360,870	Vesel
+360	Viață
+360,800	Video
+360,800	Video din {date}
+360,870	Vinerea
+360,870	Visare
+360	Viteza luminii
+360	Viteză
+360,800,890	Vizualizare
+360,960	Vizualizează
+360,960	Vizualizează conținutul unei arhive ca o listă de fișiere
+360,960	Vizualizează conținutul unei arhive ca o structură de dosare
+360,800	Vizualizează procesele în curs și monitorizează starea sistemului
+360,960	Vizualizează proprietățile arhivei
+360,800	Vizualizează și administrează resursele de sistem
+360	Vizualizează și modifică fișiere care conțin text
+360,980	Volum
+360,980	Volum _ieșire
+360,980	Volum i_ntrare
+360,780	Vorbis
+360	Vp
+360,1050	Vremea
+360	Vv
+360,1050	Weather;Forecast;Prognoza;Vremea;Meteo;
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360	XNOR cu biți
+360	XNOR cu biți este definit doar pentru numere întregi pozitive și zero
+360	XOR cu biți
+360	XOR cu biți este definit doar pentru numere întregi pozitive și zero
+360	Yarzi
+360	Yobibiți
+360	Yobiocteți
+360	Yottabiți
+360	Yottaocteți
+360	Zebibiți
+360	Zebiocteți
+360	Zecimal
+360	Zero ridicat la puterea zero nu este definit
+360	Zettabiți
+360	Zettaocteți
+360	Zile
+360,870	Zilele lucrătoare
+360,800	Zombie
+360	Zoom
+360	Zoom inițial
+360	[FIȘIERE…]
+360,890	[URI…]
+360,960	[doar citire]
+360,980	_24 de ore
+360,890	_A-Z
+360,870	_Adaugă
+360,980	_Adaugă fotografia…
+360,870	_Adaugă un ceas
+360,800,870,890,960	_Ajutor
+360,720,800,870,890	_Anulează
+360,890	_Arată fișierele ascunse
+360,720	_Arată toate filele
+360,800	_Arată toate sistemele de fișiere
+360	_Automat
+360	_Caracter
+360	_Caută/Înlocuiește
+360,870	_Ceasuri
+360,980	_Configurare
+360,800	_Continuă
+360,720,890	_Copiază
+360,890	_Creează
+360,980	_Data și Ora
+360,980	_Data și Ora automate
+360,890	_Deschide
+360,720	_Deschide legătura
+360,890	_Deschide toate
+360	_Descoperă configurările documentului
+360,800	_Desenează schema CPU-lui ca și schemă de zonă stivuită
+360	_Despre Calculator
+360,720	_Despre Console
+360,890	_Despre Fișiere
+360,800	_Despre Monitor de sistem
+360,980	_Despre Preferințe
+360,1050	_Despre Vremea
+360,870	_Despre ceasuri globale
+360	_Doar cuvinte întregi
+360,870	_Elimină soneria
+360	_Evidențiază rândul actual
+360,780	_Exportă
+360,960	_Extrage
+360,720	_Fereastră normală
+360,890	_Fereastră nouă
+360	_Fix
+360,960	_Fișierele:
+360,980	_Format oră
+360,800	_Forțează oprirea
+360,870	_Gata
+360,800	_Grilă
+360	_Grupează cifrele
+360,800	_Hărți de memorie
+360,800	_Imagine
+360	_Introdu
+360	_Lipește
+360,890	_Mută într-o fereastră nouă
+360,800	_Niciunul
+360,800	_Nu salva
+360	_Nu salva modificările
+360	_Nu salva modificările și reîncarcă
+360	_Nu salva nimic
+360,980	_Nume
+360,960	_Nume dosar nou:
+360,960	_Nume fișier nou:
+360,960	_Omite
+360,800,870	_Pauză
+360,800	_Personalizat
+360,720,800,890	_Preferințe
+360,980	_Prestabilit
+360,800	_Procese
+360,800,960	_Proprietăți
+360,800	_Rearanjează paginile
+360,890	_Recuperează din coș
+360	_Recuperează sesiunea
+360,890,960	_Redenumește
+360,890	_Refă
+360,890	_Refă copierea
+360,890	_Refă copierea a %d de elemente
+360,890	_Refă copierea a %d elemente
+360,890	_Refă copierea unui element
+360,890	_Refă crearea dosarului
+360,890	_Refă duplicarea
+360,890	_Refă duplicarea a %d de elemente
+360,890	_Refă duplicarea a %d elemente
+360,890	_Refă duplicarea unui element
+360,890	_Refă mutarea
+360,890	_Refă mutarea a %d de elemente
+360,890	_Refă mutarea a %d elemente
+360,890	_Refă mutarea unui element
+360,890	_Refă mutarea în coșul de gunoi
+360,890	_Refă redenumirea
+360,870	_Repetă
+360,800	_Resurse
+360	_Reîncearcă
+360,800	_Rotește zona decupată
+360,800	_Salvează
+360,960	_Salvează ca
+360,800	_Scanează
+360,800	_Scrisoare
+360,800	_Scurtături
+360,890	_Scutături
+360,720	_Selecționează tot
+360,870	_Stop
+360,980	_Subwoofer
+360,800	_Sunet obturator
+360,890	_Taie
+360,800	_Termină
+360,980	_Test
+360,960	_Testează integritatea
+360,800	_Text
+360,870	_Timp
+360,890	_Tip
+360	_Tipărește
+360,870	_Tură
+360,980	_Utilizatori
+360,890	_Z-A
+360	_Zerouri după virgulă
+360	acru,acri,ac
+360	an lumină,ani lumină,al
+360	an,ani
+360,960	arhive gzip (.tar.gz, .tgz)
+360,960	arhive xz (.tar.xz)
+360,960	arhive zip (.zip)
+360	au,ua
+360	bit,biți,b
+360	btu,BTU
+360	cablu,cabluri,cb
+360	calculation;arithmetic;scientific;financial;calculare;aritmetic;științific;financiar;calculator;
+360	calorii,calorie,cal
+360	centimetru,centimetri,cm
+360	cm²
+360,720	command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;comandă;linie de comandă;
+360	cup,cups,cp;cupă;cupe
+360	deceniu,decenii
+360,980	device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;aparat;dispozitiv;sistem;informații;detalii;nume gazdă;memorie;procesor;versiune;operare;operativ;limbă;regiune;țară;formate;numere;unități;ceas;fus;dată;loc;distanță;computer;compiuter;ecran;
+360,980	device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;dispozitiv;aparat;sistem;informații;detalii;nume gazdă;memorie;procesor;vesiune;prestabilit;implicit;aplicație;preferată;detașabil;
+360	electronvolt,electronvolts,ev;electrovolți
+360	ergi,erg
+360	exabit,exabiți,Eb
+360	exaoctet,exaocteți,EB
+360	exbibit,exbibiți,Eib
+360	exbioctet,exbiocteți,EiB
+360,800	filtru
+360,800	fișier
+360	fps,picioare pe secundă,feetps
+360	ft²
+360	gal_imp,galoane_imp,gal_imp
+360	galon,galoane,gal
+360	gibibit,gibibiți,Gib
+360	gibioctet,gibiocteți,GiB
+360	gigabit,gigabiți,Gb
+360	gigahertz,GHz
+360	gigaoctet,gigaocteți,GB
+360	grad,grade,grd
+360	gradC,°C,˚C,C,c,Celsius,celsius
+360	gradF,˚F,F,f,Fahrenheit,fahrenheit
+360	gradR,˚R,˚Ra,r,R,Rankine,rankine
+360	gradian,gradiani,gradian
+360	gram,grame,g
+360	hectar,hectare,ha
+360	hertz,Hz
+360,800	indisponibil
+360	k,K,Kelvin,kelvin
+360	kibibit,kibibiți,Kib
+360	kibioctet,kibiocteți,KiB
+360	kilobit,kilobiți,kb,Kb
+360	kilocalorii,kilocalorie,kcal
+360	kilogram,kilograme,kg
+360	kilohertz,kHz
+360	kilometri pe oră,kmph,kmh,kph
+360	kilometru,kilometri,km
+360	kilooctet,kiloocteți,kB,KB
+360	km²
+360	kt,kn,nd,nod,noduri
+360	kwh,kWh,kilowatt-oră,kilowattoră
+360	la
+360	litru,litri,l
+360	livră,livre,lb,lbs
+360	lună,luni
+360	mebibit,mebibiți,Mib
+360	mebioctet,mebiocteți,MiB
+360	megabit,megabiți,Mb
+360	megahertz,MHz
+360	megaoctet,megaocteți,MB
+360	metri pe secundă, mps
+360	metru,metri,m
+360	microgram,micrograme,μg
+360	micrometru,micrometri,um
+360	microsecundă,microsecunde,us,μs
+360	mileph,mile pe oră,mi/h,miph,mph
+360	miligram,miligrame,mg
+360	mililitru, mililitri,ml,cm³
+360	milimetru,milimetri,mm
+360	milisecundă,milisecunde,ms
+360	milă,mile,mi
+360	minut,minute
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	nanometru,nanometri,nm
+360	nanosecundă,nanosecunde,ns
+360	nibble,nibbles
+360	nmi
+360	octet,octeți,B
+360	oră,ore
+360	parsec,parseci,pc
+360	pebibit,pebibiți,Pib
+360	pebioctet,pebiocteți,PiB
+360	petabit,petabiți,Pb
+360	petaoctet,petaocteți,PB
+360	picior,picioare,ft
+360	picior-livră,picior-livre,ft-lb,ft-lbs
+360,800	picture;photos;camera;webcam;snapshot;poză;fotografii;cameră web;instantaneu;filmează;
+360	pint_imp,pinte_imp,pt_imp
+360	pintă,pinte,pt
+360	punct,pt,puncte,pts
+360	quart,quarți,qt
+360	radian,radiani,rad
+360	secol,secole
+360	secundă,secunde,s
+360,980	share;sharing;bluetooth;obex;partajează;partajare;împărtășire;distribuie;asociere;
+360,800	socket local
+360	stone,st,stones
+360	stânjen,stânjeni,stej
+360	săptămână,săptămâni
+360	tebibit,tebibiți,Tib
+360	tebioctet,tebiocteți,TiB
+360	terabit,terabiți,Tb
+360	teraoctet,teraocteți,TB
+360	terrahertz,THz
+360,870	timp;temporizator;fus orar;cronometru;sonerie;ceas;time;timer;alarm;world clock;stopwatch;time zone;
+360,800	tip necunoscut
+360	tonă,tone
+360	uncie,uncii,oz
+360	write;notepad;scrie;carnețel;notițe;text;
+360	x
+360	yard,yarzi,yd
+360	yobibit,yobibiți,Yib
+360	yobioctet,yobiocteți,YiB
+360	yottabit,yottabiți,Yb
+360	yottaoctet,yottaocteți,YB
+360	zebibit,zebibiți,Zib
+360	zebioctet,zebiocteți,ZiB
+360	zettabit,zettabiți,Zb
+360	zettaoctet,zettaocteți,ZB
+360	zi,zile
+360,960	zip;tar;extract;unpack;extrage;arhivează;dezarhivează;
+360,720	Î_nchide
+360,800	Î_nchide fără a salva
+360	Împarte (÷)
+360,800	Împarte nivelul _de utilizare al procesorului la numărul de procesoare
+360	Împărțire [/]
+360	Împărțirea care dă restul este definită doar pentru numere reale
+360	Împărțirea la zero nu este definită
+360,870	În fiecare zi
+360,890	În sus
+360,720,800,890,960	În_chide
+360,800	În_registrează sunetul
+360,890,960	Înainte
+360,890,960	Înapoi
+360,980	Înapoi la panoul precedent
+360	Încearcă o altă căutare
+360	Începe cu ecuația dată
+360,800	Început VM
+360,720,800,870,890,980,1050	Închide
+360	Închide aplicația
+360,890	Închide c_elelalte file
+360	Închide celel_alte file
+360	Închide căutarea
+360	Închide documentul
+360,720,780,800,870,960,980,1050	Închide fereastra
+360,890	Închide fereastra sau fila
+360,720,780,800,870,890,960,980,1050	Închide fila
+360,960	Înl_ocuiește tot
+360,800,960	Înlo_cuiește
+360	Înlocui_ește
+360,960	Înlocuiesc fișierul „%s”?
+360	Înlocuiește
+360	Înlocuiește to_ate
+360	Înmulțește (×)
+360	Înmulțire [*]
+360,780	Înregistrare
+360,780	Înregistrator de sunet
+360,780	Înregistrator de sunet se ocupă automat de procesul de salvare astfel încât nu trebuie să vă faceți griji despre ștergerea accidentală a înregistrărilor precedente.
+360,780	Înregistrează
+360,780	Înregistrează sunet prin intermediul microfonului și îl redă
+360,800	Întoarce paginile impare cu susul în jos
+360,800	Întoarce paginile pare cu susul în jos
+360,980	Întu_necos
+360,800	Întâr_ziere în secunde
+360	Întârziere salvare automată
+360,1050	Înălțimea ferestrei principale.
+360,800	Înălțimea hârtiei în zecimi de mm
+360,800	Înălțimea hârtiei în zecimi de mm (sau 0 pentru detectarea automată a hârtiei)
+360	Înălțimea rândului
+360	Înălțimea rândului de utilizat pentru tipul de litere ales.
+360,870	în
+360,890	Ș_terge
+360,890	Ș_terge definitiv
+360	Ș_tiințific
+360,960	Șt_erge
+360	Ște_rge tot
+360,780,870,960	Șterge
+360	Șterge [Escape]
+360	Șterge _cronologia
+360	Șterge conținutul
+360	Șterge cronologia
+360	Șterge de la cursor până la sfârșitul cuvântului
+360	Șterge de la cursor până la sfârșitul paragrafului
+360	Șterge de la cursor până la începutul cuvântului
+360	Șterge de la cursor până la începutul paragrafului
+360,960	Șterge fișiere sau dosare de la o arhivă
+360,800	Șterge pagina
+360,800	Șterge pagina aleasă
+360	Șterge rândul actual
+360,780	Șterge înregistrarea
+360	Ștergere
+360,870	Ține evidența timpului
+360	Țol coloană de mercur,Țol coloană de mercur,inHg
+360	Țoli
+360	Țoli coloană de mercur
+360	țol,țoli,in
+360,960	„%s” creată cu succes
+360,890	„%s” fără stea
+360,890	„%s” mutat în gunoi
+360,890	„%s” nu există în acest dosar. Poate a fost șters sau mutat?
+360	„%s” nu răspunde
+360,780	„%s” șters
+360,980	„Preferințe” este interfața principală pentru reglarea sistemului.

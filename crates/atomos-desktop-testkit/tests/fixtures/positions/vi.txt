@@ -1,0 +1,1458 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `vi`:
+# 1453 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d %B %Y
+360	%A %e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360,980	%R, %e %B %Y
+360	%R:%S
+360	%R:%S %a
+360	%R:%S_%-e %b
+360,1024	%R_%-e %b
+360	%R_%a %-e %b
+360	%R∶%S_%a %-e %b
+360	%a %R
+360,800	%a %l∶%M %p
+360,800	%b %d %l∶%M %p
+360,1050	%b %e
+360	%d
+360,980	%d %%
+360,800	%d %b %Y
+360,800	%d dpi
+360,800	%d dpi (mặc định)
+360,800	%d dpi (nháp)
+360,800	%d dpi (độ phân giải cao)
+360,780	%d ngày trước
+360,780	%d năm trước
+360,780	%d tháng trước
+360,780	%d tuần trước
+360,890	%d tập tin đã được cho vào thùng rác
+360	%l:%M %p
+360	%l:%M %p %a
+360,980	%l:%M %p, %e %b %Y
+360	%l:%M %p_%-e %b
+360	%l:%M %p_%a %-e %b
+360	%l:%M:%S %p
+360	%l:%M:%S %p %a
+360	%l:%M:%S %p_%a %-e %b
+360	%l:%M:%S %p_%e %b
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Trình soạn thảo văn bản
+360	%s (Người quản trị)
+360,800	%s (PID %u)
+360	%s (mới)
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/g
+360	%u trên %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%un%02ug
+360,800	%ut%un
+360	06
+360,870	1 giờ
+360,870	1 phút
+360,870	10 phút
+360,800	10gy
+360,870	15 phút
+360	2
+360,870	2 phút
+360,870	20 phút
+360,980	24-giờ
+360	3
+360,870	3 phút
+360,870	30 phút
+360,800	3gy
+360	4
+360,870	45 phút
+360	5
+360,870	5 phút
+360	6
+360	7
+360,720	<b>Chỉ đọc</b> — Lệnh đã thoát
+360,720	<b>Chỉ đọc</b> — Lệnh đã thoát với mã %i
+360,720	<b>Gặp lỗi khi chạy</b> — %s
+360	=
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,780	Audio;Âm;thanh;am;Application;Record;ghi;thu;
+360,980	Background;Wallpaper;Ảnh;nền;Anh;nen;Screen;Màn;hình;Man;hinh;Desktop;Style;Light;Dark;Sáng;Sang;Tối;Toi;Appearance;Kiểu;Kieu;
+360	Biểu thức Chính qu_y
+360	Biểu thức sai
+360,980	Bluetooth
+360,980	Bluetooth bị tắt
+360	Buộc thoát
+360	Byte
+360,980	Bàm phím
+360,870	Báo thức
+360	Bát phân
+360,1050	Bây giờ
+360,870	Bình minh
+360	Bình phương [Ctrl+2]
+360	Bít
+360	Bù hai
+360,890	Bạn có chắc là muốn mở mọi tập tin không?
+360	Bạn có thể chọn chờ một lúc cho nó tiếp tục hoặc buộc chấm dứt hoàn toàn ứng dụng
+360,890	Bạn không có quyền truy cập đến thư mục yêu cầu.
+360,960	Bạn không có quyền tạo kho nén trong thư mục này
+360,890	Bạn không có đủ quyền cần thiết để đổi tên của “%s”.
+360,960	Bạn không có đủ thẩm quyền truy cập.
+360,890	Bạn không thể di chuyển một thư mục vào chính nó.
+360,890	Bạn không thể sao chép một thư mục vào trong chính nó.
+360,960	Bạn không thể thay đổi kho nén kiểu này
+360,960	Bạn không thể thêm một kho vào chính bản thân nó.
+360	Bản nháp: %s
+360,780	Bản thu %d
+360,870	Bảng đồng hồ hiện tại.
+360,980	Bật
+360	Bật Snippets
+360,800	Bật cập nhật _mịn
+360	Bật sử dụng các snippets đã đăng ký với GtkSourceView từ bên trong phần soạn thảo.
+360	Bật tiếng
+360	Bật/Tắt Ghi đè
+360,980	Bật/tắt Bluetooth và kết nối các thiết bị của bạn
+360,800	Bật/tắt cập nhật mịn
+360	Bật/tắt hiển thi con nháy chèn
+360	Bật/tắt ngắt dòng
+360,870	Bắt đầu
+360,800	Bắt đầu quay phim
+360	Bắt đầu với phương trình đã cho
+360,960	Bỏ chọn hết
+360,800	Bộ nhớ
+360,800	Bộ nhớ chia sẻ
+360,800	Bộ nhớ ghi được
+360,800	Bộ nhớ thường trú
+360,800	Bộ nhớ và Tráo đổi
+360,800	Bộ nhớ ảo
+360,960	Bộ quản lý kho hỗ trợ nhiều kiểu nén khác nhau, bao gồm:
+360,800	Bộ sưu tập
+360	C
+360,870	CN
+360,800	CPU
+360,800	CPU%d
+360,720	C_họn tất cả
+360	Cables
+360,800	Cao
+360,980	Card;Cac;Microphone;Míc;Volume;Âm;lượng;Am;luong;thanh;Fade;Balance;Cân bằng;Can bang;Bluetooth;Headset;Audio;Tiếng;Tieng;Input;Đầu vào;dau vao;
+360	Centi mét
+360	Centi mét vuông
+360,980	Chi tiết phần cứng và phiên bản phần mềm
+360	Chia [/]
+360,1050	Chiều
+360,1050	Chiều cao của cửa sổ chính
+360	Chiều cao dòng
+360	Chiều cao dòng được dùng cho phông chữ được chọn.
+360	Chiều dài
+360,960	Chiều ngang cố định của cột tên trong danh sách tập tin.
+360	Chiều rộng tab
+360,890	Cho _vào Thùng rác
+360,890	Cho _vào “Thùng rác”
+360	Cho biết có số không theo sau dấu chấm thập phân được hiển thị trong giá trị trình bày hay không.
+360	Chu kỳ chi trả
+360,890	Chu_yển vào cửa sổ mới
+360,720,780,800,870,890,960,980,1050	Chung
+360	Chuyển dòng hiện tại hoặc đã chọn lên trên
+360	Chuyển dòng hiện tại hoặc đã chọn xuống dưới
+360,720	Chuyển sang Thẻ 1-9
+360,720	Chuyển sang Thẻ 10
+360	Chuyển sang thẻ kế tiếp
+360	Chuyển sang thẻ kế trước
+360,890	Chuyển sang thẻ sau
+360,890	Chuyển sang thẻ trước
+360,890	Chuyển thẻ sang _phải
+360,890	Chuyển thẻ sang _trái
+360	Chuyển tài liệu vào cửa sổ mới
+360	Chuyển đổi không biết
+360,720	Chuông Hộp lệnh
+360,1050	Chào mừng bạn đến với Thời tiết!
+360	Chèn emoji vào tài liệu
+360	Chèn mã ký tự
+360	Chép chữ đã chọn vào clipboard
+360	Chép tất cả vào clipboard
+360	Chép và Dán
+360,800	Chép vào clipboard
+360	Chính xác bên trong
+360	Chính xác bên trong dùng thư viện MPFR
+360,980	Chưa Phát Âm thanh
+360,980	Chưa biết
+360	Chưa biết biến “%s”
+360,980	Chưa cắm dây
+360,960	Chưa giải nén
+360,980	Chưa được quản lý
+360,720	Chưa đặt phông chữ
+360	Chạy một minh dụ mới của Trình soạn thảo văn bản (ý là --ignore-session)
+360	Chạy phép tính kiểu số học, khoa học hay tài chính
+360,890	Chắc chắn xóa vĩnh viễn %'d mục đã chọn?
+360,800	Chế độ Solaris cho phần trăm CPU
+360,800	Chế độ chụp
+360,960	Chế độ danh sách
+360,800	Chế độ ghi
+360,980	Chế độ nguồn điện
+360,980	Chế độ năng suất tạm thời bị tắt bởi vì nhiệt độ cao
+360,980	Chế độ năng suất đã được kích hoạt bởi “%s”.
+360,980	Chế độ tiết kiệm điện đã được kích hoạt bởi “%s”
+360	Chế độ tài chính hỗ trợ nhiều kiểu tính toán, bao gồm lợi tức tuần hoàn , giá trị hiện tại và tương lai, suy thoái kép và khấu hao tuyến tính, và nhiều thứ khác nữa.
+360,800	Chế độ ảnh
+360	Chỉnh sửa tập tin văn bản
+360,890	Chọn
+360,890	Chọn _tất cả
+360	Chọn dòng hiện tại
+360	Chọn hết
+360,800	Chọn màu cho “%s”
+360,800	Chọn máy ảnh
+360,980	Chọn một Loa
+360,980	Chọn một ảnh
+360	Chọn số lượng tham số
+360,890,960	Chọn tất cả
+360	Chỗ gắn ứng dụng
+360	Chờ
+360,800	Chụp hình hoặc bắt đầu quay
+360,800	Chụp ảnh
+360,800	Chụp ảnh và quay phim
+360,800	Chụp ảnh và quay phim trên máy tính, máy tính bảng hoặc điện thoại của bạn.
+360,1024	Chữ lớn
+360,980	Clock;Đồng;hồ;Dong;ho;Timezone;Múi;giờ;Mui;gio;Location;Vị;trí;Vi;tri;nước;nuoc;tỉnh;tỉnh;thành;phố;thanh;pho;
+360	Cosin
+360	Cosin hyperbol
+360,720	Ctrl-chuột để mở:c\n%s
+360	Ctrm
+360,800	Cuối bộ nhớ ảo
+360,980	Cài đặt
+360,980	Cài đặt giới thiệu
+360,980	Cài đặt là giao diện chính để cấu hình hệ thống của bạn.
+360,980	Cài đặt múi giờ và đồng hồ
+360	Các biến đã được định nghĩa
+360,870	Các chủ nhật
+360	Các hàm đã định nghĩa
+360	Các kiểu khoảng trắng khác nhau để vẽ trong phần soạn thảo.
+360,780	Các kênh sẵn có
+360,890	Các mục đã xoá vĩnh viễn không thể khôi phục
+360,870	Các ngày cuối tuần
+360,870	Các ngày thường
+360	Các thay đổi chưa được lưu lại sẽ bị mất hoàn toàn.
+360	Các thay đổi nháp đã được phục hồi
+360	Các thay đổi đối với tài liệu chưa được lưu đã được phục hồi.
+360,1050	Các thành phố được cấu hình để hiển thị thời tiết cho chúng
+360,870	Các thứ ba
+360,870	Các thứ bảy
+360,870	Các thứ hai
+360,870	Các thứ năm
+360,870	Các thứ sáu
+360,870	Các thứ tư
+360,780	Các định dạng âm thanh được hỗ trợ:
+360,960	Cách sắp xếp thứ tự các tập tin
+360,980	Cân bằng
+360,980	Có dây
+360,800	Có hiển thị hướng dẫn bố cục khi sử dụng máy ảnh hay không
+360,960	Có hiển thị khung bên hay không.
+360,960	Có lỗi nảy sinh trong quá trình kiểm tra kho.
+360,960	Có lỗi xảy ra.
+360,890	Có mặc định phóng to cửa sổ không.
+360,800	Có nên chụp ảnh hoặc quay phim không
+360,800	Có nên hiển thị thông tin về mọi hệ thống tập tin (gồm kiểu tập tin hệ thống như “autofs” và “procfs”) hay không. Có ích để lấy một danh sách các hệ thống tập tin được gắn kết hiện thời.
+360,800	Có nên hiển thị thông tin về mọi hệ thống tập tin hay không
+360,1050	Có nên để cửa số ở kích thước tối đa hay không.
+360,800	Có phát âm thanh màn trập khi chụp ảnh không
+360	Có tạo tài liệu chưa được ghi lại
+360,890	Có để cửa sổ điều hướng phóng to hết cỡ không
+360,1050	Cảm giác như %.0f°
+360,980	Cấu hình
+360,960	Cần phải đặt tên cho kho nén.
+360	Cần số nguyên để phân tích nhân tử
+360	Cần xác thực
+360,800	Cậ_p nhật
+360,960	Cập nhật
+360,890	Cắ_t
+360,980	Cắm thiết bị để dùng Bluetooth.
+360,890	Cắt
+360	Cắt chữ đã chọn vào clipboard
+360	Cộng [+]
+360	Cột
+360,800	Cờ
+360,960	Cỡ
+360,800	Cỡ bộ nhớ ảo
+360,890	Cửa _sổ mới
+360	Cửa sổ
+360	Cửa sổ Mới
+360,720,890	Cửa sổ mới
+360,890	Cửa sổ và thẻ
+360,1024	Cửa sổ Đăng nhập
+360,1050	Cửa sổ đã được thu lại
+360,720	Danh sách tiến trình
+360,870	Danh sách đồng hồ thế giới cần hiện.
+360	Ddb
+360	Dg
+360	Dg %u, Cột %u
+360	Di chuyển
+360	Di chuyển lên đầu tài liệu
+360,720	Di chuyển thẻ sang phải
+360,720	Di chuyển thẻ sang trái
+360	Di chuyển đến cuối tài liệu
+360	Di chuyển đến cuối đoạn
+360	Di chuyển đến đầu của đoạn kế trước
+360,980	Diện mạo
+360	Diện tích
+360	Duyệt để mở một tài liệu
+360,720,890	Dán
+360	Dán chữ từ clipboard
+360,980	Dò thấy máy tính đang để trên đùi: chế độ năng suất hiện tạm thời không sẵn sàng. Hãy chuyển thiết bị đến mặt phẳng ổn định hơn để phục hồi lại.
+360	Dòng
+360,800	Dòng lệnh
+360,960	Dùng hệ thống thông báo để thông báo hoàn tất tác vụ
+360,780	Dùng nút <b>Thu</b> để có thể tạo bản thu âm
+360,960	Dùng “all-files” (mọi tập tin) để xem danh sách các kho trong danh sách đơn, dùng “as-folder” (như là thư mục) để xem kho nén dưới dạng thư mục.
+360	Dấu cách
+360	Dặm
+360,890	Dọn Thùng rác
+360,890	Dọn thùng rác?
+360,800,870	Dừng
+360,800	Dừng quay phim
+360,780	Dừng thu
+360,1050	Dự báo giờ
+360,1050	Dự báo ngày
+360,780	FLAC
+360	Fathoms
+360	Fv
+360	Fút
+360	Galông Mỹ
+360,800	Ghi hình vào {date}
+360	Gia số tại con trỏ
+360	Giai thừa
+360	Giai thừa [!]
+360	Gibi byte
+360	Gibi bít
+360	Giga byte
+360	Giga bít
+360	Giá trị Hiện tại
+360	Giá trị Tương lai
+360	Giá trị tuyệt đối
+360	Giây
+360,960	Giải nén
+360,960	Giải nén kho vào thư mục đã xác định rồi thoát khỏi chương trình
+360,960	Giải nén kho, yêu cầu thư mục đích, rồi thoát khỏi chương trình
+360,960	Giải nén nội dung của kho nén vào thư mục chứa kho nén, sau đó thoát khỏi chương trình
+360,980	Giảm hiệu năng và tiêu dùng ít năng lượng
+360	Giảm số tại con trỏ
+360,980	Giới thiệu
+360	Giới thiệu Phần mềm soạn thảo văn bản
+360	Giờ
+360	Gpm
+360	Gram
+360	Građian
+360	Góc
+360	Gõ để tìm
+360	Gặp lỗi khi chuyển mã hoá nên một kí tự dự phòng đã được sử dụng.
+360,890	Gặp lỗi khi chuyển tập tin vào thùng rác.
+360,890	Gặp lỗi khi di chuyển tập tin vào %s.
+360,890	Gặp lỗi khi di chuyển.
+360,960	Gặp lỗi khi giải nén tập tin.
+360	Gặp lỗi khi khởi chạy “%s”
+360	Gặp lỗi khi lưu tài liệu
+360,890	Gặp lỗi khi sao chép tập tin vào %s.
+360,890	Gặp lỗi khi sao chép.
+360,890	Gặp lỗi khi tạo thư mục %s.
+360,890	Gặp lỗi khi tạo thư mục trong %s.
+360,890	Gặp lỗi trong khi xóa.
+360,960	Gặp lỗi trong khi đang xóa bỏ tập tin khỏi kho.
+360,800	Gửi
+360,800	Gửi tổng
+360,800	Hiển thị Bộ nhớ trong thang đo logarit
+360,800	Hiển thị _Phụ thuộc
+360,800	Hiển thị _mọi hệ thống tập tin
+360,800	Hiển thị _tổng lưu lượng mạng theo bít
+360,800	Hiển thị bộ nhớ trong IEC
+360,800	Hiển thị bộ nhớ trong thang logarit
+360,960	Hiển thị các thuộc tính của kho nén
+360,800	Hiển thị các đường hướng dẫn bố cục
+360,800	Hiển thị cách phụ thuộc vào tiến trình, có dạng cây
+360,960	Hiển thị cột biểu thị kiểu của tập tin ở trong cửa sổ chính.
+360,960	Hiển thị cột biểu thị kích cỡ ở trong cửa sổ chính.
+360,960	Hiển thị cột biểu thị thời gian ở trong cửa sổ chính.
+360,960	Hiển thị cột chứa đường dẫn ở cửa sổ chính.
+360,960	Hiển thị cỡ
+360,890	Hiển thị khung bên
+360,800	Hiển thị lịch sử bộ nhớ và tráo đổi trong IEC
+360,890	Hiển thị phiên bản của chương trình.
+360,980	Hiển thị số hiệu phiên bản
+360,800	Hiển thị sử bộ nhớ và tráo đổi trong IEC
+360,870	Hiển thị thời gian ở các thành phố khác nhau trên thế giới
+360,720	Hiển thị trong "_Tập tin"
+360,980	Hiển thị trạng thái pin và thay đổi cài đặt chế độ tiết kiệm pin
+360,720,780,800,870,890,980,1050	Hiển thị trợ giúp
+360,960	Hiển thị xem thư mục dạng cây ở khung bên
+360,800	Hiển thị đồ thị CPU là dạng biểu đồ vùng chồng
+360	Hiện Lề bên Phải
+360	Hiện Sơ đồ Tổng thể
+360	Hiện Số _dòng
+360,720	Hiện Tất cả Các Thẻ
+360,800	Hiện hộp thoại cảnh báo khi buộc kết thúc của tiến trình
+360,960	Hiện khung bên
+360,800	Hiện lưu lượng mạng theo bit
+360	Hiện lề bên phải
+360,890	Hiện mọi thẻ
+360,960	Hiện phiên bản
+360,800	Hiện phiên bản phát hành
+360,800	Hiện phím tắt
+360	Hiện sơ đồ tổng thể
+360	Hiện số thứ tự dòng
+360,800	Hiện thẻ “Hệ thống tập tin”
+360,800	Hiện thẻ “Tiến trình”
+360,800	Hiện thẻ “Tài nguyên”
+360,960	Hiện thị kiểu
+360,960	Hiện thời gian
+360,960	Hiện trợ giúp
+360,720	Hiện tất cả các thẻ
+360,890	Hiện tất cả thẻ
+360,890	Hiện tập tin ẩ_n
+360,800	Hiện tổng lưu lượng mạng theo bit
+360,960	Hiện đường dẫn
+360,890	Hiện/ẩn các tập tin ẩn
+360,890	Hiện/ẩn khung bên
+360,800	Hiện/ẩn đường hướng dẫn bố cục
+360,980	Hiệu năng cao và tiêu dùng nhiều năng lượng
+360,980	Hiệu suất
+360,980	Hiệu suất và tiêu dùng điện năng tiêu chuẩn
+360,720	Hiệu ứng Trực quan
+360	Hoàn lại lệnh trước đó
+360,890,980	Hoàn tác
+360	Hoàn tác và Làm lại
+360,870	Hoàn tất đếm ngược
+360,870	Hoàng hôn
+360	Hàm bổ sung
+360	Hàm “%s” chưa được định nghĩa
+360,870	Hàng ngày
+360,890	Hành động
+360,890	Hành động này sẽ mở %d cửa sổ mới.
+360,890	Hành động này sẽ mở %d thẻ mới.
+360,890	Hành động này sẽ mở %d thẻ và cửa sổ mới.
+360,720	Hãy đảm bảo là bạn biết các lệnh này làm gì:\n%s
+360	Hécta
+360,800	Hôm nay %l:%M %p
+360,780,870	Hôm qua
+360,800	Hôm qua %l:%M %p
+360	Hải lý
+360,1050	Hằng _giờ
+360,1050	Hằng ngà_y
+360,870	Hết giờ!
+360,980	Hệ thống
+360,800	Hệ thống tập tin
+360,890	Hệ điều hành
+360,720	Hộp Lệnh
+360,720	Hộp lệnh đơn giản và thân thiện người dùng dành cho môi trường desktop GNOME.
+360	Hủ_y thay đổi
+360	Hủ_y thay đổi và Tải lại
+360,890	Hủy
+360	Hủy _tất cả
+360,780	Hủy bước
+360	Hủy thay đổi với “%s”?
+360,720,780,800,870,1050	In thông tin phiên bản và thoát
+360	In thông tin về phiên bản và thoát
+360	Inch
+360,800	JPEG (nén)
+360,960	KHO
+360	Kelvin
+360	Khi Trình soạn thảo văn bản chạy, khôi phục lại phiên làm việc trước đây.
+360,890	Khi một thư mục được truy cập, kiểu xem này được sử dụng. Các giá trị có thể là “dạng xem danh sách” và “dạng xem biểu tượng”.
+360,960	Kho gzip (.tar.gz, .tgz)
+360,960	Kho mới
+360,960	Kho xz (.tar.xz)
+360,960	Kho zip (.zip)
+360	Khoảng %u năm trước
+360	Khoảng một năm trước
+360	Khoảng thụt lề
+360	Khoảng trắng _Mỗi Tab
+360,980	Khung hiển thị
+360	Khám phá Cấu hình của Tài liệu
+360	Khám phá các cài đặt tập tin
+360,800	Không
+360	Không cho phép chia cho số không
+360	Không có cos hypebon nghịch đảo với giá trị nhỏ hơn một
+360	Không có cos nghịch đảo với những số nằm ngoài [-1, 1]
+360	Không có giá trị hữu tỷ để lưu
+360	Không có không mũ không
+360	Không có lôgarít của số không
+360	Không có lược sử hủy bước
+360	Không có lược sử làm lại
+360	Không có sin nghịch đảo với những số nằm ngoài [-1, 1]
+360	Không có số mũ không của số âm
+360	Không có tang cho những góc là bội của  π (180°) từ π∕2 (90°)
+360	Không có tang hypebon đảo ngược cho giá trị nằm ngoài [-1, 1]
+360,980	Không có thiết bị xuất ra
+360,980	Không có thiết bị đầu vào
+360,1024	Không có trong danh sách?
+360	Không có tài liệu mới dùng nào
+360,890	Không có tập tin mới dùng nào
+360,890	Không có tập tin nào được đánh sao
+360,890	Không có ứng dụng nào được cài đặt để xử lý tập tin “%s”
+360,890	Không có “%s” trong thư mục này. Có lẽ nó vừa bị chuyển hoặc xóa đi?
+360,960	Không ghi đè tập tin mới
+360,960	Không hỗ trợ kiểu kho đó.
+360,890	Không hỗ trợ vị trí “%s”.
+360	Không khôi phục phiên làm việc khi khởi chạy
+360	Không làm phiền
+360,800	Không lưu được tệp
+360,800	Không nối được với máy quét hình
+360,800	Không quét hình được
+360,980	Không sạc
+360,980	Không sẵn sàng
+360,800	Không thể chụp ảnh
+360,890	Không thể dán tập tin vào Thùng rác
+360,890	Không thể dán tập tin vào mục Gần đây
+360,890	Không thể dán tập tin vào mục Đã đánh sao
+360,720	Không thể dùng --command và đối số lệnh tự do cùng một lúc
+360,890	Không thể hiển thị “%s”
+360,890	Không thể khôi phục mục được chọn từ thùng rác
+360,960	Không thể lưu kho “%s”
+360	Không thể mở tập tin
+360,960	Không thể mở “%s”
+360,800	Không thể ngắt được
+360,800	Không thể phát luồng máy ảnh
+360,800	Không thể quay phim
+360,960	Không thể thay đổi tên của tập tin
+360,960	Không thể thêm tập tin vào kho
+360,960	Không thể thực hiện thao tác
+360,890	Không thể truy cập “%s”
+360,960	Không thể tạo kho
+360,960	Không thể tạo thư mục đích: %s.
+360,890	Không thể xác định vị trí gốc của “%s”\u{20}
+360,890	Không thể xử lý kiểu vị trí này.
+360,960	Không thể đổi tên của thư mục
+360,890	Không thể đổi tên mục tin.
+360,890	Không thể đổi tên “%s” vì một tiến trình đang sử dụng nó. Nếu nó đang mở trong một ứng dụng khác, hãy đóng nó trước khi đổi tên nó.
+360,980	Không tìm thấy Bluetooth
+360,960	Không tìm thấy kho
+360	Không tìm thấy kết quả
+360,890	Không tìm thấy kết quả nào
+360,800	Không tìm thấy máy ảnh nào
+360,890	Không tìm thấy tập tin yêu cầu. Hãy kiểm tra lại lỗi chính tả và thử lại một lần nữa.
+360,890	Không tìm thấy “%s”. Hãy kiểm tra lại lỗi chính tả và thử lại một lần nữa.
+360,1024	Khả năng truy cập
+360	Khảng trắng mỗi Thụt Đầu dòng
+360	Khấu hao giảm dần kép
+360	Khấu hao theo đường thẳng
+360	Khấu hao tổng số năm
+360	Khối lượng
+360	Khớp T_oàn Từ
+360,1024	Khởi động lại
+360,1024	Khởi động lại máy tính
+360	Khởi động lại…
+360	Kibi byte
+360	Kibi bít
+360	Kilô byte
+360	Kilô bít
+360	Kilô gram
+360	Kilô mét
+360,800,960,980	Kiểu
+360	Kiểu Tài liệu Khác
+360,960	Kiểu sắp xếp
+360	Kiểu thụt lề
+360,890	Kiểu trình bày thư mục mặc định
+360	Kiểu tài liệ_u
+360	Kiểu tài liệu
+360,720	Kéo lên Không giới hạn
+360,780	Kênh âm thanh
+360,800	Kênh đợi
+360	Kì
+360	Kí tự
+360,890	Kích cỡ
+360,890	Kích cỡ ảnh tối đa để tạo ảnh xem truớc
+360	Ký tự, không tính khoảng trắng
+360,890	Kế tiếp
+360,890	Kế trước
+360,980	Kết nối gặp lỗi
+360,800	Kết nối mạng IPv4
+360,800	Kết nối mạng IPv6
+360,800	Kết nối thiết bị máy ảnh
+360	Kết quả Sau
+360	Kết quả Trước
+360,960	Kết quả kiểm tra
+360,720	Kết quả kế tiếp
+360,720	Kết quả trước
+360	Kỳ hạn kép
+360,800	Launchpad Contributions:\n  Ha-Duong Nguyen https://launchpad.net/~cmpitg\n  Robert Ancell https://launchpad.net/~robert-ancell\n  Vu Do Quynh https://launchpad.net/~vu-do-quynh
+360,800	Le_gal
+360,980	Liệt kê các tên bảng điều khiển có thể rồi thoát
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental Controls;Screen Time;App Restrictions;Web Restrictions;Usage;Usage Limit;Kid;Child;Mật khẩu;Hạn chế;Trẻ em;Giới hạn;Cha mẹ;Dấu vân tay;
+360,890	Làm lại
+360	Làm lại lệnh trước đó
+360,890,1050	Làm mới
+360,980	Làm mờ dần
+360	Làm nổi các Kí tự Ngoặc
+360	Làm nổi các dấu ngoặc khớp với nhau.
+360	Lãi suất định kì
+360	Lít
+360	Lít Mỹ
+360	Lôgarít
+360	Lôgarít nhị phân
+360	Lôgarít tự nhiên
+360	Lũy thừa
+360	Lũy thừa [^ hoặc **]
+360	Lư_u thành
+360,780,960	Lưu
+360,960	Lưu _mới
+360,960	Lưu bằng tên mới
+360	Lưu các thay đổi vào “%s” không?
+360	Lưu giá trị vào một biến có sẵn hay mới
+360,800	Lưu thanh đang xem hiện thời
+360	Lưu thay đổi?
+360	Lưu thành
+360	Lưu trữ số
+360,800	Lưu tài liệu hiện tại?
+360,800	Lưu tài liệu trước khi thoát?
+360,890	Lần _sửa cuối
+360,890	Lần sửa đầ_u
+360,780	Lập thể
+360,870	Lặp mỗi
+360,720	LỆNH
+360,870	Lệch
+360,720	Lệnh mà bạn đang dán sẽ chạy dưới quyền quản trị viên
+360,800	Lỗi khi giao dịch với máy quét hình
+360	Lỗi tràn
+360	Lỗi tràn dưới
+360,1024	Lỗi xác thực
+360	Lỗi: số lượng chu kỳ phải là số dương
+360,780	MP3
+360,800	Ma
+360	Mac OS Cổ điển (CR)
+360,1050	Menu chính
+360	Micro giây
+360	Micro lít
+360	Micrô
+360	Micrô mét
+360	Mili giây
+360	Mili lít
+360	Mili mét
+360	Mili mét vuông
+360,800	Monitor;Theo;dõi;System;Hệ;Thống;he;thong;Process;Tiến;Trình;tien;trinh;CPU;Memory;Bộ;Nhớ;bo;nho;Network;Mạng;History;Lịch;sử;lich;su;Usage;Sử;dụng;cách;dùng;dung;Performance;Năng;suất;nang;suat;Hiệu năng;Task;công;việc;tác;vụ;Manager;quản;lý;quan;ly;Activity;Hoạt động;Hoat dong;
+360,800	MÃ SỐ
+360,980	Màn hình
+360,800	Màu CPU
+360,800	Màu bộ nhớ đồ thị mặc định
+360,800	Màu đồ thị dữ liệu ra mạng mặc định
+360,800	Màu đồ thị dữ liệu vào mạng mặc định
+360,800	Màu đồ thị tráo đổi mặc định
+360	Máy tính bỏ túi
+360,800	Máy ảnh
+360	Mã hoá
+360	Mét
+360	Mét khối
+360	Mét vuông
+360	Mêbi byte
+360	Mêbi bít
+360	Mêga byte
+360	Mêga bít
+360,980	Mú_i giờ
+360,870	Múi giờ hiện tại
+360,800,980	Mạng
+360	Mẫu
+360,1024	Mật khẩu
+360,980	Mặc định
+360,800	Mặt trước
+360,960	Mọi kiểu kho
+360	Mọi ký tự
+360,890	Mọi thứ trong thùng rác sẽ bị xóa vĩnh viễn
+360,960	Mọi tập tin
+360	Một giờ trước
+360	Một phông chữ tự chọn trong trình soạn thảo.
+360,720	Một số lệnh vẫn còn đang chạy, đóng cửa sổ này sẽ giết chúng  dẫn đến hậu quả không mong muốn
+360,720	Một số lệnh vẫn còn đang chạy, đóng thẻ này sẽ giết chúng và có thể dẫn đến hậu quả không mong muốn
+360,890	Một thư mục không được phép gọi là “.” hoặc “..”
+360,890	Một tập tin không được phép đặt tên là “.” hoặc “..”
+360,890	Mới dùng
+360,890,960	Mở
+360	Mở Thuộc tính Tài liệu
+360	Mở Tài liệu Mới
+360,960	Mở Vị trí Mục t_in
+360,960	Mở _bằng
+360,890	Mở _trong thẻ mới
+360	Mở các tập tin đã cung cấp trong cửa sổ mới
+360,960	Mở kh_o
+360,960	Mở kho nén
+360,890	Mở lại t_hẻ đã đóng
+360	Mở lại thẻ đã đóng kế trước
+360	Mở một Tài liệu
+360,890	Mở thùng rác
+360,890	Mở thư mục cá nhân
+360,890	Mở thẻ
+360,720	Mở trong Dòng lệnh
+360	Mở trong Tập tin
+360,890	Mở trong cửa _sổ mới
+360,780	Mở trình đơn
+360,890	Mở trình đơn ngữ cảnh
+360	Mở tài liệu có chứa các thay đổi chưa được lưu lại. Các thay đổi mà chưa được lưu sẽ bị mất vĩnh viễn.
+360,800	Mở tùy thích
+360,800	Mở tập tin
+360	Mở với tư cách _Quản trị viên
+360,960	Mở, sửa và tạo các tập tin kho nén
+360,980	Mức Pin
+360,960	Mức nén
+360,960	Mức nén có thể dùng khi thêm tập tin vào kho. Giá trị cho phép: very-fast (rất nhanh nhanh), fast (nhanh), normal (bình thường), maximum (tối đa).
+360,980	Mức âm lượng
+360	Nano mét
+360,980	Network;mạng;mang;IP;LAN;Proxy;ủy nhiệm;uy nhiem;WAN;Broadband;Modem;Bluetooth;vpn;DNS;
+360,980	Network;mạng;mang;Wireless;không dây;khong day;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;điểm truy cập;diem truy cap;
+360	Nghịch đảo [Ctrl+I]
+360,980	Nguồn điện
+360,980	Ngà_y &amp; Giờ tự động
+360	Ngày
+360,980	Ngày & giờ
+360,980	Ngày &amp; _Giờ
+360,870	Ngày mai
+360,800,980	Người dùng
+360	Ngắt Dòng
+360	Ngắt dòng dài
+360,870	Ngủ thêm
+360,800	Ngữ cảnh bảo mật
+360	Nhiệt độ
+360	Nháp
+360	Nhân [*]
+360,720,780,800,870,960	Nhóm Việt hóa GNOME
+360,890,980,1050	Nhóm Việt hóa GNOME <gnome-vi-list@gnome.org>
+360,800	Nhóm điều khiển
+360	Nhảy tới dòng
+360,800	Nhận
+360,800	Nhận tổng
+360,890	Nhập vị trí
+360	Nhị phân
+360,980	Nhỏ _dần
+360,800	Nhớ đệm %s
+360,960	Nén
+360	Nên biến
+360	Nên dùng phông Monospace hệ thống mặc định hay không.
+360,800	Nên lưu ảnh dưới dạng png hay jpeg hay không
+360,800	Nút
+360	Năm
+360,780	Năm trước
+360	Năm ánh sáng
+360	Nếu bật thì Trình soạn thảo văn bản sẽ nhận ra các cài đặt tập tin từ modelines, editorconfig, hoặc mặc định tuỳ-ngôn-ngữ.
+360	Nếu bật, dòng hiện tại sẽ được tô sáng.
+360	Nếu bật, sơ đồ tổng thể của tập tin sẽ được hiển thị ở bên cạnh của phần soạn thảo.
+360,800	Nếu chọn, theo dõi hệ thống sẽ hiển thị đồ thị CPU dạng biểu đồ vùng xếp chồng thay cho kiểu đường.
+360,800	Nếu ĐÚNG thì bộ theo dõi hệ thống chạy trong “chế độ Solaris”, trong đó tiêu dùng bộ xử lý trung tâm của tác vụ được chia cho tổng số CPU. Không thì nó chạy trong “chế độ Irix”.
+360,890	Nếu đúng, tập tin với những cửa sổ mới sẽ được sắp xếp theo thứ tự ngược. Vd: nếu sắp theo tên thì sắp từ “z” đến “a” thay vì từ “a” đến “z”; nếu sắp theo kích cỡ, sắp theo thứ tự giảm thay vì tăng.
+360,980	Nền
+360	Nửa byte
+360,800	Offset bộ nhớ ảo
+360,780	Opus
+360	Ounce
+360,800	PDF (tài liệu nhiều trang)
+360,800	PNG (giữ chất lượng)
+360	Pao
+360	Parsec
+360,780	Phát
+360,780	Phát / Dừng / Tiếp tục
+360	Phát hiện Kí tự không Hợp lệ
+360,800	Phát tiếng màn chập
+360,720	Phát Âm thanh
+360	Phân biệt _HOA/thường
+360	Phân giải phương trình đã cho
+360	Phân tích nhân tử [Ctrl+F]
+360,890,980	Phím tắt
+360,720,780,800,870,960,980,1050	Phím tắt bàn phím
+360	Phóng to
+360,720	Phóng to Chữ
+360,720	Phông chữ
+360,720	Phông chữ Tự chọn
+360	Phông chữ tự chọn
+360	Phút
+360	Phần nguyên
+360	Phần phân số
+360	Phần thực
+360	Phần trăm [%]
+360	Phần ảo
+360	Phục hồi Phiên làm việc
+360	Phục hồi phiên làm việc
+360	Pi [Ctrl+P]
+360,980	Pin
+360	Pint Mỹ
+360	Pmt
+360,980	Power;Nguồn;Nguon;dien;Sleep;Ngủ;Ngu;Suspend;Ngưng;Ngung;Hibernate;Battery;Pin;Brightness;Sáng;sang;Dim;Tối;toi;Blank;Trắng;Trống;trong;trang;Monitor;Màn;Hình;man;hinh;DPMS;Idle;Rảnh;ranh;Energy;năng lượng;nang luong;
+360,980	Preferences;Tùy;thích;Tuy;thich;Cấu;hình;Cau;hinh;Settings;Thiết;lập;Thiet;lap;Cài;đặt;cai;dat;Tùy;chọn;Tuy;chon;Cá;ca;nhân;nhan;hóa;hoa;
+360	Pv
+360	Pêbi byte
+360	Pêbi bít
+360	Pêta byte
+360	Pêta bít
+360,800	Quét hình thất bại
+360,960	Quản lý kho nén
+360	Quản trị
+360	Rankine
+360	Rađian
+360,800	Rất cao
+360,800	Rất thấp
+360,890	Rất tiếc, không thể đổi tên “%s” thành “%s”: %s
+360,1024	Rất tiếc, không được. Vui lòng thử lại.
+360,980	SA / CH
+360,720,890	Sao chép
+360,890	Sao chép %zu
+360,980	Shortcut;phím tắt;phim tat;Workspace;không gian làm việc;khong gian làm viec;Window;cửa sổ;cua so;Resize;đổi cỡ;doi co;Zoom;phóng to;phong to;Contrast;tương phản;tuong phan;Input;Đầu vào;Dau vao;Source;nguồn;nguon;Lock;khóa;khoa;Volume;âm lượng;am luong;Hotkey;Phím nóng;Phim nong;Compose;Character;ký tự;ky tu;
+360	Sin
+360	Sin hyperbol
+360,980	Siêu trầm
+360	Sln
+360	Soạn thảo văn bản
+360	Syd
+360,1050	Sáng
+360,800	Sơ đồ _bộ nhớ
+360,800	Sơ đồ bộ nhớ
+360,980	Sắp hết pin: chế độ tiết kiệm điện được bật. Sẽ khôi phục chế độ cũ khi cắm sạc.
+360,890	Sắp xếp
+360,800	Sắp xếp cột ô xem tiến trình
+360,800	Sắp xếp cột ô xem đĩa
+360	Sắp xếp lại sau thẻ kế tiếp
+360	Sắp xếp lại trước thẻ kế trước
+360,960	Sắp xếp theo thứ tự tăng hay giảm dần. Giá trị có thể: ascending (tăng dần), descending (giảm dần).
+360,800	Sẵn dùng
+360	Số Euler
+360,720	Số dòng Kéo lên Tối đa
+360	Số lượng chữ số hiển thị sau dấu chấm
+360	Số lượng khoảng trắng đại diện cho một tab.
+360	Số lượng khoảng trắng để thụt đầu dòng hoặc -1 để sử dụng độ-rộng-tab.
+360,720	Sử dụng Mặc định từ Hệ thống
+360	Sử dụng Phông chữ Hệ thốngs
+360	Sửa
+360,870	Sửa báo thức
+360,960	Sửa đổi
+360,870	T2
+360,870	T3
+360,870	T4
+360,870	T5
+360,870	T6
+360,870	T7
+360,960	THƯMỤC
+360,720	TIÊU_ĐỀ
+360,800	T_huộc tính
+360,870	T_hêm mới
+360,800,870	T_hôi
+360	Tang
+360	Tang hyperbol
+360,960	Th_ay thế
+360,960	Th_uộc tính
+360	Tha_y thế
+360	Tha_y thế hết
+360,720	Thanh
+360,720	Thanh mới
+360,890	Thanh vị trí với vị trí gốc
+360,890	Thanh vị trí với vị trí thư mục riêng
+360	Thanh đỉnh
+360	Thay thế
+360,960	Thay thế _tất cả
+360,960	Thay thế tập tin “%s” chứ?
+360	Thay đổi Kiểu Tài liệu
+360	Thay đổi Mã hoá
+360	Thay đổi Mã hoá Kí tự\u{20}
+360,980	Thay đổi phím tắt và đặt tùy thích cách bạn gõ, bố cục bàn phín và nguồn nhập liệu
+360,980	Thay đổi âm lượng, đầu vào/ra và âm thanh cảnh báo
+360,980	Thay đổi ảnh nền màn hình hay màu UI của bạn
+360,800	Theo dõi hệ thống
+360,800,980	Thiết bị
+360,980	Thiết bị nhập
+360,980	Thiết bị xuất
+360,980	Thiết bị đầu vào
+360,720	Thiếu đối số cho --command
+360,720,780,800,870,890,960,980,1050	Thoát
+360	Thoát Toàn màn hình
+360,780	Thu
+360	Thu nhỏ
+360,720	Thu nhỏ chữ
+360,780	Thu âm
+360,780	Thu âm thông qua micrô rồi phát lại nó
+360	Thu/Phóng
+360	Thuật ngữ tài chính
+360,960	Thuộc tính
+360	Thuộc tính Tài liệu
+360,780	Tháng trước
+360	Tháng tới
+360,870	Thêm báo thức
+360,780	Thêm bản thu
+360,960	Thêm tập tin
+360,960	Thêm tập tin vào kho đã xác định rồi thoát khỏi chương trình
+360,960	Thêm tập tin yêu cầu đặt tên cho kho rồi thoát khỏi chương trình
+360,870	Thêm đồng hồ thế giới
+360,870	Thêm đồng hồ đếm ngược
+360,980	Thêm ảnh…
+360,720	Thô_i
+360,980,1024	Thôi
+360,890	Thông báo lỗi không được xử lý: %s
+360,980	Thông tin phần mềm
+360,890	Thùng rác
+360,890	Thùng rác trống rỗng
+360,890	Thư _mục mới
+360,800,960	Thư mục
+360,890	Thư mục có dấu “.” ở đầu tên sẽ bị ẩn đi
+360	Thư mục lưu lần cuối
+360,960	Thư mục mặc định dùng cho lệnh “--add” (thêm) và “--extract” (giải nén)
+360,890	Thư mục mới
+360,890	Thư mục riêng
+360,890	Thư mục trống rỗng
+360	Thư mục đã dùng lần cuối của hộp thoại lưu hoặc lưu bằng tên mới.
+360,890	Thư mục đích nằm bên trong thư mục nguồn.
+360,960	Thư mục đích “%s” không tồn tại.\n\nBạn có muốn tạo nó không?
+360,800	Thường
+360,800	Thấp
+360	Thập lục phân
+360	Thập phân
+360	Thẻ
+360,720	Thẻ %i
+360	Thẻ Mới
+360,890	Thẻ _mới
+360,720	Thẻ kế tiếp
+360,720	Thẻ kế trước
+360,720,890	Thẻ mới
+360	Thể tích
+360	Thống kê
+360,870	Thời gian
+360,800	Thời gian CPU
+360	Thời gian chờ tính bằng giây giữa các lần tự lưu một bản nháp.
+360,870	Thời gian ngủ thêm
+360,800	Thời gian theo mili giây, giữa hai lần cập nhật danh sách thiết bị
+360,800	Thời gian theo mili giây, giữa hai lần cập nhật ô xem tiến trình
+360,800	Thời gian theo mili giây, giữa hai lần cập nhật đồ thị
+360,800	Thời gian đếm ngược để chụp ảnh, tính bằng giây
+360,870	Thời gian đổ chuông
+360,1050	Thời tiết
+360	Thụt lề
+360,800	Thứ tự cột ô xem tiến trình
+360,800	Thứ tự cột ô xem đĩa
+360,890	Thứ tự sắp xếp mặc định
+360,800	Thứ tự sắp xếp ô xem tiến trình
+360,800	Thứ tự sắp xếp ô xem đĩa
+360,980	Thử
+360	Thử _lại
+360,980	Thử các Loa
+360	Thử tìm kiếm một cái khác
+360,720	Thực thi đối số cho tùy chọn này bên trong hộp lệnh
+360,960	Tiêu chuẩn để sắp xếp tập tin. Các giá trị có thể: name (tên), size (cỡ), type (kiểu), time (thời gian), path (đường dẫn).
+360,800	Tiến trình
+360,780	Tiếp tục thu
+360,980	Tiết kiệm năng lượng
+360	Toàn Màn hình
+360	Trang %N trên %Q
+360,890	Truy cập và sắp xếp tập tin
+360	Tràn bộ nhớ. Hãy thử với kích thước từ (word) lớn hơn.
+360,800	Tráo đổi
+360,720	Trình Mô phỏng Hộp lệnh
+360,720	Trình đơn
+360,1024	Trình đơn Tắt máy
+360,720,800,870,890,960,980,1050	Trình đơn chính
+360,800	Trường thông tin
+360,800	Trạng thái
+360,870	Trạng thái bảng
+360,980	Trạng thái không rõ
+360	Trả Định Kỳ
+360,800	Trống
+360	Trở lại với phiên làm việc trước đây của bạn khi Trình soạn thảo văn bản khởi chạy
+360,980	Trợ _giúp
+360,870,890,960	Trợ g_iúp
+360	Trợ giú_p
+360	Trừ [-]
+360,780	Tua lại
+360,780	Tua lại 10 giây
+360,780	Tua đi
+360,780	Tua đi 10 giây
+360	Tuần %V
+360,780	Tuần trước
+360,720	Tuỳ chọn
+360	Tuỳ chọn Tìm kiếm
+360,720	TÊN_THƯ_MỤC
+360,1024	Tài khoản
+360,980	Tài khoản của bạn
+360	Tài liệu
+360	Tài liệu Mở Gần đây
+360	Tài liệu chưa được lưu đã được phục hồi.
+360	Tài liệu mới
+360	Tài liệu đã được phục hồi
+360,800	Tài nguyên
+360,980	Tê_n
+360	Têbi byte
+360	Têbi bít
+360,870,890,960	Tên
+360	Tên Tập tin
+360,960	Tên không hợp lệ, vui lòng nhập lại.
+360,960	Tên mới trùng với tên cũ, vui lòng nhập tên khác.
+360,890	Tên thư mục
+360,960	Tên thư mục _mới:
+360,890	Tên thư mục không được phép chứa ký tự “/”
+360,890	Tên thư mục là quá dài
+360,800	Tên tập tin
+360,960	Tên tập tin _mới:
+360,890	Tên tập tin không được phép chứa ký tự “/”
+360,890	Tên tập tin mới
+360,890	Tên tập tin quá dài
+360,960	Tên “%s” không hợp lệ vì có chứa ký tự không cho phép sau đây: %s, vui lòng nhập tên khác.
+360,890	Tên “%s” không hợp lệ. Hãy dùng một tên khác.
+360,890	Tên “%s” quá dài. Vui lòng dùng tên khác.
+360,890	Tên “%s” đã được dùng trong thư mục này. Hãy dùng tên khác.
+360	Têra byte
+360	Têra bít
+360	Tì_m/Thay thế
+360	Tìm
+360,980	Tìm chuỗi
+360,720,890,960,980	Tìm kiếm
+360	Tìm kiếm & Thay thế
+360	Tìm kiếm bảng mã
+360,980	Tìm kiếm các cài đặt
+360,1050	Tìm kiếm thành phố hoặc quốc gia
+360,890	Tìm kiếm trong thư mục hiện tại
+360	Tìm kiếm trong tài liệu
+360	Tìm kiếm tài liệu
+360,890	Tìm kiếm…
+360,1050	Tìm thành phố
+360,720	Tìm trong Thiết bị cuối
+360	Tìm tài liệu theo tên
+360	Tìm và thay thế trong tài liệu
+360	Tìm/Thay Thế
+360	Tính giá bán lại của một sản phẩm, dựa vào chi phí sản xuất và tổng lãi thực đã muốn.
+360	Tính giá trị tương lai của một vốn đầu tư dựa vào trả một số tiền nào đó theo lãi xuất định kỳ trong số chu kỳ chi trả trong thời hạn.
+360	Tính khấu hao cho một tài sản trong một thời gian nào đó, dùng phương pháp số dư giảm dần kép.
+360	Tính kết quả
+360,800	Tính năng hiển thị tài nguyên bằng đồ thị giúp bạn nhanh chóng hiểu được những gì đang diễn với mạng, bộ nhớ và bộ vi xử lý trên máy tính của mình.
+360	Tính số các chu kỳ chi trả cần trong thời gian của một niên khoản thông thường, để tích lũy một giá trị tương lai, theo một lãi xuất định kỳ.
+360	Tính số các chu kỳ kép cần để tăng một vốn đầu tư có giá trị hiệu tại lên một giá trị tương lai, theo một lãi xuất cố định trong mỗi chu kỳ kép.
+360	Tô sáng Dòng Hiện tại
+360	Tô sáng dòng hiện tại
+360,890	Tù_y chỉnh
+360,890	Tùy chọn hiển thị
+360,800	Tùy thích
+360,1024	Tương phản cao
+360,960	Tạ_o
+360,780,870	Tạm dừng
+360,780	Tạm dừng thu
+360,890	Tạo
+360,960	Tạo kho _mới
+360,960	Tạo kho nén mới
+360,960	Tạo lại thư mục được lưu trong kho
+360	Tạo một tài liệu mới (Ctrl+N), hoặc mở một tài liệu có sẵn (Ctrl+O)
+360,960	Tạo thư _mục
+360,890	Tạo thư mục
+360,960	Tạo thư mục đích, không yêu cầu phải xác nhận
+360,960	Tạo và sửa đổi kho nén
+360,960	Tạo “%s” thành công
+360	Tấn
+360,800	Tất cả trang từ _Khay (Feeder)
+360,890	Tập tin
+360,890	Tập tin có dấu “.” ở đầu tên sẽ bị ẩn đi.
+360,890	Tập tin gần đây
+360	Tập tin mở đã bị thay đổi do chương trình khác.
+360	Tập tin trên đĩa đã bị thay đổi
+360,960	Tập tin tên “%s” đã sẵn có.\n\n%s
+360,960	Tập tin đã _chọn
+360,960	Tập tin đã có trong “%s”. Thay thế nó đồng nghĩa với việc ghi đè lên nội dung cũ.
+360,890	Tập tin được đánh sao
+360	Tập tin: %s
+360,980	Tắt
+360,1024	Tắt máy
+360	Tắt máy…
+360	Tắt tiếng
+360,980,1050	Tối
+360	Tổ hợp phím
+360	Tổ hợp phím tắt được sử dụng trong trình soạn thảo.
+360,800	Tổng
+360	Tổng lãi thực
+360	Tổng quan
+360,800	Tổng thời gian của điểm dữ liệu trong đồ thị tài nguyên
+360	Tới
+360	Từ
+360,800	Tự _chọn
+360,1050	Tự tìm địa phương
+360,800	Tự động
+360	Tự động Ngắt dòng (Alt+W)
+360	Tự động Thụt lề
+360	Tự động thụt lề
+360	Tự động thụt lề dòng mới bằng cách sao chép thụt lề của dòng kế trước.
+360	Tỷ suất
+360	Unix/Linux (LF)
+360	Việc chữ nên được ngắt dòng nếu quá dài.
+360	Việc dòng lề nên được hiển thị bên phải phần soạn thảo.
+360,960	Việc giải nén đã hoàn tất
+360	Việc này không thể hoàn tác
+360	Việc nên hiển thị số thứ tự dòng.
+360	Việc trình soạn thảo văn bản nên chèn nhiều ký tự dấu cách thay cho các tab.
+360,780	Vorbis
+360,960	Vui lòng chọn một cái tên khác.
+360,800	Vui lòng kiểm tra đã cắm và bật máy quét hình chưa
+360,870	Vòng %i
+360	Văn bản Thường
+360	Vẽ khoảng trắng
+360,800	Vẽ đồ thị dưới dạng đồ họa _mịn
+360,890	Về trước
+360,960,980	Vị trí
+360	Vị trí Lề
+360	Vị trí lề phải
+360	Vị trí trong các ký tự tại nơi mà lề phải nên được hiển thị.
+360,1050	Vừa cập nhật xong.
+360	Vừa xong
+360,1050	Weather;Forecast;Thời tiết;thoi tiet;Dự báo;du bao;
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360,890,960	Xem
+360	Xem Phím tắt Bàn phím
+360	Xem Trợ giúp
+360	Xem Tùy thích
+360,800	Xem các tiến trình hiện đang chạy và theo dõi tình trạng hệ thống
+360,960	Xem dạng thư _mục
+360,890	Xem kiểu danh sách
+360,890	Xem kiểu liệt kê
+360,890	Xem kiểu lưới
+360,890	Xem nội dung
+360,960	Xem nội dung của tệp lưu trữ dưới dạng cấu trúc thư mục
+360,960	Xem nội dung của tệp lưu trữ dưới dạng danh sách các tệp
+360,980	Xem thông tin về hệ thống của bạn
+360,1050	Xem thế giới
+360,1050	Xem tình hình thời tiết và dự báo
+360,960	Xem tất cả tậ_p tin
+360	Xem và chỉnh sửa tập tin dạng chữ
+360,800	Xem và quản lý tài nguyên hệ thống
+360	Xoá
+360	Xoá Entry
+360	Xoá Tất cả
+360	Xtôn
+360,780	Xuất bản thu ra
+360,780	Xuất ra
+360	Xác thực
+360,800	Xác định xem tiến trình nào cần hiển thị.
+360,780,870,960	Xóa
+360	Xóa Lịch sử?
+360,780	Xóa bản thu
+360,960	Xóa bỏ các tập tin hay thư mục khỏi kho
+360	Xóa dòng hiện tại
+360	Xóa hiển thị [Esc]
+360	Xóa từ vị trí con trỏ ngược tới cuối đoạn
+360	Xóa từ vị trí con trỏ ngược tới đầu từ
+360	Xóa từ vị trí con trỏ ngược tới đầu đoạn
+360	Xóa từ vị trí con trỏ đến cuối từ
+360,890	Xóa vĩnh viễn “%s”>
+360,980	Xóa ảnh nền
+360	Yards
+360	Yôbi byte
+360	Yôbi bít
+360	Yôta byte
+360	Yôta bít
+360	Zibi byte
+360	Zibi byte,zebibyte,ZiB
+360	Zêbi bít
+360	Zêta byte
+360	Zêta bít
+360	[TẬP_TIN…]
+360,890	[URI…]
+360,960	[chỉ đọc]
+360,890	_A-Z
+360	_Bãi bỏ
+360,960	_Bỏ qua
+360,800	_Chia tiêu dùng CPU theo số CPU
+360	_Chèn
+360,800	_Các điểm dữ liệu đồ thị
+360,890	_Cỡ
+360,720	_Cửa sổ mới
+360,720,890	_Dán
+360,960	_Giải nén
+360,890	_Giới thiệu
+360,1050	_Giới thiệu Thời tiết
+360,960	_Giới thiệu bộ quản lý kho
+360,720	_Giới thiệu về Bàn giao tiếp
+360,870	_Giới thiệu Đồng hồ
+360,960	_Giữ cấu trúc thư mục
+360,800	_Hiển thị tốc độ mạng theo bít
+360,960	_Hiện các tập tin
+360,890	_Hoàn lại
+360,890	_Hoàn lại cho vào thùng rác
+360,890	_Hoàn lại chép
+360,890	_Hoàn lại chép %d mục
+360,890	_Hoàn lại di chuyển
+360,890	_Hoàn lại nhân đôi
+360,890	_Hoàn lại nhân đôi %d mục
+360,890	_Hoàn lại tạo thư mục mới
+360,890	_Hoàn lại từ thùng rác
+360,890	_Hoàn lại việc chuyển %d mục
+360,890	_Hoàn lại đổi tên
+360,890	_Hủy
+360	_In
+360,800	_Không có
+360,960	_Không ghi đè tập tin mới hơn
+360,960	_Không thay thế gì cả
+360,960	_Kiểm tra tính toàn vẹn
+360,890	_Kiểu
+360,800	_Kết thúc
+360,800	_Letter
+360	_Line Feed
+360,890	_Làm lại
+360,890	_Làm lại cho vào thùng rác
+360,890	_Làm lại chép
+360,890	_Làm lại chép %d mục
+360,890	_Làm lại di chuyển
+360,890	_Làm lại nhân đôi
+360,890	_Làm lại nhân đôi %d mục
+360,890	_Làm lại tạo thư mục mới
+360,890	_Làm lại việc chuyển %d mục
+360,890	_Làm lại đổi tên
+360	_Lưu
+360,960	_Mọi tập tin
+360,890,960	_Mở
+360,720	_Mở liên kết
+360,890	_Mở tất cả
+360,800	_Phát tiếng màn chập
+360,720,870,890	_Phím tắt
+360,780,800,960	_Phím tắt bàn phím
+360,720,890	_Sao chép
+360,980	_Siêu trầm
+360,960	_Thôi
+360,800	_Thời gian cập nhật tính bằng giây
+360,800	_Trợ giúp
+360	_Tính
+360	_Tạo Tập tin Trống
+360,960	_Tập tin:
+360,800	_Vẽ đồ thị CPU theo kiểu vùng xếp chồng
+360,800	_Về Máy ảnh
+360,800	_Xoay phần Xén trên màn hình (_Rotate Crop)
+360,780	_Xuất ra
+360,890	_Xóa
+360,960	_Xóa bỏ
+360,870	_Xóa bỏ Báo thức
+360	_Xóa sạch lược sử
+360,890	_Xóa vĩnh viễn
+360,890	_Z-A
+360	acre,acres,mẫu
+360	au
+360	byte,byte,B
+360	bít,bít,b
+360	bằng
+360	cable,cables,cb
+360	calculation;arithmetic;scientific;financial;bàn;tính;ban;tinh;toán;tài;chính;tai;chinh;khoa;học;hoc;
+360	centi mét,centi mét,cm,cm
+360	cm²
+360,720	command;prompt;cmd;commandline;run;shell;terminal;kgx;kings cross;lệnh;lenh;thiết bị cuối;thiet bi cuoi;hệ vỏ;he vo;hộp lệnh;chạy;nhắc;nhắc;bàn giao tiếp;ban giao tiep;hop lenh;
+360	căn bậc 0 của một số chưa được định nghĩa
+360,980	device;thiết;bị;thiet;bi;system;hệ;thống;he;thong;information;thông;tin;thong;details;chi tiết;chi tiet;hostname;tên máy;ten may;memory;bộ;nhớ;bo;nho;processor;xử;lý;xu;ly;li;version;phiên;bản;phien;ban;software;phần mềm;phan mem;operating;os;hệ điều hành;he dieu hanh;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ngôn ngữ;ngon ngu;múi giờ;mui gio;địa phương;dia phuong;đơn vị;don vi;đồng hồ;dong ho;vùng miền;vung mien;ngày tháng;ngay thang;định dạng;dinh dang;
+360	dặm,dặm,mi
+360	fathom,fathoms,ftm
+360	foot,feet,ft
+360	gallon,gallons,gal,ga-lông
+360	gibi byte,gibibyte,GiB
+360	gibi bít,gibibit,Gib
+360	giga byte,gigabyte,GB
+360	giga bít,gigabit,Gb
+360	giây,giây,s
+360	giờ,giờ
+360	gram,gram,gram,gram,g
+360	građian,građian,grad
+360	hécta,hécta,ha
+360	inch,inches,in
+360	k,K,Kelvin,kelvin
+360,800	không sẵn sàng
+360	kibi byte,kibibyte,KiB
+360	kibi bít,kibibit,Kib
+360	kilo gram,kilo gram,kilo gram,kilo gram,kg,kg
+360	kilô byte,kB,KB
+360	kilô bít,kb,Kb
+360	kilô mét,kilô mét,km,km
+360,800	kiểu chưa biết
+360	lít,lít,lít,lít,L
+360,800	lựa chọn ưu tiên
+360	micrô giây,micrô giây,us,μs
+360	micrô mét,micrô mét,um
+360	mili giây,mili giây,ms
+360	mili lít,mili lít,mili lít,mili lít,ml,cm³
+360	mili mét,mili mét,mm
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	mét,mét,m
+360	mêbi byte,mebibyte,MiB
+360	mêbi bít,mebibit,Mib
+360	mêga byte,megabyte,MB
+360	mêga bít,megabit,Mb
+360	nano mét,nano mét,nm
+360	ngày,ngày
+360	nmi
+360	năm ánh sáng,năm ánh sáng,ly
+360	năm,năm
+360	nửa byte
+360	ounce,ounces,oz,ao-xơ
+360	parsec,parsec,pc
+360	phút,phút
+360	pint,pints,pt
+360	point,pt,points,pts
+360	pêbi byte,pebibyte,PiB
+360	pêbi bít,pebibit,Pib
+360	pêta bít,petabit,Pb
+360	pêtabyte,petabyte,PB
+360	quart,quarts,qt
+360	rađian,rađian,rad
+360,980	share;chia sẻ;chia se;sharing;bluetooth;obex;
+360	stone,st,stones
+360,870	time;thời gian;thoi gian;timer;bấm ngược;bam nguoc;alarm;hẹn giờ;hen gio;world clock;đồng hồ;dong ho;stopwatch;bấm giờ;bam gio;time zone;múi giờ;mui gio;
+360	têbi byte,tebibyte,TiB
+360	têbi bít,tebibit,Tib
+360	têra byte,terabyte,TB
+360	têra bít,terabit,Tb
+360	tấn,tấn
+360,800	tập tin
+360	write;notepad;ghi;notepad;văn bản;van ban;
+360	x
+360	yard,yards,yd
+360	yôbi byte,yobibyte,YiB
+360	yôbi bít,yobibit,Yib
+360	yôta byte,yottabyte,YB
+360	yôta bít,yottabit,Yb
+360,960	zip;tar;extract;trích;xuất;trich;xuat;unpack;giải;nén;giai;nen;
+360	zêbi bít,zebibit,Zib
+360	zêta byte,zettabyte,ZB
+360	zêta bít,zettabit,Zb
+360,890	Á! Có cái gì đó sai.
+360,780	Ánh xạ các kiểu đa phương tiện thành các tên bộ giải mã âm thanh đặt trước.
+360,780	Ánh xạ các kiểu đa phương tiện thành các tên bộ giải mã âm thanh đặt trước. Nếu không có tập hợp ánh xạ nào, các cài đặt giải mã mặc định sẽ được dùng.
+360	Áp dụng các cài đặt sử dụng modelines, editorconfig, hay các mặc định nhạy cảm
+360,980	Âm lượng
+360,980	Âm lượng đầu ra
+360,980	Âm lượng đầu vào
+360,980	Âm thanh
+360	Âm thanh đầu ra
+360	Âm thanh đầu vào
+360,780	Úng dụng thu âm tự động xử lý quá trình ghi lại do đó bạn không cần phải lo lắng về các tai nạn loại bỏ bản ghi trước đó.
+360,890	Đang cho %'d tập tin vào thùng rác
+360,890	Đang cho “%s” vào thùng rác
+360,890	Đang chuyển %'d tập tin sang “%s”
+360,890	Đang chuyển “%s” sang “%s”
+360,890	Đang chép %'d tập tin sang “%s”
+360,890	Đang chép “%s” đến “%s”
+360,800	Đang chạy
+360,960	Đang ghi “%s”
+360,960	Đang kiểm tra “%s”
+360,980	Đang kết nối
+360,890	Đang làm trống thùng rác
+360,960	Đang lấy danh sách tập tin
+360,800	Đang ngủ
+360,980	Đang sạc
+360,960	Đang thêm tập tin vào “%s”
+360,960	Đang trích tập tin từ “%s”
+360	Đang tính
+360,960	Đang tạo “%s”
+360,960	Đang tải “%s”
+360,890	Đang tải…
+360,890	Đang xóa %'d tập tin
+360,960	Đang xóa các tập tin khỏi “%s”
+360,890	Đang xóa “%s”
+360,980	Đang xả
+360,960	Đang đổi tên tập tin trong “%s”
+360,890	Đi lên
+360,890	Đi tiếp
+360,890	Điều hướng
+360,980	Điều khiển cách kết nối Internet
+360,980	Điều khiển cách kết nối đến mạng Wi-Fi
+360,870	Đo thời gian đã đi qua bằng đồng hồ bấm giờ chính xác
+360,800	Đã bắt đầu
+360,890	Đã bỏ sao %d tập tin
+360,890	Đã bỏ sao “%s”
+360,890	Đã chuyển “%s” vào thùng rác
+360,890	Đã có thư mục trùng tên
+360,960	Đã có tập tin mang tên “%s”. Bạn có muốn thay thế nó không?
+360,890	Đã có tập tin trùng tên
+360,800	Đã dùng
+360,800	Đã dừng
+360,890	Đã hủy
+360,980	Đã kết nối
+360,980	Đã sạc đầy
+360,960	Đã sẵn có thư mục có tên “%s”.\n\n%s
+360,960	Đã sẵn có tập tin khác có cùng tên trong “%s”.
+360,890	Đã sửa đổi
+360,980	Đã tạm thời tắt chế độ năng suất
+360,980	Đã xoá %d hình nền
+360,980	Đã xoá Hình nền
+360,780	Đã xóa “%s”
+360,1050	Đêm
+360,720	Đó_ng
+360,890,960	Đón_g
+360	Đóng Tìm kiếm
+360,960	Đóng cửa sổ
+360,890	Đóng cửa sổ hoặc thẻ
+360,720	Đóng cửa sổ?
+360,890	Đóng những thẻ _khác
+360,720,780,800,870,890,960,980,1050	Đóng thanh
+360,720	Đóng thẻ?
+360	Đóng tài liệu
+360	Đăng xuất…
+360,780	Đơn kênh
+360	Đơn vị thiên văn học
+360,800	Đường _hướng dẫn bố cục
+360,1050	Được cập nhật %d giờ trước.
+360,1050	Được cập nhật %d ngày trước.
+360,1050	Được cập nhật %d phút trước.
+360,1050	Được cập nhật %d tháng trước.
+360,1050	Được cập nhật %d tuần trước.
+360,890	Được đánh sao
+360,890	Đảo lại thứ tự sắp xếp trong cửa sổ mới
+360,800	Đầu bộ nhớ ảo
+360,980	Đầu ra
+360,980	Đầu vào
+360	Đầu vào tiêu chuẩn đã bị yêu cầu nhiều lần. Nên bỏ qua yêu cầu.
+360,870	Đặt giờ báo thức
+360,870	Đặt lại
+360,720	Đặt lại cỡ
+360	Đặt lại mức phóng to
+360,720	Đặt thư mục làm việc
+360,870	Đặt thời gian nấu nướng thức ăn phù hợp
+360,720	Đặt tựa đề cửa số khởi tạo
+360,800	Đếm ngược
+360,890	Đến thư mục riêng
+360,1050	Để bắt đầu, hãy chọn vị trí.
+360,890	Địa chỉ này có vẻ không phải là thư mục.
+360,1050	Địa phương
+360,980	Định _dạng thời gian
+360	Định danh
+360,980	Định danh cho bảng Cài đặt cuối được mở
+360	Định dạng hiển thị số trong
+360	Định dạng số
+360,780	Định dạng ưa dùng
+360,800	Định dạng ảnh
+360	Đối số không định nghĩa cho số không
+360,800	Đối tượng
+360,870	Đồng hồ
+360,870	Đồng hồ bấm giờ
+360,870	Đồng hồ thế giới
+360,870	Đồng hồ thế giới đã cấu hình
+360,870	Đồng hồ thế giới, kèm báo thức, đồng hồ bấm giờ và đồng hồ đếm ngược
+360,800,870	Đồng hồ đếm ngược
+360,890	Đổ _rác
+360,890,960	Đổ_i tên
+360,800	Đổi máy ảnh
+360,780,890,960	Đổi tên
+360,890	Đổi tên thư mục
+360,890	Đổi tên tập tin
+360,960	Đổi tên tập tin hoặc thư mục trong kho nén
+360	Độ
+360	Độ C
+360	Độ Fahrenheit
+360	Độ chính xác
+360,960	Độ rộng của cột tên
+360,1050	Độ rộng của cửa sổ chính
+360	Độ sáng
+360	Độ trễ tự động lưu
+360,800	Độ ưu tiên
+360	được
+360	độ,độ,độ
+360,800	Ưu tiên
+360,800	Ảnh chụp vào {date}
+360,890	Ảnh lớn hơn kích cỡ này (tính bằng megabyte) sẽ không được tạo ảnh dạng thu nhỏ. Mục đích của cài đặt này là tránh phải tạo ảnh dạng thu nhỏ cho những tập tin có kích thước lớn làm mất nhiều thời gian để tải và dùng nhiều bộ nhớ.
+360	Ếch bi byte
+360	Ếch bi bít
+360	Ếch tra byte
+360	Ếch tra bít
+360	ếch bi byte,exbibyte,EiB
+360	ếch bi bít,exbibit,Eib
+360	ếch tra byte,exabyte,EB
+360	ếch tra bít,exabit,Eb
+360,800	ống dẫn
+360,800	ổ cắm cục bộ
+360,870	ở
+360,720	Ứng dụng
+360,1050	Ứng dụng nhỏ cho phép bạn theo dõi điều kiện thời tiết hiện tại ở thành phố của bạn, hay bất kỳ nơi nào khác trên thế giới.
+360,800	Ứng dụng theo dõi hệ thống là phần mềm xem và theo dõi các tiến trình hệ thống với một giao diện hấp dẫn và dễ dùng.
+360,800	Ứng xử
+360	“%s” hiện đang bị treo
