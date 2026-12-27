@@ -41,6 +41,7 @@
 use std::io::{Seek as _, SeekFrom};
 
 use atomos_syscall::fs::{Mode, OFlags};
+use atomos_test_record::Verdict;
 
 use super::Captured;
 use super::archive::Archive;
@@ -50,7 +51,6 @@ use crate::claims::suspend::{self as claim, Kernel, Sleep};
 use crate::command::Settings;
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall};
-use crate::record::Verdict;
 use crate::resume::recorder::Instance;
 use crate::sleep::STATISTICS;
 
