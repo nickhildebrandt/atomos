@@ -101,18 +101,6 @@ msgstr "كامېرا ئېقىمىنى قويالمايدۇ"
 msgid "Viewfinder"
 msgstr "كۆرۈش رامكىسى"
 
-msgid "Code Detected"
-msgstr "كود بايقالدى"
-
-msgid "Contents"
-msgstr "مەزمۇن"
-
-msgid "Copy to Clipboard"
-msgstr "چاپلاش تاختىسىغا كۆچۈر"
-
-msgid "Open Link"
-msgstr "ئۇلانما ئاچ"
-
 msgid "Picture Mode"
 msgstr "رەسىم ھالىتى"
 
@@ -138,6 +126,18 @@ msgstr "كامېرا ئالماشتۇر"
 
 msgid "Select Camera"
 msgstr "كامېرا تاللىنىدۇ"
+
+msgid "Code Detected"
+msgstr "كود بايقالدى"
+
+msgid "Contents"
+msgstr "مەزمۇن"
+
+msgid "Copy to Clipboard"
+msgstr "چاپلاش تاختىسىغا كۆچۈر"
+
+msgid "Open Link"
+msgstr "ئۇلانما ئاچ"
 
 #. TRANSLATORS this indicates the countdown is disabled
 msgid "None"
