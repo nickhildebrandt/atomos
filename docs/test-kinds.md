@@ -204,7 +204,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testd | yes | yes | yes | yes |
 | atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |
 | atomos-terminal-text | yes | yes | yes | yes |
-| atomos-test-setup | no -- its one function is run whole by its integration tests, against a software TPM | yes | no -- it reads its own words and three files whole; the installation it makes is atomos-tpm's, and the files it writes atomos-tpm's and atomos-vault's, held by those crates' property tests | no -- what it writes is read by atomos-tpm and atomos-vault, which read_vault_seal, read_device_master_wrap and read_device_key_escrow fuzz |
+| atomos-test-setup | no -- each of its modes is run whole by its integration tests, against a software TPM | yes | no -- it reads its own words and files whole; the installation it makes is atomos-tpm's, and the files it writes atomos-tpm's and atomos-vault's, held by those crates' property tests, and the NV indices it defines are atomos-tpm's too, held by its software-TPM oracles | no -- what it writes is read by atomos-tpm and atomos-vault, which read_vault_seal, read_device_master_wrap and read_device_key_escrow fuzz |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-forecasts-interface | yes | yes | yes | yes |
@@ -217,6 +217,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-location | yes | yes | yes | yes |
 | atomos-peer | yes | yes | yes | yes |
 | atomos-tpm | yes | yes | yes | yes |
+| atomos-tpm-model | yes | no -- data and pure functions, held whole by its unit tests -- each index's Name against swtpm's answer, the table against decision 0094 -- and by atomos-tpm's integration tests against a software TPM | no -- it reads nothing: what it marshals is its own constants | no -- it reads nothing |
 | atomos-signer | yes | no -- its client and the records it reads are held against the signer itself by atomos-device-signer's tests | yes | yes |
 | atomos-device-signer | yes | yes | no -- the records it reads are atomos-signer's, held by its property tests and fuzz target | no -- what a caller sends is read by atomos-signer's reader, which read_signer_request fuzzes |
 | atomos-permissions | yes | yes | yes | yes |
