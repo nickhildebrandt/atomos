@@ -28,8 +28,8 @@ atomos-png = { workspace = true }
 # namespaces open (decision 0315 point 3).
 atomos-xml = { workspace = true }
 # The one place type of every text format's refusal, the line and column
-# an XMP packet is refused at (CONTRIBUTING section 6).
-atomos-yaml = { workspace = true }
+# an XMP packet is refused at (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # An Extended XMP's GUID and an XMP identifier written as hexadecimal by
 # the one place for it (decision 0053).
 hex = { workspace = true }

@@ -67,7 +67,8 @@ use std::io;
 use std::path::Path;
 
 use atomos_app_id::AppId;
-use atomos_yaml::{Location, Spanned};
+use atomos_text_location::Location;
+use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 pub use reason::{Reason, Unreasoned};
