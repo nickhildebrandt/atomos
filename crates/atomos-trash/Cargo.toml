@@ -1,0 +1,52 @@
+[package]
+name = "atomos-trash"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The freedesktop.org Trash Specification 1.0, the one way a file is put in the trash, listed there and restored: the home trash and each other file system's top directory trash, information files written first and read as key files, nothing in a trash followed, without a toolkit"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# An information file, a freedesktop.org key file read and written by the
+# format's one reader and writer, as GLib's GKeyFile reads it (decision
+# 0342).
+atomos-desktop-entry = { workspace = true }
+# The kernel's mount table, whose file systems of the system's own keep no
+# trash and whose others are listed for theirs.
+atomos-mounts = { workspace = true }
+# The calls a trash is reached, made and read with, each name through no
+# link.
+atomos-syscall = { workspace = true }
+# The error number a call fails with, and a name moved without replacing
+# what is there (decision 0125).
+atomos-syscall-process = { workspace = true }
+# The path an information file says, percent-encoded and read by the one
+# codec (decision 0366).
+atomos-uri = { workspace = true }
+# The local time an information file says a file was put in the trash at.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The moves of a removable disk's trash made as on FAT, and what a power
+# cut keeps of them (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

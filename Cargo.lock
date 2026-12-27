@@ -2155,6 +2155,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-trash",
  "gio",
  "gio-unix",
  "glib",
@@ -2173,7 +2174,6 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-confinement",
  "atomos-dbus",
- "atomos-desktop-entry",
  "atomos-error",
  "atomos-files-thumbnailer-interface",
  "atomos-gettext",
@@ -2184,6 +2184,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-trash",
  "atomos-tree-walk",
  "atomos-uri",
  "jiff",
@@ -4439,10 +4440,10 @@ dependencies = [
  "atomos-app-id",
  "atomos-arguments",
  "atomos-dbus",
- "atomos-desktop-entry",
  "atomos-directories",
  "atomos-error",
  "atomos-journal",
+ "atomos-mounts",
  "atomos-namespace",
  "atomos-output",
  "atomos-palette",
@@ -4451,7 +4452,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
- "atomos-uri",
+ "atomos-trash",
  "atomos-version",
  "jiff",
  "proptest",
@@ -6237,6 +6238,23 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
+]
+
+[[package]]
+name = "atomos-trash"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-entry",
+ "atomos-error",
+ "atomos-mounts",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-uri",
+ "jiff",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

@@ -18,20 +18,20 @@
 //! trash takes nothing of the file's file system. Where there is none, a
 //! page says why, with the same sentences of the backup.
 //!
-//! What a version offers is Files's own work, named by the person's goal
-//! as Windows's Previous Versions and Time Machine name it: activated, a
-//! file opens read-only in its app as any file opens, and a folder is
-//! shown in the window, read-only; "Restore", for a file's version where
-//! the file is there and the home trash takes it, puts the file now in the
-//! trash and the version in its place; "Save a Copy" copies it beside the
-//! file now, named by the moment it was kept at where its own name is
-//! taken -- under its own name where the file is gone. A folder's version
-//! is never put in the folder's place: a copy that stops half-way would
-//! leave half a folder there; a dataset's root is only shown. Each closes
-//! the dialog; each is undone as a copy or a trashing is. The buttons,
-//! repeated in every row, have no access key -- GTK would cycle between
-//! them, not press one -- and each is named for assistive technology by
-//! its version's day and time.
+//! What a version offers is Files's own work, named by the person's goal as
+//! Windows's Previous Versions and Time Machine name it: activated, a file
+//! opens read-only in its app as any file opens, and a folder is shown in
+//! the window, read-only; "Restore", for a file's version where the file is
+//! there and the person's trash takes it, puts the file now in the trash
+//! and the version in its place; "Save a Copy" copies it beside the file
+//! now, named by the moment it was kept at where its own name is taken --
+//! under its own name where the file is gone. A folder's version is never
+//! put in the folder's place: a copy that stops half-way would leave half a
+//! folder there; a dataset's root is only shown. Each closes the dialog;
+//! each is undone as a copy or a trashing is. The buttons, repeated in
+//! every row, have no access key -- GTK would cycle between them, not press
+//! one -- and each is named for assistive technology by its version's day
+//! and time.
 
 mod imp;
 
@@ -42,7 +42,6 @@ use adw::subclass::prelude::*;
 use atomos_backup_moment::keeping::{Keeping, LOCAL_KEEP_DAYS};
 use atomos_desktop_kit::label::{self, Label};
 use atomos_files_model::location::Location;
-use atomos_files_model::trash::Trash;
 use atomos_files_model::versions::{self, Error, Kind, Unkept, Version, Versions};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
@@ -199,11 +198,11 @@ impl VersionsDialog {
         // A dataset's root is browsed alone: there is no folder of the
         // dataset's to copy it into, and nothing to put in its place. The
         // file now is put in the trash where it is there, not a folder,
-        // and the home trash takes it -- it keeps no file of another file
-        // system, which is then said once for every row.
+        // and the person's trash takes it -- the home trash on the data
+        // directory's file system, a disk's own on another, none on a file
+        // system that keeps none, which is then said once for every row.
         let file_now = path.symlink_metadata().is_ok_and(|now| !now.is_dir());
-        let copied =
-            (!found.root).then(|| file_now && Trash::home(&glib::user_data_dir()).takes(path));
+        let copied = (!found.root).then(|| file_now && window.person_trash().takes(path));
         // Said only above versions a copy can be saved of.
         let refused = copied == Some(false) && file_now && !found.versions.is_empty();
         let said = description(found, keeping, refused);
