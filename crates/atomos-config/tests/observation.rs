@@ -23,7 +23,7 @@ use atomos_config::warnings::Warning;
 use proptest::prelude::*;
 
 use common::projects::on;
-use common::refusals::expect_invalid_on;
+use common::refusals::{expect_invalid_on, expect_secret_refused};
 
 /// The project's domain, its networks, and how its machine is on them.
 const BLOCKS: &str = "domain: home.example.org\nnetworks:\n  - name: home\n    internet: \
@@ -120,11 +120,6 @@ fn each_field_of_metrics_and_dashboards_is_refused_outside_its_domain() {
             "not the path of an endpoint",
         ),
         (
-            "    metrics: { port: 9100, bearer_token: s3cret }\n",
-            "services.metrics.bearer_token",
-            "a value where a vault reference belongs",
-        ),
-        (
             "    metrics: { port: 9100, series_limit: 0 }\n",
             "services.metrics.series_limit",
             "a limit that keeps nothing",
@@ -167,6 +162,21 @@ fn each_field_of_metrics_and_dashboards_is_refused_outside_its_domain() {
             "{fields}"
         );
     }
+    // A token written out where its reference belongs: refused as the file
+    // is read, at the value, and never said (`VaultRef`).
+    let (path, at) = expect_secret_refused(
+        on(
+            BLOCKS,
+            &machine_file(&service_one(
+                "    metrics: { port: 9100, bearer_token: s3cret }\n",
+            )),
+        ),
+        "s3cret",
+    );
+    assert_eq!(
+        (path.as_str(), at.line, at.column),
+        ("gw.atomos.yaml", 6, 42)
+    );
     for fields in [
         "    metrics: { port: 1 }\n",
         "    metrics: { port: 65535, path: /a/b-c_d.e~f, series_limit: 1 }\n",

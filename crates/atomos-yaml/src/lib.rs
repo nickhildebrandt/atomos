@@ -50,6 +50,7 @@ mod error;
 pub mod events;
 pub mod excerpt;
 pub mod near;
+mod refused;
 mod resolution;
 mod spanned;
 mod tree;
@@ -61,6 +62,7 @@ pub use crate::error::{
     Construct, Error, Expected, Found, Key, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES,
     MOST_DEPTH, MOST_VALUES, Refusals, Shape, Trap,
 };
+pub use crate::refused::{Refused, refuse};
 pub use crate::resolution::{Resolution, is_number_elsewhere, is_truth_elsewhere, resolution};
 pub use crate::spanned::{SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Spanned};
 

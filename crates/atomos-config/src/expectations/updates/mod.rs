@@ -178,7 +178,7 @@ fn braked(config: &Config, limits: &atomos_brake::limits::Limits) -> Vec<Expecta
                 level: Level::One,
                 origin: written.map_or_else(
                     || Origin::defaulted(field),
-                    |(field, rates)| Origin::declared(field, rates.defined.line()),
+                    |(field, rates)| Origin::placed(field, rates),
                 ),
                 check: Check::FileContains {
                     path: BRAKE.to_owned(),
@@ -199,7 +199,7 @@ fn recovered(recovery: &crate::schema::update::RecoveryKey) -> Expectation {
         breaker: Breaker::OfItsKind,
         id: "updates:recovery".to_owned(),
         level: Level::One,
-        origin: Origin::declared("recovery.key", recovery.at.line),
+        origin: Origin::at("recovery.key", recovery.at),
         check: Check::FileContains {
             path: RECOVERY.to_owned(),
             needle: format!("{}\n", recovery.key),
@@ -209,7 +209,7 @@ fn recovered(recovery: &crate::schema::update::RecoveryKey) -> Expectation {
 
 /// The claims, for every machine: each is on a disk.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let origin = Origin::declared("target", config.target.defined.line());
+    let origin = Origin::placed("target", &config.target);
     let mut claims = vec![
         Expectation {
             breaker: Breaker::Commands {
@@ -263,7 +263,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(published) = published {
         claims.extend(waiting::unprivileged(
             config,
-            Origin::declared("administrators", published.at.line),
+            Origin::at("administrators", published.at),
         ));
     }
     claims
@@ -277,7 +277,7 @@ fn published_claims(
     published: &crate::schema::update::Published,
 ) -> Vec<Expectation> {
     let mut claims = Vec::new();
-    let origin = Origin::declared("administrators", published.at.line);
+    let origin = Origin::at("administrators", published.at);
     // What takes a pushed version, where versions are pushed and not taken
     // by stick alone, and the vault gives the receiver its key at boot
     // (decision 0098).
@@ -287,7 +287,7 @@ fn published_claims(
     // the administrators.
     let reachable = config.reachable_from().map_or_else(
         || origin.clone(),
-        |written| Origin::declared("updates.reachable_from", written.defined.line()),
+        |written| Origin::placed("updates.reachable_from", written),
     );
     // Nothing listens for a push wherever no receiver runs: versions by
     // stick alone, said or derived, a class, or no vault opened at boot.
@@ -2538,7 +2538,7 @@ esac
             .find(|claim| claim.id == "updates:brake_deletions")
             .expect("claimed");
         assert_eq!(
-            (deletions.origin.field.as_str(), deletions.origin.line),
+            (deletions.origin.field(), deletions.origin.line()),
             ("brake.deletions", Some(3))
         );
         assert_eq!(
@@ -2555,14 +2555,14 @@ esac
             .find(|claim| claim.id == "updates:brake_publications")
             .expect("claimed");
         assert_eq!(
-            (publications.origin.field.as_str(), publications.origin.line),
+            (publications.origin.field(), publications.origin.line()),
             ("brake.project.publications", Some(5))
         );
         // A class the block says nothing of: atomos's default, defaulted.
         let grants = &claims[0];
         assert_eq!(grants.id, "updates:brake_administrator_grants");
         assert_eq!(
-            (grants.origin.field.as_str(), grants.origin.line),
+            (grants.origin.field(), grants.origin.line()),
             ("brake.administrator_grants", None)
         );
         assert_eq!(
@@ -2636,8 +2636,8 @@ esac
         let claims = super::derive(&receiving());
         let writer = claimed(&claims, "updates:writer");
         assert_eq!(writer.id, "updates:writer");
-        assert_eq!(writer.origin.field, "administrators");
-        assert_eq!(writer.origin.line, Some(7));
+        assert_eq!(writer.origin.field(), "administrators");
+        assert_eq!(writer.origin.line(), Some(7));
         let Breaker::Commands { breaks, mends } = &writer.breaker else {
             panic!("{:?}", writer.breaker);
         };

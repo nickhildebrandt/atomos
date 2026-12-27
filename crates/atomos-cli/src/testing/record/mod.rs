@@ -180,10 +180,15 @@ pub(crate) struct Place {
     /// The line, counted from one; none for a default nobody wrote.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) line: Option<u64>,
-    /// The column, counted from one in characters, where it is known --
-    /// always for the project's own tests.
+    /// The column, counted from one in characters; none for a default
+    /// nobody wrote.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) column: Option<u64>,
+    /// That the claims file said no origin `Origin`'s one reader reads: the
+    /// text kept whole as the field, of no file, line or column -- never
+    /// taken for a default.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) unread: bool,
 }
 
 /// A file kept as evidence of a claim's answer.
@@ -518,41 +523,35 @@ impl Subject {
         }
     }
 
-    /// The place an origin of the claims file says (`docs/boot/testd.md`):
-    /// `<field>:<line>`, `<field>:<line>:<column>` or `<field>:-`, the
-    /// project file's name before it where the line is that file's.
+    /// The place an origin of the claims file says (`docs/boot/testd.md`),
+    /// read as atomos-config's [`Origin`](atomos_config::expectations::Origin)
+    /// reads it: its file -- the project's where it says so -- its field,
+    /// line and column, the first declaration's where several decide the
+    /// claim. A text that is no origin is said whole, as its field, of no
+    /// file, line or column, and marked unread.
     pub(crate) fn place(&self, origin: &str) -> Place {
-        let project = format!("{}: ", atomos_config::project::FILE);
-        let (in_project, origin) = match origin.strip_prefix(&project) {
-            Some(rest) => (true, rest),
-            None => (false, origin),
-        };
+        let read = origin.parse::<atomos_config::expectations::Origin>().ok();
+        let in_project = read
+            .as_ref()
+            .is_some_and(atomos_config::expectations::Origin::in_project);
         let file = if in_project {
             self.project.as_ref()
         } else {
             self.file.as_ref()
         }
         .map(|file| file.display().to_string());
-        let number = |text: &str| -> Option<u64> {
-            (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
-                .then(|| text.parse().ok())
-                .flatten()
-        };
-        let (field, line, column) = match origin.rsplit_once(':') {
-            Some((field, "-")) => (field, None, None),
-            Some((before, last)) if number(last).is_some() => match before.rsplit_once(':') {
-                Some((field, line)) if number(line).is_some() => {
-                    (field, number(line), number(last))
-                }
-                _ => (before, number(last), None),
-            },
-            _ => (origin, None, None),
-        };
+        let at = read
+            .as_ref()
+            .and_then(atomos_config::expectations::Origin::place);
         Place {
-            file,
-            field: field.to_owned(),
-            line,
-            column,
+            file: file.filter(|_| read.is_some()),
+            field: read
+                .as_ref()
+                .map_or(origin, atomos_config::expectations::Origin::field)
+                .to_owned(),
+            line: at.map(|at| at.line),
+            column: at.map(|at| at.column),
+            unread: read.is_none(),
         }
     }
 

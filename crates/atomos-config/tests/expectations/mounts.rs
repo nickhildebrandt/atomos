@@ -41,7 +41,7 @@ fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
         ("mounts:confined/srv/cache", "mounts.path", "nosuid"),
     ] {
         let found = claim(id);
-        assert_eq!(found.origin.field, field, "{id}");
+        assert_eq!(found.origin.field(), field, "{id}");
         assert!(
             format!("{:?}", found.check).contains(says),
             "{id}: {:?}",

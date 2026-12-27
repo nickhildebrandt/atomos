@@ -1061,10 +1061,10 @@ fn files_do_not_fight_a_generated_file(
             note: format!("copied from {}", file.from.value),
         },
         related: owner
-            .line
-            .map(|line| Anchor {
+            .place
+            .map(|location| Anchor {
                 file: None,
-                location: Location { line, column: 1 },
+                location,
                 field: owner_field.to_owned(),
                 note: "generates the same path".to_owned(),
             })
@@ -1115,8 +1115,8 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
     for file in replacing {
         let to = file.to.value.as_str();
         let Some(claim) = claims.iter().find(|claim| {
-            !claim.origin.field.starts_with("files")
-                && claim.origin.field.split('.').next() != Some("tests")
+            !claim.origin.field().starts_with("files")
+                && claim.origin.field().split('.').next() != Some("tests")
                 && claim.check.file() == Some(to)
         }) else {
             continue;
@@ -1125,7 +1125,7 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
             path: path.to_owned(),
             problem: format!(
                 "{to} is replaced by a copy and described by {}",
-                claim.origin.field
+                claim.origin.field()
             ),
             primary: Anchor {
                 file: None,
@@ -1135,11 +1135,11 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
             },
             related: claim
                 .origin
-                .line
-                .map(|line| Anchor {
+                .place()
+                .map(|location| Anchor {
                     file: None,
-                    location: Location { line, column: 1 },
-                    field: claim.origin.field.clone(),
+                    location,
+                    field: claim.origin.field().to_owned(),
                     note: format!("says what is in it, which {} checks", claim.id),
                 })
                 .into_iter()
@@ -1147,7 +1147,7 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
             remedy: format!(
                 "`replaces_atomos` is for a file atomos writes of its own accord, and this one \
                  is what {} says: two answers in one file. Remove the copy, or say it there",
-                claim.origin.field
+                claim.origin.field()
             ),
         }
         .at());
@@ -1155,13 +1155,22 @@ fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> 
     Ok(())
 }
 
+/// Where `value` was read, where it was read at all: a value atomos made
+/// rather than read is at line nought, no place.
+fn known<T>(value: Option<&atomos_yaml::Spanned<T>>) -> Option<Location> {
+    value.filter(|value| value.defined.is_known()).map(location)
+}
+
 /// Which block, if any, already writes this path: the file's claim on it
 /// ([`claims::generated`]).
-pub(super) fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64>)> {
+pub(super) fn generated_by(
+    config: &Config,
+    path: &str,
+) -> Option<(&'static str, Option<Location>)> {
     claims::generated(config)
         .into_iter()
         .find(|written| written.path == path)
-        .map(|written| (written.field, written.line))
+        .map(|written| (written.field, written.place))
 }
 
 // --- firewall ----------------------------------------------------------

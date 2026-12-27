@@ -5,6 +5,9 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 
+/// The bus daemon's unit.
+pub(super) const BUS: &str = "dbus.service";
+
 /// What every image claims about its bus.
 pub(super) fn derive() -> Vec<Expectation> {
     vec![
@@ -17,16 +20,14 @@ pub(super) fn derive() -> Vec<Expectation> {
             id: "bus:running".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("bus"),
-            check: Check::UnitActive {
-                unit: "dbus.service".to_owned(),
-            },
+            check: Check::unit_active(BUS),
         },
         Expectation {
             // The daemon held still for a moment, which every caller waits
             // out, and let go: it answers nobody meanwhile.
             breaker: Breaker::Commands {
-                breaks: "systemctl kill --signal=SIGSTOP dbus.service".to_owned(),
-                mends: "systemctl kill --signal=SIGCONT dbus.service".to_owned(),
+                breaks: format!("systemctl kill --signal=SIGSTOP {BUS}"),
+                mends: format!("systemctl kill --signal=SIGCONT {BUS}"),
             },
             id: "bus:answers".to_owned(),
             level: Level::Three,

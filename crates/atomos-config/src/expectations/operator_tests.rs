@@ -27,10 +27,11 @@ use super::{
     Action, Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom,
     Origin, PageFrom, PathKind, Why,
 };
-use crate::schema::Config;
+use crate::error::Location;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::steps::Act;
 use crate::schema::operator_tests::{Kind, Test};
+use crate::schema::{Config, at};
 
 /// Why a command's test has no breaker: the operator's, which says what is
 /// asked of the machine and not how to make it untrue.
@@ -70,7 +71,7 @@ fn claims(test: &Test) -> Vec<Expectation> {
         breaker: Breaker::Unbreakable(Why::Elsewhere, BROKEN_BY_ITS_LAST_CHECK),
         id: super::operators_test(&test.name.value),
         level: Level::Three,
-        origin: Origin::located("tests.steps", steps.defined),
+        origin: Origin::placed("tests.steps", steps),
         check: Check::Steps(
             steps
                 .value
@@ -122,20 +123,14 @@ fn acted(check: &Test, act: Act<'_>) -> Expectation {
         breaker: Breaker::Unbreakable(Why::Operators, AN_ACT),
         id: super::operators_test(&check.name.value),
         level: Level::Three,
-        origin: Origin::located(field, written.defined),
+        origin: Origin::placed(field, written),
         check: check_of_it,
     }
 }
 
 /// A claim as a kind makes it: the field it is written under and its place,
 /// how much it proves, what is asked, and how it is broken.
-type Made = (
-    &'static str,
-    atomos_text_location::Location,
-    Level,
-    Check,
-    Breaker,
-);
+type Made = (&'static str, Location, Level, Check, Breaker);
 
 /// One test's claim, for a test with its one kind -- which the check holds
 /// every test to.
@@ -151,7 +146,7 @@ fn claimed(test: &Test) -> Option<Expectation> {
         breaker,
         id: super::operators_test(&test.name.value),
         level,
-        origin: Origin::located(field, place),
+        origin: Origin::at(field, place),
         check,
     })
 }
@@ -167,7 +162,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         // the unit that never logged it.
         Kind::Command(argv) => (
             "tests.command",
-            argv.defined,
+            at(argv),
             Level::Three,
             command(&argv.value, test.timeout_seconds(), not),
             Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
@@ -176,7 +171,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             let contains = contains.map(|needle| needle.value.as_str());
             (
                 "tests.file",
-                file.defined,
+                at(file),
                 Level::One,
                 a_file(&file.value, contains, not),
                 file_breaker(&test.name.value, &file.value, contains, not),
@@ -184,7 +179,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         }
         Kind::Directory(directory) => (
             "tests.directory",
-            directory.defined,
+            at(directory),
             Level::One,
             a_directory(&directory.value, not),
             if not {
@@ -198,21 +193,28 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Mount(mount) => (
             "tests.mount",
-            mount.defined,
+            at(mount),
             Level::Three,
             turned(&["findmnt", "--mountpoint", &mount.value], not),
             mounted(&mount.value, not),
         ),
+        // Asked as every derived claim asks a unit, so that a test that asks
+        // a service's unit asks what `services:running` asks -- one check,
+        // one spelling -- and is said as repeating it (Q-566).
         Kind::Unit(unit) => (
             "tests.unit",
-            unit.defined,
+            at(unit),
             Level::Three,
-            active(&unit.value, not),
+            if not {
+                Check::unit_not_active(&unit.value)
+            } else {
+                Check::unit_active(&unit.value)
+            },
             started_otherwise(&unit.value, not),
         ),
         Kind::Process(process) => (
             "tests.process",
-            process.defined,
+            at(process),
             Level::Three,
             running(&process.value, not),
             Breaker::Unbreakable(
@@ -222,7 +224,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Sysctl(key, value) => (
             "tests.sysctl",
-            key.defined,
+            at(key),
             Level::Three,
             set_to(&key.value, value.map(|value| value.value.as_str()), not),
             Breaker::Unbreakable(
@@ -233,7 +235,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Kernel(module) => (
             "tests.kernel",
-            module.defined,
+            at(module),
             Level::Three,
             loaded(&module.value, not),
             Breaker::Unbreakable(
@@ -244,7 +246,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::User(account) => (
             "tests.user",
-            account.defined,
+            at(account),
             Level::Two,
             turned(&["getent", "passwd", &account.value], not),
             Breaker::Unbreakable(
@@ -254,7 +256,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Group(group) => (
             "tests.group",
-            group.defined,
+            at(group),
             Level::Two,
             turned(&["getent", "group", &group.value], not),
             Breaker::Unbreakable(
@@ -264,7 +266,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Package(package, version) => (
             "tests.package",
-            package.defined,
+            at(package),
             Level::Two,
             scripted(
                 &format!(
@@ -286,7 +288,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Link(link, target) => (
             "tests.link",
-            link.defined,
+            at(link),
             Level::One,
             scripted(
                 "test \"$(readlink -- \"$0\")\" = \"$1\"",
@@ -311,7 +313,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Listening(port) => (
             "tests.listening",
-            port.defined,
+            at(port),
             Level::Three,
             listening(&port.value, not)?,
             Breaker::Unbreakable(
@@ -321,7 +323,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Memory(size) => (
             "tests.memory",
-            size.defined,
+            at(size),
             Level::Three,
             Check::MemoryAvailable {
                 bytes: size.value.bytes(),
@@ -334,7 +336,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Disk(path, free) => (
             "tests.disk",
-            path.defined,
+            at(path),
             Level::Three,
             Check::SpaceAvailable {
                 path: path.value.clone(),
@@ -348,7 +350,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Journal(unit) => (
             "tests.journal",
-            unit.defined,
+            at(unit),
             Level::Three,
             Check::Logged(LoggedBy {
                 unit: unit.value.clone(),
@@ -390,7 +392,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             let port = parse_port(&written.value)?;
             (
                 "tests.port",
-                written.defined,
+                at(written),
                 Level::Three,
                 if not {
                     Check::PortNotReachableFrom { network, on, port }
@@ -402,14 +404,14 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         }
         Kind::Route(to, port) => (
             "tests.route",
-            to.defined,
+            at(to),
             Level::Three,
             routed(from(test)?, to.value.clone(), port, not)?,
             Breaker::OfItsKind,
         ),
         Kind::Ping(to) => (
             "tests.ping",
-            to.defined,
+            at(to),
             Level::Three,
             Check::Echoed {
                 from: from(test)?,
@@ -422,7 +424,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             let address = test.address.as_ref().map(|address| address.value.clone());
             (
                 "tests.resolves",
-                name.defined,
+                at(name),
                 Level::Four,
                 Check::Resolves(NameFrom {
                     network: from(test)?,
@@ -437,7 +439,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         }
         Kind::Http(url, contains) => (
             "tests.http",
-            url.defined,
+            at(url),
             Level::Four,
             Check::Page(PageFrom {
                 network: from(test)?,
@@ -490,7 +492,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             let (name, port) = crate::schema::address::site_or_written(&site.value, 443);
             (
                 "tests.tls",
-                site.defined,
+                at(site),
                 Level::Four,
                 Check::Certified(CertFrom {
                     network: from(test)?,
@@ -509,7 +511,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         }
         Kind::Ntp(network) => (
             "tests.ntp",
-            network.defined,
+            at(network),
             Level::Three,
             Check::Clocked {
                 network: from(test)?,
@@ -524,7 +526,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Dhcp(within) => (
             "tests.dhcp",
-            within.defined,
+            at(within),
             Level::Three,
             Check::Leased {
                 network: from(test)?,
@@ -575,7 +577,7 @@ fn waited(
 ) -> Option<Made> {
     Some((
         "tests.latency",
-        port.defined,
+        at(port),
         Level::Three,
         Check::Latency {
             network: from(test)?,
@@ -599,7 +601,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         Kind::Reachable(ports) => (
             "tests.reachable",
-            ports.defined,
+            at(ports),
             Level::Four,
             Check::Exposed {
                 network,
@@ -615,7 +617,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Encrypted(port) => (
             "tests.encrypted",
-            port.defined,
+            at(port),
             Level::Four,
             Check::Encrypted {
                 network,
@@ -631,7 +633,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         ),
         Kind::Audit(target) => (
             "tests.audit",
-            target.defined,
+            at(target),
             Level::Four,
             Check::Audited {
                 network,
@@ -837,19 +839,6 @@ fn started_otherwise(unit: &str, not: bool) -> Breaker {
     Breaker::Commands {
         breaks: format!("systemctl start {}", super::quoted(unit)),
         mends: format!("systemctl stop {}", super::quoted(unit)),
-    }
-}
-
-/// A unit active, or not: asked as every derived claim asks a unit, so
-/// that a test that asks a service's unit asks what `services:running` asks
-/// -- one check, one spelling -- and is said as repeating it (Q-566); its
-/// negation read of the same run.
-fn active(unit: &str, not: bool) -> Check {
-    let unit = unit.to_owned();
-    if not {
-        Check::UnitInactive { unit }
-    } else {
-        Check::UnitActive { unit }
     }
 }
 
