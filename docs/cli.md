@@ -1336,66 +1336,80 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-Build examples/office/gw01.atomos.yaml · 53 steps
- ✓ [ 1/53] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/53] Check schema and coherence                                                          0.0 s
- ✓ [ 3/53] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/53] Check secret references against the vault                                           0.0 s
- ✓ [ 5/53] Check output paths and boot programs                                                0.0 s
- ✓ [ 6/53] Open build cache in [..]/.cache/atomos                                              0.0 s
- ✓ [ 7/53] Derive build plan                                                                   0.0 s
- ✓ [ 8/53] Verify signed Debian archive release                                                1.5 s
- ✓ [ 9/53] Read package indexes                                                                0.7 s
- ✓ [10/53] Check build sandbox                                                                 0.0 s
- ✓ [11/53] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [12/53] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [13/53] Install the system bus (dbus)                                                      cached
- ✓ [14/53] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [15/53] Watch the hardware's health (smartmontools)                                        cached
- ✓ [16/53] Install Linux kernel, microcode and firmware                                       cached
- ✓ [17/53] Install manual page viewer (man-db)                                                cached
- ✓ [18/53] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [19/53] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [20/53] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
- ✓ [21/53] Update into the other slot, and count a new version's boots                        cached
- ✓ [22/53] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [23/53] Set keyboard layout: de                                                            cached
- ✓ [24/53] Install the libraries atomos-keyring links                                         cached
- ✓ [25/53] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [26/53] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [27/53] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
- ✓ [28/53] Configure DHCP (Kea) on: private                                                   cached
- ✓ [29/53] Install packages: tcpdump, vim                                                     cached
- ✓ [30/53] Install OpenSSH server                                                             cached
- ✓ [31/53] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [32/53] Set hostname: gw01                                                                 cached
- ✓ [33/53] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [34/53] Write OS identification: gw01                                                      cached
- ✓ [35/53] Configure DHCP and DNS for network private                                         cached
- ✓ [36/53] Allow SSH login: nick                                                              cached
- ✓ [37/53] Create and import the pools system and mount /srv, /var/log/journal                cached
- ✓ [38/53] Set timezone: Europe/Berlin                                                        cached
- ✓ [39/53] Create user account: nick                                                          cached
- ✓ [40/53] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [41/53] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [42/53] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [43/53] Extract kernel for boot image                                                       0.0 s
- ✓ [44/53] Build the image's caches                                                            1.0 s
- ✓ [45/53] Audit root filesystem for shipping                                                  0.1 s
- ✓ [46/53] Record installed packages                                                           0.2 s
- ✓ [47/53] Remove package tooling                                                              2.0 s
- ✓ [48/53] Compress root filesystem (squashfs, zstd)                                           5.7 s
- ✓ [49/53] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [50/53] Write unified kernel image                                                          0.0 s
- ✓ [51/53] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [52/53] Write build record and SBOM                                                         0.2 s
- ✓ [53/53] Move outputs into place                                                             0.4 s
+Build examples/office/gw01.atomos.yaml · 67 steps
+ ✓ [ 1/67] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/67] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/67] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/67] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/67] Make ca_root, ssh_host_authority, receiver_gw01 in examples/office/atomos.project.vault 1.6 s
+ ✓ [ 6/67] Bring the machine's vault in examples/office/atomos.project.keys/gw01 up to date    0.2 s
+ ✓ [ 7/67] Check output paths and boot programs                                                0.0 s
+ ✓ [ 8/67] Open build cache in [..]/.cache/atomos                                              0.0 s
+ ✓ [ 9/67] Derive build plan                                                                   0.0 s
+ ✓ [10/67] Verify signed Debian archive release                                                0.0 s
+ ✓ [11/67] Read package indexes                                                                4.8 s
+ ✓ [12/67] Check build sandbox                                                                 0.1 s
+ ✓ [13/67] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [14/67] Lay the root filesystem: Debian's essential and required packages                   3.7 s
+ ✓ [15/67] Install the system bus (dbus)                                                       0.5 s
+ ✓ [16/67] Configure firewall (nftables): deny by default, 11 openings, 1 forwarding route     0.3 s
+ ✓ [17/67] Harden kernel settings, and enable IP forwarding                                    0.3 s
+ ✓ [18/67] Watch the hardware's health (smartmontools)                                         0.3 s
+ ✓ [19/67] Install Linux kernel, microcode and firmware                                        6.9 s
+ ✓ [20/67] Install manual page viewer (man-db)                                                 1.8 s
+ ✓ [21/67] Swap to compressed memory (zRAM, zstd), and bound every login                       0.7 s
+ ✓ [22/67] Find the accounts systemd makes up by name (libnss-systemd)                         0.5 s
+ ✓ [23/67] Install the libraries atomos Setup's install program links                          0.4 s
+ ✓ [24/67] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24, 192.168.11.0/28 3.4 s
+ ✓ [25/67] Trust the instance's root                                                           0.5 s
+ ✓ [26/67] Build OpenZFS 2.4.5 for the kernel, sign and install it                            11.1 s
+ ✓ [27/67] Set keyboard layout: de                                                             2.8 s
+ ✓ [28/67] Install the libraries atomos-keyring links                                          0.6 s
+ ✓ [29/67] Keep the vault's passphrase sealed to the TPM                                       1.4 s
+ ✓ [30/67] Set system locale: de_DE.UTF-8                                                      2.8 s
+ ✓ [31/67] Install NetworkManager to manage the interfaces, and pppd to dial                   2.4 s
+ ✓ [32/67] Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112               2.0 s
+ ✓ [33/67] Configure DHCP (Kea) on: private                                                    1.5 s
+ ✓ [34/67] Install OpenSSH server                                                              1.9 s
+ ✓ [35/67] Threat feeds: refuse what feodo list; drop what feodo, drop list                    0.7 s
+ ✓ [36/67] Take a version an administrator pushes into the free slot, and count a new version's boots 0.7 s
+ ✓ [37/67] Set hostname: gw01                                                                  0.0 s
+ ✓ [38/67] Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0 2:admin/11=early,storm 0.0 s
+ ✓ [39/67] Configure the journal: on the pool system, 90 days                                  0.0 s
+ ✓ [40/67] Write atomos Setup's target, its install program's service and what the image declares its installation lays out 0.0 s
+ ✓ [41/67] Write OS identification: gw01                                                       0.0 s
+ ✓ [42/67] Configure DHCP and DNS for network private                                          0.0 s
+ ✓ [43/67] Configure DNS for network admin                                                     0.0 s
+ ✓ [44/67] Allow SSH login: nick                                                               0.0 s
+ ✓ [45/67] Trust the SSH host authority [..]                                                   0.0 s
+ ✓ [46/67] Create and import the pools system and mount /srv, /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers 0.0 s
+ ✓ [47/67] Set timezone: Europe/Berlin                                                         0.0 s
+ ✓ [48/67] Create user account: nick                                                           0.0 s
+ ✓ [49/67] Copy file: ./motd to /etc/motd                                                      0.0 s
+ ✓ [50/67] Authorize SSH keys for nick: 2 keys                                                 0.0 s
+ ✓ [51/67] Place the base and the workload in slices of their own                              0.0 s
+ ✓ [52/67] Never sleep: lid, keys and idling ignored                                           0.0 s
+ ✓ [53/67] Write the units that run atomos-keyring                                             0.0 s
+ ✓ [54/67] Write the units that run atomos-update                                              0.0 s
+ ✓ [55/67] Extract kernel for boot image                                                       0.0 s
+ ✓ [56/67] Install atomos's programs: atomos-connection-table, atomos-ingress, atomos-keyring, atomos-setup, atomos-time, atomos-update, atomos-trial-generator, atomos-pools, atomos-feeds 0.0 s
+ ✓ [57/67] Install the vault                                                                   0.0 s
+ ✓ [58/67] Build the image's caches                                                            0.9 s
+ ✓ [59/67] Audit root filesystem for shipping                                                  0.2 s
+ ✓ [60/67] Record installed packages                                                           0.2 s
+ ✓ [61/67] Remove package tooling                                                              1.0 s
+ ✓ [62/67] Compress root filesystem (squashfs, zstd)                                           7.5 s
+ ✓ [63/67] Assemble initramfs and unified kernel image                                         0.6 s
+ ✓ [64/67] Write unified kernel image                                                          0.0 s
+ ✓ [65/67] Update lock list examples/office/atomos.project.lock                                0.0 s
+ ✓ [66/67] Write build record and SBOM                                                         0.0 s
+ ✓ [67/67] Move outputs into place                                                             0.1 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gw01.atomos.yaml                                             │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            0 run, 31 from the cache                                                        │
+│ Steps            41 run, 0 from the cache                                                        │
 │ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
 │ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
