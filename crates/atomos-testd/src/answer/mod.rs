@@ -24,6 +24,7 @@ pub(crate) use running::{
     Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
 };
 
+mod anew;
 mod attack;
 mod command;
 mod password;
@@ -200,6 +201,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         return answer;
     }
     if let Some(answer) = about_the_clock(kind, &fields) {
+        return answer;
+    }
+    if let Some(answer) = anew::about(kind, &fields) {
         return answer;
     }
     if let Some(answer) = crate::journal::about(kind, &fields) {

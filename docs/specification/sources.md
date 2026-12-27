@@ -138,7 +138,7 @@ entered by the block that adds it.
 | [0118](../decisions/0118-one-consent-for-everything-proprietary.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22; owed: IMAGE, CONFIG, DEP |
 | [0119](../decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md) | - | in force | owed: FORMAT, DEP |
 | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | - | in force | owed: FORMAT, DESKTOP |
-| [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | - | in force | REQ-NETLINK-2, REQ-NETLINK-4, REQ-NETLINK-6; owed: NET |
+| [0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md) | - | in force | REQ-NETLINK-2, REQ-NETLINK-4, REQ-NETLINK-6, REQ-UNBOUND-19; owed: NET |
 | [0122](../decisions/0122-the-journal-shipped-by-atomos-node.md) | - | in force | owed: OBSERVE, IDENTITY |
 | [0125](../decisions/0125-atomos-syscall.md) | amended by [0205](../decisions/0205-the-central-search-s-names-index.md) | in force | REQ-BOOT-148, REQ-BOOT-152, REQ-CI-1, REQ-CI-2, REQ-CI-3, REQ-CI-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-634, REQ-CI-635, REQ-CI-636, REQ-CI-648, REQ-DEP-269, REQ-DEP-270, REQ-DEP-271, REQ-DEP-272, REQ-DEP-273, REQ-DEP-274, REQ-DEP-275, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-SYSCALL-1, REQ-VAULT-51, REQ-VAULT-52, REQ-VAULT-53, REQ-VAULT-54, REQ-VAULT-55, REQ-VAULT-56, REQ-VAULT-58, REQ-VAULT-59, REQ-VAULT-60, REQ-VAULT-61, REQ-VAULT-62, REQ-VAULT-63, REQ-VAULT-64, REQ-VAULT-67, REQ-VAULT-68, REQ-VAULT-69, REQ-VAULT-70, REQ-VAULT-72, REQ-VAULT-73; owed: SYSCALL |
 | [0126](../decisions/0126-atomos-yaml.md) | - | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22, REQ-CI-31; owed: CONFIG |
@@ -229,7 +229,7 @@ entered by the block that adds it.
 | [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | - | in force | REQ-MIGRATIONS-71 |
 | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | - | in force | owed: IMAGE |
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19 |
-| [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | amended 2026-12-26 | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5, REQ-UNBOUND-20, REQ-UNBOUND-21, REQ-UNBOUND-22 |
+| [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | amended 2026-12-26 | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5, REQ-UNBOUND-19, REQ-UNBOUND-20, REQ-UNBOUND-21, REQ-UNBOUND-22 |
 | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | REQ-DOCUMENT-1, REQ-DOCUMENT-3, REQ-DOCUMENT-8, REQ-DOCUMENT-9, REQ-DOCUMENT-10, REQ-DOCUMENT-22, REQ-DOCUMENT-23; owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-15 |
@@ -1501,6 +1501,7 @@ entered by the block that adds it.
 | M5.205 | - | in force | owed: CONTAINER, IMAGE |
 | M5.206 | - | in force | owed: CONTAINER, SIGN |
 | M5.207 | - | in force | owed: CONTAINER, TEST |
+| M5.248 | - | in force | REQ-UNBOUND-18, REQ-UNBOUND-19 |
 | M6.1 | amended 2026-12-12 | superseded by M6.5 | owed: IDENTITY, BUILD |
 | M6.2 | amended 2026-12-12 | superseded by M6.9 | owed: IDENTITY, CLUSTER |
 | M6.3 | amended 2026-12-12 | superseded by M6.14 | owed: IDENTITY |

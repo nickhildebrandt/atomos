@@ -153,6 +153,10 @@ mod routed;
 // (rootleak).
 #[path = "qemu/cut_off.rs"]
 mod cut_off;
+// The same router, its way out cut three times while it asks the world and
+// given back: its resolver answers within the probe's delay (outagedns).
+#[path = "qemu/way_out_returns.rs"]
+mod way_out_returns;
 // A cluster's member behind somebody else's router, whose pods ask its own
 // resolver alone (roadmap M5.245).
 #[path = "qemu/pods_asking.rs"]
@@ -162,7 +166,6 @@ mod pods_asking;
 // nothing (REQ-FIREWALL-17, REQ-FIREWALL-216).
 #[path = "qemu/unloaded.rs"]
 mod unloaded;
-
 // The names a router answers of its neighbour, broken from its network
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]
