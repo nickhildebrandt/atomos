@@ -775,6 +775,26 @@ pub(crate) fn interface_flags(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u16
     Ok(flags.cast_unsigned())
 }
 
+/// `ioctl(SIOCSIFFLAGS)`: a network card's flags set by its name, `flags`
+/// the `short` the kernel reads -- the whole set, as `SIOCGIFFLAGS` read it
+/// with what is to change changed. Only `netdevice::raise` calls it, for
+/// the loopback alone and `IFF_UP` alone.
+pub(crate) fn set_interface_flags(
+    socket: BorrowedFd<'_>,
+    name: &[u8],
+    flags: u16,
+) -> Result<(), Errno> {
+    let mut request = interface_request(name)?;
+    request.ifr_ifru.ifru_flags = flags.cast_signed();
+    // SAFETY: SC-2; SC-7 (decision 0125: every system call atomos makes,
+    // and its unsafe code, in this one module) -- `SIOCSIFFLAGS` is defined
+    // with a `struct ifreq` whose name the kernel reads, ended by a NUL
+    // within its field (checked by `interface_request`), and whose flags it
+    // reads; it writes nothing back.
+    checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCSIFFLAGS, &raw const request) })?;
+    Ok(())
+}
+
 /// `if_nameindex(3)`: every network card of the caller's network
 /// namespace, which the C library asks the kernel for over rtnetlink --
 /// each one's index and name, copied out -- and the list freed (SC-14).
