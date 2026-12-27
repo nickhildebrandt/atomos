@@ -274,6 +274,140 @@ pub fn profiles(image: &[u8]) -> Result<u32, Error> {
     Ok(u32::try_from(described).unwrap_or(u32::MAX).max(1))
 }
 
+/// The machine a PE image is for, as its COFF header says it: x86-64's,
+/// the one machine atomos builds for (`IMAGE_FILE_MACHINE_AMD64`).
+const MACHINE: u16 = 0x8664;
+
+/// The size of the DOS header systemd-boot reads whole first
+/// (`DosFileHeader`): where it points is past it.
+const DOS_HEADER: usize = 64;
+
+/// The part of the PE headers systemd-boot reads whole where the DOS header
+/// points (`PeFileHeader`): the PE signature, the COFF header and the 72
+/// bytes every PE32 and PE32+ optional header begins with.
+const PE_HEADER: usize = 4 + 20 + 72;
+
+/// Whether systemd-boot 257 takes `image` for a PE image of this machine,
+/// whose sections it then reads (`pe_section_table_from_file`): the DOS
+/// header whole, `MZ`, pointing past itself; there, the PE signature, x86-64
+/// as the machine, a section at least, a PE32 or PE32+ optional header; and
+/// the section table whole. A file it refuses is no entry of its menu. Its
+/// bound on the table, 16 MiB (`SECTION_TABLE_BYTES_MAX`), no table reaches:
+/// at most 65,535 sections of 40 bytes each.
+#[must_use]
+pub fn native(image: &[u8]) -> bool {
+    let u16_at = |offset: usize| {
+        image
+            .get(offset..)
+            .and_then(<[u8]>::first_chunk)
+            .map(|bytes| u16::from_le_bytes(*bytes))
+    };
+    let pe = image
+        .get(0x3C..)
+        .and_then(<[u8]>::first_chunk)
+        .map(|bytes| u32::from_le_bytes(*bytes))
+        .and_then(|pe| usize::try_from(pe).ok())
+        .filter(|pe| image.get(..2) == Some(b"MZ".as_slice()) && *pe >= DOS_HEADER);
+    let Some(pe) = pe.filter(|pe| {
+        pe.checked_add(PE_HEADER)
+            .is_some_and(|end| end <= image.len())
+    }) else {
+        return false;
+    };
+    // Within the headers read whole above.
+    let field = |offset: usize| u16_at(pe + offset).unwrap_or_default();
+    let (machine, count, optional, magic) = (field(4), field(6), field(20), field(24));
+    let table = usize::from(count) * SECTION_HEADER_SIZE as usize;
+    image.get(pe..pe + 4) == Some(b"PE\0\0".as_slice())
+        && machine == MACHINE
+        && count > 0
+        && matches!(magic, 0x10B | 0x20B)
+        && pe + 24 + usize::from(optional) + table <= image.len()
+}
+
+/// How much of a file is read first for [`menu_part`]: where a UKI's headers
+/// and section table are, a page.
+const FIRST_READ: u64 = 4096;
+
+/// How far the start of a PE image is to be read for its headers and its
+/// section table to be whole, as far as `head`, what is read of it, says;
+/// none where it says no PE image.
+fn headers_wanted(head: &[u8]) -> Option<usize> {
+    let pe = head
+        .get(0x3C..)
+        .and_then(<[u8]>::first_chunk)
+        .map(|bytes| u32::from_le_bytes(*bytes))
+        .and_then(|pe| usize::try_from(pe).ok())?;
+    let fixed = pe.checked_add(24)?;
+    let Some(coff) = head.get(pe..fixed) else {
+        return Some(fixed);
+    };
+    let count = usize::from(u16::from_le_bytes([coff[6], coff[7]]));
+    let optional = usize::from(u16::from_le_bytes([coff[20], coff[21]]));
+    fixed
+        .checked_add(optional)?
+        .checked_add(count * SECTION_HEADER_SIZE as usize)
+}
+
+/// What the one model of systemd-boot's menu reads of a UKI
+/// ([`crate::boot_entries::of_uki`]), from a file of `length` bytes that
+/// `read` reads a part of at a time -- so that a UKI is never held whole to
+/// make its entries (roadmap M9.84): its headers and its section table
+/// whole, and the bytes of each `.osrel` and `.profile`, laid after them
+/// with the table pointing at where they are laid; every other section
+/// left pointing where the file holds it, which nothing of the menu reads,
+/// and one the file holds less of than its table says pointing past the
+/// end, so that it reads as cut short as it does in the file. A file whose
+/// headers say no PE image is as much of its start as the first read takes.
+///
+/// # Errors
+///
+/// What `read` fails with.
+pub fn menu_part<E>(
+    length: u64,
+    mut read: impl FnMut(u64, &mut [u8]) -> Result<(), E>,
+) -> Result<Vec<u8>, E> {
+    let mut part = vec![0; usize::try_from(length.min(FIRST_READ)).unwrap_or_default()];
+    read(0, &mut part)?;
+    // The COFF header first where the DOS header points past the first
+    // read, then the section table it says.
+    for _ in 0..2 {
+        let had = part.len();
+        let length = usize::try_from(length).unwrap_or(usize::MAX);
+        let wanted = headers_wanted(&part).map_or(had, |wanted| wanted.min(length));
+        if wanted > had {
+            part.resize(wanted, 0);
+            read(had as u64, &mut part[had..])?;
+        }
+    }
+    let Ok((table_at, sections)) = located_table(&part) else {
+        return Ok(part);
+    };
+    for (index, (name, size, raw, pointer)) in sections.into_iter().enumerate() {
+        if !(named(name, Section::OsRelease.word()) || named(name, Section::Profile.word())) {
+            continue;
+        }
+        let held = u64::from(size.min(raw));
+        let at = part.len();
+        let laid = u32::try_from(at).ok().filter(|_| {
+            u64::from(pointer)
+                .checked_add(held)
+                .is_some_and(|end| end <= length)
+        });
+        let pointing = table_at + index * SECTION_HEADER_SIZE as usize + 20;
+        let Some(laid) = laid else {
+            // Past the end of the file: past the end of the part too.
+            put32(&mut part, pointing, u32::MAX);
+            continue;
+        };
+        let held = usize::try_from(held).unwrap_or_default();
+        part.resize(at + held, 0);
+        read(u64::from(pointer), &mut part[at..])?;
+        put32(&mut part, pointing, laid);
+    }
+    Ok(part)
+}
+
 /// A section found in an image by its name: the bytes the file holds of it,
 /// and how large it is loaded.
 #[derive(Debug, Clone, Copy)]
@@ -305,6 +439,15 @@ type Entry = ([u8; 8], u32, u32, u32);
 ///
 /// [`Error::Unreadable`] for a file that is not a PE image or is cut short.
 fn table(image: &[u8]) -> Result<Vec<Entry>, Error> {
+    located_table(image).map(|(_, entries)| entries)
+}
+
+/// [`table`], and where in `image` the table is.
+///
+/// # Errors
+///
+/// As [`table`].
+fn located_table(image: &[u8]) -> Result<(usize, Vec<Entry>), Error> {
     let bad = |why: &str| Error::Unreadable(why.to_owned());
     let at = |offset: usize, len: usize| image.get(offset..offset.checked_add(len)?);
     let u16_at = |offset: usize| at(offset, 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
@@ -322,7 +465,7 @@ fn table(image: &[u8]) -> Result<Vec<Entry>, Error> {
     let count = u16_at(pe + 6).ok_or_else(|| bad("no COFF header"))?;
     let optional = u16_at(pe + 20).ok_or_else(|| bad("no COFF header"))?;
     let table = pe + 24 + usize::from(optional);
-    (0..usize::from(count))
+    let entries = (0..usize::from(count))
         .map(|index| {
             let entry = table + index * SECTION_HEADER_SIZE as usize;
             match (
@@ -337,7 +480,8 @@ fn table(image: &[u8]) -> Result<Vec<Entry>, Error> {
                 _ => Err(bad("a section header is cut short")),
             }
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok((table, entries))
 }
 
 /// What `image` holds of the section `entry` describes.

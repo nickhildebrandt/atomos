@@ -901,6 +901,21 @@ fn the_release_set_is_the_package_s_programs_its_tool_and_the_desktop_s() {
     assert_eq!(listed, derived);
 }
 
+/// Every file beneath `directory`, a module's directory followed into.
+fn sources_beneath(directory: &Path) -> Vec<std::path::PathBuf> {
+    std::fs::read_dir(directory)
+        .expect("a directory")
+        .map(|entry| entry.expect("an entry").path())
+        .flat_map(|path| {
+            if path.is_dir() {
+                sources_beneath(&path)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
+}
+
 #[test]
 fn the_acceptance_tests_run_atomos_alone_and_never_the_one_beside_the_debug_programs() {
     // Every `atomos` the acceptance tests start is the copy in a directory
@@ -912,8 +927,7 @@ fn the_acceptance_tests_run_atomos_alone_and_never_the_one_beside_the_debug_prog
     let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
     let mut files: Vec<std::path::PathBuf> = ["acceptance", "qemu"]
         .iter()
-        .flat_map(|directory| std::fs::read_dir(tests.join(directory)).expect("a directory"))
-        .map(|entry| entry.expect("an entry").path())
+        .flat_map(|directory| sources_beneath(&tests.join(directory)))
         .chain([tests.join("qemu.rs")])
         .collect();
     files.sort();
