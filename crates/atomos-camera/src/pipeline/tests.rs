@@ -1183,11 +1183,13 @@ fn a_front_unlinked_is_the_decoder_s_failure_where_there_is_one() {
     assert!(matches!(linked(&[decoder], failure()), Error::Decoding(_)));
 }
 
-/// The median time a frame of `format` at 1920 by 1080 takes through
-/// the viewfinder's way to a sink that takes `BGRx` from system
+/// The median processor time a frame of `format` at 1920 by 1080 takes
+/// through the viewfinder's way to a sink that takes `BGRx` from system
 /// memory, as `gtk4paintablesink` does: from the element of the
 /// program's own to the sink, on the one streaming thread, over 60
-/// frames; and whether `videoconvert` passed them untouched.
+/// frames, counted on that thread's own clock (§5d rule 45), which the
+/// run queue of a loaded machine does not reach; and whether
+/// `videoconvert` passed them untouched.
 fn way_through(format: &str) -> (Duration, bool) {
     let _ = caps("video/x-raw");
     crate::dmadrm::register().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1200,7 +1202,7 @@ fn way_through(format: &str) -> (Duration, bool) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .downcast::<gstreamer::Pipeline>()
         .unwrap_or_else(|_| panic!("a launch line of elements is a pipeline"));
-    let entered: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+    let entered: Arc<Mutex<Option<Duration>>> = Arc::new(Mutex::new(None));
     let times: Arc<Mutex<Vec<Duration>>> = Arc::new(Mutex::new(Vec::new()));
     let pad = |name: &str| {
         pipeline
@@ -1213,7 +1215,7 @@ fn way_through(format: &str) -> (Duration, bool) {
         entering
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .replace(Instant::now());
+            .replace(atomos_testkit::budget::held::thread_time());
         gstreamer::PadProbeReturn::Ok
     });
     let reached = Arc::clone(&times);
@@ -1226,7 +1228,7 @@ fn way_through(format: &str) -> (Duration, bool) {
             reached
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(start.elapsed());
+                .push(atomos_testkit::budget::held::thread_time().saturating_sub(start));
         }
         gstreamer::PadProbeReturn::Ok
     });
@@ -1265,18 +1267,43 @@ fn way_through(format: &str) -> (Duration, bool) {
 /// The frame budget of the processor's way, the worst the viewfinder
 /// takes: a USB camera's 1080 lines of YUY2 converted to `BGRx` in
 /// less than a frame's period at 30 frames a second, so that the
-/// viewfinder keeps the camera's rate. Noise model: the median of 60
-/// frames on one streaming thread, which a loaded build machine
-/// delays for a few frames but not for half; the conversion takes a
-/// few milliseconds on a laptop's core, a fifth of the budget.
+/// viewfinder keeps the camera's rate. An absolute budget, judged as
+/// every one is (`atomos_testkit::budget`, §5d rule 45): each run the
+/// median processor time of 60 frames on the one streaming thread, in a
+/// process of its own held to one processor, its streaming threads
+/// with it, and the least of nine runs alone on their core decides,
+/// strictly on a machine reserved for the budgets. The conversion takes
+/// a few milliseconds on a laptop's core, a fifth of the budget.
 #[test]
+#[cfg_attr(
+    coverage,
+    ignore = "a performance budget: judged in a build not measured for coverage"
+)]
 fn the_processor_converts_a_1080p_frame_within_a_frame_s_period() {
-    let (median, untouched) = way_through("YUY2");
-    assert!(!untouched, "YUY2 is converted for a sink of BGRx");
-    assert!(
-        median < Duration::from_millis(33),
-        "{median:?} a frame, beyond the 33 ms of a frame at 30 frames a second"
+    use atomos_testkit::budget::held::{self, Count};
+    use atomos_testkit::budget::{Absolute, Statistic};
+    /// A frame's period at 30 frames a second, to the millisecond below.
+    const CONVERSION: Absolute = Absolute {
+        test: "pipeline::tests::the_processor_converts_a_1080p_frame_within_a_frame_s_period",
+        what: "a 1080p frame's conversion",
+        limit: Duration::from_millis(33),
+        statistic: Statistic::Least,
+        count: Count { alone: 9, most: 27 },
+    };
+    let since = held::counts();
+    let runs = CONVERSION.runs(
+        since,
+        || (),
+        |()| {
+            let (median, untouched) = way_through("YUY2");
+            assert!(!untouched, "YUY2 is converted for a sink of BGRx");
+            u64::try_from(median.as_nanos()).unwrap_or(u64::MAX)
+        },
     );
+    let judged = CONVERSION
+        .judged(&runs)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    eprintln!("{judged}");
 }
 
 /// Verifies: R22.18. Technique: partition. Oracle: observation.
