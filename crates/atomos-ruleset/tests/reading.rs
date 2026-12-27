@@ -385,6 +385,23 @@ fn every_verdict_and_statement_reads_to_its_term() {
             "tcp option maxseg size set rt mtu",
             vec![Term::Statement(Statement::ClampSegment)],
         ),
+        (
+            "tcp window set 1",
+            vec![Term::Statement(Statement::Window(1))],
+        ),
+        // A test of the window, then its write, in one rule.
+        (
+            "tcp window 0 notrack tcp window set 65535",
+            vec![
+                Term::Match(Match::Field {
+                    field: Field::TcpWindow,
+                    negated: false,
+                    values: Values::Intervals(vec![Interval::of(0)]),
+                }),
+                Term::Statement(Statement::Notrack),
+                Term::Statement(Statement::Window(65_535)),
+            ],
+        ),
     ];
     for (rule, expected) in cases {
         assert_eq!(terms(rule), expected, "{rule}");
@@ -1081,6 +1098,11 @@ fn a_departure_in_a_rule_s_terms_is_refused_at_its_line() {
             "line 3: the address kind `anycast`, which the proof does not model",
         ),
         ("meta mark set x", "line 3: \"x\" is no mark"),
+        ("tcp window set 65536", "line 3: \"65536\" is no window"),
+        (
+            "tcp window set",
+            "line 3: the end of the line where a window belongs",
+        ),
         (
             "meta mark set iifname map { \"a\" 1 }",
             "line 3: `1` where `:` belongs",
