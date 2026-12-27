@@ -270,6 +270,10 @@ fn the_disk_beneath_the_root_is_held_though_it_is_removable_and_another_removabl
         let node = at.join("dev").join(name);
         std::fs::create_dir_all(at.join("dev")).expect("dev");
         std::fs::write(&node, "").expect("its node");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the node it just wrote, root's and the disk group's alone"
+        )]
         std::fs::set_permissions(&node, std::fs::Permissions::from_mode(0o000))
             .expect("root's and disk's alone");
     };
@@ -322,6 +326,10 @@ fn the_disk_beneath_the_root_is_held_though_it_is_removable_and_another_removabl
     }
     assert!(!asked.contains("/dev/sr0"), "{asked}");
     // A partition the account can read is a disk not held.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own node to the account"
+    )]
     std::fs::set_permissions(at.join("dev/sdb1"), std::fs::Permissions::from_mode(0o644))
         .expect("readable");
     assert!(!held(), "a readable partition beneath / passed");

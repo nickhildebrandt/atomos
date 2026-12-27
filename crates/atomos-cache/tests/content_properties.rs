@@ -157,6 +157,10 @@ fn written(
             .open(&at)
             .and_then(|opened| opened.set_modified(when))
             .expect("its time");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the file it just wrote its mode"
+        )]
         fs::set_permissions(&at, fs::Permissions::from_mode(*mode)).expect("its mode");
     }
     let (first, _) = files.iter().next().expect("one file at least");

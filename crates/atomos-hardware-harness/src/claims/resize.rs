@@ -1327,6 +1327,10 @@ fn filled(
 }
 
 /// `file`, at `path`, given to `person`: its owner and group theirs.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the folder and the files just made in the home given to its person"
+)]
 pub(super) fn given(file: &OwnedFd, person: &Person, path: &Path) -> Result<(), Fault> {
     std::os::unix::fs::fchown(file, Some(person.uid), Some(person.gid)).map_err(|source| {
         Fault::Folder {
@@ -2843,8 +2847,16 @@ pub(crate) mod tests {
         let home = machine.path("/home/ada");
         std::fs::create_dir_all(&home).expect("laid out");
         let ada = ours(directory.path(), "/home/ada");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the home it laid out to provoke a refusal"
+        )]
         std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o555)).expect("set");
         let unwritable = laid_out(&machine, &ada);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the home it laid out again"
+        )]
         std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o755)).expect("set");
         assert!(
             matches!(&unwritable, Err(Fault::Folder { what: "made", .. })),

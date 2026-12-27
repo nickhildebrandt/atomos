@@ -1568,14 +1568,15 @@ mod tests {
             Error::Kept { .. }
         ));
         // A state no file can be made in: closed to the test's own user.
-        assert!(matches!(
-            failed(&|_, state| std::fs::set_permissions(
-                state,
-                std::os::unix::fs::PermissionsExt::from_mode(0o500)
-            )
-            .expect("closed")),
-            Error::Written { .. }
-        ));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own state directory to provoke a refusal"
+        )]
+        let closed = failed(&|_, state| {
+            std::fs::set_permissions(state, std::os::unix::fs::PermissionsExt::from_mode(0o500))
+                .expect("closed");
+        });
+        assert!(matches!(closed, Error::Written { .. }));
         assert!(matches!(
             failed(&|_, state| std::fs::create_dir_all(state.join(READ)).expect("made")),
             Error::Read { .. }

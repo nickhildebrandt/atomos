@@ -37,6 +37,10 @@ pub(super) fn reserved(
     let size = sized(pool, size)?;
     for (one, kept) in room {
         let bytes = kept.bytes(size, journals);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/repairs.tsv): A-7, each dataset's reservation set again at every upkeep"
+        )]
         let set = zfs.settled(pool, || {
             zfs.dataset(one)
                 .and_then(|dataset| dataset.set("reservation", &bytes.to_string()))
@@ -48,6 +52,11 @@ pub(super) fn reserved(
             );
         }
         if bounded == Some(one.as_str()) {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "debt (ci/repairs.tsv): A-7, the bounded dataset's quota set again with its \
+                          reservation at every upkeep"
+            )]
             let quota = zfs
                 .dataset(one)
                 .and_then(|dataset| dataset.set("quota", &bytes.to_string()));
@@ -145,6 +154,11 @@ pub(super) fn shared(
     let parts = u64::try_from(datasets.len()).unwrap_or(u64::MAX);
     let quota = room.beside(kept).shared(parts);
     for one in datasets {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/repairs.tsv): A-4, each received machine's quota set again at every \
+                      start of the backup's delegations"
+        )]
         zfs.dataset(one)
             .and_then(|dataset| dataset.set("quota", &quota.to_string()))
             .map_err(|why| said(&why))?;
@@ -184,6 +198,10 @@ fn reservation_of(zfs: &Zfs, headroom: &str) -> Result<Option<u64>, String> {
 ///
 /// What is said at the journal's error level, the unit failed with it.
 pub(super) fn scrubbed(zfs: &Zfs, pool: &str, told: &mut Told) -> Result<(), String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "act self-healing: ZFS heals a block from its second copy, the scrub reading every block"
+    )]
     zfs.pool(pool)
         .and_then(|scrubbed| scrubbed.scrub())
         .map_err(|why| said(&why))?;

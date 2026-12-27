@@ -1015,12 +1015,20 @@ fn what_a_release_is_unpacked_into_is_held() {
     // A directory this user may not make in is refused, named.
     let closed = directory.path().join("closed");
     std::fs::create_dir(&closed).expect("a directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made"
+    )]
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o555)).expect("closed");
     let with_a_directory = released(&[
         ("c/", Member::Directory(0o755)),
         ("c/d/", Member::Directory(0o755)),
     ]);
     let refused = unpack("c.tar.gz", with_a_directory.as_slice(), &closed).expect_err("closed");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory again"
+    )]
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755)).expect("opened");
     assert!(
         matches!(&refused, Refused::Io { path, cause }

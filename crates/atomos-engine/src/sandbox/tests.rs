@@ -26,6 +26,10 @@ fn the_inside_takes_nothing_but_its_marks_on_its_command_line() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch files, given the modes the case needs"
+)]
 fn a_sandbox_that_cannot_have_its_directory_says_where() {
     use std::os::unix::fs::PermissionsExt as _;
 

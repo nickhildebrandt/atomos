@@ -1018,6 +1018,10 @@ mod tests {
         <DatasetHandle<'static> as OneIfNotSync<_>>::named();
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the binding's own tests make, change and destroy the pools of files they made"
+    )]
     mod pools_of_files {
         //! The binding's calls of snapshots, bookmarks, holds, sends, receives,
         //! delegation and members on real pools: pools of files, made in a

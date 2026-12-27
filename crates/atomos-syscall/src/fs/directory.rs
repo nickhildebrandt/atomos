@@ -500,6 +500,10 @@ mod tests {
     /// descriptor of its own -- `.` opened beneath it -- is refused to all
     /// but root.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_directory_that_may_be_read_and_not_searched_is_read_through_its_own_descriptor() {
         use std::os::unix::fs::PermissionsExt;
 

@@ -561,6 +561,10 @@ mod tests {
 
     /// `group` marked as the service manager marks a group it delegated.
     fn delegated(group: &Group) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test marks the group it laid as the service manager marks a delegated one"
+        )]
         atomos_syscall::fs::setxattr(group.path(), super::DELEGATED, b"1")
             .expect("the test's directory keeps a user's attributes");
     }

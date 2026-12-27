@@ -332,7 +332,7 @@ impl Directory {
             clippy::disallowed_methods,
             reason = "the one watch of Kea's state directory, the ingress program's and the lease names' program's (decision 0086), granted until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
         )]
-        let descriptor = init(CreateFlags::NONBLOCK)?;
+        let descriptor = crate::fs::inotify::init(CreateFlags::NONBLOCK)?;
         let mut watch = Self {
             descriptor,
             path: directory.to_path_buf(),
@@ -529,6 +529,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_directory_not_there_yet_is_watched_for_from_above_until_it_is_made() {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory");

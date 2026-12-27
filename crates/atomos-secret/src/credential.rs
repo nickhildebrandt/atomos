@@ -459,6 +459,10 @@ mod tests {
 
     /// The file `name` in `directory` given the permission bits `mode`.
     fn moded(directory: &Path, name: &str, mode: u32) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives a credential it just laid the mode the case asks"
+        )]
         std::fs::set_permissions(directory.join(name), std::fs::Permissions::from_mode(mode))
             .expect("its mode");
     }
@@ -542,6 +546,10 @@ mod tests {
     /// way a credential is not there, or not one, is its own error, naming
     /// the credential and never its contents.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch files, given the modes the case needs"
+    )]
     fn a_credential_not_handed_over_is_said_by_its_name() {
         let directory = laid(&[("binary", &[0xff, 0xfe, b's', b'e', b'c'])]);
         let at = Some(directory.path());

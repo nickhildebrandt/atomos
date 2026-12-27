@@ -916,6 +916,10 @@ impl Work {
                 .keep(),
         };
         // The runner's alone: under /var/tmp, which every user can list.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the runner's work directory just made, its own alone"
+        )]
         std::fs::set_permissions(&work.path, std::fs::Permissions::from_mode(0o700))?;
         for inner in ["home", "tmp", "out"] {
             std::fs::create_dir(work.path.join(inner))?;
@@ -954,6 +958,10 @@ pub fn removed(path: &Path) -> Result<(), std::io::Error> {
         return std::fs::remove_file(path);
     }
     // Opened to its owner, so that what it holds can be removed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the runner's own work tree, opened by its owner as it is removed"
+    )]
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
     for entry in std::fs::read_dir(path)? {
         removed(&entry?.path())?;

@@ -438,12 +438,15 @@ fn golden_tree(golden: &str) -> Rootfs {
 }
 
 /// The places every golden is judged against: the ESP, and a dataset at
-/// each place one may be -- the homes, `/srv`, the services' state and the
-/// journal's.
+/// each place one may be -- the homes, a person's home a dataset of its
+/// own, `/srv`, the services' state and the journal's.
 fn golden_places() -> Vec<atomos_engine::tmpfiles::reach::Persistent> {
     [
         ("/efi", None),
         ("/home", Some("tank/home")),
+        // storage/a-person's dataset at the person's home (the storage
+        // golden of a person, repairaudit): a dataset's top of its own.
+        ("/home/ada", Some("data/ada")),
         ("/srv", Some("tank/srv")),
         ("/var/lib", Some("tank/atomos")),
         ("/var/log/journal", Some("tank/atomos-journal")),
