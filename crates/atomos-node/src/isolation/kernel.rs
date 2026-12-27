@@ -155,7 +155,7 @@ pub fn link(name: &str) -> Result<Option<u32>, Error> {
     // Asked of the kernel each round, over the socket at hand (netdevice(7):
     // any socket answers): an interface made again -- a VLAN, a card that
     // came back -- has another index under the same name.
-    indexed(atomos_syscall::net::netdevice::name_to_index(&socket, name))
+    indexed(atomos_syscall_process::netdevice::name_to_index(&socket, name))
 }
 
 /// What the kernel answered for an interface's index: none where there is

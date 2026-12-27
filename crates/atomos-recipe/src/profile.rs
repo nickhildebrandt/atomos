@@ -631,7 +631,7 @@ impl Changes {
                 .release
                 .as_ref()
                 .map_or(&[][..], |release| &release.flags[..]),
-            Language::Rust => &[][..],
+            Language::Rust | Language::Go => &[][..],
         };
         release
             .iter()
