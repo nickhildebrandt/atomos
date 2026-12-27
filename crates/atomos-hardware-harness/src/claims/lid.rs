@@ -47,12 +47,13 @@
 
 use std::time::Duration;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::command::Settings;
 use crate::injection;
 use crate::input::{self, Lid, Maker, Uinput};
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall, microseconds};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::resume;
 use crate::resume::recorder::{self, Recorder};
 use crate::session;
@@ -88,7 +89,7 @@ const LOOK: Duration = Duration::from_millis(10);
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     resume::recording(machine, |recorder| {
         measured(machine, settings, &mut Wall, &Uinput::of(machine), recorder)
     })
@@ -117,9 +118,9 @@ pub fn measured<M: Maker, R: Recorder>(
     pace: &mut impl Pace,
     maker: &M,
     mut recorder: Option<&mut R>,
-) -> Record {
+) -> Conclusion {
     let seconds = settings.seconds.unwrap_or(SECONDS);
-    let mut record = Record {
+    let mut record = Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Failed,
@@ -219,7 +220,7 @@ pub fn measured<M: Maker, R: Recorder>(
 /// `record` and its phases measured; where the resume was over its bound,
 /// the fault that names its longest phase.
 fn split(
-    record: &mut Record,
+    record: &mut Conclusion,
     pace: &mut impl Pace,
     recorder: &mut impl Recorder,
     began: Result<(), recorder::Error>,
@@ -347,13 +348,13 @@ mod tests {
 
     use atomos_syscall::uinput::{Description, Event};
     use atomos_syscall_process::Errno;
+    use atomos_test_record::{Conclusion, Unit, Verdict};
 
     use super::{LOGIND, measured};
     use crate::command::Settings;
     use crate::input::{Emitter, Error, Maker};
     use crate::machine::Machine;
     use crate::pace::Pace;
-    use crate::record::{Record, Unit, Verdict};
     use crate::resume::recorder::{Instance, Recorder};
     use crate::resume::tests::Tracing;
     use crate::sleep::tests::{Ticking, laid_out};
@@ -561,7 +562,7 @@ mod tests {
         world: World,
         refuse: (bool, bool),
         name: Option<&'static str>,
-    ) -> Record {
+    ) -> Conclusion {
         asked_recording(machine, world, refuse, name, UNRECORDED)
     }
 
@@ -573,7 +574,7 @@ mod tests {
         refuse: (bool, bool),
         name: Option<&'static str>,
         recorder: Option<&mut R>,
-    ) -> Record {
+    ) -> Conclusion {
         let world = Rc::new(RefCell::new(world));
         let switch = Switch {
             world: Rc::clone(&world),
@@ -601,11 +602,11 @@ mod tests {
         logind: Logind,
         refuse: (bool, bool),
         name: Option<&'static str>,
-    ) -> Record {
+    ) -> Conclusion {
         asked_in(machine, World::new(machine, logind), refuse, name)
     }
 
-    fn value(record: &Record, name: &str) -> Option<(i64, Unit)> {
+    fn value(record: &Conclusion, name: &str) -> Option<(i64, Unit)> {
         record
             .measures
             .iter()

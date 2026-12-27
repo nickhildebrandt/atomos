@@ -69,13 +69,13 @@ use atomos_frametrace::marker::Marker;
 use atomos_frametrace::run::{self, Run};
 use atomos_frametrace::trace;
 use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::injection::{self, Hardware, Recording, Typing};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The requirements the claims trace to.
 pub const REQUIREMENTS: [&str; 9] = [
@@ -225,7 +225,7 @@ enum Undriven {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(animation: Animation, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(animation: Animation, machine: &Machine, settings: &Settings) -> Conclusion {
     let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
     measured(animation, settings.samples.unwrap_or(RUNS), &mut drive)
 }
@@ -237,8 +237,8 @@ fn record(
     verdict: Verdict,
     measures: Vec<Measure>,
     evidence: Vec<String>,
-) -> Record {
-    Record {
+) -> Conclusion {
+    Conclusion {
         claim: animation.word().to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -253,7 +253,11 @@ fn nanoseconds(duration: Duration) -> i64 {
 }
 
 /// The claim for `animation` measured through `drive`: `runs` runs.
-pub fn measured(animation: Animation, runs: u32, drive: &mut (impl Typing + Recording)) -> Record {
+pub fn measured(
+    animation: Animation,
+    runs: u32,
+    drive: &mut (impl Typing + Recording),
+) -> Conclusion {
     let failed = |verdict, why: String| record(animation, verdict, Vec::new(), vec![why]);
     let node = match drive.attach_keyboard() {
         Ok(node) => node,
@@ -336,7 +340,7 @@ fn ran(
 }
 
 /// The runs' traces, `texts`, judged one by one and together.
-fn judged(animation: Animation, node: &str, texts: &[String]) -> Record {
+fn judged(animation: Animation, node: &str, texts: &[String]) -> Conclusion {
     let settings = run::Settings::lasting(nanoseconds(animation.duration()));
     let mut runs = Vec::new();
     for (index, text) in (1..).zip(texts) {
@@ -458,12 +462,12 @@ mod tests {
     use atomos_frametrace::marker::Marker;
     use atomos_frametrace::scene::Scene;
     use atomos_syscall::uinput::{KEY_LEFT_ALT, KEY_LEFT_META, KEY_TAB};
+    use atomos_test_record::{Conclusion, Verdict};
 
     use super::{Animation, REQUIREMENTS, RUNS, measured, run};
     use crate::command::Settings;
     use crate::injection::{self, Drive, Recording, Typing};
     use crate::machine::Machine;
-    use crate::record::{Record, Verdict};
 
     /// How the keyboard's attaching ends.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -567,7 +571,7 @@ mod tests {
         [format!("key {key} true"), format!("key {key} false")]
     }
 
-    fn measure(record: &Record, name: &str) -> Option<i64> {
+    fn measure(record: &Conclusion, name: &str) -> Option<i64> {
         record
             .measures
             .iter()

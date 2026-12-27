@@ -1196,7 +1196,7 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
                     .iter()
                     .map(crate::unbuilt::Unbuilt::warning),
             )
-            .chain(crate::coverage::repeated(config))
+            .chain(crate::reach::repeated(config))
             .collect(),
     )
 }

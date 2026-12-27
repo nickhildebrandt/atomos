@@ -1,29 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The record of a test run (decision 0277 §6): one entry for each claim in
-//! each phase it was asked in, built as the answers arrive, and every report
-//! written from it -- CTRF, JUnit, TAP and CTRF Stream's events
-//! ([`Recording`]) -- and beside it what the run saw of each machine's
-//! surface, the coverage record (decision 0277 §9).
+//! The record of a test run (decision 0277 §6), as `atomos test` makes it:
+//! one entry for each claim in each phase it was asked in -- the one
+//! record of a claim's verdict, `atomos-test-record`'s -- built as the
+//! answers arrive, and the reports asked for, each written from it in the
+//! form the person chose (`--report`): CTRF, JUnit, TAP or CTRF Stream's
+//! events ([`Recording`]); and beside it what the run saw of each machine's
+//! surface, the reach record (decision 0277 §9).
 //!
 //! An entry says what a person or an agent needs to act on a claim without
 //! reading a console: its stable id, the machine, whose it is -- the
 //! project's own `tests:` or atomos's derivation -- the kind of check, the
 //! place it was declared (file, field, line and column), the phase, the
-//! outcome from a closed set ([`Outcome`]), why, the values expected and
-//! found where the kind has them, who asked it and from which network, how
-//! long asking took, the evidence kept, and the command that runs the
-//! machine's test again.
+//! verdict from the one closed set ([`Verdict`]), why, the values expected
+//! and found where the kind has them, who asked it and from which network,
+//! how long asking took, the files kept of it, and the command that runs
+//! the machine's test again. The record's type, its vocabulary and its
+//! forms are the hardware harness's and the CI's driver's too: here is only
+//! where a run's answers become entries, and which form is written where.
 //!
 //! The record's type is built to be the `result` of `atomos test` under the
 //! global `--json` (roadmap M3.19), which the command-line standard's order
 //! puts after its enforcement and its exit codes (Q-501): serialisable,
 //! with closed enums whose words are its schema's.
 
-mod ctrf;
-mod junit;
 mod stream;
-mod tap;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,302 +34,24 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Error, bail};
-use atomos_config::coverage::record::{self as surface, Connection};
+use atomos_config::reach::record::{self as surface, Connection};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
-use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
-use serde::Serialize;
+use atomos_test_record::{
+    Asker, Attachment, Conclusion, Entry, Fault, Kept, Phase, Place, Record, Status, Tool, Verdict,
+    Whose, ctrf, junit, milliseconds, tap,
+};
+use atomos_test_world::answer::{self, Answer as Line, Speaker};
 
-use super::report::{self, Answer, Broken, BrokenClaim, Claim};
+use super::report::{self, Broken, BrokenClaim, Claim};
 use crate::command_line::arguments::{Report, ReportFormat};
 
-/// How a claim came out in a phase: a closed set, each mapped to every
-/// report format's own words explicitly.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Outcome {
-    /// The machine does what the claim says -- in the breaking phase, the
-    /// claim failed while broken and held again once mended, as it should.
-    Held,
-    /// It does not -- in the breaking phase, the breaker is wrong: the claim
-    /// could not be broken, or did not hold again once mended.
-    Failed,
-    /// Nobody asked it -- left out, or no daemon answered -- and why: never
-    /// a pass.
-    NotAsked,
-    /// It is about what is not built yet, and does not hold.
-    NotBuilt,
-    /// It held while it was broken, which proves nothing (Q-230).
-    HeldWhileBroken,
-    /// Nothing breaks it, and why.
-    NotBreakable,
-}
-
-impl Outcome {
-    /// Every outcome.
-    #[cfg(test)]
-    pub(crate) const ALL: [Self; 6] = [
-        Self::Held,
-        Self::Failed,
-        Self::NotAsked,
-        Self::NotBuilt,
-        Self::HeldWhileBroken,
-        Self::NotBreakable,
-    ];
-
-    /// Its word, as the record's schema names it.
-    pub(crate) const fn word(self) -> &'static str {
-        match self {
-            Self::Held => "held",
-            Self::Failed => "failed",
-            Self::NotAsked => "not_asked",
-            Self::NotBuilt => "not_built",
-            Self::HeldWhileBroken => "held_while_broken",
-            Self::NotBreakable => "not_breakable",
-        }
+/// The program a run's record names as its maker: `atomos test`, at the
+/// version it states.
+pub(crate) fn tool() -> Tool {
+    Tool {
+        name: "atomos test".to_owned(),
+        version: atomos_version::STATED.to_owned(),
     }
-
-    /// CTRF's status for it (decision 0277 §6): `held` passed; `failed` and
-    /// `held_while_broken` failed; `not_asked` and `not_built` skipped, with
-    /// the reason; `not_breakable` other.
-    pub(crate) const fn status(self) -> &'static str {
-        match self {
-            Self::Held => "passed",
-            Self::Failed | Self::HeldWhileBroken => "failed",
-            Self::NotAsked | Self::NotBuilt => "skipped",
-            Self::NotBreakable => "other",
-        }
-    }
-}
-
-/// When in a run a claim was asked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum Phase {
-    /// The first round, once the machine came up: `first`.
-    First,
-    /// Asked again after a disturbance, by its `--leave-out` word:
-    /// `after:<disturbance>`.
-    After(&'static str),
-    /// Broken, asked, mended and asked again (Q-239): `breaking`.
-    Breaking,
-}
-
-impl Phase {
-    /// Its word, as the record's schema names it.
-    pub(crate) fn word(self) -> String {
-        match self {
-            Self::First => "first".to_owned(),
-            Self::After(disturbance) => format!("after:{disturbance}"),
-            Self::Breaking => "breaking".to_owned(),
-        }
-    }
-}
-
-impl Serialize for Phase {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.word())
-    }
-}
-
-/// Whose a claim is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Whose {
-    /// One of the project's own tests (`tests:`, Q-186).
-    Project,
-    /// One atomos derived from the configuration.
-    Atomos,
-}
-
-/// Who answered a claim.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Asker {
-    /// The test daemon inside the machine.
-    Machine,
-    /// The prober, from a network.
-    Prober,
-    /// The run itself: what crossed the wires, what the build wrote.
-    Run,
-}
-
-/// Where a claim was declared.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct Place {
-    /// The file, where the run knows it: the machine's own, or the
-    /// project's for what a machine takes from there.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) file: Option<String>,
-    /// The field path, as the person wrote it.
-    pub(crate) field: String,
-    /// The line, counted from one; none for a default nobody wrote.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) line: Option<u64>,
-    /// The column, counted from one in characters, where it is known --
-    /// always for the project's own tests.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) column: Option<u64>,
-}
-
-/// A file kept as evidence of a claim's answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct Evidence {
-    /// What it is.
-    pub(crate) what: Kept,
-    /// Where it is kept.
-    pub(crate) path: PathBuf,
-}
-
-/// What a file kept as evidence is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum Kept {
-    /// What a machine's test daemon said on its own line, a record each
-    /// (docs/boot/testd.md, "Said on its line"): the answers as they were
-    /// read.
-    DaemonLog,
-    /// A machine's serial console: the kernel's lines and the journal's,
-    /// the daemon's among them as the journal forwards them.
-    SerialLog,
-    /// Every frame of a card of the machine's, as pcap.
-    Capture,
-    /// What a provider the run stood in front of saw: why a session did
-    /// not come up is the provider's to say.
-    ProviderLog,
-}
-
-impl Kept {
-    /// Its media type, as an attachment names it.
-    pub(crate) const fn media_type(self) -> &'static str {
-        match self {
-            Self::DaemonLog | Self::SerialLog | Self::ProviderLog => "text/plain",
-            Self::Capture => "application/vnd.tcpdump.pcap",
-        }
-    }
-}
-
-/// One claim in one phase.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct Entry {
-    /// The claim's id, stable from one run to the next: `tests:<name>`, or
-    /// a derived claim's.
-    pub(crate) id: String,
-    /// The machine it is about.
-    pub(crate) machine: String,
-    /// Whose it is.
-    pub(crate) whose: Whose,
-    /// The kind of check, as the claims file says it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) kind: Option<String>,
-    /// Where it was declared.
-    pub(crate) place: Place,
-    /// When in the run it was asked.
-    pub(crate) phase: Phase,
-    /// How it came out.
-    pub(crate) outcome: Outcome,
-    /// Why, or what was measured; empty where nothing is said.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub(crate) reason: String,
-    /// The value the claim expects, where its kind has one. Untrusted: it is
-    /// the configuration's.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) expected: Option<String>,
-    /// The value found, where its kind has one. Untrusted: it is what the
-    /// machine under test said.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) found: Option<String>,
-    /// Who answered it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) asked_by: Option<Asker>,
-    /// The network the prober asked it from.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) from: Option<String>,
-    /// How long asking it took, in milliseconds, where it was measured.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) duration_ms: Option<u64>,
-    /// The files kept as evidence: for an entry that failed, whose run is
-    /// kept.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) evidence: Vec<Evidence>,
-    /// The command that runs the machine's test again.
-    pub(crate) rerun: String,
-    /// The requirements it verifies, by their ids, where it names any.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) verifies: Vec<String>,
-}
-
-impl Entry {
-    /// Its id across runs and machines: `<machine>/<claim id>` in the first
-    /// round, and `@<phase>` after it in any other.
-    pub(crate) fn test_id(&self) -> String {
-        match self.phase {
-            Phase::First => format!("{}/{}", self.machine, self.id),
-            phase => format!("{}/{}@{}", self.machine, self.id, phase.word()),
-        }
-    }
-
-    /// Its family: the part of its id before the colon.
-    pub(crate) fn family(&self) -> &str {
-        self.id
-            .split_once(':')
-            .map_or(self.id.as_str(), |(family, _)| family)
-    }
-
-    /// Its name as a report shows it: the claim's id, and the phase where it
-    /// is not the first round.
-    pub(crate) fn name(&self) -> String {
-        match self.phase {
-            Phase::First => self.id.clone(),
-            phase => format!("{} ({})", self.id, phase.word()),
-        }
-    }
-}
-
-/// Something that stopped a machine's test before it answered -- a machine
-/// that did not start, a build that failed -- rather than a claim's answer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct Fault {
-    /// The machine.
-    pub(crate) machine: String,
-    /// What stopped it.
-    pub(crate) message: String,
-}
-
-/// The record of one run.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct Record {
-    /// The run's id, which every report of it carries.
-    pub(crate) run: String,
-    /// When it began, in milliseconds since the Unix epoch.
-    pub(crate) started_ms: u64,
-    /// When it was last written, in milliseconds since the Unix epoch.
-    pub(crate) stopped_ms: u64,
-    /// Every claim in every phase, in the order they were recorded.
-    pub(crate) entries: Vec<Entry>,
-    /// What stopped a machine's test before it answered.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub(crate) faults: Vec<Fault>,
-}
-
-impl Record {
-    /// A record begun at `started`, with nothing in it, called `run`.
-    pub(crate) fn begun(run: &str, started: u64) -> Self {
-        Self {
-            run: run.to_owned(),
-            started_ms: started,
-            stopped_ms: started,
-            entries: Vec::new(),
-            faults: Vec::new(),
-        }
-    }
-}
-
-/// Milliseconds since the Unix epoch at `moment`.
-pub(crate) fn milliseconds(moment: SystemTime) -> u64 {
-    moment
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| {
-            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
-        })
 }
 
 /// The machine a part of the record is about, and where its run is.
@@ -413,7 +136,7 @@ impl Subject {
     /// and every card's frames and every provider's log where the answer is
     /// about what crossed the wires -- the prober's or the run's. None where
     /// nobody answered.
-    fn evidence(&self, phase: Phase, asker: Option<Asker>) -> Vec<Evidence> {
+    fn attachments(&self, phase: &Phase, asker: Option<Asker>) -> Vec<Attachment> {
         let at = match phase {
             Phase::Breaking => self.run.join("broken"),
             Phase::First | Phase::After(_) => self.run.clone(),
@@ -426,7 +149,7 @@ impl Subject {
             (_, Some(Asker::Prober)) => &["prober"],
             (_, Some(Asker::Run) | None) => &[],
         };
-        let mut kept: Vec<Evidence> = machines
+        let mut kept: Vec<Attachment> = machines
             .iter()
             .flat_map(|machine| {
                 [
@@ -434,7 +157,7 @@ impl Subject {
                     (Kept::SerialLog, format!("{machine}.serial.log")),
                 ]
             })
-            .map(|(what, file)| Evidence {
+            .map(|(what, file)| Attachment {
                 what,
                 path: at.join(file),
             })
@@ -450,7 +173,7 @@ impl Subject {
                 let paths = (0_usize..)
                     .map(|index| at.join(format!("{file}{index}.{extension}")))
                     .take_while(|path| path.is_file());
-                kept.extend(paths.map(|path| Evidence { what, path }));
+                kept.extend(paths.map(|path| Attachment { what, path }));
             }
         }
         kept
@@ -459,7 +182,7 @@ impl Subject {
     /// The entry of the claim `id` from `origin`, of `kind`, in `phase`.
     fn entry(&self, (id, origin, kind): (&str, &str, Option<&str>), phase: Phase) -> Entry {
         Entry {
-            id: id.to_owned(),
+            conclusion: Conclusion::new(id, Verdict::NotAsked, ""),
             machine: self.name.clone(),
             whose: if report::operators(id) {
                 Whose::Project
@@ -469,16 +192,13 @@ impl Subject {
             kind: kind.map(str::to_owned),
             place: self.place(origin),
             phase,
-            outcome: Outcome::NotAsked,
-            reason: String::new(),
             expected: None,
             found: None,
             asked_by: None,
             from: None,
             duration_ms: None,
-            evidence: Vec::new(),
+            attachments: Vec::new(),
             rerun: self.rerun.clone(),
-            verifies: Vec::new(),
         }
     }
 
@@ -498,14 +218,14 @@ impl Subject {
         }
     }
 
-    /// The evidence of `entry`, where it failed -- a run is kept only then,
-    /// and a file of one taken away would be named for nothing.
-    fn evidenced(&self, entry: Entry) -> Entry {
-        if entry.outcome.status() != "failed" {
+    /// The files kept of `entry`, where it failed -- a run is kept only
+    /// then, and a file of one taken away would be named for nothing.
+    fn attached(&self, entry: Entry) -> Entry {
+        if entry.verdict().status() != Status::Failed {
             return entry;
         }
         Entry {
-            evidence: self.evidence(entry.phase, entry.asked_by),
+            attachments: self.attachments(&entry.phase, entry.asked_by),
             ..entry
         }
     }
@@ -520,27 +240,19 @@ impl Subject {
                     (&claim.id, &claim.origin, claim.kind.as_deref()),
                     Phase::First,
                 );
-                let (outcome, reason) = match &claim.answer {
-                    Answer::Held => (Outcome::Held, String::new()),
-                    Answer::Failed(why) => (Outcome::Failed, why.clone()),
-                    Answer::Unasked(why) => (Outcome::NotAsked, why.clone()),
-                    Answer::Unbuilt(why) => (Outcome::NotBuilt, why.clone()),
-                };
-                let entry = Entry {
-                    outcome,
-                    reason,
-                    ..entry
-                };
-                let entry = match (&claim.said, &claim.answer) {
-                    (Some(line), _) => Self::said(entry, line),
+                let entry = entry.concluded(claim.answer.verdict, &claim.answer.reason);
+                let entry = match &claim.said {
+                    Some(line) => Self::said(entry, line),
                     // What the run answered itself.
-                    (None, Answer::Held | Answer::Failed(_)) => Entry {
-                        asked_by: Some(Asker::Run),
-                        ..entry
-                    },
-                    (None, _) => entry,
+                    None if matches!(claim.answer.verdict, Verdict::Held | Verdict::Failed) => {
+                        Entry {
+                            asked_by: Some(Asker::Run),
+                            ..entry
+                        }
+                    }
+                    None => entry,
                 };
-                self.evidenced(entry)
+                self.attached(entry)
             })
             .collect()
     }
@@ -561,11 +273,11 @@ impl Subject {
         for line in said
             .lines()
             .filter_map(Line::read)
-            .filter(|line| line.verdict != Verdict::Elsewhere)
+            .filter(|line| line.verdict != answer::Verdict::Elsewhere)
         {
             let failed_before = lines
                 .get(&line.id)
-                .is_some_and(|known| known.verdict != Verdict::Ok);
+                .is_some_and(|known| known.verdict != answer::Verdict::Ok);
             if !failed_before {
                 lines.insert(line.id.clone(), line);
             }
@@ -573,41 +285,39 @@ impl Subject {
         first
             .iter()
             .filter(|entry| {
-                entry.outcome == Outcome::Held
+                entry.verdict() == Verdict::Held
                     && matches!(entry.asked_by, Some(Asker::Machine | Asker::Prober))
             })
             .map(|held| {
+                let claim = &held.conclusion.claim;
                 let again = Entry {
-                    phase: Phase::After(word),
-                    evidence: Vec::new(),
-                    reason: String::new(),
+                    phase: Phase::After(word.to_owned()),
+                    attachments: Vec::new(),
                     ..held.clone()
-                };
-                let again = match lines.get(&held.id) {
+                }
+                .concluded(Verdict::Held, "");
+                let again = match lines.get(claim) {
                     Some(line) => Self::said(again, line),
                     None => again,
                 };
-                let again = if lost.contains(&held.id) {
-                    let reason = match lines.get(&held.id) {
-                        Some(line) if line.verdict != Verdict::Ok && !line.reason.is_empty() => {
-                            line.reason.clone()
+                let again = if lost.contains(claim) {
+                    let reason = match lines.get(claim) {
+                        Some(line)
+                            if line.verdict != answer::Verdict::Ok && !line.reason.is_empty() =>
+                        {
+                            line.reason.as_str()
                         }
-                        _ => "it did not hold again".to_owned(),
+                        _ => "it did not hold again",
                     };
-                    Entry {
-                        outcome: Outcome::Failed,
-                        reason,
-                        ..again
-                    }
+                    again.concluded(Verdict::Failed, reason)
                 } else {
                     Entry {
-                        outcome: Outcome::Held,
                         expected: None,
                         found: None,
                         ..again
                     }
                 };
-                self.evidenced(again)
+                self.attached(again)
             })
             .collect()
     }
@@ -637,28 +347,26 @@ impl Subject {
             .collect();
         entries.extend(unbroken.iter().map(|(id, why)| {
             let origin = origins.get(id.as_str()).copied().unwrap_or("-");
-            Entry {
-                reason: why.clone(),
-                ..self.entry((id, origin, kind(id)), Phase::Breaking)
-            }
+            self.entry((id, origin, kind(id)), Phase::Breaking)
+                .concluded(Verdict::NotAsked, why)
         }));
         entries
     }
 
     /// The breaking run's entry of one claim, as it came out.
     fn came(&self, claim: (&str, &str, Option<&str>), came: &Broken) -> Entry {
-        let (outcome, reason) = match came {
-            Broken::Failed(why) => (Outcome::Held, why.clone()),
-            Broken::Held(why) => (Outcome::HeldWhileBroken, why.clone()),
-            Broken::Unmended(why) => (Outcome::Failed, why.clone()),
-            Broken::None(why) => (Outcome::NotBreakable, why.clone()),
+        let (verdict, reason) = match came {
+            Broken::Failed(why) => (Verdict::Held, why),
+            Broken::Held(why) => (Verdict::HeldWhileBroken, why),
+            Broken::Unmended(why) => (Verdict::Failed, why),
+            Broken::None(why) => (Verdict::NotBreakable, why),
         };
         // The breaking run is the machine's own daemon's.
-        self.evidenced(Entry {
-            outcome,
-            reason,
+        self.attached(Entry {
             asked_by: Some(Asker::Machine),
-            ..self.entry(claim, Phase::Breaking)
+            ..self
+                .entry(claim, Phase::Breaking)
+                .concluded(verdict, reason)
         })
     }
 
@@ -686,19 +394,15 @@ impl Subject {
             return Some(self.came((&claim.id, &claim.origin, kind(&claim.id)), &claim.broken));
         }
         let said = Line::read(line)?;
-        let (outcome, reason) = match said.verdict {
-            Verdict::Ok => (Outcome::Held, said.reason.clone()),
-            Verdict::Failed => (Outcome::Failed, said.reason.clone()),
-            Verdict::Unbuilt => (Outcome::NotBuilt, said.reason.clone()),
-            Verdict::Skipped => (Outcome::NotAsked, report::unasked(&said)),
-            Verdict::Elsewhere => return None,
+        let verdict = Verdict::answered(said.verdict)?;
+        let reason = match said.verdict {
+            answer::Verdict::Skipped => report::unasked(&said),
+            _ => said.reason.clone(),
         };
-        let entry = Entry {
-            outcome,
-            reason,
-            ..self.entry((&said.id, &said.origin, kind(&said.id)), phase)
-        };
-        Some(self.evidenced(Self::said(entry, &said)))
+        let entry = self
+            .entry((&said.id, &said.origin, kind(&said.id)), phase)
+            .concluded(verdict, &reason);
+        Some(self.attached(Self::said(entry, &said)))
     }
 }
 
@@ -734,7 +438,7 @@ pub(crate) struct Recording {
     /// measured, the project's own files joined over every machine
     /// (decision 0277 §9): what the LCOV and Cobertura reports say.
     code: RefCell<atomos_code_coverage::Coverage>,
-    streams: RefCell<Vec<stream::Stream>>,
+    streams: RefCell<Vec<stream::Events>>,
     /// What the streams said of a claim as it was heard, not yet taken into
     /// the record, by its test's id: the entry its last attempt said, and
     /// that attempt's number.
@@ -800,11 +504,11 @@ impl Recording {
         let streams = reports
             .iter()
             .filter(|report| report.format == ReportFormat::Events)
-            .map(|report| stream::Stream::begun(&report.file, &run, now))
+            .map(|report| stream::Events::begun(&report.file, &run, now))
             .collect::<Result<Vec<_>, Error>>()?;
         Ok(Self {
             reports: reports.to_vec(),
-            record: RefCell::new(Record::begun(&run, started)),
+            record: RefCell::new(Record::begun(&run, tool(), started)),
             surface: RefCell::new(surface::Record::default()),
             code: RefCell::new(atomos_code_coverage::Coverage::default()),
             streams: RefCell::new(streams),
@@ -817,7 +521,7 @@ impl Recording {
     /// `said` by every event stream.
     fn streamed(
         &self,
-        said: impl Fn(&mut stream::Stream) -> Result<(), Error>,
+        said: impl Fn(&mut stream::Events) -> Result<(), Error>,
     ) -> Result<(), Error> {
         self.streams.borrow_mut().iter_mut().try_for_each(said)
     }
@@ -852,7 +556,7 @@ impl Recording {
     /// `entry`, the record's last word on its claim, said by the event
     /// streams: an attempt of its own where the last said otherwise or none
     /// was said, and its execution's end -- once.
-    fn concluded(&self, entry: &Entry, now: SystemTime) -> Result<(), Error> {
+    fn ended_with(&self, entry: &Entry, now: SystemTime) -> Result<(), Error> {
         let id = entry.test_id();
         if !self.ended.borrow_mut().insert(id.clone()) {
             return Ok(());
@@ -888,7 +592,7 @@ impl Recording {
         self.unwritten()?;
         let now = SystemTime::now();
         for entry in &entries {
-            self.concluded(entry, now)?;
+            self.ended_with(entry, now)?;
         }
         {
             let mut record = self.record.borrow_mut();
@@ -910,7 +614,7 @@ impl Recording {
             .map(|(entry, _)| entry.clone())
             .collect();
         for entry in &heard {
-            self.concluded(entry, now)?;
+            self.ended_with(entry, now)?;
         }
         self.record.borrow_mut().entries.extend(heard);
         Ok(())
@@ -949,7 +653,8 @@ impl Recording {
     /// Whether `machine` has a claim that failed, in the record or as it
     /// was last heard: what a failed test of it says why by.
     pub(crate) fn failed(&self, machine: &str) -> bool {
-        let failed = |entry: &Entry| entry.machine == machine && entry.outcome.status() == "failed";
+        let failed =
+            |entry: &Entry| entry.machine == machine && entry.verdict().status() == Status::Failed;
         self.record.borrow().entries.iter().any(failed)
             || self
                 .pending
@@ -976,15 +681,15 @@ impl Recording {
         self.written()
     }
 
-    /// Whether a coverage record is asked for: what the run saw of each
+    /// Whether a reach record is asked for: what the run saw of each
     /// machine's surface, read from its captures only then.
     pub(crate) fn surveys(&self) -> bool {
         self.reports
             .iter()
-            .any(|report| report.format == ReportFormat::Coverage)
+            .any(|report| report.format == ReportFormat::Reach)
     }
 
-    /// `connections` a machine's ports took, taken into the coverage record
+    /// `connections` a machine's ports took, taken into the reach record
     /// beside every earlier machine's, and every report written again.
     ///
     /// # Errors
@@ -997,7 +702,7 @@ impl Recording {
     }
 
     /// `services` a coverage run measured on a machine, taken into the
-    /// coverage record, and `code`, what they ran of the project's files,
+    /// reach record, and `code`, what they ran of the project's files,
     /// joined to every earlier machine's; every report written again.
     ///
     /// # Errors
@@ -1023,7 +728,7 @@ impl Recording {
                 ReportFormat::Ctrf => ctrf::document(&record),
                 ReportFormat::Junit => junit::document(&record),
                 ReportFormat::Tap => tap::document(&record),
-                ReportFormat::Coverage => self.surface.borrow().json(),
+                ReportFormat::Reach => self.surface.borrow().json(),
                 ReportFormat::Lcov => atomos_code_coverage::lcov::tracefile(&self.code.borrow())
                     .with_context(|| {
                         format!("writing the lcov report to {}", report.file.display())
@@ -1072,7 +777,7 @@ impl<'a> Recorder<'a> {
 
     /// The listener of the lines said in `phase`, where a report is asked
     /// for.
-    pub(crate) fn listening(&self, phase: Phase) -> Option<Listening<'_>> {
+    pub(crate) fn listening<'b>(&'b self, phase: &'b Phase) -> Option<Listening<'b>> {
         self.recording.map(|recording| Listening {
             recording,
             subject: &self.subject,
@@ -1081,12 +786,12 @@ impl<'a> Recorder<'a> {
         })
     }
 
-    /// Whether the run's coverage record is asked for.
+    /// Whether the run's reach record is asked for.
     pub(crate) fn surveys(&self) -> bool {
         self.recording.is_some_and(Recording::surveys)
     }
 
-    /// `connections` the machine's ports took, taken into the coverage
+    /// `connections` the machine's ports took, taken into the reach
     /// record, where one is asked for.
     ///
     /// # Errors
@@ -1189,7 +894,7 @@ impl<'a> Recorder<'a> {
 pub(crate) struct Listening<'a> {
     pub(crate) recording: &'a Recording,
     pub(crate) subject: &'a Subject,
-    pub(crate) phase: Phase,
+    pub(crate) phase: &'a Phase,
     pub(crate) kinds: &'a BTreeMap<String, String>,
 }
 
@@ -1197,7 +902,7 @@ impl Listening<'_> {
     /// `line`, heard.
     pub(crate) fn heard(&self, line: &str) {
         self.recording
-            .heard(self.subject.heard(self.phase, line, self.kinds));
+            .heard(self.subject.heard(self.phase.clone(), line, self.kinds));
     }
 }
 

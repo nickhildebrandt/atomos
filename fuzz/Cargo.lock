@@ -335,6 +335,7 @@ dependencies = [
  "atomos-output",
  "atomos-secret-patterns",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-toolchain-file",
  "jiff",
  "jobserver",
@@ -976,6 +977,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-template",
  "atomos-terminal-text",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-testd",
  "atomos-testkit",
@@ -1080,10 +1082,10 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-version",
  "hex",
  "memchr",
- "serde",
  "serde_json",
  "thiserror",
 ]
@@ -2251,6 +2253,7 @@ dependencies = [
 name = "atomos-suite-report"
 version = "0.1.0"
 dependencies = [
+ "atomos-test-record",
  "atomos-xml",
  "atomos-yaml",
  "serde",
@@ -2326,6 +2329,16 @@ name = "atomos-terminal-text"
 version = "0.1.0"
 
 [[package]]
+name = "atomos-test-record"
+version = "0.1.0"
+dependencies = [
+ "atomos-namespace",
+ "atomos-test-world",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
@@ -2371,6 +2384,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-time-interface",
  "atomos-user-database",
@@ -2407,6 +2421,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-record",
  "atomos-test-world",
  "atomos-version",
  "flate2",

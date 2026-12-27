@@ -64,6 +64,9 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# A claim's conclusion, the one record of its verdict, written as the JSON
+# line `cargo xtask hardware` reads (decision 0263).
+atomos-test-record = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
@@ -74,8 +77,7 @@ hex = { workspace = true }
 # The privacy check's search of a capture for each of the machine's
 # identifiers.
 memchr = { workspace = true }
-# A record, one JSON object a line (decision 0263).
-serde = { features = ["derive"], workspace = true }
+# A user's record of userdb, read as JSON for the identifiers it holds.
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 
@@ -93,6 +95,9 @@ atomos-testkit = { workspace = true }
 atomos-yaml = { workspace = true }
 # Property tests over the readers and the judgements (§7).
 proptest = { workspace = true }
+# A capture's recording read back into its events, as `libinput replay`
+# reads the YAML: the shapes the tests hold it to.
+serde = { features = ["derive"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052): the machine's files laid out as the kernel shows them.
 tempfile = { workspace = true }
