@@ -422,6 +422,8 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("browse_sets", "")
         .with("browse_asked", "")
         .with("browse_answers", "")
+        .with("walled", "")
+        .with("walled_counted", "")
 }
 
 #[test]
@@ -682,10 +684,12 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     // What is written of forwarding at all is the private network's clients
     // to each other, which is the network's own and crosses to no other:
     // dropped, as they are kept apart (Q-492).
+    // The resolver's wall names its way out too, on what the machine sends
+    // itself, which crosses between no networks.
     let forwarded: Vec<&str> = baseline
         .lines()
         .map(str::trim)
-        .filter(|line| line.contains("oifname"))
+        .filter(|line| line.contains("oifname") && !line.starts_with("meta skuid "))
         .collect();
     assert_eq!(
         forwarded,
@@ -771,8 +775,12 @@ fn a_route_that_names_ports_carries_those_and_nothing_else() {
 
     assert!(baseline.contains("tcp dport { 443 } accept"), "{baseline}");
     assert!(baseline.contains("udp dport { 123 } accept"), "{baseline}");
+    // The resolver's wall holds both protocols to port 53 of what the
+    // machine sends itself, which is no route's.
     assert!(
-        !baseline.contains("meta l4proto { tcp, udp }"),
+        !baseline
+            .lines()
+            .any(|line| line.contains("meta l4proto { tcp, udp }") && !line.contains("meta skuid ")),
         "a route that named ports does not also permit everything:\n{baseline}"
     );
 }
@@ -1538,9 +1546,13 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
 
     // Every guard adds to a set keyed by the client, and none of them is a
     // bare `limit rate` that one machine could exhaust for the others.
+    // A limit on what is logged -- the resolver's wall says ten a second
+    // at most -- keeps nobody out, and is no guard.
     let guards: Vec<&str> = baseline
         .lines()
-        .filter(|line| line.contains("dport") && line.contains("limit rate"))
+        .filter(|line| {
+            line.contains("dport") && line.contains("limit rate") && !line.contains(" log prefix ")
+        })
         .collect();
     assert!(!guards.is_empty(), "{baseline}");
     for guard in guards {
@@ -2005,7 +2017,7 @@ fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
 /// the network's clients together, put ahead of the drop -- it reaches the
 /// other client through the router.
 #[test]
-#[ignore = "an oracle: needs nftables, ip, python3 and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
     let written = rules(&common::build_config(&hairpinned(), &Recording::default()));
     let asked = |ruleset: &str, breaker: &str| {
@@ -2022,8 +2034,21 @@ fn a_client_kept_apart_reaches_through_the_router_only_what_a_machine_opens() {
             .prefix("firewall-isolation-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
+        // A mount namespace of its own too, where the image's programs and
+        // accounts -- the resolver's, which the ruleset names -- are laid
+        // over the machine's (decision 0077).
         let asked = atomos_testkit::run::command("timeout")
-            .args(["90", "unshare", "--map-root-user", "--net", "sh", script])
+            .args([
+                "90",
+                "unshare",
+                "--map-root-user",
+                "--net",
+                "--mount",
+                "sh",
+                "-c",
+            ])
+            .arg(format!("{}\n. \"$0\"", atomos_testkit::oracle::laid_over()))
+            .arg(script)
             .arg(temporary.path())
             .arg(pipes.path())
             .arg(breaker)

@@ -1,0 +1,19 @@
+flush ruleset
+
+table inet t {
+	counter clear {
+	}
+
+	chain output {
+		type filter hook output priority 0; policy accept;
+		meta skuid "unbound" oifname "uplink" ip daddr { 9.9.9.9 } meta l4proto { tcp, udp } th dport 53 accept
+		meta skuid != { "root", "unbound" } th dport 53 drop
+		meta skuid "unbound" meta l4proto { tcp, udp } th dport 53 counter name "clear" drop
+	}
+
+	chain leaving {
+		type filter hook postrouting priority 100; policy drop;
+		ct state established,related accept
+		oifname "uplink" accept
+	}
+}
