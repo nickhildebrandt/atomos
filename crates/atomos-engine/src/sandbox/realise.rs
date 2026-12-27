@@ -10,12 +10,14 @@
 //!
 //! ```text
 //!   /                 the build environment, read-only
-//!   /releases         the recipe's release, those beside it, its crates:
+//!   /releases         the recipe's release and those beside it:
 //!                     read-only, each by its file's name
+//!   /crates           the crates a cargo build compiles, unpacked as
+//!                     cargo's directory source reads them: read-only
 //!   /inputs/<recipe>  each input's artefact, read-only; a `link` input
 //!                     noexec, a `run` input executable
 //!   /opt/llvm, ...    the compilers, read-only, executable
-//!   /source /build /crates /tmp           writable, empty
+//!   /source /build /tmp                   writable, empty
 //!   /destination /debug /effective        writable, empty: read back
 //!   /tools /sysroot   a toolchain pass's, as the pass before left them:
 //!                     writable, read back
@@ -54,7 +56,7 @@ const LAID: &str = "laid";
 
 /// The writable places nothing is read back from, and the places read back
 /// that every plan has.
-const SCRATCH: [&str; 4] = [SOURCE, BUILD, CRATES, "/tmp"];
+const SCRATCH: [&str; 3] = [SOURCE, BUILD, "/tmp"];
 const READ_BACK: [&str; 3] = [DESTINATION, DEBUG, EFFECTIVE];
 
 /// A release laid under [`RELEASES`] by its file's name.
@@ -63,6 +65,25 @@ pub struct Release<'a> {
     /// Its file's name: one name, no slash.
     pub file: &'a str,
     /// Its bytes, held to their pin before.
+    pub bytes: &'a [u8],
+}
+
+/// A crate a cargo build compiles, as its release's `Cargo.lock` pins it:
+/// unpacked by the sandbox as cargo's directory source reads it, by the one
+/// unpacking of a crate ([`atomos_ecosystem::cargo::unpacked`]), and laid
+/// read-only at [`CRATES`] before the first step -- so that no step, a
+/// build script among them, changes a crate between its laying and its
+/// compiling (measurement 0399).
+#[derive(Debug, Clone)]
+pub struct Crate<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its version.
+    pub version: &'a str,
+    /// The SHA-256 its release's `Cargo.lock` records of its `.crate`, in
+    /// hexadecimal.
+    pub sha256: String,
+    /// Its `.crate`, held to that SHA-256 before: the very bytes unpacked.
     pub bytes: &'a [u8],
 }
 
@@ -103,8 +124,8 @@ pub struct Realisation<'a> {
     pub release: Option<&'a str>,
     /// Every release laid under [`RELEASES`].
     pub releases: &'a [Release<'a>],
-    /// The crates a cargo build compiles, each a release of `releases`.
-    pub crates: &'a [atomos_recipe_runner::Crate],
+    /// The crates a cargo build compiles.
+    pub crates: &'a [Crate<'a>],
     /// The trees laid: the inputs, the compilers, a pass's carried places.
     pub laid: &'a [Laid<'a>],
     /// How many programs the build may run at once.
@@ -131,8 +152,6 @@ pub struct Realised {
 pub(super) struct Ordered {
     /// The recipe's own release's file.
     pub(super) release: Option<String>,
-    /// Each crate: its directory, its file and its SHA-256.
-    pub(super) crates: Vec<(String, String, String)>,
     /// The plan's variables, in order.
     pub(super) variables: Vec<(String, String)>,
     /// The plan's build steps.
@@ -148,15 +167,6 @@ impl Ordered {
     pub(super) fn of(realisation: &Realisation<'_>) -> Self {
         Self {
             release: realisation.release.map(str::to_owned),
-            crates: (realisation.crates.iter())
-                .map(|each| {
-                    (
-                        each.directory.clone(),
-                        each.file.clone(),
-                        each.sha256.clone(),
-                    )
-                })
-                .collect(),
             variables: realisation.plan.environment.clone(),
             steps: realisation.plan.steps.clone(),
             jobs: realisation.jobs,
@@ -170,18 +180,10 @@ impl Ordered {
         &self,
         start: &mut atomos_recipe_runner::Start<'_>,
     ) -> Result<(), atomos_recipe_runner::Failed> {
-        let crates: Vec<atomos_recipe_runner::Crate> = (self.crates.iter())
-            .map(|(directory, file, sha256)| atomos_recipe_runner::Crate {
-                directory: directory.clone(),
-                file: file.clone(),
-                sha256: sha256.clone(),
-            })
-            .collect();
         atomos_recipe_runner::carry_out(
             Path::new("/"),
             &atomos_recipe_runner::Order {
                 release: self.release.as_deref(),
-                crates: &crates,
                 variables: &self.variables,
                 steps: &self.steps,
                 jobs: self.jobs,
@@ -242,6 +244,10 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
         std::io::Write::write_all(&mut file, release.bytes)?;
     }
     recipe::mount_point(&root, RELEASES.trim_start_matches('/'))?;
+    let crates = place.join(CRATES.trim_start_matches('/'));
+    let manifest = tree::materialise(&unpacked(realisation.crates)?, &crates)?;
+    tree::give_modes(&crates, &manifest)?;
+    recipe::mount_point(&root, CRATES.trim_start_matches('/'))?;
     for directory in SCRATCH {
         std::fs::create_dir(place.join(directory.trim_start_matches('/')))?;
         recipe::mount_point(&root, directory.trim_start_matches('/'))?;
@@ -284,6 +290,32 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
         recipe::mount_point(&root, inside)?;
     }
     std::fs::create_dir(place.join(MERGED))
+}
+
+/// The crates of a build, `crates`, unpacked as cargo's directory source
+/// reads them: one tree of every crate's folder.
+///
+/// # Errors
+///
+/// A crate that is not the one pinned or does not unpack, said with its
+/// name and why.
+fn unpacked(crates: &[Crate<'_>]) -> Result<Rootfs, std::io::Error> {
+    let mut entries = BTreeMap::new();
+    for each in crates {
+        let refused = |why: String| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("the crate {} {}: {why}", each.name, each.version),
+            )
+        };
+        let members =
+            atomos_ecosystem::cargo::unpacked(each.name, each.version, &each.sha256, each.bytes)
+                .map_err(|why| refused(atomos_error::said(&why)))?;
+        entries.extend(crate::ecosystem::entries(members));
+    }
+    // Each crate below a folder of its own name and version, none of them
+    // twice: one tree, which no unpacked crate fails to be.
+    Rootfs::seeded(entries).map_err(std::io::Error::other)
 }
 
 /// The first process of a plan's sandbox: the places mounted, the programs'
@@ -402,6 +434,14 @@ fn mount(place: &Path, laid: &[Placed]) -> Result<std::path::PathBuf, Error> {
         &inside(RELEASES),
         flags | MountFlags::RDONLY | MountFlags::NOEXEC,
     )?;
+    // The crates read-only, never scratch: a build script that writes into
+    // one is refused by the kernel. Their programs may run, as a crate's
+    // own build may run a script it carries.
+    recipe::bound(
+        &place.join(CRATES.trim_start_matches('/')),
+        &inside(CRATES),
+        flags | MountFlags::RDONLY,
+    )?;
     for directory in SCRATCH {
         let on_disk = place.join(directory.trim_start_matches('/'));
         recipe::bound(&on_disk, &inside(directory), flags)?;
@@ -422,7 +462,7 @@ fn mount(place: &Path, laid: &[Placed]) -> Result<std::path::PathBuf, Error> {
     }
     super::system::a_sys_of_its_own(&merged.join("sys"))?;
     let dev = merged.join("dev");
-    super::a_dev_of_its_own(&dev)?;
+    super::dev::a_dev_of_its_own(&dev)?;
     #[cfg(coverage)]
     super::coverage::mounted_in(&dev)?;
     Ok(merged)
