@@ -27,7 +27,6 @@
 
 #![forbid(unsafe_code)]
 
-use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
@@ -131,11 +130,12 @@ fn asked(arguments: &[String]) -> Result<Asked, Error> {
     reason = "the login helper answers PAM's caller on its standard output, never a person (CONTRIBUTING.md §6b)"
 )]
 fn verified(socket: &std::path::Path) -> ExitCode {
-    // One byte more than is ever a password, read into a buffer made once
-    // at that bound: never moved, so no copy of the password is left behind.
-    let longest = verify::LONGEST_WRITTEN + 1;
+    // Read as every secret on standard input is, into a buffer made once at
+    // the bound and through no buffer of the standard library's: never
+    // moved, so no copy of the password is left behind. More than is ever a
+    // password is refused, as one too long is.
     let account = std::env::var("PAM_USER").ok();
-    let read = atomos_secret::whole(&mut std::io::stdin().take(longest as u64), longest);
+    let read = atomos_secret::standard_input(verify::LONGEST_WRITTEN + 1);
     let verdict = match (account, read) {
         (Some(account), Ok(written)) => match verify::password(&written) {
             Some(password) => verify::verify(
@@ -147,6 +147,9 @@ fn verified(socket: &std::path::Path) -> ExitCode {
             ),
             None => verify::Verdict::Refused,
         },
+        (Some(_), Err(error)) if error.kind() == std::io::ErrorKind::FileTooLarge => {
+            verify::Verdict::Refused
+        }
         _ => verify::Verdict::Unavailable,
     };
     ExitCode::from(verdict.code())

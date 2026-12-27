@@ -144,7 +144,8 @@ covered.
   own burst with a second key it made for itself.
 - **One administrator** approves alone, and the risk analysis warns of it.
 - **The recovery key**, `atomos approve --recovery`, typed from its paper
-  or read from the file `--recovery-key-file` names, approves anything
+  or read from the file `--recovery-key-file` names (`-` for standard
+  input), approves anything
   alone. It is what admits a second administrator to a project of one,
   and what releases after an intrusion. Every use is said.
 

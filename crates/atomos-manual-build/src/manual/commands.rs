@@ -407,8 +407,8 @@ mod tests {
              ## Options\n\n`--length` `<LENGTH>`\n: How many characters\n\n  Default: `32`.\n\n\
              `--shell` `<SHELL>`\n: A shell\n\n  One of: `bash`, `zsh`.\n\n`-v`, `--verbose`\n: \
              Show everything\n\n  Taken by every command.\n\n## Examples\n\nPut a secret in the \
-             vault, read from standard input after the passphrase.\n\n```text\n$ atomos vault \
-             set pppoe-isp --file -\n```\n\nPut a random secret of 48 letters and digits in the \
+             vault, typed with the echo off after the passphrase.\n\n```text\n$ atomos vault \
+             set pppoe-isp\n```\n\nPut a random secret of 48 letters and digits in the \
              vault.\n\n```text\n$ atomos vault set database-password --generate --length \
              48\n```\n\n## See also\n\n- [`atomos \
              vault`](atomos-vault.md)\n- the manual page, `man atomos-vault-set`\n"
