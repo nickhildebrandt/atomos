@@ -249,3 +249,77 @@ the crate and its tests:
   `mpfr_set_nan`; `mpfr_log10` (the Calculator's logarithm to the base
   ten) and `mpfr_can_round` (Ziv's test, `Float::decides_rounding`) are
   declared.
+
+## Amendment of 2026-12-27: MPC's inverse sine on the unit hyperbola, and the exponent range (MP-10)
+
+The rounding property killed a gate's whole run on 2026-12-26 by the
+kernel's out-of-memory killer, at 214 GiB of one process (roadmap
+M12.112). The input, found again on a build VM under an address-space
+bound, is `asinh(3/4 - 5/4 i)` at 248 bits: `mpc_asinh(w)` is
+`-i mpc_asin(iw)`, and `mpc_asin` of `5/4 + 3/4 i`, a point of the unit
+hyperbola `x^2 - y^2 = 1`, raises its working precision by half each round
+without end, as the real part of `1 - z^2` is zero at every precision and
+its loop goes to the next round on a zero (`src/asin.c`, "if Re(z1) = 0,
+we can't determine the relative error"; 4 GiB in four seconds, the stack
+`mpc_asin` -> `mpc_sqr` -> `mpfr_mul` at the allocation GMP refused). It
+is so in MPC 1.3.1, the one linked, in MPC 1.4.1, the newest release and
+the one decision 0300's recipes name, and on upstream's main branch --
+read on 2026-12-27 from its GitHub mirror, which took INRIA's main branch
+in on 2026-06-12, its `src/asin.c` byte for byte 1.4.1's: a defect not
+known upstream, written down for the owner to report, never patched here.
+`mpc_acos` calls `mpc_asin` and `mpc_acosh` calls `mpc_acos`, so the four
+inverse functions meet it; a sweep of every complex function over the
+Gaussian dyadic rationals `(a + bi) 2^e`, `|a|, |b| <= 24`, at 2, 7, 53
+and 248 bits found no other loop without end. Operands whose parts lie far
+apart, which that sweep does not draw, make MPC's working precision grow
+with their distance -- bounded, though not by the precisions alone:
+`asin(-1 + 2^-N i)` at 64 bits took 0.8 s at `N = 10^5` and 39 s at
+`N = 10^6` (the block's review), in one call no cancel flag reaches. That
+cost is not this amendment's: measurement 0233 bounds only the tangent, and
+the bound on a complex function's operand whose parts lie far apart is
+roadmap M12.108's, the block mpbounds', which the coordinator takes up
+again; until it is built REQ-NUM-8 is not met for the inverse sine family,
+as the specification says.
+
+- **The points are taken before MPC is called.** For two dyadic
+  rationals `(|x| - |y|)(|x| + |y|) = 1` holds only where both factors are
+  powers of two, so the points are `|x| = 2^(k-1) + 2^(-k-1)`,
+  `|y| = 2^(k-1) - 2^(-k-1)`, `k >= 1`, told exactly from the floats
+  themselves. There `Re asin z = sgn(x) acos(-4^-k) / 2` and
+  `Im asin z = sgn(y) acosh(4^k) / 2` (Abramowitz and Stegun 4.4.37 with
+  the double angle), one call of MPFR a part, so each part is correctly
+  rounded as before; the inverse cosine's real part for a negative `x`,
+  `pi - acos(4^-k) / 2`, is rounded by a loop of Ziv's of the crate's own,
+  which ends as the value is no dyadic rational. The crate's module
+  `hyperbola` holds it; the table of correctly rounded values holds the
+  found input and its class by mpmath, and the Calculator answers each of
+  the four within a second in a bounded process.
+- **MP-10.** `4^k` lies beyond MPFR's default exponent range from
+  `k = 2^29` on, which a float of that range can name. The one function of
+  `raw` that makes it widens the range to MPFR's greatest for its two
+  calls and sets it back before it returns, as MPC widens it around its own
+  loops: a precondition of its own, held by a test. With it and the two
+  inverse functions it calls, `raw` declares 139 functions, 131 before.
+- **The property test runs in a bounded process of its own**
+  (`atomos_testkit::address_space`): this binary started again for the
+  property alone, its address space 512 MiB beyond what it maps, each case
+  written to a file before it runs. A loop without end now ends that
+  process within a second, and the test says the case it began last.
+  The table of correctly rounded values runs so too, as it holds the
+  inputs on which MPC's loop never ends.
+- **MPC's logarithm misrounds, found by the same hunt.** Three of about
+  350,000 cases of the property, at 2, 5 and 20 bits: MPC 1.3.1 and 1.4.1
+  give the real part of `ln(1/32 + 2035/2048 i)` at 2 bits as `-0x2p-8`,
+  where `ln` of the modulus, `-0.0058736...`, rounds to `-0x1.8p-8`; the
+  first loop of `src/log.c`, which its comment calls "fast, but unsafe",
+  upstream removed and put back in 2024-09. The table holds the input as a
+  known row, which the crate still misses, and the Accuracy lines of the
+  logarithm say so, until roadmap M12.113 takes the real part by a way of
+  the crate's own.
+- **For the owner's reports upstream**, never sent by atomos: (1)
+  `mpc_asin` never ends on the unit hyperbola `x^2 - y^2 = 1`, for example
+  `mpc_asin(5/4 + 3/4 i)` at any precision, MPC 1.3.1, 1.4.1 and main:
+  `src/asin.c` goes to its next round while `Re(1 - z^2)` is zero, which it
+  is exactly there; (2) `mpc_log(1/32 + 2035/2048 i)` at 2 bits, the
+  operand exact at 11, returns a real part of `-0x2p-8` where the correctly
+  rounded one is `-0x1.8p-8`, MPC 1.3.1 and 1.4.1.

@@ -1261,6 +1261,61 @@ def special_rows():
     return rows
 
 
+def hyperbola_point(k, real_sign, imaginary_sign):
+    """The point of the unit hyperbola x^2 - y^2 = 1 with |x| + |y| = 2^k,
+    of the signs given: |x| = 2^(k-1) + 2^(-k-1), |y| = 2^(k-1) - 2^(-k-1)."""
+    half, gap = Fraction(2) ** (k - 1), Fraction(2) ** (-k - 1)
+    return (real_sign * (half + gap), imaginary_sign * (half - gap))
+
+
+# The inputs found to run away, each named, and the points of their class:
+# the unit hyperbola x^2 - y^2 = 1, where MPC's inverse sine -- and through
+# it the inverse cosine and both inverse hyperbolic functions -- raises its
+# working precision without end (the crate's src/hyperbola.rs). Each: the
+# function, the precision, the operands' precision, the operands. The values
+# are mpmath's by Ziv's rule, as the random rows'.
+FOUND = [
+    # The property test's case of 2026-12-27 (mprunaway): asinh(3/4 - 5/4 i),
+    # whose i z is 5/4 + 3/4 i, at 228 + 20 bits; 4 GiB in four seconds.
+    ("Complex::inverse_hyperbolic_sine", 248, 3, [(Fraction(3, 4), Fraction(-5, 4))]),
+    # The sweep's first of each function, at 2 bits.
+    ("Complex::inverse_sine", 2, 7, [hyperbola_point(1, -1, -1)]),
+    ("Complex::inverse_cosine", 2, 7, [hyperbola_point(1, -1, -1)]),
+    ("Complex::inverse_hyperbolic_cosine", 2, 7, [hyperbola_point(1, -1, -1)]),
+    ("Complex::inverse_hyperbolic_sine", 2, 7, [(Fraction(-3, 4), Fraction(-5, 4))]),
+]
+for k, precision in ((1, 53), (2, 113), (10, 200), (40, 64)):
+    for real_sign in (1, -1):
+        for imaginary_sign in (1, -1):
+            point = hyperbola_point(k, real_sign, imaginary_sign)
+            for name in ("Complex::inverse_sine", "Complex::inverse_cosine",
+                         "Complex::inverse_hyperbolic_cosine"):
+                FOUND.append((name, precision, 2 * k + 1, [point]))
+            # asinh(w) = -i asin(iw): iw on the hyperbola, w = y - x i.
+            FOUND.append(("Complex::inverse_hyperbolic_sine", precision, 2 * k + 1,
+                          [(point[1], -point[0])]))
+# Beside the hyperbola, one unit of 2^-10 off it in either part: MPC's loop,
+# which ends there.
+FOUND.append(("Complex::inverse_sine", 53, 12, [(Fraction(5, 4) + Fraction(1, 1024), Fraction(3, 4))]))
+FOUND.append(("Complex::inverse_cosine", 53, 12, [(Fraction(-5, 4), Fraction(3, 4) - Fraction(1, 1024))]))
+# MPC's logarithm, found by the same hunt to misround its real part
+# (mprunaway, 2026-12-27; MPC 1.3.1 and 1.4.1): ln|z| of 1/32 + 2035/2048 i
+# at 2 bits is -0x1.8p-8, MPC says -0x2p-8. A known row: tests/rounding.rs
+# holds that it still disagrees until roadmap M12.113 mends it.
+FOUND.append(("Complex::natural_logarithm", 2, 11, [(Fraction(1, 32), Fraction(2035, 2048))]))
+
+
+def found_rows(counts):
+    rows = []
+    for name, precision, operand_precision, arguments in FOUND:
+        function = BY_NAME[name]
+        for value in arguments:
+            assert all(representable(part, operand_precision) for part in value), (name, value)
+        expected = value_of(function, arguments, precision, counts)
+        rows.append(columns_of(function, precision, operand_precision, arguments, expected))
+    return rows
+
+
 def grammar():
     """The operands and results of each function, for the header."""
     lines = []
@@ -1276,7 +1331,8 @@ def main():
     drawn = random_rows(counts)
     wide = wide_rows(counts)
     special = special_rows()
-    rows = special + drawn + wide
+    found = found_rows(counts)
+    rows = special + drawn + wide + found
     header = [
         "# The values every function of Float and Complex must return, each part",
         "# the exact value rounded once to the precision asked, to the nearest,",
@@ -1308,7 +1364,10 @@ def main():
         "#",
         f"# {len(rows)} rows: {len(special)} special values and edges by hand,",
         f"# {len(drawn)} random ones at {', '.join(map(str, PRECISIONS))} bits from seed",
-        f"# {SEED}, {len(wide)} at {WIDE} bits; {counts['exact']} of the computed ones",
+        f"# {SEED}, {len(wide)} at {WIDE} bits, {len(found)} found by a hunt: those",
+        "# that ran away and their class, the unit hyperbola x^2 - y^2 = 1, and",
+        "# beside it, and a logarithm MPC misrounds, a known row;",
+        f"# {counts['exact']} of the computed ones",
         f"# exact, {counts['mpmath']} mpmath's. {counts['undecided']} draws were left out and",
         "# drawn again: undecided after the 1024-bit guard, or of a zero result,",
         "# whose sign only the special rows say.",

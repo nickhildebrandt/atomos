@@ -16,6 +16,7 @@
 
 use std::fmt;
 
+use crate::hyperbola::UnitHyperbola;
 use crate::raw::{self, ComplexFunction, ComplexMeasure, ComplexOperation};
 use crate::{Complex, Float};
 
@@ -71,7 +72,10 @@ impl Complex {
 
     /// `ln z`, the principal branch: the imaginary part in `(-\u{3c0}, \u{3c0}]`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// rounds it; but for the real part on rare operands at low precisions,
+    /// which MPC 1.3.1 and 1.4.1 misround by a unit of the last place --
+    /// `ln|z|` of `1/32 + 2035/2048 i` at 2 bits, a known row of the table --
+    /// until roadmap M12.113 mends it.
     #[must_use]
     pub fn natural_logarithm(&self, precision: u32) -> Self {
         self.applied(ComplexFunction::NaturalLogarithm, precision)
@@ -109,20 +113,36 @@ impl Complex {
         self.applied(ComplexFunction::Tangent, precision)
     }
 
-    /// The principal inverse sine.
+    /// The principal inverse sine: MPC's, but on the unit hyperbola
+    /// `x^2 - y^2 = 1`, where MPC's loop never ends, the closed form of
+    /// the module `hyperbola`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// rounds it, or MPFR the closed form's.
     #[must_use]
     pub fn inverse_sine(&self, precision: u32) -> Self {
-        self.applied(ComplexFunction::InverseSine, precision)
+        match UnitHyperbola::of(self.real(), self.imaginary()) {
+            Some(point) => {
+                let (real, imaginary) = point.inverse_sine(precision);
+                Self::from_parts(real, imaginary)
+            }
+            None => self.applied(ComplexFunction::InverseSine, precision),
+        }
     }
 
-    /// The principal inverse cosine.
+    /// The principal inverse cosine: MPC's, but on the unit hyperbola
+    /// `x^2 - y^2 = 1`, where MPC's loop never ends, the closed form of
+    /// the module `hyperbola`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// rounds it, or MPFR the closed form's.
     #[must_use]
     pub fn inverse_cosine(&self, precision: u32) -> Self {
-        self.applied(ComplexFunction::InverseCosine, precision)
+        match UnitHyperbola::of(self.real(), self.imaginary()) {
+            Some(point) => {
+                let (real, imaginary) = point.inverse_cosine(precision);
+                Self::from_parts(real, imaginary)
+            }
+            None => self.applied(ComplexFunction::InverseCosine, precision),
+        }
     }
 
     /// The principal inverse tangent.
@@ -157,20 +177,37 @@ impl Complex {
         self.applied(ComplexFunction::HyperbolicTangent, precision)
     }
 
-    /// The principal inverse hyperbolic sine.
+    /// The principal inverse hyperbolic sine: MPC's, `-i asin(iz)`, but
+    /// where `iz` lies on the unit hyperbola `x^2 - y^2 = 1` -- `z = a + bi`
+    /// with `b^2 - a^2 = 1` -- and MPC's loop never ends, the closed form of
+    /// the module `hyperbola`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// rounds it, or MPFR the closed form's.
     #[must_use]
     pub fn inverse_hyperbolic_sine(&self, precision: u32) -> Self {
-        self.applied(ComplexFunction::InverseHyperbolicSine, precision)
+        match UnitHyperbola::of_turned(self.real(), self.imaginary()) {
+            Some(point) => {
+                let (real, imaginary) = point.inverse_hyperbolic_sine(precision);
+                Self::from_parts(real, imaginary)
+            }
+            None => self.applied(ComplexFunction::InverseHyperbolicSine, precision),
+        }
     }
 
-    /// The principal inverse hyperbolic cosine.
+    /// The principal inverse hyperbolic cosine: MPC's, `+-i acos z`, but on
+    /// the unit hyperbola `x^2 - y^2 = 1`, where MPC's loop never ends, the
+    /// closed form of the module `hyperbola`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// rounds it, or MPFR the closed form's.
     #[must_use]
     pub fn inverse_hyperbolic_cosine(&self, precision: u32) -> Self {
-        self.applied(ComplexFunction::InverseHyperbolicCosine, precision)
+        match UnitHyperbola::of(self.real(), self.imaginary()) {
+            Some(point) => {
+                let (real, imaginary) = point.inverse_hyperbolic_cosine(precision);
+                Self::from_parts(real, imaginary)
+            }
+            None => self.applied(ComplexFunction::InverseHyperbolicCosine, precision),
+        }
     }
 
     /// The principal inverse hyperbolic tangent.

@@ -89,7 +89,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 
 ## Files
 
-- `gmp-mpfr-sys:src/gmp.rs` -> `src/raw.rs` -- the layouts of `mpz_t` and `mpq_t` and the declarations of the GMP functions called (130 functions across the three files), for Debian's amd64; no build script: the header values the crate's build script found are constants, held by the tests of precondition MP-1
+- `gmp-mpfr-sys:src/gmp.rs` -> `src/raw.rs` -- the layouts of `mpz_t` and `mpq_t` and the declarations of the GMP functions called (the functions `raw`'s `extern` blocks declare, one block for each library), for Debian's amd64; no build script: the header values the crate's build script found are constants, held by the tests of precondition MP-1
 - `gmp-mpfr-sys:src/mpc.rs` -> `src/raw.rs` -- the layout of `mpc_t` and the declarations of the MPC functions called
 - `gmp-mpfr-sys:src/mpfr.rs` -> `src/raw.rs` -- the layout of `mpfr_t` and the declarations of the MPFR functions called
 - `rug:src/complex/arith.rs` -> `src/complex.rs` -- MPC's functions of an integer or a real operand (`mpc_mul_si` and its kin) kept, as they treat the special values part by part
@@ -105,4 +105,5 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rug:src/rational/arith.rs` -> `src/rational.rs`
 - `rug:src/rational/big.rs` -> `src/rational.rs`
 - own -> `src/error.rs` -- what reading a number's text fails with
+- own -> `src/hyperbola.rs` -- the inverse sine and its kin on the unit hyperbola, where MPC's loop never ends: their closed forms
 - own -> `src/lib.rs`

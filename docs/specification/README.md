@@ -1459,6 +1459,7 @@ at the rates that measurement assumes.
 | crates/atomos-multiprecision/src/complex.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); REQ-NUM-1 | complex numbers, MPC's, correctly rounded; a wrong value is the Calculator's wrong answer, visible |
 | crates/atomos-multiprecision/src/error.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); REQ-NUM-3 | what reading a number's text fails with |
 | crates/atomos-multiprecision/src/float.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); REQ-NUM-1; REQ-NUM-3; REQ-NUM-4 | floats of any precision, MPFR's, correctly rounded; a wrong value is the Calculator's wrong answer, visible |
+| crates/atomos-multiprecision/src/hyperbola.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); REQ-NUM-1; REQ-NUM-13 | the inverse sine and its kin on the unit hyperbola, where MPC's loop never ends; a wrong point taken is the Calculator's wrong answer, a point missed its memory without end |
 | crates/atomos-multiprecision/src/integer.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); REQ-NUM-2; REQ-NUM-5 | exact integers, GMP's, every sized operation bounded before it is asked |
 | crates/atomos-multiprecision/src/lib.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | declares the modules |
 | crates/atomos-multiprecision/src/rational.rs | major | [0131](../decisions/0131-multiprecision-adopted-from-rug.md); REQ-NUM-2 | exact fractions, GMP's, in their lowest terms |
@@ -1958,6 +1959,7 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/way.rs | major | Q-272; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers which way out the machine reaches the world by, so an error passes a multi-WAN failover that does not hold |
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
+| crates/atomos-testkit/src/address_space.rs | minor | CONTRIBUTING §5d; M12.112 | a test's work in a process of its own, its address space bounded |
 | crates/atomos-testkit/src/budget.rs | minor | CONTRIBUTING §5d | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage |
 | crates/atomos-testkit/src/bus/ | minor | CONTRIBUTING §7 | a test's own D-Bus bus, its scripted services |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |

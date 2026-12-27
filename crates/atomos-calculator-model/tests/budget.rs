@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use atomos_calculator_model::budget::{
     Budget, EXACT_LOG_FACTORIAL, Limits, STACK_BYTES, TANGENT_PART,
@@ -22,6 +22,9 @@ use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, MAXIMUM_PREC
 use atomos_calculator_model::text::{self, Text};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
+use atomos_testkit::address_space;
+use atomos_testkit::own_time::own_time;
+use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 /// Evaluates an expression in decimal and degrees, with the person's
@@ -466,6 +469,90 @@ fn gaussian(real: i64, imaginary: i64) -> Number {
 /// The bound of the part a complex tangent cancels in, as an integer.
 fn tangent_part() -> i64 {
     i64::try_from(TANGENT_PART).unwrap_or(i64::MAX)
+}
+
+/// The variable that makes this binary the process of its own of
+/// [`the_inverse_sine_family_answers_on_the_unit_hyperbola_at_once_in_little_memory`].
+const ON_THE_HYPERBOLA: &str = "ATOMOS_CALCULATOR_ON_THE_HYPERBOLA";
+
+/// Points of the unit hyperbola `x^2 - y^2 = 1` as a person types them, under
+/// each function that meets MPC's loop there, and the parts of the value,
+/// mpmath's rounded to a double: the property test's case of 2026-12-27
+/// (`asinh(0.75-1.25i)`, whose `iz` is `1.25 + 0.75i`) among them, and a
+/// point of `k = 2` with a negative real part, whose inverse cosine is the
+/// supplement the crate rounds by a loop of its own.
+const ON_THE_UNIT_HYPERBOLA: [(&str, f64, f64); 4] = [
+    (
+        "asin(1.25+0.75i)",
+        0.911_738_290_968_487_7,
+        1.031_718_534_447_780_2,
+    ),
+    (
+        "acos(-1.25+0.75i)",
+        2.482_534_617_763_384_2,
+        -1.031_718_534_447_780_2,
+    ),
+    (
+        "asinh(0.75-1.25i)",
+        1.031_718_534_447_780_2,
+        -0.911_738_290_968_487_7,
+    ),
+    (
+        "acosh(-2.125-1.875i)",
+        1.732_378_953_337_931_5,
+        -2.387_464_871_090_591,
+    ),
+];
+
+/// Verifies: REQ-NUM-13, REQ-NUM-8. Technique: boundary. Oracle: reference.
+///
+/// The inverse sine, the inverse cosine and both inverse hyperbolic
+/// functions of points of the unit hyperbola, where MPC raises its working
+/// precision without end -- 4 GiB in four seconds, and 214 GiB of a build
+/// VM -- are answered as the expression is typed: each within a second of
+/// its own time, at the interactive budget and the default precision, in a
+/// process of its own with 256 MiB of address space beyond what it maps,
+/// and each part the value mpmath gives, to a double.
+#[test]
+fn the_inverse_sine_family_answers_on_the_unit_hyperbola_at_once_in_little_memory() {
+    if std::env::var_os(ON_THE_HYPERBOLA).is_some() {
+        address_space::bound(1 << 28)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        on_the_engine_stack(|| {
+            for (expression, real, imaginary) in ON_THE_UNIT_HYPERBOLA {
+                let (evaluation, took) = own_time(|| {
+                    bounded(
+                        expression,
+                        &Functions::new(),
+                        &mut Budget::new(Limits::interactive()),
+                    )
+                });
+                let value = evaluation
+                    .unwrap_or_else(|error| panic!("{expression}: {}", atomos_error::said(&error)))
+                    .value;
+                assert!(took < Duration::from_secs(1), "{expression} took {took:?}");
+                assert_eq!(
+                    (value.real().to_f64(), value.imaginary().to_f64()),
+                    (real, imaginary),
+                    "{expression}"
+                );
+            }
+        });
+        return;
+    }
+    let output = address_space::alone(
+        "the_inverse_sine_family_answers_on_the_unit_hyperbola_at_once_in_little_memory",
+        ON_THE_HYPERBOLA,
+        "1",
+        Timeout::Start,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        output.status.success(),
+        "{}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout)
+    );
 }
 
 /// Verifies: REQ-NUM-8. Technique: boundary. Oracle: specification.

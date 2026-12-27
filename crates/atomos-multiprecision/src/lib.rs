@@ -11,7 +11,7 @@
 //! trimmed, restructured and held to every rule (`ATTRIBUTION.md` says what
 //! came from where). It is the fourth crate CONTRIBUTING §3 lets say
 //! `unsafe`: every call into the libraries is in its `raw` module, under
-//! the preconditions that module names (MP-1 to MP-9) and its tests hold.
+//! the preconditions that module names (MP-1 to MP-10) and its tests hold.
 //! The libraries are linked, never built: `libgmp.so.10`, `libmpfr.so.6`
 //! and `libmpc.so.3`, so that Debian's security updates reach them, and no
 //! C is compiled and no build script runs.
@@ -49,6 +49,7 @@
 mod complex;
 mod error;
 mod float;
+mod hyperbola;
 mod integer;
 mod rational;
 mod raw;

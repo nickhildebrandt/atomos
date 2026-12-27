@@ -79,11 +79,25 @@
 //!   `mpq_canonicalize`, and every other is made by a function that keeps
 //!   it so.
 //!
+//! - **MP-10** MPFR's exponent range is its default, `[1 - 2^30, 2^30 - 1]`,
+//!   wherever a float is asked of: one function here,
+//!   [`float_of_power_of_two`], widens it to MPFR's greatest for its own
+//!   two calls, as MPC's functions widen it around their loops, and sets it
+//!   back before it returns; the range is the thread's own (MP-8), so no
+//!   other thread sees it widened, and the one float it sets beyond the
+//!   default range is cleared before the range is set back.
+//!
 //! What no precondition can hold is said here, not hidden: GMP aborts the
 //! process when an integer would outgrow the sizes its structure counts in
 //! (about 2^37 bits) or memory runs out. That is no undefined behaviour,
 //! and a caller that takes sizes from a person bounds them first, as the
-//! Calculator's budget does.
+//! Calculator's budget does. Nor can a precondition hold a library's loop
+//! to an end: MPC's inverse sine, the inverse cosine and both inverse
+//! hyperbolic functions that call it, raise their working precision by
+//! half on every round without end on the unit hyperbola, where the real
+//! part of `1 - z^2` is exactly zero (`mpc_asin` in MPC 1.3.1 and 1.4.1),
+//! until memory runs out -- so the safe module `hyperbola` takes those
+//! operands before MPC is called.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
 #![expect(
@@ -307,6 +321,12 @@ unsafe extern "C" {
         rounding: c_int,
     ) -> c_int;
     fn mpfr_const_pi(target: *mut Float, rounding: c_int) -> c_int;
+    fn mpfr_get_emin() -> c_long;
+    fn mpfr_get_emax() -> c_long;
+    fn mpfr_set_emin(exponent: c_long) -> c_int;
+    fn mpfr_set_emax(exponent: c_long) -> c_int;
+    fn mpfr_get_emin_min() -> c_long;
+    fn mpfr_get_emax_max() -> c_long;
     fn mpfr_strtofr(
         target: *mut Float,
         text: *const c_char,
@@ -357,6 +377,8 @@ unsafe extern "C" {
     fn mpfr_log2(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_log10(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_log1p(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
+    fn mpfr_acos(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
+    fn mpfr_acosh(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_gamma(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_lgamma(
         target: *mut Float,
@@ -1286,6 +1308,56 @@ pub(crate) fn float_apply(target: &mut Float, function: FloatFunction, source: &
     unsafe { call(target, source, NEAREST) };
 }
 
+/// A function of a power of two whose exponent may lie beyond MPFR's
+/// default exponent range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PowerOfTwoFunction {
+    /// `mpfr_acos`.
+    InverseCosine,
+    /// `mpfr_acosh`.
+    InverseHyperbolicCosine,
+}
+
+/// `target = function(2^exponent)`, or of `-2^exponent` where `negative`,
+/// to the nearest of the target's precision: the power made exactly, and
+/// the function taken, with MPFR's exponent range widened to its greatest
+/// and set back before this returns (MP-10) -- so the power is exact for
+/// every exponent of MPFR's greatest range, beyond the default one of
+/// about `2^30` either way. The value is within the default range for
+/// every such exponent: an inverse cosine lies in `[0, pi]`, and the
+/// inverse hyperbolic cosine of `2^e` below `(e + 1) ln 2`.
+pub(crate) fn float_of_power_of_two(
+    target: &mut Float,
+    function: PowerOfTwoFunction,
+    negative: bool,
+    exponent: i64,
+) {
+    let call: FloatUnary = match function {
+        PowerOfTwoFunction::InverseCosine => mpfr_acos,
+        PowerOfTwoFunction::InverseHyperbolicCosine => mpfr_acosh,
+    };
+    let mut power_of_two = Float::not_a_number(1);
+    let power: *mut Float = &raw mut power_of_two;
+    // SAFETY: MP-2, MP-4, MP-10 -- the power and the target are written
+    // and read within the widened range of this thread alone, which is set
+    // back before any other float of it is asked of, the power cleared
+    // before; a power of two of one bit is exact at any exponent of that
+    // range.
+    unsafe {
+        let (least, greatest) = (mpfr_get_emin(), mpfr_get_emax());
+        mpfr_set_emin(mpfr_get_emin_min());
+        mpfr_set_emax(mpfr_get_emax_max());
+        mpfr_set_ui_2exp(power, 1, exponent, NEAREST);
+        if negative {
+            mpfr_neg(power, power, NEAREST);
+        }
+        call(target, power, NEAREST);
+        drop(power_of_two);
+        mpfr_set_emin(least);
+        mpfr_set_emax(greatest);
+    }
+}
+
 /// `target = -target` (`mpfr_neg`), exact at its own precision.
 pub(crate) fn float_negate(target: &mut Float) {
     let target: *mut Float = target;
@@ -2070,6 +2142,48 @@ mod tests {
     #[should_panic(expected = "MPFR keeps its flags and caches per thread and shares none (MP-8)")]
     fn an_mpfr_without_thread_local_storage_is_refused_mp_8() {
         super::refuse_unless_thread_safe(0, 0);
+    }
+
+    /// Verifies: MP-10, REQ-NUM-6, REQ-NUM-13. Technique: boundary. Oracle: specification.
+    ///
+    /// The exponent range is MPFR's default before and after the one call
+    /// that widens it, and within that call a power of two far beyond the
+    /// default range is exact: `acosh(2^(2^31))` is `(2^31 + 1) ln 2` but
+    /// for less than `4^-(2^31)`, and `acos(-2^-(2^31))` is `pi/2` but for
+    /// `2^-(2^31)`, each rounded to 64 bits; in the default range the same
+    /// power would be an infinity and a zero.
+    #[test]
+    fn a_power_of_two_beyond_the_default_range_is_exact_in_its_one_widened_call_mp_10() {
+        let default = || {
+            // SAFETY: MP-10 -- the range read, nothing written.
+            unsafe { (super::mpfr_get_emin(), super::mpfr_get_emax()) }
+        };
+        let defaults: (c_long, c_long) = (1 - (1 << 30), (1 << 30) - 1);
+        assert_eq!(default(), defaults);
+        let exponent: i64 = 1 << 31;
+        let mut hyperbolic = Float::not_a_number(64);
+        super::float_of_power_of_two(
+            &mut hyperbolic,
+            super::PowerOfTwoFunction::InverseHyperbolicCosine,
+            false,
+            exponent,
+        );
+        assert_eq!(default(), defaults);
+        let logarithm_of_two = Float::from(2u32).natural_logarithm(192);
+        let expected = Float::from(exponent + 1)
+            .product(&logarithm_of_two, 192)
+            .rounded(64);
+        assert_eq!(hyperbolic.to_hexadecimal(), expected.to_hexadecimal());
+        let mut angle = Float::not_a_number(64);
+        super::float_of_power_of_two(
+            &mut angle,
+            super::PowerOfTwoFunction::InverseCosine,
+            true,
+            -exponent,
+        );
+        assert_eq!(default(), defaults);
+        let quarter_turn = Float::pi(64).scaled_by_power_of_two(-1, 64);
+        assert_eq!(angle.to_hexadecimal(), quarter_turn.to_hexadecimal());
     }
 
     /// Every function GMP divides in refuses a zero divisor before the call.

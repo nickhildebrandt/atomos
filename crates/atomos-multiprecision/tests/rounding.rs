@@ -24,8 +24,11 @@
 //! gains is added there, and both tests take it.
 
 use std::cell::RefCell;
+use std::path::Path;
 
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
+use atomos_testkit::address_space;
+use atomos_testkit::timeout::Timeout;
 use proptest::array::uniform4;
 use proptest::prelude::{any, prop_assert_eq};
 use proptest::test_runner::{Config, TestCaseError, TestRunner};
@@ -515,10 +518,39 @@ fn disagreement(line: &str) -> Option<String> {
 /// Every row of the table: each part of the crate's value is the row's text
 /// to the last digit, its sign of zero included, at the precision asked.
 /// The table's rows are the oracle's; every disagreement is reported, with
-/// its row.
+/// its row. A row of [`KNOWN`] is held the other way: it is in the table,
+/// and the crate still misses it, until the roadmap row it names mends it.
+///
+/// The rows run in a bounded process of their own, as the property does
+/// ([`in_a_bounded_process`]): among them are the inputs on which MPC's
+/// loop never ends, and were the crate to hand one to MPC again, the row
+/// would end that process at its bound and be said, not take the machine.
 #[test]
 fn every_row_of_the_independent_oracle_holds() {
+    in_a_bounded_process(TABLE, table);
+}
+
+/// The rows of the table the crate is known to miss, each with the roadmap
+/// row that mends it: MPC 1.3.1's and 1.4.1's logarithm misrounds its real
+/// part at a low precision, `ln|z|` of `1/32 + 2035/2048 i` at 2 bits
+/// `-0x2p-8` where it is `-0x1.8p-8` (mprunaway's hunt, 2026-12-27). The
+/// table holds that each is still missed, so that the block that mends one
+/// is told to take it off this list.
+const KNOWN: &[(&str, &str)] = &[(
+    "M12.113",
+    "Complex::natural_logarithm\t2\t11\t8@-2\tf.e6@-1\t-1.8@-2\t1.8@0",
+)];
+
+/// The table's rows held, each written to `cases` before it runs.
+fn table(cases: &Path) {
     let mut failures = Vec::new();
+    for (row, known) in KNOWN {
+        if !VALUES.lines().any(|line| line == *known) {
+            failures.push(format!(
+                "the known row of {row} is no row of the table: {known}"
+            ));
+        }
+    }
     let mut held = vec![0usize; FUNCTIONS.len()];
     for (index, line) in VALUES.lines().enumerate() {
         if line.starts_with('#') || line.is_empty() {
@@ -530,7 +562,18 @@ fn every_row_of_the_independent_oracle_holds() {
         {
             *count += 1;
         }
-        if let Some(disagreement) = disagreement(line) {
+        begin(cases, &format!("row {} of the table: {line}", index + 1));
+        let missed = disagreement(line);
+        if let Some((row, _)) = KNOWN.iter().find(|(_, known)| *known == line) {
+            if missed.is_none() {
+                failures.push(format!(
+                    "row {} is held now, which {row} mends: take it off KNOWN",
+                    index + 1
+                ));
+            }
+            continue;
+        }
+        if let Some(disagreement) = missed {
             let shown: Vec<String> = line.split('\t').map(shortened).collect();
             failures.push(format!(
                 "row {} ({}): {disagreement}",
@@ -694,7 +737,26 @@ fn drawn_operands(function: Function, case: &Case) -> Vec<Operand> {
     }
 }
 
-/// Verifies: REQ-NUM-1. Technique: property. Oracle: relation.
+/// The variable that makes this test's binary a test's own bounded process
+/// ([`in_a_bounded_process`]): its value the file the test writes each
+/// case to before the case runs.
+const CASES: &str = "ATOMOS_MULTIPRECISION_ROUNDING_CASES";
+
+/// The property's name, which its own process runs alone.
+const PROPERTY: &str = "every_function_rounds_as_its_value_at_twenty_more_bits_rounds";
+
+/// The table's test's name, which its own process runs alone.
+const TABLE: &str = "every_row_of_the_independent_oracle_holds";
+
+/// The address space a test's own process may take beyond what it has
+/// mapped when the test begins. Its numbers are of at most 320 bits, a
+/// few kilobytes in all; a function that raises its working precision
+/// without end -- MPC's inverse sine on the unit hyperbola took 214 GiB of
+/// a build VM, and 4 GiB in four seconds -- meets this bound within a
+/// second, and GMP ends the process, which then says its last case.
+const ROOM: u64 = 1 << 29;
+
+/// Verifies: REQ-NUM-1, REQ-NUM-13. Technique: property. Oracle: relation.
 ///
 /// Every function of [`FUNCTIONS`], as MPFR's `tests/tgeneric.c` holds every
 /// function of MPFR: of operands drawn at a precision of their own, its
@@ -706,10 +768,77 @@ fn drawn_operands(function: Function, case: &Case) -> Vec<Operand> {
 /// `p` bits is `z`, to the bit -- each part of a complex value on its own.
 /// At least two thirds of each function's cases decide, as `tgeneric.c`
 /// warns where fewer do: a property that decides nothing holds nothing.
+///
+/// The property runs in a process of its own ([`in_a_bounded_process`]), this binary started again for
+/// it alone, whose address space is bounded by [`ROOM`] beyond what it has
+/// mapped: a case that takes memory without end ends that process, not the
+/// machine, and the case it ran last -- written to a file before it ran --
+/// is said with the process's end, whatever ended it.
 #[test]
 fn every_function_rounds_as_its_value_at_twenty_more_bits_rounds() {
+    in_a_bounded_process(PROPERTY, property);
+}
+
+/// The test `test` of this binary, whose body is `work`, run in a process of
+/// its own, this binary started again for it alone, whose address space is
+/// bounded by [`ROOM`] beyond what it has mapped: a case that takes memory
+/// without end ends that process, not the machine, and the case it began
+/// last -- `work` writes each to the file it is handed before the case runs
+/// ([`begin`]) -- is said with the process's end, whatever ended it.
+fn in_a_bounded_process(test: &str, work: fn(&Path)) {
+    if let Some(cases) = std::env::var_os(CASES) {
+        address_space::bound(ROOM).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        work(Path::new(&cases));
+        return;
+    }
+    let cases =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{test}-{}", std::process::id()));
+    // The property's 256 cases took at most 10 s on a build VM (build10,
+    // 2026-12-27), the table's rows less, nearly all in MPFR and MPC, which a
+    // build measured for coverage does not instrument: the start's minute
+    // bounds them.
+    let ran = address_space::alone(test, CASES, &cases, Timeout::Start);
+    // A process that began no case wrote no file -- one whose name ran no
+    // test, which `alone` says.
+    let last = match std::fs::read_to_string(&cases) {
+        Ok(last) => {
+            std::fs::remove_file(&cases).unwrap_or_else(|error| {
+                panic!(
+                    "the cases file {} stays: {}",
+                    cases.display(),
+                    atomos_error::said(&error)
+                )
+            });
+            last
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => "none".to_owned(),
+        Err(error) => format!("unread ({})", atomos_error::said(&error)),
+    };
+    match ran {
+        Ok(output) => assert!(
+            output.status.success(),
+            "{test} ended {}; the case it began last: {last}\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout)
+        ),
+        Err(error) => panic!(
+            "{test} did not end: {}; the case it began last: {last}",
+            atomos_error::said(&error)
+        ),
+    }
+}
+
+/// `case` written to `cases` before it runs, in place of the one before.
+fn begin(cases: &Path, case: &str) {
+    std::fs::write(cases, case)
+        .unwrap_or_else(|error| panic!("{}: {}", cases.display(), atomos_error::said(&error)));
+}
+
+/// The property itself, each function's case written to `cases` before it
+/// runs.
+fn property(cases: &Path) {
     let seed = (1..=u64::MAX, 1..=u64::MAX, any::<bool>(), any::<u8>());
-    let cases = (
+    let cases_drawn = (
         1..=MOST_BITS,
         1..=MOST_BITS,
         uniform4(seed),
@@ -724,10 +853,11 @@ fn every_function_rounds_as_its_value_at_twenty_more_bits_rounds() {
         failure_persistence: None,
         ..Config::default()
     });
-    let result = runner.run(&cases, |case| {
+    let result = runner.run(&cases_drawn, |case| {
         let precision = case.0;
         for (index, &(name, function)) in FUNCTIONS.iter().enumerate() {
             let operands = drawn_operands(function, &case);
+            begin(cases, &format!("{name} at {precision} bits of {case:?}"));
             let (Some(wider), Some(found)) = (
                 function.value(&operands, precision + MORE_BITS),
                 function.value(&operands, precision),

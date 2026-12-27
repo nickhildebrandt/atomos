@@ -288,7 +288,7 @@ PAM):
   libraries' structures and functions by hand, links them and never builds
   them; each of its functions makes the foreign calls of one operation --
   one, or a few whose precondition is theirs together -- and each
-  `SAFETY:` comment names the preconditions (MP-1 to MP-9) it relies on.
+  `SAFETY:` comment names the preconditions (MP-1 to MP-10) it relies on.
   The crate is rug and gmp-mpfr-sys adopted and, like `atomos-syscall`,
   watched upstream ([decision 0125](docs/decisions/0125-atomos-syscall.md);
   its manifest's `[package.metadata.atomos.origin]`, §5d rule 47).

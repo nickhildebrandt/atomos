@@ -826,7 +826,10 @@ impl Number {
     /// `ln x`, the principal branch; that of a negative real has the
     /// imaginary part +\u{3c0}, its imaginary part being the positive zero
     /// ([`Number::of_complex`]).
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC's logarithm.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC's logarithm;
+    /// but for the real part on rare operands at low precisions, which MPC
+    /// 1.3.1 and 1.4.1 misround by a unit of the last place, until roadmap
+    /// M12.113 mends it (`Complex::natural_logarithm`).
     ///
     /// # Errors
     ///
