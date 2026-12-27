@@ -95,10 +95,10 @@ fn a_seat_session_decides_the_shares_and_nothing_else_does() {
         let origin = seat.origin();
         assert_eq!(
             (
-                origin.field.as_str(),
-                origin.line,
-                origin.column,
-                origin.in_project
+                origin.field(),
+                origin.line(),
+                origin.place().map(|at| at.column),
+                origin.in_project()
             ),
             (seat.block(), Some(line), Some(column), false),
             "{what}"
@@ -301,13 +301,17 @@ fn a_seat_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_the_s
         ] {
             let origin = &claim(&asked, id).origin;
             assert_eq!(
-                (origin.field.as_str(), origin.line, origin.column),
+                (
+                    origin.field(),
+                    origin.line(),
+                    origin.place().map(|at| at.column)
+                ),
                 (block, Some(line), Some(column)),
                 "{what}, {id}"
             );
         }
         for id in ["memory:logins/each", "memory:logins/account"] {
-            assert_eq!(claim(&asked, id).origin.line, None, "{what}, {id}");
+            assert_eq!(claim(&asked, id).origin.line(), None, "{what}, {id}");
         }
         // Each mended to what the machine was built with.
         for (id, mends) in [
@@ -347,9 +351,9 @@ fn the_seat_session_s_account_is_asked_what_every_login_together_holds() {
         // in the kiosk's page, on a line of its own after the page's.
         assert_eq!(
             (
-                held.origin.field.as_str(),
-                held.origin.line,
-                held.origin.column
+                held.origin.field(),
+                held.origin.line(),
+                held.origin.place().map(|at| at.column)
             ),
             (field, Some(line), Some(column)),
             "{what}"
@@ -504,7 +508,7 @@ fn every_service_that_must_survive_is_asked_what_is_kept_for_it_by_the_kernel() 
         assert!(check.contains(&bytes), "{bytes}: {check}");
     }
     assert_eq!(
-        claim(&asked, "memory:services/survivors").origin.line,
+        claim(&asked, "memory:services/survivors").origin.line(),
         Some(6)
     );
 }
@@ -563,7 +567,7 @@ fn without_a_seat_session_nothing_is_kept_and_nothing_swapped() {
     assert!(script(&asked, "memory:logins/swap").contains("memory.swap.max)\\\" = 0 ]"));
     let breaker = format!("{:?}", claim(&asked, "memory:logins/swap").breaker);
     assert!(breaker.contains("MemorySwapMax=0\""), "{breaker}");
-    assert_eq!(claim(&asked, "memory:logins/bounded").origin.line, None);
+    assert_eq!(claim(&asked, "memory:logins/bounded").origin.line(), None);
 }
 
 /// Verifies: REQ-MODULE-257, decision 0443 (5). Technique: partition -- a machine of no
