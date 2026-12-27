@@ -25,9 +25,6 @@ atomos-archive-decoder = { features = ["bzip2"], workspace = true }
 # A release unpacked by the workspace's one tar reader, under its bounds
 # against hostile input (decision 0135).
 atomos-archive-read = { workspace = true }
-# A pinned crate's checksum file, cargo's format, by its one writer
-# (decision 0200, R9-4).
-atomos-cargo = { workspace = true }
 # The protocol's digest, framed by its domain (the cryptography standard of
 # 2026-12-13).
 atomos-cryptography = { workspace = true }
