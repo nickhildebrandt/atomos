@@ -1229,6 +1229,10 @@ pub(super) mod tests {
     use crate::testing::failing_over::Wire;
     use crate::testing::qemu::{Asked, READ_AFTER};
 
+    /// What a scripted machine's daemon says at what happens to it -- a
+    /// line told, or its reset: nothing, or a line or several.
+    type Daemon = Box<dyn FnMut(&str) -> Option<String>>;
+
     /// The stand-in of every machine the harness asks ([`Asked`]): its
     /// daemon is a function of what happens to the machine -- each line it
     /// is told, and its reset -- which says what the machine says then, as
@@ -1245,7 +1249,7 @@ pub(super) mod tests {
         said: String,
         /// What it says at each line it is told and at its reset, given
         /// that line or `reset`: nothing, or a line or several.
-        daemon: Box<dyn FnMut(&str) -> Option<String>>,
+        daemon: Daemon,
         /// Each line it was told, and each thing done to it, in order.
         pub(in crate::testing) done: Vec<String>,
         /// How long a line told it is to be waited for, where a test holds
@@ -1278,7 +1282,7 @@ pub(super) mod tests {
         }
 
         /// One that has said that it booted, whose daemon is `daemon`.
-        fn by(daemon: Box<dyn FnMut(&str) -> Option<String>>) -> Self {
+        fn by(daemon: Daemon) -> Self {
             Self {
                 said: "[ 1.0] booted\n".to_owned(),
                 daemon,
@@ -1302,12 +1306,6 @@ pub(super) mod tests {
         /// And each of its answers taking `answering` of its time.
         pub(in crate::testing) fn answering_in(self, answering: Duration) -> Self {
             Self { answering, ..self }
-        }
-
-        /// And `more` said after its boot, before it is told anything.
-        pub(in crate::testing) fn having_said(mut self, more: &str) -> Self {
-            self.said.push_str(more);
-            self
         }
 
         /// `what` done to it, kept in order with what it was told.
