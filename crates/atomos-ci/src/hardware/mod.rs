@@ -220,6 +220,24 @@ pub const DIRECTORY: &str = "/run/atomos-hardware-harness";
 /// The program on the machine.
 pub const PROGRAM: &str = "/run/atomos-hardware-harness/atomos-hardware-harness";
 
+/// [`DIRECTORY`]'s mode: root's, and searched by everyone, listed by no one
+/// but root -- so that the person whose session a claim opens an app in may
+/// run [`PROGRAM`] by its exact path as herself, and reach nothing else
+/// there by a name she does not know. What is written there is root's
+/// alone ([`UMASK`]; the harness's own files, mode 0600).
+pub const DIRECTORY_MODE: &str = "0711";
+
+/// [`PROGRAM`]'s mode: root's, run by everyone -- the person's own side of
+/// an app opened as a launcher opens it runs it as her -- with no setuid
+/// bit and no capability: it runs with the rights of whoever runs it.
+pub const PROGRAM_MODE: &str = "0755";
+
+/// The file mode creation mask of the program's unit: every file systemd
+/// opens for its output and errors in [`DIRECTORY`] is 0600, and every
+/// directory it makes 0700, root's alone, which [`DIRECTORY_MODE`]'s
+/// search bit opens to no one by name.
+pub const UMASK: &str = "0077";
+
 /// The harness's name: the tag of what it writes to a machine's journal.
 pub const PACKAGE: &str = "atomos-hardware-harness";
 
@@ -1148,7 +1166,7 @@ fn asked_of(
     step(
         remote,
         CONNECT,
-        &["install", "-d", "-m", "0700", DIRECTORY],
+        &["install", "-d", "-m", DIRECTORY_MODE, DIRECTORY],
         None,
         STEP,
     )?;
@@ -1159,7 +1177,7 @@ fn asked_of(
     step(
         remote,
         CONNECT,
-        &["install", "-m", "0700", "/dev/stdin", PROGRAM],
+        &["install", "-m", PROGRAM_MODE, "/dev/stdin", PROGRAM],
         Some(&bytes),
         COPY,
     )?;
@@ -1172,12 +1190,14 @@ fn asked_of(
     let named = format!("--unit={unit}");
     let output = format!("--property=StandardOutput=file:{standard_output}");
     let errors = format!("--property=StandardError=file:{standard_error}");
+    let umask = format!("--property=UMask={UMASK}");
     let options = numbers.options();
     let mut words = vec![
         "systemd-run",
         "--quiet",
         named.as_str(),
         "--property=RemainAfterExit=yes",
+        umask.as_str(),
         output.as_str(),
         errors.as_str(),
         PROGRAM,

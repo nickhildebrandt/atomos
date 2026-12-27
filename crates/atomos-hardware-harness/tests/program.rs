@@ -165,3 +165,59 @@ fn a_capture_asked_of_a_laid_out_machine_answers_its_record() {
             .exists()
     );
 }
+
+/// Verifies: what the program writes in its directory on a machine is
+/// root's alone -- every file 0600, every directory 0700 -- so that the
+/// directory's mode, 0711 as `cargo xtask hardware` makes it, opens nothing
+/// to the person but the program by its exact path (decision 0263, the
+/// coordinator's ruling of 2026-12-27). Technique: scenario -- a capture
+/// that writes its archive there, the directory made as the controller
+/// makes it -- and an invariant over every entry written. Oracle: the
+/// modes stat(2) reads.
+#[test]
+fn every_file_the_program_writes_in_its_directory_is_root_s_alone() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let root = directory.path();
+    let place = root.join("run/atomos-hardware-harness");
+    std::fs::create_dir_all(&place).expect("its directory");
+    std::fs::set_permissions(&place, std::fs::Permissions::from_mode(0o711)).expect("its mode");
+    for (path, text) in [
+        ("proc/sys/kernel/hostname", "elitebook-7\n"),
+        ("sys/class/thermal/thermal_zone0/type", "x86_pkg_temp\n"),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("laid out");
+        std::fs::write(path, text).expect("laid out");
+    }
+    let out = Run::new(PROGRAM)
+        .args(["capture", "power", "--root"])
+        .args([root])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let mode = |path: &std::path::Path| {
+        std::fs::symlink_metadata(path)
+            .expect("written")
+            .permissions()
+            .mode()
+            & 0o7777
+    };
+    let mut open = vec![place.clone()];
+    let mut written = Vec::new();
+    while let Some(next) = open.pop() {
+        for entry in std::fs::read_dir(&next).expect("its directory read") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                assert_eq!(mode(&path), 0o700, "{}", path.display());
+                open.push(path.clone());
+            } else {
+                assert_eq!(mode(&path), 0o600, "{}", path.display());
+            }
+            written.push(path);
+        }
+    }
+    assert_eq!(written, [place.join("capture-power.tar")]);
+    assert_eq!(mode(&place), 0o711);
+}
