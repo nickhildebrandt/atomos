@@ -160,6 +160,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-app-id"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-app-profile"
+version = "0.1.0"
+dependencies = [
+ "atomos-app-id",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-yaml",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
@@ -589,6 +613,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "atomos-activation",
+ "atomos-app-id",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bluetooth",
@@ -979,6 +1004,7 @@ dependencies = [
 name = "atomos-console-host"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-console-model",
  "atomos-dbus",
  "atomos-error",
@@ -1763,6 +1789,7 @@ dependencies = [
 name = "atomos-hardware-harness"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-archive",
  "atomos-archive-read",
  "atomos-cryptography",
@@ -2278,6 +2305,8 @@ name = "atomos-modules"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-app-id",
+ "atomos-app-profile",
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-read",
@@ -2502,6 +2531,7 @@ dependencies = [
 name = "atomos-notifications"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-dbus",
  "atomos-directories",
  "atomos-error",
@@ -2721,6 +2751,7 @@ name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-app-id",
  "atomos-error",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2734,6 +2765,7 @@ dependencies = [
 name = "atomos-permissions"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-error",
  "atomos-peer",
  "atomos-systemd-client",
@@ -2901,6 +2933,7 @@ dependencies = [
 name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
+ "atomos-app-id",
  "atomos-dbus",
  "atomos-desktop-entry",
  "atomos-directories",
