@@ -22,32 +22,67 @@ const MAIL: &str = "tester@example.org";
 /// file. Made once for every test of a run.
 fn admitting() -> &'static str {
     static ADMITTING: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    ADMITTING.get_or_init(|| {
-        let key = PrivateKey::generate().expect("a key of the test's own");
-        let created = Day::today();
-        let record = Administrator {
-            name: "tester".to_owned(),
-            key: key.public().expect("its public half"),
-            created,
-            expires: created.years_later(1),
-        };
-        let signature = record
-            .admitted_by(&key, &Appointment::owner(MAIL))
-            .expect("signed")
-            .to_string();
-        let mut lines = format!(
-            "administrators:\n  - name: tester\n    mail: {MAIL}\n    key: {}\n    created: \
-             {created}\n    expires: {}\n    rights:\n      - right: full\n    admitted:\n      \
-             by: tester\n      signature: |\n",
-            record.key, record.expires
-        );
-        for line in signature.lines() {
-            lines.push_str("        ");
-            lines.push_str(line);
-            lines.push('\n');
-        }
-        lines
-    })
+    ADMITTING.get_or_init(|| owner(&PrivateKey::generate().expect("a key of the test's own")))
+}
+
+/// The lines that admit `tester` at [`MAIL`] with `key`, which admitted
+/// itself as the project's owner, from today for a year.
+fn owner(key: &PrivateKey) -> String {
+    let created = Day::today();
+    let record = Administrator {
+        name: "tester".to_owned(),
+        key: key.public().expect("its public half"),
+        created,
+        expires: created.years_later(1),
+    };
+    let signature = record
+        .admitted_by(key, &Appointment::owner(MAIL))
+        .expect("signed")
+        .to_string();
+    format!(
+        "administrators:\n  - name: tester\n    mail: {MAIL}\n    key: {}\n    created: \
+         {created}\n    expires: {}\n    rights:\n      - right: full\n    admitted:\n      \
+         by: tester\n      signature: |\n{}",
+        record.key,
+        record.expires,
+        indented(&signature, 8)
+    )
+}
+
+/// The lines that admit `tester` as [`admitting`] does, and the recovery
+/// key of the project `scope`, vouched for by them today -- as `atomos init`
+/// writes both into a new project's file -- with the recovery key's public
+/// half: an Ed25519 key of the test's own, which is all the project's file
+/// holds of one. Made anew for each call.
+pub(crate) fn admitting_with_a_recovery_key(
+    scope: &str,
+) -> (String, atomos_vault::administrator::PublicKey) {
+    let key = PrivateKey::generate().expect("a key of the test's own");
+    let recovery = atomos_vault::administrator::Recovery {
+        key: PrivateKey::generate()
+            .expect("a recovery key of the test's own")
+            .public()
+            .expect("its public half"),
+        created: Day::today(),
+        scope: scope.to_owned(),
+    };
+    let signature = recovery.made_by(&key).expect("signed").to_string();
+    let lines = format!(
+        "{}recovery:\n  key: {}\n  created: {}\n  scope: {scope}\n  made:\n    by: tester\n    \
+         signature: |\n{}",
+        owner(&key),
+        recovery.key,
+        recovery.created,
+        indented(&signature, 6)
+    );
+    (lines, recovery.key)
+}
+
+/// `text`, each of its lines indented by `by` spaces.
+fn indented(text: &str, by: usize) -> String {
+    text.lines()
+        .map(|line| " ".repeat(by) + line + "\n")
+        .collect()
 }
 
 /// The lines that admit two administrators: `tester`, who admitted

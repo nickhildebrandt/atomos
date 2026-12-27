@@ -62,6 +62,17 @@ allowances:
     because: the instruments' firmware server, which a feed listed once by mistake
     networks: [berlin-office, vienna-office, zurich-office]
 
+# Findings raised at this file's lines, for every machine of the project,
+# each with why it is right anyway; what a machine's own lines raise, its
+# file acknowledges. The gateways the TPM opens would have their unlock key
+# escrowed to the project's recovery key, which `atomos init` makes with the
+# first administrator -- an example has none, and a project made from it
+# makes its own.
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 858706fb4cf253f1e50e10af3e0baac002eb63bef8273648f57b7a3124053c54
+    because: "remove when copying: `atomos init` makes your project's recovery key"
+
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
