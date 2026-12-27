@@ -7,6 +7,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use atomos_clocks_model::alarm::Identifiers;
 use atomos_clocks_model::locale::Words;
 use atomos_system_clock::{Period, SystemClock, Wall};
 use glib::prelude::*;
@@ -32,6 +33,9 @@ pub struct Clock {
     pub(super) system: RefCell<SystemClock>,
     /// The locale's words.
     pub(super) words: OnceCell<Words>,
+    /// The identifiers of what is made on the clock: alarms, timers and
+    /// stopwatches.
+    pub(super) identifiers: OnceCell<Identifiers>,
 }
 
 impl Default for Clock {
@@ -48,6 +52,7 @@ impl Default for Clock {
                 drop,
             )),
             words: OnceCell::new(),
+            identifiers: OnceCell::new(),
         }
     }
 }
