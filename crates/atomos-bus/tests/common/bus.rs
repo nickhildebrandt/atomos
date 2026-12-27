@@ -8,7 +8,8 @@
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
-use atomos_bus::broker::{Limits, Monitoring, Options, Ownership, Unlisted};
+use atomos_bus::broker::{Limits, Monitoring, Options};
+use atomos_bus_policy::{Ownership, Unlisted};
 use atomos_dbus::authentication::Guid;
 use atomos_testkit::timeout::Timeout;
 
