@@ -42,17 +42,8 @@ msgstr "Мрежа"
 msgid "Control how you connect to the Internet"
 msgstr "Управљајте начином повезивања на интернет"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Мрежа;ИП;ЛАН;Посредник;ВАН;Широкопојасна веза;Модем;Блутут;ВПН;ДНС;mreža;ip;lan;posrednik;van;širokopojasna veza;modem;blutut;vpn;dns;mreza;sirokopojasna veza;"
-
-msgid "Bluetooth"
-msgstr "Блутут"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Укључите или искључите блутут и повежите ваше уређаје"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "дељење;блутут;обекс;share;sharing;bluetooth;obex;deljenje;blutut;obeks;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;Мрежа;ИП;ЛАН;Посредник;ВАН;Широкопојасна веза;Модем;ВПН;ДНС;mreža;ip;lan;posrednik;van;širokopojasna veza;modem;vpn;dns;mreza;sirokopojasna veza;"
 
 msgid "Displays"
 msgstr "Екрани"
@@ -71,8 +62,8 @@ msgstr "Звук"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Промена нивоа звука, улаза, излаза и звукова упозорења"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Картица;Микрофон;Јачина звука;Избледи;Равнотежа;Блутут;Слушалице са микрофоном;Звук;Излаз;Улаз;Kartica;Mikrofon;Jačina zvuka;Izbledi;Ravnoteža;Blutut;Slušalice sa mikrofonom;Zvuk;Izlaz;Ulaz;Jacina zvuka;Ravnoteza;Slusalice sa mikrofonom;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;Картица;Микрофон;Јачина звука;Избледи;Равнотежа;Слушалице са микрофоном;Звук;Излаз;Улаз;Kartica;Mikrofon;Jačina zvuka;Izbledi;Ravnoteža;Slušalice sa mikrofonom;Zvuk;Izlaz;Ulaz;Jacina zvuka;Ravnoteza;Slusalice sa mikrofonom;"
 
 msgid "Power"
 msgstr "Напајање"
@@ -422,36 +413,6 @@ msgstr "_Назив"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Поставља конфигурација система или услуга идентитета организације"
-
-msgid "No Bluetooth Found"
-msgstr "Није пронађен блутут"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Убаците УСБ блутут уређај за коришћење блутута"
-
-msgid "Bluetooth Turned Off"
-msgstr "Блутут је угашен"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Укључите да бисте повезали уређаје"
-
-msgid "Devices"
-msgstr "Уређаји"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Тражим уређаје…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Није повезан"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Није подешен"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

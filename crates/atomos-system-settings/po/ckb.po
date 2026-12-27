@@ -42,17 +42,8 @@ msgstr "ڕایەڵە"
 msgid "Control how you connect to the Internet"
 msgstr ""
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 msgstr ""
-
-msgid "Bluetooth"
-msgstr "بلووتووس"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "بلووتووس هەڵبکە و بیکوژێنەوە و ئامێرەکانت پەیوەست بکە"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "هاوبەشیبکە;هاوبەشیدەکات;بلووتووس;بەربەست;"
 
 msgid "Displays"
 msgstr "پیشاندەرەکان"
@@ -69,8 +60,8 @@ msgstr "دەنگ"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "گۆڕینی ئاستی دەنگ، تێخستن، دەرخستن، ودەنگی ئاگادارکردنەوە"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
 
 msgid "Power"
 msgstr "وزە"
@@ -411,32 +402,6 @@ msgid "_Name"
 msgstr "_ناو"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "بلووتووس نەدۆزرایەوە"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "بلووتووس کوژاوەتەو"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "ئامێرەکان"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

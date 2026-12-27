@@ -12,8 +12,7 @@
 //!   PulseAudio's protocol (`pipewire-pulse`) and ALSA's default device
 //!   (`pipewire-alsa`). atomos lays no other sound server; a project's own
 //!   package list could still add one, which no check refuses or warns of
-//!   yet: that is `validate`'s, as the risk analysis decides (M22.147). The
-//!   bluetooth family WirePlumber will need for headsets is M22.20's to add.
+//!   yet: that is `validate`'s, as the risk analysis decides (M22.147).
 //! - **Realtime scheduling granted, not taken**: Debian's `pipewire` group
 //!   with a realtime priority limit of 95 would hand that limit to every
 //!   program of every person in it. atomos's one realtime mechanism is the
@@ -136,7 +135,6 @@ pub const SOUND_SERVICES: [UserDaemon<'static>; 3] = [
         because: &[
             "WirePlumber, PipeWire's session manager, finds the devices as udev announces them",
             "(AF_NETLINK) and keeps the person's choices of devices and volumes in its state.",
-            "Bluetooth headsets, and the family they need, are M22.20's to add.",
         ],
         families: &[AddressFamily::Unix, AddressFamily::Netlink],
         state: Some("wireplumber"),

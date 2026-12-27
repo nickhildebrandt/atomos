@@ -42,17 +42,8 @@ msgstr "Şəbəkə"
 msgid "Control how you connect to the Internet"
 msgstr "İnternetə necə qoşulduğunuzu idarə edin"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Şəbəkə;Genişzolaqlı;İnternet;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetooth-u açıb-söndürün və cihazlarınızı qoşun"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "paylaş;paylaşma;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;Şəbəkə;Genişzolaqlı;İnternet;"
 
 msgid "Displays"
 msgstr "Ekranlar"
@@ -71,8 +62,8 @@ msgstr "Səs"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Səs səviyyələrini, giriş və çıxış cihazlarını, eləcə də xəbərdarlıq səslərini dəyişin"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kart;Mikrofon;Səs;Solğunluq;Balans;Bluetooth;Mikrofonlu qulaqlıq;Səs;Çıxış;Giriş;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kart;Mikrofon;Səs;Solğunluq;Balans;Mikrofonlu qulaqlıq;Səs;Çıxış;Giriş;"
 
 msgid "Power"
 msgstr "Enerji"
@@ -422,36 +413,6 @@ msgstr "_Ad"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Sistem konfiqurasiyası və ya təşkilatın kimlik xidməti tərəfindən təyin edilib"
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth tapılmadı"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Bluetooth-dan istifadə etmək üçün çeviricini cihaza qoşun"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth söndürülüb"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Cihazları qoşmaq üçün yandırın"
-
-msgid "Devices"
-msgstr "Cihazlar"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Qurğular axtarılır…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Bağlantı kəsilib"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Qurulmayıb"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
