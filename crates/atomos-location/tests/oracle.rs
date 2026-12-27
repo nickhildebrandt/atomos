@@ -46,7 +46,7 @@ fn callers_of(directory: &Path) -> Roots {
     let uid = own_uid();
     let group = group_of(
         uid,
-        &UserUnit {
+        &UserUnit::Manager {
             slice: atomos_location::program::SLICE,
             name: "varlinkctl.service",
         },

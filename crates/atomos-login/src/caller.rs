@@ -64,18 +64,13 @@
 //! which of its processes speaks for the greeter -- falls away: the
 //! compositor no longer connects for anybody, and starts no program.
 
-use atomos_peer::{Role, Rule, SessionKind};
+use atomos_peer::{DESKTOP_SESSION, Role, Rule};
 
 use crate::people::Account;
 
 /// The greeter's account, a service user of its own (CONTRIBUTING §12b).
 pub const GREETER_ACCOUNT: &str = "atomos-greeter";
 
-/// A person's desktop sessions.
-pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
-    class: "user",
-    service: "atomos-desktop",
-};
 
 /// The user whose processes are answered as [`Caller::Root`]: root's.
 pub const ROOT: u32 = 0;
