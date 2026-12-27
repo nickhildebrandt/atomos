@@ -763,7 +763,7 @@ pub const ROWS: [Row; 93] = [
                 claims: &[
                     Claim("storage:encrypted/"),
                     Claim("storage:key_not_on_disk/"),
-                    Claim("vault:sealed_in_full/tpm"),
+                    Claim("vault:sealed/tpm"),
                 ],
             },
             gap: "Lost mode, locking a device reported lost, is not built, and pool encryption \
@@ -1300,7 +1300,7 @@ pub const ROWS: [Row; 93] = [
                     Claim("traffic:encrypted"),
                     Claim("storage:encrypted/"),
                     Claim("ssh:audited/"),
-                    Claim("vault:sealed_in_full/tpm"),
+                    Claim("vault:sealed/tpm"),
                 ],
             },
             gap: "The composite post-quantum signature the standard requires is not built; \
