@@ -31,7 +31,7 @@
 //! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272) |
 //! | TCP flags no stack sends, dropped in `early` | A scan's or a flood's, before the tracker looks them up |
 //! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-connection-table` writes for the table it sizes |
-//! | `tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack`, in `early_output`, for each port the SYN proxy answers | The proxy's own answer, a SYN-ACK of no window that no listener sends, kept from the tracker as the SYN it answers was: tracked, it meets the entry a client's earlier connection from the same port left, closed, whose offsets shift the cookie, and the client is never handed on (measurement 0354) |
+//! | `tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack tcp window set 1`, in `early_output`, for each port the SYN proxy answers | The proxy's own answer, a SYN-ACK of no window that no listener sends, kept from the tracker as the SYN it answers was: tracked, it meets the entry a client's earlier connection from the same port left, closed, whose offsets shift the cookie, and the client is never handed on (measurement 0354). And given a window of one byte: a client that speaks first and lost its handshake ACK, or whose SYN the proxy sends the server was lost, sends a byte there, which carries its cookie as the proxy checks it, and is handed on, where at none it hangs (measurement 0354, section 6) |
 //! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table. Each sender's handshakes are counted by what the datagram carries (`@th,64,32 0x1000000`, an initiation), since no new conversation can be told of an untracked port; `WireGuard`'s own limiter stays behind it |
 //! | `ct timeout set "translated"`, in `translation` before each `masquerade`: after the tracker, which a timeout object needs | A connection this machine translates is remembered idle for 2 h 4 min (RFC 5382); every other for the kernel's five days |
 //! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
@@ -112,6 +112,7 @@
 //! [`crate::apt`]). A configuration that never mentions a firewall still gets
 //! one, which is what "always on" means.
 
+mod cluster;
 mod proof;
 mod reach;
 mod resolver;
@@ -119,7 +120,7 @@ mod resolver;
 use std::fmt::Write as _;
 
 use atomos_composition::{Resource, ResourceKind};
-use atomos_config::filtering::{self, WINDOW_SCALE};
+use atomos_config::filtering::{self, PROXIED_WINDOW, WINDOW_SCALE};
 use atomos_config::layers::Layer;
 use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
@@ -141,6 +142,9 @@ use crate::apt::{self, Request};
 use crate::networkmanager;
 use crate::systemd::{self, Changed, Stage};
 use crate::systemfile::{self, SystemFile};
+use cluster::{
+    PODS_BRIDGE, PODS_OWN, PODS_PREFIX, pods, pods_crossings, pods_forwarding, pods_to_their_member,
+};
 use reach::Reach;
 
 /// The name the configuration and the build log use.
@@ -1406,22 +1410,30 @@ fn early_output(config: &Config) -> String {
              \t\t# from the same port left, closed and still remembered, which\n\
              \t\t# shifts its sequence number and timestamp by that connection's\n\
              \t\t# offsets: the cookie the client answers is no longer the\n\
-             \t\t# proxy's, and the client is never handed on (measurement 0354)."
+             \t\t# proxy's, and the client is never handed on (measurement 0354).\n\
+             \t\t# Then given a window of one byte, which the match has read as\n\
+             \t\t# none before: a client that speaks first and lost its\n\
+             \t\t# handshake ACK, or whose SYN the proxy sends the server was\n\
+             \t\t# lost, has room to send a byte, which carries its cookie as\n\
+             \t\t# the proxy checks it, and is handed on; at none it probes one\n\
+             \t\t# below and hangs for good (measurement 0354, section 6)."
         );
     }
     for port in ports {
         let _ = writeln!(
             out,
-            "\t\tmeta nfproto ipv4 tcp sport {port} {PROXY_SYN_ACK} notrack"
+            "\t\tmeta nfproto ipv4 tcp sport {port} {PROXY_SYN_ACK} notrack tcp window set \
+             {PROXIED_WINDOW}"
         );
     }
     out.push_str("\t}\n");
     out
 }
 
-/// What the SYN proxy's answer to a SYN is, exactly: a SYN-ACK whose
-/// window is none (`synproxy_send_client_synack` announces none until the
-/// server's connection exists), which no listener's is.
+/// What the SYN proxy's answer to a SYN is, exactly, as the kernel sends it:
+/// a SYN-ACK whose window is none (`synproxy_send_client_synack` announces
+/// none until the server's connection exists), which no listener's is. The
+/// rule that reads it gives it [`PROXIED_WINDOW`] after.
 const PROXY_SYN_ACK: &str = "tcp flags & (fin|syn|rst|ack) == syn|ack tcp window 0";
 
 /// The chain that routes what this machine sends from its address on one
@@ -2153,85 +2165,6 @@ fn arrival(config: &Config) -> String {
     out
 }
 
-/// The bridge k3s's pods are on, a member of a cluster's: flannel's.
-const PODS_BRIDGE: &str = "cni0";
-
-/// The tunnel the pods' packets cross between members by: flannel's
-/// `wireguard-native` backend's interface, of the name flannel gives it.
-const PODS_TUNNEL: &str = "flannel-wg";
-
-/// The interfaces a pod's packet to another pod crosses a member by, each
-/// as the ruleset names it, and the pairs a pod's packet goes in and out
-/// by: in on its bridge, its own interface -- a frame bridged from it -- or
-/// the tunnel, and out by any of them alike (decision 0148).
-fn pods_crossings() -> Vec<(Vec<String>, Vec<String>)> {
-    let exact = vec![PODS_BRIDGE.to_owned(), PODS_TUNNEL.to_owned()];
-    let own = vec![format!("{PODS_PREFIX}*")];
-    let mut out = Vec::new();
-    for from in [&exact, &own] {
-        for to in [&exact, &own] {
-            out.push((from.clone(), to.clone()));
-        }
-    }
-    out
-}
-
-/// What the names of the interfaces k3s's pods are on begin with, one each,
-/// which nftables matches with a `*` after it: every interface so named is
-/// a pod's, as the configuration names none so.
-const PODS_PREFIX: &str = atomos_config::project::POD_INTERFACE_PREFIX;
-
-/// The pods' addresses, as the ruleset says them.
-const POD_RANGE: &str = atomos_config::project::POD_RANGE;
-
-/// The set of the addresses this member's own pods send from, which k3s's
-/// unit fills ([`atomos_node::pods`]).
-const PODS_OWN: &str = atomos_node::pods::SET;
-
-/// What every load of a member's ruleset includes after its table: the
-/// set's element as k3s's unit last wrote it -- nothing before k3s's first
-/// start, when no pod exists to send. None for any other machine.
-fn pods(config: &Config) -> String {
-    if config.cluster.is_none() {
-        return String::new();
-    }
-    format!(
-        "\n# The addresses this member's own pods send from, as k3s's unit last\n\
-         # wrote them (decision 0148); none before its first start.\n\
-         include \"{}/*.nft\"\n",
-        atomos_node::pods::DIRECTORY
-    )
-}
-
-/// What a member of a cluster's pods ask of the member itself, on its
-/// address on the cluster's network, as their packet arrives on their
-/// bridge -- where the address is no local one of the bridge's, and the
-/// check after it would drop the packet: its API server (decision 0148),
-/// which the cluster's service address is translated to, and its resolver,
-/// where it runs one (roadmap M5.245), which the kubelet tells them of.
-/// Nothing for any other machine.
-fn pods_to_their_member(config: &Config) -> String {
-    let Some(cluster) = &config.cluster else {
-        return String::new();
-    };
-    let mut out = format!(
-        "\t\t# The cluster {}'s pods, to this member's API server.\n\
-         \t\tiifname \"{PODS_BRIDGE}\" ip saddr {POD_RANGE} ip daddr {} tcp dport {} accept\n",
-        cluster.name,
-        cluster.address,
-        atomos_config::project::API_PORT
-    );
-    if let Some(address) = config.pods_resolver() {
-        let _ = writeln!(
-            out,
-            "\t\t# And to its resolver, which the kubelet tells them of.\n\
-             \t\tiifname \"{PODS_BRIDGE}\" ip saddr {POD_RANGE} ip daddr {address} meta l4proto \
-             {{ tcp, udp }} th dport 53 accept"
-        );
-    }
-    out
-}
-
 /// The interfaces a network is on this machine: its own, and the tunnel
 /// beside it where a `WireGuard` access joins it -- whose peers are the
 /// network's clients, and so reach what the wire's clients reach (Q-017,
@@ -2785,55 +2718,6 @@ fn links_forwarding(config: &Config, out: &mut String) {
                 "\t\tiifname \"{own}\" oifname \"{}\" ip daddr {{ {theirs} }} accept\n\
                  \t\tiifname \"{}\" oifname \"{own}\" ip saddr {{ {theirs} }} accept",
                 link.name, link.name
-            );
-        }
-    }
-}
-
-/// What a member of a cluster (decision 0148) forwards, written to `out`:
-/// its pods reach each other -- on this machine, across its bridge, and on
-/// the others, through the pods' tunnel -- and the API servers of the other
-/// members, which a pod asks by the cluster's own service address. Nothing
-/// else: where else a pod may go is a policy of the cluster's (roadmap
-/// M5.13). Nothing for a machine of no cluster.
-fn pods_forwarding(config: &Config, out: &mut String) {
-    if let Some(cluster) = &config.cluster {
-        let others: Vec<&str> = cluster
-            .others(config.name.value.as_reference())
-            .map(|member| member.address.as_str())
-            .collect();
-        // Across the pods' interfaces alone -- their bridge, their own and
-        // their tunnel -- each pair its rule: a pattern in an anonymous set
-        // is no form every nft of a member reads.
-        let said = |names: &[String]| match names {
-            [one] => format!("\"{one}\""),
-            several => {
-                let several: Vec<&str> = several.iter().map(String::as_str).collect();
-                named(&several)
-            }
-        };
-        let _ = writeln!(
-            out,
-            "\n\t\t# The cluster {}'s pods, to each other.",
-            cluster.name
-        );
-        for (from, to) in pods_crossings() {
-            let _ = writeln!(
-                out,
-                "\t\tiifname {} oifname {} ip saddr {POD_RANGE} ip daddr {POD_RANGE} accept",
-                said(&from),
-                said(&to)
-            );
-        }
-        if !others.is_empty() {
-            let _ = writeln!(
-                out,
-                "\t\t# And to the other members' API servers.\n\
-                 \t\tiifname \"{PODS_BRIDGE}\" oifname \"{}\" ip saddr {POD_RANGE} ip daddr {{ {} }} \
-                 tcp dport {} accept",
-                cluster.network,
-                others.join(", "),
-                atomos_config::project::API_PORT
             );
         }
     }

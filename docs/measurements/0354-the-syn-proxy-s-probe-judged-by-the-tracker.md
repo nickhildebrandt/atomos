@@ -31,6 +31,17 @@ client the proxy answered whose next packet to the server is lost is never
 handed on. A report to netfilter is drafted and not yet sent -- the owner
 decides on sending it -- and whether mainline mends it already was not
 checked (section 5).
+**Amended 2026-12-26 (synproxywindow, roadmap M4.205, REQ-FIREWALL-215):**
+the ruleset softens the kernel's part after all: the proxy's answer is
+given a window of one byte, so that **a client that speaks first** whose
+handshake ACK or whose SYN to the server is lost is handed on at its probe
+timer -- in a lab of 10,000 clients a cell, none hung where 104 did at
+0.5 % loss. What stays is **a client that waits for the server to speak
+first** and whose handshake ACK, or whose SYN to the server, is lost,
+which no ruleset can reach (section 6). Mainline was read since, by the
+study synproxytrace: neither mainline (7.4-rc) nor linux-6.12.y (6.12.123)
+changes the window, the probe's cookie check or the tracking of the
+SYN-ACK.
 
 ## The runs
 
@@ -297,3 +308,150 @@ listener in place of the proxy are traced in a block of their own
 | again48 | mended, the breaker asserting a refused cookie | atomos-build11 | 48 | 100 of the reuse oracle | 100 at that assertion, each `second connected, not greeted`, `cookie_valid 1`, `cookie_invalid 0`, the mended half green | -- |
 | final16 | as handed over | atomos-build11 | 16 | 300 of the claim and 300 of the reuse oracle | 0 | asserted per run |
 | final48 | as handed over | atomos-build11 | 48 | 300 of the claim and 300 of the reuse oracle | 0 | asserted per run |
+
+## 6. The window of one byte
+
+**Amended 2026-12-26 (synproxywindow, roadmap M4.205, REQ-FIREWALL-215;
+the study synproxytrace).** Section 5's "only the kernel can mend it" does
+not hold for a client that speaks first. The kernel checks a probe's
+cookie against SEG.SEQ - 1, which is to be the SYN's: a zero-window probe
+is sent at SND.UNA - 1, the SYN's own, and fails, but a segment that
+carries data is sent at SND.UNA, one above the SYN's, and passes. A client
+may send one byte of data where its window is one: Linux's probe timer
+then sends that byte
+(`tcp_write_wakeup` sends data where the window holds it, a probe only
+where it does not), a BSD-derived client (macOS, iOS) sends its first byte
+at once behind its ACK, its silly-window avoidance sending
+`len >= max_sndwnd / 2`, and so does a sender of RFC 1122's rule (section
+4.2.3.4: a fraction of the largest window seen). The proxy checks that
+byte's cookie as a handshake's, hands the client on, and consumes the
+segment, which the client sends again. So the ruleset's rule in
+`early_output` writes the window after it reads it:
+
+```nft
+meta nfproto ipv4 tcp sport <port> tcp flags & (fin|syn|rst|ack) == syn|ack tcp window 0 notrack tcp window set 1
+```
+
+The match still reads the kernel's 0, which no listener sends; the write
+comes after it, in the same rule, so a port's answer is still one rule
+(decision 0309, amended, models the write and refuses a read of the window
+after it on what the machine sends). The 6.12.y change "nft_synproxy: only
+handle pure SYN and ACK packets" (6.12.122) still takes a data segment
+with ACK and PSH, so this holds on the kernel atomos ships. Every cookie is
+still checked; a client may send one byte before it, which the proxy
+consumes.
+
+**The study's lab** (synproxytrace, 2026-12-26, on atomos-build18: a QEMU
+guest of Debian's generic kernel 6.12.122+deb13-amd64, its network
+namespaces the topology, a path of 10 ms that loses p each way, the
+server leg as lossy; every SYN answered by the proxy, as above a flood's
+threshold; Python asyncio clients, 200 at once, 10,000 a cell, "hung" =
+connected and no first byte in 30 s; records and scripts in
+`~/tcc/offload-logs/synproxytrace-lab/`):
+
+| window | client | hung at 0 / 0.5 / 2 % loss | one packet lost once, three tries each |
+| --- | --- | --- | --- |
+| 0 (before) | speaks first, its request in one write | 0 / 104 / 384 | hung, every try, its probes refused |
+| 0 (before) | speaks first, its first byte alone | 0 / 97 / 350 | -- |
+| 0 (before) | waits for the server's greeting | 0 / 95 / 388 | hung, every try |
+| 1 | speaks first, its request in one write | 0 / 0 / 0 | first byte after 0.280-0.287 s, one cookie checked, none refused |
+| 1 | speaks first, its first byte alone | 0 / 0 (1 reset) / 0 (1 reset) | -- |
+| 1 | waits for the server's greeting | 0 / 104 / 396 | hung, every try |
+| 1,380 (a segment) | speaks first, its first byte alone | 0 (1 reset) / 1 (160 resets) / 17 (560 resets) | -- |
+
+- **Why one byte and not a segment.** At a window of a segment the client
+  sends its whole request behind its ACK, which races its own hand-on: the
+  resets of the last row.
+- **The one reset at a window of one byte.** One client writing its first
+  byte alone was reset at 0.5 % loss, and one at 2 %, of 10,000 each: a
+  `ConnectionResetError` 23 and 21 ms after it began, about a round trip
+  after its connect, the client's `TcpEstabResets` 1 in each cell, and no
+  cookie refused (the raw records, `runs/ttfb1/raw/`). The segment's 160
+  resets at 0.5 % fell at a median of 24 ms after their clients began. So
+  the likely cause is the same race at one byte: the byte, sent right
+  behind the ACK, checked as the handshake once more, and the proxy's
+  second hand-on resetting the first. It was not traced -- synproxytrace's
+  report leaves these two resets untraced -- so the cause is not known. A
+  client writing its first byte alone is handed on, but for this reset,
+  which it sees as an error at once, not as a hang: 2 of 20,000 in the lab.
+- **The price.** Linux bounds a segment by half the largest window it has
+  seen, so a client that writes before the window update cuts that first
+  write into small segments (12 against 6 a connection): one client at a
+  time, 31 ms to the first byte against 31; 200 at once, 4 to 9 ms more at
+  the median. Only during a flood -- below the threshold the listener
+  answers -- and only the first write.
+- **Processor time** at a million SYNs a second: 4.99 to 6.05 cores against
+  4.87 to 5.45 at window 0, the runs overlapping; no difference resolved.
+- **Why 0.28 s.** The lab's 200 ms least retransmission timeout and its
+  10 ms path; on the internet it is the client's own timeout, backed off if
+  the byte is lost too.
+
+**What no ruleset mends.** A client that waits for the server to speak
+first -- SMTP, IMAP, POP3, FTP -- sends nothing after its ACK, so no later
+packet can carry its cookie: RFC 4987, section 3.6, "When a
+handshake-completing ACK from the initiator is lost, the passive side's
+application layer never is notified of the connection's existence". It
+hangs during a flood until it gives up, as with every SYN-cookie scheme --
+the listener's own cookies too. Where the proxy's SYN to the server is
+lost, such a client hangs as well: the proxy sends that SYN once, and the
+client sends nothing that would make it send it again. A kernel could mend
+the second with a timer of its own on that SYN, and the first only for a
+client that sends keep-alives (Linux's default: after two hours of
+silence), checking their cookie against the SYN's sequence number; no
+ruleset can mend either.
+
+**This block's own runs** (synproxywindow, 2026-12-26, on atomos-build16,
+its load two a core at the start): the oracle
+`a_client_that_speaks_first_is_handed_on_when_a_packet_of_its_handshake_is_lost`
+-- in namespaces, every SYN proxied, one packet lost once by a netdev rule
+that counts it: the handshake's ACK, or the proxy's SYN to the server; a
+client writing its 517 bytes at once, and one writing its first byte
+alone; each with the write and without it -- ran 100 times, 16 at once,
+in 6 min 12 s: 100 green, each run 45 to 65 s. So 400 planted losses with
+the window of one byte, each answered with no cookie refused, and 400
+without it, each unanswered in 10 s with its probes refused.
+
+**This block's lab** (synproxywindow, 2026-12-26 19:14-20:04, the study's
+lab carried on, on atomos-build10 and atomos-build14, Debian's generic
+kernel 6.12.122 in a QEMU guest; records and scripts in
+`~/tcc/offload-logs/synproxywindow-lab/`):
+
+- **A client's own MSS after a recovery** (`ip route ... advmss`, every
+  SYN captured with it; a Linux client that speaks first, three tries a
+  cell, no loss, the handshake ACK lost, the server's SYN lost): at window
+  1 the server is handed the cookie table's step at or below the client's
+  own MSS in all 54 tries, as without a loss -- 536, 1300, 1440 and 1460 each
+  its own; 1,000 gives 536 and 1,400 gives 1300. At window 0 a client below
+  1460 whose server SYN was lost is handed on with the next larger step
+  (536 to 1300, 1300 to 1440, 1440 to 1460), so that the server sends it
+  segments larger than it announced, which a narrower path loses; at 1460
+  it hangs, and a lost handshake ACK hangs every MSS. The one byte mends
+  that too: the byte carries the cookie at the SYN's own number.
+- **A sender of RFC 1122's rule** (a raw-socket client: RFC 1122's
+  `Fs = 1/2`, RFC 6298's least timeout of one second, a zero-window probe
+  carrying an octet of data; and a variant with a least timeout of 300 ms
+  and resending once later data is acknowledged selectively, as recent
+  Windows is described, not checked against Windows itself): it never hung,
+  at either window -- at window 0 its probe carries an octet, at the SYN's
+  number plus one. But at window 1 it sends its first byte right behind its
+  ACK, and where both reach the machine in one batch, the proxy checks the
+  byte as a handshake again, sends the server a second SYN and drops the
+  byte: the client gets its answer only once its timeout sends the byte
+  again. Without any loss, a request written at once: the first byte after
+  1.03 s against 0.04 s, 10 of 10 one at a time, 989 of 1,000 50 at once; with 50 us to 2 ms between ACK and write,
+  0 of 70 one at a time, but 166 to 385 of 1,000 clients 50 at once,
+  100 us apart, on a host at a load of four a core (Linux's own clients
+  lost it too, 76 of 1,000, and sent it again on their selective
+  acknowledgement with no timeout seen). 1,000 clients, 50 at once, the request written at once, the
+  first byte p50 / p99: 1,022 / 1,036 ms at window 1 against 34 / 48 at 0,
+  without loss; the variant 47 / 63 against 34 / 45. Of 18,000 clients at
+  window 1 none hung; at window 0 Linux's clients hung 10 and 30 of 1,000 at
+  0.5 and 2 % loss.
+- **So the price of the one byte** is, during a flood and for the first
+  write alone: a Linux client's first write cut into small segments,
+  milliseconds; a sender of RFC 1122's strict rule a retransmission
+  timeout, up to a second, where its byte races its own ACK; one with a
+  later timer tens of milliseconds. Against it every client that speaks
+  first and loses one packet of its handshake is handed on, with its own
+  MSS.
+
