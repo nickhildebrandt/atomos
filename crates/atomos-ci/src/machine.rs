@@ -166,15 +166,18 @@ pub fn group_limit(root: &Path, cgroup: &str) -> Option<u64> {
     }
 }
 
-/// The key of the machine the kernel names `name`: the name, in lower case
-/// as host names compare, where it is an LDH name by the one rule of one
-/// ([`atomos_dns::name::is_ldh_name`]: a kernel's host name is often one
-/// label, which the domain completes, and may be a number) -- and so one
+/// The key of the machine the kernel names `name`: the name normalised
+/// ([`atomos_dns::name::Name::normalised`], in lower case as host names
+/// compare), where it is an LDH name by the one rule of one
+/// ([`atomos_dns::name::host`]: a kernel's host name is often one label,
+/// which the domain completes, and may be a number) -- and so one
 /// directory's name, never `.`, `..` or a path.
 #[must_use]
 pub fn key(name: &str) -> Option<String> {
     let name = name.trim_end_matches('\n');
-    atomos_dns::name::is_ldh_name(name).then(|| name.to_ascii_lowercase())
+    atomos_dns::name::host(name)
+        .ok()
+        .map(|name| name.normalised())
 }
 
 /// Where the kernel says what a machine has: its files.
@@ -328,37 +331,17 @@ mod tests {
 
     #[test]
     fn the_key_is_the_host_name_and_never_a_path() {
+        // The host name's rule is DNS's, whose own tests hold its every
+        // edge; here, what the key adds: the kernel's newline taken off,
+        // the name in lower case, a number taken as the one label a kernel
+        // may be named, and never a path.
         assert_eq!(key("atomos-build5\n").as_deref(), Some("atomos-build5"));
         assert_eq!(
             key("Builder.Example.Org").as_deref(),
             Some("builder.example.org")
         );
-        assert_eq!(key(&"a".repeat(63)).map(|key| key.len()), Some(63));
-        // A kernel's host name is often one label, and may be a number.
         assert_eq!(key("1234").as_deref(), Some("1234"));
-        let longest = [
-            "a".repeat(63),
-            "b".repeat(63),
-            "c".repeat(63),
-            "d".repeat(61),
-        ]
-        .join(".");
-        assert_eq!(key(&longest).map(|key| key.len()), Some(253));
-        for wrong in [
-            "",
-            ".",
-            "..",
-            "a/b",
-            "../up",
-            "-lead",
-            "trail-",
-            "two..dots",
-            "under_score",
-            "space d",
-            "\u{e9}t\u{e9}",
-            &"a".repeat(64),
-            &format!("{longest}x"),
-        ] {
+        for wrong in ["", ".", "..", "a/b", "../up"] {
             assert_eq!(key(wrong), None, "{wrong:?}");
         }
     }
