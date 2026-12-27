@@ -78,14 +78,14 @@ them. Any other entry is refused, nothing written:
    a single machine's name it, a class's device's name none (its image
    does), and a socket with no network untagged carries the image's PPPoE
    sessions alone (Q-121);
-4. each disk the settings name found by udev's serial (`ID_SERIAL_SHORT`,
-   else `ID_SERIAL`, which is all udev says of a virtio or an eMMC disk),
-   and held to the serial the kernel shows of it: a disk whose shown
-   serial is another is refused (`atomos_installer::serial`), as
-   `atomos install --yes` refuses it.
-   A disk not there yet is waited for until udev records it in its
-   database (`/run/udev/data`, watched as files are), up to 60 seconds,
-   said before the wait; meanwhile Setup's own entry is the
+4. each disk the settings name found by udev's link naming its serial in
+   `/dev/disk/by-id` (`atomos_installer::serial::found`, the one rule
+   `atomos install` finds a disk by too), and held to the serial the
+   kernel shows of it: a disk whose shown serial is another is refused
+   (`atomos_installer::serial`), as `atomos install --yes` refuses it.
+   A disk not there yet is asked for again each time the kernel or udev
+   reports a block device (`/dev` and `/dev/disk/by-id`, watched as files
+   are), up to 60 seconds, said before the wait; meanwhile Setup's own entry is the
    firmware's next start (`LoaderEntryOneShot`), given up once every disk
    was found, so a machine started again while it waits comes back into
    Setup;

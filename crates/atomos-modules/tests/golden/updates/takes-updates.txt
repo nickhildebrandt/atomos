@@ -26,11 +26,6 @@ give	atomos-update-receive@.service	receiver.key	receiver_gw
 == /etc/atomos/entries  file, 0644, 0:0
 # Written by atomos: updates: the entries that keep the workloads' data, each one a newer version no longer keeps a deletion the velocity brake counts.
 # Changes here are replaced on the next build; change the configuration instead.
-== /etc/atomos/hardware-floor  file, 0644, 0:0
-# Written by atomos: updates: the least the configuration alone holds this machine to, which the hardware's reader holds it to at every start where it takes updates, and atomos Setup before it installs it (Q-513, decision 0099).
-# Changes here are replaced on the next build; change the configuration instead.
-hardware-minimum boot 0 memory 17179869184 cores 0 disks none nvme 256000000000 ports 0 capabilities none
-hardware-recommended boot 0 memory 17179869184 cores 0 disks none nvme 256000000000 ports 0 capabilities none
 == /etc/atomos/recovery  file, 0644, 0:0
 # Written by atomos: updates: the project's recovery key, the one signature that admits a second administrator and releases what the velocity brake blocks on its own.
 # Changes here are replaced on the next build; change the configuration instead.

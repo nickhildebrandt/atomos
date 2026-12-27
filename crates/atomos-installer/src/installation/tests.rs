@@ -321,7 +321,17 @@ fn a_machine_below_the_floor_its_image_carries_is_refused_before_anything_is_wri
     assert_eq!(held_here(), Ok(()));
 }
 
-/// udev, as a test stands it in: each wait records the disk it was given.
+/// udev's link by the serial `serial` under `root` to its disk `sdb`, as
+/// udev makes one once it has handled the disk.
+fn linked(root: &Path, serial: &str) {
+    let by_id = root.join(crate::serial::BY_ID.trim_start_matches('/'));
+    std::fs::create_dir_all(&by_id).expect("made");
+    std::os::unix::fs::symlink("../../sdb", by_id.join(format!("virtio-{serial}")))
+        .expect("linked");
+}
+
+/// The kernel and udev, as a test stands them in: each wait attaches the
+/// disk it was given.
 struct Recording {
     root: PathBuf,
     disk: Option<&'static str>,
@@ -330,10 +340,7 @@ struct Recording {
 impl Records for Recording {
     fn waited(&mut self, _: Duration) -> Result<(), Error> {
         if let Some(serial) = self.disk.take() {
-            put(
-                &self.root.join(crate::attached::UDEV_DATA).join("b8:16"),
-                format!("E:ID_SERIAL_SHORT={serial}\n").as_bytes(),
-            );
+            linked(&self.root, serial);
         }
         Ok(())
     }
@@ -379,8 +386,9 @@ impl FrontEnd for Counting {
 }
 
 /// A class's device `desk` under a directory of a test's: its root, its
-/// one disk `LATE-1` -- a file of 24 GiB, sparse, where udev's device
-/// would be, its record not written yet -- its mount table, and its image.
+/// one disk `LATE-1` -- a file of 24 GiB, sparse, where the kernel's node
+/// would be, udev's link by its serial not made yet -- its mount table, and
+/// its image.
 struct Desk {
     directory: tempfile::TempDir,
     root: PathBuf,
@@ -398,10 +406,6 @@ impl Desk {
     fn new() -> Self {
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path().join("root");
-        put(
-            &root.join(crate::attached::BLOCK).join("sdb/dev"),
-            b"8:16\n",
-        );
         std::fs::create_dir_all(root.join("dev")).expect("made");
         std::fs::File::create(root.join("dev/sdb"))
             .and_then(|file| file.set_len(24 << 30))
@@ -485,16 +489,16 @@ impl Desk {
 }
 
 #[test]
-fn a_disk_recorded_late_is_waited_for_and_installed_once_it_is_recorded() {
-    // Requirement: the disks waited for until udev records them
-    // (setupinstall review, finding 4). Technique: example -- the disk
-    // recorded at the first wait. Oracle: the front end's moments, in
-    // order.
+fn a_disk_attached_late_is_waited_for_and_installed_once_it_is_found() {
+    // Requirement: the disks waited for until the kernel or udev reports
+    // them, then found by the one rule (setupinstall review, finding 4; the
+    // ruling of 2026-12-27). Technique: example -- the disk linked at the
+    // first wait. Oracle: the front end's moments, in order.
     let desk = Desk::new();
     let mut front = desk.front(Some("LATE-1"));
     let done = desk
         .installed(&desk.declared, &mut front)
-        .expect("installed once recorded");
+        .expect("installed once found");
     assert_eq!(front.waited, ["LATE-1"]);
     assert_eq!(front.found.len(), 1, "found, and whose said");
     assert_eq!(front.confirmed, [("desk".to_owned(), 1)]);
@@ -511,10 +515,7 @@ fn an_image_is_installed_onto_the_disk_its_settings_name_once_every_hold_holds()
     // disk that is a file, recorded already. Oracle: the disk read back by
     // the image crate's reader, and each of the front end's moments.
     let desk = Desk::new();
-    put(
-        &desk.root.join(crate::attached::UDEV_DATA).join("b8:16"),
-        b"E:ID_SERIAL_SHORT=LATE-1\n",
-    );
+    linked(&desk.root, "LATE-1");
     let mut front = desk.front(None);
     let done = desk
         .installed(&desk.declared, &mut front)
@@ -564,19 +565,16 @@ impl FrontEnd for Staged {
 }
 
 #[test]
-fn a_front_end_of_the_defaults_installs_a_recorded_disk_and_is_refused_where_udev_keeps_no_records()
-{
+fn a_front_end_of_the_defaults_installs_a_linked_disk_and_is_refused_where_udev_links_none() {
     // Requirement: a front end needs say no more than where it lays a disk
     // out (`atomos install` keeps the defaults of the moments it does not
-    // use), and the wait for a disk not recorded needs udev's database to
-    // watch (setupinstall review, finding 4). Technique: example of each --
-    // the disk recorded already, and one not recorded on a machine with no
-    // database of udev's. Oracle: the disk installed; what is said.
+    // use), and the wait for a disk not attached needs udev's links by
+    // serial to watch (setupinstall review, finding 4). Technique: example
+    // of each -- the disk linked already, and one not linked on a machine
+    // with no links of udev's by serial. Oracle: the disk installed; what
+    // is said.
     let desk = Desk::new();
-    put(
-        &desk.root.join(crate::attached::UDEV_DATA).join("b8:16"),
-        b"E:ID_SERIAL_SHORT=LATE-1\n",
-    );
+    linked(&desk.root, "LATE-1");
     let mut front = Staged {
         at: desk.directory.path().join("staged"),
     };
@@ -594,8 +592,11 @@ fn a_front_end_of_the_defaults_installs_a_recorded_disk_and_is_refused_where_ude
         .expect_err("no database to watch");
     assert!(
         atomos_error::said(&refused).starts_with(&format!(
-            "watching {}, udev's database, for the disks it records",
-            unrecorded.root.join(crate::attached::UDEV_DATA).display()
+            "watching {}, udev's links by serial, for the disks attached",
+            unrecorded
+                .root
+                .join(crate::serial::BY_ID.trim_start_matches('/'))
+                .display()
         )),
         "{}",
         atomos_error::said(&refused)
@@ -612,10 +613,7 @@ fn a_disk_of_another_machine_is_said_as_why_no_boot_entry_was_written_whatever_t
     // self-review of fix round 1). Technique: example, the table gone and
     // the disk a file. Oracle: the reason said.
     let desk = Desk::new();
-    put(
-        &desk.root.join(crate::attached::UDEV_DATA).join("b8:16"),
-        b"E:ID_SERIAL_SHORT=LATE-1\n",
-    );
+    linked(&desk.root, "LATE-1");
     std::fs::remove_file(&desk.mounts).expect("the table gone");
     let mut front = desk.front(None);
     let done = desk
