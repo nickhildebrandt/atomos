@@ -105,12 +105,12 @@ impl Catalogues {
         let template_path = directory.join(format!("{}.pot", template.domain()));
         // Blessing, a template that cannot be written fails the load; not
         // blessing, one that does not hold is a finding of its check.
-        let template_refused = match golden::compared(mode, &template_path, &template.written(), |_| None)
-        {
-            Ok(_) => None,
-            Err(error) if mode == Mode::Bless => return Err(error.into()),
-            Err(error) => Some(error),
-        };
+        let template_refused =
+            match golden::compared(mode, &template_path, &template.written(), |_| None) {
+                Ok(_) => None,
+                Err(error) if mode == Mode::Bless => return Err(error.into()),
+                Err(error) => Some(error),
+            };
         let untranslated = rows(&directory.join(UNTRANSLATED))?;
         let mut languages = Vec::new();
         for path in super::files(directory, "po")? {
