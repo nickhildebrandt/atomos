@@ -39,6 +39,7 @@
 # sources for its tests; it is never installed, and it leaves lib/'s
 # library as the build made it.
 name: lz4
+project: lz4
 version: 1.11.1
 tag: v1.11.1
 # Unsigned: the GitHub release's publication time
