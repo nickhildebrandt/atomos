@@ -1276,6 +1276,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
+ "atomos-portal-interface",
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-xml",
@@ -3488,6 +3489,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-palette",
  "atomos-peer",
+ "atomos-portal-interface",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -3498,6 +3500,10 @@ dependencies = [
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-portal-interface"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-power"
