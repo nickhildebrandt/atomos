@@ -3,9 +3,13 @@
 //! What holds for every PNG framing, not just the chosen ones: chunks
 //! framed and read back are the same chunks, at the places they were
 //! written; and a framing with any byte changed or cut is still read as
-//! exactly its bytes, or refused -- never misread, never a panic.
+//! exactly its bytes, or refused -- never misread, never a panic. And for
+//! every picture: written and read back, it is the picture written; and
+//! its file with any byte changed or cut, or any bytes at all, is read as
+//! a picture of its header's size or refused, never with a panic.
 
-use atomos_png::{Chunk, Error, SIGNATURE, framed, read};
+use atomos_png::picture::Pixels;
+use atomos_png::{Chunk, Error, SIGNATURE, framed, picture, read};
 use proptest::prelude::*;
 
 /// A chunk type of four letters, never `IEND`.
@@ -43,6 +47,36 @@ fn reread(png: &[u8]) -> Result<Vec<u8>, Error> {
     }
     again.extend_from_slice(chunks.after_end().expect("the walk reached the end"));
     Ok(again)
+}
+
+/// A picture of at most 8 by 8 pixels, all opaque where `opaque`.
+fn pixels() -> impl Strategy<Value = Pixels> {
+    (1..9_u32, 1..9_u32, any::<bool>()).prop_flat_map(|(width, height, opaque)| {
+        let length = usize::try_from(width * height * 4).expect("small");
+        proptest::collection::vec(any::<u8>(), length).prop_map(move |mut rgba| {
+            if opaque {
+                for pixel in rgba.chunks_mut(4) {
+                    pixel[3] = u8::MAX;
+                }
+            }
+            Pixels {
+                width,
+                height,
+                rgba,
+            }
+        })
+    })
+}
+
+/// That `outcome`, a picture read from any bytes, is of its size or none.
+fn of_its_size(outcome: Result<Pixels, picture::Error>) -> Result<(), TestCaseError> {
+    if let Ok(pixels) = outcome {
+        prop_assert_eq!(
+            u64::try_from(pixels.rgba.len()).ok(),
+            Some(u64::from(pixels.width) * u64::from(pixels.height) * 4)
+        );
+    }
+    Ok(())
 }
 
 /// Some chunks, never the end.
@@ -90,5 +124,33 @@ proptest! {
         if let Ok(again) = reread(&png) {
             prop_assert_eq!(again, png);
         }
+    }
+
+    #[test]
+    fn any_picture_written_reads_back_as_itself(pixels in pixels()) {
+        let png = picture::encoded(&pixels).expect("encoded");
+        prop_assert_eq!(picture::read(&png, 8).expect("read"), pixels);
+    }
+
+    #[test]
+    fn a_picture_changed_or_cut_or_any_bytes_are_read_as_one_of_its_size_or_refused(
+        pixels in pixels(),
+        place in any::<prop::sample::Index>(),
+        flip in 1_u8..=255,
+        cut in any::<bool>(),
+        bytes in proptest::collection::vec(any::<u8>(), 0..256),
+    ) {
+        let mut png = picture::encoded(&pixels).expect("encoded");
+        let at = place.index(png.len());
+        if cut {
+            png.truncate(at);
+        } else {
+            png[at] ^= flip;
+        }
+        of_its_size(picture::read(&png, 8))?;
+        of_its_size(picture::read(&bytes, 8))?;
+        let mut framed_bytes = SIGNATURE.to_vec();
+        framed_bytes.extend_from_slice(&bytes);
+        of_its_size(picture::read(&framed_bytes, 8))?;
     }
 }
