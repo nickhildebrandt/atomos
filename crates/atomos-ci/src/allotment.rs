@@ -12,8 +12,10 @@
 //! in the allotment and a token has come, its memory fits beside what the
 //! running jobs hold within the machine's less [`RESERVE`], no other job
 //! runs test programs where it does, and no other builds into its build
-//! directory ([`Need::build`]). One job always runs: a job larger than the
-//! machine runs alone, rather than never.
+//! directory ([`Need::build`]); a job that runs alone ([`Need::alone`])
+//! starts only where no other runs, and none starts beside it. One job
+//! always runs: a job larger than the machine runs alone, rather than
+//! never.
 
 use std::time::{Duration, Instant};
 
@@ -29,6 +31,7 @@ pub struct Allotment {
     tests: bool,
     builds: Vec<&'static str>,
     running: usize,
+    alone: bool,
 }
 
 impl Allotment {
@@ -43,6 +46,7 @@ impl Allotment {
             tests: false,
             builds: Vec::new(),
             running: 0,
+            alone: false,
         }
     }
 
@@ -59,7 +63,9 @@ impl Allotment {
         if self.running == 0 {
             return true;
         }
-        self.held_cores + self.counted(need) <= self.cores
+        !need.alone
+            && !self.alone
+            && self.held_cores + self.counted(need) <= self.cores
             && self.held_memory.saturating_add(need.memory) <= self.memory
             && !(need.tests && self.tests)
             && need.build.is_none_or(|build| !self.builds.contains(&build))
@@ -71,6 +77,7 @@ impl Allotment {
         self.held_memory = self.held_memory.saturating_add(need.memory);
         self.tests |= need.tests;
         self.builds.extend(need.build);
+        self.alone |= need.alone;
         self.running += 1;
     }
 
@@ -80,6 +87,9 @@ impl Allotment {
         self.held_memory = self.held_memory.saturating_sub(need.memory);
         if need.tests {
             self.tests = false;
+        }
+        if need.alone {
+            self.alone = false;
         }
         if let Some(index) = need
             .build
@@ -240,6 +250,7 @@ mod tests {
             memory: gibibytes * GIB,
             tests,
             build: None,
+            alone: false,
         }
     }
 
@@ -248,6 +259,34 @@ mod tests {
             build: Some(build),
             ..need(1, 1, false)
         }
+    }
+
+    /// Verifies: REQ-CI-6086. Technique: partition (a job alone after
+    /// others, others beside a job alone, after it ended). Oracle:
+    /// specification -- the absolute budgets' job starts once no other runs,
+    /// and none starts beside it.
+    #[test]
+    fn a_job_alone_starts_where_none_runs_and_none_starts_beside_it() {
+        let mut allotment = Allotment::new(64, 128 * GIB);
+        let alone = Need {
+            alone: true,
+            ..need(64, 64, true)
+        };
+        let small = need(1, 1, false);
+        allotment.take(&small);
+        assert!(!allotment.fits(&alone), "beside a running job");
+        allotment.give(&small);
+        assert!(allotment.fits(&alone));
+        allotment.take(&alone);
+        assert!(!allotment.fits(&small), "a job beside the one alone");
+        assert!(!allotment.fits(&need(1, 0, false)));
+        allotment.give(&alone);
+        assert!(allotment.fits(&small));
+        allotment.take(&small);
+        assert!(
+            allotment.fits(&need(1, 1, false)),
+            "two jobs side by side again"
+        );
     }
 
     #[test]
