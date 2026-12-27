@@ -13,6 +13,7 @@
 # option to the configure of each of its directories (bfd, opcodes, gas,
 # ld, binutils, gprof), which each write a config.log of their own.
 name: binutils
+project: binutils
 version: "2.47"
 tag: binutils-2_47
 released: 2026-07-26T17:25:52Z

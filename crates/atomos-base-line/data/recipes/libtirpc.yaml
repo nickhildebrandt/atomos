@@ -20,6 +20,7 @@
 # Licence: COPYING is BSD-3-Clause; des_impl.c, the one LGPL-2.1-or-later
 # file, is compiled only with AUTH_DES (src/Makefile.am:41-43), off here.
 name: libtirpc
+project: libtirpc
 version: 1.3.8
 tag: libtirpc-1-3-8
 # Its release time: nothing signed dates the release, so it is the date
