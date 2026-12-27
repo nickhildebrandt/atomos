@@ -118,6 +118,7 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
             "atomos-node-health",
             "atomos-disk-self-test",
             "atomos-hotplug",
+            "atomos-layers-generator",
         ],
     );
     let produced = common::atomos()

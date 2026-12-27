@@ -20,10 +20,11 @@
 //! A test reads what a program said by its messages' identities through a
 //! [`Recording`], the one journal that keeps what it is told, or hears it
 //! from another thread as it is said through a [`Sending`].
-//! `atomos-init` alone writes the kernel's log, before journald runs. The
-//! crate depends on nothing of this project but atomos-error; besides the
-//! entries it writes only what a service tells systemd: [`notify`], of the
-//! same `sd-daemon(3)`.
+//! What runs before journald -- `atomos-init`, and atomos's systemd
+//! generators -- writes the kernel's log, through its one writer
+//! ([`kernel_log`]). The crate depends on nothing of this project but
+//! atomos-error; besides the entries it writes only what a service tells
+//! systemd: [`notify`], of the same `sd-daemon(3)`.
 //!
 //! An instance started for one connection (`Accept=yes`) ends the same way
 //! in every program: with success for what its peer caused, failed only
@@ -45,6 +46,7 @@
 pub mod ending;
 pub mod entry;
 pub mod file;
+pub mod kernel_log;
 pub mod limit;
 pub mod message;
 pub mod notify;
