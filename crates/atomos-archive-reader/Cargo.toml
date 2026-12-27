@@ -70,7 +70,7 @@ atomos-version = { workspace = true }
 
 [dev-dependencies]
 # Archives and entries compressed as their programs compress them, by the
-# one encoder (C-FORMATS-1).
+# one encoder (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["bzip2", "deflate", "zstd"], workspace = true }
 # The CRC-32 a test's packed ZIP entry is said to sum to: the one of
 # atomos's own code (decision 0234).

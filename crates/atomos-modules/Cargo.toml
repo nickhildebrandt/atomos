@@ -101,7 +101,7 @@ atomos-archive = { workspace = true }
 atomos-archive-decoder = { features = ["xz"], workspace = true }
 # A signed kernel module compressed as Debian's are, xz by liblzma
 # (decision 0008) through the one encoder, which decodes nothing
-# (C-FORMATS-1): the zfs module, encoded.
+# (C-TECHNOLOGIES-1): the zfs module, encoded.
 atomos-archive-encoder = { features = ["xz"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).

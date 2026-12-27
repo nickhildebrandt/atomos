@@ -515,6 +515,10 @@ impl Rtnetlink {
     /// waited for. The kernel answers a request within the `sendto` that
     /// sends it (`netlink_unicast` runs its handler in the sender's
     /// context), so no receive waits for more than the kernel queued.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test kit asks the kernel's route family of its namespace over netlink (ci/raw-datagram-senders.tsv)"
+    )]
     pub(crate) fn asked(
         &mut self,
         message: RouteNetlinkMessage,

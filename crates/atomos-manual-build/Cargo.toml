@@ -43,7 +43,7 @@ atomos-archive = { workspace = true }
 # bounded decoder (roadmap M4.80).
 atomos-archive-decoder = { features = ["deflate", "xz"], workspace = true }
 # The website's gzip and Brotli copy of each text file (decision 0237): by
-# the one encoder, which decodes nothing (C-FORMATS-1).
+# the one encoder, which decodes nothing (C-TECHNOLOGIES-1).
 atomos-archive-encoder = { features = ["brotli", "deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
