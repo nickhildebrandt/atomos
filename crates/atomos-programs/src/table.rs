@@ -721,7 +721,7 @@ pub const PRINTD: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: true,
+    carried: false,
     tested_on_machines: false,
     profile: "release",
 };
@@ -1218,6 +1218,17 @@ pub const LINKAGE: &[Linkage] = &[
         ],
     },
     Linkage {
+        program: "atomos-calculator-answers",
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
+            "libgmp.so.10",
+            "libm.so.6",
+            "libmpc.so.3",
+            "libmpfr.so.6",
+        ],
+    },
+    Linkage {
         program: "atomos-camera",
         libraries: &[
             "libadwaita-1.so.0",
@@ -1234,6 +1245,13 @@ pub const LINKAGE: &[Linkage] = &[
             "libgstvideo-1.0.so.0",
             "libgtk-4.so.1",
             "libm.so.6",
+        ],
+    },
+    Linkage {
+        program: "atomos-clipboard-history",
+        libraries: &[
+            "libc.so.6",
+            "libgcc_s.so.1",
         ],
     },
     Linkage {
@@ -1353,6 +1371,18 @@ pub const LINKAGE: &[Linkage] = &[
         ],
     },
     Linkage {
+        program: "atomos-greeter",
+        libraries: &[
+            "libadwaita-1.so.0",
+            "libc.so.6",
+            "libgcc_s.so.1",
+            "libgio-2.0.so.0",
+            "libglib-2.0.so.0",
+            "libgobject-2.0.so.0",
+            "libgtk-4.so.1",
+        ],
+    },
+    Linkage {
         program: "atomos-hotplug",
         libraries: &[
             "libc.so.6",
@@ -1380,6 +1410,15 @@ pub const LINKAGE: &[Linkage] = &[
             "libcrypto.so.3",
             "libgcc_s.so.1",
             "libssl.so.3",
+        ],
+    },
+    Linkage {
+        program: "atomos-login",
+        libraries: &[
+            "libc.so.6",
+            "libcrypto.so.3",
+            "libgcc_s.so.1",
+            "libpam.so.0",
         ],
     },
     Linkage {
@@ -1421,15 +1460,6 @@ pub const LINKAGE: &[Linkage] = &[
         libraries: &[
             "libc.so.6",
             "libgcc_s.so.1",
-        ],
-    },
-    Linkage {
-        program: "atomos-printd",
-        libraries: &[
-            "libc.so.6",
-            "libcrypto.so.3",
-            "libgcc_s.so.1",
-            "libssl.so.3",
         ],
     },
     Linkage {

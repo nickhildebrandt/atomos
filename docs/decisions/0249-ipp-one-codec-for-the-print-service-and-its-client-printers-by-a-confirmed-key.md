@@ -6,7 +6,7 @@ the print service's local socket and its server role **settled** by the
 coordinator's disposition of 2026-12-22: "IPPS only" governs what crosses
 a network, and the local socket is no network; **amended 2026-12-23**
 for the GTK-4-only base (below), the print service built (roadmap M12.72,
-its first part) ·
+its first part); noted 2026-12-27: its module `printing` lands with the owner's answer lgm-1 (roadmap M3.215) ·
 **Paragraphs:** §4, §5, §7, §12 · **Amends:** nothing
 
 **Amended 2026-12-24 -- printers are not searched for** (Nick,

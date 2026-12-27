@@ -30,12 +30,22 @@ pub const PRINTD_ACCOUNT: &str = "atomos-printd";
 /// Where the print service's socket listens, the one place a program of the
 /// machine prints through: the program's own `serving::SOCKET`, written
 /// here again because the configuration depends on no program of the
-/// machine's, and held equal to it by the printing module's test.
+/// machine's, and held equal to it by the printing module's test, which
+/// comes back with the module (see [`prints`]).
 pub const PRINTD_SOCKET: &str = "/run/atomos-printd/ipp";
 
 /// What brings the print service to the machine, with its place in the
-/// file, if anything does: the desktop session.
+/// file, if anything does: the desktop session, once an image carries the
+/// service (`atomos_programs::PRINTD`), as the scan service follows its own
+/// carrying ([`crate::schema::desktop::scans`]). It does not yet: the module
+/// that lays it, `printing`, plans legacy steps, and its row on
+/// `ci/legacy-modules.tsv` waits for the owner's answer lgm-1 (roadmap
+/// M3.215). Until then no image holds the service, and no claim is planned
+/// of it either -- neither its ceiling nor its socket.
 #[must_use]
 pub fn prints(config: &Config) -> Option<&Spanned<Desktop>> {
-    config.desktop.as_ref()
+    config
+        .desktop
+        .as_ref()
+        .filter(|_| atomos_programs::PRINTD.carried)
 }
