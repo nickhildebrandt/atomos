@@ -80,13 +80,23 @@ mod limits {
     pub(super) const OUTPUT: Limit = Limit::minutes(2);
 }
 
-/// How a stage ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a stage ended: a step of the plan by its key, whichever way it
+/// ended -- what the build's record joins the step's time with
+/// (REQ-BUILD-17) -- and any other stage by its work done.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ended {
-    /// Its result was in the cache.
-    FromTheCache,
-    /// It ran.
-    Ran,
+    /// A stage of the build's own work, not a step of the plan, did it.
+    Done,
+    /// A step of the plan whose result was in the cache under `key`.
+    FromTheCache {
+        /// The step's key, whole, as the record's `steps` writes it.
+        key: String,
+    },
+    /// A step of the plan that ran, its result kept under `key`.
+    Ran {
+        /// The step's key, whole, as the record's `steps` writes it.
+        key: String,
+    },
 }
 
 /// Whoever is watching a build.
@@ -416,7 +426,7 @@ pub(crate) fn stage<T, E>(
 ) -> Result<T, E> {
     progress.began(at);
     let done = work()?;
-    progress.ended(at, Ended::Ran);
+    progress.ended(at, Ended::Done);
     Ok(done)
 }
 
@@ -469,10 +479,19 @@ mod tests {
         };
         shifted.began(1);
         shifted.allows(1, Duration::from_secs(30));
-        shifted.ended(1, Ended::FromTheCache);
+        shifted.ended(
+            1,
+            Ended::FromTheCache {
+                key: "a key".to_owned(),
+            },
+        );
         assert_eq!(
             heard.taken(),
-            ["began 6", "allows 6 30s", "ended 6 FromTheCache"]
+            [
+                "began 6",
+                "allows 6 30s",
+                "ended 6 FromTheCache { key: \"a key\" }"
+            ]
         );
     }
 
@@ -558,7 +577,7 @@ mod tests {
     fn a_stage_that_fails_began_and_never_ended() {
         let heard = Heard::default();
         assert_eq!(stage(&heard, 3, || Ok::<_, ()>(42)), Ok(42));
-        assert_eq!(heard.taken(), ["began 3", "ended 3 Ran"]);
+        assert_eq!(heard.taken(), ["began 3", "ended 3 Done"]);
         assert_eq!(stage(&heard, 4, || Err::<(), _>("refused")), Err("refused"));
         assert_eq!(heard.taken(), ["began 4"]);
     }
