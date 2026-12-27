@@ -4,9 +4,10 @@
 //! takes as one (decision 0065): the TPM Software Stack systemd reaches the
 //! TPM through, the group its device belongs to, and the barrier that ends
 //! the moment the image's signed PCR policy opens what is sealed to it. The
-//! barrier measures only where the stack is installed, so it is laid only
-//! for a step that installs it.
+//! barrier measures only where the stack is there, so it is laid only for
+//! a step that needs it.
 
+use atomos_composition::Need;
 use atomos_config::expectations::PCR_BARRIER;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
@@ -17,19 +18,45 @@ use atomos_unit_file::written::{Part, Unit};
 use super::{DIRECTORY, ID, text_or_refusal};
 use crate::systemfile::SystemFile;
 
-/// What systemd opens at run time to reach a TPM, which Debian's systemd
-/// only suggests and so leaves out (`dlopen`, never linked): ESAPI, the
-/// response codes, marshalling, and the device's TCTI. Without them
-/// `systemd-creds` sees no TPM where there is one ("AES-128-CFB missing?")
-/// and `systemd-pcrextend --graceful` measures nothing and succeeds -- "No
-/// complete TPM2 support detected". The step whose units seal or open
-/// installs them.
+/// What a unit that seals a secret to the TPM, or opens one from it, uses
+/// (decision 0065): systemd's feature `tpm` -- ESAPI, its response codes
+/// and marshalling, each opened by `dlopen` and named by a `.note.dlopen`
+/// of systemd's shared library, never linked -- and the TCTI of the
+/// device, which ESAPI's loader opens by its name and no note declares
+/// (`atomos_composition::undeclared`). Without them `systemd-creds` sees
+/// no TPM where there is one ("AES-128-CFB missing?") and
+/// `systemd-pcrextend --graceful` measures nothing and succeeds -- "No
+/// complete TPM2 support detected". What meets each is the composition's
+/// (`atomos_engine::needs`), never named here.
+#[must_use]
+pub fn tpm_stack() -> [Need; 2] {
+    [
+        Need::feature("systemd", "tpm"),
+        Need::soname("libtss2-tcti-device.so.0"),
+    ]
+}
+
+/// Debian's packages that meet [`tpm_stack`] in an image laid from
+/// Debian's packages, whose systemd only suggests them and so leaves them
+/// out: ESAPI, the response codes, marshalling and the device's TCTI. The
+/// one place they are named; they go with the image laid from Debian's
+/// packages (decision 0300; roadmap M24.21 resolves the modules' needs to
+/// the recipes, M24.29 removes the Debian path).
 pub const TPM_STACK: &[&str] = &[
     "libtss2-esys-3.0.2-0t64",
     "libtss2-rc0t64",
     "libtss2-mu-4.0.1-0t64",
     "libtss2-tcti-device0t64",
 ];
+
+/// `step`, whose units seal to the TPM or open from it -- a step that
+/// installs packages (`apt::installing`) --, with what they use: it needs
+/// [`tpm_stack`], and installs what meets it in an image laid from
+/// Debian's packages ([`TPM_STACK`]).
+#[must_use]
+pub fn using_the_tpm(step: Step) -> Step {
+    step.using(tpm_stack()).installs(TPM_STACK.iter().copied())
+}
 
 /// The group `/dev/tpmrm0` belongs to, `0660`, which `tpm-udev` makes -- a
 /// dependency of every library of [`TPM_STACK`]. A unit that reaches the TPM
@@ -125,20 +152,33 @@ impl TpmRole {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] where `step` does not install every library of
-/// [`TPM_STACK`]: a barrier without them measures nothing, said nowhere.
+/// [`Error::Unsupported`] where `step` does not need the TPM Software
+/// Stack ([`tpm_stack`]), or, while Debian's packages lay the image, does
+/// not install what meets it ([`TPM_STACK`]) -- [`using_the_tpm`] gives
+/// both: a barrier without it measures nothing, said nowhere.
 /// [`Error::Tree`] naming the drop-in.
 pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Error> {
-    if let Some(missing) = TPM_STACK
+    let unmet = tpm_stack()
         .iter()
-        .find(|library| !step.installs.iter().any(|named| named == *library))
-    {
+        .find(|need| !step.uses.contains(*need))
+        .map(Need::text)
+        .or_else(|| {
+            // While Debian's packages lay the image, nothing resolves a need
+            // to them (decision 0300): what meets the stack is installed by
+            // the step, or the image has no TPM Software Stack. Goes with
+            // the Debian path (roadmap M24.21).
+            TPM_STACK
+                .iter()
+                .find(|package| !step.installs.iter().any(|installed| installed == *package))
+                .map(|package| format!("Debian's package {package}"))
+        });
+    if let Some(missing) = unmet {
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "decision 0065's barrier for a step that does not install {missing}: without \
-                 the TPM Software Stack (`systemd::TPM_STACK`) it measures nothing -- name the \
-                 stack among the packages the step installs"
+                "decision 0065's barrier for a step without {missing}: without the TPM \
+                 Software Stack (`systemd::tpm_stack`) it measures nothing -- give the step \
+                 what reaches the TPM (`systemd::using_the_tpm`)"
             ),
         });
     }
