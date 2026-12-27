@@ -11,6 +11,10 @@
 //! network handed out is a machine that talks to a resolver nobody chose, and
 //! nothing about it looks wrong.
 
+// The ports a resolver is asked on: in the clear (RFC 1035 section 4.2),
+// and over TLS (RFC 7858).
+use atomos_dns::{PORT, TLS_PORT};
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, RESOLVER, Section, answers, dropped_in,
     dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
@@ -36,9 +40,6 @@ const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
 /// The resolver's fragment of the threat protection: the zones it asks, and
 /// whose clients each is for (decision 0089).
 const THREATS: &str = "/etc/unbound/atomos.d/20-threats.conf";
-
-/// The port a resolver is asked on over TLS (RFC 7858).
-const TLS_PORT: u16 = 853;
 
 /// Where this machine asks, and where it does not; and that its fetcher of
 /// the feeds, wherever it runs, asks again soon what it could not reach.
@@ -100,7 +101,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
                 if proven.is_some() {
                     format!("tcp dport {TLS_PORT}")
                 } else {
-                    "udp dport 53".to_owned()
+                    format!("udp dport {PORT}")
                 }
             )),
             id: format!("dns:reaches/{address}"),
@@ -511,7 +512,7 @@ fn nothing_in_the_clear(origin: Origin, project: &[String]) -> Expectation {
                      trap 'exit 1' TERM; nft add table inet {COUNTED} && nft add counter inet \
                      {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
                      output priority 0; }}' && nft add rule inet {COUNTED} out oifname != lo \
-                     {elsewhere}meta l4proto '{{ tcp, udp }}' th dport 53 counter name clear \
+                     {elsewhere}meta l4proto '{{ tcp, udp }}' th dport {PORT} counter name clear \
                      drop && nft add rule inet {COUNTED} out oifname != lo {elsewhere}tcp dport \
                      {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
                      restart {RESOLVER} && started=$(( ($(date +%s%N) - began) / 1000000 )) && \
@@ -646,7 +647,7 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
             &if dns.proven_name().is_some() {
                 format!("oifname != \"lo\" tcp dport {TLS_PORT}")
             } else {
-                "oifname != \"lo\" udp dport 53".to_owned()
+                format!("oifname != \"lo\" udp dport {PORT}")
             },
             Some(&reload),
         ),

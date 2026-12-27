@@ -1319,7 +1319,7 @@ pub(crate) fn set(
 /// all three for nothing.
 fn ours(entry: &str) -> Result<(), Error> {
     use atomos_config::schema::units;
-    if units::is_name(entry, units::NAME) {
+    if atomos_dns::name::is_name(entry, units::NAME) {
         return Ok(());
     }
     anyhow::bail!(

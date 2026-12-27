@@ -753,25 +753,14 @@ impl<'de> Deserialize<'de> for Program {
 
 /// The longest name: one DNS label, since a machine's name becomes its host
 /// name and `<name>.<domain>`.
-pub const NAME: usize = 63;
+pub const NAME: usize = atomos_dns::name::LONGEST_LABEL;
 
 /// The longest name of a network: what an interface name holds.
 pub const NETWORK_NAME: usize = 15;
 
-/// Whether `text` is a name by the one grammar every name the operator gives
-/// follows: lowercase letters, digits and hyphens, a letter first, no hyphen
-/// last, `longest` characters at most.
-#[must_use]
-pub fn is_name(text: &str, longest: usize) -> bool {
-    text.len() <= longest
-        && text.starts_with(|first: char| first.is_ascii_lowercase())
-        && !text.ends_with('-')
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
-
-/// What a name is, for a message that says what was expected.
+/// What a name is by the one grammar every name the operator gives follows
+/// ([`atomos_dns::name::is_name`]), for a message that says what was
+/// expected.
 #[must_use]
 pub fn name_expected(longest: usize) -> String {
     format!(
@@ -803,7 +792,7 @@ pub fn is_mail(text: &str) -> bool {
     text.len() <= MAIL
         && local.len() <= 64
         && local.split('.').all(atom)
-        && super::lower_case_host(domain).is_some_and(|name| name.label_count() >= 2)
+        && atomos_dns::name::lower_case_host(domain).is_ok_and(|name| name.label_count() >= 2)
 }
 
 /// The longest name of an account: what `useradd` takes.
@@ -822,7 +811,7 @@ pub fn named(
     longest: usize,
     becomes: &str,
 ) -> Result<(), crate::error::Error> {
-    if is_name(&name.value, longest) {
+    if atomos_dns::name::is_name(&name.value, longest) {
         return Ok(());
     }
     Err(crate::error::Invalid {
@@ -884,8 +873,8 @@ mod tests {
     use std::num::NonZeroU64;
 
     use super::{
-        Counted, Distance, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Program,
-        Rate, Share, Size, Speed, TimeOfDay, is_mail, is_name,
+        Counted, Distance, Duration, Limit, MAIL, Malformed, NAME, Per, Program, Rate, Share, Size,
+        Speed, TimeOfDay, is_mail,
     };
 
     #[test]
@@ -1336,28 +1325,5 @@ mod tests {
                 "{refused}"
             );
         }
-    }
-
-    #[test]
-    fn a_name_is_one_grammar_for_everything_the_operator_names() {
-        for name in ["lan", "gw-berlin", "a", "app2", "x-1-y"] {
-            assert!(is_name(name, NAME), "{name}");
-        }
-        for refused in [
-            "",
-            "Lan",
-            "1lan",
-            "-lan",
-            "lan-",
-            "lan_2",
-            "l.an",
-            "l\u{e4}den",
-            "a b",
-        ] {
-            assert!(!is_name(refused, NAME), "{refused}");
-        }
-        assert!(is_name(&"a".repeat(NAME), NAME));
-        assert!(!is_name(&"a".repeat(NAME + 1), NAME));
-        assert!(!is_name("sixteen-letters1", NETWORK_NAME));
     }
 }

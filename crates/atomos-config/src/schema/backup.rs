@@ -27,12 +27,13 @@ use std::fmt;
 use std::num::NonZeroU64;
 use std::str::FromStr;
 
+use atomos_dns::name::is_name;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
 use super::storage::LONGEST_POOL_NAME;
-use super::units::{Duration, Malformed, NAME, is_name};
+use super::units::{Duration, Malformed, NAME};
 use crate::error::{Error, Location};
 use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 

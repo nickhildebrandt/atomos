@@ -14,6 +14,11 @@
 //! machine's own daemon has answered, which is when the machine has come up
 //! (docs/boot/testd.md).
 
+use std::net::Ipv4Addr;
+
+use atomos_dns::message::{CLASS_IN, Data, Record};
+use atomos_dns::name::Name;
+use atomos_dns::presentation;
 use atomos_yaml::Spanned;
 
 use super::{
@@ -360,7 +365,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                     dnssec: test.authenticated(),
                     answered: !not,
                 }),
-                answered_otherwise(&name.value, address.as_deref(), not),
+                answered_otherwise(&name.value, address.as_deref(), not)?,
             )
         }
         Kind::Http(url, contains) => (
@@ -661,17 +666,30 @@ fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -
 
 /// How a name's test is broken: the machine's resolver told, for a moment,
 /// that the name is nowhere -- or, where it is not to resolve, or not to
-/// `address`, that it is there, at that address or at one of TEST-NET-1's.
-fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Breaker {
+/// `address`, that it is there, at that address or at one of TEST-NET-1's,
+/// kept the hour Unbound keeps a `local-data` record that says no time.
+/// None for a name or an address the check refuses.
+fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Option<Breaker> {
+    let name: Name = name.parse().ok()?;
     let told = if not {
-        format!(
-            "    local-data: \"{name}. A {}\"",
-            address.unwrap_or("192.0.2.53")
-        )
+        let address = match address {
+            Some(written) => written.parse::<Ipv4Addr>().ok()?,
+            None => Ipv4Addr::new(192, 0, 2, 53),
+        };
+        let record = presentation::record(&Record {
+            name,
+            class: CLASS_IN,
+            ttl: 3600,
+            data: Data::Address4(address),
+        });
+        format!("    local-data: \"{record}\"")
     } else {
-        format!("    local-zone: \"{name}.\" always_nxdomain")
+        format!(
+            "    local-zone: \"{}\" always_nxdomain",
+            presentation::absolute(&name)
+        )
     };
-    super::told_the_resolver(&["server:", &told])
+    Some(super::told_the_resolver(&["server:", &told]))
 }
 
 /// A file there -- holding `contains`, where it says -- or not.

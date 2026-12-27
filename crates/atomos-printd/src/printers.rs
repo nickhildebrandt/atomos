@@ -25,7 +25,8 @@
 //! IPP Everywhere 1.0 asks only JPEG and PWG Raster of a printer -- is
 //! refused its jobs, saying why, until roadmap M12.74 renders pages for it.
 
-use std::net::{IpAddr, ToSocketAddrs as _};
+use std::net::IpAddr;
+use std::time::Duration;
 
 use atomos_cryptography::tls;
 use atomos_https::device_refusal;
@@ -128,27 +129,44 @@ impl Standing {
     }
 }
 
+/// How long the machine's resolver is given to name a printer: the C
+/// library's own bound of one question (resolv.conf(5): a timeout of five
+/// seconds, asked twice), within which `atomos-https` asks again where the
+/// failure is temporary -- so that a lost question never holds a printer's
+/// standing longer than the name took before.
+pub const LOOKED_UP_WITHIN: Duration = Duration::from_secs(10);
+
 /// The address `entry` is reached at: its URI's address, or the first of
-/// those its name resolves to now that `admits` takes, as
-/// `atomos_mdns::admission::reachable` chooses -- or how it stands where
-/// there is none.
+/// those its name resolves to now that `admits` takes -- the machine's
+/// resolver asked as `atomos_https::socket_addresses` asks it, within
+/// [`LOOKED_UP_WITHIN`] -- as `atomos_mdns::admission::reachable` chooses;
+/// or how it stands where there is none.
 ///
 /// # Errors
 ///
-/// [`Standing::Unreachable`] where its name could not be resolved, and
-/// [`Standing::Unadmitted`] where no address it led to is admitted.
+/// [`Standing::Unreachable`] where its name could not be resolved in time,
+/// and [`Standing::Unadmitted`] where no address it led to is admitted.
 pub fn reached(entry: &Entry, admits: &dyn Fn(IpAddr) -> bool) -> Result<IpAddr, Standing> {
+    reached_within(entry, admits, LOOKED_UP_WITHIN)
+}
+
+/// [`reached`], its name looked up within `within`.
+fn reached_within(
+    entry: &Entry,
+    admits: &dyn Fn(IpAddr) -> bool,
+    within: Duration,
+) -> Result<IpAddr, Standing> {
     let Transport::Ipps(uri) = &entry.transport;
     let addresses: Vec<IpAddr> = match uri.host() {
         Host::Address(address) => vec![*address],
-        Host::Name(name) => (name.as_str(), uri.port())
-            .to_socket_addrs()
+        Host::Name(name) => atomos_https::socket_addresses(name.as_str(), uri.port(), Some(within))
             .map_err(|error| {
                 Standing::Unreachable(format!(
                     "its name {name} could not be resolved: {}",
                     atomos_error::said(&error)
                 ))
             })?
+            .into_iter()
             .map(|address| address.ip())
             .collect(),
     };
@@ -215,7 +233,7 @@ mod tests {
     use atomos_ipp::client::{Error, Uri};
     use atomos_mdns::admission::admits;
 
-    use super::{Standing, client, reached, refused, standing};
+    use super::{Standing, client, reached, reached_within, refused, standing};
     use crate::directory::{Entry, Transport};
 
     /// The office printer of the directory, at `uri`.
@@ -318,6 +336,24 @@ mod tests {
             said.starts_with(
                 "the printer could not be asked: its name printer.invalid could not be resolved: "
             ),
+            "{said}"
+        );
+    }
+
+    /// Verifies: brief 03-dnsonce2 item 7 (every lookup under its caller's
+    /// deadline): a name the resolver has not named by the bound stands out
+    /// of reach, saying the bound, rather than waiting on. Technique:
+    /// boundary value -- a bound of nothing, which has passed before the
+    /// resolver is asked. Oracle: `atomos_https::Overdue`'s words.
+    #[test]
+    fn a_name_not_resolved_within_the_bound_stands_out_of_reach_saying_so() {
+        let printer = entry("ipps://printer.example/ipp/print");
+        let Err(standing) = reached_within(&printer, &admits, std::time::Duration::ZERO) else {
+            panic!("reached with no time to look its name up");
+        };
+        let said = standing.hindrance().expect("a hindrance");
+        assert!(
+            said.contains("the machine's resolver gave no answer within 0ns"),
             "{said}"
         );
     }

@@ -274,7 +274,7 @@ fn multicast_dns_heard_from_a_device_is_reflected_from_the_router_and_said_goodb
         // the reflector sends is heard by the test's listener as looped back.
         looped: true,
     };
-    let group = SocketAddrV4::new(atomos_reflect::mdns::GROUP, port);
+    let group = SocketAddrV4::new(atomos_mdns::browse::GROUP, port);
     let mut listener = socket(group, Some(*group.ip()));
     let mut device = socket(SocketAddrV4::new(DEVICE, port), None);
     let mut asker = socket(SocketAddrV4::new(ASKER, 0), None);

@@ -1549,7 +1549,8 @@ can test.
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
-| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
+| `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, EDNS's OPT record, DNSSEC's records and their canonical form, a record's presentation line, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
+| `atomos-dns-exchange` | One exchange of a DNS message with one server, bounded by its caller's deadline (decision 0271, amended 2026-12-27): asked over UDP from a port of its own and again over TCP where the answer comes truncated, over TCP alone, or over a stream its caller opened, the answer matched to its query by id and question and read by atomos-dns's one codec, with no retry and no policy of its own |
 | `atomos-cbor` | CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output |
 | `atomos-netlink` | Netlink, framed and read once (decision 0312): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; and the route family's links, addresses, routes, rules and neighbours as the kernel says them |
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
@@ -1834,13 +1835,17 @@ inherited from the workspace, each by the crate it is:
   variables PID 1 reads the entry it started with, and whose one reader of
   a boot's state on trial PID 1 decides its start again by, on
   `atomos-ledger`, whose
-  protocol holds the brake's ledger to its anchor in the TPM, and on
+  protocol holds the brake's ledger to its anchor in the TPM, on
+  `atomos-dns`, whose one rule of a name of the project's a manifest's
+  project, machine and administrators are held to (decision 0271), and on
   `atomos-journal`. It runs on the target, as the units of the `updates`
   module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
-  chains the ledger and names a statement, on `atomos-error`, and on
-  `atomos-metrics`, by whose family type and checked names it says its
+  chains the ledger and names a statement, on `atomos-error`, on
+  `atomos-dns`, whose one rule of a name of the project's an approval's
+  project and the ledger's actors and signers are held to (decision 0271),
+  and on `atomos-metrics`, by whose family type and checked names it says its
   counts as the brake's provider answers them (decision 0324) -- and so,
   through it, on `atomos-varlink` and `serde_json`: `atomos-cli` and
   `atomos-config`, which read the brake, link Varlink's messages, server
@@ -2014,7 +2019,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
-  zone's answer (decision 0271), and on `atomos-unbound-control`, over
+  zone's answer (decision 0271), on `atomos-dns-exchange`, the one bounded
+  exchange its questions to a resolver are asked in, and on
+  `atomos-unbound-control`, over
   which its loader tells the resolver to read a zone again (decision
   0313); of the libraries, on `flate2`
   over Debian's zlib, which unpacks DB-IP's database, and on `atomos-syscall`'s
@@ -2176,7 +2183,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose TLS its key exchange is made over, on
   `atomos-publicsuffix`, whose reader of the Public Suffix List tells a
   server's operator, on `atomos-dns`, whose one codec asks a server's
-  addresses with checking disabled (decision 0271), on `atomos-journal`
+  addresses with checking disabled (decision 0271), and
+  `atomos-dns-exchange`, the one bounded exchange they are asked in, on
+  `atomos-journal`
   and `atomos-error`, which say what it did and why it failed, on
   `atomos-syscall` and `atomos-syscall-process`, whose calls set and read
   the kernel's clock, read the hypervisor's, time a packet's arrival and
@@ -2240,8 +2249,11 @@ inherited from the workspace, each by the crate it is:
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
-  `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,
-  which reads it as the configuration is read. It is a
+  `atomos-error`, which says the plan's refusal whole, `atomos-yaml`,
+  which reads it as the configuration is read, and `atomos-dns`, whose one
+  rule of a name of the project's every name it binds is held to, as the
+  configuration holds the names an image gives (decision 0271) -- a leaf,
+  no crate of the configuration's (Q-054). It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
 - `atomos-network-plan` depends on nothing of this project but
@@ -2312,6 +2324,15 @@ inherited from the workspace, each by the crate it is:
   framing of DNS over TCP and TLS reads and writes a stream its caller
   opened -- so that every crate that speaks DNS reads with one reader and
   inherits nothing through it.
+- `atomos-dns-exchange` depends on `atomos-dns`, whose codec writes and
+  reads every message it sends and takes, and on `atomos-cryptography`,
+  whose `Uninterrupted` bounds each socket's wait by what is left of the
+  caller's deadline (§5d rule 38), and on nothing else: one exchange with
+  one server, over UDP and TCP or a stream its caller opened, which the
+  time service, the threat feeds, the dynamic DNS client and the
+  configuration's probe of a resolver ask through -- a crate above the
+  codec, so that the codec opens no socket and keeps no clock (decision
+  0271, amended 2026-12-27).
 - `atomos-radius` depends on nothing of this project. It reads and writes
   RADIUS's packets and finds where each ends in a stream, and does nothing
   else -- no socket, no TLS, and no MD5: RADIUS/1.1 has none, and no
@@ -2470,11 +2491,12 @@ inherited from the workspace, each by the crate it is:
   whose `SecretBox` a typed secret is kept in, the one secret type of
   atomos's own (decision 0156). Every tool shows and asks through them,
   and they cannot reach into what they show.
-- `atomos-publicsuffix` depends on nothing of this project. It is the
+- `atomos-publicsuffix` depends on `atomos-dns` alone, whose one rule of a
+  host name's text a name asked of it is read by (decision 0271). It is the
   Public Suffix List's one reader, for the DHCP client, which refuses a
   public suffix as a search domain, and the time service, whose operator
-  is a server's registrable domain (decision 0207): a leaf, so that
-  neither inherits the other through it.
+  is a server's registrable domain (decision 0207): a leaf both of them
+  link already, so that neither inherits the other through it.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`,
   and on nothing that can reach a process or a file. That is the split §15.7
   grants: **gathering** a value by running a command is the resolution phase's

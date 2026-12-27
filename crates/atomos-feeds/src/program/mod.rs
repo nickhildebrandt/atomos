@@ -75,8 +75,9 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
-use std::net::{IpAddr, ToSocketAddrs as _};
+use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use atomos_dns::name::Name;
 use atomos_journal::Priority;
@@ -240,12 +241,20 @@ impl Context {
     }
 }
 
-/// The addresses `name` resolves to through the machine's resolver, none
-/// where it does not.
+/// How long the machine's resolver may take to say where a name the
+/// machine never refuses is, asked again where its failure is temporary:
+/// four of the C library's waits of five seconds for a lost question
+/// (resolv.conf(5)'s `timeout`). A run that waited longer would hold back
+/// every feed behind one name.
+const LOOKED_UP_WITHIN: Duration = Duration::from_secs(20);
+
+/// The addresses `name` resolves to through the machine's resolver
+/// ([`atomos_https::socket_addresses`]), none where it does not, or not
+/// within [`LOOKED_UP_WITHIN`].
 fn resolved(name: &str) -> Vec<IpAddr> {
-    (name, 0).to_socket_addrs().map_or_else(
+    atomos_https::socket_addresses(name, 0, Some(LOOKED_UP_WITHIN)).map_or_else(
         |_| Vec::new(),
-        |found| found.map(|socket| socket.ip()).collect(),
+        |found| found.into_iter().map(|socket| socket.ip()).collect(),
     )
 }
 

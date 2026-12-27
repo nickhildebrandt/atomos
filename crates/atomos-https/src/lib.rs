@@ -25,11 +25,14 @@
 //! in its path or its query, so that a crate a secret passes through holds a
 //! cause of atomos's own (CONTRIBUTING.md §6).
 //!
-//! The machine's resolver is asked again, a few times, where it says its
-//! failure is temporary ([`Patient`]): a router that loses a question now and
-//! then is not a registry that is gone. The connection under it is this
-//! crate's own `TcpConnector`'s, whose reads and writes a signal never ends
-//! (CONTRIBUTING.md §5d rule 38).
+//! The machine's resolver is asked by one lookup ([`socket_addresses`]),
+//! within the bound its caller gives, and again, a few times, where it says
+//! its failure is temporary: a router that loses a question now and then is
+//! not a registry that is gone. A client that asks one host many times
+//! remembers its addresses for as long as it lasts ([`Remembering`]); an
+//! agent asks through [`Patient`], which is `ureq`'s way to it. The
+//! connection under it is this crate's own `TcpConnector`'s, whose reads
+//! and writes a signal never ends (CONTRIBUTING.md §5d rule 38).
 //!
 //! Every timeout `ureq` names holds to the end of what it bounds, TLS's
 //! included: a handshake, and each read or write over TLS, ends by one
@@ -78,6 +81,7 @@ mod failure;
 pub mod framing;
 mod link;
 mod proxy;
+mod resolver;
 mod retry;
 mod tcp;
 
@@ -87,7 +91,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::{self, Clock, Monotonic};
-use ureq::unversioned::resolver::{DefaultResolver, Resolver};
+use ureq::unversioned::resolver::Resolver;
 use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, Transport, time,
 };
@@ -99,6 +103,7 @@ pub use closure::{Incomplete, cut_short};
 pub use failure::Failure;
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN, agent_over, device_gone};
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
+pub use resolver::{Overdue, Patient, Remembering, socket_addresses};
 pub use retry::{days_since_1970, http_date, retry_after};
 pub use tcp::StoodStill;
 
@@ -135,74 +140,6 @@ pub const USER_AGENT: &str = concat!("atomos/", env!("CARGO_PKG_VERSION"));
 )]
 fn finished(config: Configuration) -> ureq::config::Config {
     config.proxy(None).user_agent(USER_AGENT).build()
-}
-
-/// How many times a name is asked where the answer is that the failure is
-/// temporary, and how long is waited before the second time; twice that
-/// before the third.
-const ASKED: u32 = 3;
-const FIRST_PAUSE: Duration = Duration::from_secs(1);
-
-/// What the C library's resolver says where it could not ask now
-/// (`EAI_AGAIN`), as `getaddrinfo` puts it in words, which is all the
-/// standard library hands on.
-const TEMPORARY: &str = "Temporary failure in name resolution";
-
-/// A resolver -- the machine's, where nothing says -- asked again where it
-/// says its failure is temporary: three times at most, a second and then two
-/// between. Seen on a build machine whose router loses
-/// a question now and then: four of one night's gate runs failed on a name
-/// that answered when it was asked again. A name that is not there, or any
-/// other failure, is said at once.
-#[derive(Debug)]
-pub struct Patient<R = DefaultResolver> {
-    asked: R,
-    pause: Duration,
-}
-
-impl Default for Patient {
-    fn default() -> Self {
-        Self {
-            asked: DefaultResolver::default(),
-            pause: FIRST_PAUSE,
-        }
-    }
-}
-
-impl<R: Resolver> Resolver for Patient<R> {
-    #[expect(
-        clippy::disallowed_types,
-        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn resolve(
-        &self,
-        uri: &ureq::http::Uri,
-        config: &ureq::config::Config,
-        timeout: NextTimeout,
-    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-        let mut pause = self.pause;
-        let mut asked = 1;
-        loop {
-            match self.asked.resolve(uri, config, timeout) {
-                Err(error) if asked < ASKED && temporary(&error) => {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "a retry's backoff: the resolver said its failure is temporary, \
-                                  and nothing says when a question to it is answered again"
-                    )]
-                    std::thread::sleep(pause);
-                    pause *= 2;
-                    asked += 1;
-                }
-                answered => return answered,
-            }
-        }
-    }
-}
-
-/// Whether `error` is the resolver saying it could not ask now.
-fn temporary(error: &ureq::Error) -> bool {
-    matches!(error, ureq::Error::Io(error) if error.to_string().contains(TEMPORARY))
 }
 
 /// [`agent`], asking `resolver` for addresses.
@@ -1008,12 +945,10 @@ mod tests {
         );
     }
 
-    /// A resolver that says the same failure each time, and counts how
-    /// often it was asked.
+    /// A resolver that says the same failure each time.
     #[derive(Debug)]
     struct Failing {
         said: &'static str,
-        asked: std::sync::atomic::AtomicU32,
     }
 
     impl ureq::unversioned::resolver::Resolver for Failing {
@@ -1027,59 +962,18 @@ mod tests {
             _: &ureq::config::Config,
             _: NextTimeout,
         ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-            // Ordering: Relaxed -- a count whose own value is all that is read; no other data
-            // is published through it.
-            self.asked
-                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            Err(ureq::Error::Io(std::io::Error::other(format!(
-                "failed to lookup address information: {}",
-                self.said
-            ))))
+            Err(ureq::Error::Io(failure(self.said)))
         }
     }
 
-    #[test]
-    #[expect(
-        clippy::disallowed_types,
-        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn a_name_is_asked_again_only_where_its_failure_is_temporary() {
-        use ureq::unversioned::resolver::Resolver as _;
+    /// What the C library's resolver says where a name is not there
+    /// (`EAI_NONAME`), as `gai_strerror` words it.
+    pub(crate) const NOT_THERE: &str = "Name or service not known";
 
-        for (said, times) in [
-            ("Temporary failure in name resolution", super::ASKED),
-            ("Name or service not known", 1),
-        ] {
-            let patient = super::Patient {
-                asked: Failing {
-                    said,
-                    asked: std::sync::atomic::AtomicU32::new(0),
-                },
-                pause: Duration::ZERO,
-            };
-            let answered = patient.resolve(
-                &"https://registry.example/".parse().expect("a URI"),
-                &ureq::config::Config::default(),
-                NextTimeout {
-                    after: time::Duration::NotHappening,
-                    reason: ureq::Timeout::Global,
-                },
-            );
-            assert!(
-                answered.is_err_and(|error| error.to_string().contains(said)),
-                "{said}"
-            );
-            // Ordering: Relaxed -- the count is read once `resolve`, which made it, has
-            // returned; no other data is published through it.
-            assert_eq!(
-                patient
-                    .asked
-                    .asked
-                    .load(std::sync::atomic::Ordering::Relaxed),
-                times,
-                "{said}"
-            );
-        }
+    /// The resolver's failure that it says in `said`, as the standard
+    /// library hands it on.
+    pub(crate) fn failure(said: &str) -> std::io::Error {
+        std::io::Error::other(format!("failed to lookup address information: {said}"))
     }
 
     /// A step that makes no connection.
@@ -1726,17 +1620,17 @@ mod tests {
     /// A clock that moves only as the test moves it: what a transport's
     /// peer takes is dated on it, never waited for.
     #[derive(Debug, Clone)]
-    struct Moved(std::sync::Arc<std::sync::Mutex<std::time::Instant>>);
+    pub(crate) struct Moved(std::sync::Arc<std::sync::Mutex<std::time::Instant>>);
 
     impl Moved {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             Self(std::sync::Arc::new(std::sync::Mutex::new(
                 std::time::Instant::now(),
             )))
         }
 
         /// The clock moved on by `by`.
-        fn on(&self, by: Duration) {
+        pub(crate) fn on(&self, by: Duration) {
             *self.0.lock().expect("the clock") += by;
         }
     }
@@ -2765,10 +2659,7 @@ mod tests {
         let proxy = "http://typo.test:3128";
         named(&asked(Inside, proxy), proxy, "its name has no address");
         let proxy = "http://proxy.test:3128";
-        let failing = Failing {
-            said: "Name or service not known",
-            asked: std::sync::atomic::AtomicU32::new(0),
-        };
+        let failing = Failing { said: NOT_THERE };
         named(
             &asked(failing, proxy),
             proxy,

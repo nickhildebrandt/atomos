@@ -107,6 +107,10 @@ atomos-cryptography = { workspace = true }
 # Debian's own formats (decision 0273): a package's control file written
 # as a paragraph, and its members as deb(5) lays them out.
 atomos-debian = { workspace = true }
+# A served network's names, written into Unbound's `local-data` as a zone
+# file's records by the one writer of DNS's text, and DNS over TLS's port
+# the resolver forwards to (decision 0271).
+atomos-dns = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39); and,
 # in the tests, a failure to accept a connection, waited out, in the page
 # the kiosk's oracle serves.

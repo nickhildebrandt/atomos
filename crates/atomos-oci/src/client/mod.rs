@@ -72,6 +72,9 @@ pub(crate) const CONNECT: Duration = Duration::from_secs(10);
 /// machine, whose router loses an answer now and then -- three lookups of
 /// thirty, and five of three hundred, took five seconds on 2026-10-27 --
 /// the merge gate failed twice in one day on a name the next lookup found.
+/// It is the whole lookup's deadline: where the C library says its failure
+/// is temporary sooner, `atomos-https` asks again within what is left of
+/// it, so that one hop's budget in `fetch` holds.
 pub(crate) const RESOLVE: Duration = Duration::from_secs(20);
 
 /// How long a registry may think before it starts to answer.
@@ -107,7 +110,7 @@ pub(crate) fn body_budget_at(limit: u64, slowest: u64, at_least: Duration) -> Du
 /// to get a token never reach this code. Whoever asks reads the status.
 ///
 /// And each host is looked up once, for as long as the client lasts
-/// ([`Remembering`]).
+/// ([`remembering`]).
 ///
 /// HTTPS alone, a redirect and the address a registry names for its tokens
 /// included: what a registry answers is held to its digest, but a token sent
@@ -122,7 +125,7 @@ fn configured(https_only: bool) -> ureq::Agent {
     // into this binary: a vendored list ages on its own schedule; the
     // operator's store is what they maintain and what every other tool on
     // the machine already honours (Q-237).
-    atomos_https::agent_resolving(config(https_only), Remembering::default())
+    atomos_https::agent_resolving(config(https_only), remembering())
 }
 
 /// This crate's patience, and HTTPS alone where `https_only` says so.
@@ -136,9 +139,9 @@ pub(crate) fn config(https_only: bool) -> atomos_https::Configuration {
         .http_status_as_error(false)
 }
 
-/// The machine's resolver, asked once for each host and port for as long as
-/// the client lasts -- and again, a few times, where it says its failure is
-/// temporary ([`atomos_https::Patient`]).
+/// The machine's resolver as this crate's clients ask it: each host and port
+/// once for as long as the client lasts, and again, a few times, where it
+/// says its failure is temporary ([`atomos_https::Remembering`]).
 ///
 /// The client asks for a name at every request, a kept connection or not,
 /// and a resolver that loses a question is waited out by the C library for
@@ -148,46 +151,8 @@ pub(crate) fn config(https_only: bool) -> atomos_https::Configuration {
 /// and took more than twice as long as apt fetching them itself. A build
 /// lasts minutes; an address the archive moves within one is the next
 /// build's to find.
-#[derive(Debug, Default)]
-pub(crate) struct Remembering {
-    asked: atomos_https::Patient,
-    known: std::sync::Mutex<
-        std::collections::BTreeMap<String, ureq::unversioned::resolver::ResolvedSocketAddrs>,
-    >,
-}
-
-impl ureq::unversioned::resolver::Resolver for Remembering {
-    #[expect(
-        clippy::disallowed_types,
-        reason = "ureq's Resolver is handed the agent's configuration, which it reads and never makes an agent (CONTRIBUTING.md §5d rule 38)"
-    )]
-    fn resolve(
-        &self,
-        uri: &ureq::http::Uri,
-        config: &ureq::config::Config,
-        timeout: ureq::unversioned::transport::NextTimeout,
-    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
-        let host = format!(
-            "{}://{}",
-            uri.scheme_str().unwrap_or_default(),
-            uri.authority()
-                .map_or_default(ureq::http::uri::Authority::as_str)
-        );
-        // Held while the resolver is asked, so that requests to one host
-        // made at once -- the archive's release files, the first packages
-        // of a build -- ask it once between them rather than each: several
-        // lookups at once of one name once stalled a build five seconds.
-        let mut known = self
-            .known
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(addresses) = known.get(&host) {
-            return Ok(addresses.clone());
-        }
-        let addresses = self.asked.resolve(uri, config, timeout)?;
-        known.insert(host, addresses.clone());
-        Ok(addresses)
-    }
+pub(crate) fn remembering() -> atomos_https::Patient {
+    atomos_https::Patient::remembering()
 }
 
 /// What can go wrong talking to a registry.

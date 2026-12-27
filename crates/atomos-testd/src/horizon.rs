@@ -27,7 +27,7 @@
 //! valid_for + 1`, where it must fail by this judgment -- and again with
 //! its port closed, as its `tls` is broken.
 
-use std::net::{SocketAddrV4, ToSocketAddrs as _};
+use std::net::SocketAddrV4;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -108,11 +108,13 @@ pub(crate) fn held(
 }
 
 /// Where `host` is on `port`: an address, or a name resolved as every
-/// client of the machine resolves it -- its first IPv4 address.
+/// client of the machine resolves it ([`atomos_https::socket_addresses`]),
+/// within the checker's own patience ([`crate::tls::WITHIN`]) -- its first
+/// IPv4 address.
 fn address_of(host: &str, port: u16) -> Result<SocketAddrV4, String> {
-    (host, port)
-        .to_socket_addrs()
+    atomos_https::socket_addresses(host, port, Some(crate::tls::WITHIN))
         .map_err(|error| format!("{host}: {}", said(&error)))?
+        .into_iter()
         .find_map(|address| match address {
             std::net::SocketAddr::V4(address) => Some(address),
             std::net::SocketAddr::V6(_) => None,

@@ -18,7 +18,7 @@ use super::controller::Ending;
 use super::files::{self, Lock};
 use super::range::{self, Answer, Asked};
 use super::{CHUNK, Error, Inner, Outcome, REDIRECTS, RETRY_AFTER_MOST, Task, Wanted};
-use crate::client::{Remembering, body_budget_at};
+use crate::client::{body_budget_at, remembering};
 
 /// Why a small file's transfer ended.
 pub(super) enum Again {
@@ -537,7 +537,7 @@ pub(super) fn agent(
             .save_redirect_history(true)
             .max_idle_connections_per_host(most)
             .max_idle_connections(most * 8),
-        Remembering::default(),
+        remembering(),
         proxies,
         still,
     )

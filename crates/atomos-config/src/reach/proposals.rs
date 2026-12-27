@@ -24,6 +24,7 @@ use serde::Serialize;
 use super::Item;
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
+use crate::schema::units::NAME;
 
 /// Why no test is proposed for an item: no kind of test asks it yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -58,9 +59,6 @@ impl Unproposed {
         }
     }
 }
-
-/// The longest name a test has: one DNS label.
-const LONGEST: usize = 63;
 
 /// A test to copy into a machine's `tests:`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -144,10 +142,13 @@ impl Proposing {
                     format!("http: {scheme}://{authority}/<page>\n    from: {network}"),
                 )
             }
-            Item::Port { network, port, .. } if port.number == 53 => (
-                format!("{service}-{network}-udp-53"),
+            Item::Port { network, port, .. } if port.number == atomos_dns::PORT => (
+                format!("{service}-{network}-udp-{}", atomos_dns::PORT),
                 "<name>",
-                format!("a name {service} answers on udp/53 from {network}"),
+                format!(
+                    "a name {service} answers on udp/{} from {network}",
+                    atomos_dns::PORT
+                ),
                 format!("resolves: <name>\n    from: {network}"),
             ),
             Item::Port { .. } => return Err(Unproposed::Udp),
@@ -186,8 +187,8 @@ impl Proposing {
         })
     }
 
-    /// `wanted`, within a test name's length, and made unique among the
-    /// names taken by a number after it -- then taken.
+    /// `wanted`, within a test name's length ([`NAME`]), and made unique
+    /// among the names taken by a number after it -- then taken.
     fn unique(&mut self, wanted: &str) -> String {
         let fitted = |name: &str, room: usize| -> String {
             name.get(..room.min(name.len()))
@@ -195,12 +196,12 @@ impl Proposing {
                 .trim_end_matches('-')
                 .to_owned()
         };
-        let mut name = fitted(wanted, LONGEST);
+        let mut name = fitted(wanted, NAME);
         let mut number = 1;
         while self.taken.contains(&name) {
             number += 1;
             let suffix = format!("-{number}");
-            name = format!("{}{suffix}", fitted(wanted, LONGEST - suffix.len()));
+            name = format!("{}{suffix}", fitted(wanted, NAME - suffix.len()));
         }
         self.taken.push(name.clone());
         name

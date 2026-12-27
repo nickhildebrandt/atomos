@@ -25,6 +25,9 @@ kind = "own"
 atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074).
 atomos-cryptography = { workspace = true }
+# The project's one name rule, which a manifest's and a report's project,
+# machine and administrators are held to: DNS's leaf (decision 0271).
+atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.

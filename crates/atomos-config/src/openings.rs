@@ -767,13 +767,13 @@ fn served(config: &Config) -> Vec<Opening> {
         for (protocol, port, because, of) in [
             (
                 Protocol::Udp,
-                53,
+                atomos_dns::PORT,
                 "the resolver this machine runs",
                 Of::Resolver,
             ),
             (
                 Protocol::Tcp,
-                53,
+                atomos_dns::PORT,
                 "the same, for an answer too long for one packet",
                 Of::ResolverOverTcp,
             ),
@@ -989,7 +989,7 @@ fn reflected(config: &Config) -> Vec<Opening> {
     let mut out = Vec::new();
     for network in crate::reflection::networks_of(config, &pairs) {
         for (port, because) in [
-            (MDNS_PORT, "the reflector's multicast DNS"),
+            (atomos_mdns::browse::PORT, "the reflector's multicast DNS"),
             (SSDP_PORT, "the reflector's SSDP"),
         ] {
             out.push(Opening::new(
@@ -1012,9 +1012,6 @@ fn reflected(config: &Config) -> Vec<Opening> {
     }
     out
 }
-
-/// Multicast DNS's port (RFC 6762 section 3).
-pub const MDNS_PORT: u16 = 5353;
 
 /// SSDP's port (UDA 2.0 section 1.1.2).
 pub const SSDP_PORT: u16 = 1900;
