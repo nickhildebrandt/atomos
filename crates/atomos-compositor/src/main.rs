@@ -528,7 +528,7 @@ fn serve<S: session::Screen + 'static>(
     // The loop first: from here SIGTERM, SIGINT and SIGHUP are its own, and
     // stop the compositor cleanly, socket removed, however soon they come.
     let mut event_loop = session::event_loop(&mut session, signals)?;
-    let listening = Some(session::listen(&event_loop.handle(), socket)?);
+    let listening = session::listen(&event_loop.handle(), socket)?;
     let bus = handed_bus(
         locations.bus.clone(),
         atomos_syscall::process::geteuid(),
