@@ -53,7 +53,7 @@ pub(crate) fn sched_getcpu() -> Result<libc::c_int, Errno> {
 }
 
 /// A `prctl(2)` option whose argument is an integer, and only such: the
-/// six this crate asks, each with its argument.
+/// seven this crate asks, each with its argument.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IntegerOption {
     /// `PR_CAPBSET_DROP`: the capability of this number taken out of the
@@ -67,8 +67,10 @@ pub(crate) enum IntegerOption {
     Dumpable,
     /// `PR_SET_DUMPABLE`, to this value.
     SetDumpable(bool),
-    /// `PR_SET_THP_DISABLE`, to this value: whether the process's memory
-    /// takes no transparent huge page.
+    /// `PR_GET_THP_DISABLE`: whether the process's memory is kept off
+    /// transparent huge pages.
+    HugePagesDisabled,
+    /// `PR_SET_THP_DISABLE`, to this value.
     SetHugePagesDisabled(bool),
 }
 
@@ -83,6 +85,7 @@ impl IntegerOption {
             Self::SetNoNewPrivileges(set) => (libc::PR_SET_NO_NEW_PRIVS, set as libc::c_ulong),
             Self::Dumpable => (libc::PR_GET_DUMPABLE, 0),
             Self::SetDumpable(dumpable) => (libc::PR_SET_DUMPABLE, dumpable as libc::c_ulong),
+            Self::HugePagesDisabled => (libc::PR_GET_THP_DISABLE, 0),
             Self::SetHugePagesDisabled(disabled) => {
                 (libc::PR_SET_THP_DISABLE, disabled as libc::c_ulong)
             }
