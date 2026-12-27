@@ -135,11 +135,13 @@ pub enum Claim {
     /// How fast the kept storage writes a stream and reads it back from
     /// the medium ([`crate::claims::restore`]).
     RestoreRate,
+    /// An NVIDIA card no driver takes sleeps, cut from its power.
+    UndrivenGraphics,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 32] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -171,6 +173,7 @@ impl Claim {
         Self::Storm,
         Self::SealOpening,
         Self::RestoreRate,
+        Self::UndrivenGraphics,
     ];
 
     /// The word the claim is asked by.
@@ -208,6 +211,7 @@ impl Claim {
             Self::Storm => crate::claims::storm::CLAIM,
             Self::SealOpening => crate::claims::opening::CLAIM,
             Self::RestoreRate => crate::claims::restore::CLAIM,
+            Self::UndrivenGraphics => "undriven-graphics",
         }
     }
 }
@@ -247,6 +251,7 @@ impl Claim {
             Self::Storm => &["start-longest"],
             Self::SealOpening => &["restarts"],
             Self::RestoreRate => &["read-per-gibibyte"],
+            Self::UndrivenGraphics => &["awake-functions"],
         }
     }
 }
