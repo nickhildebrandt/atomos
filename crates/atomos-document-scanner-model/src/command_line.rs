@@ -15,7 +15,7 @@
 //! library takes the hand-over to the first instance (uiapplication1);
 //! until then GLib reads the command line.
 
-use atomos_arguments::{Command, FAILURE, Program, SUCCESS, USAGE};
+use atomos_arguments::{APP_SERVICE, Command, FAILURE, Program, SUCCESS, USAGE};
 
 /// The Document Scanner's command line.
 pub static COMMAND_LINE: Program = Program {
@@ -32,6 +32,7 @@ static EXITS: [&atomos_arguments::Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 static ROOT: Command = Command {
     description: "Scans pages through the scan service, and saves them as a PDF document or as \
                   pictures. A second start shows the window of the first.",
+    flags: &[&APP_SERVICE],
     exits: &EXITS,
     ..Command::named(
         "atomos-document-scanner",
