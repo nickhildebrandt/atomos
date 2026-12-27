@@ -129,7 +129,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
     // drop-in that makes them fail, the check of the devices' health only by
     // a failing device, and the room only by filling the pool.
     let expectations = claims(MIRRORED);
-    let active = |what: &str| {
+    let timer_active = |what: &str| {
         argv(&[
             "systemctl",
             "is-active",
@@ -137,17 +137,14 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
             &format!("atomos-{what}-data.timer"),
         ])
     };
-    let runs = |what: &str| {
-        argv(&[
-            "sh",
-            "-c",
-            &format!(
-                "zpool list -H -o name 'data' >/dev/null 2>&1 && systemctl start \
-                 'atomos-{what}-data.service'"
-            ),
-        ])
+    let active = |what: &str| Check::CommandSucceeds {
+        argv: timer_active(what),
     };
-    for (id, argv_of) in [
+    let runs = |what: &str| Check::PoolServiceRuns {
+        pool: "data".to_owned(),
+        service: format!("atomos-{what}-data.service"),
+    };
+    for (id, check) in [
         ("storage:scrubbed_monthly/data", active("scrub")),
         ("storage:scrubs/data", runs("scrub")),
         ("storage:trimmed_weekly/data", active("trim")),
@@ -157,11 +154,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
         ("storage:room_watched/data", active("pool-room")),
         ("storage:room/data", runs("pool-room")),
     ] {
-        assert_eq!(
-            inside(&check_of(&expectations, id)),
-            &Check::CommandSucceeds { argv: argv_of },
-            "{id}"
-        );
+        assert_eq!(inside(&check_of(&expectations, id)), &check, "{id}");
         let claim = claim(&expectations, id);
         assert_eq!(claim.origin.field, "pools.name", "{id}");
         match (id, &claim.breaker) {
