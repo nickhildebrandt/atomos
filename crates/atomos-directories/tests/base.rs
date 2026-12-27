@@ -153,6 +153,32 @@ fn a_base_directory_is_its_absolute_variable_else_beneath_an_absolute_home() {
     }
 }
 
+/// atomos's own directory is `atomos` beneath each base directory, where
+/// that is its variable and where it is the place beneath the home; and
+/// refused as the base directory is, where neither is known.
+///
+/// Verifies: REQ-DIRECTORIES-1. Technique: partition. Oracle: specification.
+#[test]
+fn atomos_s_own_directory_is_atomos_beneath_the_base_directory() {
+    let named = of(&environment(&[
+        (Variable::Home, "/home/ada"),
+        (Variable::CacheHome, "/var/cache/ada"),
+    ]));
+    assert_eq!(
+        named.atomos(Base::Cache).ok(),
+        Some(PathBuf::from("/var/cache/ada/atomos"))
+    );
+    assert_eq!(
+        named.atomos(Base::State).ok(),
+        Some(PathBuf::from("/home/ada/.local/state/atomos"))
+    );
+    let homeless = of(&environment(&[(Variable::Home, "home/ada")]));
+    assert!(matches!(
+        homeless.atomos(Base::Cache),
+        Err(Error::Homeless(Base::Cache))
+    ));
+}
+
 /// The home is `HOME` where it is an absolute path, and refused, named,
 /// where it is unset, empty or relative: nothing else is asked in its
 /// place.
