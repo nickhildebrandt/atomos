@@ -917,6 +917,12 @@ mod tests {
     fn each_refusal_names_why_as_a_word_of_its_own() {
         let sender = || SENDER.to_owned();
         let unit = || PORTAL.name.to_owned();
+        let refused = || {
+            atomos_systemd_client::Error::from(atomos_dbus::connection::Error::Refused {
+                name: String::new(),
+                text: String::new(),
+            })
+        };
         let refusals = [
             Error::Untold {
                 sender: sender(),
@@ -936,14 +942,12 @@ mod tests {
             Error::NoManager {
                 sender: sender(),
                 unit: unit(),
-                name: String::new(),
-                text: String::new(),
+                source: refused(),
             },
             Error::Unsaid {
                 sender: sender(),
                 unit: unit(),
-                name: String::new(),
-                text: String::new(),
+                source: refused(),
             },
             Error::Shapeless {
                 sender: sender(),
