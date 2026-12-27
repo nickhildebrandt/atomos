@@ -134,6 +134,15 @@ fn journald_takes_an_entry_s_fields_and_journalctl_explains_it_from_the_catalogu
     };
     assert_eq!(field("PRIORITY"), Some("4"), "{export}");
     assert_eq!(field("MESSAGE_ID"), Some(ENTRIES_LEFT_OUT.id().as_str()));
+    // As every reader finds it: by the one judge of an entry's identity.
+    assert!(atomos_journal::identity::is(
+        &atomos_journal::identity::Read {
+            id: field("MESSAGE_ID"),
+            identifier: field("SYSLOG_IDENTIFIER"),
+            text: field("MESSAGE").unwrap_or_default(),
+        },
+        &ENTRIES_LEFT_OUT
+    ));
     assert_eq!(field("CODE_FILE"), entry.place.file());
     assert_eq!(
         field("CODE_LINE"),
