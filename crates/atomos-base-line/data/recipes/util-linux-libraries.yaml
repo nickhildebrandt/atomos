@@ -15,6 +15,7 @@
 # held to the line of the summary configure logs last (`Python:`), empty
 # where no Python is used.
 name: util-linux-libraries
+project: util-linux
 version: 2.42.4
 tag: v2.42.4
 released: 2026-09-21T10:47:11Z
