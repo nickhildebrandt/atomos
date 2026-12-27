@@ -86,16 +86,31 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A row says no why: a test needs the machine for a reason, or not at
-    /// all.
-    #[error("{}: a row says no why: {row:?}", path.display())]
-    Unexplained {
+    /// A row out of the list's form: each says its crate, its target, a
+    /// test or `*`, and why -- a test needs the machine for a reason, or
+    /// not at all.
+    #[error("{} holds a row out of its form", path.display())]
+    Row {
         /// The list.
         path: PathBuf,
-        /// The row.
-        row: String,
+        /// The row and what is wrong with it.
+        #[source]
+        source: atomos_tsv::Refused,
+    },
+    /// Its header does not declare the columns its rows are read by.
+    #[error("{} does not declare the columns its rows are read by", path.display())]
+    Undeclared {
+        /// The list.
+        path: PathBuf,
+        /// What it declares instead.
+        #[source]
+        source: atomos_tsv::Undeclared,
     },
 }
+
+/// The columns of a row of the list, as its header declares them.
+const MACHINE_BOUND_FORM: atomos_tsv::Form<4> =
+    atomos_tsv::Form::new(["crate", "target", "test", "why"]);
 
 /// How one program is run: its arguments, in a network.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,27 +126,23 @@ impl MachineBound {
     ///
     /// # Errors
     ///
-    /// Where it cannot be read, or a row says no why.
+    /// Where it cannot be read, a row is out of its form -- says no why,
+    /// say -- or its header declares other columns.
     pub fn read(path: &Path) -> Result<Self, Error> {
         let text = std::fs::read_to_string(path).map_err(|source| Error::Unread {
             path: path.to_owned(),
             source,
         })?;
         let mut bound: Vec<((String, String), Bound)> = Vec::new();
-        for row in text.lines() {
-            if row.starts_with('#') || row.trim().is_empty() {
-                continue;
-            }
-            let mut fields = row.split('\t');
-            let mut field = || fields.next().unwrap_or_default().to_owned();
-            let (crate_name, target, named, why) = (field(), field(), field(), field());
-            if why.is_empty() {
-                return Err(Error::Unexplained {
+        for row in MACHINE_BOUND_FORM.rows(&text) {
+            let [crate_name, target, named, _why] = row
+                .map_err(|source| Error::Row {
                     path: path.to_owned(),
-                    row: row.to_owned(),
-                });
-            }
-            let key = (crate_name, target);
+                    source,
+                })?
+                .values;
+            let named = named.to_owned();
+            let key = (crate_name.to_owned(), target.to_owned());
             let at = bound.iter().position(|(listed, _)| *listed == key);
             let at = at.unwrap_or_else(|| {
                 bound.push((key, Bound::Tests(Vec::new())));
@@ -144,6 +155,12 @@ impl MachineBound {
                 tests.push(named);
             }
         }
+        MACHINE_BOUND_FORM
+            .declared(&text)
+            .map_err(|source| Error::Undeclared {
+                path: path.to_owned(),
+                source,
+            })?;
         Ok(Self(bound))
     }
 
@@ -301,10 +318,14 @@ mod tests {
         )
     }
 
+    /// The list's header, which declares its columns.
+    const HEADER: &str = "# kind: data\n# columns:\tcrate\ttarget\ttest\twhy\n";
+
+    /// The list of `text`'s rows, under its header.
     fn list(text: &str) -> MachineBound {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("machine-bound.tsv");
-        std::fs::write(&path, text).expect("the list written");
+        std::fs::write(&path, format!("{HEADER}{text}")).expect("the list written");
         MachineBound::read(&path).expect("the list read")
     }
 
@@ -411,10 +432,31 @@ mod tests {
     fn a_row_without_a_why_and_a_list_that_is_not_there_are_refused() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("machine-bound.tsv");
-        std::fs::write(&path, "planted\ttest/probe\t*\n").expect("the list written");
+        std::fs::write(&path, format!("{HEADER}planted\ttest/probe\t*\n"))
+            .expect("the list written");
+        let refused = MachineBound::read(&path).expect_err("a row without its why");
+        assert!(matches!(
+            &refused,
+            Error::Row {
+                source: atomos_tsv::Refused { line: 3, .. },
+                ..
+            }
+        ));
+        assert!(
+            atomos_error::said(&refused)
+                .ends_with("line 3 has no column `why`: write it, a tab before it"),
+            "{refused:?}"
+        );
+        // A list whose header declares other columns than its rows are
+        // read by.
+        std::fs::write(
+            &path,
+            "# kind: data\n# columns:\tcrate\ttarget\twhy\nplanted\ttest/probe\t*\twhy\n",
+        )
+        .expect("the list written");
         assert!(matches!(
             MachineBound::read(&path),
-            Err(Error::Unexplained { .. })
+            Err(Error::Undeclared { .. })
         ));
         assert!(matches!(
             MachineBound::read(&directory.path().join("none")),
@@ -483,15 +525,16 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/machine-bound.tsv");
         let groups = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/oracles.tsv");
         let listed = MachineBound::read(&path).expect("the repository's list read");
-        let rows = |text: &str| -> Vec<Vec<String>> {
-            text.lines()
-                .filter(|row| !row.starts_with('#') && !row.trim().is_empty())
-                .map(|row| row.split('\t').map(str::to_owned).collect())
-                .collect()
-        };
-        let oracles = rows(&std::fs::read_to_string(&groups).expect("the oracle groups read"));
+        let groups = std::fs::read_to_string(&groups).expect("the oracle groups read");
+        let declaration =
+            atomos_tsv::list::declaration(&groups, &["crate", "programs", "[filter:]", "why"])
+                .expect("the oracle groups declared");
+        let (oracles, misread) = atomos_tsv::list::rows(&groups, &declaration);
+        assert_eq!(misread, Vec::new(), "the oracle groups read");
+        let text = std::fs::read_to_string(&path).expect("the repository's list read");
         let mut targets: Vec<Target> = Vec::new();
-        for row in rows(&std::fs::read_to_string(&path).expect("the repository's list read")) {
+        for row in super::MACHINE_BOUND_FORM.rows(&text) {
+            let row = row.expect("a row").values.map(str::to_owned);
             let key = (row[0].clone(), row[1].clone());
             let at = targets.iter().position(|(listed, _)| *listed == key);
             let at = at.unwrap_or_else(|| {
@@ -514,10 +557,11 @@ mod tests {
                 .split_once('/')
                 .map_or(target.as_str(), |(_, name)| name);
             let mut cases = vec![(Vec::new(), None)];
-            for oracle in oracles.iter().filter(|oracle| oracle[0] == *crate_name) {
+            for oracle in oracles.iter().filter(|oracle| oracle.first == *crate_name) {
                 if let Some(filter) = oracle
-                    .get(2)
-                    .and_then(|field| field.strip_prefix("filter: "))
+                    .keyed
+                    .iter()
+                    .find_map(|field| field.strip_prefix("filter: "))
                 {
                     cases.push((words(&["--ignored", filter]), Some(filter)));
                 }

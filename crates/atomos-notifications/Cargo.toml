@@ -50,7 +50,8 @@ atomos-peer = { workspace = true }
 atomos-syscall = { workspace = true }
 # The stop signals, by the type the loop hands them in (decision 0200), and
 # the record's content replaced whole, the one way
-# (atomos_syscall_process::replacement::replace).
+# (atomos_syscall_process::replacement::replace), in the user's state
+# directory as the one reading of it finds it (`xdg`).
 atomos-syscall-process = { workspace = true }
 # The version GetServerInformation and --version say (decision 0068).
 atomos-version = { workspace = true }

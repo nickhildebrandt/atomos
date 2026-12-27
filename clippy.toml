@@ -289,6 +289,12 @@ disallowed-methods = [
     { path = "gio::MenuItem::set_label", reason = "a command's label is set by atomos_desktop_kit::label from a Label, which ends in no ellipsis by construction (the desktop's rulebook, R23.6)", allow-invalid = true },
     { path = "gtk4::FileDialog::set_accept_label", reason = "a command's label is set by atomos_desktop_kit::label from a Label, which ends in no ellipsis by construction (the desktop's rulebook, R23.6)", allow-invalid = true },
     { path = "gtk4::builders::FileDialogBuilder::accept_label", reason = "a command's label is set by atomos_desktop_kit::label from a Label, which ends in no ellipsis by construction (the desktop's rulebook, R23.6)", allow-invalid = true },
+    # A JSON document that does not parse is said by the kind of its fault,
+    # never by serde_json's own message, which quotes the value it stopped at
+    # (CONTRIBUTING.md §6). The kind is classified in one place, the leaf the
+    # CI's driver and the product both link, and said there in the one wording
+    # every reader of JSON says it by (decision 0200, roadmap M0.296).
+    { path = "serde_json::Error::classify", reason = "a JSON fault is said by its kind through atomos_error::json::fault, the one wording (CONTRIBUTING.md §7a rule 17, C-OWNERS-1, class C; decision 0200)", allow-invalid = true },
 ]
 
 disallowed-types = [

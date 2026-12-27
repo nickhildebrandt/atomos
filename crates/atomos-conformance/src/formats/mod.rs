@@ -84,11 +84,21 @@ pub const TABLE: &str = "ci/formats.tsv";
 pub const DEPENDENTS: &str = "ci/format-dependents.tsv";
 
 /// The columns the table declares, as its header writes them.
-const COLUMNS: &str = "# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t\
-                       [standard:]\t[versions:]\twhy";
+const COLUMNS: [&str; 10] = [
+    "format",
+    "owner",
+    "access",
+    "libraries",
+    "fuzz",
+    "[foreign:]",
+    "[tests:]",
+    "[standard:]",
+    "[versions:]",
+    "why",
+];
 
 /// The columns the debts declare, as their header writes them.
-const DEPENDENT_COLUMNS: &str = "# columns:\tlibrary\tdependent\twhy";
+const DEPENDENT_COLUMNS: [&str; 3] = ["library", "dependent", "why"];
 
 /// The key of the column that names the foreign crates building on a
 /// format's libraries.
@@ -308,24 +318,20 @@ fn keyed_text(columns: &[String], key: &str) -> Option<String> {
 
 /// The finding that the list at `path` does not declare `columns`, where
 /// its header declares others: what the rules read would be another
-/// column.
-fn undeclared(rule: &'static str, path: &str, text: &str, columns: &str) -> Option<Finding> {
-    let declared = text
-        .lines()
-        .take_while(|line| line.starts_with('#') || line.trim().is_empty())
-        .find(|line| line.starts_with("# columns:"))?;
-    (declared != columns).then(|| {
-        at(
+/// column. A header that is no declaration is C-LISTS-1's to say.
+fn undeclared(rule: &'static str, path: &str, text: &str, columns: &[&str]) -> Option<Finding> {
+    match atomos_tsv::list::declaration(text, columns) {
+        Err(atomos_tsv::Undeclared::Other { declared, read }) => Some(at(
             rule,
             path,
             0,
             format!(
-                "declares `{}`, and the rules over the formats read `{}`: declare those columns",
-                declared.replace('\t', " "),
-                columns.replace('\t', " ")
+                "declares `{declared}`, and the rules over the formats read `{read}`: declare \
+                 those columns"
             ),
-        )
-    })
+        )),
+        Ok(_) | Err(atomos_tsv::Undeclared::Malformed(_)) => None,
+    }
 }
 
 /// The rows of the format table `text` in form, and a finding of
@@ -336,7 +342,7 @@ fn undeclared(rule: &'static str, path: &str, text: &str, columns: &str) -> Opti
 /// a line that holds a control character but the tab; or one finding, and
 /// no rows, where the table declares other columns.
 pub(crate) fn read(text: &str) -> (Vec<Format>, Vec<Finding>) {
-    if let Some(finding) = undeclared(OWNERSHIP, TABLE, text, COLUMNS) {
+    if let Some(finding) = undeclared(OWNERSHIP, TABLE, text, &COLUMNS) {
         return (Vec::new(), vec![finding]);
     }
     let mut formats = Vec::new();
@@ -432,7 +438,7 @@ pub(crate) fn read(text: &str) -> (Vec<Format>, Vec<Finding>) {
 /// named as crates are, and a finding where a row names another thing or
 /// the list declares other columns.
 pub(crate) fn dependents(text: &str) -> (Vec<Debt>, Vec<Finding>) {
-    if let Some(finding) = undeclared(OWNERSHIP, DEPENDENTS, text, DEPENDENT_COLUMNS) {
+    if let Some(finding) = undeclared(OWNERSHIP, DEPENDENTS, text, &DEPENDENT_COLUMNS) {
         return (Vec::new(), vec![finding]);
     }
     let mut findings = Vec::new();
@@ -647,7 +653,7 @@ fn owned(tree: &Tree) -> Vec<Finding> {
         )];
     };
     let text = String::from_utf8_lossy(bytes);
-    if let Some(finding) = undeclared(OWNERSHIP, TABLE, &text, COLUMNS) {
+    if let Some(finding) = undeclared(OWNERSHIP, TABLE, &text, &COLUMNS) {
         // No row reads, and no debt can be judged against none.
         return vec![finding];
     }

@@ -49,6 +49,8 @@ use std::borrow::Cow;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_tsv::{Fields, Form, Refused};
+
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
@@ -144,6 +146,25 @@ struct Run<'a> {
 
 /// The line that ends the table's header and names its rows' columns.
 const COLUMNS: &str = "# package\tversion\tprogram\tfact\tvalue\trun";
+
+/// The form of the table's rows: the columns its columns line names.
+const ROW: Form<6> = Form::new(["package", "version", "program", "fact", "value", "run"]);
+
+/// The form of the table's run lines: the word `run`, and the run's id,
+/// date, archive state, settle seconds, the generator's measurement and the
+/// generator that measured it.
+const RUN: Form<7> = Form::new([
+    "run",
+    "id",
+    "date",
+    "archive",
+    "settle",
+    "measurement",
+    "generator",
+]);
+
+/// The form of the control table's rows.
+const CONTROL: Form<4> = Form::new(["package", "program", "control", "evidence"]);
 
 /// What the table holds.
 struct Table<'a> {
@@ -260,12 +281,6 @@ fn state_of<'a>(lines: impl Iterator<Item = &'a str>) -> State<'a> {
         .map(|(number, line)| (number + 1, line))
         .filter(|(_, line)| is_state(line))
         .collect()
-}
-
-/// The fields of `line`, split at its tabs, where there are `N` of them.
-fn fields<const N: usize>(line: &str) -> Option<[&str; N]> {
-    let fields: Vec<&str> = line.split('\t').collect();
-    fields.try_into().ok()
 }
 
 /// The measurement the generator's `text` says: the digits after
@@ -402,7 +417,7 @@ fn read_table<'a>(text: &'a str, found: &mut Vec<Finding>) -> Option<Table<'a>> 
         }
     }
     for (number, line) in lines.iter().enumerate().skip(columns + 1) {
-        let Some(raw) = fields::<6>(line) else {
+        let Ok(raw) = ROW.row(line) else {
             found.push(finding(
                 TABLE,
                 number + 1,
@@ -424,7 +439,7 @@ fn read_run<'a>(
     named: &'a str,
     found: &mut Vec<Finding>,
 ) {
-    let read = if let Some([_, id, _, archive, _, measurement, _]) = fields::<7>(line) {
+    let read = if let Ok([_, id, _, archive, _, measurement, _]) = RUN.row(line) {
         run_of(number, [id, archive, measurement], found)
     } else {
         found.push(finding(TABLE, number, RUN_FIELDS.to_owned()));
@@ -548,21 +563,20 @@ fn read_controls<'a>(
     found: &mut Vec<Finding>,
 ) -> BTreeMap<Key<'a>, (usize, &'a str)> {
     let mut controls = BTreeMap::new();
-    for (number, line) in text
-        .lines()
-        .enumerate()
-        .map(|(number, line)| (number + 1, line))
-    {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let Some([package, program, control, evidence]) = fields::<4>(line) else {
-            found.push(finding(
-                CONTROLS,
-                number,
-                "a control row has 4 fields: package, program, control, evidence".to_owned(),
-            ));
-            continue;
+    for read in CONTROL.rows(text) {
+        let Fields {
+            line: number,
+            values: [package, program, control, evidence],
+        } = match read {
+            Ok(fields) => fields,
+            Err(Refused { line, .. }) => {
+                found.push(finding(
+                    CONTROLS,
+                    line,
+                    "a control row has 4 fields: package, program, control, evidence".to_owned(),
+                ));
+                continue;
+            }
         };
         if !CONTROLS_OF_ATTEMPTS
             .iter()

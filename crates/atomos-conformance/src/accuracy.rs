@@ -44,6 +44,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_tsv::{Fields, Form, Refused};
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust, is_test, place};
@@ -366,6 +367,16 @@ impl<'ast> Visit<'ast> for Reader<'_> {
 /// A row of the list: the line it is on, and the types it names.
 type Row = (usize, BTreeSet<String>);
 
+/// The columns of the list of the crates and types held: the crate's
+/// directory, the names of its types held, separated by commas, and why,
+/// which the rule does not read.
+const LISTED: Form<3> = Form::new(["crate", "types", "why"]);
+
+/// The columns of the list of the functions held that state no bound: the
+/// crate's directory, the function, `<Type>::<function>`, and why, which
+/// the rule does not read.
+const UNBOUNDED_LISTED: Form<3> = Form::new(["crate", "function", "why"]);
+
 /// The crates the list names, each with its row, and a finding for each
 /// row it cannot read; or the finding that there is no list to read.
 fn listed(tree: &Tree) -> Result<(BTreeMap<String, Row>, Vec<Finding>), Finding> {
@@ -385,32 +396,36 @@ fn listed(tree: &Tree) -> Result<(BTreeMap<String, Row>, Vec<Finding>), Finding>
     })?;
     let text = std::str::from_utf8(bytes)
         .map_err(|why| whole(format!("is no text the rule can read ({why})")))?;
+    LISTED
+        .declared(text)
+        .map_err(|undeclared| whole(atomos_error::said(&undeclared)))?;
     let mut crates: BTreeMap<String, Row> = BTreeMap::new();
     let mut findings = Vec::new();
-    for (index, row) in text.lines().enumerate() {
-        if row.trim().is_empty() || row.starts_with('#') {
-            continue;
-        }
-        // The crate, its types, and why: the third column the rule does not
-        // read.
-        let read = row.split_once('\t').and_then(|(directory, rest)| {
-            let types = rest.split('\t').next().unwrap_or_default();
-            let directory = directory.trim().trim_end_matches('/');
-            let types: BTreeSet<String> = types
-                .split(',')
-                .map(|name| name.trim().to_owned())
-                .collect();
-            (!directory.is_empty() && !types.iter().any(String::is_empty))
-                .then(|| (directory.to_owned(), types))
-        });
+    for row in LISTED.rows(text) {
+        let (line, read) = match row {
+            Ok(Fields {
+                line,
+                values: [directory, types, _],
+            }) => {
+                let directory = directory.trim().trim_end_matches('/');
+                let types: BTreeSet<String> = types
+                    .split(',')
+                    .map(|name| name.trim().to_owned())
+                    .collect();
+                let read = (!directory.is_empty() && !types.iter().any(String::is_empty))
+                    .then(|| (directory.to_owned(), types));
+                (line, read)
+            }
+            Err(Refused { line, .. }) => (line, None),
+        };
         match read {
             Some((directory, types)) => crates
                 .entry(directory)
-                .or_insert_with(|| (index + 1, BTreeSet::new()))
+                .or_insert_with(|| (line, BTreeSet::new()))
                 .1
                 .extend(types),
             None => findings.push(Finding {
-                line: index + 1,
+                line,
                 ..whole(
                     "is no row of the list: a crate's directory, a tab, the names of its \
                      types held, separated by commas, a tab, then why"
@@ -551,45 +566,38 @@ fn unbounded(tree: &Tree) -> Result<(Unbounded, Vec<Finding>), Finding> {
     let Some(bytes) = tree.file(UNBOUNDED) else {
         return Ok((rows, findings));
     };
-    let text = std::str::from_utf8(bytes).map_err(|why| Finding {
+    let at = |line: usize, message: String| Finding {
         path: UNBOUNDED.to_owned(),
-        line: 0,
+        line,
         column: 0,
         rule: ID,
-        message: format!("is no text the rule can read ({why})"),
-    })?;
-    for (index, row) in text.lines().enumerate() {
-        if row.trim().is_empty() || row.starts_with('#') {
-            continue;
-        }
-        // The crate, the function, and why: the third column the rule does
-        // not read.
-        let read = row
-            .split_once('\t')
-            .map(|(directory, rest)| (directory, rest.split('\t').next().unwrap_or_default()));
-        match read {
-            Some((directory, name))
-                if !directory.trim().is_empty()
-                    && name.contains("::")
-                    && !name.contains(char::is_whitespace) =>
-            {
+        message,
+    };
+    let text = std::str::from_utf8(bytes)
+        .map_err(|why| at(0, format!("is no text the rule can read ({why})")))?;
+    UNBOUNDED_LISTED
+        .declared(text)
+        .map_err(|undeclared| at(0, atomos_error::said(&undeclared)))?;
+    for row in UNBOUNDED_LISTED.rows(text) {
+        match row {
+            Ok(Fields {
+                line,
+                values: [directory, name, _],
+            }) if name.contains("::") && !name.contains(char::is_whitespace) => {
                 rows.insert(
                     (
                         directory.trim().trim_end_matches('/').to_owned(),
                         name.to_owned(),
                     ),
-                    index + 1,
+                    line,
                 );
             }
-            _ => findings.push(Finding {
-                path: UNBOUNDED.to_owned(),
-                line: index + 1,
-                column: 0,
-                rule: ID,
-                message: "is no row of the list: a crate's directory, a tab, \
-                          `<Type>::<function>`, a tab, then why"
+            Ok(Fields { line, .. }) | Err(Refused { line, .. }) => findings.push(at(
+                line,
+                "is no row of the list: a crate's directory, a tab, `<Type>::<function>`, a tab, \
+                 then why"
                     .to_owned(),
-            }),
+            )),
         }
     }
     Ok((rows, findings))
@@ -598,7 +606,8 @@ fn unbounded(tree: &Tree) -> Result<(Unbounded, Vec<Finding>), Finding> {
 /// The list the cases name: one crate, two types.
 const ALPHA: (&str, &str) = (
     LIST,
-    "# The cases' list.\ncrates/atomos-alpha\tFloat, Complex\n",
+    "# kind: data\n# columns:\tcrate\ttypes\twhy\n# The cases' list.\n\
+     crates/atomos-alpha\tFloat, Complex\tthe cases' numbers\n",
 );
 
 /// The two types the cases' crate defines.
@@ -707,7 +716,10 @@ pub(crate) const RULE: Rule = Rule {
                     "impl Float {\n    /// The sum.\n    /// Accuracy: no bound: each partial sum \
                      rounds.\n    pub fn sum(&self) -> Self { Self(0) }\n}\n",
                 ),
-                (UNBOUNDED, "# None.\n"),
+                (
+                    UNBOUNDED,
+                    "# kind: data\n# columns:\tcrate\tfunction\twhy\n# None.\n",
+                ),
             ],
             links: &[],
         },
@@ -721,7 +733,11 @@ pub(crate) const RULE: Rule = Rule {
                     "impl Float {\n    /// The sum.\n    /// Accuracy: within 1 ulp: one rounding.\n\
                      \x20   pub fn sum(&self) -> Self { Self(0) }\n}\n",
                 ),
-                (UNBOUNDED, "crates/atomos-alpha\tFloat::sum\n"),
+                (
+                    UNBOUNDED,
+                    "# kind: data\n# columns:\tcrate\tfunction\twhy\n\
+                     crates/atomos-alpha\tFloat::sum\teach partial sum rounds\n",
+                ),
             ],
             links: &[],
         },
@@ -730,26 +746,66 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 ALPHA,
                 ("crates/atomos-alpha/src/types.rs", TYPES),
-                (UNBOUNDED, "crates/atomos-alpha\tsum\n"),
+                (
+                    UNBOUNDED,
+                    "# kind: data\n# columns:\tcrate\tfunction\twhy\n\
+                     crates/atomos-alpha\tsum\teach partial sum rounds\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a list of no bound whose header declares other columns",
+            files: &[
+                ALPHA,
+                ("crates/atomos-alpha/src/types.rs", TYPES),
+                (
+                    UNBOUNDED,
+                    "# kind: data\n# columns:\tcrate\tname\twhy\n\
+                     crates/atomos-alpha\tFloat::sum\teach partial sum rounds\n",
+                ),
             ],
             links: &[],
         },
         Case {
             name: "a list naming a crate that does not exist",
-            files: &[(LIST, "crates/atomos-gone\tFloat\n")],
+            files: &[(
+                LIST,
+                "# kind: data\n# columns:\tcrate\ttypes\twhy\ncrates/atomos-gone\tFloat\tits \
+                 numbers\n",
+            )],
             links: &[],
         },
         Case {
             name: "a list naming a type its crate does not define",
             files: &[
-                (LIST, "crates/atomos-alpha\tFloat, Real\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tcrate\ttypes\twhy\n\
+                     crates/atomos-alpha\tFloat, Real\tits numbers\n",
+                ),
                 ("crates/atomos-alpha/src/types.rs", TYPES),
             ],
             links: &[],
         },
         Case {
             name: "a row of the list that names no type",
-            files: &[(LIST, "crates/atomos-alpha\t\n")],
+            files: &[(
+                LIST,
+                "# kind: data\n# columns:\tcrate\ttypes\twhy\ncrates/atomos-alpha\t\tits numbers\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a list whose header declares other columns",
+            files: &[
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tcrate\ttype\twhy\n\
+                     crates/atomos-alpha\tFloat\tits numbers\n",
+                ),
+                ("crates/atomos-alpha/src/types.rs", TYPES),
+            ],
             links: &[],
         },
         Case {
@@ -809,7 +865,9 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/data/notes.txt", "pub fn f() -> Float"),
                 (
                     UNBOUNDED,
-                    "# The functions of no bound.\n\ncrates/atomos-alpha/\tFloat::sum\n",
+                    "# kind: data\n# columns:\tcrate\tfunction\twhy\n\
+                     # The functions of no bound.\n\n\
+                     crates/atomos-alpha/\tFloat::sum\teach partial sum rounds\n",
                 ),
             ],
             links: &[],
@@ -817,7 +875,10 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "an empty list, and a crate it does not name",
             files: &[
-                (LIST, "# Nothing held.\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tcrate\ttypes\twhy\n# Nothing held.\n",
+                ),
                 (
                     "crates/atomos-beta/src/lib.rs",
                     "pub struct Float;\nimpl Float { pub fn new() -> Self { Self } }\n",
@@ -829,7 +890,11 @@ pub(crate) const RULE: Rule = Rule {
             name: "a union held, a constant beside its functions, and documentation no line is \
                    read from",
             files: &[
-                (LIST, "crates/atomos-gamma\tReal\n"),
+                (
+                    LIST,
+                    "# kind: data\n# columns:\tcrate\ttypes\twhy\ncrates/atomos-gamma\tReal\tits \
+                     numbers\n",
+                ),
                 (
                     "crates/atomos-gamma/src/lib.rs",
                     "pub union Real { bits: u64, value: f64 }\n\
@@ -985,9 +1050,10 @@ mod tests {
     /// Verifies: §7 accuracy statement. Technique: partition. Oracle: specification.
     /// The list of the functions of no bound against what they state: a
     /// function of no bound missing from it, a row whose function states a
-    /// bound, a row of another crate's function, a row in no form and a
-    /// list that is no text -- each said where it is -- and an absent list,
-    /// which holds no row.
+    /// bound, a row of another crate's function, a row in no form, a row
+    /// without its reason, a list that is no text and one whose header
+    /// declares other columns -- each said where it is -- and an absent
+    /// list, which holds no row.
     #[test]
     fn the_list_of_no_bound_names_each_such_function_and_only_those() {
         let float = "impl Float {\n\
@@ -996,8 +1062,10 @@ mod tests {
                      \x20   /// The root.\n    /// Accuracy: within 1 ulp: one rounding.\n\
                      \x20   pub fn root(&self) -> Self { Self(0) }\n\
                      }\n";
-        let list = "# The list.\ncrates/atomos-alpha\tFloat::root\ncrates/atomos-beta\tFloat::sum\n\
-                    crates/atomos-alpha\tsum\n";
+        let list = "# kind: data\n# columns:\tcrate\tfunction\twhy\n# The list.\n\
+                    crates/atomos-alpha\tFloat::root\ta reason\n\
+                    crates/atomos-beta\tFloat::sum\ta reason\n\
+                    crates/atomos-alpha\tsum\ta reason\ncrates/atomos-alpha\tFloat::sum\n";
         let rule = "(C-ACCURACY-1, \u{a7}7 accuracy statement)";
         let missing = format!(
             "crates/atomos-alpha/src/float.rs:4:12: Float::sum states no bound and is no row of \
@@ -1013,19 +1081,38 @@ mod tests {
             ]),
             [
                 format!(
-                    "{UNBOUNDED}:4:0: is no row of the list: a crate's directory, a tab, \
+                    "{UNBOUNDED}:6:0: is no row of the list: a crate's directory, a tab, \
+                     `<Type>::<function>`, a tab, then why {rule}"
+                ),
+                format!(
+                    "{UNBOUNDED}:7:0: is no row of the list: a crate's directory, a tab, \
                      `<Type>::<function>`, a tab, then why {rule}"
                 ),
                 missing.clone(),
                 format!(
-                    "{UNBOUNDED}:2:0: names Float::root of crates/atomos-alpha, which states no \
+                    "{UNBOUNDED}:4:0: names Float::root of crates/atomos-alpha, which states no \
                      `no bound` line there: the row goes, as the list only ever shrinks {rule}"
                 ),
                 format!(
-                    "{UNBOUNDED}:3:0: names Float::sum of crates/atomos-beta, which states no \
+                    "{UNBOUNDED}:5:0: names Float::sum of crates/atomos-beta, which states no \
                      `no bound` line there: the row goes, as the list only ever shrinks {rule}"
                 ),
             ]
+        );
+        assert_eq!(
+            said(&[
+                (ALPHA.0, ALPHA.1.as_bytes()),
+                ("crates/atomos-alpha/src/types.rs", TYPES.as_bytes()),
+                (
+                    UNBOUNDED,
+                    b"# kind: data\n# columns:\tcrate\tname\twhy\ncrates/atomos-alpha\tFloat::sum\t\
+                      a reason\n"
+                ),
+            ]),
+            [format!(
+                "{UNBOUNDED}:0:0: declares the columns `crate name why`, where its reader reads \
+                 `crate function why` {rule}"
+            )]
         );
         assert_eq!(
             said(&[
@@ -1051,8 +1138,9 @@ mod tests {
     /// Verifies: §7 accuracy statement. Technique: partition. Oracle: specification.
     /// Each class of the list: absent, no text, a row in no form, a crate
     /// that does not exist, a type its crate does not define but in its
-    /// tests, a crate named on two rows -- each said at its row -- and a
-    /// list of what exists, which is found nowhere.
+    /// tests, a crate named on two rows -- each said at its row -- a list
+    /// of what exists, which is found nowhere, and the same list without
+    /// the header that declares its columns, found at the list.
     #[test]
     fn the_list_names_crates_and_types_that_exist() {
         assert_eq!(
@@ -1069,9 +1157,12 @@ mod tests {
                  from index 0) (C-ACCURACY-1, \u{a7}7 accuracy statement)"
             )]
         );
-        let list = "# A list.\n\ncrates/atomos-alpha\tFloat, Real\ncrates/atomos-gone\tFloat\n\
-                    crates/atomos-alpha\n\tFloat\ncrates/atomos-alpha/\tComplex,\n\
-                    crates/atomos-alpha\tComplex\n";
+        let list = "# kind: data\n# columns:\tcrate\ttypes\twhy\n# A list.\n\n\
+                    crates/atomos-alpha\tFloat, Real\tits numbers\n\
+                    crates/atomos-gone\tFloat\tits numbers\n\
+                    crates/atomos-alpha\n\tFloat\tits numbers\n\
+                    crates/atomos-alpha/\tComplex,\tits numbers\n\
+                    crates/atomos-alpha\tComplex\tits numbers\n";
         let types = "pub struct Float(u32);\n#[cfg(test)]\npub struct Real;\n\
                      #[cfg(test)]\nmod tests { pub struct Complex; }\n";
         let row = |line: usize, said: &str| {
@@ -1087,21 +1178,21 @@ mod tests {
                 ("crates/atomos-gone/data/notes.txt", b"a crate without src/"),
             ]),
             [
-                row(5, unread),
-                row(6, unread),
                 row(7, unread),
+                row(8, unread),
+                row(9, unread),
                 row(
-                    3,
+                    5,
                     "names the type Complex, which crates/atomos-alpha defines nowhere outside \
                      its tests; the list names types that exist"
                 ),
                 row(
-                    3,
+                    5,
                     "names the type Real, which crates/atomos-alpha defines nowhere outside its \
                      tests; the list names types that exist"
                 ),
                 row(
-                    4,
+                    6,
                     "names the crate crates/atomos-gone, which has no file under \
                      crates/atomos-gone/src/; the list names crates that exist"
                 ),
@@ -1109,10 +1200,30 @@ mod tests {
         );
         assert_eq!(
             said(&[
-                (LIST, b"crates/atomos-alpha\tFloat\n"),
+                (
+                    LIST,
+                    b"# kind: data\n# columns:\tcrate\ttypes\twhy\ncrates/atomos-alpha\tFloat\tits \
+                      numbers\n"
+                ),
                 ("crates/atomos-alpha/src/types.rs", b"pub type Float = u32;"),
             ]),
             Vec::<String>::new()
+        );
+        assert_eq!(
+            said(&[
+                (LIST, b"crates/atomos-alpha\tFloat\tits numbers\n"),
+                ("crates/atomos-alpha/src/types.rs", b"pub type Float = u32;"),
+            ]),
+            [row(
+                0,
+                "line 0 declares no kind: write `# kind: data` (each row a fact a rule needs, \
+                 with why) or `# kind: exceptions` (each row a breach: a debt or the owner's \
+                 grant) before its first row, with `# columns:` beside it, and in its prose why \
+                 (CONTRIBUTING \u{a7}10); line 0 declares no columns: write `# columns:` and its \
+                 rows' columns, a tab before each -- a name, `#<unit>` for a figure, `[key:]` for \
+                 one a row may have, and `why` -- before its first row, as \
+                 `# columns:<TAB>path<TAB>why` (CONTRIBUTING \u{a7}10)"
+            )]
         );
     }
 }

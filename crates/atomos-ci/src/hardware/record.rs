@@ -353,54 +353,32 @@ pub fn append(path: &Path, row: &Row) -> Result<(), std::io::Error> {
         .write_all(row.line().as_bytes())
 }
 
-/// Where what is kept of the machine `host` is: `atomos/hardware/<host>`
-/// under the user's state, `XDG_STATE_HOME` where it is absolute -- a
-/// relative one is none, as the specification says -- or
-/// `~/.local/state`; none where neither is known.
+/// Where what is kept of the machine `host` is: `atomos-ci/hardware/<host>`
+/// in the user's state directory `state_home`
+/// (`atomos_syscall_process::xdg::state_home`) -- the CI's own directory,
+/// where its histories are, never atomos's (`crate::history`).
 #[must_use]
-pub fn machine_state(state: Option<&Path>, home: Option<&Path>, host: &str) -> Option<PathBuf> {
-    state
-        .filter(|state| state.is_absolute())
-        .map(Path::to_path_buf)
-        .or_else(|| home.map(|home| home.join(".local/state")))
-        .map(|state| state.join("atomos/hardware").join(host))
+pub fn machine_state(state_home: &Path, host: &str) -> PathBuf {
+    state_home
+        .join(crate::history::DIRECTORY)
+        .join("hardware")
+        .join(host)
 }
 
 /// Where the trend of the machine `host` is kept: `trend.jsonl` in its
 /// [`machine_state`].
 #[must_use]
-pub fn trend(state: Option<&Path>, home: Option<&Path>, host: &str) -> Option<PathBuf> {
-    machine_state(state, home, host).map(|place| place.join("trend.jsonl"))
+pub fn trend(state_home: &Path, host: &str) -> PathBuf {
+    machine_state(state_home, host).join("trend.jsonl")
 }
 
-/// `seconds` after the epoch in UTC, as RFC 3339 writes it:
-/// `2026-12-22T05:48:06Z`.
+/// `moment` in UTC to its second, as RFC 3339 writes it:
+/// `2026-12-22T05:48:06Z`, by jiff, the workspace's one calendar (decision
+/// 0107). A [`jiff::Timestamp`] ends on 9999-12-30, so that no moment past
+/// the last year RFC 3339's four digits write can be handed in.
 #[must_use]
-pub fn utc(seconds: u64) -> String {
-    let days = seconds / 86_400;
-    let rest = seconds % 86_400;
-    // Days to a civil date in the proleptic Gregorian calendar (Howard
-    // Hinnant's `civil_from_days`), for days from the epoch on.
-    let shifted = days + 719_468;
-    let era = shifted / 146_097;
-    let day_of_era = shifted % 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + u64::from(month <= 2);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        rest / 3_600,
-        rest % 3_600 / 60,
-        rest % 60
-    )
+pub fn utc(moment: jiff::Timestamp) -> String {
+    moment.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 #[cfg(test)]
@@ -640,7 +618,7 @@ mod tests {
 
     fn row() -> Row {
         Row {
-            time: utc(1_797_914_383),
+            time: utc(at(1_797_914_383)),
             machine: "root@192.0.2.7".to_owned(),
             boot: "0f6e0c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6".to_owned(),
             image: Some("5ad98194".to_owned()),
@@ -672,45 +650,120 @@ mod tests {
         assert!(append(Path::new(""), &row()).is_err());
     }
 
+    /// Verifies: REQ-CI-6088. Technique: partition over the state
+    /// directory's variables -- absolute, relative, unset. Oracle:
+    /// specification (the XDG Base Directory Specification's state
+    /// directory, and the CI's own directory in it, `atomos-ci`, never
+    /// atomos's: decision 0101, roadmap M0.125).
     #[test]
     fn a_trend_is_kept_in_the_user_s_state_by_the_machine_s_name() {
+        let of = |state: Option<&str>, home: Option<&str>| {
+            atomos_syscall_process::xdg::Base::State
+                .of(
+                    state.map(std::ffi::OsStr::new),
+                    home.map(std::ffi::OsStr::new),
+                )
+                .ok()
+                .map(|state_home| trend(&state_home, "laptop"))
+        };
         assert_eq!(
-            trend(
-                Some(Path::new("/state")),
-                Some(Path::new("/home/a")),
-                "laptop"
-            ),
-            Some(Path::new("/state/atomos/hardware/laptop/trend.jsonl").to_path_buf())
+            of(Some("/state"), Some("/home/a")),
+            Some(Path::new("/state/atomos-ci/hardware/laptop/trend.jsonl").to_path_buf())
         );
         assert_eq!(
-            trend(
-                Some(Path::new("state")),
-                Some(Path::new("/home/a")),
-                "laptop"
-            ),
+            of(Some("state"), Some("/home/a")),
             Some(
-                Path::new("/home/a/.local/state/atomos/hardware/laptop/trend.jsonl").to_path_buf()
+                Path::new("/home/a/.local/state/atomos-ci/hardware/laptop/trend.jsonl")
+                    .to_path_buf()
             )
         );
-        assert_eq!(trend(None, None, "laptop"), None);
+        assert_eq!(of(None, None), None);
+    }
+
+    /// The first second of the year 0, the first four digits of a year
+    /// write.
+    const FIRST: i64 = -62_167_219_200;
+
+    /// The last second a [`jiff::Timestamp`] holds: 9999-12-30T22:00:00Z.
+    const LAST: i64 = 253_402_207_200;
+
+    /// The moment `seconds` after the epoch.
+    fn at(seconds: i64) -> jiff::Timestamp {
+        jiff::Timestamp::from_second(seconds).expect("a moment jiff holds")
+    }
+
+    /// The seconds since 1970 RFC 3339's text `text` names in UTC, read by
+    /// jiff's parser of RFC 3339 (its Temporal grammar, of which RFC 3339
+    /// is a part) into its date, its time and its offset; none for a text
+    /// it refuses, or one whose offset is not `Z`.
+    fn rfc_3339(text: &str) -> Option<i64> {
+        let pieces = jiff::fmt::temporal::Pieces::parse(text).ok()?;
+        if !matches!(
+            pieces.offset(),
+            Some(jiff::fmt::temporal::PiecesOffset::Zulu)
+        ) {
+            return None;
+        }
+        let civil = pieces.date().to_datetime(pieces.time()?);
+        let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+        Some(civil.duration_since(epoch).as_secs())
     }
 
     #[test]
     fn a_time_is_written_as_rfc_3339_writes_it_in_utc() {
-        assert_eq!(utc(0), "1970-01-01T00:00:00Z");
-        assert_eq!(utc(951_782_400), "2000-02-29T00:00:00Z");
-        assert_eq!(utc(1_797_914_383), "2026-12-22T04:39:43Z");
-        assert_eq!(utc(4_107_542_399), "2100-02-28T23:59:59Z");
+        assert_eq!(utc(at(0)), "1970-01-01T00:00:00Z");
+        assert_eq!(utc(at(951_782_400)), "2000-02-29T00:00:00Z");
+        assert_eq!(utc(at(1_797_914_383)), "2026-12-22T04:39:43Z");
+        assert_eq!(utc(at(4_107_542_399)), "2100-02-28T23:59:59Z");
+    }
+
+    /// Verifies: REQ-CI-6090. Technique: boundary. Oracle: specification
+    /// (RFC 3339's form, which writes four digits of a year and a second
+    /// without its fraction where none is asked; POSIX time: the epoch, the
+    /// last second a signed 32-bit count holds and the one after, the
+    /// proleptic Gregorian calendar's leap day of a year divisible by 400,
+    /// the first second four digits of a year write, and the last second a
+    /// `Timestamp` holds).
+    #[test]
+    fn the_calendar_s_edges_are_written_as_rfc_3339_names_them() {
+        for (seconds, text) in [
+            (FIRST, "0000-01-01T00:00:00Z"),
+            (0, "1970-01-01T00:00:00Z"),
+            (951_868_799, "2000-02-29T23:59:59Z"),
+            (2_147_483_647, "2038-01-19T03:14:07Z"),
+            (2_147_483_648, "2038-01-19T03:14:08Z"),
+            (LAST, "9999-12-30T22:00:00Z"),
+        ] {
+            assert_eq!(utc(at(seconds)), text, "{seconds}");
+            assert_eq!(rfc_3339(text), Some(seconds), "{text}");
+        }
+        // A second is written whole, its fraction left out.
+        assert_eq!(
+            utc(jiff::Timestamp::new(0, 999_999_999).expect("a moment")),
+            "1970-01-01T00:00:00Z"
+        );
+        assert_eq!(jiff::Timestamp::MAX.as_second(), LAST);
+        // The oracle reads UTC alone.
+        assert_eq!(rfc_3339("1970-01-01T01:00:00+01:00"), None);
     }
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn a_time_written_has_its_form_and_its_seconds(seconds in 0_u64..253_402_300_800) {
-            let written = utc(seconds);
+        fn a_time_written_has_its_form_and_its_seconds(seconds in FIRST..=LAST) {
+            let written = utc(at(seconds));
             prop_assert_eq!(written.len(), 20);
             prop_assert!(written.ends_with('Z'));
-            prop_assert_eq!(&written[17..19], format!("{:02}", seconds % 60));
+            prop_assert_eq!(&written[17..19], format!("{:02}", seconds.rem_euclid(60)));
+        }
+
+        /// Verifies: REQ-CI-6090. Technique: property. Oracle:
+        /// specification (RFC 3339: the text written is read by jiff's
+        /// parser of RFC 3339 as the very second, over every second from
+        /// the year 0 to the last a `Timestamp` holds).
+        #[test]
+        fn every_time_written_is_read_by_rfc_3339_as_its_second(seconds in FIRST..=LAST) {
+            prop_assert_eq!(rfc_3339(&utc(at(seconds))), Some(seconds));
         }
 
         #[test]

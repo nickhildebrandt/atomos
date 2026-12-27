@@ -294,6 +294,7 @@ dependencies = [
 name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
  "atomos-cryptography",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -325,6 +326,8 @@ dependencies = [
 name = "atomos-cargo"
 version = "0.1.0"
 dependencies = [
+ "atomos-crc",
+ "atomos-tsv",
  "thiserror",
 ]
 
@@ -356,6 +359,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall-process",
  "atomos-toolchain-file",
+ "atomos-tsv",
  "jiff",
  "jobserver",
  "serde",
@@ -474,6 +478,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-test-world",
+ "atomos-tsv",
  "atomos-vault",
  "atomos-yaml",
  "hex",
@@ -499,6 +504,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-error",
+ "atomos-tsv",
  "atomos-xml",
  "jiff",
  "proc-macro2",
@@ -722,8 +728,10 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-toolchain-file",
+ "atomos-tsv",
  "atomos-yaml",
  "hex",
+ "jiff",
  "serde",
  "serde_json",
  "thiserror",
@@ -735,6 +743,7 @@ name = "atomos-epoch"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
+ "atomos-crc",
  "atomos-error",
  "atomos-graph",
  "atomos-namespace",
@@ -744,6 +753,9 @@ dependencies = [
 [[package]]
 name = "atomos-error"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "atomos-escl"
@@ -1055,6 +1067,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-toolchain-file",
  "atomos-tpm",
+ "atomos-tsv",
  "atomos-unbound-control",
  "atomos-update",
  "atomos-usb",
@@ -2416,6 +2429,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-bus",
+ "atomos-crc",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-device-simulator",
@@ -2509,6 +2523,13 @@ dependencies = [
  "hex",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-tsv"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 

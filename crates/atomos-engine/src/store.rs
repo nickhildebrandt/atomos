@@ -143,6 +143,15 @@ pub enum Error {
         /// How many.
         count: usize,
     },
+    /// An index of an answer to remember that is no row of the remembered
+    /// answer's table of indexes.
+    #[error("the index {path} is no row of a remembered answer: {why}")]
+    Unwritable {
+        /// The index's path under its release file's directory.
+        path: String,
+        /// Why it is none.
+        why: atomos_tsv::Unwritable,
+    },
 }
 
 /// A download, had ([`Cache::download`]).
@@ -376,7 +385,11 @@ impl Cache {
         record.extend_from_slice(&(releases.len() as u64).to_le_bytes());
         record.extend_from_slice(&releases);
         for index in &answer.indexes {
-            record.extend_from_slice(index.line().as_bytes());
+            let line = index.line().map_err(|why| Error::Unwritable {
+                path: index.path.clone(),
+                why,
+            })?;
+            record.extend_from_slice(line.as_bytes());
             record.push(b'\n');
         }
         let under = remembered_under(source);

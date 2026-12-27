@@ -6,7 +6,8 @@
 //! grant it cites (`granted: Q-<n>`), which C-LISTS-2 holds against the
 //! base.
 
-use super::row::Row;
+use atomos_tsv::list::Row;
+
 use crate::Day;
 use crate::roadmap::is_id;
 
@@ -70,9 +71,10 @@ impl Debt {
 
 #[cfg(test)]
 mod tests {
+    use atomos_tsv::list::Row;
+
     use super::{Debt, Unstated};
     use crate::Day;
-    use crate::lists::row::Row;
 
     /// A row of `until`, `ended_by` and `granted`, the rest empty.
     fn row(until: Option<&str>, ended_by: Option<&str>, granted: Option<&str>) -> Row {

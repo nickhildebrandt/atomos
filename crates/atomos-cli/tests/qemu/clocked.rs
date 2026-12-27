@@ -2277,7 +2277,10 @@ fn handed_to_its_prober(at: &Path, configuration: &Path, ahead: Duration) -> Vec
             .expect("the world, signed");
     [
         ("claims", wired::write(&derive(&config))),
-        ("networks", wired::networks(&config)),
+        (
+            "networks",
+            wired::networks(&config).expect("the networks written"),
+        ),
         ("world", world),
         ("wires", format!("uplink\t{THE_PROBER_S_CARD}\tuntagged\n")),
         ("zone", signed.zone),

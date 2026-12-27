@@ -53,7 +53,7 @@ use atomos_output::{Outcome, Output};
 use atomos_qemu::machine::{Card, Network};
 use atomos_secret::SecretBox;
 
-use self::booting::runs;
+use self::booting::run_beside;
 use self::building::workspace;
 use self::running::tested;
 use crate::build::Afterwards;
@@ -518,35 +518,6 @@ impl Carried {
                 _ => None,
             })
     }
-
-    /// What of the world the test stands up the image depends on, with
-    /// `neighbours` beside it: the networks one of them runs are theirs.
-    fn world_beside(&self, neighbours: &[Neighbour]) -> plan::World {
-        let member = neighbours
-            .iter()
-            .any(|neighbour| self.cluster.contains(&neighbour.name));
-        let networks: String = self
-            .networks
-            .lines()
-            .filter(|line| {
-                let network = line.split('\t').next().unwrap_or_default();
-                !neighbours
-                    .iter()
-                    .any(|neighbour| runs(&neighbour.carried.networks, network))
-            })
-            .flat_map(|line| [line, "\n"])
-            .collect();
-        plan::World {
-            member,
-            ..plan::world(
-                &networks,
-                &self.wires,
-                &self.world,
-                !self.providers.is_empty(),
-                !self.radios.is_empty(),
-            )
-        }
-    }
 }
 
 /// The copy of an image's vault a test opens in place of it (Q-170), and
@@ -746,15 +717,12 @@ impl Built {
             return Ok(neighbours);
         };
         let own = carried(&self.made.uki)?;
-        let unrun: Vec<&str> = own
-            .networks
-            .lines()
-            .filter_map(|line| line.split('\t').next())
-            .filter(|network| {
-                !neighbours
-                    .iter()
-                    .any(|neighbour| runs(&neighbour.carried.networks, network))
-            })
+        let theirs = run_beside(&neighbours)?;
+        let unrun: Vec<&str> = atomos_config::expectations::wire::Network::all(&own.networks)
+            .map_err(|why| anyhow!("{}: its networks, {why}", self.made.uki.display()))?
+            .into_iter()
+            .map(|network| network.name)
+            .filter(|network| !theirs.contains(network))
             .collect();
         if unrun.is_empty() {
             let mut another = self.beside(&format!("{class}-another"))?;
@@ -1366,19 +1334,30 @@ mod tests {
         // Alone, every network it joins is the world's: the prober leases
         // it an address on the one it joins by DHCP and is wired to, and
         // resolves for it -- and on one it is not wired to, nothing.
-        let networks = "wan\tconsumer\tdhcp\t-\texposed\nlan\tprovider\t10.0.0.1/24\n";
-        let world = wired(networks, "", vec![wire("52:54:00:00:00:02", "wan")]).world_beside(&[]);
+        let networks = "wan\tconsumer\tdhcp\t-\texposed\t-\t-\t-\t-\t-\n\
+                        lan\tprovider\t10.0.0.1/24\t-\t-\t-\t-\t-\t-\t-\n";
+        let alone = |networks: &str, on: &str| {
+            wired(networks, "", vec![wire("52:54:00:00:00:02", on)]).world_beside(&[])
+        };
+        let world = alone(networks, "wan").expect("networks");
         assert!(world.leases && world.resolves, "{world:?}");
         assert!(!world.dials && !world.aired && !world.ways_out, "{world:?}");
-        let world = wired(networks, "", vec![wire("52:54:00:00:00:02", "lan")]).world_beside(&[]);
+        let world = alone(networks, "lan").expect("networks");
         assert!(!world.leases && !world.resolves, "{world:?}");
+        // A line of another form is said by its number, never passed over.
+        let refused =
+            alone(&format!("{networks}wan\tconsumer\n"), "wan").expect_err("a wrong line");
+        assert_eq!(
+            refused.to_string(),
+            "its networks, line 3 has no column `address`: write it, a tab before it"
+        );
     }
 
     /// The machine `name` of a project as one booted beside the machine
     /// under test has it ([`super::Built::beside`]), of its build in
     /// `directory` with the db key in `keys`: an image that carries no
     /// claim, and the passphrase its build had for its vault.
-    fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> super::Neighbour {
+    pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> super::Neighbour {
         let (uki_of, _) = an_image_carrying(directory, "");
         let uki = directory.join("image.efi");
         std::fs::write(&uki, uki_of("")).expect("written");
@@ -1430,15 +1409,19 @@ mod tests {
         let mut neighbour = a_machine_beside(&at.join("db2"), &at.join("keys"), "db2");
         assert_eq!(neighbour.name, "db2");
         assert!(neighbour.passphrase.is_some(), "its build's passphrase");
-        neighbour.carried.networks = "wan\tprovider\t10.0.0.1/24\n".to_owned();
-        let networks = "wan\tconsumer\tdhcp\t-\texposed\n";
+        neighbour.carried.networks = "wan\tprovider\t10.0.0.1/24\t-\t-\t-\t-\t-\t-\t-\n".to_owned();
+        let networks = "wan\tconsumer\tdhcp\t-\texposed\t-\t-\t-\t-\t-\n";
         let mut image = wired(networks, "", vec![wire("52:54:00:00:00:02", "wan")]);
         image.cluster = vec!["db2".to_owned()];
-        let world = image.world_beside(std::slice::from_ref(&neighbour));
+        let world = image
+            .world_beside(std::slice::from_ref(&neighbour))
+            .expect("networks");
         assert!(world.member, "{world:?}");
         assert!(!world.leases && !world.resolves, "{world:?}");
         neighbour.name = "files".to_owned();
-        let world = image.world_beside(std::slice::from_ref(&neighbour));
+        let world = image
+            .world_beside(std::slice::from_ref(&neighbour))
+            .expect("networks");
         assert!(!world.member, "{world:?}");
         assert!(!world.leases && !world.resolves, "{world:?}");
     }

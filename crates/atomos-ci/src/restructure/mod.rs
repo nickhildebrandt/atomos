@@ -419,8 +419,7 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
         Command::Carry(request) => {
             let root = crate::repository::root_of(here, crate::repository::Git::Alone(None))
                 .map_err(carry::Error::Repository)?;
-            let scratch = crate::repository::scratch(&|name| std::env::var_os(name))
-                .ok_or(crate::repository::Error::Placeless)?;
+            let scratch = crate::repository::scratch(atomos_syscall_process::xdg::cache_home())?;
             let carried = carry::carried(&root, request, &scratch, output)?;
             output.note(&format!(
                 "{} carried: {} commit(s), {} is {}",
