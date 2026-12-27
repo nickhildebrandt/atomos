@@ -2,12 +2,12 @@
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
 //! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
-//! `pdf-lab`, `compliance`, `intrusion-rules`, `generate` and `rust`, which
-//! `cargo xtask` hands to this program, built in the product's own debug
-//! profile beside the crates it links, so that the CI's driver links none
-//! of them.
+//! `pdf-lab`, `compliance`, `intrusion-rules`, `icons`, `generate` and
+//! `rust`, which `cargo xtask` hands to this program, built in the product's
+//! own debug profile beside the crates it links, so that the CI's driver
+//! links none of them.
 //!
-//! Ten tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Eleven tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -20,13 +20,13 @@
 //! release of the BSI's and the compliance data set's rows checked against
 //! it (roadmap M14.30); the pinned ET Open rule set the intrusion
 //! detection's tests read, refreshed from Emerging Threats' archive by its
-//! published MD5 (decision 0402 §7); every file of the repository
-//! generated from the
-//! tree, written again or compared with what its generator writes
-//! (`ci/generated.tsv`, STD-STRUCT-15); and a release of Rust's verified by
-//! its signed manifest, for the CI's toolchain snapshot, whose scheduled job
-//! runs a copy of this program outside any checkout (roadmap M0.279): that
-//! task alone reads no target directory.
+//! published MD5 (decision 0402 §7); the icon theme the icon pack is drawn
+//! from, taken in from its release (decision 0393); every file of the
+//! repository generated from the tree, written again or compared with what
+//! its generator writes (`ci/generated.tsv`, STD-STRUCT-15); and a release
+//! of Rust's verified by its signed manifest, for the CI's toolchain
+//! snapshot, whose scheduled job runs a copy of this program outside any
+//! checkout (roadmap M0.279): that task alone reads no target directory.
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -41,6 +41,7 @@
 mod compliance;
 mod desktop;
 mod generated;
+mod icons;
 mod intrusion_rules;
 mod manual;
 mod oracles;
@@ -145,6 +146,13 @@ enum WorkspaceTask {
         #[command(subcommand)]
         what: IntrusionRulesTask,
     },
+    /// The icon theme the icon pack is drawn from, taken into
+    /// `crates/atomos-icon-pack/theme` (decision 0393).
+    Icons {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: IconsTask,
+    },
     /// Every file of the repository generated from the tree, as
     /// `ci/generated.tsv` names it, written again where it differs from
     /// what its generator writes.
@@ -154,8 +162,8 @@ enum WorkspaceTask {
         #[arg(long)]
         check: bool,
         /// The generators to run, by their names: `requirements`,
-        /// `vocabulary`, `wayland`, `every-construct`, `s3`. Every one where
-        /// none is named.
+        /// `vocabulary`, `wayland`, `every-construct`, `s3`, `icons`. Every
+        /// one where none is named.
         names: Vec<String>,
         /// A generator `cargo xtask generate` runs itself, whose rows of
         /// the registry are its own: named by the driver as it hands over.
@@ -221,6 +229,36 @@ enum WaylandTask {
     /// from freedesktop.org and its signature held to the keys pinned --
     /// take each protocol's XML from it, and generate the code again.
     Update,
+}
+
+impl IconsTask {
+    /// The task, in the workspace at `root`.
+    fn run(
+        &self,
+        root: &Path,
+        download: oracles::Download<'_>,
+        output: &Output,
+    ) -> Result<(), Error> {
+        let Self::Update { version, sha256 } = self;
+        Ok(icons::update(root, (version, sha256), download, output)?)
+    }
+}
+
+/// What can be done with the icon theme, besides drawing the pack from it
+/// again (`cargo xtask generate icons`).
+#[derive(Debug, Subcommand)]
+enum IconsTask {
+    /// Take the release `version` of the Adwaita icon theme into the
+    /// tree: its tarball fetched from download.gnome.org and held to the
+    /// SHA-256 GNOME publishes beside it, its icons and its licence written
+    /// as the tarball holds them, its links and every file's SHA-256
+    /// recorded; then `cargo xtask generate icons` draws the pack from it.
+    Update {
+        /// The release, as GNOME numbers it: `48.1`.
+        version: String,
+        /// Its tarball's SHA-256, as the release's `.sha256sum` says it.
+        sha256: String,
+    },
 }
 
 /// What can be done with the PDF engine's corpus.
@@ -423,6 +461,9 @@ enum Error {
     /// The pinned ET Open rule set's.
     #[error(transparent)]
     IntrusionRules(#[from] intrusion_rules::Error),
+    /// The icon theme's.
+    #[error(transparent)]
+    Icons(#[from] icons::Error),
 }
 
 /// The sysroot's, boxed: it carries a whole facility's refusal.
@@ -674,6 +715,7 @@ fn run(
             ));
             Ok(())
         }
+        WorkspaceTask::Icons { what } => what.run(&plain(&source.join("..")), download, output),
         WorkspaceTask::Generate {
             check,
             names,
@@ -927,10 +969,10 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        ComplianceTask, Error, IntrusionRulesTask, LOCK, ManualTask, OraclesTask, Registry,
-        SiteTask, WaylandTask, WorkspaceTask, compliance_task, plain, run, target_of,
+        ComplianceTask, Error, IconsTask, IntrusionRulesTask, LOCK, ManualTask, OraclesTask,
+        Registry, SiteTask, WaylandTask, WorkspaceTask, compliance_task, plain, run, target_of,
     };
-    use crate::{desktop, intrusion_rules, manual, oracles, site, sysroot, wayland};
+    use crate::{desktop, icons, intrusion_rules, manual, oracles, site, sysroot, wayland};
 
     /// What a task fetches where it is to fetch nothing.
     fn nothing(url: &str, _: u64) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
@@ -1409,6 +1451,35 @@ mod tests {
             ),
             Err(Error::Oracles(oracles::Error::File { .. }))
         ));
+    }
+
+    #[test]
+    fn the_icon_theme_is_taken_into_the_workspace_above_the_manual() {
+        let workspace = tempfile::tempdir().expect("a directory of the test's own");
+        let source = workspace.path().join("manual");
+        let target = tempfile::tempdir().expect("a directory of the test's own");
+        let task = WorkspaceTask::Icons {
+            what: IconsTask::Update {
+                version: "48.1".to_owned(),
+                sha256: "0".repeat(64),
+            },
+        };
+        let refused = fetching_nothing(
+            &task,
+            (source.as_path(), target.path()),
+            &Output::new(false),
+            &oracles::tests::registry(false),
+        )
+        .expect_err("nothing is served");
+        assert!(
+            matches!(
+                &refused,
+                Error::Icons(icons::Error::Unfetched { url, .. })
+                    if url == "https://download.gnome.org/sources/adwaita-icon-theme/48/adwaita-icon-theme-48.1.tar.xz"
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 
     #[test]
