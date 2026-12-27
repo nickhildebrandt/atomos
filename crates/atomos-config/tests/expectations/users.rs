@@ -81,8 +81,8 @@ fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
         .iter()
         .find(|expectation| expectation.id == "users:shell/svc")
         .expect("the shell claim");
-    assert_eq!(claim.origin.field, "users.shell");
-    assert_eq!(claim.origin.line, Some(4));
+    assert_eq!(claim.origin.field(), "users.shell");
+    assert_eq!(claim.origin.line(), Some(4));
 }
 
 /// Verifies: REQ-PERM-181. Technique: partition. Oracle: specification.
@@ -108,7 +108,7 @@ fn an_account_s_written_id_is_claimed_its_id_on_the_machine() {
             "{name}"
         );
         assert_eq!(
-            (claim.origin.field.as_str(), claim.origin.line, claim.level),
+            (claim.origin.field(), claim.origin.line(), claim.level),
             ("users.uid", Some(line), Level::Two)
         );
         let atomos_config::expectations::Breaker::Commands { breaks, .. } = &claim.breaker else {
@@ -143,7 +143,7 @@ fn every_account_not_given_the_disk_group_is_claimed_refused_the_machine_s_disks
     for (name, line) in [("ada", 2), ("wiki", 4)] {
         let claim = refused(name).unwrap_or_else(|| panic!("{name}'s disks are claimed refused"));
         assert_eq!(
-            (claim.origin.field.as_str(), claim.origin.line, claim.level),
+            (claim.origin.field(), claim.origin.line(), claim.level),
             ("users.name", Some(line), Level::Three)
         );
         let Check::CommandSucceeds { argv } = &claim.check else {

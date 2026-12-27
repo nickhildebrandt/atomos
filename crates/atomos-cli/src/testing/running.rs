@@ -1020,6 +1020,7 @@ mod tests {
                 network: "shop".to_owned(),
                 ssid: "Shop Floor".to_owned(),
                 entry: "shop-passphrase".to_owned(),
+                place: "networks.wifi.passphrase:6:19".parse().expect("an origin"),
             },
             port: "3c:22:fb:5a:10:01".to_owned(),
             wire: card.clone(),
