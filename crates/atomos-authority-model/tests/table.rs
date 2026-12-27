@@ -108,8 +108,23 @@ fn the_decided_rules_are_compiled_for_the_image_s_accounts() {
         ..bare()
     })
     .expect("a table");
-    assert_eq!(without.rules.len(), 1);
-    assert_eq!(without.rules[0].standing, Some(Standing::Active));
+    // The console switch's two rules, for the active session and everyone
+    // else: neither names an account.
+    assert_eq!(
+        without
+            .rules
+            .iter()
+            .filter(|rule| rule.action == "org.freedesktop.login1.chvt")
+            .map(|rule| (rule.standing, rule.implicit))
+            .collect::<Vec<_>>(),
+        [
+            (Some(Standing::Active), Implicit::Yes),
+            (Some(Standing::Any), Implicit::No)
+        ]
+    );
+    // And no rule of an account's at all: every other is for a standing.
+    assert!(without.rules.iter().all(|rule| rule.uid.is_none()));
+    assert_eq!(without.rules.len(), DECIDED.len() - 2);
 }
 
 /// Verifies: REQ-SEC-7. The login daemon's start of a session unit is for
@@ -121,7 +136,11 @@ fn the_decided_rules_are_compiled_for_the_image_s_accounts() {
 #[test]
 fn the_login_daemon_starts_the_persons_sessions_alone() {
     let table = table();
-    let units = &table.rules[2];
+    let units = table
+        .rules
+        .iter()
+        .find(|rule| rule.action == "org.freedesktop.systemd1.manage-units")
+        .expect("the login daemon's rule");
     assert_eq!(units.action, "org.freedesktop.systemd1.manage-units");
     assert_eq!(units.details[0].key, "unit");
     assert_eq!(
@@ -145,7 +164,16 @@ fn the_login_daemon_starts_the_persons_sessions_alone() {
         ..bare()
     })
     .expect("a table");
-    assert_eq!(nobody.rules.len(), 2);
+    // Every rule but the session's start: no session to start.
+    assert!(
+        nobody
+            .rules
+            .iter()
+            .all(|rule| rule.action != "org.freedesktop.systemd1.manage-units"),
+        "{:?}",
+        nobody.rules
+    );
+    assert_eq!(nobody.rules.len(), DECIDED.len() - 1);
     for person in ["root", "eve"] {
         let error = compile(&Sources {
             persons: &[person],
@@ -796,4 +824,54 @@ proptest! {
         .expect("a table");
         prop_assert_eq!(shuffled, table());
     }
+}
+
+/// Verifies: REQ-SEC-241. The prompt's absence is declared for the
+/// machine's administrators alone: the build fails on an account the list
+/// declares it for that is no administrator holding `full` there, or no
+/// account of the image's, and a table that says it of anybody else does
+/// not read (breaker: a table changed after the build). Technique:
+/// partition of the declared accounts. Oracle: Q-364 as the owner gave it,
+/// read with D-20261223-0818.
+#[test]
+fn the_prompt_s_absence_is_an_administrator_s_alone() {
+    for (account, said) in [
+        (
+            "bob",
+            "bob is declared without the prompt, and is no administrator holding full on the \
+             machine",
+        ),
+        (
+            "eve",
+            "eve is declared without the prompt, and is no administrator holding full on the \
+             machine",
+        ),
+    ] {
+        let refused = compile(&Sources {
+            administrators: &["ada"],
+            unprompted: &[account],
+            ..bare()
+        })
+        .expect_err("refused");
+        assert_eq!(atomos_error::said(&refused), said);
+    }
+    let declared = compile(&Sources {
+        administrators: &["ada"],
+        unprompted: &["ada"],
+        ..bare()
+    })
+    .expect("compiled");
+    assert_eq!(declared.unprompted, BTreeSet::from([1000]));
+    assert_eq!(
+        read(declared.json().expect("written").as_bytes()).expect("read"),
+        declared
+    );
+    let mut changed = declared;
+    changed.unprompted.insert(1001);
+    let refused = read(changed.json().expect("written").as_bytes()).expect_err("refused");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "the account of uid 1001 is declared without the prompt, and is no administrator \
+         holding full on the machine"
+    );
 }
