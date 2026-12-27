@@ -3,8 +3,10 @@
 //! A run's times judged against a machine's history as the CI's driver
 //! judges them (decision 0200, Q-269, Q-286): the history's rows, read as
 //! the driver reads its file, a line passed over where it is not six fields
-//! with a number of seconds, or seven whose last is the number of seconds
-//! it spent of the processor; a run's results, a test, its seconds and its
+//! with a number of seconds, seven whose last is the number of seconds it
+//! spent of the processor, or eight whose last is the whole number of units
+//! of work a stage that counts it did (roadmap M0.440), judged for that
+//! work in the replay; a run's results, a test, its seconds and its
 //! result a line, judged one by one; and the whole history replayed, each
 //! run judged by the runs before it, on the clock and on the processor
 //! (decision 0279 section 4). The input is the history, a NUL, and
