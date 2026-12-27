@@ -22,6 +22,7 @@ use super::{
 };
 use crate::error::Location;
 use crate::schema::firewall::parse_port;
+use crate::schema::networks::Role;
 use crate::schema::operator_tests::{Kind, Test};
 use crate::schema::{Config, at};
 
@@ -36,7 +37,11 @@ const A_LINE_SAID: &str = "a unit's lines in this boot's journal: a line written
 
 /// Every test of the block, a claim each.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    config.tests.iter().filter_map(claimed).collect()
+    config
+        .tests
+        .iter()
+        .filter_map(|test| claimed(config, test))
+        .collect()
 }
 
 /// A claim as a kind makes it: the field it is written under and its place,
@@ -44,12 +49,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 type Made = (&'static str, Location, Level, Check, Breaker);
 
 /// One test's claim, for a test with its one kind -- which the check holds
-/// every test to.
-fn claimed(test: &Test) -> Option<Expectation> {
+/// every test to -- of the machine `config` describes.
+fn claimed(config: &Config, test: &Test) -> Option<Expectation> {
     let not = test.negated();
     let kind = test.kind()?;
     let (field, place, level, check, breaker) = if kind.from_outside().is_some() {
-        from_outside(test, kind, not)?
+        from_outside(config, test, kind, not)?
     } else {
         of_itself(test, kind, not)?
     };
@@ -307,8 +312,8 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
 }
 
 /// The claim of a kind the prober asks from outside, from the network the
-/// test's `from` names.
-fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
+/// test's `from` names, of the machine `config` describes.
+fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         Kind::Latency(port, within) => return waited(test, port, within?, not),
         Kind::Port(written) => {
@@ -345,20 +350,21 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Breaker::OfItsKind,
         ),
         Kind::Resolves(name) => {
-            let address = test.address.as_ref().map(|address| address.value.clone());
+            let asked = NameFrom {
+                network: from(test)?,
+                on: test.asked_at()?.value.clone(),
+                name: name.value.clone(),
+                address: test.address.as_ref().map(|address| address.value.clone()),
+                dnssec: test.authenticated(),
+                answered: !not,
+            };
+            let breaker = answered_otherwise(config, &asked);
             (
                 "tests.resolves",
                 at(name),
                 Level::Four,
-                Check::Resolves(NameFrom {
-                    network: from(test)?,
-                    on: test.asked_at()?.value.clone(),
-                    name: name.value.clone(),
-                    address: address.clone(),
-                    dnssec: test.authenticated(),
-                    answered: !not,
-                }),
-                answered_otherwise(&name.value, address.as_deref(), not),
+                Check::Resolves(asked),
+                breaker,
             )
         }
         Kind::Http(url, contains) => (
@@ -657,19 +663,54 @@ fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -
     })
 }
 
-/// How a name's test is broken: the machine's resolver told, for a moment,
-/// that the name is nowhere -- or, where it is not to resolve, or not to
-/// `address`, that it is there, at that address or at one of TEST-NET-1's.
-fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Breaker {
-    let told = if not {
-        format!(
-            "    local-data: \"{name}. A {}\"",
-            address.unwrap_or("192.0.2.53")
-        )
-    } else {
-        format!("    local-zone: \"{name}.\" always_nxdomain")
-    };
-    super::told_the_resolver(&["server:", &told])
+/// Why a name asked on a network the machine's resolver does not serve has
+/// no breaker.
+const ANSWERED_BY_THE_OPERATOR: &str = "a name asked on a network the machine's resolver does \
+                                        not serve, whose clients atomos's resolver answers \
+                                        nothing there -- bound for a cluster's pods alone, or \
+                                        not at all -- so that what answers, if anything does, is \
+                                        a service of the operator's, which nothing here knows \
+                                        how to make answer otherwise";
+
+/// How a name's test is broken (Q-230), by where the machine's resolver is
+/// asked: at its address on the network the test is asked from -- the one
+/// address a client there reaches, as the firewall drops a question for
+/// another of the machine's addresses, which is why a name asked at one
+/// network from another is refused when the configuration is read -- and
+/// answered from that network's view of the resolver first
+/// ([`super::told_the_view`]):
+///
+/// | Asked at, and from | Broken |
+/// |---|---|
+/// | a network it serves | in that network's view |
+/// | a network it does not serve | never: [`ANSWERED_BY_THE_OPERATOR`] |
+///
+/// In the view, whether it holds the name -- the machine's own, its
+/// pair's, a neighbour's -- or not -- a lease's, the world's, none -- the
+/// name is told to be nowhere; or, where it is not to resolve, or not to
+/// `address`, that it is there, at that address or at one of TEST-NET-1's:
+/// answered, so that a test broken fails by its answer and never by a
+/// resolver gone quiet.
+fn answered_otherwise(config: &Config, asked: &NameFrom) -> Breaker {
+    if !serves(config, &asked.on) {
+        return Breaker::Unbreakable(Why::Operators, ANSWERED_BY_THE_OPERATOR);
+    }
+    super::told_the_view(
+        &asked.on,
+        &asked.name,
+        (!asked.answered).then(|| asked.address.as_deref().unwrap_or("192.0.2.53")),
+    )
+}
+
+/// Whether the machine's resolver serves `network`: answers its clients,
+/// from a view of the network's name -- every network the machine provides,
+/// as `atomos_modules::networks` has Unbound serve each, under the
+/// instance's domain, which a machine that provides one has (Q-278).
+fn serves(config: &Config, network: &str) -> bool {
+    config
+        .networks
+        .iter()
+        .any(|declared| declared.name.value == network && declared.role.value == Role::Provider)
 }
 
 /// A file there -- holding `contains`, where it says -- or not.

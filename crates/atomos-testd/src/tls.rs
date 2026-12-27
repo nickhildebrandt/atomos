@@ -4,7 +4,9 @@
 //! clock's keys -- shows a client, held to atomos's narrow idea of safe
 //! (docs/boot/testd.md, "A TLS server, audited"). Run by the prober inside
 //! the namespace it asks from, as `audit-tls`, it says each finding on a
-//! line of its own, and none where it found none. Each handshake it makes is
+//! line of its own, and none where it found none -- and, where no
+//! connection to the server is made, why on its standard error, which is
+//! no audit and fails a claim either way round. Each handshake it makes is
 //! atomos-cryptography's audit ([`atomos_cryptography::tls::audit`]),
 //! which offers what the policy refuses and says what each certificate
 //! shown says of itself; what of it is weak is said here.
@@ -156,20 +158,36 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
         return ExitCode::FAILURE;
     };
     let root = (root != "-").then(|| Path::new(root.as_str()));
-    let found = findings(SocketAddrV4::new(address, port), name, root, served);
-    for finding in &found {
-        println!("{finding}");
-    }
-    if found.is_empty() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
+    match findings(SocketAddrV4::new(address, port), name, root, served) {
+        Ok(found) => {
+            for finding in &found {
+                println!("{finding}");
+            }
+            if found.is_empty() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        // Not audited, said as `audit-ssh` says it: on standard error,
+        // which fails a claim either way round.
+        Err(why) => {
+            eprintln!("audit-tls: {why}");
+            ExitCode::FAILURE
+        }
     }
 }
 
 /// Each finding of the server at `address` for `name`, trusting `root` where
-/// one is held, met as what it `served` says.
-fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Served) -> Vec<String> {
+/// one is held, met as what it `served` says -- or, where no connection to
+/// it is made, why: a server nothing reaches is not audited, so nothing is
+/// found of it, weak or not.
+fn findings(
+    address: SocketAddrV4,
+    name: &str,
+    root: Option<&Path>,
+    served: Served,
+) -> Result<Vec<String>, String> {
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
         handshake(stream, name, offer).map_err(|error| said(&error))
@@ -180,14 +198,19 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
         ..Offer::tls13()
     };
     let mut found = Vec::new();
-    let mut met = match offered(&Offer {
-        roots: root,
-        ..asked
-    }) {
+    let first = connected(address)?;
+    let mut met = match handshake(
+        first,
+        name,
+        &Offer {
+            roots: root,
+            ..asked
+        },
+    ) {
         Ok(met) => met,
         // Nothing more is asked of a server that does not speak TLS 1.3: all
         // that follows is of what it agrees to.
-        Err(why) => return vec![format!("TLS 1.3 is not agreed: {why}")],
+        Err(error) => return Ok(vec![format!("TLS 1.3 is not agreed: {}", said(&error))]),
     };
     found.extend(group(&met, HYBRID));
     found.extend(certificate(&met, name));
@@ -259,7 +282,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
             Err(why) => Some(format!("{said} is refused: {why}")),
         },
     );
-    found
+    Ok(found)
 }
 
 /// What is wrong with the group `met` agreed its key in, where it is not
@@ -722,21 +745,37 @@ mod tests {
         let root = at.join("server.crt");
         assert_eq!(
             findings(server.at(), "site.test", Some(&root), Served::Bare),
-            Vec::<String>::new()
+            Ok(Vec::new())
         );
         // Unrooted, the same: what the prober does not hold is not asked.
         assert_eq!(
             findings(server.at(), "site.test", None, Served::Bare),
-            Vec::<String>::new()
+            Ok(Vec::new())
         );
         // As a page, its headers are asked: `s_server -www` answers in
         // HTTP/1.0 (`HTTP/1.0 200 ok`), which is read as none of 1.1.
         assert_eq!(
             findings(server.at(), "site.test", Some(&root), Served::Page),
-            ["the answer to / is in a version of HTTP other than 1.1"]
+            Ok(vec![
+                "the answer to / is in a version of HTTP other than 1.1".to_owned()
+            ])
         );
+        // As the prober runs it, `audit-tls`: passed where it found nothing,
+        // and failed where it found something, each finding said.
+        let told = |what: &str| {
+            super::audit(&[
+                server.at().ip().to_string(),
+                server.at().port().to_string(),
+                "site.test".to_owned(),
+                root.display().to_string(),
+                what.to_owned(),
+            ])
+        };
+        assert_eq!(told("bare"), std::process::ExitCode::SUCCESS);
+        assert_eq!(told("page"), std::process::ExitCode::FAILURE);
         // Asked for another name.
-        let other = findings(server.at(), "other.test", Some(&root), Served::Bare);
+        let other =
+            findings(server.at(), "other.test", Some(&root), Served::Bare).expect("an audit");
         assert!(
             other
                 .iter()
@@ -777,7 +816,8 @@ mod tests {
             "site.test",
             Some(&at.join("server.crt")),
             Served::Bare,
-        );
+        )
+        .expect("an audit");
         for expected in [
             "the certificate's key is RSA of 2048 bits",
             "the certificate of site.test is signed with sha1WithRSAEncryption",
@@ -801,7 +841,7 @@ mod tests {
         let root = at.join("server.crt");
         let found = |groups: &str, served: Served| {
             let server = Server::start(at, &["-tls1_3", "-groups", groups]);
-            findings(server.at(), "site.test", Some(&root), served)
+            findings(server.at(), "site.test", Some(&root), served).expect("an audit")
         };
         // X25519 preferred to the hybrid it has, by the server's own order.
         let unshared = "a client that lists the hybrid and shares a key of x25519 alone: ";
@@ -846,7 +886,7 @@ mod tests {
                 at,
                 &[&["-tls1_3", "-groups", "X25519MLKEM768/X25519:P-256"], alpn].concat(),
             );
-            findings(server.at(), "clock.test", Some(&root), Served::Nts)
+            findings(server.at(), "clock.test", Some(&root), Served::Nts).expect("an audit")
         };
         assert_eq!(found(&["-alpn", "ntske/1"]), Vec::<String>::new());
         // A server that speaks no protocol by ALPN: it completes the
@@ -883,6 +923,11 @@ mod tests {
             super::audit(&["127.0.0.1", "4460", "site.test", "-", what].map(str::to_owned))
         };
         assert_eq!(told("ntp"), std::process::ExitCode::FAILURE);
+        // Told an address that is none, the same.
+        assert_eq!(
+            super::audit(&["localhost", "443", "site.test", "-", "page"].map(str::to_owned)),
+            std::process::ExitCode::FAILURE
+        );
     }
 
     #[test]
@@ -902,7 +947,7 @@ mod tests {
             let server = Server::start(at, &["-groups", "X25519MLKEM768/X25519:P-256"]);
             let relay = Prefaced::start(server.1, preface.to_vec());
             let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, relay.port());
-            findings(at, "site.test", Some(&root), Served::Bare)
+            findings(at, "site.test", Some(&root), Served::Bare).expect("an audit")
         };
         // TLS 1.2 agreed is found, and nothing else is: the hybrid agreed
         // from behind either, and from behind 80 KiB of `HelloRequest`s,
@@ -955,11 +1000,26 @@ mod tests {
     }
 
     #[test]
-    fn a_server_that_is_not_there_is_said_to_agree_to_no_tls_1_3() {
+    fn a_server_that_is_not_there_is_not_audited() {
+        // No finding, weak or not, of what no connection reached: said as
+        // why it was not audited, which fails a claim either way round --
+        // `holds: false` as much as `holds: true` -- where a finding would
+        // let the turned-round claim hold on silence.
         let (_held, nobody) = listening::refusing();
-        let found = findings(nobody, "site.test", None, Served::Page);
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");
+        let why = findings(nobody, "site.test", None, Served::Page)
+            .expect_err("no audit of a server that is not there");
+        assert!(why.starts_with(&format!("{nobody}: ")), "{why}");
+        // As the prober runs it, it fails, saying why on its standard error.
+        assert_eq!(
+            super::audit(&[
+                nobody.ip().to_string(),
+                nobody.port().to_string(),
+                "site.test".to_owned(),
+                "-".to_owned(),
+                "page".to_owned(),
+            ]),
+            std::process::ExitCode::FAILURE
+        );
     }
 
     #[test]
@@ -974,7 +1034,7 @@ mod tests {
             std::net::SocketAddr::V6(at) => panic!("{at} is no IPv4 address"),
         };
         let started = std::time::Instant::now();
-        let found = findings(at, "site.test", None, Served::Page);
+        let found = findings(at, "site.test", None, Served::Page).expect("a connection made");
         assert!(
             started.elapsed() < super::WITHIN * 3,
             "given up after {:?}",

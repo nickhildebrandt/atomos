@@ -345,10 +345,7 @@ fn a_udp_port_is_asked_by_a_resolver_s_test_or_a_clock_s_from_its_network() {
     );
     assert_eq!(naming("    ntp: home\n    from: home\n", 123), asked);
     assert_eq!(
-        naming(
-            "    resolves: www.example.org\n    from: lab\n    network: home\n",
-            53
-        ),
+        naming("    resolves: www.example.org\n    from: lab\n", 53),
         Vec::<String>::new()
     );
 }
