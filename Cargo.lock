@@ -2265,6 +2265,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kernel-firmware"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-error",
+ "atomos-kernel-modules",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-kernel-modules"
 version = "0.1.0"
 dependencies = [
@@ -2631,6 +2643,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-objects",
  "atomos-programs",
+ "atomos-recipe",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2646,6 +2659,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-read",
  "atomos-backup-moment",
  "atomos-base-line",
@@ -2675,6 +2689,7 @@ dependencies = [
  "atomos-installer",
  "atomos-journal",
  "atomos-json",
+ "atomos-kernel-firmware",
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-lease-names-definition",
