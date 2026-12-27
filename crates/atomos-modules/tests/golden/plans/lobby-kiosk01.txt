@@ -25,3 +25,4 @@ users	Create service account: kiosk
 kiosk	Hold kiosk's account to what the logins of a seat session may hold
 hardening	Harden kernel settings
 layers	Place the base and the workload in slices of their own
+openssl	Hold every program's TLS to the cryptography standard
