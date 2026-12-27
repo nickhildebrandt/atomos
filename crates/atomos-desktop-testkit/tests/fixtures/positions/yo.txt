@@ -1,0 +1,35 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `yo`:
+# 30 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	A kò lè tún wúnrẹ̀n náà sọ lórúkọ.
+360,890	Abigail Brady <morwen@evilmagic.org>\nBastien Nocera <hadess@hadess.net>\nGareth Owen <gowen72@yahoo.com>\nDavid Lodge <dave@cirt.net>
+360,890	Awòye fódà ìpéwọ̀n
+360,890	Àṣìṣe nígbà gbígbé.
+360,890	Àṣìṣe nígbà ìpajẹ.
+360,890	Àṣìṣe nígbà ìṣẹ̀dà.
+360,890	Da _Pàǹtí Nù
+360,890	Dá ìṣàtò   inú àwọn fèrèsé tuntun pada
+360,890	Ètò ì̀ṣààtò ìpéwọ̀n
+360,890	Èyí á ṣí fèrèsé %d mìíràn.
+360,890	Fi _Àwọn Fáìlì Tí A Fi Pamọ́ Hàn
+360,890	Gb_e lọ sínú Pàǹtí
+360,890	Inú fódà orísun ni fódà ibi tí wọ́n ń lọ wà.
+360,890	Ìwọ̀n
+360,890	Ìwọ̀n àwòrán tó ga jù fún ìṣàpẹẹrẹ ojú-ìwé rébété
+360,890	O kò lè gbé fódà sínú ara rẹ̀.
+360,890	O kò lè ṣẹ̀dà fódà sínú ara rẹ̀.
+360,890	Orúkọ
+360,890	Òye Àkóónú
+360,890	Òye Àtòjọ
+360,890	Parẹ́̀
+360,890	Pàǹtí
+360,890	Yan _Gbogbo wọn
+360,890	_Ìrànwọ́
+360,890	_Padà Sípò
+360,890	_Pajẹ
+360,890	_Tìí
+360,890	_Ṣi
+360,890	_Ẹ̀yìn
+360,890	Ṣé ó dá ẹ lójú pé o fẹ́ ṣí gbogbo àwọn fáìlì?

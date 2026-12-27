@@ -1,0 +1,12 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `sw`:
+# 7 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	Ghairi
+360	Msimamizi
+360	Nenosiri
+360	Samahani, haikufanya kazi. Tafadhali jaribu tena.
+360	Thibitisha
+360	Utambulisho
+360	Uthibitishaji Unahitajika

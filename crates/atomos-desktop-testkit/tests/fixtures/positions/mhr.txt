@@ -1,0 +1,16 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `mhr`:
+# 11 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,800	Launchpad Contributions:\n  Max Romanov https://launchpad.net/~dr-max-romanov\n  Снежана https://launchpad.net/~snezhana-yandemerova-94
+360,800	US Le_gal
+360,800	_Иктат
+360,800	_Йӱла
+360,800	_Полышык
+360,800	_Серыш
+360,800	Шогалташ
+360,800	Шрифт

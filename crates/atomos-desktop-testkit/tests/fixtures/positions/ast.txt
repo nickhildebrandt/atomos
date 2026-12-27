@@ -1,0 +1,475 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ast`:
+# 470 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,800	%b %d %Y
+360,800	%d ppp
+360,800	%d ppp (alta resolución)
+360,800	%d ppp (borrador)
+360,800	%d ppp (predetermináu)
+360,800	%s/s
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%us%ud
+360	16-bit
+360	32-bit
+360,800	4 × 6
+360	64-bit
+360	8-bit
+360	=
+360,960	ARCHIVADOR
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,890	A_brir
+360,890	Abrir nuna _ventana nueva
+360,890	Abrir nuna llingüeta nueva
+360,890	Acceder a los ficheros y organizalos
+360	Acres
+360,800	Activar/Desactivar refrescu dondu
+360	Actividaes
+360,800	Adicar los procesos autuales y monitorizar l'estáu del sistema
+360,960,980	Allugamientu
+360	Alministrador
+360,960	Amiesta ficheros al archivador especificáu y sal del programa
+360,960	Amiesta ficheros entrugando'l nome del archivador y llueu sal del programa
+360,800	Amoar un diálogu d'alvertencia al matar procesos
+360,890	Amosar Fic_heros Anubríos
+360,960	Amosar camín
+360,960	Amosar hora
+360,960	Amosar la columna «camín» na ventana principal.
+360,960	Amosar la columna «hora» na ventana principal.
+360,960	Amosar la columna «tamañu» na ventana principal.
+360,960	Amosar la columna «triba» na ventana principal.
+360,890	Amosar la versión del programa.
+360,800	Amosar les dependencies del procesu en forma d'árbol
+360,960	Amosar tamañu
+360,960	Amosar triba
+360,800	Amosar versión
+360,960	Anchor de la columna «nome»
+360,800	Aniciu MV
+360,800	Aniciáu
+360,800	Anversu
+360,800	Archivos abiertos
+360	Autenticar
+360,800	Automáticu
+360	Años
+360	Años lluz
+360,800	Banderes
+360	Barra superior
+360	Binariu
+360,980	Bluetooth
+360	Brazes
+360,960	CARPETA
+360,800	CPU
+360,800	CPU %d
+360	C_alcular
+360,960	C_rear
+360,980	Cable desconeutáu
+360,980	Cableada
+360	Cables
+360	Calcula la depreciación sobro un activu pa un periodu de tiempu dau, usando'l métodu de depreciación duble declinación.
+360	Calcula'l númberu de periodos compuestos necesarios p'aumentar una inversión dun valor presente a un valor futuru, a una tasa d'interés fixu por periodu compuestu.
+360	Calcula'l númberu de periodos de pagu necesarios durante'l plazu d'una anualidá ordinaria p'acumular un valor futuru, a una tasa d'interés periódica.
+360	Calcula'l preciu de reventa d'un productu, basáu nel preciu del productu y el marxe d'ingresu brutu deseyáu.
+360	Calcula'l valor futuru d'una inversión basáu en series de pagos iguales a una tasa d'interés periódica sobro'l númberu de pagos periódicos nel plazu.
+360	Calculadora
+360	Calcular
+360	Calcular el resultáu
+360,800	Campos d'información
+360,800	Canal n'espera
+360,960	Carpeta
+360,890	Carpeta personal
+360,960	Carpetes
+360	Celsius
+360	Centímetros cuadraos
+360	Centímetros
+360,800	Color predetermináu de la gráfica de tráficu entrante
+360,800	Color predetermináu de la gráfica de tráficu saliente
+360,800	Color predetermináu del gráficu d'intercambéu
+360,800	Columna d'ordenación de la vista de procesos
+360,800	Combinar llaos
+360,800	Combinar llaos (inversu)
+360,800	Comportamientu
+360,980	Coneutando
+360,980	Coneutáu
+360,800	Conexón de rede IPv4
+360,800	Conexón de rede IPv6
+360,800	Contestu de seguridá
+360,1024	Contraste altu
+360	Conversión desconocida
+360	Cosenu
+360	Cosenu hiperbólicu
+360,960	Crea una carpeta de destín ensin pidir confirmación
+360,960	Crea y modifica un archivador
+360,960	Crear Car_peta
+360	Ctrm
+360	Cuadráu [Ctrl+2]
+360,960	Cómo ordenar ficheros
+360	D
+360	Ddb
+360	Decimal
+360	Deprecación llinial
+360	Depreciación duble declinación
+360	Depreciación llinial
+360,960	Desaniciar
+360,980	Desconocíu
+360,890	Desfacer
+360,980	Deshabilitáu
+360,800	Desplazamientu MV
+360,800	Directoriu
+360,800	Disponible
+360,800	Dispositivu
+360	Dividir [/]
+360	Duración
+360,800	Durmiendo
+360	Díes
+360	El formatu nel qu'amosar los númberos
+360	El logaritmu de cero nun ta definíu
+360,960	El nivel de compresión usáu al amestar ficheros a un archivador. Los valores posibles son «very-fast» (muy rápidu), «fast» (rápidu, «normal» y «maximum» (máximu).
+360	El númberu de díxitos amosaos dempués del puntu numbéricu
+360,890,980,1024	Encaboxar
+360,980	Enerxía
+360	Ensin hestóricu
+360,980	Entrada
+360,890	Esbill_alo too
+360,800	Escáner de documentos
+360	Esponente
+360	Esponente [^ o **]
+360	Espresión malformada
+360,960	Esta triba d'archivador nun pue modificase
+360	Estaya
+360,890	Esto abrirá %d llingüeta separtada.
+360,890	Esto abrirá %d llingüetes separtaes.
+360,890	Esto abrirá %d ventana separtada.
+360,890	Esto abrirá %d ventanes separtaes.
+360,960	Estraición non fecha
+360,960	Estrái archivadores a la carpeta especificada y sal del programa
+360,960	Estrái archivadores entrugando la carpeta de destín y sal del programa
+360,960	Estrái'l conteníu de los archivadores na carpeta del archivador y cuela del programa
+360,800	Estáu
+360,980	Estáu desconocíu
+360,800	Executando
+360,960	F_icheros:
+360	Factorial
+360	Factorial [!]
+360	Factorizar [Ctrl+F]
+360	Fai cálculos aritméticos, científicos o financieros
+360,890	Fallu al copiar.
+360,890	Fallu al desaniciar.
+360,890	Fallu al mover los ficheros a la papelera.
+360,890	Fallu al mover.
+360,800	Fallu de comunicación col escáner
+360	Fallu: el númberu de periodos tien de ser positivu
+360,800	Falló al escanerr
+360,800	Falló al guardar el ficheru
+360,980	Falló la conexón
+360,890	Ficheros
+360,960	Ficheros _seleicionaos
+360,800	Fin MV
+360,980	Fondu de pantalla
+360	Formatu numbéricu
+360	Funciones adicionales
+360	Fv
+360	Gradianes
+360	Gramos
+360	Graos
+360,800	Guarda la solapa autualmente vista
+360,890,980	Guetar
+360,960	Hebo un fallu comprobando l'archivador.
+360,960	Hebo un fallu desaniciando ficheros del archivador.
+360,960	Hebo un fallu mentantu s'estrayíen los ficheros.
+360,960	Hebo un fallu.
+360	Hectáries
+360,800	Hestóricu de la CPU
+360,800	Hestóricu de la rede
+360,800	Hestóricu de memoria ya intercambéu
+360	Hexadecimal
+360	Hores
+360,800	ID
+360	Indica si hai d'amosar nel valor cualesquier ceru escedente dempués del puntu del númberu.
+360,890	Indica si la ventana de navegación tendría de maximizase de mou predetermináu.
+360,960	Indica si ordenar en sen ascendente o descendente. Los valores posibles son: «ascendente», «descendente».
+360,800	Ininterrumpible
+360,800	Intercambéu
+360,800	Inversu
+360	Inversu [Ctrl+I]
+360,890	Invertir l'orde de colocación nes ventanes nueves
+360	Inxertar códigu de caráuter
+360,800	JPEG (comprimíu)
+360	Kelvin
+360	Kilogramos
+360	L
+360	L'argumentu nun ta definíu pa cero
+360,890	L'elementu nun se pudo renomar
+360,890	La carpeta de destín ta dientro de la carpeta d'orixe.
+360	La división por cero nun ta definida
+360,960	La estraición féxose de mou satisfactoriu
+360	La inversa de la tanxente hiperbólica nun ta definida pa valores fuera de [-1, 1]
+360	La inversa del cosenu hiperbólicu nun se definió pa valores menores qu'ún
+360	La inversa del cosenu nun ta definida pa valores fuera de [-1, 1]
+360	La inversa del senu nun ta definía pa valores fuera de [-1, 1]
+360	La potencia de cero nun ta definida pa un esponente negativu
+360	La tanxente nun ta definida p'ángulos múltiplos de π (180°) que tamién lo son de π∕2 (90°)
+360,800	Launchpad Contributions\nAstur\nxa
+360,890	Launchpad Contributions:\n  Costales https://launchpad.net/~costales\n  Iñigo Varela https://launchpad.net/~ivarela\n  Xandru Martino https://launchpad.net/~xandru-martino\n  Xuacu Saturio https://launchpad.net/~xuacusk8\n  xa https://launchpad.net/~xspuente
+360,960	Launchpad Contributions:\n  Iñigo Varela
+360	Launchpad Contributions:\n  Iñigo Varela https://launchpad.net/~ivarela\n  Xandru https://launchpad.net/~xandruarmesto\n  Xandru Martino https://launchpad.net/~xandru-martino\n  xa https://launchpad.net/~xspuente
+360,800	Launchpad Contributions:\n  Launchpad Translations Administrators https://launchpad.net/~rosetta\n  Rodrigo Toraño Valle https://launchpad.net/~rodrigo-torval\n  Xuacu Saturio https://launchpad.net/~xuacusk8\n  ivarela https://launchpad.net/~ivarela
+360,800	Lle_gal
+360,800	Llibre
+360	Llibres
+360	Llimpiar la pantalla [Escape]
+360,800	Llinia de Comandu
+360,890,960	Llocalización
+360	Llonxitú
+360	Logaritmu
+360	Logaritmu natural
+360	M
+360,800	Mapes de memoria
+360	Marxe d'ingresos brutos
+360,800	Memoria
+360,800	Memoria compartía
+360,800	Memoria escribible
+360,800	Memoria residente
+360,800	Memoria virtual
+360	Metros
+360	Metros cuadraos
+360	Metros cúbicos
+360	Mib
+360	Microsegundos
+360	Micrófonu
+360	Micrómetros
+360	Milisegundos
+360	Milímetros cuadraos
+360	Milles
+360	Milles náutiques
+360	Milímetros
+360	Minutos
+360,890	Mo_ver a la Papelera
+360,800	Monitor del Sistema
+360,800	Mou Solaris pal porcentax de CPU
+360,960	Mou llista
+360	Multiplicar [*]
+360	Nanómetros
+360	Necesítase autenticación
+360	Necesítase un enteru pa factorizar
+360,800	Nice
+360,800	Nodu-i
+360,890,960	Nome
+360,800	Nome de ficheru
+360,980	Non disponible
+360,980	Non xestionada
+360	Nun hai un valor buenu p'atroxar
+360,960	Nun pudieron amestase los ficheros al archivador
+360,960	Nun pudo crease l'archivador
+360,960	Nun pudo crease la carpeta de destín: %s.
+360,960	Nun pudo facese la operación
+360,960	Nun pudo renomase la carpeta
+360,960	Nun pudo renomase'l ficheru
+360,890	Nun pue restaurase l'elementu dende la papelera
+360,800	Nun puede anicase l'escáner
+360,800	Nun puede coneutase col escáner
+360,890	Nun se pue copiar una carpeta dientro de sí mesma.
+360,890	Nun se pue mover una carpeta dientro de sí mesma.
+360,960	Nun sobrescribir ficheros más nuevos
+360	Númberu d'Euler
+360,960	Obteniendo la llista de ficheros
+360	Octal
+360	Onces
+360,800	Orde de colocación de la vista de procesos
+360,800	Orde de les columnes de la vista de discu
+360,800	Orde de les columnes de la vista de procesos
+360,890	Orde predetermináu de colocación
+360,800	Oxetu
+360,800	PDF (documentu multipáxina)
+360,800	PNG (ensin perda)
+360	Pagu periódicu
+360,980	Panel a amosar
+360,980	Pantalles
+360,890	Papelera
+360,800	Parao
+360,800	Parar
+360	Parte imaxinaria
+360	Parte real
+360	Periodu d'interés compuestu
+360	Periodu de pagu
+360	Pi [Ctrl+P]
+360	Pies
+360	Plazu financieru
+360	Pmt
+360,800	Por favor comprueba que l'escáner ta coneutáu y activáu
+360	Porcentaxe [%]
+360	Porción entera
+360	Porción fraicional
+360,980	Preseos
+360,800	Procesos
+360	Pulgaes
+360	Pársecs
+360	Quilómetros
+360,960	Qué criteriu usar pa ordenar ficheros. Los valores posibles son: «nome», «tamañu», «tipu», «hora», «camín».
+360	Radianes
+360	Rankine
+360,800	Recibiendo
+360,960	Recrear les carpetes almacenaes nel archivu
+360,800	Recursos
+360,980	Rede
+360	Redondear
+360,980	Reló;Estaya horaria;Allugamientu;
+360,960	Renomar
+360	Restar [-]
+360,960	Resultáu de la comprebación
+360	S
+360,980	Salida
+360	Segundos
+360	Sen
+360	Senu
+360	Senu hiperbólicu
+360,980	Sistema
+360,800	Sistemes d'archivos
+360,980	Soníu
+360,980	Subwoofer
+360	Suelu
+360	Sumar [+]
+360	Sumatoriu de los años-díxitos de depreciación
+360	Suspender
+360	Syd
+360	Tableru
+360,890,960	Tamañu
+360,800	Tamañu MV
+360,890	Tamañu máximu pa miniaturizar una imaxe
+360	Tanxente
+360	Tanxente hiperbólica
+360	Tasa
+360,960	Tasa de compresión
+360	Tasa periódica d'interés
+360	Techu
+360,980	Tecláu
+360	Temperatura
+360,1024	Testu grande
+360,800	Tiempu de CPU
+360,800	Tiempu en milisegundos ente les autualizaciones de la llista de dispositivos
+360,800	Tiempu en milisegundos ente les autualizaciones de la vista de procesos
+360,800	Tiempu en milisegundos ente les autualizaciones de les gráfiques
+360,960	Tienes d'especificar un nome del archivador.
+360,800	Tipu
+360,960	Tipu d'ordenación
+360,800	Tol_es páxines dende l'alimentador
+360,960	Tolos archivadores
+360,960	Tolos ficheros
+360	Tonelaes
+360,800	Total
+360,800	Total recibíos
+360,800	Total unviaos
+360	Trebolgu de búfer. Inténtalo con un tamañu de pallabra mayor
+360,960	Triba
+360,960	Triba d'archivador non soportáu.
+360	Términu
+360	Unidaes astronómiques
+360,800	Unviando
+360,800	Usada
+360,960	Use un nome distintu
+360,800	Usuariu
+360	V
+360	VA
+360,890	Vaciando la papelera
+360,890	Vaciar _Basoria
+360	Valor absolutu
+360	Valor de precisión
+360	Valor futuru
+360	Valor presente
+360,1024	Ventana d'aniciu de sesión
+360	Ventanes
+360,960	Ver _tolos ficheros
+360,960	Ver como una _carpeta
+360,890	Visor predetermináu de la carpeta
+360,890	Vista de Conteníos
+360,890	Vista de llista
+360	Volume
+360	X
+360,960	Xestor d'archivadores
+360	Yardes
+360,800	Zombie
+360,960	[namái llectura]
+360,960	_Abrir l'archivador
+360,960	_Amosar los ficheros
+360,890,980	_Atrás
+360,800	_Autualizar
+360,800,890,960	_Ayuda
+360,800	_Carta
+360,960	_Comprobar integridá
+360,800	_Dengún
+360,890	_Desaniciar
+360,800	_Encaboxar
+360,960	_Estrayer
+360,800	_Guardar
+360	_Inxertar
+360,890	_Llingüeta nueva
+360,800	_Mapes de memoria
+360,800	_Personalizáu
+360,980	_Predetermináu
+360,960	_Renomar
+360,960	_Tolos ficheros
+360,890	_Ventana nueva
+360,800	_Voltiar recorte
+360,800,890	_Zarrar
+360	acre,acres
+360	añu lluz,años lluz,al
+360	añu,años
+360	braza,braces,fathom,fathoms,brz,ftm
+360	cable,cables,cb
+360,800	cauce
+360	centímetru,centímetros,cm,cms
+360	cm²
+360	cuartu,cuartos,qt
+360	día,díes
+360,800	escanear;escáner;planu;adf;
+360,800	ficheru
+360	galón,galones,gal
+360	gradián,gradianes
+360	gramu,gramos,g
+360	grau,graos,grad
+360	hectárea,hectárees,ha
+360	hora,hores
+360	llitru,llitros,L
+360	m
+360	metru,metros,m
+360	microsegundu,microsegundos,us,μs
+360	micrómetru,micrómetros,um
+360	milillitru,milillitros,mL,cm³
+360	milisegundu,milisegundos,ms
+360	milla,milles,mi
+360	milímetru,milímetros,mm
+360	minutu,minutos
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	nanómetru,nanómetros,nm
+360	nmi
+360	onza,onzes,oz
+360	pie,pies,ft
+360	pinta,pintes,pt
+360	pulgada,pulgaes,pulg
+360	pársec,pársecs,pc
+360	quilogramu,quilogramos,kg,kgs
+360	quilómetru,quilómetros,km,kms
+360	radián,radianes,rad
+360	segundu,segundos,s
+360,800	socket llocal
+360,800	tipu desconocíu
+360	tonelada,tonelaes
+360	ua
+360	x
+360	yarda,yardes,yd
+360,800	¿Atroxar los cambeos enantes de colar?
+360,890	¿Daveres que deseya abrir tolos ficheros?
+360,800	¿Guardar el documentu actual?
+360,1024	¿Nun ta llistáu?
+360	Ángulu

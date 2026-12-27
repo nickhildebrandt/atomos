@@ -1,0 +1,118 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `fil`:
+# 113 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,1050	%b %e
+360,1050	%l∶%M %p
+360	%s
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	10s
+360,800	3s
+360	Ang Calculator ay isang aplikasyong sumasagot ng mga equation sa matematika. Simple man ito sa unang tingin at mukhang mga simpleng operasyon lamang ang mayroon, makakalipat ka sa Advanced, Pera, o Programming mode para makagamit ng mga karagdagang feature.
+360,1050	Ang lapad ng pangunahing window.
+360,1050	Ang taas ng pangunahing window.
+360,1050	Ara_w-araw
+360,1050	Araw-araw na Taya
+360	Calculator
+360	Cosine
+360,800	Countdown
+360	Error, nagka-overflow
+360	Error, nagka-underflow
+360	Error: positibo dapat ang bilang ng mga period
+360,800	Format ng larawan
+360,1050	Gabi
+360,1050	Globo
+360,1050	Hapon
+360	Hindi alam ang variable “%s”
+360	Hindi alam paano i-convert
+360	Hindi naka-define ang argumento para sa zero
+360	Hindi naka-define ang function na “%s”
+360,1050	I-refresh
+360,800	ID na tumutukoy sa huling ginamit na kamera
+360,800	ID ng Huling Ginamit na Kamera
+360,1050	In-update %d araw ang nakalipas.
+360,1050	In-update %d buwan ang nakalipas.
+360,1050	In-update %d linggo ang nakalipas.
+360,1050	In-update %d minuto ang nakalipas.
+360,1050	In-update %d oras ang nakalipas.
+360,1050	In-update ngayon lang.
+360,1050	Ipinapakita ang tinataya't kasalukuyang lagay ng panahon
+360,1050	Isang maliit na app na magagamit para makita ang kasalukuyang lagay ng panahon sa iyong lungsod, o saanman sa mundo.
+360,1050	Iverson Briones
+360	Kailangan ng integer para mag-factorize
+360,800	Kamera
+360	Kinukwenta
+360	Kisame
+360,800	Kumuha ng Larawan
+360,800	Kumuha ng mga larawan at video
+360,800	Kumuha ng mga litrato at video sa iyong kompyuter, tablet, o telepono.
+360,800	Kung ise-save ba bilang png o jpeg ang mga larawan
+360,800	Kung kukuha ba ng larawan o video
+360,800	Kung magpapakita ba ng guideline sa komposisyon habang gumagamit ng kamera
+360,800	Kung magpe-play ba ng tunog ng shutter kapag kumukuha ng larawan
+360,800	Kung magrerekord ba ng tunog habang nagvi-video
+360,1050	Kung naka-maximize ba o hindi ang window.
+360,1050	Lagay ng Panahon
+360	Logaritmo
+360,800	Lumipat ng Kamera
+360,1050	Maghanap ng lungsod
+360,1050	Maghanap ng lungsod o bansa
+360,800	Magkonekta ng kamera
+360	Magkwenta pang-aritmetiko, -agham, at -pera
+360,800	Magpakita ng guidline sa komposisyon
+360,800	Magpatunog ng shutter
+360,800	Magrekord ng tunog
+360,1050	Maligayang pagdating sa Lagay ng Panahon!
+360	Malpormadong ekspresyon
+360	Maraming suportadong operasyon ang mode pang-Pera tulad ng periodikong rate ng interes, halaga sa kasalukuyan at hinaharap, dobleng declining at straight line depreciation, at marami pang iba.
+360,800	Mga Ka_gustuhan
+360,1050	Mga Lugar
+360,800	Mga Shortcut Pang-_Keyboard
+360,1050	Mga nakatakdang lungsod para ipakita ang lagay ng panahon
+360,800	Mode Pang-scan ng QR Code
+360,800	Mode Pangrekord
+360,800	Mode Panlarawan
+360,800	Mode ng capture
+360,1050	Mukhang %.0f°
+360,1050	Naka-maximize ang window
+360,1050	Ngayon
+360,1050	Oras-oras na Taya
+360	Overflow. Gumamit ng mas malaking word size
+360,800	Pagrekord ng Video
+360,800,1050	Pangkalahatan
+360,800,1050	Pangunahing Menu
+360,1050	Para magsimula, pumili ng lokasyon.
+360,800	Payagang ma-access ang kamera sa mga Setting
+360,800	Pumili ng Kamera
+360	Round
+360	Sahig
+360	Signum
+360	Sine
+360,800	Tagal ng countdown sa pagkuha ng mga larawan, sa segundo
+360,1050	Takipsilim
+360	Tangent
+360,800	Timer pang-countdown
+360,800	Tunog ng _Shutter
+360,1050	Umaga
+360	Undefined ang logaritmo ng zero
+360	Undefined ang pag-divide by zero
+360	Undefined ang power of zero ng isang negatibong exponent
+360	Undefined ang zero raised to zero
+360	Undefined ang zeroth root ng isang numero
+360,800	Wala
+360,800	Walang Nahanap na Kamera
+360,800	Walang Pahintulot Pangkamera
+360	Walang kasaysayang maa-undo
+360	Walang kasaysayang mare-redo
+360	Walang maiso-store na angkop na value
+360,1050	Weather;Forecast;Panahon;Taya;
+360,800	_Guideline sa Komposisyon
+360,1050	_Oras-oras
+360,800	_Tungkol sa Kamera
+360,1050	_Tungkol sa Lagay ng Panahon
+360	calculation;arithmetic;scientific;financial;aritmetiko;agham;pera;pinansyal
+360,800	picture;photos;camera;webcam;snapshot;larawan;litrato;kamera;
+360	pulg
+360	sa

@@ -1,0 +1,150 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `visible`:
+# 145 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	\u{20}\u{20}
+360	\u{20} Reports\u{20}
+360	\u{20} Run\u{20}
+360	\u{20}Eggs\u{20}
+360	\u{20}stack
+360	#
+360	(
+360	([0-9])
+360	*.none
+360	*.rs
+360	*.txt
+360	*.txt;main*
+360	/
+360	/docs
+360	/nowhere
+360	0.1
+360	1
+360	1.5
+360	100433627766186892221372630609062766858404681029709092356097
+360	12
+360	123
+360	123456
+360	1:5
+360	1a
+360	2
+360	2\u{20}
+360	3
+360	3+0
+360	34
+360	3725
+360	4
+360	42
+360	45
+360	456
+360	5
+360	7
+360	75
+360	8859-15
+360	99999999999999999999999
+360	A
+360	A.B
+360	Again
+360	Bergen
+360	Berl
+360	Coffee
+360	DATE
+360	Drafts
+360	Gone row
+360	Green Tea
+360	Green tea
+360	Groceries
+360	History
+360	Interviews
+360	LECT
+360	Laps
+360	Lect
+360	Meeting
+360	No Stopwatches
+360	Nowhere
+360	Other
+360	Pizza
+360	Results
+360	Run
+360	SIN
+360	SQRT
+360	Shopping list
+360	Taken
+360	Talk
+360	Tea
+360	Tokyo
+360	UTF-16
+360	Unchecked row
+360	Wake
+360	Wi-Fi
+360	Zebra.txt
+360	_Add Stopwatch
+360	a.b
+360	a.b (x)
+360	a/b
+360	abc
+360	alone
+360	alpha
+360	answer
+360	area
+360	b.ta
+360	bash
+360	before
+360	bergen
+360	beta
+360	c
+360	cl
+360	discarded
+360	docs
+360	fire
+360	gamma
+360	gone.txt
+360	held
+360	held before
+360	homeless
+360	i
+360	kept
+360	later.txt
+360	left behind
+360	local
+360	lonely
+360	made
+360	made.ZIP
+360	memo.txt
+360	my value
+360	needle
+360	no such encoding
+360	no such language
+360	none
+360	nonexistent
+360	notes.txt
+360	nothing of the kind
+360	one
+360	oslo
+360	paper
+360	quokka
+360	quokka-alpha
+360	quokka-beta
+360	quokka-gamma
+360	r
+360	report
+360	rust
+360	s
+360	second
+360	sin(0)
+360	solitary(x)=x+1
+360	t
+360	the part read
+360	the person's text
+360	the text held
+360	two
+360	v=5
+360	wombat
+360	x
+360	x 41 y
+360	x y x
+360	y
+360	zzqqxx
+360	zzqqxxjj
+360	zzz
+360	zzzz
