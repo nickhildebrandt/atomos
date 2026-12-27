@@ -37,6 +37,9 @@ atomos-catalogue = { workspace = true }
 atomos-config = { workspace = true }
 # Every feed is held to its SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# What a supplier's bill says of a component's type and its hashes'
+# algorithms, in CycloneDX's one form (`supplied`, `matching`).
+atomos-cyclonedx-form = { workspace = true }
 # The order Debian puts its versions in (dpkg's own algorithm, held to
 # `dpkg --compare-versions`), the one reader of Debian's formats (decision
 # 0273).
