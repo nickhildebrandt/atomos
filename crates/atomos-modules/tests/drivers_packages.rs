@@ -40,7 +40,10 @@ fn every_package_a_category_names_is_a_package_debian_has() {
         Hardware::Bluetooth,
     ];
     let names = atomos_modules::drivers::packages(&every);
-    assert!(names.len() > 20, "the categories name more than {names:?}");
+    // Nineteen since the firmware is laid from its projects' releases
+    // (roadmap M24.15) and no category names a firmware package: the
+    // floor keeps a list emptied by mistake from passing as a short one.
+    assert!(names.len() >= 15, "the categories name more than {names:?}");
 
     let mut missing = Vec::new();
     for name in &names {

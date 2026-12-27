@@ -53,7 +53,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("setpriv", "util-linux"),
     ("runuser", "util-linux"),
     ("sh", "dash"),
-    // A binary held to the release it was built from (decision 0148).
+    // A binary held to the release it was built from (decision 0148), and
+    // the firmware's record (`base:firmware`, roadmap M24.15), checked file
+    // by file as `sha256sum` wrote it.
     ("sha256sum", "coreutils"),
     ("sysctl", "procps"),
     ("systemctl", "systemd"),
