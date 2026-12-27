@@ -2010,19 +2010,21 @@ fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() 
     // Below the bound, the passage is said as the records are switched
     // off: one line.
     world.session.set_debug_detail(false);
-    let said: Vec<(atomos_journal::Priority, String)> = world
+    let said: Vec<atomos_journal::Said> = world
         .session
         .take_said()
         .into_iter()
-        .filter(|(priority, line)| {
+        .filter(|(priority, message, _)| {
             // The frame records, not the diagnosis said beside them.
-            *priority == atomos_journal::Priority::Debug && line.starts_with('{')
+            *priority == atomos_journal::Priority::Debug
+                && message.name
+                    == atomos_journal::message::compositor::COMPOSITOR_FRAME_RECORDS.name
         })
         .collect();
     println!("the overview opening: {opening:?}, said: {said:?}");
     assert_eq!(said.len(), 1, "{said:?}");
     let records =
-        atomos_compositor_interface::frame_record::read(&said[0].1).expect("FL-15's records");
+        atomos_compositor_interface::frame_record::read(&said[0].2).expect("FL-15's records");
     // A record for every frame the passage drew, each aimed at the
     // presentation the passage was drawn for, its count the next.
     assert_eq!(
