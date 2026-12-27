@@ -1770,7 +1770,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/browser.rs | critical | Q-109; Q-465; REQ-SEC-46 | Chromium by Debian's packages for kiosks and desktops; it implements critical requirements |
 | crates/atomos-modules/src/bus.rs | critical | Q-165; CONTRIBUTING §12 | the system bus and its policy on every image; a fault opens a service's interface to every account |
 | crates/atomos-modules/src/deb.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); [0056](../decisions/0056-the-build-sandbox-a-central-facility.md) | installs a package atomos built through dpkg; its content is the recipe's |
-| crates/atomos-modules/src/desktop.rs | critical | Q-465; M12.1; REQ-LOGIN-62; REQ-LOGIN-63; REQ-PERM-67; REQ-PERM-196; REQ-PERM-197; REQ-SEC-81; REQ-PERM-269 | the desktop's programs and session on the screen; it implements critical requirements |
+| crates/atomos-modules/src/desktop/ | critical | Q-465; M12.1; REQ-LOGIN-62; REQ-LOGIN-63; REQ-PERM-67; REQ-PERM-196; REQ-PERM-197; REQ-SEC-81; REQ-PERM-269 | the desktop's programs and session on the screen; it implements critical requirements |
 | crates/atomos-modules/src/drivers.rs | critical | [0015](../decisions/0015-coarse-driver-categories.md); CONTRIBUTING §12c; REQ-PERM-65; REQ-IMAGE-341 | wpa_supplicant's capabilities and bus policy; the rule that runs `alsactl` as root on every sound card |
 | crates/atomos-modules/src/dyndns.rs | major | Q-135; [0038](../decisions/0038-the-dyndns-program.md) | atomos-dyndns's units and settings |
 | crates/atomos-modules/src/files.rs | critical | CONTRIBUTING §12b; REQ-PERM-31; REQ-PERM-35; REQ-PERM-37 | files the operator ships with their owner and mode; a wrong owner or mode ships wider rights |
