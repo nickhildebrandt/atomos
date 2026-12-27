@@ -132,6 +132,10 @@ pub const FOLDER_EMPTY: Message = Message::new("Folder is Empty");
 pub const NO_RESULTS: Message = Message::new("No Results Found");
 /// An empty trash.
 pub const TRASH_EMPTY: Message = Message::new("Trash is Empty");
+/// The banner over a trash shown without a disk's whose trash could not be
+/// read.
+pub const TRASH_UNLISTED: Message =
+    Message::new("A disk's trash could not be read. Its files are not shown.");
 /// No starred file.
 pub const NO_STARRED: Message = Message::new("No Starred Files");
 /// No recent file.
@@ -375,6 +379,7 @@ fn states() -> Vec<Message> {
         FOLDER_EMPTY,
         NO_RESULTS,
         TRASH_EMPTY,
+        TRASH_UNLISTED,
         NO_STARRED,
         NO_RECENT,
         LOADING,

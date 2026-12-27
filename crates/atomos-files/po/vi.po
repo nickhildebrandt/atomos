@@ -369,6 +369,9 @@ msgstr "Không tìm thấy kết quả nào"
 msgid "Trash is Empty"
 msgstr "Thùng rác trống rỗng"
 
+msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
 msgid "No Starred Files"
 msgstr "Không có tập tin nào được đánh sao"
 
