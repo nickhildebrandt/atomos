@@ -119,6 +119,25 @@ messages! {
         finding: None,
     };
 
+    /// A forecast was not shown: the place's time zone is not known.
+    WEATHER_FORECAST_NOT_PLACED = Message {
+        id: 0x90d0_fa40_445e_40e2_9d0a_abc6_28a1_a16e,
+        name: "weather-forecast-not-placed",
+        subject: "A forecast is not shown: its place's time zone is not known",
+        explanation: "The Weather shows a forecast's hours and days in the time \
+                      zone of its place, and the place's zone is not in the \
+                      system's time zone database, or the machine's own zone \
+                      -- the current location's -- could not be read; the entry \
+                      names the place and why. Its forecast is not shown, as \
+                      the Clocks show such a place by its name alone, rather \
+                      than hours placed in a zone that is not the place's.",
+        remedy: "Where the place's zone is missing, update the machine, whose \
+                 time zone database is too old for it; where the machine's \
+                 own zone could not be read, set the machine's time zone in \
+                 the Settings.",
+        finding: None,
+    };
+
     /// The current location could not be had from the location portal.
     WEATHER_LOCATION_UNKNOWN = Message {
         id: 0x0388_433b_3cad_4074_b7cd_4ab6_61e3_561e,
