@@ -51,10 +51,10 @@
 //! **What the kernel requires.** A process with more than one thread is
 //! refused a user namespace (`unshare(2)`), and libtest's harness starts
 //! its threads before any test runs. A target whose programs are to run
-//! here is therefore `harness = false`, and [`run`] is its `main`: it enters
-//! the network on the one thread there is, then hands libtest's arguments
-//! and the target's tests to the harness of decision 0104, `libtest-mimic`.
-//! Listing the tests (`--list`) enters nothing.
+//! here is therefore `harness = false`, and [`run`] is its `main`: it reads
+//! libtest's arguments, enters the network on the one thread there is, then
+//! hands the target's tests to the harness of decision 0104,
+//! `atomos-test-harness`. Listing the tests (`--list`) enters nothing.
 
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
@@ -73,7 +73,7 @@ use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
 use atomos_syscall::net::{AddressFamily as SocketFamily, RecvFlags, SocketType, Waiting};
 use atomos_syscall::thread::UnshareFlags;
-use libtest_mimic::{Arguments, Failed, Trial};
+use atomos_test_harness::{Failed, Threads, Trial};
 use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL};
 use netlink_packet_route::address::{AddressAttribute, AddressHeaderFlags, AddressMessage};
 use netlink_packet_route::link::{LinkFlags, LinkMessage};
@@ -171,24 +171,24 @@ pub fn run(resolvers: &[Resolver], tests: &[Test]) -> ExitCode {
 /// own, as a machine on a network holds its card's, which a test takes as
 /// the machine's where no route out names one.
 pub fn run_holding(resolvers: &[Resolver], own: &[IpAddr], tests: &[Test]) -> ExitCode {
-    let arguments = Arguments::from_args();
-    let entered = if arguments.list {
-        Ok(())
-    } else {
-        entered(resolvers, own)
-    };
-    let trials = tests
-        .iter()
-        .map(|test| {
-            let (entered, body) = (entered.clone(), test.body);
-            Trial::test(test.name, move || {
-                entered.map_err(|why| Failed::from(atomos_error::said(&why)))?;
-                body();
-                Ok(())
+    atomos_test_harness::main(Threads::Asked, |arguments| {
+        let entered = if arguments.lists() {
+            Ok(())
+        } else {
+            entered(resolvers, own)
+        };
+        tests
+            .iter()
+            .map(|test| {
+                let (entered, body) = (entered.clone(), test.body);
+                Trial::test(test.name, move || {
+                    entered.map_err(|why| Failed::from(atomos_error::said(&why)))?;
+                    body();
+                    Ok(())
+                })
             })
-        })
-        .collect();
-    libtest_mimic::run(&arguments, trials).exit_code()
+            .collect()
+    })
 }
 
 /// The calling process, which has no other thread yet, given a user and a

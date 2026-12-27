@@ -140,6 +140,7 @@ crates/atomos-syscall/src/time.rs	Duration::from_millis(1)	the processor time a 
 crates/atomos-testd/src/answer/mod.rs	Duration::from_millis(7)	how long asking a claim took, which its line says
 crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/answer/mod.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a command past its limit is stopped within it
+crates/atomos-test-harness/src/report.rs	Duration::from_millis(1_234)	how long a run took, which its summary says in seconds to two places
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(130)	a value the code under test answers
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(310)	a value the code under test answers
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(612)	a value the code under test answers: a command timeout(1) kills twenty seconds after its 582, given both

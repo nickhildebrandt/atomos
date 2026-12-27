@@ -188,6 +188,9 @@ deny = [
     { crate = "pollster", reason = "an executor beside GLib's main loop: atomos is synchronous, with threads (§14)" },
     { crate = "zbus", reason = "atomos speaks D-Bus through its own client, synchronous (decision 0150, §14)" },
     { crate = "zvariant", reason = "atomos speaks D-Bus through its own client, synchronous (decision 0150, §14)" },
+    # The one test harness: a target that runs its own tests does so on
+    # atomos-test-harness, whose words atomos-arguments reads.
+    { crate = "libtest-mimic", reason = "the one harness of a test target of harness = false is atomos-test-harness, libtest-mimic adopted under atomos's rules (roadmap M3.224): a target on libtest-mimic is refused" },
     # §14's boundary: the atomos Desktop runs futures on GLib's main context,
     # and nothing else does. GLib is reached directly or through a binding
     # built on it -- GIO, GTK, GStreamer and their kin, each of which gives its

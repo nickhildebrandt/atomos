@@ -50,8 +50,8 @@ use atomos_namespace::{ReverseDomainName, name};
 use atomos_peer::unit::Placement;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::process::Signal;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::timeout::Timeout;
-use libtest_mimic::{Arguments, Failed, Trial};
 
 use common::transcript;
 
@@ -163,7 +163,7 @@ fn main() -> ExitCode {
             the_broker_drops_every_capability_it_was_started_with,
         ),
     ];
-    libtest_mimic::run(&Arguments::from_args(), tests).exit_code()
+    atomos_test_harness::main(Threads::Asked, |_| tests)
 }
 
 // ---------------------------------------------------------------------------

@@ -6,15 +6,12 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	0ff98defd83e82b0
+inputs	40c336e3c66b7c22
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
 workspace	alloc-stdlib 0.3.0	-
-workspace	anstream 1.0.0	auto,default,wincon
 workspace	anstyle 1.0.14	default,std
-workspace	anstyle-parse 1.0.0	default,utf8
-workspace	anstyle-query 1.1.5	-
 workspace	anyhow 1.0.104	default,std
 workspace	ar_archive_writer 0.5.5	-
 workspace	arrayvec 0.7.9	-
@@ -213,6 +210,7 @@ workspace	atomos-system-settings-model 0.1.0	-
 workspace	atomos-systemd-client 0.1.0	-
 workspace	atomos-template 0.1.0	-
 workspace	atomos-terminal-text 0.1.0	-
+workspace	atomos-test-harness 0.1.0	-
 workspace	atomos-test-image 0.1.0	-
 workspace	atomos-test-world 0.1.0	-
 workspace	atomos-testd 0.1.0	-
@@ -263,14 +261,13 @@ workspace	cc 1.4.7	parallel
 workspace	cfg-expr 0.20.11	default,target-lexicon,targets
 workspace	cfg-if 1.0.5	-
 workspace	chacha20 0.10.2	rng
-workspace	clap 4.6.7	color,default,derive,error-context,help,std,suggestions,usage
-workspace	clap_builder 4.6.7	color,error-context,help,std,suggestions,usage
+workspace	clap 4.6.7	derive,error-context,help,std,suggestions,usage
+workspace	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 workspace	clap_complete 4.6.11	default
 workspace	clap_derive 4.6.7	default
 workspace	clap_lex 1.1.1	-
 workspace	clap_mangen 0.3.4	default
 workspace	color 0.3.3	bytemuck,std
-workspace	colorchoice 1.0.5	-
 workspace	const-oid 0.10.3	-
 workspace	core_detect 1.0.0	default
 workspace	cpufeatures 0.3.1	-
@@ -290,7 +287,6 @@ workspace	elasticlunr-rs 3.1.0	-
 workspace	enumflags2 0.7.12	-
 workspace	enumflags2_derive 0.7.12	-
 workspace	equivalent 1.0.3	-
-workspace	escape8259 0.5.4	-
 workspace	etagere 0.3.1	-
 workspace	euclid 0.22.14	-
 workspace	fastrand 2.5.0	-
@@ -364,7 +360,6 @@ workspace	input 0.10.0	libinput_1_11,libinput_1_14,libinput_1_15,libinput_1_19,l
 workspace	input-sys 1.19.0	libinput_1_11,libinput_1_14,libinput_1_15,libinput_1_19,libinput_1_21,libinput_1_23,libinput_1_26,libinput_1_27,libinput_1_28
 workspace	io-lifetimes 1.0.11	close,default,hermit-abi,libc,windows-sys
 workspace	io-lifetimes 2.0.4	default
-workspace	is_terminal_polyfill 1.70.2	default
 workspace	itertools 0.15.0	default,use_alloc,use_std
 workspace	itoa 1.0.18	-
 workspace	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
@@ -378,7 +373,6 @@ workspace	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace	libc 0.2.192	default,std
 workspace	liblzma 0.4.8	bindgen,default
 workspace	liblzma-sys 0.4.9	bindgen
-workspace	libtest-mimic 0.8.2	-
 workspace	libudev-sys 0.1.4	-
 workspace	libz-sys 1.1.33	-
 workspace	linebender_resource_handle 0.1.1	std
@@ -524,7 +518,6 @@ workspace	unicode-normalization 0.1.26	std
 workspace	ureq 3.4.2	-
 workspace	ureq-proto 0.6.4	client
 workspace	utf8-zero 0.8.1	default,std
-workspace	utf8parse 0.2.2	default
 workspace	vcpkg 0.2.15	-
 workspace	vello_common 0.5.0	std
 workspace	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline
@@ -560,10 +553,7 @@ workspace-tests	adler2 2.0.1	-
 workspace-tests	aho-corasick 1.1.5	perf-literal,std
 workspace-tests	alloc-no-stdlib 3.0.0	-
 workspace-tests	alloc-stdlib 0.3.0	-
-workspace-tests	anstream 1.0.0	auto,default,wincon
 workspace-tests	anstyle 1.0.14	default,std
-workspace-tests	anstyle-parse 1.0.0	default,utf8
-workspace-tests	anstyle-query 1.1.5	-
 workspace-tests	anyhow 1.0.104	default,std
 workspace-tests	ar_archive_writer 0.5.5	-
 workspace-tests	arrayvec 0.7.9	-
@@ -762,6 +752,7 @@ workspace-tests	atomos-system-settings-model 0.1.0	-
 workspace-tests	atomos-systemd-client 0.1.0	-
 workspace-tests	atomos-template 0.1.0	-
 workspace-tests	atomos-terminal-text 0.1.0	-
+workspace-tests	atomos-test-harness 0.1.0	-
 workspace-tests	atomos-test-image 0.1.0	-
 workspace-tests	atomos-test-world 0.1.0	-
 workspace-tests	atomos-testd 0.1.0	-
@@ -815,14 +806,13 @@ workspace-tests	chacha20 0.10.2	rng
 workspace-tests	ciborium 0.2.2	default,std
 workspace-tests	ciborium-io 0.2.2	alloc,std
 workspace-tests	ciborium-ll 0.2.2	-
-workspace-tests	clap 4.6.7	color,default,derive,error-context,help,std,suggestions,usage
-workspace-tests	clap_builder 4.6.7	color,error-context,help,std,suggestions,usage
+workspace-tests	clap 4.6.7	derive,error-context,help,std,suggestions,usage
+workspace-tests	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 workspace-tests	clap_complete 4.6.11	default
 workspace-tests	clap_derive 4.6.7	default
 workspace-tests	clap_lex 1.1.1	-
 workspace-tests	clap_mangen 0.3.4	default
 workspace-tests	color 0.3.3	bytemuck,std
-workspace-tests	colorchoice 1.0.5	-
 workspace-tests	const-oid 0.10.3	-
 workspace-tests	core_detect 1.0.0	default
 workspace-tests	cpufeatures 0.3.1	-
@@ -842,7 +832,6 @@ workspace-tests	elasticlunr-rs 3.1.0	-
 workspace-tests	enumflags2 0.7.12	-
 workspace-tests	enumflags2_derive 0.7.12	-
 workspace-tests	equivalent 1.0.3	-
-workspace-tests	escape8259 0.5.4	-
 workspace-tests	etagere 0.3.1	-
 workspace-tests	euclid 0.22.14	-
 workspace-tests	fastrand 2.5.0	alloc,default,std
@@ -916,7 +905,6 @@ workspace-tests	input 0.10.0	libinput_1_11,libinput_1_14,libinput_1_15,libinput_
 workspace-tests	input-sys 1.19.0	libinput_1_11,libinput_1_14,libinput_1_15,libinput_1_19,libinput_1_21,libinput_1_23,libinput_1_26,libinput_1_27,libinput_1_28
 workspace-tests	io-lifetimes 1.0.11	close,default,hermit-abi,libc,windows-sys
 workspace-tests	io-lifetimes 2.0.4	default
-workspace-tests	is_terminal_polyfill 1.70.2	default
 workspace-tests	itertools 0.15.0	default,use_alloc,use_std
 workspace-tests	itoa 1.0.18	-
 workspace-tests	jiff 1.1.1	alloc,std,tz-system,tzdb-zoneinfo
@@ -930,7 +918,6 @@ workspace-tests	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 workspace-tests	libc 0.2.192	default,std
 workspace-tests	liblzma 0.4.8	bindgen,default
 workspace-tests	liblzma-sys 0.4.9	bindgen
-workspace-tests	libtest-mimic 0.8.2	-
 workspace-tests	libudev-sys 0.1.4	-
 workspace-tests	libz-sys 1.1.33	-
 workspace-tests	linebender_resource_handle 0.1.1	std
@@ -1077,7 +1064,6 @@ workspace-tests	unicode-normalization 0.1.26	std
 workspace-tests	ureq 3.4.2	-
 workspace-tests	ureq-proto 0.6.4	client
 workspace-tests	utf8-zero 0.8.1	default,std
-workspace-tests	utf8parse 0.2.2	default
 workspace-tests	vcpkg 0.2.15	-
 workspace-tests	vello_common 0.5.0	std
 workspace-tests	vello_cpu 0.5.0	f32_pipeline,std,u8_pipeline

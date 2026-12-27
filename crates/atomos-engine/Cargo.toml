@@ -166,6 +166,9 @@ atomos-keyring = { workspace = true }
 # The name `atomos-pools` finds a pool's member by as the machine starts,
 # held equal to the one the build writes and the one a claim finds it by.
 atomos-pools = { workspace = true }
+# The one test harness the targets that start this program again as a
+# sandbox's inside run their tests on, reading libtest's words (M3.224).
+atomos-test-harness = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # Indexes, packages and tarballs compressed as Debian and the upstreams

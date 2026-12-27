@@ -32,6 +32,7 @@ use atomos_engine::{deliver, material, outputs};
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
+use atomos_test_harness::Threads;
 use atomos_testkit::served::Served;
 
 use common::modules::{AddsAnAccount, Writes};
@@ -62,11 +63,8 @@ const VAULTED: &str = "networks:\n  - network: wan\n    pppoe:\n      \
                        digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e\n    \
                        because: a test's machine, whose pool keeps nothing\n";
 
-/// A test, given the directory it may work in.
-type Test = fn(&Path);
-
 /// Every test, by what it shows.
-const TESTS: &[(&str, Test)] = &[
+const TESTS: &[common::Named] = &[
     (
         "a build installs from the archive in the sandbox and says what it did",
         installs_and_says,
@@ -146,42 +144,16 @@ const TESTS: &[(&str, Test)] = &[
     ),
 ];
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         return common::sandbox_inside(&arguments);
     }
 
-    let mut failed = 0;
-    let mut passed = 0;
-    for (name, test) in TESTS {
-        let temporary = common::directory(name);
-        // Each test's log its own, and shown with it where it failed.
-        let log = atomos_testkit::heard::listen();
-        let outcome = std::panic::catch_unwind(|| test(temporary.path()));
-        if outcome.is_ok() {
-            println!("ok: {name}");
-            passed += 1;
-        } else {
-            println!("FAILED: {name}");
-            print!("{log}");
-            failed += 1;
-        }
-    }
-
-    // The line the pipeline counts, in the shape the harness would have
-    // printed it.
-    let verdict = if failed == 0 { "ok" } else { "FAILED" };
-    println!("test result: {verdict}. {passed} passed; {failed} failed;");
-    if failed == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, false))
 }
 
 /// Whoever watches a build, keeping each stage's beginning and end.

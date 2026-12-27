@@ -41,6 +41,9 @@ atomos-gettext = { workspace = true }
 # The desktop's label colours, each measured as drawn against libadwaita's
 # accent colour of its word (decision 0267).
 atomos-label-colour = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# options and output, on the thread GTK was started on (decision 0104).
+atomos-test-harness = { workspace = true }
 # A harness built on the harness (§5d rule 3): how long the harness waits
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).
@@ -51,9 +54,6 @@ atomos-testkit = { workspace = true }
 # its translator note.
 atomos-xml = { workspace = true }
 gtk = { workspace = true }
-# The tests a `harness = false` target lists and runs, with libtest's
-# arguments and output, on the thread GTK was started on (decision 0104).
-libtest-mimic = { workspace = true }
 # The display's directory, removed with the display (§5d rule 31).
 tempfile = { workspace = true }
 thiserror = { workspace = true }

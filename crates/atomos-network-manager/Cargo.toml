@@ -87,11 +87,11 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests a `harness = false` target lists and runs, with libtest's
+# options and output (decision 0104): tests/engine.rs.
+atomos-test-harness = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
-# The tests a `harness = false` target lists and runs, with libtest's
-# arguments and output (decision 0104): tests/engine.rs.
-libtest-mimic = { workspace = true }
 # Property tests over the states the kernel starts in (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

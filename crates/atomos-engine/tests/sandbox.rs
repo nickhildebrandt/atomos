@@ -20,6 +20,7 @@ use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::facility::{Declared, Recipe, Source};
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_test_harness::Threads;
 
 use kept::{outside, untouched};
 
@@ -81,11 +82,8 @@ const ANOTHER_PROGRAM: &str = "#!/bin/sh\nexit 97\n";
 /// in a tree with nothing else in it.
 const SHELL: &str = "/usr/bin/busybox";
 
-/// A test, given the directory it may work in.
-type Test = fn(&Path);
-
 /// Every test, by what it shows.
-const TESTS: &[(&str, Test)] = &[
+const TESTS: &[common::Named] = &[
     (
         "credentials a program sets are the ones it and its children read back",
         credentials_read_back,
@@ -328,11 +326,13 @@ const TESTS: &[(&str, Test)] = &[
 
 #[expect(
     clippy::print_stderr,
-    clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         return common::sandbox_inside(&arguments);
     }
@@ -365,37 +365,7 @@ fn main() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
-    let mut failed = 0;
-    let mut passed = 0;
-    for (name, test) in TESTS {
-        let temporary = common::directory(name);
-        // A directory in the test's own, so that what is kept beside it --
-        // a sandbox's pool of packages, [`pool_of`] -- goes with the test.
-        let work = temporary.path().join("work");
-        std::fs::create_dir_all(&work).expect("the test's directory");
-        // Each test's log its own, and shown with it where it failed.
-        let log = atomos_testkit::heard::listen();
-        let outcome = std::panic::catch_unwind(|| test(&work));
-        if outcome.is_ok() {
-            println!("ok: {name}");
-            passed += 1;
-        } else {
-            println!("FAILED: {name}");
-            print!("{log}");
-            failed += 1;
-        }
-    }
-
-    // The line the pipeline counts, in the shape the harness would have
-    // printed it: a test binary that reports nothing is a test binary whose
-    // tests can quietly stop running.
-    let verdict = if failed == 0 { "ok" } else { "FAILED" };
-    println!("test result: {verdict}. {passed} passed; {failed} failed;");
-    if failed == 0 {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    atomos_test_harness::main(Threads::Main, |_| common::trials(TESTS, true))
 }
 
 /// An image with a shell in it, a file somebody else owns, and nothing else.

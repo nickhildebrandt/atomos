@@ -14,7 +14,7 @@
 //! is no longer the shipped programs' share (measurement 0195, its appendix
 //! of 2026-12-24). The code's lines are covered by the tests of its behaviour.
 
-use libtest_mimic::{Failed, Trial};
+use atomos_test_harness::{Failed, Trial};
 
 /// The trial of the performance budget `name`, which `check` judges: run
 /// in every build but the one measured for coverage, and ignored there.

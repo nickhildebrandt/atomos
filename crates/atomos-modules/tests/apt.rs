@@ -19,6 +19,8 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use atomos_test_harness::{Failed, Threads, Trial};
+
 mod common;
 
 /// What this binary answers to when it is the inside rather than the test.
@@ -32,11 +34,13 @@ const PACKAGES: &[&str] = &["tcpdump"];
 
 #[expect(
     clippy::print_stderr,
-    clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
+    // The program started again inside the sandbox, by its sentinel: a
+    // child mode, no run of tests, its words the sandbox's own; every
+    // other start is the harness's, which reads libtest's words.
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
         let work = PathBuf::from(&arguments[2]);
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
@@ -47,13 +51,22 @@ fn main() -> ExitCode {
             }
         };
     }
-    // The run's log, shown with it where it failed.
-    let log = atomos_testkit::heard::listen();
-    let outcome = run();
-    if outcome != ExitCode::SUCCESS {
-        print!("{log}");
-    }
-    outcome
+    atomos_test_harness::main(Threads::Main, |_| {
+        vec![Trial::test(
+            "a_package_is_installed_by_dpkg_into_a_root_of_debian_s_own_and_starts_no_service",
+            || {
+                // The run's log, said with it where it failed.
+                let log = atomos_testkit::heard::listen();
+                if run() == ExitCode::SUCCESS {
+                    Ok(())
+                } else {
+                    Err(Failed::from(format!(
+                        "a claim above failed; the run's log:\n{log}"
+                    )))
+                }
+            },
+        )]
+    })
 }
 
 /// What one installed package leaves behind, claim by claim.
@@ -1654,7 +1667,6 @@ fn run() -> ExitCode {
         ),
     }
 
-    println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS
     } else {
