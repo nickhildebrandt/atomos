@@ -14,9 +14,9 @@ use std::collections::BTreeSet;
 
 use atomos_modules::systemd::Service;
 use atomos_program_manifest::{
-    BASELINE, Capability, ClockAccess, Device, Directories, Exception, Failing, GroupAccess,
-    Helpers, Kind, Limits, Mounting, Network, Patience, ProgramManifest, Restart, Root, Stopped,
-    SystemCalls, User,
+    BASELINE, Capability, ClockAccess, CredentialDefault, Device, Directories, Exception, Failing,
+    GroupAccess, Helpers, Kind, Limits, Mounting, Network, Patience, ProgramManifest, Restart,
+    Root, Stopped, SystemCalls, User,
 };
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -116,6 +116,11 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
             memory: Some("64M".to_owned()),
             ..Limits::default()
         },
+        credentials: vec![("thing.crt".to_owned(), "/run/thing/thing.crt".to_owned())],
+        credential_defaults: vec![(
+            "thing.crt".to_owned(),
+            CredentialDefault::new("not made yet"),
+        )],
         imported_credentials: vec!["thing.key".to_owned()],
         optional_credentials: vec!["thing.key".to_owned()],
         ..ProgramManifest::new("thing", "A thing that runs")
@@ -133,6 +138,8 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         "DeviceAllow=/dev/net/tun rw",
         "CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
         "MemoryMax=64M",
+        "LoadCredential=thing.crt:/run/thing/thing.crt",
+        "SetCredential=thing.crt:not made yet",
         "ImportCredential=thing.key",
         "SetCredential=thing.key:",
     ] {
