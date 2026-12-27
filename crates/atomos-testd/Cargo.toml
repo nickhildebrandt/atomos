@@ -99,10 +99,12 @@ atomos-http = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
-# The one HTTPS client (Q-237): a page the prober asks by curl read again
-# by it, the two held to read it alike (`ask-page`, decision 0405). Its
-# tests ask with it too: the provider's, under atomos-dyndns' policy, as
-# the program that keeps a domain asks.
+# The machine's resolver as every client of it asks it, within a bound
+# (`atomos_https::socket_addresses`, M0.511): the horizon's host found
+# (`horizon`). And the one HTTPS client (Q-237): a page the prober asks by
+# curl read again by it, the two held to read it alike (`ask-page`,
+# decision 0405). Its tests ask with it too: the provider's, under
+# atomos-dyndns' policy, as the program that keeps a domain asks.
 atomos-https = { workspace = true }
 # The breaking run's parameter, written once for the test fitting that
 # puts it on the line and the daemon that reads it there: a leaf.

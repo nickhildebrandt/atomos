@@ -23,10 +23,11 @@ use atomos_dns::message::{
     TYPE_PTR, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_mdns::browse::PORT;
 use atomos_mdns::link::{Datagram, Link, Nonconforming, Way, conforming};
 use atomos_reflect::mdns::{
     self, DATAGRAM, Ignored, LEGACY_TTL, LEGACY_WINDOW, LONGEST, MOST_ADDRESSES, MOST_LEGACY,
-    MOST_NAMES, MOST_PASSED, MOST_QUESTIONS, PORT, Reflector, Sent,
+    MOST_NAMES, MOST_PASSED, MOST_QUESTIONS, Reflector, Sent,
 };
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 use proptest::prelude::*;
