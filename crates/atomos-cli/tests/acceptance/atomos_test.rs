@@ -674,6 +674,42 @@ pub(crate) fn the_prober_held_its_own_claims(said: &str) {
     );
 }
 
+/// Every claim of k3s, and of the dataset it keeps its data on, held on
+/// the member a cluster's test boots: shown with its check mark in what
+/// `atomos test` said.
+pub(crate) fn every_claim_of_the_member_held(said: &str) {
+    let claims = [
+        "k3s:release",
+        "k3s:running",
+        "k3s:ready",
+        "k3s:node",
+        "k3s:voters",
+        "k3s:memory",
+        "k3s:started",
+        "k3s:below_the_base",
+        "k3s:controllers",
+        "k3s:with_its_authorities",
+        "k3s:apart_from_the_start",
+        "k3s:tls/api",
+        "k3s:tls/kubelet",
+        "k3s:tls/etcd",
+        "k3s:tls/etcd_peers",
+        "k3s:pod_security_labels",
+        "k3s:workload_objects",
+        "k3s:workload_bounds",
+        "k3s:pod_sources",
+        "k3s:pods_resolver",
+        "k3s:granted_devices",
+        "storage:owned/var/lib/rancher/k3s",
+    ];
+    for claim in claims {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim}:\n{said}"
+        );
+    }
+}
+
 /// The claims the breaking run of `said` answered and did not break, each by
 /// its id, with the `--unbroken` that said so: a line each, `<id> [<origin>]
 /// <n> of <all>: answered, and not broken in this run: --unbroken <it>`.
