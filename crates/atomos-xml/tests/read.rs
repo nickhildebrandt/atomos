@@ -737,11 +737,27 @@ fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_tak
     }
     let with_xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{POLKIT}\n<policyconfig/>");
     assert!(declared(&with_xml, "policyconfig").is_ok());
-    // An internal subset declares entities: refused whatever its type, at
-    // the declaration.
+    // An internal subset of element types and attribute lists, with
+    // comments between them, as shared-mime-info's definitions carry it:
+    // read, its defaults not applied.
+    for subset in [
+        "<!DOCTYPE policyconfig PUBLIC \"a\" \"b\" []>",
+        "<!DOCTYPE policyconfig[]>",
+        "<!DOCTYPE policyconfig [\n<!ELEMENT policyconfig (action)*>\n<!-- a > b -->\
+         <!ATTLIST policyconfig v CDATA \"a > b ]\" w CDATA '50%'>\n] >",
+    ] {
+        let root = taken(subset)
+            .unwrap_or_else(|error| panic!("{subset}: {}", atomos_error::said(&error)));
+        assert!(root.attributes.is_empty(), "{subset}");
+    }
+    // An internal subset that declares an entity or a notation, refers to
+    // a parameter entity, holds a processing instruction, or is not ended:
+    // refused whatever its type, at the declaration.
     for subset in [
         "<!DOCTYPE policyconfig [<!ENTITY x \"y\">]>",
-        "<!DOCTYPE policyconfig PUBLIC \"a\" \"b\" []>",
+        "<!DOCTYPE policyconfig [<!NOTATION n SYSTEM \"n\">]>",
+        "<!DOCTYPE policyconfig [<!ELEMENT policyconfig %content;>]>",
+        "<!DOCTYPE policyconfig [<?p i?>]>",
     ] {
         let text = format!("{subset}<policyconfig/>");
         assert!(
