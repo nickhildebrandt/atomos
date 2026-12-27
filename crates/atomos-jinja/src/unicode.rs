@@ -28,6 +28,44 @@ fn within(table: &[u32], c: char) -> bool {
     table.partition_point(|&boundary| boundary <= u32::from(c)) % 2 == 1
 }
 
+/// A table's answer for every character of the Basic Multilingual Plane, a
+/// bit each: where nearly every character of nearly every text is, looked up
+/// at once rather than searched for in the table.
+type Plane = [u64; 1024];
+
+/// The plane of `table`, worked out from it as the engine is compiled.
+const fn plane(table: &[u32]) -> Plane {
+    let mut bits = [0_u64; 1024];
+    let mut at = 0;
+    while at < table.len() {
+        let end = if at + 1 < table.len() {
+            table[at + 1]
+        } else {
+            0x11_0000
+        };
+        let mut code = table[at];
+        while code < end && code < 0x1_0000 {
+            bits[(code / 64) as usize] |= 1 << (code % 64);
+            code += 1;
+        }
+        at += 2;
+    }
+    bits
+}
+
+/// Whether `c` lies in one of the stretches `table` lists, read from its
+/// `plane` where the character is in it.
+fn holds(plane: &Plane, table: &[u32], c: char) -> bool {
+    let code = u32::from(c);
+    match usize::try_from(code / 64)
+        .ok()
+        .and_then(|word| plane.get(word))
+    {
+        Some(bits) => (bits >> (code % 64)) & 1 == 1,
+        None => within(table, c),
+    }
+}
+
 // @generated: the three tables below, from Python 3.13.5's Unicode tables, by a
 // program run by hand -- the functions between them by hand; ci/generated.tsv
 // names it.
@@ -183,7 +221,8 @@ const NOT_PRINTABLE: &[u32] = &[
 /// Whether Python's `str.isprintable()` is true of `c`: whether `repr()`
 /// writes it as it is rather than as an escape.
 pub(crate) fn is_printable(c: char) -> bool {
-    !within(NOT_PRINTABLE, c)
+    static PLANE: Plane = plane(NOT_PRINTABLE);
+    !holds(&PLANE, NOT_PRINTABLE, c)
 }
 
 /// The characters `\w` matches -- `TEST` is `c.isalnum() or c == "_"`, which
@@ -344,7 +383,8 @@ const WORD: &[u32] = &[
 
 /// Whether `\w` matches `c` in Python.
 pub(crate) fn is_word(c: char) -> bool {
-    within(WORD, c)
+    static PLANE: Plane = plane(WORD);
+    holds(&PLANE, WORD, c)
 }
 
 /// The characters `\d` matches -- `TEST` is `c.isdecimal()`: the decimal
@@ -399,7 +439,25 @@ pub(crate) fn is_space(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{decimal_value, is_decimal, is_printable, is_space, is_word};
+    use super::{
+        NOT_PRINTABLE, WORD, decimal_value, holds, is_decimal, is_printable, is_space, is_word,
+        plane, within,
+    };
+
+    #[test]
+    fn a_plane_answers_as_its_table_for_every_character_of_the_plane() {
+        for table in [NOT_PRINTABLE, WORD] {
+            let bits = plane(table);
+            for c in (0..0x1_0000).filter_map(char::from_u32) {
+                assert_eq!(holds(&bits, table, c), within(table, c), "{c:?}");
+            }
+        }
+        // A table of an odd length holds from its last entry to the end.
+        let open = plane(&[0xFFFE]);
+        assert!(holds(&open, &[0xFFFE], '\u{fffe}') && holds(&open, &[0xFFFE], '\u{ffff}'));
+        assert!(!holds(&open, &[0xFFFE], '\u{fffd}'));
+        assert!(holds(&open, &[0xFFFE], '\u{10000}'));
+    }
 
     #[test]
     fn printable_is_what_python_writes_as_it_is() {

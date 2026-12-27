@@ -32,7 +32,8 @@
 //! names of several, apart by `, `, where a case shows more. `html`, where
 //! it is `true`, renders the case with every template HTML, as the website
 //! renders (`Environment::set_html_escaped`; Jinja2's `autoescape=True`);
-//! `from` names the upstream input a case ports. Every character past ASCII
+//! `from` names the upstream input a case ports; `cve` names the advisory
+//! against Jinja2 a case holds this engine clear of. Every character past ASCII
 //! is written as JSON's `\u` escape, as every file in this repository has its
 //! letters in ASCII (CONTRIBUTING §1).
 //!
@@ -159,6 +160,9 @@ struct Case {
     html: bool,
     /// The input of `MiniJinja`'s tests the case ports.
     from: Option<String>,
+    /// The advisory against Jinja2 -- a way out of its sandbox -- the case
+    /// holds this engine clear of, by its CVE identifier.
+    advisory: Option<String>,
 }
 
 fn text(case: &serde_json::Value, key: &str) -> Option<String> {
@@ -194,6 +198,21 @@ fn cases(name: &str, lines: &str) -> Vec<Case> {
                 Some(other) => panic!("{at}: html is true where it is given, not {other}"),
             };
             let from = text(&case, "from");
+            let advisory = text(&case, "cve");
+            if let Some(advisory) = &advisory {
+                let number = advisory
+                    .strip_prefix("CVE-")
+                    .and_then(|number| number.split_once('-'));
+                assert!(
+                    number.is_some_and(|(year, serial)| year.len() == 4
+                        && serial.len() >= 4
+                        && year
+                            .bytes()
+                            .chain(serial.bytes())
+                            .all(|b| b.is_ascii_digit())),
+                    "{at}: {advisory:?} is no CVE identifier"
+                );
+            }
             Case {
                 at,
                 template,
@@ -202,6 +221,7 @@ fn cases(name: &str, lines: &str) -> Vec<Case> {
                 why,
                 html,
                 from,
+                advisory,
             }
         })
         .collect()
@@ -306,6 +326,48 @@ fn the_tables_cases_render_as_jinja2_does() {
 #[test]
 fn the_edges_cases_render_as_jinja2_does() {
     check("edges");
+}
+
+/// Verifies: REQ-TEMPLATE-11. The ways out of Jinja2's sandbox through
+/// Python's `str.format` and through `attr`, each refused here: there are no Python objects, and so no
+/// method or attribute of one to reach. Each case is held to its recorded
+/// refusal by [`the_edges_cases_render_as_jinja2_does`]; this holds that
+/// every advisory has its case, and that each such case is a refusal --
+/// also once Python's string methods come.
+///
+/// Technique: equivalence partition, a case for each advisory. Oracle: the
+/// advisories, and Jinja2's own answer recorded beside each.
+#[test]
+fn every_advisory_against_jinja2_s_sandbox_is_refused_here() {
+    let lines = CASES
+        .iter()
+        .find_map(|(file, lines)| (*file == "edges").then_some(*lines))
+        .expect("the edges cases");
+    let advised: Vec<Case> = cases("edges", lines)
+        .into_iter()
+        .filter(|case| case.advisory.is_some())
+        .collect();
+    for advisory in [
+        "CVE-2016-10745",
+        "CVE-2019-10906",
+        "CVE-2024-56326",
+        "CVE-2025-27516",
+    ] {
+        assert!(
+            advised
+                .iter()
+                .any(|case| case.advisory.as_deref() == Some(advisory)),
+            "no case holds {advisory}"
+        );
+    }
+    for case in &advised {
+        assert!(
+            case.answer.is_err() && case.jinja2.as_ref().is_some_and(Result::is_ok),
+            "{}: {:?} is refused here and answered by Jinja2",
+            case.at,
+            case.template
+        );
+    }
 }
 
 #[test]

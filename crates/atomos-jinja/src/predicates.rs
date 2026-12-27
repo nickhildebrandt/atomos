@@ -373,6 +373,7 @@ mod builtins {
     /// Python's `islower` and `isupper`: at least one cased character, and
     /// every one of them `case`.
     fn cased_and_all(text: &str, case: impl Fn(char) -> bool) -> bool {
+        crate::vm::fuel::walked(crate::vm::fuel::Walk::Read, text.len());
         let mut cased = text
             .chars()
             .filter(|&c| c.is_lowercase() || c.is_uppercase())

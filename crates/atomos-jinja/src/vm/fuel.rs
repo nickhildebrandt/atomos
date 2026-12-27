@@ -4,13 +4,24 @@
 // License 2.0 (ATTRIBUTION.md); changed for atomos: the counter the thread's
 // while a render runs, so that work inside a value pays as an instruction does.
 
-//! Fuel: what bounds a render's work. One unit an instruction, one for each 64
-//! bytes of text written, made or read at once, and one for each item a list,
-//! a comparison or a filter goes through. A render that runs out stops, and
-//! says so, never with what it had answered.
+//! Fuel: what bounds a render's work. One unit an instruction; for text, a
+//! unit for each so many bytes a walk goes through, by what the walk does
+//! with each ([`Walk`]); one for each item a list, a comparison or a filter
+//! goes through; [`FLOAT_WRITTEN`] for each float written out; and for the
+//! work a filter does with each item, what the template doing it would pay
+//! -- an item tested an instruction and a call, an addition or each part of
+//! an attribute's path looked up an instruction, a field of `format` a call. A render that runs
+//! out stops, and says so, never with what it had answered.
 //!
 //! The counter is the thread's while a render runs, so that work deep inside a
 //! value, where no state is handed, is paid for too.
+//!
+//! The prices are set so that the default fuel lasts about a second whatever
+//! a template spends it on (decision 0030, "The work is bounded, always"):
+//! measurement 0419's fuel wall loops every built-in over its worst input
+//! until the fuel runs out, and every loop of them but `groupby`'s ends
+//! within three plain loops of instructions -- `groupby`'s within three and
+//! a half, 1.01 seconds.
 
 use std::cell::Cell;
 
@@ -18,10 +29,72 @@ use crate::compiler::instructions::Instruction;
 use crate::error::{Error, ErrorKind};
 use crate::value::Value;
 
-/// Bytes of text one fuel pays for: written to the output, made by an
-/// operator, a filter or a value's text, or read in one go. Fifty million
-/// fuel is some three gigabytes of text, some seconds' work and no more.
-const TEXT_PER_FUEL: u64 = 64;
+/// What a walk over text does with each of its bytes, and so how many of
+/// them one fuel pays for: the rate table. Each rate is the slowest walk of
+/// its kind in measurement 0419's fuel wall, held to about a second for the
+/// default fuel on a build VM, where a plain loop of instructions takes a
+/// third of one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Walk {
+    /// Copied, compared, or counted as memory is: text written out, made by
+    /// an operator or a filter, handed to a call, compared or joined. 64
+    /// bytes a fuel (measurement 0032: a comparison, a count and a sum of
+    /// texts; measurement 0419: three gigabytes of copies to the fuel).
+    Copied,
+    /// Searched for a needle: `in` over text. 16 bytes a fuel (measurement
+    /// 0419: a needle of two kilobytes, all but its last byte found again
+    /// and again, missing from eight megabytes).
+    Searched,
+    /// Read a character at a time: each looked up in Python's Unicode
+    /// tables -- a word character, a space, a digit, printable -- quoted
+    /// or escaped as HTML, or counted against a width. 4 bytes a fuel
+    /// (measurement 0419: `escape` over `<`, `replace` of each byte,
+    /// `wordcount` over two-letter words).
+    Read,
+    /// Transformed: read as markup, laid into lines, mapped to another
+    /// case, escaped a byte into several, or set apart -- tags, comments
+    /// and character references found and read, text cut into words and
+    /// the words into lines, a character cased into as many as three, a
+    /// byte written as `%XX` or a character as `\uXXXX`, the characters
+    /// `trim` takes away put in order. 2 bytes a fuel (measurement 0419:
+    /// `upper` over U+0390, `striptags` over character references,
+    /// `wordwrap` over two-letter words, `urlencode` and `tojson` past
+    /// ASCII).
+    Transformed,
+}
+
+impl Walk {
+    /// The bytes one fuel pays for.
+    pub(crate) const fn bytes_per_fuel(self) -> u64 {
+        match self {
+            Walk::Copied => 64,
+            Walk::Searched => 16,
+            Walk::Read => 4,
+            Walk::Transformed => 2,
+        }
+    }
+
+    /// The fuel a walk over `bytes` of text pays: a fuel for each
+    /// [`bytes_per_fuel`](Self::bytes_per_fuel), and one for what is left
+    /// short of that, so that no walk over text is free.
+    pub(crate) fn price(self, bytes: usize) -> u64 {
+        u64::try_from(bytes)
+            .unwrap_or(u64::MAX)
+            .div_ceil(self.bytes_per_fuel())
+    }
+}
+
+/// The fuel one comparison of two values pays, as an instruction does: a
+/// sort, a set or a table's look-up compares some seventeen times as often
+/// as it has a hundred thousand items, which paying for the items alone
+/// leaves unpaid (measurement 0419: `sort`, `unique` and `dictsort` over a
+/// hundred thousand texts).
+pub(crate) const COMPARISON: u64 = 1;
+
+/// The fuel one float written out pays, as Python's `repr` writes it: its
+/// shortest digits worked out, and a tie between two looked at exactly
+/// (measurement 0419: a list of floats written to the fuel).
+pub(crate) const FLOAT_WRITTEN: u64 = 8;
 
 thread_local! {
     /// What is left of the fuel of the render running on this thread. Kept
@@ -38,7 +111,8 @@ thread_local! {
 /// counter over while it runs, and gives back what it held before when it
 /// ends -- nothing, unless a render runs inside another's.
 pub(crate) struct FuelTracker {
-    // Bytes of text not yet paid for: less than `TEXT_PER_FUEL`.
+    // Bytes of text written not yet paid for: fewer than a fuel's worth of
+    // `Walk::Copied`.
     text: Cell<u64>,
     // What the thread's counter held when this render began.
     outer: u64,
@@ -53,12 +127,15 @@ impl FuelTracker {
         }
     }
 
-    /// Spends fuel on `bytes` of text, a fuel for every [`TEXT_PER_FUEL`].
+    /// Spends fuel on `bytes` of text written or made, as
+    /// [`Walk::Copied`]: what is short of a fuel is carried to the next, so
+    /// that text written a little at a time pays as text written at once.
     pub(crate) fn consume_text(&self, bytes: usize) -> Result<(), Error> {
         let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
         let owed = self.text.get().saturating_add(bytes);
-        self.text.set(owed % TEXT_PER_FUEL);
-        match owed / TEXT_PER_FUEL {
+        let rate = Walk::Copied.bytes_per_fuel();
+        self.text.set(owed % rate);
+        match owed / rate {
             0 => Ok(()),
             fuel => consume(fuel),
         }
@@ -112,16 +189,47 @@ fn spend(amount: u64) -> bool {
     before > amount
 }
 
-/// Spends fuel on reading `bytes` of text at once -- comparing, searching or
-/// counting it, or handing it to a filter -- a fuel for every
-/// [`TEXT_PER_FUEL`]. What is short of that is free: whatever read it paid
-/// for itself already. Running out stops nothing here; the render stops at
-/// its next instruction, the text read being bounded anyway.
+/// Spends fuel on reading `bytes` of text at once as memory is -- comparing
+/// or counting it, or handing it to a call -- a fuel for every
+/// [`Walk::Copied`]'s bytes. What is short of that is free: whatever read it
+/// paid for itself already. Running out stops nothing here; the render stops
+/// at its next instruction, the text read being bounded anyway.
 pub(crate) fn read(bytes: usize) {
-    let fuel = u64::try_from(bytes).unwrap_or(u64::MAX) / TEXT_PER_FUEL;
+    let fuel = u64::try_from(bytes).unwrap_or(u64::MAX) / Walk::Copied.bytes_per_fuel();
     if fuel != 0 {
         spend(fuel);
     }
+}
+
+/// Pays for a walk over `bytes` of text before it is made: its
+/// [`Walk::price`]. A walk that cannot be paid for is not made.
+///
+/// # Errors
+///
+/// Running out of fuel.
+pub(crate) fn walk(walk: Walk, bytes: usize) -> Result<(), Error> {
+    consume(walk.price(bytes))
+}
+
+/// Pays for a walk over `bytes` of text inside a value's work, where no
+/// error can be handed back: running out stops the render at its next
+/// instruction ([`ran_out`]), and the walk is bounded anyway.
+pub(crate) fn walked(walk: Walk, bytes: usize) {
+    spend(walk.price(bytes));
+}
+
+/// Pays for a comparison of two values, [`COMPARISON`]: running out stops
+/// the render at its next instruction ([`ran_out`]), the comparisons one
+/// instruction makes being bounded by the items it has.
+pub(crate) fn compared() {
+    spend(COMPARISON);
+}
+
+/// Pays for a float written out, [`FLOAT_WRITTEN`]: running out stops the
+/// render at its next instruction ([`ran_out`]), the floats one instruction
+/// writes being bounded by the items it walks, each paid for.
+pub(crate) fn float_written() {
+    spend(FLOAT_WRITTEN);
 }
 
 /// Spends a fuel on one step of a walk -- an item yielded, a part looked

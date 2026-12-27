@@ -78,6 +78,19 @@ that is from some forty minutes (the texts compared) to some eight hours (the
 sum). After, the longest any of them takes to run out is about a second — the
 decision's "some seconds' work and no more".
 
+**Amended 2026-12-26** ([measurement 0419](0419-the-fuel-wall.md)): the 64
+bytes a fuel held for text copied, compared and counted, the work measured
+here, and not for text that a filter reads a character at a time, lays into
+lines or reads as markup. The fuel wall of 0419 -- every built-in that walks
+text, a list or a table, looped at its worst input to the default fuel --
+ran up to 96 seconds on the engine this measurement left (a list of floats
+written out), 74 (`striptags` over named character references) and 33
+(`wordwrap`). After walks were priced by their rate and the slowest made
+fast, every render runs out within about a second, where a plain loop
+takes a third of one: the slowest, `groupby`, in 1.01 seconds. The sum of a
+hundred thousand items took 2.14 seconds to the fuel on a build VM under
+load, and 0.74 after, each addition paid for as an instruction.
+
 Memory too: `([1]|chain(*[range(100000)]*1000))|reverse|first` peaked at
 2.3 GB before running out of fuel after 1.94 s — the depth walk gathered the
 chain's hundred million items before paying for any — and peaks at 3.7 MB

@@ -236,10 +236,13 @@ impl Object for BoxedFunction {
     }
 
     fn call(self: &Arc<Self>, state: &State, args: &[Value]) -> Result<Value, Error> {
-        // Text handed to a filter, a test or a function is paid for as it is
-        // handed over, by its length: what is done with it -- counted, split,
-        // looked through -- is the call's own work, which no instruction
-        // count sees.
+        // A call is paid for as an instruction is, whoever makes it -- a
+        // filter that calls another for each item, `map` or `select`, as
+        // well as the template -- and the text handed to it as it is handed
+        // over, by its length. What a call does with the text beyond reading
+        // it -- each character classified, split, laid into lines -- it pays
+        // for itself, by its walk's rate (`fuel::Walk`).
+        ok!(fuel::consume(1));
         fuel::read(crate::value::text_handed(args));
         self.invoke(state, args)
     }

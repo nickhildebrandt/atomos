@@ -52,6 +52,12 @@ pub(crate) fn format(
     args: Args<'_>,
     transform: &impl Fn(&Value, Conversion) -> Result<Option<Value>, Error>,
 ) -> Result<String, Error> {
+    // Every byte looked at for a `%`, and each `%%` written as one: a walk
+    // a character at a time, whatever its fields pay besides.
+    ok!(crate::vm::fuel::walk(
+        crate::vm::fuel::Walk::Read,
+        format.len()
+    ));
     let mut out = String::with_capacity(format.len());
     let mut taken = Taken { args, next: 0 };
     let mut rest = format;
@@ -66,6 +72,9 @@ pub(crate) fn format(
         }
         let (field, after) = ok!(Field::read(rest, format, &mut taken));
         rest = after;
+        // A field converts its value as a call would -- Python's `%` calls
+        // `str()`, `repr()` or `int()` for it -- and pays as a call does.
+        ok!(crate::vm::fuel::consume(1));
         let value = ok!(match field.key {
             Some(key) => taken.by_key(key),
             None => taken.next_value(),
@@ -443,8 +452,17 @@ impl<'s> Field<'s> {
             (Some(false), Sign::Space) => " ",
             _ => "",
         };
-        let len = sign.len() + prefix.len() + body.chars().count();
-        let fill = self.width.saturating_sub(len);
+        // A width is counted in characters, a walk paid for; no width, and
+        // nothing is counted.
+        let fill = if self.width == 0 {
+            0
+        } else {
+            crate::vm::fuel::walked(crate::vm::fuel::Walk::Read, body.len());
+            let len = sign.len() + prefix.len() + body.chars().count();
+            self.width.saturating_sub(len)
+        };
+        // The field's room taken once, rather than grown as it is written.
+        out.reserve(sign.len() + prefix.len() + body.len() + fill);
         match self.padding {
             Padding::After => {
                 out.push_str(sign);
@@ -554,8 +572,12 @@ fn split_exponent(text: &str) -> (&str, i32) {
 /// A float as Python's `repr()` writes it: the shortest digits that read
 /// back as the same float, fixed for a decimal exponent from -4 to 15 with at
 /// least one digit after the point, and in the exponent form past that.
-/// Written as it is worked out, with nothing allocated but for a tie.
+/// Written as it is worked out, with nothing allocated, and paid for
+/// ([`fuel::FLOAT_WRITTEN`](crate::vm::fuel::FLOAT_WRITTEN)) as a comparison
+/// is: written whatever is left, so that the writing fails only where `out`
+/// refuses it, and a render that ran out ends at its next instruction.
 pub(crate) fn float_repr(x: f64, out: &mut impl fmt::Write) -> Result<(), fmt::Error> {
+    crate::vm::fuel::float_written();
     if x.is_nan() {
         return out.write_str("nan");
     }
@@ -653,25 +675,59 @@ fn shortest_digits(x: f64) -> (Short, i32) {
         let mut even = digits;
         even.len -= 1;
         let _ = even.write_char(char::from(last - 1));
-        // Every float is a decimal of at most 767 digits: written out to
-        // more, it is exact.
-        let exact = format!("{x:.800e}");
-        let (exact_mantissa, exact_exponent) = split_exponent(&exact);
-        let exact_digits: String = exact_mantissa
-            .chars()
-            .filter(char::is_ascii_digit)
-            .collect();
-        let tie = exact_exponent == exponent
-            && exact_digits
-                .strip_prefix(even.as_str())
-                .and_then(|rest| rest.strip_prefix('5'))
-                .is_some_and(|rest| rest.bytes().all(|b| b == b'0'));
-        let reads_back = format!("0.{}e{}", even.as_str(), exponent + 1).parse::<f64>() == Ok(x);
-        if tie && reads_back {
+        let mut candidate = Short::default();
+        // At most 24 bytes: the digits and an exponent of three.
+        let _ = write!(candidate, "0.{}e{}", even.as_str(), exponent + 1);
+        let reads_back = candidate.as_str().parse::<f64>() == Ok(x);
+        if reads_back && is_halfway(x, even.as_str(), exponent) {
             digits = even;
         }
     }
     (digits, exponent)
+}
+
+/// Whether `x`, finite and not negative, is exactly halfway between `even`
+/// -- its digits, the first at the decimal `exponent` -- and the number one
+/// unit greater in its last digit: whether `x` is those digits followed by a
+/// 5, and nothing after it.
+///
+/// Worked out in integers: `x` is `m * 2^q` with `m` odd, and the halfway
+/// number `d * 10^p` with `d` -- the digits and the 5 -- odd too, so the two
+/// are equal just where the powers of two agree, `q == p`, and the odd parts
+/// do, `m * 5^-p == d`. A `p` of nought or more never is: a halfway number
+/// falls inside a float's rounding interval, where its digits read back as
+/// it, only once `d` is some 4.5e16 or more, and then `m`, which would be
+/// `d * 5^p`, is past a mantissa's 53 bits -- so only a number with a
+/// fraction is ever halfway.
+fn is_halfway(x: f64, even: &str, exponent: i32) -> bool {
+    let bits = x.to_bits();
+    let fraction = bits & ((1 << 52) - 1);
+    let biased = i32::try_from(bits >> 52).unwrap_or(0);
+    // A subnormal number, biased nought, has no hidden bit and the power of
+    // the least normal one.
+    let mantissa = fraction | (u64::from(biased != 0) << 52);
+    let power = biased.max(1) - 1075;
+    // Nought, which has no odd part, is no halfway number either.
+    let zeros = mantissa.trailing_zeros();
+    let (odd, power) = (
+        u128::from(mantissa.checked_shr(zeros).unwrap_or(0)),
+        power + i32::try_from(zeros).unwrap_or(0),
+    );
+    // The digits and a 5: at most 18 digits, which a u128 holds -- and more
+    // are no halfway number.
+    let halfway = even.bytes().chain(*b"5").try_fold(0_u128, |number, digit| {
+        number
+            .checked_mul(10)?
+            .checked_add(u128::from(digit - b'0'))
+    });
+    let digits = i32::try_from(even.len()).unwrap_or(i32::MAX);
+    let place = exponent - digits;
+    power == place
+        && u32::try_from(-place)
+            .ok()
+            .and_then(|fives| 5_u128.checked_pow(fives))
+            .and_then(|scale| odd.checked_mul(scale))
+            .is_some_and(|scaled| Some(scaled) == halfway)
 }
 
 /// A value as Python's `repr()` or, `ascii`, `ascii()` writes it.
