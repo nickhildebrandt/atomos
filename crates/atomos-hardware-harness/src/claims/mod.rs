@@ -28,6 +28,7 @@ pub mod surface;
 pub mod suspend;
 pub mod thermal;
 pub mod tpm_parameters;
+pub mod undriven_graphics;
 pub mod unlock_policy;
 pub mod wifi;
 
@@ -78,6 +79,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::AttackSurface => surface::run(machine, settings),
         Claim::AppMemory => app_memory::run(machine, settings),
         Claim::Storm => storm::run(machine, settings),
+        Claim::UndrivenGraphics => undriven_graphics::run(machine, settings),
     }
 }
 
@@ -121,6 +123,10 @@ mod tests {
             (Claim::AttackSurface, include_str!("surface.rs")),
             (Claim::AppMemory, include_str!("app_memory.rs")),
             (Claim::Storm, include_str!("storm.rs")),
+            (
+                Claim::UndrivenGraphics,
+                include_str!("undriven_graphics.rs"),
+            ),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {
