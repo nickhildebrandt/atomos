@@ -131,8 +131,10 @@ and holds none of the workload's bound (196 tasks on the desktop, 118 on
 the kiosk). What the units may hold by their own configuration is more
 than what they held: the desktop's ceilings -- `atomos-search-feed@`'s 64
 connections, `atomos-scand`'s 194 tasks, `atomos-realtime`'s 4 and
-`atomos-wake`'s 2 -- add up to 264, under the 1,123 of a desktop's least
-memory, 5 GiB; k3s and its pods, and an operator's services, carry no
+`atomos-wake`'s 2 -- add up to 264, under the 988 of a desktop's least
+memory, 5 GiB, worked out of the `MemTotal` it reads (the review of
+2026-12-27: 1,123 of the installed memory, which the machine never gets);
+k3s and its pods, and an operator's services, carry no
 ceiling (roadmap M4.227 and the build's finding of the sum).
 
 ## The bound

@@ -305,10 +305,48 @@ pub struct Tasking {
     pub most: Option<u64>,
 }
 
+/// What the kernel keeps of a machine's memory before `MemTotal` whatever
+/// its size: the firmware's, the kernel's image and its tables beside the
+/// memory's own (measurement 0240: 79.0 to 79.7 MiB on 2, 4 and 16 GiB,
+/// once the parts below are taken off), the next whole mebibyte.
+pub const BEFORE_MEM_TOTAL: u64 = 80 << 20;
+
+/// What the kernel keeps before `MemTotal` of each gibibyte of a machine's
+/// memory, in 2048ths of it: its page structures (`struct page`, 64 bytes a
+/// 4 KiB page: 16 MiB) and the dentries' and inodes' hash tables (1.5 MiB),
+/// 17.5 MiB a gibibyte (measurement 0240).
+pub const BEFORE_MEM_TOTAL_PARTS: u64 = 35;
+
+/// What the kernel keeps before `MemTotal` on a machine with memory above
+/// 4 GiB ([`BELOW_FOUR_GIB`]): its bounce buffers for devices that reach the
+/// lower 4 GiB alone (`swiotlb`, 64 MiB; measurement 0240).
+pub const BOUNCE_BUFFERS: u64 = 64 << 20;
+
+/// The `MemTotal` of a machine of `installed` bytes, at the least: what the
+/// kernel counts as its memory, and what `atomos-init` works the layers'
+/// bounds out of at every start -- the memory less what the kernel keeps
+/// before it ([`BEFORE_MEM_TOTAL`], [`BEFORE_MEM_TOTAL_PARTS`],
+/// [`BOUNCE_BUFFERS`]). Never above what measurement 0240 read: within 1.1
+/// MiB of it on 2, 4 and 16 GiB.
+#[must_use]
+pub fn mem_total(installed: u64) -> u64 {
+    let bounced = if installed > BELOW_FOUR_GIB {
+        BOUNCE_BUFFERS
+    } else {
+        0
+    };
+    installed
+        .saturating_sub(BEFORE_MEM_TOTAL)
+        .saturating_sub(installed / 2048 * BEFORE_MEM_TOTAL_PARTS)
+        .saturating_sub(bounced)
+}
+
 /// The finding of a workload whose units' declared ceilings of tasks,
 /// summed, are more than the workload's bound of tasks
-/// ([`crate::layers::workload_tasks`]) at the image's least memory
-/// `memory`, the image's other slices keeping `kept` percent of it, as
+/// ([`crate::layers::workload_tasks`]) on a machine of the image's least
+/// memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as
+/// `atomos-init` works it out, the image's other slices keeping `kept`
+/// percent of it, as
 /// `declared_need` holds the workload's memory: each unit named with its
 /// ceiling, the bound, and the least memory at which the sum fits; and each
 /// unit that declares none named as sharing what is left -- never refused
@@ -319,7 +357,7 @@ pub fn tasks_beyond_the_bound(units: &[Tasking], memory: u64, kept: u8) -> Optio
         .iter()
         .filter_map(|unit| unit.most)
         .fold(0_u64, u64::saturating_add);
-    let bound = crate::layers::workload_tasks(memory, kept);
+    let bound = crate::layers::workload_tasks(mem_total(memory), kept);
     if sum <= bound {
         return None;
     }
@@ -402,13 +440,14 @@ pub fn ceilings_below_their_starts(units: &[Starting]) -> Option<Warning> {
 }
 
 /// The least memory, in quarters of a gibibyte, whose workload's bound of
-/// tasks ([`crate::layers::workload_tasks`]) holds `tasks` where the
-/// image's other slices keep `kept` percent of it: the most there is where
-/// no machine up to [`SEARCH_MOST`] does.
+/// tasks ([`crate::layers::workload_tasks`]) at its `MemTotal`
+/// ([`mem_total`]) holds `tasks` where the image's other slices keep `kept`
+/// percent of it: the most there is where no machine up to [`SEARCH_MOST`]
+/// does.
 fn least_memory_tasking(tasks: u64, kept: u8) -> u64 {
     (1..=SEARCH_MOST / SEARCH_STEP)
         .map(|steps| steps * SEARCH_STEP)
-        .find(|memory| crate::layers::workload_tasks(*memory, kept) >= tasks)
+        .find(|memory| crate::layers::workload_tasks(mem_total(*memory), kept) >= tasks)
         .unwrap_or(u64::MAX)
 }
 
@@ -2154,12 +2193,13 @@ mod tests {
     /// Verifies: REQ-BOOT-212. Technique: boundary. Oracle: specification.
     #[test]
     fn the_workload_s_task_ceilings_are_refused_where_their_sum_is_beyond_its_bound() {
-        // The seated desktop's own units, 264 tasks: within the 1,123 its
-        // bound holds at a shipped desktop's 5 GiB, beyond the 262 at
+        // The seated desktop's own units, 264 tasks: within the 988 its
+        // bound holds at a shipped desktop's 5 GiB, beyond the 247 at
         // 2 GiB, and fitting from 2,304 MiB on -- the rule worked out apart
-        // (measurement 0432's table). A unit that declares no ceiling is
-        // named as sharing what is left, never counted; a sum no machine
-        // holds is said so.
+        // at each machine's `MemTotal`, as `atomos-init` works it out
+        // (measurement 0432's table, measurement 0240's `MemTotal`). A unit
+        // that declares no ceiling is named as sharing what is left, never
+        // counted; a sum no machine holds is said so.
         use super::{Tasking, tasks_beyond_the_bound};
         use crate::memory::Shares;
         let seat = Shares::WITH_SEAT_SESSION.kept();
@@ -2176,20 +2216,42 @@ mod tests {
         ];
         assert_eq!(tasks_beyond_the_bound(&desktop, 5 << 30, seat), None);
         assert_eq!(crate::layers::workload_tasks(3 << 30, seat), 393);
+        assert_eq!(
+            crate::layers::workload_tasks(super::mem_total(5 << 30), seat),
+            988
+        );
         let refused = tasks_beyond_the_bound(&desktop, 2 << 30, seat).expect("refused");
         assert_eq!(refused.id(), "workload-tasks-beyond-its-bound");
         assert_eq!(
             refused.text,
             "the workload's units declare 264 tasks at most -- atomos-search-feed@.service 64, \
              atomos-scand.service 194, atomos-realtime.service 4, atomos-wake.service 2 -- and \
-             its bound holds 262 at the image's least memory, 2048 MiB: the sum fits from 2304 \
+             its bound holds 247 at the image's least memory, 2048 MiB: the sum fits from 2304 \
              MiB on; web.service declares no ceiling and shares what the others leave"
         );
-        assert!(crate::layers::workload_tasks(2304 << 20, seat) >= 264);
-        assert!(crate::layers::workload_tasks(2048 << 20, seat) < 264);
-        // Exactly the bound fits.
-        let at_the_bound = [unit("a.service", Some(262))];
+        assert!(crate::layers::workload_tasks(super::mem_total(2304 << 20), seat) >= 264);
+        assert!(crate::layers::workload_tasks(super::mem_total(2048 << 20), seat) < 264);
+        // Exactly the bound the machine gets fits; one task more, still
+        // within the bound of the installed memory -- 262 --, is refused.
+        let at_the_bound = [unit("a.service", Some(247))];
         assert_eq!(tasks_beyond_the_bound(&at_the_bound, 2 << 30, seat), None);
+        assert_eq!(crate::layers::workload_tasks(2 << 30, seat), 262);
+        let past_it = [unit("a.service", Some(248))];
+        assert!(tasks_beyond_the_bound(&past_it, 2 << 30, seat).is_some());
+        // Two units that declare no ceiling are named together.
+        let two_sharing = [
+            unit("a.service", Some(248)),
+            unit("k3s.service", None),
+            unit("web.service", None),
+        ];
+        let refused = tasks_beyond_the_bound(&two_sharing, 2 << 30, seat).expect("refused");
+        assert!(
+            refused.text.ends_with(
+                "; k3s.service, web.service declare no ceiling and share what the others leave"
+            ),
+            "{}",
+            refused.text
+        );
         let nowhere =
             tasks_beyond_the_bound(&[unit("a.service", Some(2))], 1 << 30, 100).expect("refused");
         assert!(
@@ -2197,6 +2259,27 @@ mod tests {
             "{}",
             nowhere.text
         );
+    }
+
+    /// Verifies: REQ-BOOT-212. Technique: boundary. Oracle: the `MemTotal` measurement 0240 read.
+    #[test]
+    fn a_machine_s_mem_total_is_never_above_what_the_kernel_counted() {
+        // The `MemTotal` measurement 0240 read on 2, 4 and 16 GiB, the
+        // first of its three runs and the least: the model never above
+        // it, and within 1.1 MiB of it.
+        for (installed, counted) in [
+            (2_u64 << 30, 2_027_958_272_u64),
+            (4 << 30, 4_070_838_272),
+            (16 << 30, 16_735_531_008),
+        ] {
+            let modelled = super::mem_total(installed);
+            assert!(modelled <= counted, "{installed}: {modelled} > {counted}");
+            assert!(
+                counted - modelled < 1_100 << 10,
+                "{installed}: {modelled} of {counted}"
+            );
+        }
+        assert_eq!(super::mem_total(0), 0);
     }
 
     /// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
