@@ -262,7 +262,7 @@ fn an_operator_s_service_stands_above_the_base() {
 #[test]
 fn the_drop_ins_atomos_init_lays_are_where_the_claims_and_the_module_say() {
     use atomos_config::layers as claimed;
-    use atomos_init::layers as laid;
+    use atomos_init_interface::layers as laid;
     assert_eq!(format!("/{}", laid::UNITS), claimed::UNITS);
     assert_eq!(format!("/{}", laid::BASE_MEMORY), claimed::BASE_MEMORY);
     assert_eq!(
@@ -358,10 +358,10 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
     ]);
     let mut kept = Vec::new();
     for root in [&none, &seat, &odd] {
-        let units = root.path().join(atomos_init::layers::UNITS);
+        let units = root.path().join(atomos_init_interface::layers::UNITS);
         let root = root.path();
         kept.push((
-            atomos_init::layers::kept(root).expect("what the slices keep"),
+            atomos_init_interface::layers::kept(root).expect("what the slices keep"),
             units,
         ));
     }
@@ -428,7 +428,7 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
         "session-.scope",
     ] {
         let image = units(&[(&format!("{unit}.d/20-atomos-kept.conf"), "MemoryMin=16M\n")]);
-        let refused = atomos_init::layers::kept(image.path()).is_err();
+        let refused = atomos_init_interface::layers::kept(image.path()).is_err();
         assert_eq!(refused, atomos_config::layers::kept_beside(unit), "{unit}");
     }
 }
@@ -438,7 +438,10 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
 fn units(drop_ins: &[(&str, &str)]) -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a directory of the test's own");
     for (path, text) in drop_ins {
-        let path = root.path().join(atomos_init::layers::UNITS).join(path);
+        let path = root
+            .path()
+            .join(atomos_init_interface::layers::UNITS)
+            .join(path);
         std::fs::create_dir_all(path.parent().expect("its slice's"))
             .and_then(|()| std::fs::write(&path, text))
             .expect("written");
@@ -469,13 +472,17 @@ fn read_by_systemd(total: u64) -> Shown {
     let memory = atomos_layer_memory::of(total, 0);
     // The drop-ins as atomos-init lays them: the module's text, filled in.
     let laid = |text: &str| {
-        atomos_init::layers::filled(&memory, &built.text(&format!("/{text}"))).expect("filled in")
+        atomos_init_interface::layers::filled(&memory, &built.text(&format!("/{text}")))
+            .expect("filled in")
     };
     for (slice, laid) in [
-        ("base.slice", laid(atomos_init::layers::BASE_MEMORY_TEXT)),
+        (
+            "base.slice",
+            laid(atomos_init_interface::layers::BASE_MEMORY_TEXT),
+        ),
         (
             "workload.slice",
-            laid(atomos_init::layers::WORKLOAD_MEMORY_TEXT),
+            laid(atomos_init_interface::layers::WORKLOAD_MEMORY_TEXT),
         ),
     ] {
         std::fs::write(

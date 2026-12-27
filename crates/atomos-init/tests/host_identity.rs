@@ -13,7 +13,7 @@ use atomos_init::host_identity::{
     Cause, LARGEST, Malformed, Missing, Places, RECORD, RECORDED, Record, Unleft, Unopened, kept,
     leave,
 };
-use atomos_init::sealed_key::Refusal;
+use atomos_init_interface::sealed_key::Refusal;
 use proptest::prelude::*;
 
 /// PCR 12 as the kernel says it at an atomos boot.
@@ -590,7 +590,7 @@ fn the_record_s_places_are_the_esp_s_and_pid_1_s() {
     assert_eq!(RECORD, "EFI/ATOMOS/ssh/host.rec");
     assert_eq!(
         Path::new(RECORD).parent(),
-        Path::new(atomos_init::sealed_key::HOST_KEY.sealed).parent()
+        Path::new(atomos_init_interface::sealed_key::HOST_KEY.sealed).parent()
     );
     assert_eq!(RECORDED, "run/atomos-init/ssh-host-key-recorded");
 }

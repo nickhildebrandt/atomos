@@ -19,10 +19,10 @@ use std::path::{Path, PathBuf};
 
 use atomos_init::esp::trial::{Running, Trial};
 use atomos_init::host_identity::Record;
-use atomos_init::sealed_key::{Refusal, Sealing};
 use atomos_init::sealing::{
     Failure, Kept, Lost, Places, Step, Unsealable, allowed, keep, proven, swept,
 };
+use atomos_init_interface::sealed_key::{Refusal, Sealing};
 use atomos_testkit::credentials::{NULL, POLICY_KEY, SEALED};
 use proptest::prelude::*;
 
@@ -822,7 +822,8 @@ fn a_credential_pid_1_would_refuse_at_the_next_start_is_never_put_in_place() {
     // large -- would leave the machine without SSH at every start after: the
     // act refuses it first, and nothing is put.
     let cut = &SEALED[..SEALED.len() / 2];
-    let large = vec![b'A'; usize::try_from(atomos_init::sealed_key::LARGEST).expect("fits") + 4];
+    let large =
+        vec![b'A'; usize::try_from(atomos_init_interface::sealed_key::LARGEST).expect("fits") + 4];
     for (credential, policy, refusal) in [
         (NULL, Some(POLICY_KEY), Refusal::Sealed(Sealing::Null)),
         (SEALED, Some(&b"another key"[..]), Refusal::OtherKey),

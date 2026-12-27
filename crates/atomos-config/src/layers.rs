@@ -126,20 +126,20 @@ pub const WORKLOAD_CPU: u16 = 100;
 pub const MANAGER_CPU: u16 = BASE_CPU;
 
 /// Where `atomos-init` lays the base's floor over its slice, for one boot
-/// (`atomos_init::layers::BASE_MEMORY`, held equal by a test).
+/// (`atomos_init_interface::layers::BASE_MEMORY`, held equal by a test).
 pub const BASE_MEMORY: &str = "/run/systemd/system/base.slice.d/50-atomos-memory.conf";
 
 /// Where `atomos-init` lays the workload's bounds over its slice, for one
-/// boot (`atomos_init::layers::WORKLOAD_MEMORY`).
+/// boot (`atomos_init_interface::layers::WORKLOAD_MEMORY`).
 pub const WORKLOAD_MEMORY: &str = "/run/systemd/system/workload.slice.d/50-atomos-memory.conf";
 
 /// Where the image carries the text of [`BASE_MEMORY`], as the unit module
 /// writes it, its numbers left for `atomos-init` to fill in
-/// (`atomos_init::layers::BASE_MEMORY_TEXT`).
+/// (`atomos_init_interface::layers::BASE_MEMORY_TEXT`).
 pub const BASE_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/base-memory.conf";
 
 /// Where the image carries the text of [`WORKLOAD_MEMORY`], its numbers
-/// left for `atomos-init` (`atomos_init::layers::WORKLOAD_MEMORY_TEXT`).
+/// left for `atomos-init` (`atomos_init_interface::layers::WORKLOAD_MEMORY_TEXT`).
 pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.conf";
 
 /// The most process IDs the kernel gives out, which every image's kernel
@@ -158,14 +158,14 @@ pub const PID_MAX_CONF: &str = "/usr/lib/sysctl.d/50-pid-max.conf";
 
 /// Where the image declares its units and the drop-ins over them, whose
 /// top-level slices' floors and protections the workload's bound leaves
-/// room for (`atomos_init::layers::UNITS` and `atomos_init::layers::kept`).
+/// room for (`atomos_init_interface::layers::UNITS` and `atomos_init_interface::layers::kept`).
 pub const UNITS: &str = "/etc/systemd/system";
 
 /// Whether what `unit` keeps of the memory is one of what the workload's
 /// bound leaves room for: a top-level slice beside the base and the
 /// workload -- a slice whose name holds no dash, which would put it a step
 /// down the tree (systemd.slice(5)), nor names the base's or the
-/// workload's -- as `atomos_init::layers::kept` reads the image's drop-ins.
+/// workload's -- as `atomos_init_interface::layers::kept` reads the image's drop-ins.
 /// What such a slice keeps is a share of the memory, which grows with the
 /// machine as the bound does; a size there `atomos-init` refuses at every
 /// start, so a build refuses to write one (the review of 2026-12-26).

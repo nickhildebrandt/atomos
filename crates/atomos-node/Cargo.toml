@@ -58,8 +58,9 @@ atomos-http-agent = { workspace = true }
 # machine's own trust store, the hybrid key exchange (Q-237, decision 0066).
 atomos-https = { workspace = true }
 # What the image's other slices keep of the memory, read from its drop-ins
-# by the one reader atomos-init lays the layers by (decision 0152).
-atomos-init = { workspace = true }
+# by the one reader atomos-init lays the layers by (decision 0152), in what
+# PID 1 shares with the programs after it (§5d rule 4).
+atomos-init-interface = { workspace = true }
 # A way out's network and what a tunnel carries, compared as prefixes
 # (`overlap`, attack-r7-1).
 atomos-ip-address = { workspace = true }

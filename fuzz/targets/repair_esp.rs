@@ -29,7 +29,7 @@ use atomos_fat::edit::Editor;
 use atomos_fat::medium::{Medium, Source};
 use atomos_fat::names::{self, LongName};
 use atomos_init::esp::{self, Started};
-use atomos_init::sealed_key;
+use atomos_init_interface::sealed_key;
 
 /// How large the volume is taken to be: the seeds' size.
 const VOLUME: u64 = 1 << 20;
