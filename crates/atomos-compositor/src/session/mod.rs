@@ -2100,23 +2100,8 @@ impl<S: Screen> Session<S> {
         };
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
-        let painted = self.screen.painted(index);
-        if self.switched.diagnosing {
-            self.diagnose_frame(index, done_us - started_us, &painted);
-        }
         let output = u64::from(view.size.width) * u64::from(view.size.height);
-        // A frame of the handover frame alone hides what it covers and
-        // draws little: it tells nothing of the pace. One of a part of an
-        // output tells a screen too slow alone (`Pace::judged`).
-        if !neutral {
-            if painted.damaged >= output {
-                self.desktop.pace_mut().record(done_us - started_us);
-            } else {
-                self.desktop.pace_mut().record_part(done_us - started_us);
-            }
-        }
-        self.statistics
-            .record_drawn(done_us - started_us, output, painted.damaged, painted.drawn);
+        self.count_drawn(index, neutral, done_us - started_us, output);
         let recorded = self.frames.drawn(index, started_us, done_us);
         self.checked(index);
         let first_frame = self.first_frame_drawn(index);
@@ -2149,6 +2134,29 @@ impl<S: Screen> Session<S> {
         }
         self.follow_damage(now_us);
         Ok(())
+    }
+
+    /// What the frame just drawn on the head at `index`, of `output`
+    /// pixels, cost in `took_us`, counted: said where the diagnosis is on,
+    /// toward the pace unless it drew the handover frame alone
+    /// (`neutral`), and in the frame statistics.
+    fn count_drawn(&mut self, index: usize, neutral: bool, took_us: i64, output: u64) {
+        let painted = self.screen.painted(index);
+        if self.switched.diagnosing {
+            self.diagnose_frame(index, took_us, &painted);
+        }
+        // A frame of the handover frame alone hides what it covers and
+        // draws little: it tells nothing of the pace. One of a part of an
+        // output tells a screen too slow alone (`Pace::judged`).
+        if !neutral {
+            if painted.damaged >= output {
+                self.desktop.pace_mut().record(took_us);
+            } else {
+                self.desktop.pace_mut().record_part(took_us);
+            }
+        }
+        self.statistics
+            .record_drawn(took_us, output, painted.damaged, painted.drawn);
     }
 
     /// Hands the desktop the capture's flash as the frame of the head at
