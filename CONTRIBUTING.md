@@ -1565,6 +1565,7 @@ can test.
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
 | `atomos-palette` | The atomos Desktop's colours drawn without a stylesheet: libadwaita's accent colours, the overview's backdrop and the background where no window is, as sRGB bytes -- a leaf on nothing, which the compositor draws by, the portal tells apps, and the tests look for |
 | `atomos-label-colour` | The desktop's label colours (decision 0267, R23.16): libadwaita's nine accent colours by their words, the colour a person gives an item they name -- a leaf on nothing, which the kit draws, an app's model keeps and the shell's model reads from a provider's live item |
+| `atomos-view` | The view runtime: models, view functions, the element tree and its keyed diff |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for; a leaf on nothing |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, a label colour measured as drawn and by its contrast, an app's translations compiled for a test and held to the template its sources make, fakes of the session's services -- the session manager's inhibitions, notifications, an app reached by D-Bus activation -- read back, and an app held to the rulebook's interaction patterns |
 | `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
@@ -1891,6 +1892,13 @@ inherited from the workspace, each by the crate it is:
 - `atomos-label-colour` depends on nothing: the desktop's one palette of
   label colours, which the kit, an app's model and the shell's model --
   none of which may depend on another -- all reach (decision 0267).
+- `atomos-view` depends on `atomos-terminal-text` alone of this project,
+  whose one quoted form of another's text says a key of text in its
+  refusal: the view runtime of the user interface library (decision 0393,
+  the desktop's rulebook R4.3). It owns a window's state, its models and
+  scopes, and gives the retained tree the changes of each flush; it draws,
+  lays out and connects nothing, so that its rules are tested alone, and
+  the retained nodes, the layout, the events and the clock build on it.
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
@@ -3667,7 +3675,7 @@ it.
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
-    network-pppoe, output, provider-simulator, resample, settings, template, terminal-text. A crate may
+    network-pppoe, output, provider-simulator, resample, settings, template, terminal-text, view. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
