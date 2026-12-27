@@ -104,6 +104,7 @@ use atomos_syscall::uinput::{
     KEY_I, KEY_K, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_SHIFT, KEY_N, KEY_P, KEY_S,
     KEY_UP,
 };
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::animation::nanoseconds;
 use crate::apps;
@@ -113,7 +114,6 @@ use crate::injection::{self, Blanks, Hardware, Recording, Typing};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The requirements the claim traces to.
 pub const REQUIREMENTS: [&str; 11] = [
@@ -559,7 +559,7 @@ impl Restarting for Manager<'_> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     let mut drive = Hardware::new(machine, Uinput::of(machine), Wall);
     let mut manager = Manager::of(machine);
     measured(
@@ -584,8 +584,8 @@ fn counted(value: usize) -> i64 {
 }
 
 /// The record of the claim with `verdict`, `measures` and `evidence`.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: "app-motion".to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -601,7 +601,7 @@ pub fn measured(
     runs: u32,
     drive: &mut (impl Typing + Recording),
     manager: &mut impl Restarting,
-) -> Record {
+) -> Conclusion {
     let node = match drive.attach_keyboard() {
         Ok(node) => node,
         Err(error) => {
@@ -660,7 +660,7 @@ struct Judged {
 /// failed, invalid where one could not be measured or was not judged, or
 /// the keyboard stayed (not `undone`), unmet where no step's app was there,
 /// held otherwise.
-fn concluded(judged: &[Judged], undone: bool, mut evidence: Vec<String>) -> Record {
+fn concluded(judged: &[Judged], undone: bool, mut evidence: Vec<String>) -> Conclusion {
     let count = |verdict: Verdict| judged.iter().filter(|step| step.verdict == verdict).count();
     let dropped: i64 = judged
         .iter()
@@ -1198,6 +1198,7 @@ mod tests {
     use atomos_frametrace::marker::Marker;
     use atomos_frametrace::scene::Scene;
     use atomos_syscall::uinput::{KEY_1, KEY_2, KEY_ESCAPE, KEY_F10, KEY_LEFT_ALT};
+    use atomos_test_record::{Conclusion, Verdict};
 
     use super::{APPS, App, Kind, Manager, Restarting, Step, measured, run};
     use crate::apps;
@@ -1205,7 +1206,6 @@ mod tests {
     use crate::injection::{self, Blanks, Drive, Recording, Typing};
     use crate::machine::Machine;
     use crate::manager;
-    use crate::record::{Record, Verdict};
     use crate::session::COMPOSITOR;
 
     /// A crossfade from Alt+1 to Alt+2 and back.
@@ -1321,7 +1321,7 @@ mod tests {
 
     /// The claim over `apps`, `runs` a step, driven by `scripted`, its
     /// restarts noted first.
-    fn claimed(apps: &[App], runs: u32, scripted: &mut Scripted) -> Record {
+    fn claimed(apps: &[App], runs: u32, scripted: &mut Scripted) -> Conclusion {
         let mut manager = Scripted::new(Vec::new());
         manager.restart = scripted.restart;
         let record = measured(apps, runs, scripted, &mut manager);
@@ -1362,7 +1362,7 @@ mod tests {
             .collect()
     }
 
-    fn measure(record: &Record, name: &str) -> Option<i64> {
+    fn measure(record: &Conclusion, name: &str) -> Option<i64> {
         record
             .measures
             .iter()

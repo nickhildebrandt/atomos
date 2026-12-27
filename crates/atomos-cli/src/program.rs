@@ -194,9 +194,9 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Ssh { what } => ssh_hosts(what, output),
         Command::Device { what } => devices(what, (yes, cli.yes_to()), output),
         Command::Init(arguments) => founded(arguments, yes, output),
-        Command::Coverage { what } => crate::coverage::command(what, output),
         Command::Protection { what } => crate::protection::command(what, output),
         Command::Doc { what } => crate::doc::command(what, output),
+        Command::Reach { what } => crate::reach::command(what, output),
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
         },
