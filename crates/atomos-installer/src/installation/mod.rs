@@ -289,7 +289,7 @@ pub fn admitted(
     output: &Output,
 ) -> Result<Admitted, Error> {
     not_sealed_yet(&declared.machine, declared.sealed)?;
-    let read = read(settings, declared)?;
+    let read = settings_read(settings, declared)?;
     let machine = read
         .hostname
         .clone()
@@ -405,13 +405,21 @@ fn under(root: &Path) -> atomos_pools::Machine {
     }
 }
 
-/// The settings `settings` read, held to who names the machine and to the
-/// socket rule, as `declared` says both.
+/// The settings `settings` read, held to who names the machine, to the
+/// socket rule and to the pools the image declares, as `declared` says
+/// each ([`crate::install::pools_given`]): the first hold of [`admitted`],
+/// and the one `atomos installer write` holds each machine's settings to
+/// before a medium carries them for Setup -- whatever Setup holds them to
+/// that needs no disk.
 ///
 /// # Errors
 ///
-/// Settings that do not read or do not fit the image, naming where.
-fn read(settings: Settings<'_>, declared: &Declared) -> Result<atomos_settings::Settings, Error> {
+/// Settings that do not read or do not fit the image, naming where, or
+/// whose disks do not make the pools it declares.
+pub fn settings_read(
+    settings: Settings<'_>,
+    declared: &Declared,
+) -> Result<atomos_settings::Settings, Error> {
     let read =
         atomos_settings::Settings::read_for(settings.text, declared.naming).map_err(|refused| {
             let at = match refused.position {
@@ -427,6 +435,12 @@ fn read(settings: Settings<'_>, declared: &Declared) -> Result<atomos_settings::
             declared.machine
         )
     })?;
+    let given: Vec<&str> = read
+        .pools
+        .iter()
+        .flat_map(|pool| pool.disks.iter().map(|_| pool.pool.as_str()))
+        .collect();
+    crate::install::pools_given(declared, &given)?;
     Ok(read)
 }
 
