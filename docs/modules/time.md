@@ -52,7 +52,10 @@ journald's native protocol and from its account's number, which journald
 takes from the socket's own credentials: any process may say an entry of
 the records' message, and the unit alone is no proof. Those entries are a
 record the retention reads, so it finds them by their message's identity
-(`MESSAGE_ID`) and reads the field, never their words
+(`MESSAGE_ID`, judged by `atomos_journal::identity` as every reader of an
+entry's identity judges it; a record's field comes only by the native
+protocol, so that is the one form a record has) and reads the field,
+never their words
 (`atomos_time::record`, [decision
 0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md)); each
 run says how the running boot's clock was set. Where the clock is

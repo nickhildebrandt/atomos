@@ -72,7 +72,7 @@ impl Kept {
 /// The entry a test waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sought<'a> {
-    /// An instance of the catalogue's message: its `MESSAGE_ID`.
+    /// An instance of the catalogue's message: the one it was said as.
     Message(&'static Message),
     /// An entry whose text, `MESSAGE`, is this whole.
     Text(&'a str),
