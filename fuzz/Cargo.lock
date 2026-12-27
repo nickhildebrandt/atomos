@@ -1291,14 +1291,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atomos-ipp-simulator"
-version = "0.1.0"
-dependencies = [
- "atomos-cryptography",
- "atomos-device-simulator",
-]
-
-[[package]]
 name = "atomos-jinja"
 version = "0.1.0"
 
@@ -2464,8 +2456,6 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-init",
- "atomos-ipp",
- "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-mdns",

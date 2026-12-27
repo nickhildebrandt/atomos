@@ -571,7 +571,7 @@ pub const PRINTD: Program = Program {
     data: &[],
     desktop: false,
     needs: &[],
-    carried: true,
+    carried: false,
     tested_on_machines: false,
     profile: "release",
 };
@@ -1172,15 +1172,6 @@ pub const LINKAGE: &[Linkage] = &[
             "libc.so.6",
             "libcrypto.so.3",
             "libgcc_s.so.1",
-        ],
-    },
-    Linkage {
-        program: "atomos-printd",
-        libraries: &[
-            "libc.so.6",
-            "libcrypto.so.3",
-            "libgcc_s.so.1",
-            "libssl.so.3",
         ],
     },
     Linkage {

@@ -28,7 +28,6 @@ pub const ELSEWHERE: &[(&str, &[&str])] = &[
             "a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws",
             "a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory",
             "a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it",
-            "a_desktop_s_person_prints_to_the_printer_the_directory_names_and_not_to_an_impostor",
             "a_desktop_session_plays_and_records_sound_through_its_card",
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
             "a_kiosk_starts_from_its_disk_into_the_page_it_shows",

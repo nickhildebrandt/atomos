@@ -3,9 +3,9 @@
 //! The card the devices behind a machine stand on, changed by `ip`, and the
 //! lines said of them on the standard output -- the machine's own work,
 //! which a booted machine alone has (the network namespace behind a guest,
-//! `ip`), and which the scanners' and the printers' QEMU acceptance run;
-//! what decides -- the command and its complaint, a refusal, a line and its
-//! moment -- is [`super`]'s, covered whole by its tests.
+//! `ip`), and which the scanners' QEMU acceptance runs; what decides --
+//! the command and its complaint, a refusal, a line and its moment -- is
+//! [`super`]'s, covered whole by its tests.
 
 use std::time::Duration;
 

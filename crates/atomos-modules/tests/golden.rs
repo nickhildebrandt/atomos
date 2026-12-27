@@ -692,18 +692,6 @@ fn media_writes_its_goldens() {
     built("hardware: [audio]\n").golden("media", "media/a-sound-card");
 }
 
-/// Verifies: REQ-PERM-65. Technique: partition. Oracle: approved.
-#[test]
-fn printing_writes_its_goldens() {
-    // Decision 0249: the print service's unit and its socket, laid for a
-    // person's desktop session.
-    built(
-        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
-         users: [ada]\n",
-    )
-    .golden("printing", "printing/a-person");
-}
-
 #[test]
 fn drivers_writes_its_goldens() {
     built_on(

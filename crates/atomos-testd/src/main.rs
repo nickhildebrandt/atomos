@@ -25,12 +25,7 @@
 //! `serve-page` ([`page`]). To be the scanners of a person's network, it
 //! stands them up behind the machine, published by multicast DNS, as
 //! `serve-scanners`, and asks the machine's scan service about them as an
-//! app does, as `ask-scanner` ([`scanners`]); to be the printers of that
-//! network, it stands them up behind the machine on the same plumbing
-//! ([`behind`]), as `serve-printers`, and prints through the machine's
-//! print service to them as an app does, as `print`, and asks after a job
-//! once, as `job` ([`printers`]). On a
-//! machine that joins a WLAN it stands
+//! app does, as `ask-scanner` ([`scanners`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]), its SSH server as `audit-ssh`
@@ -81,7 +76,6 @@ mod memory;
 mod names;
 mod nts;
 mod page;
-mod printers;
 mod probe;
 mod provider;
 mod quorum;
@@ -311,22 +305,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// The machine's print service asked as an app asks it: a document
-/// printed (`print`), or what became of a job (`job`) (decision 0249).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
-)]
-fn printing(asked: &str, rest: &[String]) -> ExitCode {
-    let mut out = std::io::stdout().lock();
-    let printed = if asked == "print" {
-        printers::asking::print(rest, &mut out)
-    } else {
-        printers::asking::job(rest, &mut out)
-    };
-    exited(asked, printed)
-}
-
 /// What the prober runs inside a network namespace: this daemon again, to
 /// be the network a machine joins, or to be what a probe reaches -- how it
 /// ended, or none where `arguments` name no such command.
@@ -368,14 +346,6 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // (roadmap M4.69): in the moment, after it, or by a unit admitted
         // to nothing.
         Some("ask-signer") => signer::ask(rest),
-        // A person's network printers, stood up where the test's namespace
-        // is, and the machine's print service printed through to them as an
-        // app prints (decision 0249).
-        Some("serve-printers") => exited(
-            "serve-printers",
-            printers::serve(rest, std::io::stdin().lock()),
-        ),
-        Some(asked @ ("print" | "job")) => printing(asked, rest),
         // The name and disposition the machine's user database gives a
         // user ID, as a test asks it (decision 0317).
         Some("account") => account(rest),
@@ -1087,9 +1057,6 @@ mod tests {
             "read-cost",
             "serve-scanners",
             "ask-scanner",
-            "serve-printers",
-            "print",
-            "job",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),
