@@ -102,8 +102,7 @@
     unreachable_pub,
     dead_code,
     clippy::struct_field_names,
-    clippy::allow_attributes,
-    reason = "bindgen's translation of OpenZFS's headers keeps their names, declares every constant of an enumeration the safe layer maps, and writes `allow` on its layout assertions, each with its reason"
+    reason = "bindgen's translation of OpenZFS's headers keeps their names and declares every constant of an enumeration the safe layer maps"
 )]
 pub(crate) mod ffi;
 

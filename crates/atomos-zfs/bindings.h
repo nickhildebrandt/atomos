@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* What the binding is generated from: OpenZFS's two libraries and libnvpair
- * (decision 0054, generate/generate.sh). */
+ * (decision 0054; `cargo xtask binding atomos-zfs`). */
 #include <libzfs.h>
 #include <libzfs_core.h>
 #include <libnvpair.h>

@@ -27,6 +27,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # `O_EXCL`, with which tests/pooled.rs holds a disk as nothing else may.
 atomos-syscall = { workspace = true }
+# The sysroot's answer of its component openzfs -- the release and the
+# SHA-256 of its pin -- which the binding's header names.
+atomos-sysroot = { workspace = true }
 # The programs tests/pooled.rs runs beside the binding where ZFS is --
 # `zpool` and `zfs`, the oracle and the setting up -- and their bounds.
 atomos-testkit = { workspace = true }
