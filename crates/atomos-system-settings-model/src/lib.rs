@@ -39,7 +39,6 @@
 #![forbid(unsafe_code)]
 
 pub mod appearance;
-pub mod bluetooth;
 pub mod command_line;
 pub mod datetime;
 pub mod keyboard;
@@ -75,7 +74,6 @@ pub fn messages() -> Vec<Message> {
     all.extend(keyboard::all());
     all.extend(sound::all());
     all.extend(users::all());
-    all.extend(bluetooth::all());
     all.extend(appearance::all());
     all.extend([waiting::NOT_YET, waiting::UNREACHABLE, waiting::DENIED]);
     all
@@ -88,9 +86,9 @@ mod tests {
     #[test]
     fn the_panels_and_their_pages_list_every_message_of_theirs() {
         let all = messages();
-        // The panels' 33 and Appearance's 3, the Sound page's 39
-        // (sound::all), the other pages' 72 -- Appearance's 10 among them --
+        // The panels' 30 and Appearance's 3, the Sound page's 39
+        // (sound::all), the other pages' 64 -- Appearance's 10 among them --
         // and the waiting pages' 3.
-        assert_eq!(all.len(), 150);
+        assert_eq!(all.len(), 139);
     }
 }

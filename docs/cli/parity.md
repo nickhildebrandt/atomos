@@ -149,7 +149,7 @@ a status tool, B4 compatible with a named reference).
 
 | Function | Command | Carrier | Note |
 | --- | --- | --- | --- |
-| Network, Wi-Fi, Bluetooth, sound, displays, light and dark, Do Not Disturb, power, grants | the Settings' commands (B1), named with roadmap M3.99 | 07-settingscommand | run-time acts alone; presets and locks are the configuration's (D-20261227-1526-26) |
+| Network, Wi-Fi, sound, displays, light and dark, Do Not Disturb, power, grants | the Settings' commands (B1), named with roadmap M3.99 | 07-settingscommand | run-time acts alone; presets and locks are the configuration's (D-20261227-1526-26) |
 | What a machine says of itself | `lsnetwork`, `resmon`, `atomos status` (B3) | 46-lsnetwork, 50-resourcemonitorcli, decision 0302's blocks | |
 | Keyboard layouts, the time zone | `localectl`, `timedatectl` (systemd's) | -- | |
 | The wallpaper | -- | -- | hand: chosen by eye |

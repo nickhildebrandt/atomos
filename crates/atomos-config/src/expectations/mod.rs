@@ -87,21 +87,21 @@ pub use desktop::{
 pub use engines::{ENGINE_UNIT, engines};
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
-    AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
-    CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
-    CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
-    DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
-    GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
-    HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN, NAMING,
-    NOTHING_DENIED, PARSER_RUN_BY_LOADERS_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
-    REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_NOT_UNPACKED, Researched,
-    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, SYSTEMD_READ_AT,
-    SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
-    UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
-    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
-    holding, kernel_command_line, parser_on, pattern_matches, profile_loader_unit, researched,
-    resolver_unit_file, udisks_declared, udisks_mount_options, under_its_ceiling,
-    undriven_graphics_rules, unprofiled_on,
+    AS_SHIPPED, AbsentImporter, BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY, CEILING,
+    CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND,
+    CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN,
+    Console, ConsoleSession, CredentialImport, DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED,
+    Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
+    GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS,
+    MASKED_UNITS, MESSAGE_DROP_IN, NAMING, NOTHING_DENIED, PARSER_RUN_BY_LOADERS_ALONE,
+    PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED,
+    RESOLVER_NOT_UNPACKED, Researched, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
+    SESSION_MANAGER_UNIT, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
+    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES,
+    UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session,
+    enforced_on, graphics_device_rules, holding, kernel_command_line, parser_on, pattern_matches,
+    profile_loader_unit, researched, resolver_unit_file, udisks_declared, udisks_mount_options,
+    under_its_ceiling, undriven_graphics_rules, unprofiled_on,
 };
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -341,6 +341,29 @@ pub enum Check {
         path: String,
         /// What it has to be.
         kind: PathKind,
+    },
+    /// The path is not there at all: nothing of any kind at it, asked of
+    /// the filesystem itself, a link not followed.
+    ///
+    /// For what the kernel shows only of what it has -- a class of devices
+    /// that a module registers as it loads -- whose absence is the claim.
+    /// Any other answer than "no such file or directory" fails it: a path
+    /// that could not be looked at was not seen to be absent.
+    PathAbsent {
+        /// Absolute path inside the image.
+        path: String,
+    },
+    /// The kernel has no address family numbered `family`: `socket(2)` of
+    /// it answers `EAFNOSUPPORT`, as the kernel answers it for a family no
+    /// module has registered and none it may load registers.
+    ///
+    /// Asked of the kernel as root asks it, outside every system call
+    /// filter -- a filter answers `EAFNOSUPPORT` too, so a daemon under one
+    /// is no witness, and says so. A socket made, or any other refusal, is
+    /// a family the kernel has, and fails it.
+    AddressFamilyUnsupported {
+        /// The family's number, as `sa_family_t` holds it.
+        family: u16,
     },
     /// The path is a symlink whose target ends with this suffix.
     SymlinkTargetEndsWith {

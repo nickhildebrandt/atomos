@@ -2,7 +2,7 @@
 
 ## Summary
 
-The hardware a machine has, in six coarse categories, and what each category
+The hardware a machine has, in four coarse categories, and what each category
 needs installed. Whoever writes the configuration does not have the machine in
 front of them, so a chipset is not something they can name — and the build
 cannot look, because there is nothing to look at. A category says *there is an
@@ -18,10 +18,9 @@ category's packages bring stays, but for the one rule and two units of
 alsa-utils whose work `audio`'s own rule does, which dpkg leaves out
 ([below](#sound-cards-set-to-their-initial-state-as-they-appear)).
 
-"Configured" means installed and nothing written beside it, with five
+"Configured" means installed and nothing written beside it, with three
 exceptions: `wifi`'s two, the country the radio may transmit in and the
-confinement of the supplicant it brings; `bluetooth`'s two, BlueZ's
-pairing policy and the confinement of its daemon; and `audio`'s one, the
+confinement of the supplicant it brings; and `audio`'s one, the
 udev rule that sets each sound card to its initial state as it appears. The kernel's own device
 matching loads the right driver when the hardware is there, and module loading
 is open ([§12](../../CONTRIBUTING.md#module-loading-stays-open--a-guarantee-given-up-on-purpose)),
@@ -44,8 +43,6 @@ The categories, and what each one installs:
 | `intel_graphics` | `firmware-intel-graphics`, `intel-media-va-driver` (Gen8 and later), `i965-va-driver` (everything before), and the graphics stack |
 | `audio` | `alsa-ucm-conf`, `alsa-topology-conf`, `alsa-utils`, `firmware-sof-signed`, `firmware-intel-sound`. The sound server -- PipeWire, the one sound stack -- is the [`media`](media.md) module's, which a sound card brings as a desktop session does ([decision 0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md)) |
 | `wifi` | `firmware-iwlwifi`, `firmware-atheros`, `firmware-realtek`, `firmware-brcm80211`, `firmware-mediatek`, `firmware-ti-connectivity`, `firmware-libertas`, `wpasupplicant`, `wireless-regdb`, `iw`, `rfkill` |
-| `bluetooth` | `bluez`, and the controllers' firmware: `firmware-iwlwifi` (Intel's `ibt-*`), `firmware-realtek` (`rtl_bt/`), `firmware-atheros` (Qualcomm's `qca/`), `firmware-mediatek` (the MT7921, MT7922 and MT7925), `bluez-firmware` (Broadcom's BCM4343x and BCM4345x) and `firmware-ti-connectivity` (TI's `TIInit_*`). Not `firmware-misc-nonfree`: of Bluetooth it holds two Broadcom dongles' patches of 2009, in a package of every other kind of device |
-| `bluetooth` with `audio` | `libspa-0.2-bluetooth`, PipeWire's Bluetooth plugin: the headset profiles, and SBC, mSBC, aptX and aptX HD, LDAC, LC3, Opus and FastStream. Debian builds it without AAC, whose encoder is non-free (DQ-21): a headset that offers AAC is spoken to in another codec |
 
 The **graphics stack**, installed once whichever and however many graphics
 categories are named: `libgl1-mesa-dri`, `libegl-mesa0`, `libgbm1`,
@@ -143,52 +140,33 @@ parts -- Mesa, ALSA's routing, the supplicant, the regulatory database -- and is
 told in the warning [`proprietary-left-out`](../warnings/proprietary-left-out.md)
 what each category goes without.
 
-### Bluetooth: pairing only at the person's word
+### No Bluetooth
 
-`bluetooth` brings Debian's BlueZ and lays a policy over it, in the two files
-its daemon reads -- each read whole, with no directory of fragments beside it,
-so atomos's to write whole (§12a). What the controller accepts at all is
-this; a person's consent to each pairing is the pairing agent's, in
-`atomos-bluetooth`, which the settings daemon runs for the session and
-serves to Settings and the shell ([decision 0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md)).
-
-```text
-             what the controller accepts             what the person decides
-  /etc/bluetooth/main.conf, input.conf          the agent, atomos-bluetooth
-  ------------------------------------          --------------------------
-  Secure Connections where both have them       a pairing the person began,
-  no Just Works re-pairing                      for that device alone, or the
-  private LE addresses                          one phone that asks while the
-  visible only when asked, 120 s by default     person made the machine visible
-                                                the code compared or typed
-                                                every other request refused
-  HID from paired devices only
-```
-
-| Setting | File | Why |
-| --- | --- | --- |
-| `SecureConnections = on` | `main.conf` | P-256 and AES-CCM wherever both sides have them. Not `only`: in Secure Connections Only mode the kernel takes a BR/EDR link only with an authenticated P-256 key, and as responder over LE refuses Just Works -- so a headset, earbuds or a speaker, which have no keypad and no display and pair by Just Works alone, could never pair, which is what Bluetooth on a laptop is for (D-10, ME-14). The cost the research gave `only` (peripheral-security Q5), "devices older than Bluetooth 4.1/4.2", was too small: it is every device without input and output. Legacy PIN pairing stays impossible, as the pairing agent refuses every PIN request; against a downgrade of the key's size (KNOB, CVE-2019-9506) or of Secure Connections themselves (BLUFFS, CVE-2023-24023) stand the kernel's checks. The acceptance test pairs a device of no input and no output by Just Works under it |
-| `JustWorksRepairing = never` | `main.conf` | A paired device that asks to pair again by Just Works is refused, so nobody near can take over its keys unseen. BlueZ's default, stated so that it stays |
-| `Privacy = device` | `main.conf` | Resolvable private addresses over LE, so the machine cannot be followed by its address; device privacy mode still accepts a peer that advertises its identity address (Core Specification, Vol 3, Part C, 10.7) |
-| `DiscoverableTimeout = 120` | `main.conf` | Visible to others only when a person asks, for two minutes unless they ask for another time -- `atomos-bluetooth` allows a second up to five minutes -- as Android is; BlueZ's own 180 s, and 0, which is for ever, are not |
-| `AlwaysPairable = false` | `main.conf` | Bonding only while an agent is there to ask the person |
-| `AutoEnable = true` | `main.conf` | Each controller powered as it appears: neither visible nor, until something is paired, connectable -- the kernel scans for pages only for devices on its accept list |
-| `ClassicBondedOnly = true` | `input.conf` | A BR/EDR keyboard or mouse is taken only from a paired device: CVE-2023-45866 let an unpaired one type. Debian's default, stated |
-
-Bluetooth needs no country: it hops in the 2.4 GHz band every country gives
-it alike. `bluetooth.service` is enabled for `bluetooth.target`, which udev
-pulls in when a controller appears, and under the name the bus starts it by,
-`dbus-org.bluez.service`, as the package's script would (Q-398). The
-package's script also enables the user unit `mpris-proxy`, which only
-mirrors a person's media players to a remote device's display; a headset's
-buttons reach the session through `/dev/uinput` without it, and it stays
-taken back.
-
-A machine is said to have Bluetooth by naming the category, as every
-category is named until roadmap M3.51 derives them from what a
-configuration holds (Q-466). A desktop session does not derive it: it is
-named as `audio` is, one rule for every hardware category (the coordinator,
-2026-12-21, and roadmap M3.51 as amended).
+There is no category for Bluetooth: atomos 1.0 leaves it out whole, for its
+security (the owner, 2026-12-27; [decision 0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md),
+which supersedes [0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md)).
+No image carries BlueZ, PipeWire's Bluetooth plugin or a controller's
+firmware: of network-manager, dpkg leaves out its Bluetooth plugin, and of
+the Wi-Fi firmware and the general firmware the controllers' files --
+Intel's `intel/ibt-*`, Realtek's `rtl_bt/`, MediaTek's `BT_RAM_CODE_*` and
+its MT7622 and MT7668 patches, Qualcomm's `qca/`, Atheros' `ar3k/` and
+`ath3k-1.fw`, TI's `TIInit_*`, Broadcom's `*.hcd` and NXP's `nxp/uart*`,
+each a filter of its own in the [apt module](apt.md). A file a Wi-Fi driver
+names as well stays: MediaTek's MT7663 patch and Marvell's combined
+firmware under `mrvl/`, which one chip's Wi-Fi and Bluetooth both load.
+The apt module's test with real dpkg installs Debian's kernel and the
+firmware packages and holds, by each Wi-Fi driver's own `.modinfo`, that no
+firmware it names is left out and that every such file a package ships is
+unpacked. BlueZ's library stays whole in its package: another package may
+link it (brltty, for one), and it reaches nothing without the kernel's
+family. The kernel's Bluetooth
+modules -- the stack and every controller's driver -- are on
+[the hardening's blocklist](hardening.md#the-blocklist): not shipped, the
+stack refused by the kernel by its name, and every other one with it. A configuration that still
+names `bluetooth` is refused at the word. A combined Wi-Fi and Bluetooth chip
+keeps its Wi-Fi under `wifi`: its Wi-Fi driver needs nothing of Bluetooth's,
+but for Redpine's RS9113 and RS9116, which Debian builds to need it and
+which are blocked with it.
 
 ### Sound cards: set to their initial state as they appear
 
@@ -283,61 +261,6 @@ What it holds to:
   supplicant runs only where a radio is named. The atomos Network Manager's engine joins the list behind
   `network-manager-preview` (M21.12), and takes NetworkManager's place at
   the switch (M21.27).
-- **Bluetooth's daemon runs confined.** Debian's unit bounds `bluetoothd`'s
-  capabilities to `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE` already but
-  leaves it every address family, every device and every system call:
-  `systemd-analyze security` scores it 6.0. The drop-in gives it the baseline
-  and on top of it the two capabilities -- the kernel's management channel
-  and the L2CAP protocol numbers below 0x1001 -- local, Bluetooth and
-  kernel-cipher sockets (`AF_ALG`: AES-CMAC for private addresses and signed
-  writes), `/dev/rfkill`, `/dev/uhid` for a keyboard's or a mouse's reports
-  and `/dev/uinput` for a headset's buttons, and its state directory. That
-  scored 2.2 as root; it is held at the ceiling its drop-in says (`X-AtomosExposure=`, [derived](systemd-unit.md#the-exposure-each-unit-says)), asked of the running machine
-  (`hardening:confined/bluetooth.service`) -- measured but not asked
-  running, since it starts only with a controller; the acceptance test gives
-  it two virtual ones and asks it there
-  ([measurement 0161](../measurements/0161-bluetoothd-confined.md)).
-- **And as a user of its own**, `atomos-bluetoothd` (roadmap M22.104), as
-  ChromeOS runs BlueZ: an account with no home, no shell and no password,
-  owner of BlueZ's bonds (`/var/lib/bluetooth`, [decision
-  0094](../decisions/0094-one-state-model.md)); the hardening drop-in naming
-  the user and handing it the two capabilities it keeps; a bus policy, `/etc/dbus-1/system.d/atomos-bluetoothd.conf`,
-  granting that user BlueZ's name and the calls bluez 5.82 makes of what
-  registered with it on an atomos machine, and nothing more (roadmap
-  M4.179): the pairing agent, PipeWire's media endpoints and headset
-  profiles -- interfaces only BlueZ's clients serve, granted to every
-  destination, since those clients are known by unique names alone; no
-  advertisement, monitor, player or GATT service, which no atomos program
-  registers -- `GattProfile1`'s `Release` on WirePlumber's BLE-MIDI
-  profile, and `GetManagedObjects` at the exact roots PipeWire and
-  WirePlumber register (`/MediaEndpoint`, `/MediaEndpointLE`,
-  `/org/freedesktop/pipewire/battery`, `/midi`).
-  Debian's policy grants root `org.freedesktop.DBus.Properties` and
-  `ObjectManager` on every destination; granted to a user, which overrides
-  what another service's policy denies everyone, that would let a
-  `bluetoothd` taken over from the radio read every service's object tree
-  and rewrite the Wi-Fi networks through `Properties`, as the supplicant
-  trusts its bus policy alone. `bluetoothd` sets no property of
-  PipeWire's or the agent's, and the one it reads elsewhere, the host
-  name's, `hostname1`'s own policy grants everyone. Each grant is held on
-  a running `dbus-daemon`: each call passes from the account and is
-  refused from one outside it, and another service's properties and object
-  tree are refused to the account. WirePlumber's BLE-MIDI server, which
-  offers the machine as a Bluetooth MIDI instrument, is made anew at
-  `/midiserver<N>` each time the person's session comes back to the front,
-  a path no exact grant follows: where a sound server meets Bluetooth,
-  `/etc/wireplumber/wireplumber.conf.d/atomos-bluetooth-midi.conf` empties
-  its list of servers (`override.monitor.bluez-midi.servers = []`), and its
-  device enumeration, `/midi`, stays. That, and `bluetoothctl`'s
-  `advertise`, whose callbacks are refused, are known limits the manual
-  names until the broker (M22.105). And a udev rule,
-  `/etc/udev/rules.d/70-atomos-bluetoothd.rules`, giving its group
-  `/dev/uhid` and `/dev/uinput` (each also a static node, which the kernel
-  names before its module loads) and write access to `/dev/rfkill`, by
-  which BlueZ switches a blocked radio back on when the person powers it;
-  the person's own `uaccess` to `/dev/rfkill` stays. Who may call BlueZ
-  stays Debian's policy's -- everyone -- until atomos's broker admits the
-  person's Settings, the shell and PipeWire alone (roadmap M22.105).
 
 ## Cut to atomos
 
@@ -348,12 +271,6 @@ What was read:
 - Debian's `wpasupplicant` 2:2.10-24 in trixie: its unit, its bus policy —
   only root owns `fi.w1.wpa_supplicant1` — and what it opens on a running
   machine;
-- Debian's `bluez` 5.82-1.1 in trixie: its unit, which bounds the
-  capabilities and leaves the rest open; its bus policy -- only root owns
-  `org.bluez`, and anybody may call it; its `main.conf` and `input.conf`,
-  every key; and bluetoothd's sources for what it opens (`src/shared/crypto.c`
-  for `AF_ALG`, `profiles/input` and `hog` for `/dev/uhid`, AVRCP for
-  `/dev/uinput`, `src/rfkill.c`);
 - [`systemd.exec`](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)
   for each directive of the drop-in, and `systemd-analyze security` for what
   each one is worth;
@@ -375,18 +292,6 @@ own the name, and root and the group `netdev` call it and hear its signals
 any destination. atomos's policy says the whole of it, for what drives the
 radio alone, and Debian's is left out by dpkg's filters, which [§12a](../../CONTRIBUTING.md#neutralise-never-delete)
 counts as no removal; NetworkManager reaches the supplicant as before. **Checked:** 2026-12-23
-
-Taken since (2026-12-23, roadmap M22.104): running `bluetoothd` as an
-account of its own, as the supplicant's -- a policy of atomos's own beside
-Debian's for `org.bluez`, whose root grant stays and grants a daemon that no
-longer runs as root nothing, and the devices it opens given its group. What
-BlueZ does not allow: nothing of what it needs is root's alone once the two
-capabilities are ambient -- the kernel's management channel asks
-`CAP_NET_ADMIN`, the profiles' L2CAP numbers below 0x1001
-`CAP_NET_BIND_SERVICE`, and both are a capability, not a user; Debian's
-unit's `LimitNPROC=1`, which never bound root, binds now and is met: the
-daemon runs as one task. Its exposure falls from 2.2 to 2.0
-([measurement 0161](../measurements/0161-bluetoothd-confined.md)).
 
 Taken since (2026-12-25, roadmap M4.165): a sound card's initial state.
 Read: Debian's `alsa-utils` 1.2.14-1 in trixie, its udev rule and its two
@@ -428,11 +333,6 @@ records what it is asked:
 | `a_step_that_names_something_that_is_not_a_category_is_refused`, `a_step_with_nothing_in_it_says_so`, `a_tree_that_will_not_take_the_packages_says_so` | L1 | The refusals, each naming what was wrong |
 | `the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities` | L1 | Its account has no way in, its unit names the user and the two capabilities its hardening keeps, and its bus policy is held to its golden copy, `tests/golden/drivers/supplicant-policy.txt` (read against dbus-daemon(1)'s grammar and decision 0243): nobody but those named holds, calls or hears it, its user holds the name, NetworkManager as root calls it; nothing of it without a radio |
 | `tests/apt.rs`, "the one bus policy that names the supplicant is atomos's" | L2 | Over the network, by real dpkg: the wifi image's whole package set -- every package a step of the laptop example's plan installs, NetworkManager and `wpasupplicant` among them -- installed on a root laid from Debian's packages, and its drivers' step run, leave exactly one file among the bus's policies that names `fi.w1.wpa_supplicant1`, atomos's, and the supplicant with its bus activation file arrived. Run by the `mechanism` stage |
-| `bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin`, `bluetooth_s_firmware_is_every_controller_s_debian_can_distribute_under_the_consent` | L1 | BlueZ alone, PipeWire's plugin only beside `audio`, and the six firmware packages only under the consent |
-| `bluetooth_pairs_only_securely_and_is_visible_only_for_a_while`, `bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confined`, `a_tree_that_will_not_take_bluez_s_policy_says_which_file`, `a_bluetooth_step_is_run_from_its_category_s_word` | L1 | Every setting of the policy as bluetoothd reads it; the two links and the drop-in; the refusal naming the file, with nothing after it |
-| `bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_devices` | L1 | Its account with no way in and its group; the user's drop-in with the two ambient capabilities; one bus policy, its user's; the udev rule for its three devices; none of it without `bluetooth` |
-| `bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other` | L1 | The image's bus policy on a running `dbus-daemon` with Debian's system defaults: BlueZ's name held and each call bluez 5.82 makes of the agent, PipeWire and WirePlumber passing from the account; the same refused to an account outside it; another service's properties and object tree, the BLE-MIDI server's roots, characteristics and descriptors, and the interfaces no atomos program serves refused to the account (M4.179) |
-| `where_a_sound_server_meets_bluetooth_wireplumber_makes_no_ble_midi_server` | L1 | With `audio` and `bluetooth`, WirePlumber's fragment empties its BLE-MIDI servers over whatever was read before; with either alone, no fragment (M4.179) |
 | `desktop_session::a_desktop_session_plays_and_records_sound_through_its_card` (QEMU, `crates/atomos-cli/tests/qemu/desktop_session.rs`) | L3 | REQ-IMAGE-341 as udev reads it, on a desktop whose configuration names `audio`, through `acceptance::sound_cards::the_card_is_initialised_by_the_drivers_rule`: the rule as the booted image holds it is the module's byte for byte, `udevadm verify` passes it, `udevadm test` queues exactly one program as the card's control device is added, `alsactl init 0`, and no `alsactl` as it changes or as a PCM device of the card is added, and the boot's journal says udev ran it. The row of an AMD ACP microphone's card needs that hardware ([media](media.md) has the rest of the test) |
 | `desktop_session::a_sound_card_s_first_sight_measured` (QEMU, ignored) | L3, measurement | REQ-IMAGE-341, through `acceptance::sound_cards::the_card_s_first_sight_measured`: [Measurement 0405](../measurements/0405-a-sound-card-s-first-sight.md): the card's controls, WirePlumber's volume and a tone's level at the boot, and after the card is taken from its driver and given back without and with the rules that initialise it |
 | `every_package_a_category_names_is_a_package_debian_has` | oracle | Every name has a `Version:` record in a real package index (`apt-cache show`), and none of them depends, recursively, on `xserver-xorg-core` — Debian's own dependency graph asked, so a Mesa package that started depending on the X server is found rather than shipped. Run by the `mechanism` stage |
@@ -443,9 +343,7 @@ The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `alsa-ucm-conf`, `wpasupplicant`, `bluez` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
-| `hardware:bluetooth/codec-sbc`, `-aptx`, `-ldac`, `-lc3`, `-opus` | L2 | Where `audio` is named too: PipeWire's Bluetooth plugin has each codec's module, `/usr/lib/x86_64-linux-gnu/spa-0.2/bluez5/libspa-codec-bluez5-<codec>.so`, a file (ME-14, DQ-21). Broken by the daemon's moving it aside |
-| `hardware:bluetooth/no-aac` | L2 | And none of AAC, whose encoder Debian does not build: the directory's listing, asked of `ls`, never of a shell. Left unbroken: a claim that something is not so |
+| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `alsa-ucm-conf`, `wpasupplicant` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
 | `hardware:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
 | `hardware:wifi/supplicant_callers` | L3 | A process of nobody's in the group `netdev` that calls the supplicant for its interfaces (`busctl`, under `setpriv`) is refused by the bus: `Call failed: Access denied`, on its standard error (the claim kind `command-refused`). The bus judges a caller's groups as the kernel gives them (`SO_PEERGROUPS`), so the policy for the group is what is asked. Broken by Debian's grant to `netdev` written back beside atomos's policy and the bus reloaded, where the call is answered; mended by its removal |
 
@@ -469,28 +367,6 @@ disturbed: a cable pulled on the WLAN's wire is the access point's uplink
 gone, and **the fault injection** is the access point itself off the air for
 a minute, after which the machine joins again within twenty seconds
 ([measurement 0064](../measurements/0064-a-radio-of-its-own.md)).
-
-**The Bluetooth scenario** is
-`a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairing_policy`:
-a machine with `bluetooth` and `audio` whose root loads the kernel's
-`hci_vhci` and starts BlueZ's emulator, `btvirt -l2` (from
-`bluez-test-tools`, a package of the test's and never the product's), and is
-asked: the daemon active under its drop-in and under its ceiling, both
-controllers powered and not discoverable, the controller's settings with
-Secure Connections and privacy and without discoverable or connectable, and
-nothing refused in the daemon's journal or the kernel's; the controller
-bondable exactly while an agent is registered, default or not; and the
-second controller, standing for a headset of no input and no output,
-paired by the first by Just Works over Secure Connections (link key type
-0x07), its keys kept
-([measurement 0161](../measurements/0161-bluetoothd-confined.md)). Then
-`atomos-bluetooth` itself, over the machine's system bus reached by SSH as
-`busctl --host` reaches it: the first controller made visible, the second,
-standing for a phone, pairs with it by numeric comparison, both showing the
-same digits; asking by Just Works it is never put to the person, and the
-bond the kernel takes for it is undone; and the invitation ends at its time.
-Last, a session's PipeWire is started as a person's, and BlueZ holds its
-A2DP and HFP endpoints.
 
 ## Pitfalls
 
@@ -607,8 +483,8 @@ machines:
 - [kernel](kernel.md) — the general firmware and the microcode every real machine
   gets without naming a category
 - [hardening](hardening.md) — which modules may load, and which never can
-- [The schema](../schema/README.md#hardware-in-six-words) — the categories as
+- [The schema](../schema/README.md#hardware-in-four-words) — the categories as
   the configuration sees them
 - [Decision 0015](../decisions/0015-coarse-driver-categories.md) — why coarse
-- [Decision 0226](../decisions/0226-bluetooth-pairs-only-at-the-person-s-word.md)
-  — Bluetooth's pairing agent and its consent
+- [Decision 0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md)
+  — why there is no Bluetooth

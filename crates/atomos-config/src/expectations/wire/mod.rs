@@ -533,6 +533,10 @@ fn check(check: &Check) -> Vec<String> {
         Check::ArcLimits { share } => vec!["arc-limits".to_owned(), share.to_string()],
         Check::SymlinkTargetEndsWith { path, suffix } => two("symlink-ends-with", path, suffix),
         Check::PathIs { path, kind } => two("path-is", path, kind.word()),
+        Check::PathAbsent { path } => vec!["path-absent".to_owned(), path.clone()],
+        Check::AddressFamilyUnsupported { family } => {
+            vec!["address-family-unsupported".to_owned(), family.to_string()]
+        }
         Check::FileMode { path, bits } => two("file-mode", path, &format!("{bits:o}")),
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
         Check::FileAcl { path, entry } => two("file-acl", path, entry),

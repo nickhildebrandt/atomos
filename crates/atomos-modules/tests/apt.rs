@@ -1301,7 +1301,9 @@ fn the_trigger_reads_the_switch(
 /// card's stored state with their links (M4.165); and the files no atomos
 /// machine runs, or whose work atomos does itself (the owner,
 /// D-20261226-1707) -- pppd's hooks and those of ifupdown, ifplugd and
-/// pm-utils with what only they run, wg-quick, networkd, systemd's System V
+/// pm-utils with what only they run, Bluetooth's part of network-manager
+/// and the Bluetooth controllers' firmware of each package that ships some
+/// (decision 0406), wg-quick, networkd, systemd's System V
 /// helper and its debug shell, the example scripts of the packages'
 /// documentation, the helpers no program calls, `pam_namespace`'s script
 /// and helper, man-db's cron jobs and reportbug's hooks -- for each pattern
@@ -1338,6 +1340,54 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("console-setup-linux", "/etc/init.d/console-setup.sh"),
     ("console-setup-linux", "/etc/init.d/keyboard-setup.sh"),
     ("dbus", "/etc/init.d/dbus"),
+    ("firmware-atheros", "/usr/lib/firmware/ar3k"),
+    (
+        "firmware-atheros",
+        "/usr/lib/firmware/ar3k/AthrBT_0x01020001.dfu",
+    ),
+    ("firmware-atheros", "/usr/lib/firmware/ath3k-1.fw"),
+    ("firmware-atheros", "/usr/lib/firmware/qca"),
+    (
+        "firmware-atheros",
+        "/usr/lib/firmware/qca/rampatch_00130300.bin",
+    ),
+    (
+        "firmware-iwlwifi",
+        "/usr/lib/firmware/intel/ibt-0040-0041.sfi",
+    ),
+    (
+        "firmware-mediatek",
+        "/usr/lib/firmware/mediatek/mt7925/BT_RAM_CODE_MT7925_1_1_hdr.bin",
+    ),
+    (
+        "firmware-mediatek",
+        "/usr/lib/firmware/mediatek/mt7622pr2h.bin",
+    ),
+    (
+        "firmware-mediatek",
+        "/usr/lib/firmware/mediatek/mt7668pr2h.bin",
+    ),
+    (
+        "firmware-misc-nonfree",
+        "/usr/lib/firmware/brcm/BCM-0bb4-0306.hcd",
+    ),
+    (
+        "firmware-misc-nonfree",
+        "/usr/lib/firmware/nxp/helper_uart_3000000.bin",
+    ),
+    (
+        "firmware-misc-nonfree",
+        "/usr/lib/firmware/nxp/uartuart8987_bt.bin",
+    ),
+    ("firmware-realtek", "/usr/lib/firmware/rtl_bt"),
+    (
+        "firmware-realtek",
+        "/usr/lib/firmware/rtl_bt/rtl8761b_fw.bin",
+    ),
+    (
+        "firmware-ti-connectivity",
+        "/usr/lib/firmware/ti-connectivity/TIInit_6.2.31.bts",
+    ),
     (
         "groff-base",
         "/usr/share/groff/1.23.0/font/devps/generate/afmname",
@@ -1358,6 +1408,10 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("man-db", "/etc/cron.weekly/man-db"),
     ("mawk", "/usr/share/doc/mawk/examples/primes.awk"),
     ("network-manager", "/usr/libexec/nm-dispatcher"),
+    (
+        "network-manager",
+        "/usr/lib/x86_64-linux-gnu/NetworkManager/1.52.1/libnm-device-plugin-bluetooth.so",
+    ),
     (
         "network-manager",
         "/usr/lib/systemd/system/NetworkManager-dispatcher.service",
@@ -1427,6 +1481,50 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("x11-common", "/etc/X11/Xsession"),
 ];
 
+/// Firmware a Wi-Fi driver names that dpkg must unpack beside the
+/// Bluetooth controllers' it leaves out (decision 0406, the coordinator's
+/// ruling of 2026-12-27): of every package of [`LEFT_OUT`]'s firmware and
+/// the two of Wi-Fi firmware with none of Bluetooth's, a file each,
+/// the combined chips' among them -- the `MT7663`'s patch, which its
+/// Wi-Fi and its Bluetooth both load, Marvell's combined firmware, and
+/// libertas' name of `SD8688`'s, a link to the file under `mrvl/`.
+const KEPT: &[(&str, &str)] = &[
+    (
+        "firmware-atheros",
+        "/usr/lib/firmware/ath10k/QCA6174/hw3.0/firmware-6.bin",
+    ),
+    (
+        "firmware-brcm80211",
+        "/usr/lib/firmware/brcm/brcmfmac43241b0-sdio.bin",
+    ),
+    (
+        "firmware-iwlwifi",
+        "/usr/lib/firmware/iwlwifi-so-a0-gf-a0-89.ucode",
+    ),
+    ("firmware-libertas", "/usr/lib/firmware/libertas/sd8688.bin"),
+    ("firmware-libertas", "/usr/lib/firmware/mrvl/sd8688.bin"),
+    (
+        "firmware-libertas",
+        "/usr/lib/firmware/mrvl/sdsd8997_combo_v4.bin",
+    ),
+    (
+        "firmware-mediatek",
+        "/usr/lib/firmware/mediatek/mt7663pr2h.bin",
+    ),
+    (
+        "firmware-mediatek",
+        "/usr/lib/firmware/mediatek/mt7925/WIFI_RAM_CODE_MT7925_1_1.bin",
+    ),
+    (
+        "firmware-realtek",
+        "/usr/lib/firmware/rtw89/rtw8852b_fw-1.bin",
+    ),
+    (
+        "firmware-ti-connectivity",
+        "/usr/lib/firmware/ti-connectivity/wl18xx-fw-4.bin",
+    ),
+];
+
 /// Whether dpkg's `status` says `package` is installed and nothing of it
 /// left to do.
 fn dpkg_finished(status: &str, package: &str) -> bool {
@@ -1440,8 +1538,8 @@ fn dpkg_finished(status: &str, package: &str) -> bool {
     })
 }
 
-/// Verifies: REQ-IMAGE-342, REQ-IMAGE-346, REQ-BUILD-718. Technique:
-/// partition. Oracle: reference.
+/// Verifies: REQ-IMAGE-342, REQ-IMAGE-346, REQ-BUILD-718,
+/// REQ-PERIPHERAL-133. Technique: partition. Oracle: reference.
 ///
 /// What dpkg's filters keep out of packages that stay -- the scripts no
 /// atomos machine runs (the owner, D-20261223-0745), each a conffile of its
@@ -1449,11 +1547,13 @@ fn dpkg_finished(status: &str, package: &str) -> bool {
 /// rule replaces (M4.165), NetworkManager's script runner, whose work
 /// atomos does itself (the owner, 2026-12-26 17:07), and the other files
 /// no machine runs or whose work atomos does itself (D-20261226-1707) --
-/// each file of [`LEFT_OUT`], its package installed by real dpkg into the
-/// root: each package dpkg finished, its list names the file, the filters
-/// dpkg read leave the file out, and the package's files in the image are
-/// exactly those its list names less those the filters leave out (dpkg
-/// lists a file it filtered).
+/// each file of [`LEFT_OUT`], and the Wi-Fi firmware of [`KEPT`] beside
+/// the Bluetooth controllers' (decision 0406), its package installed by
+/// real dpkg into the root: each package dpkg finished, its list names the
+/// file, the filters dpkg read leave a file of [`LEFT_OUT`] out and keep
+/// one of [`KEPT`], and the package's files in the image are exactly those
+/// its list names less those the filters leave out (dpkg lists a file it
+/// filtered).
 ///
 /// The oracle is dpkg(1), the last matching filter deciding by fnmatch(3)
 /// with no flags, for the packages dpkg unpacks. The root's packages,
@@ -1477,9 +1577,11 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
         String::from_utf8_lossy(root.read("/var/lib/dpkg/status").unwrap_or_default()).into_owned();
     let mut asked: Vec<&str> = LEFT_OUT
         .iter()
+        .chain(KEPT)
         .map(|(package, _)| *package)
         .filter(|package| !dpkg_finished(&in_the_root, package))
         .collect();
+    asked.sort_unstable();
     asked.dedup();
     let tree = match install_of(entries, sandbox, &asked) {
         Ok(tree) => tree,
@@ -1510,8 +1612,12 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
     };
     let status = text("/var/lib/dpkg/status");
     let apparmor = what_of_apparmor_is_kept(&tree, &text);
+    let rows = LEFT_OUT
+        .iter()
+        .map(|row| (row, true))
+        .chain(KEPT.iter().map(|row| (row, false)));
     std::iter::once(apparmor)
-        .chain(LEFT_OUT.iter().map(|&(package, file)| {
+        .chain(rows.map(|(&(package, file), out)| {
             let finished = dpkg_finished(&status, package);
             // A package of one architecture keeps its list under its name, one
             // that may be installed for several under its name and architecture.
@@ -1543,12 +1649,13 @@ fn what_dpkg_leaves_out_of_packages_that_stay(
             (
                 format!(
                     "dpkg finished {package} ({finished}), and the image holds of its {} listed \
-                 paths exactly the {} its filters keep, {file} not among them (held though \
-                 left out: {unkept:?}; kept though not held: {absent:?})",
+                 paths exactly the {} its filters keep, {file} {} (held though left out: \
+                 {unkept:?}; kept though not held: {absent:?})",
                     listed.len(),
-                    kept.len()
+                    kept.len(),
+                    if out { "not among them" } else { "among them" },
                 ),
-                finished && listed.contains(&file) && left_out(file) && present == kept,
+                finished && listed.contains(&file) && left_out(file) == out && present == kept,
             )
         }))
         .collect()
@@ -1610,6 +1717,198 @@ fn what_of_apparmor_is_kept(
         ),
         !listed.is_empty() && sorted == wanted,
     )
+}
+
+/// The packages of firmware a Wi-Fi card may need, every one a `wifi`
+/// image installs (`atomos_modules::drivers`), and the general firmware a
+/// consenting project's image installs beside them (`atomos_modules::kernel`).
+const WI_FI_FIRMWARE: &[&str] = &[
+    "firmware-atheros",
+    "firmware-brcm80211",
+    "firmware-iwlwifi",
+    "firmware-libertas",
+    "firmware-mediatek",
+    "firmware-misc-nonfree",
+    "firmware-realtek",
+    "firmware-ti-connectivity",
+];
+
+/// Where the kernel looks for firmware, and Debian's packages lay it.
+const FIRMWARE: &str = "/usr/lib/firmware";
+
+/// Verifies: REQ-PERIPHERAL-133. Technique: exhaustive. Oracle: reference
+/// -- Debian's kernel, the one every image installs, and each of its Wi-Fi
+/// drivers' own word of the firmware it may load (its `.modinfo`'s
+/// `firmware`, `MODULE_FIRMWARE`, what `modinfo -F firmware` prints),
+/// with real dpkg (decision 0406, the coordinator's ruling of 2026-12-27):
+/// the kernel's package and [`WI_FI_FIRMWARE`] installed into the root,
+/// no firmware a Wi-Fi driver names is a path dpkg's filters leave out,
+/// and every such file a package of them ships -- a link and what it leads
+/// to alike -- is in the image. A name may be a pattern
+/// (`ath11k/WCN6855/hw2.0/*`): no file of the packages it matches is left
+/// out, and every one is in the image.
+fn what_the_wi_fi_drivers_find(
+    entries: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+) -> Vec<(String, bool)> {
+    let mut asked = vec!["linux-image-amd64"];
+    asked.extend(WI_FI_FIRMWARE);
+    let tree = match install_of(entries.clone(), sandbox, &asked) {
+        Ok(tree) => tree,
+        Err(error) => {
+            return vec![(
+                format!("installing {}: {}", asked.join(", "), said(&error)),
+                false,
+            )];
+        }
+    };
+    let (drivers, named) = match firmware_named(&tree) {
+        Ok(named) => named,
+        Err(why) => return vec![(why, false)],
+    };
+    let text =
+        |path: &str| String::from_utf8_lossy(tree.read(path).unwrap_or_default()).into_owned();
+    // What the firmware packages ship, by dpkg's lists.
+    let shipped: Vec<String> = WI_FI_FIRMWARE
+        .iter()
+        .flat_map(|package| {
+            text(&format!("/var/lib/dpkg/info/{package}.list"))
+                .lines()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let mut taken = Vec::new();
+    let mut missing = Vec::new();
+    for (driver, file) in &named {
+        // A pattern is judged by the files it matches that a package ships;
+        // a name, whether shipped or not.
+        let (left_out, matched): (bool, Vec<&String>) = if file.contains(['*', '?']) {
+            let matched: Vec<&String> = shipped
+                .iter()
+                .filter(|path| fnmatch(file.as_bytes(), path.as_bytes()))
+                .collect();
+            (
+                matched
+                    .iter()
+                    .any(|path| atomos_modules::apt::left_out(path)),
+                matched,
+            )
+        } else {
+            (
+                atomos_modules::apt::left_out(file),
+                shipped.iter().filter(|path| *path == file).collect(),
+            )
+        };
+        if left_out {
+            taken.push(format!("{file} ({driver})"));
+        }
+        missing.extend(
+            matched
+                .into_iter()
+                .filter(|path| !found_by_the_loader(&tree, path))
+                .map(|path| format!("{path} ({driver})")),
+        );
+    }
+    let found = named
+        .iter()
+        .filter(|(_, file)| shipped.contains(file))
+        .count();
+    vec![
+        (
+            format!(
+                "the kernel's {drivers} Wi-Fi drivers name {} firmware files, Intel's among \
+                 them, and the firmware packages ship {found} of them",
+                named.len()
+            ),
+            drivers > 100
+                && found > 100
+                && named
+                    .iter()
+                    .any(|(_, file)| file.starts_with(&format!("{FIRMWARE}/iwlwifi-"))),
+        ),
+        (
+            format!("no firmware a Wi-Fi driver names is left out by dpkg's filters: {taken:?}"),
+            taken.is_empty(),
+        ),
+        (
+            format!(
+                "every firmware file a Wi-Fi driver names that a package ships is in the image: \
+                 {missing:?}"
+            ),
+            missing.is_empty(),
+        ),
+    ]
+}
+
+/// The most a module is read at once decompressed: twice the largest in
+/// Debian's kernel today, `amdgpu`'s 36 MiB, rounded up, as the kernel
+/// module's own bound.
+const LARGEST_MODULE: u64 = 128 << 20;
+
+/// How many Wi-Fi drivers the kernel installed in `tree` has, and each
+/// firmware file one names, beside the driver's path: what its `.modinfo`
+/// says, read by the one reader of it.
+fn firmware_named(
+    tree: &atomos_modulekit::rootfs::Rootfs,
+) -> Result<(usize, Vec<(String, String)>), String> {
+    let mut named = Vec::new();
+    let mut drivers = 0;
+    for path in tree.entries().keys().filter(|path| {
+        path.starts_with("usr/lib/modules/") && path.contains("/kernel/drivers/net/wireless/")
+    }) {
+        let Some(bytes) = tree.read(&format!("/{path}")) else {
+            continue;
+        };
+        // An xz stream, as Kbuild compresses Debian's modules, told by its
+        // first bytes, through the one decoder, bounded.
+        let object = if atomos_archive_decoder::Encoding::of(bytes)
+            == Some(atomos_archive_decoder::Encoding::Xz)
+        {
+            let bounds = atomos_archive_decoder::Bounds {
+                expanded_bytes: LARGEST_MODULE,
+                memory_bytes: atomos_archive_decoder::PRESET_MEMORY,
+            };
+            atomos_archive_decoder::decode(atomos_archive_methods::Xz::default(), bytes, bounds)
+                .map_err(|error| format!("/{path}: {}", atomos_error::said(&error)))?
+        } else {
+            bytes.to_vec()
+        };
+        let modinfo = atomos_kernel_modules::modinfo::read(&object)
+            .map_err(|error| format!("/{path}: {}", atomos_error::said(&error)))?;
+        drivers += 1;
+        named.extend(
+            modinfo
+                .firmware
+                .into_iter()
+                .map(|file| (path.clone(), format!("{FIRMWARE}/{file}"))),
+        );
+    }
+    Ok((drivers, named))
+}
+
+/// Whether `path` is in `tree` as the kernel's loader finds it: a file
+/// where it is, a link where what it leads to is too.
+fn found_by_the_loader(tree: &atomos_modulekit::rootfs::Rootfs, path: &str) -> bool {
+    match tree.entry(path).map(|entry| &entry.content) {
+        Some(atomos_modulekit::rootfs::Content::Symlink(target)) => {
+            let at = std::path::Path::new(path)
+                .parent()
+                .unwrap_or(std::path::Path::new("/"))
+                .join(target);
+            let mut whole = std::path::PathBuf::new();
+            for part in at.components() {
+                if part == std::path::Component::ParentDir {
+                    whole.pop();
+                } else {
+                    whole.push(part);
+                }
+            }
+            tree.entry(&whole.to_string_lossy()).is_some()
+        }
+        Some(_) => true,
+        None => false,
+    }
 }
 
 /// `fnmatch(3)` with no flags, as dpkg matches its filters: `*` any run of
@@ -1994,7 +2293,7 @@ fn run() -> ExitCode {
     let for_answers = base_entries.clone();
     let for_filters = base_entries.clone();
     let for_policies = base_entries.clone();
-    let for_left_out = base_entries.clone();
+    let for_out = base_entries.clone();
     let for_openssl = base_entries.clone();
     let Some(again) = laid_or_said(
         install_again(base_entries, &given),
@@ -2027,10 +2326,8 @@ fn run() -> ExitCode {
         .chain(who_the_answers_say(for_answers, &sandbox))
         .chain(what_dpkg_unpacks(&base, for_filters, &given))
         .chain(whose_policy_names_the_supplicant(for_policies, &given))
-        .chain(what_dpkg_leaves_out_of_packages_that_stay(
-            for_left_out,
-            &given,
-        ))
+        .chain(what_the_wi_fi_drivers_find(&for_out, &given))
+        .chain(what_dpkg_leaves_out_of_packages_that_stay(for_out, &given))
         .chain(whose_openssl_configuration(for_openssl, &given))
     {
         check(&claim, ok);

@@ -193,44 +193,6 @@ fn shipped(unit: &str, service: &str, install: &str) -> String {
     )
 }
 
-/// Each unit of a Debian package that keeps a place of the state model
-/// (`atomos_config::state::PLACES`), by its package: laid as dpkg is handed
-/// the package ([`installed_into`]), never in the tree before, since the
-/// image's audit judges every such unit it finds as the place's keeper --
-/// as a real image has it only where the package is. Its `[Service]` lines
-/// and its `[Install]` section as Debian 13's package has them.
-const INSTALLED_UNITS: &[(&str, &str, &str, &str)] = &[(
-    "bluez",
-    "bluetooth.service",
-    "StateDirectory=bluetooth\nStateDirectoryMode=0700\n",
-    "WantedBy=bluetooth.target\nAlias=dbus-org.bluez.service",
-)];
-
-/// The units of [`INSTALLED_UNITS`] of each package in `packages`, laid into
-/// `image` as dpkg would unpack them.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
-)]
-pub(crate) fn installed_into(image: &mut Rootfs, packages: &[String]) {
-    for (package, unit, service, install) in INSTALLED_UNITS {
-        if packages.iter().any(|name| name == package) {
-            image
-                .undergo(
-                    &[],
-                    vec![(
-                        format!("{UNITS}{unit}"),
-                        atomos_modulekit::rootfs::Entry::file(
-                            shipped(unit, service, install),
-                            0o644,
-                        ),
-                    )],
-                )
-                .expect("a unit's file the tree can hold");
-        }
-    }
-}
-
 /// Each unit of a Debian package a module runs: the account it runs as, and
 /// its `[Install]` section, as Debian 13's package has them (read from a
 /// built image's root, 2026-12-23).

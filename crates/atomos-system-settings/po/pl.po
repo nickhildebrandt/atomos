@@ -41,17 +41,8 @@ msgstr "Sieć"
 msgid "Control how you connect to the Internet"
 msgstr "Sterowanie sposobem łączenia z Internetem"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Sieć;Sieci;IP;LAN;Kabel;Pośrednik;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Włączanie Bluetooth i łączenie z urządzeniami"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "udostępnianie;udostępnij;udostępniaj;współdzielenie;wysyłanie;wyślij;odbieranie;odbierz;odbiór;przesyłanie;prześlij;pliki;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Sieć;Sieci;IP;LAN;Kabel;Pośrednik;Proxy;WAN;Broadband;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Ekrany"
@@ -70,8 +61,8 @@ msgstr "Dźwięk"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Zmiana poziomu głośności, wejść i wyjść dźwięku oraz zdarzeń dźwiękowych"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Karta;Mikrofon;Głośność;Oddalenie;Przenikanie;Zanikanie;Balans;Bluetooth;Headset;Słuchawki;Głośniki;Audio;Wyjście;Wejście;Efekty;Alarmy;Odtwarzanie;Nagrywanie;Mono;Stereo;Surround;Dookolny;PCM;S/PDIF;HDMI;DTS;Dolby;Digital;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Karta;Mikrofon;Głośność;Oddalenie;Przenikanie;Zanikanie;Balans;Headset;Słuchawki;Głośniki;Audio;Wyjście;Wejście;Efekty;Alarmy;Odtwarzanie;Nagrywanie;Mono;Stereo;Surround;Dookolny;PCM;S/PDIF;HDMI;DTS;Dolby;Digital;"
 
 msgid "Power"
 msgstr "Zasilanie"
@@ -80,7 +71,7 @@ msgid "View your battery status and change power saving settings"
 msgstr "Wyświetlanie stanu naładowania baterii i zmiana ustawień oszczędzania energii"
 
 msgid "Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;"
-msgstr "Zasilanie;Energia;Prąd;Oszczędzanie;Uśpienie;Wstrzymanie;Hibernacja;Uśpij;Wyłącz;Wstrzymaj;Hibernuj;Akumulator;Bateria;Jasność;Przygaszenie;Wygaszenie;Monitor;DPMS;Bezczynność;Nieaktywność;Wi-Fi;Wifi;Bluetooth;Bezprzewodowe;Wireless;"
+msgstr "Zasilanie;Energia;Prąd;Oszczędzanie;Uśpienie;Wstrzymanie;Hibernacja;Uśpij;Wyłącz;Wstrzymaj;Hibernuj;Akumulator;Bateria;Jasność;Przygaszenie;Wygaszenie;Monitor;DPMS;Bezczynność;Nieaktywność;Wi-Fi;Wifi;Bezprzewodowe;Wireless;"
 
 msgid "Keyboard"
 msgstr "Klawiatura"
@@ -443,36 +434,6 @@ msgstr "_Nazwa"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Set by the system configuration or the organisation's identity service"
 msgstr "Ustawione przez konfigurację systemu lub usługę tożsamości organizacji"
-
-msgid "No Bluetooth Found"
-msgstr "Nie odnaleziono adapterów Bluetooth"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Należy podłączyć adapter, aby używać Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth jest wyłączony"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Turn on to connect devices"
-msgstr "Należy włączyć, aby łączyć urządzenia"
-
-msgid "Devices"
-msgstr "Urządzenia"
-
-# Taken from GNOME's gnome-bluetooth catalogue (main, f8874cf1a4d9).
-msgid "Searching for devices…"
-msgstr "Wyszukiwanie urządzeń…"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr "Rozłączone"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
-msgstr "Nieskonfigurowane"
 
 msgid "Style"
 msgstr "Styl"

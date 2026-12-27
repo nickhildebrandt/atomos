@@ -26,6 +26,8 @@ impl Errno {
     pub const ADDRINUSE: Self = Self(libc::EADDRINUSE);
     /// `EADDRNOTAVAIL`: the address is none of this machine's.
     pub const ADDRNOTAVAIL: Self = Self(libc::EADDRNOTAVAIL);
+    /// `EAFNOSUPPORT`: an address family the kernel has no protocol for.
+    pub const AFNOSUPPORT: Self = Self(libc::EAFNOSUPPORT);
     /// `EAGAIN`: nothing now; try again.
     pub const AGAIN: Self = Self(libc::EAGAIN);
     /// `EBADF`: not an open descriptor, or not open for this.
@@ -491,6 +493,7 @@ mod tests {
             (Errno::BADFD, kernel::EBADFD),
             (Errno::ADDRNOTAVAIL, kernel::EADDRNOTAVAIL),
             (Errno::ADDRINUSE, kernel::EADDRINUSE),
+            (Errno::AFNOSUPPORT, kernel::EAFNOSUPPORT),
             (Errno::AGAIN, kernel::EAGAIN),
             (Errno::BADF, kernel::EBADF),
             (Errno::BUSY, kernel::EBUSY),

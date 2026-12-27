@@ -197,7 +197,7 @@ refused.
 ### The blocklist
 
 The kernel holds it: one word of its command line, `module_blacklist=`, every
-name the list holds, apart by commas, as Kbuild spells a module's name (with
+name the list refuses, apart by commas, as Kbuild spells a module's name (with
 `_` where a file's name has `-`). The kernel reads it once, as it boots, into a
 parameter nobody can change while it runs, and compares every module's name
 with it before anything of the module runs, right after the signature is
@@ -213,7 +213,13 @@ is refused alike, and no program runs for it. kmod's
 refusal (`modprobe.d(5)`) and stopped nothing that did not ask `modprobe`.
 
 Every module that depends on a blocked one is named in its own right, so each
-is refused by its own name. The word is some 690 bytes of the line; the whole
+is refused by its own name -- but where a category's every other module needs
+one of it, as each of Bluetooth's needs the stack, `bluetooth`: that one alone
+is on the line, and the rest are left out of the image and refused with it, as
+the kernel loads no module whose symbols are not there (`simplify_symbols()`,
+"Unknown symbol"). Bluetooth's 28 others would take some 230 bytes of a line every
+word of the image shares; `atomos-modules`' oracle proves against the kernel's
+own `modules.dep` that each needs the one named. The word is some 700 bytes of the line; the whole
 line, a test image's longest and atomos Setup's profile included, stays under
 the 2,047 bytes an x86-64 kernel takes (`COMMAND_LINE_SIZE`,
 `arch/x86/include/asm/setup.h`, held by `deliver`'s tests).
@@ -232,6 +238,7 @@ M4.144).
 | Old and exotic filesystems | `cramfs`, `freevxfs`, `jffs2`, `hfs`, `hfsplus`, `gfs2`, and `adfs`, `affs`, `befs`, `bfs`, `efs`, `hpfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `romfs`, `sysv`, `ufs` |
 | A test driver | `vivid`, a virtual video device that has been the way in for more than one privilege escalation |
 | The iSCSI initiator | `scsi_transport_iscsi`, `libiscsi`, `libiscsi_tcp`, `iscsi_tcp`, and the adapters that offload it: `libcxgbi`, `cxgb3i`, `cxgb4i`, `bnx2i`, `qedi`, `be2iscsi`, `qla4xxx`, `ib_iser`. No atomos machine attaches iSCSI storage, and a disk an iSCSI target announces hands udev words that systemd before 261 passes on unchecked to start units as root -- the workaround of GHSA-m8q3-73v4-wvg7 ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)) |
+| Bluetooth ([decision 0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md)) | `bluetooth` and everything built on it: `bnep`, `hidp`, `rfcomm`, `bluetooth_6lowpan`, the kernel's virtual controller `hci_vhci`, and every controller's driver with the vendors' helpers -- `btusb`, `btintel`, `btintel_pcie`, `btbcm`, `btrtl`, `btmtk`, `btmtkuart`, `btqca`, `btrsi`, `btmrvl`, `btmrvl_sdio`, `btsdio`, `hci_uart`, `hci_nokia`, `ath3k`, `bcm203x`, `bfusb`, `bpa10x`, `bluecard_cs`, `bt3c_cs`, `dtl1_cs`. And Redpine's Wi-Fi, `rsi_91x` and `rsi_usb`, which Debian builds to need `btrsi` (`CONFIG_RSI_COEX`): every other Wi-Fi driver, a combined chip's included, needs nothing of Bluetooth's. Atomos 1.0 has no Bluetooth, for its security (the owner, 2026-12-27) |
 
 The names are the Debian kernel's own. The full list is
 `atomos_config::expectations::blocklist::BLOCKED`, in the crate
@@ -1011,8 +1018,8 @@ Not taken, each with its reason:
 | `hardening:kernel/command_line` | L2 | Every word above is the last of its name on `/proc/cmdline`, its quotes taken off as the kernel takes them, read by `sh` word by word | The kernel was given the image's hardening, and nothing after it took a word of it back ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)). The one claim that reads the line, beside those that ask what the kernel made of each word -- and the only one of `randomize_kstack_offset=on`, `hardened_usercopy=1` and `efi=disable_early_pci_dma` on a running machine. A quoted value that holds a word of the image's fails it: the safe side of a reading by words |
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:kernel/kfence_deferrable` | L2 | `/sys/module/kfence/parameters/deferrable` is `Y` | KFENCE takes its sample while the processor is awake anyway, and wakes no idle one for it. Set at boot alone, so not broken on a running machine |
-| `hardening:modules/blocked` | L2 | `/sys/module/kernel/parameters/module_blacklist` (root's alone to read) is the whole list, each name as Kbuild spells it | The kernel refuses every blocked module by its name. Set as it boots alone, so not broken on a running machine; the testkit's guest boots without the word and loads the module (below) |
-| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers`, `/iscsi` | L2 | No file of `dccp`, `firewire-core`, `hfsplus`, `vivid` or `iscsi_tcp` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
+| `hardening:modules/blocked` | L2 | `/sys/module/kernel/parameters/module_blacklist` (root's alone to read) is every name the list refuses, each as Kbuild spells it | The kernel refuses every blocked module by its name. Set as it boots alone, so not broken on a running machine; the testkit's guest boots without the word and loads the module (below) |
+| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers`, `/iscsi`, `/bluetooth` | L2 | No file of `dccp`, `firewire-core`, `hfsplus`, `vivid`, `iscsi_tcp` or `bluetooth` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, in the tree or built in | Leaving the blocked modules out broke nothing |
 | `hardening:filesystems/udf_read_only` | L3 | The daemon writes an image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 bridge, its partition read-only, `autorun.inf` and a `sources/install.wim` of 5 GiB less 8 KiB, sparse -- to the directory the claim names, `/run`, and `mount --read-write -t udf -o loop` it: refused as write-protected. `mount --read-only`: mounted as `udf`, `ro` in `mountinfo`, the ISO 9660 note not shown, `autorun.inf` as written, `install.wim` of its size, nought at its start and its last block past 4 GiB as written. Unmounted -- every mount left there undone, the kernel's table read for it -- and the files taken away. Broken by a `blacklist udf` line in `modprobe.d`, which the mount's request for the alias `fs-udf` meets with no module and no program run, and the driver taken out | The kernel loads UDF, mounts it read-only and refuses a read-only medium read and written |
 | `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine whose `packages` name `udisks2` -- claimed there, at that line, and on no other; what udisks does with it is measurement 0153's and the module's test's |
@@ -1026,6 +1033,8 @@ Not taken, each with its reason:
 | `hardening:consoles/rescue` | L3 | `systemctl show --property=ExecStart rescue.service` holds `argv[]=/usr/lib/atomos/atomos-init rescue ;` | rescue mode alike, broken and mended alike |
 | `hardening:unit_masked/debug-shell.service` | L2 | `systemctl show --property=LoadState` says `LoadState=masked` | Nothing starts the debug shell, a device's `SYSTEMD_WANTS` among them. Broken by `systemctl unmask`, mended by `systemctl mask` |
 | `hardening:credentials_refused/<unit>`, each of systemd 257's units that imports credentials and an image carries | L2 | `systemctl show --property=ImportCredential --property=LoadState` of the unit says `ImportCredential=` with nothing after it and `LoadState=loaded`: a name systemd has no unit of answers `not-found`, and holds nothing | The unit imports none of the credentials the machine was handed. Broken by a runtime drop-in that imports one glob again |
+| `hardening:bluetooth/no_socket` | L2 | `socket(2)` of `AF_BLUETOOTH` answers `EAFNOSUPPORT` (`address-family-unsupported`), asked by the daemon outside any system call filter, which would answer the same | No Bluetooth socket, whoever asks ([decision 0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md)). Unbreakable on a running machine -- nothing that would make it untrue is in the image or loadable --, shown able to fail by atomos-testkit's QEMU guest booted without the blocklist's word, where Debian's signed `bluetooth` loads and the family opens |
+| `hardening:bluetooth/no_controller` | L2 | `/sys/class/bluetooth`, the class the stack registers as it loads, is not there (`path-absent`) | No Bluetooth controller driven, whatever adapter the machine has: its device is there and no driver holds it ([decision 0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md)). Unbreakable on a running machine, shown able to fail by the same guest, where the kernel's virtual controller is driven |
 | `hardening:importer_not_shipped/systemd-network-generator.service`, `/systemd-networkd.service` | L2 | `systemctl show --property=LoadState` of the unit says `LoadState=not-found` | networkd and its generator, which would import `network.*`, are not in the image (`CREDENTIAL_IMPORTS_NOT_SHIPPED`; decision 0337, its note of 2026-12-26). Broken by a unit of the name that imports it, added in `/etc/systemd/system`, and taken away again |
 | `hardening:varlink_for_root/systemd-creds.socket`, `/systemd-hostnamed.socket` | L2 | The socket's file is mode `0600` | Only root opens the two Varlink sockets until systemd 261 (GHSA-5rm9-cc37-35gq). Broken by its mode flipped |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | systemd knows no such unit (`systemctl show -P LoadState` says `not-found`) -- it went with the package tooling (Q-402) -- or `systemctl is-enabled <unit>` says `disabled`, where the image keeps its tooling. Broken by the timer enabled: the package's, or one put in `/etc/systemd/system` where there is none | Nothing periodic tries to administer a machine that is updated by being replaced |
@@ -1078,21 +1087,31 @@ list of signatures: 46, in udisks's lower case, every filesystem udisks has
 lists of among them. What udisks itself does with the file is measurement
 0153's.
 
-The blocklist's own tests are `atomos-config`'s: every name of the list on
-the command line once, as the kernel spells it, the word the one of its name
+The blocklist's own tests are `atomos-config`'s: every name the list refuses
+on the command line once, as the kernel spells it, the word the one of its name
 on the line; and a property test holding the kernel's comparison, modelled
 on `blacklisted()`, to the list -- a module of any name, spelt with dashes or
-underscores, is refused exactly when the list blocks it. `deliver`'s tests
+underscores, is refused by name exactly when the list refuses it. `deliver`'s tests
 hold every line an image or its test image boots with, measured or not,
 under the kernel's `COMMAND_LINE_SIZE`.
 
 The **oracle** --
 `debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted`,
-run by the `mechanism` stage on a Debian kernel -- asks the two things a test
+run by the `mechanism` stage -- reads the kernel every image installs, the
+package `linux-image-amd64` depends on, from Debian's archive, laid whole
+(dpkg's filters would leave out the very modules it judges) with its
+`modules.dep` made by Debian's own `depmod`, pinned; not the build
+machine's kernel, whose cloud flavour carries no Bluetooth or Wi-Fi
+module. It refuses a kernel that carries none of the modules of a category
+whose modules need others, so that it never passes having judged nothing
+(its breaker,
+`a_kernel_that_carries_none_of_a_category_s_modules_is_refused_by_the_oracle`,
+a tree of two files with no Bluetooth module). It asks the two things a test
 of our own cannot: from the kernel's own `modules.builtin`, that no blocked
 module is built in, where the kernel's refusal by name never meets it; and
 from its `modules.dep`, that nothing depending on a blocked module was left
-out. A driver Debian adds next year that needs `firewire-core` is found there
+out, and that each a category leaves off the command line needs one it
+refuses there. A driver Debian adds next year that needs `firewire-core` is found there
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)).
 
 The **QEMU test** --

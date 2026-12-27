@@ -25,7 +25,9 @@ table](../schema/fields.md)
 > compile. Develop's own keys since -- a workload's `minimum_replicas` and
 > `maximum_replicas` (decision 0431), the supplier's `security_documents`
 > of a copy and of a workload, the hardware `nvidia_graphics` and
-> `bluetooth` -- are described from the code that reads them.
+> `bluetooth` -- are described from the code that reads them (`bluetooth`
+> no longer once bluetoothout was laid: it left the categories, decision
+> 0406).
 
 ## Context
 

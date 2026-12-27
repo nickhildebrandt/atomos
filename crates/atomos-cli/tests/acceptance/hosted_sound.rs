@@ -30,12 +30,7 @@
 //! - the `default` metadata the daemon itself holds, as PipeWire's own
 //!   `minimal.conf` makes it, left once WirePlumber is gone and written;
 //! - the daemon's memory with the card hosted, beside the daemon's and
-//!   WirePlumber's before; and the sound services' journal;
-//! - and on a machine with two virtual Bluetooth controllers (the machine
-//!   of `bluetooth.rs`, its one boot tested here as that module tests its
-//!   own), BlueZ's enumerator (`api.bluez5.enum.dbus`) hosted by the
-//!   daemon the same way, BlueZ holding the daemon's endpoints; and what
-//!   PipeWire's Bluetooth plugin holds of its own, looked at once.
+//!   WirePlumber's before; and the sound services' journal.
 //!
 //! The daemon's graph is read as it changes: one `pw-dump --monitor` over
 //! one login, each of its listings read as it comes, so every wait ends at
@@ -50,24 +45,19 @@
 use std::collections::BTreeMap;
 use std::io::{BufReader, Read};
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::Child;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;
 
 use atomos_json::Value;
 use atomos_qemu::machine;
 use atomos_qemu::monitor::Qmp;
-use atomos_testkit::qemu::{beside, workspace};
+use atomos_testkit::qemu::beside;
 use atomos_testkit::timeout::Timeout;
 use serde::Deserialize;
 
 use super::alarms::{Desktop, a_desktop_with};
-use super::bluetooth::{
-    ENDPOINTS_AWAITED, a_machine_with_bluetooth, asked_with_controllers, within_a_start,
-    words_after,
-};
 use super::desktop::its_hardware;
-use super::login::{HeldLogin, logged_in_as, ssh_as};
 use super::media::{PLAYBACK, the_card_is_the_default, the_sound_services_journal, tone};
 use super::pooled::a_crate_s_tests;
 
@@ -1778,216 +1768,4 @@ fn journal_refuses_nothing(desktop: &Desktop, from: usize) {
         "the confinement refused the daemon something:\n{}",
         refused.join("\n")
     );
-}
-
-/// `ada`'s PipeWire started alone, WirePlumber kept from starting, and the
-/// first controller's service UUIDs read: the control -- none of PipeWire's
-/// Bluetooth endpoints. Run by root: her sound stack's units are the
-/// system's manager's, and WirePlumber's is held by a drop-in of the
-/// test's own whose condition never holds, as [`without_wireplumber`]
-/// holds it -- a mask under /run would lie beneath the unit's own file
-/// under /etc.
-const PIPEWIRE_ALONE: &str = "\
-uid=$(id -u ada)
-mkdir -p /run/systemd/system/wireplumber@$uid.service.d
-printf '[Unit]\\nConditionPathExists=/run/atomos-test-wireplumber-wanted\\n' \\
-  > /run/systemd/system/wireplumber@$uid.service.d/95-atomos-test-held.conf
-systemctl daemon-reload 2>&1
-systemctl stop wireplumber@$uid.service 2>&1
-systemctl start pipewire@$uid.service 2>&1
-echo pipewire: $(systemctl show -P ActiveState pipewire@$uid.service)
-echo wireplumber: $(systemctl show -P ActiveState wireplumber@$uid.service)
-echo uuids: $(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
-";
-
-/// The sound services' states -- ada's units of the system's manager --,
-/// once PipeWire's endpoints are awaited ([`ENDPOINTS_AWAITED`], as
-/// `bluetooth.rs` awaits them).
-const STATES: &str = "\
-echo pipewire: $(systemctl show -P ActiveState pipewire@$(id -u).service)
-echo wireplumber: $(systemctl show -P ActiveState wireplumber@$(id -u).service)
-";
-
-/// The UUIDs of the services PipeWire's endpoints give the controller,
-/// with what each is.
-const ENDPOINT_UUIDS: [(&str, &str); 3] = [
-    ("0000110a", "A2DP's source"),
-    ("0000110b", "A2DP's sink"),
-    ("0000111f", "HFP's audio gateway"),
-];
-
-/// Bluetooth's enumerator hosted by PipeWire's own daemon, with no session
-/// manager (roadmap M22.619): on a machine with two virtual controllers,
-/// in one login of `ada`'s held throughout -- so that her service manager,
-/// WirePlumber's mask with it, outlives every step --, her PipeWire
-/// started alone -- PipeWire's endpoints not registered with BlueZ, the
-/// control -- then `api.bluez5.enum.dbus` made in the daemon through
-/// `spa-device-factory` at `pw-cli`'s word, as a policy would ask for it:
-/// the daemon holds it as a device of `pw-cli`'s client, BlueZ holds the
-/// daemon's A2DP endpoints and HFP's audio gateway, and WirePlumber still
-/// does not run. A headset's switch between A2DP and HFP needs a headset,
-/// which BlueZ's emulator is not: that is the test laptop's.
-fn the_bluetooth_enumerator_hosted_by_the_daemon(port: u16, ada: &Path, root: &Path) {
-    let held = HeldLogin::opened("ada", port, ada);
-    let (ran, alone) = logged_in_as("root", port, root, PIPEWIRE_ALONE);
-    println!("{MEASURED} PipeWire alone:\n{alone}");
-    assert!(ran, "PipeWire did not start alone: {alone}");
-    assert!(alone.contains("pipewire: active"), "{alone}");
-    assert!(alone.contains("wireplumber: inactive"), "{alone}");
-    let control = words_after(&alone, "uuids:").join(" ");
-    for (uuid, what) in ENDPOINT_UUIDS {
-        assert!(
-            !control.contains(uuid),
-            "{what} ({uuid}) before the enumerator is hosted: {alone}"
-        );
-    }
-
-    let session = PwCli::of(
-        ssh_as(
-            "ada",
-            port,
-            ada,
-            "export XDG_RUNTIME_DIR=/run/user/$(id -u); exec pw-cli --monitor create-device \
-             spa-device-factory '{ factory.name = api.bluez5.enum.dbus }'",
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("ssh runs"),
-    );
-    let (_, said) = logged_in_as(
-        "ada",
-        port,
-        ada,
-        &within_a_start(&format!("{ENDPOINTS_AWAITED}{STATES}")),
-    );
-    println!("{MEASURED} the enumerator hosted by the daemon:\n{said}");
-    assert!(
-        said.contains("wireplumber: inactive"),
-        "WirePlumber runs again, and may hold the endpoints: {said}"
-    );
-    let (dumped, dump) = logged_in_as(
-        "ada",
-        port,
-        ada,
-        "export XDG_RUNTIME_DIR=/run/user/$(id -u); pw-dump --no-colors",
-    );
-    assert!(dumped, "pw-dump failed: {dump}");
-    let objects: Vec<Value> = atomos_json::from_str(&dump).unwrap_or_else(|error| {
-        panic!(
-            "pw-dump's listing unread ({}): {dump}",
-            atomos_error::said(&error)
-        )
-    });
-    // The enumerator, and the client that made it, as the daemon says.
-    let enumerator = objects.iter().find(|object| {
-        interface(object) == "Device"
-            && text(object, "factory.name").as_deref() == Some("api.bluez5.enum.dbus")
-    });
-    let maker = enumerator
-        .and_then(|enumerator| number(enumerator, "client.id"))
-        .and_then(|client| {
-            objects
-                .iter()
-                .find(|object| object.get("id").and_then(Value::as_u64) == Some(client))
-        })
-        .and_then(|client| text(client, "application.name"));
-    println!(
-        "{MEASURED} the daemon's enumerator: {}, made by the client of {maker:?}\n{MEASURED} \
-         pw-cli said:\n{}",
-        enumerator
-            .and_then(|enumerator| enumerator.pointer("/info/props"))
-            .cloned()
-            .unwrap_or_default(),
-        session.said()
-    );
-    let uuids = words_after(&said, "uuids:").join(" ");
-    for (uuid, what) in ENDPOINT_UUIDS {
-        assert!(
-            uuids.contains(uuid),
-            "{what} ({uuid}) is not among the controller's services:\n{said}"
-        );
-    }
-    assert_eq!(
-        maker.as_deref(),
-        Some("pw-cli"),
-        "the daemon holds no enumerator of pw-cli's: {dump}"
-    );
-    drop(session);
-    let journal = logged_in_as(
-        "root",
-        port,
-        root,
-        "journalctl -b --no-pager -o short-monotonic -u bluetooth.service --grep 'regist' || true",
-    )
-    .1;
-    println!("{MEASURED} BlueZ's journal of registrations:\n{journal}");
-    bluez5_s_own_objects(port, root);
-    held.ended();
-}
-
-/// What PipeWire's own Bluetooth plugin holds, looked at once: the
-/// factories `spa-inspect` lists of its library, and any of its own words
-/// for something standing in (`dummy`, `test`, `fake`, `null`,
-/// `emulat...`) -- whether a device of the plugin's own could stand in
-/// for a headset in a machine with none. The control: the enumerator's
-/// factory, which the step before hosted, is among them. The finding,
-/// held: no factory stands in for a headset; the one stand-in the plugin
-/// names is `bluez5.dummy-avrcp-player`, an option of its enumerator that
-/// registers an AVRCP media player with BlueZ.
-fn bluez5_s_own_objects(port: u16, root: &Path) {
-    let (inspected, listed) = logged_in_as(
-        "root",
-        port,
-        root,
-        "library=/usr/lib/x86_64-linux-gnu/spa-0.2/bluez5/libspa-bluez5.so; \
-         spa-inspect $library 2>&1 | grep -i -E 'name|factor'; \
-         grep -a -o -i -E '[a-z0-9._-]*(dummy|test|fake|null|emulat)[a-z0-9._-]*' $library \
-         | grep -i -E 'bluez|bt|a2dp|hfp|hsp|sco|device|endpoint|avrcp' | sort -u \
-         | sed 's/^/standing in: /'",
-    );
-    println!("{MEASURED} PipeWire's Bluetooth plugin, its factories and stand-ins:\n{listed}");
-    assert!(inspected, "the plugin was not inspected: {listed}");
-    let factories: Vec<&str> = listed
-        .split(|character: char| character.is_whitespace() || character == '\'' || character == '"')
-        .filter(|word| word.starts_with("api.bluez5.") && !word.contains('='))
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    let standing_in: Vec<&str> = listed
-        .lines()
-        .filter_map(|line| line.strip_prefix("standing in: "))
-        .collect();
-    println!(
-        "{MEASURED} finding: PipeWire's Bluetooth plugin has no device standing in for a \
-         headset -- its factories {factories:?}, its one stand-in {standing_in:?} (an AVRCP \
-         media player its enumerator registers with BlueZ). Without a headset it shows the \
-         enumerator hosted, its A2DP and HFP endpoints and codecs registered with BlueZ; it \
-         cannot show a transport opened, the switch between A2DP and HFP, or a call's SCO \
-         sockets, which need a headset BlueZ connects: the test laptop's"
-    );
-    assert!(
-        factories.contains(&"api.bluez5.enum.dbus"),
-        "the enumerator's factory is not among the plugin's: {listed}"
-    );
-    assert_eq!(
-        standing_in,
-        ["bluez5.dummy-avrcp-player"],
-        "the plugin names another stand-in, which may stand in for a headset: {listed}"
-    );
-}
-
-#[test]
-fn bluetooth_s_enumerator_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
-    // Roadmap M22.619: the machine of `bluetooth.rs`, with two virtual
-    // controllers, whose PipeWire holds BlueZ's enumerator itself once a
-    // client asks it to -- no WirePlumber.
-    let at = workspace();
-    let (mut machine, port, root, ada) = a_machine_with_bluetooth(&at);
-    asked_with_controllers(port, &root);
-    the_bluetooth_enumerator_hosted_by_the_daemon(port, &ada, &root);
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
 }

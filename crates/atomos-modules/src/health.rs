@@ -253,7 +253,6 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
         &Daemon {
             unit: UNIT,
             layer: Layer::Agent,
-            tasks: None,
             because: &[
                 "smartd asks every disk for its health and its self-tests' results.",
                 "It keeps CAP_SYS_RAWIO, which an ATA or SCSI command passed through takes, and",
@@ -270,8 +269,6 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
                 runtime: false,
                 state: false,
             },
-            state: None,
-            configuration_mode: None,
             devices: DISKS,
             system_calls: &[],
             lifted: &[],

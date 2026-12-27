@@ -548,15 +548,13 @@ pub static CAMERAS: Command = captured(
 );
 /// `capture wifi`.
 pub static RADIOS: Command = captured(Topic::Wifi, "Capture the Wi-Fi radios' capabilities");
-/// `capture bluetooth`.
-pub static BLUETOOTH: Command = captured(Topic::Bluetooth, "Capture the Bluetooth adapters");
 /// `capture devices`.
 pub static DEVICES: Command = captured(Topic::Devices, "Capture the PCI and USB trees");
 /// `capture kdf`.
 pub static KDF: Command = captured(Topic::Kdf, "Capture Argon2id's time");
 
 /// The topics' commands, in the order of [`Topic::ALL`].
-pub static TOPICS: [&Command; 16] = [
+pub static TOPICS: [&Command; 15] = [
     &FIRMWARE,
     &DISPLAY,
     &FRAMES,
@@ -570,7 +568,6 @@ pub static TOPICS: [&Command; 16] = [
     &SOUND_CARDS,
     &CAMERAS,
     &RADIOS,
-    &BLUETOOTH,
     &DEVICES,
     &KDF,
 ];

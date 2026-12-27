@@ -122,8 +122,8 @@ fit, or the build is refused, naming each unit, the bound and the memory at
 which the sum fits
 ([`workload-tasks-beyond-its-bound`](../warnings/workload-tasks-beyond-its-bound.md)).
 A shipped desktop's 264 -- the search feed's 64 connections of one task,
-the scanner daemon's 194, the clock's 4 and the wake broker's 2 -- and
-bluetoothd's 2 fit in the 988 its least memory, 5 GiB, holds at the
+the scanner daemon's 194, the clock's 4 and the wake broker's 2 -- fit
+in the 988 its least memory, 5 GiB, holds at the
 `MemTotal` such a machine reads; a unit with no
 ceiling, an operator's service, k3s, or `atomos-drawing` -- whose tasks are
 Mesa's, and iris's shader compilers grow with the processors without a cap
@@ -137,10 +137,10 @@ unit's group beside itself for an execution directory, `PrivateUsers=`,
 `TasksMax=` is below those tasks fails at every start, before its program
 runs, whatever slice it is in, and the build is refused
 ([`unit-tasks-below-its-start`](../warnings/unit-tasks-below-its-start.md)).
-bluetoothd runs as one task, but its start holds two: its drop-in says
-`TasksMax=2`. At one, each start failed with "Failed to set up special
-execution directory in /var/lib: Resource temporarily unavailable" and
-systemd started it again, without end.
+BlueZ's bluetoothd, while atomos shipped it, ran as one task but held two
+at its start: at `TasksMax=1` each start failed with "Failed to set up
+special execution directory in /var/lib: Resource temporarily unavailable"
+and systemd started it again, without end.
 
 Tighter than the 80 % of the kernel's tasks it replaces, on every machine:
 on 16 GiB 20,971 against 101,752, on 1.25 GiB with a
