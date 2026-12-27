@@ -9,8 +9,9 @@
 //!   the writing, behind every front end;
 //! - [`declared`]: what an image declares its installation is held to and
 //!   lays out, the file every image carries;
-//! - [`attached`]: the disks attached, by the serial udev says each has,
-//!   waited for until udev records them;
+//! - [`attached`]: the disks attached, each found by the one rule of
+//!   [`serial::found`] and, where it is not there yet, waited for as the
+//!   kernel and udev report it;
 //! - [`serial`]: each disk, found or named, held to the serial its settings
 //!   name it by;
 //! - [`admission`]: a disk admitted to be written, held once to every rule
@@ -29,6 +30,29 @@
 //! It runs on the target as well as on the build PC, so it depends on
 //! nothing from the build side (§5): what it knows of a configuration is
 //! what the image declares ([`declared`]).
+//!
+//! ## Example
+//!
+//! A disk found by the serial its settings name it by, as udev links it in
+//! `/dev/disk/by-id` -- here in a directory of the test's own:
+//!
+//! ```
+//! use atomos_installer::serial::{self, Sources};
+//!
+//! let root = tempfile::tempdir()?;
+//! let (by_id, devices) = (root.path().join("by-id"), root.path().join("block"));
+//! std::fs::create_dir(&by_id)?;
+//! let disk = root.path().join("sdb");
+//! std::fs::write(&disk, b"")?;
+//! std::os::unix::fs::symlink(&disk, by_id.join("ata-CT250_S1"))?;
+//! let sources = Sources {
+//!     by_id: &by_id,
+//!     devices: &devices,
+//! };
+//! assert_eq!(serial::found("S1", &sources)?, Some(disk.canonicalize()?));
+//! assert_eq!(serial::found("S2", &sources)?, None);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

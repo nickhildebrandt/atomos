@@ -3727,9 +3727,10 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
   `/dev/disk/by-id`, `/dev/disk/by-path` or `/dev/mapper` is measured, and
   read in sysfs, as the device it opens, by its numbers.
 - **Its disks are found by their serials**, as the settings file names them
-  pool by pool: the serial udev records of each whole disk (`ID_SERIAL_SHORT`,
-  else `ID_SERIAL`), exactly; one not attached yet is waited for until udev
-  records it in its database, up to 60 seconds, said before the wait. `--disk <serial>=<path>` names one
+  pool by pool: udev's link in `/dev/disk/by-id` that names the serial of a
+  whole disk, exactly; one not attached yet is asked for again each time the
+  kernel or udev reports a block device, up to 60 seconds, said before the
+  wait. `--disk <serial>=<path>` names one
   that is not attached: a device, or a file of the disk's size, made that
   size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
   it does not have.
