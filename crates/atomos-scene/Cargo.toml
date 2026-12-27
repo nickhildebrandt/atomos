@@ -1,0 +1,34 @@
+[package]
+name = "atomos-scene"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The UI's drawing primitives as one closed, serialisable type"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The scale a window is drawn at and its rounding onto device pixels: the
+# one type of a scale in atomos, an Apache leaf on nothing (decision 0341;
+# D-20261226-2153).
+atomos-display-scale = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51), and a float drawn from a range the one way
+# (§5d rule 34).
+atomos-testkit = { workspace = true }
+# Scenes written and read back, encodings cut and changed, and logical
+# edges snapped, each over generated inputs (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
