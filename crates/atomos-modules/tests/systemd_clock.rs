@@ -83,7 +83,7 @@ fn an_early_unit_names_the_machine_s_stop_it_is_stopped_at() {
     // shutdown.target all the same: the builder says Conflicts= and Before=
     // it for every early unit, after what the unit is ordered before.
     let waiting = unit_of(&Service {
-        early: true,
+        ordering: atomos_modules::systemd::Ordering::Unwaited,
         before: vec!["time-sync.target".to_owned()],
         ..Service::declared(plain())
     });
