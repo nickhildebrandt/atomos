@@ -819,15 +819,58 @@ impl Cache {
 
     /// What a recipe built under `key` ([`crate::facility`]), if a build
     /// kept it: the key is the recipe's own, the hash of everything its
-    /// result depends on.
+    /// result depends on. What the recipe kept while it was built -- the
+    /// files its result names by their hashes -- is used again with it, as
+    /// a step's references are ([`Cache::restore`]): they stay as long as
+    /// the result does.
     #[must_use]
     pub fn recipe_result(&self, key: &[u8; 32]) -> Option<Vec<u8>> {
         if !self.serves {
             return None;
         }
         let under = recipe_key(key);
-        let bytes = self.recipes.as_ref()?.get(&under).ok()??;
-        opened(&under, &bytes).map(<[u8]>::to_vec)
+        let store = self.recipes.as_ref()?;
+        let bytes = store.get(&under).ok()??;
+        let result = opened(&under, &bytes).map(<[u8]>::to_vec)?;
+        // Gone or unreadable, what the recipe kept is nothing worse than an
+        // entry that may go: a file of it the store lost is made again by
+        // the one who asks ([`atomos_modulekit::facility::Facility::file`]).
+        let references = recipe_references(key);
+        if let Some(steps) = &self.steps
+            && let Ok(Some(bytes)) = steps.get(&references)
+            && let Some(listed) = opened(&references, &bytes)
+            && let Ok(listed) = std::str::from_utf8(listed)
+            && let Ok(listed) = atomos_cache::usage::read(listed)
+        {
+            self.marks_all_used(listed);
+        }
+        Some(result)
+    }
+
+    /// Each of `references` noted, so that the build's root reaches it, and
+    /// marked used now where it is an entry of one of this cache's stores
+    /// and still there -- so that a cap, which takes what was used longest
+    /// ago first, does not take what a result served now is made of before
+    /// the result ([`atomos_cache::Store::mark_used`]). One that cannot be
+    /// marked is one of another account's, in a store shared with this
+    /// build, and costs at most its making again.
+    fn marks_all_used(&self, references: BTreeSet<Reference>) {
+        let stores = [
+            (BLOBS, &self.blobs),
+            (RECIPES, &self.recipes),
+            (SOURCES, &self.sources),
+            (STEPS, &self.steps),
+        ];
+        for reference in &references {
+            if let Some(store) = stores
+                .iter()
+                .find(|(place, _)| reference.place == *place)
+                .and_then(|(_, store)| store.as_ref())
+            {
+                let _ = store.mark_used(&reference.name);
+            }
+        }
+        self.usage.note_all(references);
     }
 
     /// Whether the recipes' store serves and never keeps
@@ -879,13 +922,44 @@ impl Cache {
     /// leave one whole entry: each is written aside and renamed into place,
     /// and what is read is checked against its seal.
     ///
+    /// `references` is what the recipe used and kept while it was built --
+    /// its source, the files its result names by their hashes: kept first,
+    /// in the store of steps beside what each step used, and noted again
+    /// whenever the result is served ([`Cache::recipe_result`]), so that
+    /// what it was made of stays as long as it does. The recipes' store
+    /// holds results alone, which the recipes job keeps for the acceptance
+    /// tests (`atomos_ci::recipes`).
+    ///
     /// # Errors
     ///
     /// The message the cache gave. Never fatal, like every other write to it.
-    pub fn keep_recipe_result(&self, key: &[u8; 32], result: &[u8]) -> Result<(), Error> {
+    pub fn keep_recipe_result(
+        &self,
+        key: &[u8; 32],
+        result: &[u8],
+        references: &BTreeSet<Reference>,
+    ) -> Result<(), Error> {
         let Some(store) = self.recipes.as_ref().filter(|_| !self.recipes_served_only) else {
             return Ok(());
         };
+        if let Some(steps) = &self.steps
+            && !references.is_empty()
+        {
+            // Not kept, they cost at most the making again of what a
+            // collection took: the result is kept all the same.
+            let under = recipe_references(key);
+            let listed = atomos_cache::usage::written(references);
+            if let Err(error) = kept_in(steps, &under, &sealed(&under, listed.as_bytes())) {
+                atomos_journal::event!(
+                    Info,
+                    &atomos_journal::message::build::RECIPE_REFERENCES_NOT_KEPT,
+                    "what the recipe {} was made of: not kept, so a collection may take it \
+                     before its result: {}",
+                    atomos_hexadecimal::encode(key),
+                    atomos_error::said(&error)
+                );
+            }
+        }
         let under = recipe_key(key);
         kept_in(store, &under, &sealed(&under, result))
     }
@@ -960,6 +1034,14 @@ impl Cache {
         if let Some(store) = &self.blobs {
             let _ = store.mark_used(&digest.key());
         }
+    }
+
+    /// Whether the build keeps a blob store: one that keeps a file under its
+    /// hash for the next build ([`Cache::keep_blob`]) -- not a build that
+    /// keeps no cache ([`Cache::none`]).
+    #[must_use]
+    pub const fn keeps_blobs(&self) -> bool {
+        self.blobs.is_some()
     }
 
     /// What the blob store holds under `digest`, of `length` where one is
@@ -1636,6 +1718,12 @@ fn index_key(sha256: &str) -> String {
 /// worked out of its own code and inputs.
 pub(crate) fn recipe_key(key: &[u8; 32]) -> String {
     named("atomos recipe result", &[&crate::epoch::RECIPES, key])
+}
+
+/// Where what a recipe used and kept while it was built is kept, in the
+/// store of steps: its own domain, and the result's key.
+fn recipe_references(key: &[u8; 32]) -> String {
+    named("atomos recipe references", &[&crate::epoch::RECIPES, key])
 }
 
 /// Where the last answer about an outside is kept: its own domain, and the
