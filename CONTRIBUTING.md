@@ -1941,6 +1941,7 @@ can test.
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
+| `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3390,6 +3391,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-engine` reads the release the image programs' toolchain is
   fetched as -- a leaf, so that both may link it and the driver still
   links nothing of the product.
+- `atomos-roadmap` depends on nothing of the workspace: the one reader of
+  the roadmap (REQ-CI-6096), which `atomos-conformance`'s rules read it by
+  and `atomos-manual-build` holds the website's claims to (§8b) -- a leaf,
+  so that every reader of the roadmap can afford it and the driver still
+  links nothing of the product.
 - `atomos-ipp` depends on `atomos-mdns` and `atomos-dns` alone: the
   browse's instances it reads as printers, at the address `atomos-mdns`'s
   admission takes for the scan and the print services alike (roadmap
@@ -3506,7 +3512,7 @@ inherited from the workspace, each by the crate it is:
   both depend on;
   `atomos-secret-patterns`, `atomos-cargo`, `atomos-debian`, `atomos-dns`
   and `atomos-elf` are leaves, and `atomos-conformance` links leaves alone
-  (`atomos-cargo`, `atomos-error`, `atomos-xml`). None of them links the
+  (`atomos-cargo`, `atomos-error`, `atomos-roadmap`, `atomos-xml`). None of them links the
   product, so that the driver compiles in seconds after a change of it and
   builds while a product crate does not, as the commit-msg hook needs
   (decisions 0059 and 0200); the test kit links `atomos-secret-patterns`,
@@ -3534,7 +3540,9 @@ inherited from the workspace, each by the crate it is:
   and takes a release's XML out of its tarball (roadmap M22.74), with
   `atomos-archive` for a member's kind, and on `atomos-pdf-lab`, whose
   survey writes the PDF corpus's table and whose store it fills (decision
-  0254 section 8); nothing
+  0254 section 8), and on `atomos-roadmap`, the one reader of the roadmap
+  the website's claims are held to (§8b), as the repository's rules read
+  it; nothing
   depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
@@ -8685,11 +8693,20 @@ English alone (the owner, 2026-12-20).
   atomos as 1.0 is planned, and marks nothing as in progress (the owner,
   2026-12-20). Each element that says what atomos does carries
   `data-claim`, and `site.yaml` names the roadmap rows that build that claim
-  and the decisions its words were written from. The build fails three
-  things: a claim no page makes, a page's claim that is not listed, and a
-  row or a decision that does not exist. It notes without failing a claim
-  whose rows are not done, were dropped or changed, or whose decisions
-  changed since `cargo xtask site pin` recorded them. When a decision
+  and the decisions its words were written from. The build fails four
+  things: a claim no page makes, a page's claim that is not listed, a row
+  or a decision that does not exist, and a row whose Done says no share.
+  It notes without failing a claim whose rows are not done, were dropped
+  or changed, or whose decisions changed since `cargo xtask site pin`
+  recorded them. The roadmap is read by the one reader the repository's
+  rules read it with (`atomos-roadmap`, REQ-CI-6096): a
+  row is a milestone's above the table of what was dropped or changed,
+  whose heading may be amended and which runs to the page's end, and the
+  rows that table names are the ones each clause of a first cell begins
+  with -- the cell, and each part after a comma, a colon, a semicolon or
+  a parenthesis -- one, several joined by `and`, a run (`M6.1-M6.4`,
+  `M3.70 to M3.74`), or one in the possessive (`M22.5's`); an id further
+  on in a clause is a reference, and names no row. When a decision
   changes, the claims the build names are read again and mended, and only
   then pinned. This mapping is a maintenance aid and never a gate: the
   owner decides when the site is published.

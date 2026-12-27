@@ -24,7 +24,7 @@ pub(crate) mod sources;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Finding, Tree, roadmap};
+use crate::{Finding, Tree};
 
 /// The book's directory.
 pub(crate) const DIRECTORY: &str = "docs/specification/";
@@ -51,7 +51,7 @@ pub(crate) const PLACES: &[&str] = &[
     "docs/escapes.md",
     "docs/measurements/",
     "docs/planning/decided.md",
-    roadmap::PATH,
+    atomos_roadmap::PATH,
     "docs/specification/",
     "fuzz/Cargo.lock",
     "fuzz/Cargo.toml",
@@ -419,7 +419,7 @@ pub(crate) fn references(cell: &str) -> Vec<Reference> {
             found.push(Reference::Requirement((*word).to_owned()));
         } else if numbered(word, "Q-") {
             found.push(Reference::Question((*word).to_owned()));
-        } else if roadmap::is_id(word) {
+        } else if atomos_roadmap::is_id(word) {
             found.push(Reference::Row((*word).to_owned()));
         } else if numbered(word, "ESC-") {
             found.push(Reference::Escape((*word).to_owned()));
@@ -522,10 +522,10 @@ impl<'t> Index<'t> {
             tree,
             questions: first_cells(tree, "docs/QUESTIONS.md"),
             decided: headings("docs/planning/decided.md", "## "),
-            rows: text(tree, roadmap::PATH).map_or_else(BTreeSet::new, |text| {
-                roadmap::rows(&text)
+            rows: text(tree, atomos_roadmap::PATH).map_or_else(BTreeSet::new, |text| {
+                atomos_roadmap::rows(&text)
                     .into_iter()
-                    .filter(|row| row.part == roadmap::Part::Milestones)
+                    .filter(|row| row.part == atomos_roadmap::Part::Milestones)
                     .map(|row| row.id.to_owned())
                     .collect()
             }),
