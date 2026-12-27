@@ -779,7 +779,7 @@ pub fn declaration(record: &str) -> Option<String> {
 /// Nothing where the text is no record, or names none.
 #[must_use]
 pub fn named(record: &str) -> Option<String> {
-    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
     record["configuration"]
         .as_str()
         .filter(|name| !name.is_empty())
@@ -858,8 +858,8 @@ pub fn acknowledged(record: &str) -> Option<atomos_config::requirements::Acknowl
 /// text is no record, or carries none.
 #[must_use]
 pub fn configuration(record: &str) -> Option<atomos_hardware::fitness::Configuration> {
-    let record: serde_json::Value = serde_json::from_str(record).ok()?;
-    serde_json::from_value(record.get("hardware_configuration")?.clone()).ok()
+    let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
+    atomos_json::from_value(record.get("hardware_configuration")?.clone()).ok()
 }
 
 /// Every package `dpkg` says is installed, by name, with its checksum as the
