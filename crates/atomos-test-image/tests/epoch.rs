@@ -24,15 +24,22 @@ fn made_of(part: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// The epoch itself, as the generated file writes it: hexadecimal, in
-/// groups of four digits (`atomos_epoch::literal`).
-fn epoch() -> u64 {
+/// The epoch itself, as the generated file writes it: thirty-two bytes
+/// in hexadecimal (`atomos_epoch::literal`).
+fn epoch() -> [u8; 32] {
     let literal = GENERATED
         .lines()
-        .find_map(|line| line.strip_prefix("pub(crate) const TESTED: u64 = 0x"))
-        .and_then(|rest| rest.strip_suffix(';'))
+        .find_map(|line| line.strip_prefix("pub(crate) const TESTED: [u8; 32] = ["))
+        .and_then(|rest| rest.strip_suffix("];"))
         .unwrap_or_else(|| panic!("no TESTED in:\n{GENERATED}"));
-    u64::from_str_radix(&literal.replace('_', ""), 16).expect("hexadecimal")
+    let bytes: Vec<u8> = literal
+        .split(", ")
+        .map(|byte| {
+            u8::from_str_radix(byte.strip_prefix("0x").expect("hexadecimal"), 16)
+                .expect("hexadecimal")
+        })
+        .collect();
+    bytes.try_into().expect("thirty-two bytes")
 }
 
 /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
@@ -68,15 +75,17 @@ fn the_epoch_of_a_kept_test_image_is_made_of_the_fitting_and_all_it_reaches() {
 #[test]
 fn a_test_image_kept_by_other_fitting_code_is_never_the_one_reached() {
     let (shipped, testd) = (b"an image".as_slice(), b"a daemon".as_slice());
+    let mut other = epoch();
+    other[0] ^= 1;
     for setup in [false, true] {
         let kept = atomos_test_image::kept_as(shipped, testd, setup);
         assert_eq!(
             kept,
-            atomos_engine::store::test_image_name(epoch(), shipped, testd, setup)
+            atomos_engine::store::test_image_name(&epoch(), shipped, testd, setup)
         );
         assert_ne!(
             kept,
-            atomos_engine::store::test_image_name(epoch() ^ 1, shipped, testd, setup)
+            atomos_engine::store::test_image_name(&other, shipped, testd, setup)
         );
     }
 }

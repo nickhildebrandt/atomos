@@ -233,7 +233,7 @@ mod tests {
     /// What the registry derives of every module of the cases: one epoch,
     /// and packages installed.
     fn derived(_: atomos_modulekit::module::ModuleId) -> atomos_modulekit::registry::Derived {
-        atomos_modulekit::registry::Derived::new(1, true)
+        atomos_modulekit::registry::Derived::new([1; 32], true)
     }
 
     /// A status file, a paragraph for each `(name, depends, provides)`, each

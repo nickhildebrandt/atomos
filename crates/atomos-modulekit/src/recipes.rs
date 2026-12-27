@@ -717,7 +717,7 @@ mod tests {
 
         fn kept_environment(
             &self,
-            _: (&[String], &[(crate::module::ModuleId, u64)]),
+            _: (&[String], &[(crate::module::ModuleId, [u8; 32])]),
             _: &Lay<'_>,
         ) -> Result<(Rootfs, Made), crate::module::Error> {
             Ok((Rootfs::new(), Made::Built))

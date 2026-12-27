@@ -29,9 +29,9 @@ fn main() {
     let generated = format!(
         "{}/// The epoch of the code that carries a plan out: every recipe key's\n\
          /// `protocol` ([`crate::protocol`]).\n\
-         pub(crate) const PROTOCOL: u64 = {};\n",
+         pub(crate) const PROTOCOL: [u8; 32] = {};\n",
         derived.comments("PROTOCOL"),
-        atomos_epoch::literal(derived.with_name("PROTOCOL")),
+        atomos_epoch::literal(&derived.with_name("PROTOCOL")),
     );
     print!("{}", epochs.instructions());
     let out = std::env::var_os("OUT_DIR");

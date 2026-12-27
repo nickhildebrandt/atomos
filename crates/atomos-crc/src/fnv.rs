@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! FNV-1a, 64 bits, and a field of it framed by its length: the hash a
-//! cache epoch is made of, and the resolved features' inputs; and FNV-1a
-//! of 128 bits, which the build cache names a root's file by. The
-//! workspace's one FNV-1a (roadmap M0.296): a test's directory, a device's
-//! mark and a measurement's answer are named by it too.
+//! FNV-1a, 64 bits, and a field of it framed by its length: the hash the
+//! resolved features name the lock and the manifests they were written
+//! from by; and FNV-1a of 128 bits, which the build cache names a root's
+//! file by. The workspace's one FNV-1a (roadmap M0.296): a test's
+//! directory, a device's mark and a measurement's answer are named by it
+//! too.
 //!
-//! Written here rather than taken from a crate, because what an epoch needs
-//! is a number that changes when the bytes do, not a cryptographic one: it
-//! goes into a SHA-256 cache key, which is where the strength is. The
+//! Written here rather than taken from a crate, because what that needs is
+//! a number that changes when the bytes do, not a cryptographic one: a
+//! stale file is said, never trusted. A cache epoch, which keys what is
+//! kept and shared, is a SHA-256 (decision 0007; `atomos-epoch`). The
 //! offset bases and primes are the specification's (the IETF draft
 //! draft-eastlake-fnv, "The FNV Non-Cryptographic Hash Algorithm").
 

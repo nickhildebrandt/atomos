@@ -171,6 +171,43 @@ impl Facts {
         self.identities.insert(package, identity.into());
         self
     }
+
+    /// What each fact of `read` -- what a module read through its input,
+    /// [`Finished::read`] -- is in these facts, by the fact's words, none
+    /// where these facts hold none: the part of the content key of what
+    /// the module declared made beside its block
+    /// (`atomos_composition::key::resource`, decision 0275 point 7).
+    #[must_use]
+    pub fn values(&self, read: &BTreeSet<Fact>) -> BTreeMap<String, Option<Vec<u8>>> {
+        read.iter()
+            .map(|fact| match fact {
+                Fact::Generating => (
+                    "generating".to_owned(),
+                    Some(vec![u8::from(self.generated.produced())]),
+                ),
+                Fact::Generated(name) => (
+                    format!("generated {name}"),
+                    self.generated
+                        .public(name)
+                        .map(|public| public.as_bytes().to_vec()),
+                ),
+                Fact::Project(path) => (
+                    format!("project {path}"),
+                    self.project.get(path).map(|digest| digest.to_vec()),
+                ),
+                Fact::Pin(name) => (
+                    format!("pin {name}"),
+                    self.pins.get(name).map(|pin| pin.to_string().into_bytes()),
+                ),
+                Fact::Identity(package) => (
+                    format!("identity {package}"),
+                    self.identities
+                        .get(package)
+                        .map(|identity| identity.as_bytes().to_vec()),
+                ),
+            })
+            .collect()
+    }
 }
 
 /// The one input of one module's declaration: its block, its needs, why it

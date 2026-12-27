@@ -189,7 +189,7 @@ pub fn lacking(kept: &std::collections::BTreeSet<String>) -> Vec<(&'static str, 
 /// of the old code served.
 #[must_use]
 pub fn kept_as(shipped: &[u8], testd: &[u8], setup: bool) -> String {
-    atomos_engine::store::test_image_name(epoch::TESTED, shipped, testd, setup)
+    atomos_engine::store::test_image_name(&epoch::TESTED, shipped, testd, setup)
 }
 
 #[cfg(test)]

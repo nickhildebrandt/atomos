@@ -23,8 +23,8 @@ use atomos_composition::{
     Aggregate, Builder, Catalogue, Claim, Core, Declared, Derivation, DeviceName, DropInTarget,
     Endpoint, Error, Footprint, Frame, Grants, HttpsUrl, InetSocket, Line, Lock, ModuleName, Name,
     NetworkNamespace, NoCatalogue, Node, NormalPath, Object, ParameterName, Place, Port,
-    ProjectPath, Provenance, Read, Resource, ResourceKind, SectionName, Sharing, SocketKey,
-    SysctlKey, TreePath, UnitName, Variable, Word,
+    ProjectPath, Provenance, Read, Resolved, Resource, ResourceKind, SectionName, Sharing,
+    SocketKey, SysctlKey, TreePath, UnitName, Variable, Word,
 };
 use atomos_graph::Relation;
 use proptest::prelude::{
@@ -974,19 +974,14 @@ fn a_service_needs_its_programs_and_accounts_by_their_names() {
     );
 }
 
-/// Verifies: REQ-RESOURCE-16. Technique: decision table over the aggregates
-/// and the reads. Oracle: specification (the primitivesplan review's
-/// finding C3).
+/// Verifies: REQ-RESOURCE-16. Technique: decision table over the
+/// aggregates and the objects. Oracle: specification (the primitivesplan
+/// review's finding C3: what each aggregate's contributions can be at).
 #[test]
-fn a_footprint_covers_what_it_reads_and_what_its_aggregate_and_tree_hold() {
-    let footprint = |reads: Vec<Read>| Footprint {
-        reads: reads.into_iter().collect(),
-        ..Footprint::default()
-    };
+fn each_aggregate_holds_the_objects_its_contributions_can_be_at() {
     let object = |text: &str| {
         Object::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
-    let accounts = footprint(vec![Read::Contributions(Aggregate::Accounts)]);
     for (text, held) in [
         ("account:kea", true),
         ("group:kea", true),
@@ -995,49 +990,90 @@ fn a_footprint_covers_what_it_reads_and_what_its_aggregate_and_tree_hold() {
         ("gid:7", true),
         ("sysctl:a.b", false),
     ] {
-        assert_eq!(accounts.covers(&Read::Object(object(text))), held, "{text}");
+        assert_eq!(Aggregate::Accounts.holds(&object(text)), held, "{text}");
     }
+    let drop_ins = |text: &str| {
+        Aggregate::DropIns(
+            DropInTarget::read(text)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        )
+    };
     for (aggregate, text) in [
         (Aggregate::Credentials, "credential:x.service#c"),
         (Aggregate::Firewall, "listen:inet:host:tcp/22:[::]"),
         (Aggregate::BootAssessment, "unit:x.service"),
         (Aggregate::Cmdline, "cmdline:quiet"),
-        (
-            Aggregate::DropIns(
-                DropInTarget::read("x.service")
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-            ),
-            "unit:x.service#Unit.After",
-        ),
+        (drop_ins("x.service"), "unit:x.service#Unit.After"),
     ] {
-        let covering = footprint(vec![Read::Contributions(aggregate.clone())]);
-        assert!(
-            covering.covers(&Read::Object(object(text))),
-            "{aggregate} {text}"
-        );
-        assert!(!covering.covers(&Read::Object(object("unit:y.service#Unit.After"))));
+        assert!(aggregate.holds(&object(text)), "{aggregate} {text}");
+        assert!(!aggregate.holds(&object("unit:y.service#Unit.After")));
     }
     for aggregate in [
         Aggregate::Pam,
         Aggregate::Nsswitch,
         Aggregate::UnboundFragments,
     ] {
-        assert!(
-            !footprint(vec![Read::Contributions(aggregate)])
-                .covers(&Read::Object(object("account:kea")))
+        assert!(!aggregate.holds(&object("account:kea")));
+    }
+}
+
+/// Verifies: REQ-RESOURCE-16, REQ-BUILD-727. Technique: decision table
+/// over the reads, the objects and what the contributions are at. Oracle:
+/// specification (the primitivesplan review's finding C3; decision 0275
+/// point 7: an aggregate's owner reads the accounts and groups its
+/// contributions are at, the set its key answers).
+#[test]
+fn a_footprint_covers_what_it_reads_and_what_its_contributions_and_tree_hold() {
+    let footprint = |reads: Vec<Read>| Footprint {
+        reads: reads.into_iter().collect(),
+        ..Footprint::default()
+    };
+    let object = |text: &str| {
+        Object::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let accounts = footprint(vec![Read::Contributions(Aggregate::Accounts)]);
+    // kea, a member of video, and the group render: what the accounts'
+    // owner resolves is the accounts and groups they are at, a membership
+    // naming both, and nothing else the aggregate could hold.
+    let (kea, ..) = example(ResourceKind::Account);
+    let (render, ..) = example(ResourceKind::Group);
+    let mut resolved = Resolved::new();
+    resolved.add(&Aggregate::Accounts, &[kea.clone(), render]);
+    for (text, held) in [
+        ("account:kea", true),
+        ("group:video", true),
+        ("group:render", true),
+        ("account:nobody", false),
+        ("group:kea", false),
+        ("group:video#kea", false),
+        ("uid:100", false),
+        ("sysctl:a.b", false),
+    ] {
+        assert_eq!(
+            accounts.covers(&Read::Object(object(text)), &resolved),
+            held,
+            "{text}"
         );
     }
+    let kea_read = Read::Object(object("account:kea"));
+    assert!(!accounts.covers(&kea_read, &Resolved::new()));
+    let mut elsewhere = Resolved::new();
+    elsewhere.add(&Aggregate::Firewall, std::slice::from_ref(&kea));
+    assert!(
+        !footprint(vec![Read::Contributions(Aggregate::Firewall)]).covers(&kea_read, &elsewhere)
+    );
+    assert!(!footprint(Vec::new()).covers(&kea_read, &resolved));
     let tree = footprint(vec![Read::Tree]);
     for read in [
         Read::Path(path("/etc/x")),
         Read::Listing(path("/etc")),
         Read::Absence(path("/x")),
     ] {
-        assert!(tree.covers(&read));
+        assert!(tree.covers(&read, &Resolved::new()));
     }
-    assert!(!tree.covers(&Read::SourceDate));
-    assert!(footprint(vec![Read::SourceDate]).covers(&Read::SourceDate));
-    assert!(!footprint(Vec::new()).covers(&Read::Tree));
+    assert!(!tree.covers(&Read::SourceDate, &Resolved::new()));
+    assert!(footprint(vec![Read::SourceDate]).covers(&Read::SourceDate, &Resolved::new()));
+    assert!(!footprint(Vec::new()).covers(&Read::Tree, &Resolved::new()));
 }
 
 /// Verifies: REQ-RESOURCE-5. Technique: partition: none, each one, all.
@@ -2138,10 +2174,8 @@ proptest! {
 mod realisation {
     use std::collections::BTreeSet;
 
-    use atomos_composition::realise::{
-        Body, Entry, Identifiers, Patch, Realised, Realiser, Realisers, Recording, Refusal,
-        TwoRealisers, View,
-    };
+    use atomos_composition::realise::{Body, Entry, Identifiers, Patch, Recording, Refusal, View};
+    use atomos_composition::realisers::{Realised, Realiser, Realisers, TwoRealisers};
     use atomos_composition::resource::{Directory, Mode};
     use atomos_composition::{
         Aggregate, Name, NormalPath, Object, ProjectPath, Read, Resource, ResourceKind,
@@ -2155,6 +2189,8 @@ mod realisation {
     struct World {
         /// The reads made, each as often as it was made.
         asked: usize,
+        /// Every aggregate's contributions.
+        contributions: Vec<Resource>,
     }
 
     impl View for World {
@@ -2190,7 +2226,7 @@ mod realisation {
 
         fn contributions(&mut self, _: &Aggregate) -> Vec<Resource> {
             self.asked += 1;
-            Vec::new()
+            self.contributions.clone()
         }
 
         fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
@@ -2389,28 +2425,43 @@ mod realisation {
         );
     }
 
-    /// Verifies: REQ-RESOURCE-39. Technique: scenario -- the class of the
-    /// study's first run, which failed three of 150 realisations: a home
-    /// reading its own account, and the accounts' owner reading each member.
-    /// Oracle: the study §2.4's fix in the vocabulary: an account with a
-    /// home reads its own identifiers, and the owner's read of the
-    /// contributions covers every account; another account read by a home
-    /// is refused.
+    /// Verifies: REQ-RESOURCE-39, REQ-BUILD-727. Technique: scenario -- the
+    /// class of the study's first run, which failed three of 150
+    /// realisations: a home reading its own account, and the accounts'
+    /// owner reading each member. Oracle: the study §2.4's fix in the
+    /// vocabulary: an account with a home reads its own identifiers, and
+    /// the owner's read of the contributions covers every account and
+    /// group they are at -- a membership's group too -- and no other, the
+    /// set its key answers (decision 0275 point 7); another account read
+    /// by a home is refused.
     #[test]
     fn a_home_reads_its_own_account_and_the_accounts_owner_reads_each_member() {
         let (account, ..) = example(ResourceKind::Account);
         let (owner, ..) = example(ResourceKind::Owns);
-        let member = Read::Object(Object::Account(valid_name("any-member")));
-        let realisers = probes(std::slice::from_ref(&member));
+        let composed = || World {
+            contributions: vec![account.clone()],
+            ..World::default()
+        };
+        let member = Read::Object(Object::Account(valid_name("kea")));
+        let joined = Read::Object(Object::Group(valid_name("video")));
+        let realisers = probes(&[member.clone(), joined.clone()]);
         let realised = realisers
-            .realise(&owner, &mut World::default())
+            .realise(&owner, &mut composed())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(realised.reads.contains(&member));
+        assert!(realised.reads.contains(&member) && realised.reads.contains(&joined));
+        let stranger = Read::Object(Object::Account(valid_name("any-member")));
         assert_eq!(
-            realisers.realise(&account, &mut World::default()),
+            probes(std::slice::from_ref(&stranger)).realise(&owner, &mut composed()),
+            Err(Refusal::Undeclared {
+                kind: ResourceKind::Owns,
+                reads: vec![stranger.clone()]
+            })
+        );
+        assert_eq!(
+            probes(std::slice::from_ref(&stranger)).realise(&account, &mut World::default()),
             Err(Refusal::Undeclared {
                 kind: ResourceKind::Account,
-                reads: vec![member]
+                reads: vec![stranger]
             })
         );
         let own = Read::Object(Object::Account(valid_name("kea")));

@@ -71,7 +71,7 @@ fn made_with(modules: &[Declared]) -> Result<Registry, Error> {
                 }) as Box<dyn Module>
             })
             .collect(),
-        |_| Derived::new(1, false),
+        |_| Derived::new([1; 32], false),
     )
 }
 
@@ -442,7 +442,7 @@ fn each_module_is_paired_with_what_the_derivation_says_of_its_name() {
         |id| {
             let id = id.word();
             asked.borrow_mut().push(id);
-            Derived::new(id.len() as u64, id == "apt")
+            Derived::new([u8::try_from(id.len()).unwrap_or(u8::MAX); 32], id == "apt")
         },
     )
     .expect("registers");
@@ -453,8 +453,8 @@ fn each_module_is_paired_with_what_the_derivation_says_of_its_name() {
     assert_eq!(
         derived,
         [
-            ("apt", Derived::new(3, true)),
-            ("files", Derived::new(5, false))
+            ("apt", Derived::new([3; 32], true)),
+            ("files", Derived::new([5; 32], false))
         ]
     );
     assert_eq!(registry.derived().len(), 2);
@@ -527,7 +527,7 @@ fn the_programs_run_are_of_those_a_module_names_and_no_others() {
                 in_project: &[],
             }),
         ],
-        |_| Derived::new(1, false),
+        |_| Derived::new([1; 32], false),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let run: Vec<(&str, u32)> = registry
@@ -577,7 +577,7 @@ fn modules_whose_migrations_do_not_hold_together_make_no_registry() {
         vec![Box::new(Keeper {
             id: ModuleId::new("alpha"),
         })],
-        |_| Derived::new(1, false),
+        |_| Derived::new([1; 32], false),
     );
     assert_eq!(one.map(|registry| registry.len()).ok(), Some(1));
     let error = Registry::new(
@@ -589,7 +589,7 @@ fn modules_whose_migrations_do_not_hold_together_make_no_registry() {
                 id: ModuleId::new("beta"),
             }),
         ],
-        |_| Derived::new(1, false),
+        |_| Derived::new([1; 32], false),
     )
     .unwrap_err();
     let Error::Migrations(findings) = &error else {

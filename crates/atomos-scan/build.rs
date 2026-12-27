@@ -30,9 +30,9 @@ fn main() {
         "{}\
          /// What NVD's assessments are kept reduced under besides their feed's\n\
          /// digest: the code that reads the feed and writes the reduced form.\n\
-         pub(crate) const REDUCED: u64 = {};\n",
+         pub(crate) const REDUCED: [u8; 32] = {};\n",
         derived.comments("REDUCED"),
-        atomos_epoch::literal(derived.epoch)
+        atomos_epoch::literal(&derived.epoch)
     );
     print!("{}", epochs.instructions());
     atomos_epoch::generate(

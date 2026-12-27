@@ -97,7 +97,7 @@ fn each_kind_of_kept_result_is_named_by_the_code_the_review_found_deciding_it() 
     // name by sharing an epoch's line.
     let numbers: BTreeSet<&str> = GENERATED
         .lines()
-        .filter_map(|line| line.split_once(": u64 = "))
+        .filter_map(|line| line.split_once(": [u8; 32] = "))
         .map(|(_, number)| number)
         .collect();
     assert_eq!(numbers.len(), ENTRIES.len(), "{GENERATED}");

@@ -1,0 +1,30 @@
+[package]
+name = "atomos-tree-digest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The content digest of a tree of files: every entry -- its path, its kind, its permission bits, its owner, its time, its extended attributes and the digest of its content -- in one canonical form under the one framed SHA-256, whatever order the tree was read in, so that one tree has one name wherever it is read"
+
+[package.metadata.atomos]
+domain = "build"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The one framed SHA-256 a name made of parts is made by (decision 0007,
+# C-DIGEST-1).
+atomos-cryptography = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any tree, read in any order, against its one digest (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

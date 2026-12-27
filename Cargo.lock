@@ -792,6 +792,7 @@ name = "atomos-composition"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-epoch",
  "atomos-error",
  "atomos-graph",
  "atomos-kernel-modules",
@@ -1417,6 +1418,7 @@ dependencies = [
  "atomos-test-harness",
  "atomos-testkit",
  "atomos-toolchain-file",
+ "atomos-tree-digest",
  "atomos-tsv",
  "atomos-yaml",
  "flate2",
@@ -1438,7 +1440,7 @@ name = "atomos-epoch"
 version = "0.1.0"
 dependencies = [
  "atomos-cargo",
- "atomos-crc",
+ "atomos-cryptography",
  "atomos-error",
  "atomos-graph",
  "atomos-namespace",
@@ -3274,6 +3276,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-release-index",
  "atomos-testkit",
+ "atomos-tree-digest",
  "atomos-yaml",
  "hex",
  "jiff",
@@ -4337,6 +4340,15 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-tree-digest"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]

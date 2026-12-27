@@ -95,7 +95,7 @@ mod epoch {
 /// the digest of this crate's epoch, framed by its own domain.
 #[must_use]
 pub fn protocol() -> [u8; 32] {
-    atomos_cryptography::digest::framed("atomos recipe protocol", &[&epoch::PROTOCOL.to_le_bytes()])
+    atomos_cryptography::digest::framed("atomos recipe protocol", &[&epoch::PROTOCOL])
 }
 
 /// Where the sandbox lays the releases a plan unpacks -- the recipe's own,
@@ -469,18 +469,20 @@ mod tests {
     #[test]
     fn the_protocol_is_the_epoch_framed_by_its_own_domain() {
         let epoch = super::epoch::PROTOCOL;
+        let mut other = epoch;
+        other[0] ^= 1;
         assert_eq!(
             super::protocol(),
-            framed("atomos recipe protocol", &[&epoch.to_le_bytes()])
+            framed("atomos recipe protocol", &[&epoch])
         );
         assert_ne!(
             super::protocol(),
-            framed("atomos recipe", &[&epoch.to_le_bytes()]),
+            framed("atomos recipe", &[&epoch]),
             "its own domain"
         );
         assert_ne!(
             super::protocol(),
-            framed("atomos recipe protocol", &[&(epoch ^ 1).to_le_bytes()]),
+            framed("atomos recipe protocol", &[&other]),
             "another epoch, another protocol"
         );
     }

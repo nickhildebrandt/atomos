@@ -191,7 +191,7 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
     let gathered = plan::gather(
         &common::config(""),
         &Registry::new(Vec::new(), |_| {
-            atomos_modulekit::registry::Derived::new(1, false)
+            atomos_modulekit::registry::Derived::new([1; 32], false)
         })
         .expect("no modules is a registry"),
         &Sources::new(workspace.path()),
@@ -213,7 +213,7 @@ fn a_name_is_read_once_however_many_steps_read_it() {
     put(&workspace, "motd", "welcome\n");
 
     let registry = Registry::new(vec![Box::new(Reads(vec![Need::file("motd")]))], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("one module");
 
@@ -311,7 +311,7 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
             Box::new(Reads(vec![with.clone()])),
             Box::new(AlsoReads(without.clone())),
         ],
-        |_| atomos_modulekit::registry::Derived::new(1, false),
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
     )
     .expect("two");
     let gathered = || {

@@ -122,10 +122,10 @@ impl fmt::Display for Declaration {
 /// never written by the module (§13, Q-082).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Derived {
-    /// What invalidates the module's cached results: a number that changes
-    /// whenever the module's source, a module it reaches or a crate
-    /// underneath does (§13).
-    pub epoch: u64,
+    /// What invalidates the module's cached results: a SHA-256 that
+    /// changes whenever the module's source, a module it reaches or a
+    /// crate underneath does (§13, decision 0007).
+    pub epoch: [u8; 32],
     /// Whether the module's steps can install packages: the results of
     /// every step from the first such one on are kept under the state of
     /// the archive as well, so that a security update reaches them (Q-082).
@@ -135,7 +135,7 @@ pub struct Derived {
 impl Derived {
     /// What was worked out: its `epoch`, and whether it `installs`.
     #[must_use]
-    pub const fn new(epoch: u64, installs: bool) -> Self {
+    pub const fn new(epoch: [u8; 32], installs: bool) -> Self {
         Self { epoch, installs }
     }
 }

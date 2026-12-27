@@ -39,6 +39,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use atomos_modulekit::rootfs::Entry;
+use atomos_tree_digest::{Body, Entry as TreeEntry, Tree};
 
 use super::Error;
 
@@ -409,17 +410,15 @@ fn entry(
     Ok((mode, bytes))
 }
 
-/// One digest over every file of `files`, in the order of their paths: its
-/// path, its mode and its bytes, each a field of one framed digest.
+/// The content digest of the workspace's files as a tree
+/// ([`atomos_tree_digest`], roadmap M15.77): every file by its path, its
+/// mode and its content, below a top no reader decides anything of.
 fn digest(files: &BTreeMap<String, (u32, Vec<u8>)>) -> [u8; 32] {
-    let mut digest = atomos_cryptography::digest::Framed::new("atomos program workspace");
+    let mut tree = Tree::new(TreeEntry::new(Body::Directory, 0o755));
     for (path, (mode, bytes)) in files {
-        digest
-            .field(path.as_bytes())
-            .field(&mode.to_le_bytes())
-            .field(bytes);
+        tree.insert(path.as_bytes(), TreeEntry::new(Body::bytes(bytes), *mode));
     }
-    digest.finish()
+    tree.digest()
 }
 
 #[cfg(test)]

@@ -38,6 +38,9 @@ atomos-graph = { workspace = true }
 # The processor's level every recipe is compiled for: the one baseline of
 # all of atomos (decision 0301).
 atomos-hardware = { workspace = true }
+# An artefact's output and interface digests: the content digest of the
+# tree it is (roadmap M15.77).
+atomos-tree-digest = { workspace = true }
 # A recipe read by the reader the image's configuration is read with, so
 # that every YAML file of the project is one dialect (decision 0282).
 atomos-yaml = { workspace = true }

@@ -44,7 +44,7 @@ fn crate_key(seed: &[u8]) -> Key {
     use atomos_modulekit::step::Step;
     atomos_engine::keys::derive(
         Key::root(),
-        1,
+        &[1; 32],
         &Step::new(
             atomos_modulekit::module::ModuleId::new("thing"),
             "do it",
@@ -833,7 +833,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     let workspace = common::directory("midway-build");
     let cache = cache_at(&workspace);
     let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Undeclared)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("registers");
     let config = common::config("");
@@ -1018,7 +1018,7 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
     let workspace = common::directory("noted-build");
     let cache = cache_at(&workspace);
     let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Noting)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("registers");
     let config = common::config("");
@@ -1132,7 +1132,7 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
     let workspace = common::directory("first-to-run");
     let cache = cache_at(&workspace);
     let registry = atomos_modulekit::registry::Registry::new(vec![Box::new(Undeclared)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("registers");
     let planned = |seed: &[u8]| plan::Planned {

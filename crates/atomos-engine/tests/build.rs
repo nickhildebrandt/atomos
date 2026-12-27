@@ -134,7 +134,7 @@ fn a_directory_made_for_a_link_that_names_nothing_is_said_by_the_build() {
     // nothing acknowledges.
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let registry = Registry::new(vec![Box::new(Laying)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("one module");
     let built = build::assemble(
@@ -166,7 +166,7 @@ fn a_directory_made_for_a_link_that_names_nothing_is_said_by_the_build() {
 fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let registry = Registry::new(vec![Box::new(Sentinel)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("one module");
 
@@ -244,7 +244,7 @@ impl atomos_modulekit::sandbox::Sandbox for LeavingOne {
 fn what_the_sandbox_left_beside_it_is_said_with_the_build_s_warnings() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let registry = Registry::new(vec![Box::new(Sentinel)], |_| {
-        atomos_modulekit::registry::Derived::new(1, false)
+        atomos_modulekit::registry::Derived::new([1; 32], false)
     })
     .expect("one module");
     let built = build::assemble(
@@ -284,7 +284,7 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let packed = || {
         let registry = Registry::new(vec![Box::new(Sentinel)], |_| {
-            atomos_modulekit::registry::Derived::new(1, false)
+            atomos_modulekit::registry::Derived::new([1; 32], false)
         })
         .expect("one module");
         let built = build::assemble(

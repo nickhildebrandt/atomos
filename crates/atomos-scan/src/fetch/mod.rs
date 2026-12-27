@@ -727,7 +727,7 @@ fn known_key(feed: &str, sha256: &str) -> String {
 pub fn reduced(sha256: &str) -> String {
     named(
         "atomos scan reduced",
-        &[&crate::epoch::REDUCED.to_le_bytes(), sha256.as_bytes()],
+        &[&crate::epoch::REDUCED, sha256.as_bytes()],
     )
 }
 

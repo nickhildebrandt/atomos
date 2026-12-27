@@ -55,6 +55,14 @@ holds that every one composes to the empty catalogue):
   Every realiser lives in `atomos-composition`, the crate that does no input
   or output, so the view is its one way to read (decision 0275, amended
   2026-12-26).
+- **A realiser's epoch is its own.** A kind's realiser is the function
+  `realise` of the top-level module `realiser_<kind>` of
+  `atomos-composition`, written against `atomos_composition::realise`'s
+  types alone and registered in `atomos_composition::realisers`, whose
+  trait it does not implement itself; its epoch is made of what its module
+  reaches, and the build stops a realiser that reaches another kind's, so
+  that a change to one realiser re-keys that kind's resources and no other
+  (decision 0275 point 7).
 
 ## Legacy steps, while the ratchet falls
 

@@ -297,7 +297,7 @@ mod tests {
                 Box::new(Declaring(STORE, &[], &[])),
                 Box::new(Declaring(VIEWER, &[], &[])),
             ],
-            |_| atomos_modulekit::registry::Derived::new(1, false),
+            |_| atomos_modulekit::registry::Derived::new([1; 32], false),
         )
         .expect("a registry")
     }
@@ -359,7 +359,7 @@ mod tests {
                 Box::new(Planning(DASHBOARD, "viewer", &[STORE])),
                 Box::new(Planning(STORE, "storage", &[])),
             ],
-            |_| atomos_modulekit::registry::Derived::new(1, false),
+            |_| atomos_modulekit::registry::Derived::new([1; 32], false),
         )
         .expect("a registry");
         // The dashboard on `viewer`, its store on `storage`: met.
@@ -372,7 +372,7 @@ mod tests {
                 Box::new(Planning(DASHBOARD, "viewer", &[STORE])),
                 Box::new(Planning(STORE, "elsewhere", &[])),
             ],
-            |_| atomos_modulekit::registry::Derived::new(1, false),
+            |_| atomos_modulekit::registry::Derived::new([1; 32], false),
         )
         .expect("a registry");
         let refused = met(&nowhere, &machines)
@@ -434,7 +434,7 @@ mod tests {
         let machines =
             crate::reading::every_machine(&project(at.path())).expect("the project reads");
         let registry = Registry::new(vec![Box::new(Refusing("storage"))], |_| {
-            atomos_modulekit::registry::Derived::new(1, false)
+            atomos_modulekit::registry::Derived::new([1; 32], false)
         })
         .expect("a registry");
         let refused = met(&registry, &machines).expect_err("storage refused");

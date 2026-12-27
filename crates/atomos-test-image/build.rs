@@ -29,9 +29,9 @@ fn main() {
         "{}\
          /// What a kept test image is named by besides the image it is made\n\
          /// from and the test daemon: the code that fits it for a test.\n\
-         pub(crate) const TESTED: u64 = {};\n",
+         pub(crate) const TESTED: [u8; 32] = {};\n",
         derived.comments("TESTED"),
-        atomos_epoch::literal(derived.epoch)
+        atomos_epoch::literal(&derived.epoch)
     );
     print!("{}", epochs.instructions());
     atomos_epoch::generate(
