@@ -1431,6 +1431,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-composition",
  "atomos-config",
+ "atomos-confinement",
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-dbus",
