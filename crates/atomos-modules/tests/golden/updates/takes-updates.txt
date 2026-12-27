@@ -845,13 +845,6 @@ DevicePolicy=closed
 [Unit]
 Before=boot-complete.target
 OnFailure=atomos-update-fallback.service
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/timers.target.wants/atomos-update-brake-keep.timer  link to ../atomos-update-brake-keep.timer, 0777, 0:0
 == /etc/udev/rules.d/70-atomos-slots.rules  file, 0644, 0:0
 # Written by atomos: updates: the slots linked by where they lie (decision 0067).
