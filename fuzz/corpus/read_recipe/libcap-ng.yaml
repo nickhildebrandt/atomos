@@ -57,6 +57,7 @@
 # utils/cap-audit/cap_audit_path.c:67). The utilities' tests (utils/test,
 # 5) pass as well. The test's defect is upstream's to fix (open: report it).
 name: libcap-ng
+project: libcap-ng
 version: "1.0"
 tag: v1.0
 # unsigned: the date upstream announces -- the GitHub release v1.0,
