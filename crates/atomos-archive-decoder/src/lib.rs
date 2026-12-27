@@ -13,7 +13,7 @@
 //! to a large demand: a kilobyte of deflate expands to a megabyte, a few
 //! bytes of an xz header ask for gibibytes of dictionary. So a stream is
 //! decoded here alone, the same way for every reader of one (roadmap
-//! M4.80, C-FORMATS-1): a [`Decoder`] hands on at most
+//! M4.80, C-TECHNOLOGIES-1): a [`Decoder`] hands on at most
 //! [`Bounds::expanded_bytes`], piece by piece as its reader asks, and,
 //! where the stream goes on past them, refuses at the byte past the bound
 //! with [`Error::Expanded`] -- it asks the library for that one byte more,

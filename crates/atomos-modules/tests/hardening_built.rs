@@ -35,6 +35,7 @@ const BARE: &str = "target: vm\n";
 const DEPENDENTS: [&str; 4] = ["openssh-server", "ucf", "dconf-service", "cups-daemon"];
 
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]

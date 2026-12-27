@@ -38,7 +38,7 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The golden pictures are PNG files a person can look at (§5d rule 32);
 # their zlib stream written and read back by the one encoder and the one
-# decoder, as everywhere else (C-FORMATS-1).
+# decoder, as everywhere else (C-TECHNOLOGIES-1).
 atomos-archive-decoder = { features = ["deflate"], workspace = true }
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder

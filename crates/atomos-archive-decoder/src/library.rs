@@ -202,7 +202,7 @@ mod deflate {
         #[expect(
             clippy::disallowed_methods,
             reason = "zlib's gzip decoder through flate2, the decoder's alone \
-                      (C-FORMATS-1): the owner table grants this file"
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
         )]
         fn begin<'a, R: Read + 'a>(
             self,
@@ -323,7 +323,7 @@ mod deflate {
         #[expect(
             clippy::disallowed_methods,
             reason = "zlib's inflater through flate2, the decoder's alone \
-                      (C-FORMATS-1): the owner table grants this file"
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
         )]
         fn begin<'a, R: Read + 'a>(
             self,
@@ -344,7 +344,7 @@ mod deflate {
         #[expect(
             clippy::disallowed_methods,
             reason = "zlib's inflater through flate2, the decoder's alone \
-                      (C-FORMATS-1): the owner table grants this file"
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
         )]
         fn begin<'a, R: Read + 'a>(
             self,
@@ -365,7 +365,7 @@ mod deflate {
         #[expect(
             clippy::disallowed_methods,
             reason = "zlib's inflater through flate2, the decoder's alone \
-                      (C-FORMATS-1): the owner table grants this file"
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
         )]
         fn begin<'a, R: Read + 'a>(
             self,
@@ -428,7 +428,7 @@ pub(crate) mod xz {
     #[expect(
         clippy::disallowed_methods,
         reason = "liblzma's decoder through its reader, the decoder's alone \
-                  (C-FORMATS-1): the owner table grants this file"
+                  (C-TECHNOLOGIES-1): the owner table grants this file"
     )]
     pub(crate) fn lzma<'a, R: Read + 'a>(
         encoding: Encoding,
@@ -453,7 +453,7 @@ pub(crate) mod xz {
         #[expect(
             clippy::disallowed_methods,
             reason = "liblzma's xz decoder, the decoder's alone \
-                      (C-FORMATS-1): the owner table grants this file"
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
         )]
         fn begin<'a, R: Read + 'a>(
             self,
@@ -476,7 +476,7 @@ pub(crate) mod xz {
         #[expect(
             clippy::disallowed_methods,
             reason = "liblzma's raw LZMA decoder, the decoder's alone \
-                      (C-FORMATS-1): the owner table grants this file"
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
         )]
         fn begin<'a, R: Read + 'a>(
             self,
@@ -513,7 +513,7 @@ mod bzip2 {
         #[expect(
             clippy::disallowed_methods,
             reason = "libbz2's decoder through bzip2, the decoder's alone \
-                      (C-FORMATS-1): the owner table grants this file"
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
         )]
         fn begin<'a, R: Read + 'a>(
             self,

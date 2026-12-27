@@ -46,6 +46,10 @@ fn agreed(client: &NtsClient, host: &str) -> Result<String, String> {
 /// Technique: each server asked by the machine's client, which offers the
 /// post-quantum groups first. Oracle: the group agreed.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn no_public_time_server_atomos_recommends_agrees_a_post_quantum_exchange_yet() {
     let client = NtsClient::machine().expect("the machine's client");
     let mut risen = Vec::new();

@@ -1,0 +1,24 @@
+# The senders of a datagram to a named socket of the machine by hand
+# (ruling r6-Q1 of coretech-r6): each file that lifts Clippy's refusal of
+# UnixDatagram::send_to and send_to_addr, or of UnixDatagram::connect and
+# connect_addr (a connected socket sends its datagrams there), and why.
+# ci/owners.tsv's rows of the four methods grant by this list's path column
+# (§7a rule 17), and atomos_syscall::net::sendto's row names its files
+# itself: the service manager is told a program's readiness and its
+# watchdog's beats through atomos-journal's notify module alone, so a hand
+# READY= or WATCHDOG= needs a row here in its diff (ci/technologies.tsv:
+# service readiness and the watchdog).
+# Data: each row states a grant the owner table makes by this list, and why.
+# kind: data
+# columns:	path	why
+crates/atomos-cli/src/testing/switch.rs	the test world's switch forwards a frame to the datagram socket of the QEMU card its port joins
+crates/atomos-hardware-harness/src/journal.rs	the harness says its records as entries on the journal's native socket it is handed, a hand form of journal logging that review holds
+crates/atomos-journal/src/system.rs	the journal's own writer connects to journald's native socket, journal logging's one sender
+crates/atomos-keyring/src/ask.rs	its test answers as a password agent on the socket systemd's question names
+crates/atomos-network-manager/tests/program.rs	its test plays udev's monitor through a datagram socket connected to the manager's
+crates/atomos-network-pppoe/tests/end_to_end.rs	the test's wire sends a frame to the provider simulator's card
+crates/atomos-provider-simulator/src/lib.rs	the simulated provider forwards a frame to the datagram socket of a QEMU card
+crates/atomos-provider-simulator/tests/concentrator.rs	the test sends a frame to the concentrator's card as QEMU does
+crates/atomos-qemu/src/directory.rs	its test sends a frame to a card's socket by the address the directory gives it
+crates/atomos-syscall/src/net/netlink/udev.rs	its tests play udev's monitor through a datagram socket connected to the one they judge
+crates/atomos-testkit/src/held_journald.rs	the held journald's test says READY=1 as a service does, to the notify socket the stand-in watches
