@@ -10,7 +10,10 @@
 //!   **The shared groups** are the bounded groups above it, which other runs
 //!   and other accounts lie in too (`user.slice` where a build VM's
 //!   administrator bounds it). What a group has left is its bound less what
-//!   it holds (`crate::control_groups::held`).
+//!   it holds that the kernel cannot take back at once
+//!   (`atomos_syscall_process::control_group::Group::memory_held`, the one
+//!   reader of it), and every group from the run's to the root is read
+//!   (`atomos_syscall_process::control_group::bounded`).
 //! - **What the host has free** is the kernel's own estimate of what it can
 //!   give a program without swapping, its reserves already kept back
 //!   (`MemAvailable`): what another run on the host holds is in it.
@@ -32,8 +35,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::control_groups;
-use crate::machine::{Kernel, available_memory, bounded_groups, total_memory};
+use atomos_syscall_process::control_group::{self, Group};
+
+use crate::machine::{Kernel, available_memory, total_memory};
 
 /// A mebibyte, in bytes.
 const MEBIBYTE: u64 = 1 << 20;
@@ -60,7 +64,7 @@ pub enum Error {
     },
     /// What a bounded group holds could not be read.
     #[error(transparent)]
-    Group(#[from] control_groups::Error),
+    Group(#[from] control_group::Error),
 }
 
 /// Where the kernel says what a run's machines have room for.
@@ -124,8 +128,12 @@ impl Host {
     pub fn of(kernel: &Kernel) -> Result<Self, Error> {
         let cgroup = read(&kernel.cgroup)?;
         let slice = run_slice(&kernel.groups, &cgroup);
-        let (own, shared) = bounded_groups(&kernel.groups, &cgroup)
+        let (own, shared) = control_group::listed_group(&cgroup)
+            .map_or_else(Vec::new, |listed| {
+                control_group::bounded(&kernel.groups, listed)
+            })
             .into_iter()
+            .map(|(group, bound)| (group.path().to_path_buf(), bound))
             .partition(|(group, _)| slice.as_ref().is_some_and(|slice| group.starts_with(slice)));
         Ok(Self {
             meminfo: kernel.meminfo.clone(),
@@ -193,7 +201,8 @@ impl Host {
         let least = |groups: &[(PathBuf, u64)]| -> Result<Option<u64>, Error> {
             let mut least: Option<u64> = None;
             for (group, bound) in groups {
-                let its = bound.saturating_sub(control_groups::held(group)?) / MEBIBYTE;
+                let its =
+                    bound.saturating_sub(Group::at(group.as_path()).memory_held()?) / MEBIBYTE;
                 least = Some(least.map_or(its, |least| least.min(its)));
             }
             Ok(least)
@@ -316,14 +325,19 @@ mod tests {
     const GIB: u64 = 1 << 30;
 
     /// A group under `at` bounded at `bound` bytes and holding `current`,
-    /// of which `file` the page cache, `shmem` of it shared memory.
+    /// of which `file` the page cache, `shmem` of it shared memory -- on
+    /// the anonymous lists, so the rest of `file` on the file lists.
     fn bounded(group: &Path, (bound, current, file, shmem): (u64, u64, u64, u64)) {
         std::fs::create_dir_all(group).expect("made");
         std::fs::write(group.join("memory.max"), format!("{bound}\n")).expect("written");
         std::fs::write(group.join("memory.current"), format!("{current}\n")).expect("written");
         std::fs::write(
             group.join("memory.stat"),
-            format!("anon 1\nfile {file}\nkernel 2\nshmem {shmem}\n"),
+            format!(
+                "anon 1\nfile {file}\nkernel 2\nshmem {shmem}\ninactive_file {}\nactive_file 0\n\
+                 slab_reclaimable 0\n",
+                file - shmem
+            ),
         )
         .expect("written");
     }
@@ -396,6 +410,15 @@ mod tests {
             host.bounding(),
             Some((user.as_path(), 453 * GIB / 2)),
             "the tightest bound, shared or own"
+        );
+        // user.slice bounded above what the run's own slice has left: the
+        // run's own left.
+        bounded(&user, (240 * GIB, 210 * GIB, 0, 0));
+        let host = Host::of(&kernel(at.path(), 100 * GIB, GATE)).expect("of");
+        let reading = host.read().expect("read");
+        assert_eq!(
+            host.room(&reading),
+            (227 * 1024, Said::Own(slice.as_path()))
         );
         // user.slice unbounded: the run's own left.
         std::fs::remove_file(user.join("memory.max")).expect("removed");
@@ -479,7 +502,8 @@ mod tests {
         assert_eq!(
             said(),
             Err(format!(
-                "{} does not say shmem",
+                "{} says no memory the kernel takes back: it says no `active_file` as one count \
+                 of bytes",
                 slice.join("memory.stat").display()
             ))
         );
@@ -506,8 +530,6 @@ mod tests {
         ))));
     }
 
-    /// A process `pid` under `processes`, named `comm`, resident `rss`
-    /// kibibytes of which `shared` in shared mappings, each of its threads
     /// Verifies: REQ-CI-641. Technique: scenario (atomos-build17 on
     /// 2026-12-27: `user.slice` bounded at 90 % of the host, 226.5 GiB,
     /// below what the host had available and four groups above the run's;
@@ -584,6 +606,8 @@ mod tests {
         assert_eq!(ledger.waiting(), (13..15).collect::<Vec<u64>>());
     }
 
+    /// A process `pid` under `processes`, named `comm`, resident `rss`
+    /// kibibytes of which `shared` in shared mappings, each of its threads
     /// with the children it started.
     fn process(
         processes: &Path,
