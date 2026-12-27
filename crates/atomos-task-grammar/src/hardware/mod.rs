@@ -318,7 +318,7 @@ pub const CLAIMS: [&str; 47] = [
 pub const APPS: [&str; 2] = ["files", "weather"];
 
 /// The topics the harness captures, by the words it takes them by.
-pub const TOPICS: [&str; 16] = [
+pub const TOPICS: [&str; 15] = [
     "firmware",
     "display",
     FRAMES,
@@ -332,7 +332,6 @@ pub const TOPICS: [&str; 16] = [
     "sound",
     "camera",
     "wifi",
-    "bluetooth",
     "devices",
     "kdf",
 ];

@@ -16,6 +16,7 @@ answered by atomos-testd, the program's copy onto a machine of atomos's and
 its SSH controller gone with the block labagent;
 [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27): the claim
 `undriven-graphics`;
+[0406](0406-bluetooth-leaves-atomos-1-0.md): the `bluetooth` capture;
 [0400](0400-the-way-to-sleep-and-back-held-in-memory.md) (proposed: the
 `lid` claim measures the system disk's reads around every lid); 2026-12-31
 (block overviewshaders): the claim `overview-shaders`
@@ -146,6 +147,13 @@ its SSH controller gone with the block labagent;
 > `pidfd_spawn` (ci/owners.tsv). A bomb's process grows only in
 > `workload.slice`, whose bound of tasks holds it: its word run anywhere
 > else starts nothing and says why.
+
+> **Amended 2026-12-27** by [decision 0406](0406-bluetooth-leaves-atomos-1-0.md)
+> (the owner, D-20261227-1045): the `bluetooth` capture is gone with
+> Bluetooth, and so is the privacy check's read of a Bluetooth adapter's
+> address from debugfs, which no atomos machine has. That the laptop's combined chip keeps its Bluetooth half
+> undriven is the image's own claims' to say there
+> (`hardening:bluetooth/no_controller`), its interface seen in `devices`.
 
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
@@ -526,8 +534,7 @@ mechanism):
 **The privacy check comes first, and refuses.** Before a topic reads
 anything, the program gathers on the machine every identifier it holds
 (`capture::identifiers`): the DMI serials, asset tags and product UUID;
-every MAC -- the interfaces', the radios', a Bluetooth adapter's from
-debugfs, the ARP neighbours' -- each with the IPv6 interface identifier
+every MAC -- the interfaces', the radios', the ARP neighbours' -- each with the IPv6 interface identifier
 made of it; disk serials, WWNs, EUIs and NGUIDs, partition, partition
 table and file system UUIDs from sysfs and udev's database (the internal
 disk and its Windows by those alone, never their sectors); the machine

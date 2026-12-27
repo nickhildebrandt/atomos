@@ -37,7 +37,6 @@ fn every_package_a_category_names_is_a_package_debian_has() {
         Hardware::IntelGraphics,
         Hardware::Audio,
         Hardware::Wifi,
-        Hardware::Bluetooth,
     ];
     let names = atomos_modules::drivers::packages(&every);
     // Nineteen since the firmware is laid from its projects' releases

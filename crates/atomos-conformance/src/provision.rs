@@ -2324,7 +2324,7 @@ mod tests {
     /// by itself declared served, against code that spells only names
     /// beneath it, and against an app asking names beneath it. Oracle:
     /// specification (§5's "Shipping"): a standard's namespace by
-    /// itself is one service's name (BlueZ's `org.bluez`), spelled and
+    /// itself is one service's name (`fi.w1` here), spelled and
     /// served only as itself, never every name of the standard.
     #[test]
     fn a_standard_s_namespace_served_is_that_name_alone() {
@@ -2343,8 +2343,8 @@ mod tests {
             "an app asking beneath org.freedesktop is not refused for the program serving it alone"
         );
         for (served, name, answers) in [
-            ("org.bluez", "org.bluez", true),
-            ("org.bluez", "org.bluez.Adapter1", false),
+            ("fi.w1", "fi.w1", true),
+            ("fi.w1", "fi.w1.wpa_supplicant1", false),
             ("org.freedesktop", "org.freedesktop.portal.Camera", false),
             ("org.gtk.Notifications", "org.gtk.Notifications", true),
             ("org.gtk.Notifications", "org.gtk.Notifications.Get", true),
@@ -2369,7 +2369,7 @@ mod tests {
             ("org.gtk.Notifications", true),
             ("org.gnome.SessionManager", true),
             ("org.gnome.Shell.Extensions", false),
-            ("org.bluez", true),
+            ("fi.w1", true),
             ("org.gnome", false),
             ("de.ts13.atomos", false),
             ("Clocks.Alarms", false),

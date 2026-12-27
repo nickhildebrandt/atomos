@@ -25,7 +25,7 @@
 //! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
-//! | Devices, network, capabilities, clock, system calls, code | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`BluetoothAccess`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`], [`Executes`] |
+//! | Devices, network, capabilities, clock, system calls, code | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`], [`Executes`] |
 //! | Resources | [`Limits`] |
 //! | What it changes by itself | [`ProgramManifest::acts`], [`ProgramManifest::changes`] |
 //! | The baseline | [`BASELINE`], [`WRITE_XOR_EXECUTE`], [`OPENS_BENEATH`], [`Realtime`], [`REALTIME_LIMITED_BECAUSE`] |
@@ -82,9 +82,9 @@ pub use session::{
 pub use variables::{BYPASSING, Unsettable, Variable};
 pub use walls::{
     A_BROWSER, A_BROWSER_BEARS, A_NODE_SERVICE_BEARS, AN_ACCOUNT_LOOK_UP_BEARS,
-    AN_EGL_PROGRAM_BEARS, AN_SSH_SERVER_BEARS, AddressFamily, BORNE, BROWSER_PROGRAM,
-    BluetoothAccess, Borne, Capability, ClockAccess, Departure, Device, Exception, Executes,
-    Mounting, NODE_PROGRAM, Network, RUNS, Runs, SystemCalls, borne, run_by,
+    AN_EGL_PROGRAM_BEARS, AN_SSH_SERVER_BEARS, AddressFamily, BORNE, BROWSER_PROGRAM, Borne,
+    Capability, ClockAccess, Departure, Device, Exception, Executes, Mounting, NODE_PROGRAM,
+    Network, RUNS, Runs, SystemCalls, borne, run_by,
 };
 
 /// Whether a program starts helpers that confine themselves (decision
@@ -379,8 +379,6 @@ pub struct ProgramManifest {
     /// [`Network`], because what each reaches is the kernel or an
     /// interface, whatever the program reaches beside it.
     pub families: Vec<AddressFamily>,
-    /// Whether it opens Bluetooth's sockets ([`BluetoothAccess`]).
-    pub bluetooth: BluetoothAccess,
     /// Where the code it runs may come from ([`Executes`]).
     pub executes: Executes,
     /// Capabilities it was granted, which is a positive act and never a
@@ -472,7 +470,6 @@ impl ProgramManifest {
             realtime: Realtime::Filtered,
             network: Network::None,
             families: Vec::new(),
-            bluetooth: BluetoothAccess::Closed,
             executes: Executes::AnyPathItMayRead,
             capabilities: Vec::new(),
             clock: ClockAccess::Closed,

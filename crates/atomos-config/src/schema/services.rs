@@ -488,9 +488,6 @@ pub enum GrantedFamily {
     /// A PPP session over Ethernet.
     #[serde(rename = "AF_PPPOX")]
     Pppox,
-    /// A Bluetooth controller and its protocols.
-    #[serde(rename = "AF_BLUETOOTH")]
-    Bluetooth,
     /// The kernel's ciphers, asked over a socket.
     #[serde(rename = "AF_ALG")]
     Alg,
@@ -498,13 +495,7 @@ pub enum GrantedFamily {
 
 impl GrantedFamily {
     /// Every one, in the kernel's order.
-    pub const ALL: [Self; 5] = [
-        Self::Netlink,
-        Self::Packet,
-        Self::Pppox,
-        Self::Bluetooth,
-        Self::Alg,
-    ];
+    pub const ALL: [Self; 4] = [Self::Netlink, Self::Packet, Self::Pppox, Self::Alg];
 
     /// The program manifest's family it is.
     #[must_use]
@@ -513,7 +504,6 @@ impl GrantedFamily {
             Self::Netlink => AddressFamily::Netlink,
             Self::Packet => AddressFamily::Packet,
             Self::Pppox => AddressFamily::Pppox,
-            Self::Bluetooth => AddressFamily::Bluetooth,
             Self::Alg => AddressFamily::Alg,
         }
     }
@@ -956,8 +946,7 @@ impl Shaped for GrantedCapability {
 /// kernel's name.
 impl Shaped for GrantedFamily {
     const SHAPE: Shape = {
-        let (Some(Self::Netlink | Self::Packet | Self::Pppox | Self::Bluetooth | Self::Alg) | None) =
-            None::<Self>;
+        let (Some(Self::Netlink | Self::Packet | Self::Pppox | Self::Alg) | None) = None::<Self>;
         Shape::Value(Value::Word(&[
             Word {
                 word: "AF_NETLINK",
@@ -970,10 +959,6 @@ impl Shaped for GrantedFamily {
             Word {
                 word: "AF_PPPOX",
                 help: "A PPP session over Ethernet.",
-            },
-            Word {
-                word: "AF_BLUETOOTH",
-                help: "A Bluetooth controller and its protocols.",
             },
             Word {
                 word: "AF_ALG",
