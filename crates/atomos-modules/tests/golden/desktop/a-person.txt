@@ -330,6 +330,7 @@ ExecStart=/usr/lib/atomos/atomos-power
 Restart=on-failure
 WatchdogSec=120s
 WatchdogSignal=SIGKILL
+KillSignal=SIGKILL
 # As root (§12b): this unit writes the power profiles to the processors' and the firmware's settings, root's files under /sys, and asks systemd's manager, which takes a power-off from root alone, to power the machine off at an empty battery.
 User=root
 Group=root
