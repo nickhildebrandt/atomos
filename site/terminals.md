@@ -99,8 +99,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  445                                                                                │
-│ Build steps   37                                                                                 │
+│ Expectations  443                                                                                │
+│ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
@@ -203,6 +203,17 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ built         uki                             because `target: installation`, line 98: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
+├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
+│ Admission            22 not built (M5.72)                                                        │
+│ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │
+│ Firewall             21 held, 4 not built (M5.71)                                                │
+│ Threat lists         6 held, 6 by design or another machine's                                    │
+│ Ingress program      20 held, 2 not built (M5.71), 1 by design or another machine's              │
+│ Intrusion detection  18 not built (M5.58), 2 by design or another machine's                      │
+│ Decoys               5 not built (M5.128)                                                        │
+│ Rate limits          21 held, 2 not built (M5.71), 2 by design or another machine's              │
+│ Destination host     14 by design or another machine's                                           │
+│ Each cell            atomos protection show                                                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    medium                                                                                  │
 │ reach    the internet reaches nothing                                                            │
@@ -215,7 +226,7 @@ note[no-vault-to-check-against]: the secrets' names would be checked against a v
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
-warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
 ```
@@ -228,7 +239,13 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+ --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
+  |
+3 | keybord: ********
+  | ^^^^^^^
+  = help: did you mean `keyboard`?
+error: refused: 1 refusal above
 ```
 
 ## A machine tested
