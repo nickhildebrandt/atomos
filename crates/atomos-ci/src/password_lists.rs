@@ -228,11 +228,9 @@ pub fn sources(record: &str) -> Result<Vec<Source>, Unrecorded> {
 }
 
 /// The cache's directory in the person's cache directory `cache_home`, as
-/// `atomos_syscall_process::xdg` finds it; None where none is known.
+/// `atomos_directories` finds it; None where none is known.
 #[must_use]
-pub fn cache(
-    cache_home: Result<PathBuf, atomos_syscall_process::xdg::Homeless>,
-) -> Option<PathBuf> {
+pub fn cache(cache_home: Result<&Path, atomos_directories::Error>) -> Option<PathBuf> {
     cache_home.ok().map(|directory| directory.join(CACHE))
 }
 
@@ -242,7 +240,8 @@ pub fn cache(
 /// written to `log`: how the job came out.
 #[must_use]
 pub fn run(setting: &Setting, log: File) -> Outcome {
-    let place = cache(atomos_syscall_process::xdg::cache_home());
+    let directories = atomos_directories::Directories::of_this_process();
+    let place = cache(directories.base(atomos_directories::Base::Cache));
     judged(setting, place.as_deref(), log, BOUNDS)
 }
 
@@ -724,8 +723,13 @@ mod tests {
     #[test]
     fn the_cache_is_under_the_person_s_cache_directory() {
         let os = |text: &'static str| Some(OsStr::new(text));
-        let cache = |cache_home, home| {
-            super::cache(atomos_syscall_process::xdg::Base::Cache.of(cache_home, home))
+        let cache = |cache_home: Option<&OsStr>, home: Option<&OsStr>| {
+            let directories = atomos_directories::Directories::of(|variable| match variable {
+                atomos_directories::Variable::CacheHome => cache_home.map(OsStr::to_os_string),
+                atomos_directories::Variable::Home => home.map(OsStr::to_os_string),
+                _ => None,
+            });
+            super::cache(directories.base(atomos_directories::Base::Cache))
         };
         let under_home = Some(PathBuf::from("/home/ada/.cache").join(CACHE));
         assert_eq!(

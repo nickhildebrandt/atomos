@@ -6,9 +6,10 @@
 
 #![forbid(unsafe_code)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use atomos_dbus::connection::Connection;
+use atomos_directories::{Base, Directories};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -37,7 +38,18 @@ fn main() -> std::process::ExitCode {
         );
         return std::process::ExitCode::FAILURE;
     };
-    let mut portal = Portal::new(places(), journal);
+    let places = match places() {
+        Ok(places) => places,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format_args!("the person's files have no place: {}", said(&error)),
+            );
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    let mut portal = Portal::new(places, journal);
     let mut connection = match Connection::open(&address, PATIENCE) {
         Ok(connection) => connection,
         Err(error) => {
@@ -94,30 +106,21 @@ fn main() -> std::process::ExitCode {
 }
 
 /// Where the person's files are, as the session's environment says --
-/// the XDG Base Directory Specification's defaults where it says nothing.
-fn places() -> Places {
-    let home = std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from);
-    let directory = |variable: &str, fallback: &str| {
-        std::env::var_os(variable)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .unwrap_or_else(|| home.join(fallback))
-    };
+/// the XDG Base Directory Specification's defaults where it says nothing,
+/// by the one reader of a person's directories.
+fn places() -> Result<Places, atomos_directories::Error> {
+    let directories = Directories::of_this_process();
     let uid = atomos_syscall::process::getuid().as_raw();
-    let data = std::env::var("XDG_DATA_DIRS")
-        .ok()
-        .filter(|dirs| !dirs.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
-    Places {
+    Ok(Places {
         uid,
         dconf: dconf::Places {
             uid,
             named: std::env::var("DCONF_PROFILE").ok(),
             mandatory: PathBuf::from("/run/dconf/user"),
             system: PathBuf::from("/etc/dconf"),
-            data: data.split(':').map(PathBuf::from).collect(),
-            runtime: std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
-            config: directory("XDG_CONFIG_HOME", ".config"),
+            data: directories.data_directories().to_vec(),
+            runtime: directories.runtime().ok().map(Path::to_path_buf),
+            config: directories.base(Base::Config)?.to_path_buf(),
         },
         schemas: PathBuf::from("/usr/share/glib-2.0/schemas/gschemas.compiled"),
         desktops: std::env::var("XDG_CURRENT_DESKTOP")
@@ -126,7 +129,7 @@ fn places() -> Places {
             .filter(|desktop| !desktop.is_empty())
             .map(str::to_owned)
             .collect(),
-        data: directory("XDG_DATA_HOME", ".local/share"),
+        data: directories.base(Base::Data)?.to_path_buf(),
         processes: PathBuf::from("/proc"),
-    }
+    })
 }

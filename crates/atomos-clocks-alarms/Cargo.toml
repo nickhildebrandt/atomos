@@ -42,6 +42,9 @@ atomos-clocks-interface = { workspace = true }
 # The engine: the alarms, the timers, their records and the schedule that
 # says what a reading of the clocks brings about (decision 0138).
 atomos-clocks-model = { workspace = true }
+# The person's state directory its file is kept in, by the one reader of a
+# person's directories (§5d rule 28).
+atomos-directories = { workspace = true }
 atomos-error = { workspace = true }
 # The desktop's one message type, which the service names its
 # notifications' texts by (§5d rule 28).

@@ -59,15 +59,16 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-directories`, `atomos-dns`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `serde_json`, `tempfile`, `thiserror`, `toml` |
 | `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26) | `atomos-crc`, `atomos-tsv`, `thiserror` |
-| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places, `xdg` (amendment of 2026-12-26) | `libc`, `bitflags`, `thiserror` |
+| `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; and, behind its feature `serde_json`, what kind a JSON parser's fault is (amendment of 2026-12-26) | nothing by default; `serde_json` by its feature |
 | `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-error`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | nothing of the product |
 | `atomos-epoch` | a cache epoch worked out from source: the files under a place, the crates a manifest links and the versions the lock pins them at, the reader of a lock a fold's merge of one reads each side with ([decision 0252](0252-folding-a-batch-three-way.md)) | `thiserror` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
 | `atomos-dns` | DNS's wire format and a host name's text, read once: the machine's host name, which a machine's key is made of ([decision 0271](0271-dns-s-wire-format-read-once.md)) | `thiserror` |
+| `atomos-directories` | a person's directories, read once: the XDG Base Directory places and the user directories of `user-dirs.dirs` (amendment of 2026-12-27; roadmap M22.621) | `thiserror` |
 | `atomos-crc` | the one CRC-32 and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs are hashed by (amendment of 2026-12-26) | nothing |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
 | `atomos-manual-build` | the manual, the desktop's tree, the website and the oracles' packages, which link the product: today's `manual`, `desktop`, `site` and `oracles` | as `atomos-xtask` did |
@@ -692,3 +693,21 @@ OpenSSL's binding, which [decision 0261](0261-atomos-openssl-the-one-openssl-bou
 driver. The driver's `sha256sum`, coreutils' program as `ci/tools.tsv`
 lists it, stays until the owner rules (the block's report, its question
 1); no crate of SHA-2 of the driver's own is in the lock.
+
+## Amendment of 2026-12-27: a person's directories in their own leaf (M22.621, block directories)
+
+The XDG Base Directory places leave `atomos-syscall-process` for
+`atomos-directories`, a leaf on `thiserror` alone that reads a person's
+directories once for every program -- the driver, the command line, the
+services and the desktop's programs alike (D-20261226-2153, "each core
+technology once"): every base directory and the runtime directory by the
+specification's rules, the search lists, and the user directories of
+`user-dirs.dirs`. The 2026-12-26 amendment's `xdg` and its callers -- the
+driver's index export, hardware captures and trend, history and password
+lists' cache, the command line's cache and the configuration's journal
+key -- read their places from it, and `xdg` is gone: one reader, as the
+amendment of 2026-12-26 asked of every function both sides need. The
+order is the coordinator's (ruling on the review of block directories,
+2026-12-27, finding 2 (b)): the block widened past its brief to take
+`xdg`'s callers once block sharedleaves had landed it. The driver's
+captures and trend stay in its own `atomos-ci/`, as before.

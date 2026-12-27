@@ -1,0 +1,37 @@
+# Each line below a comment is refused for the reason its comment names,
+# and the lines the format holds between them are read.
+XDG_DESKTOP_DIR="$HOME/Desktop"
+# A statement of the shell's that is no assignment.
+export XDG_DOWNLOAD_DIR="$HOME/Downloads"
+# Blanks around the equals sign: a command for the shell.
+XDG_DOWNLOAD_DIR = "$HOME/Downloads"
+# A name the format does not know.
+XDG_PROJECTS_DIR="$HOME/Projects"
+# A name in lower case.
+xdg_music_dir="$HOME/Music"
+# A value outside double quotes.
+XDG_TEMPLATES_DIR=$HOME/Templates
+# A value in single quotes.
+XDG_TEMPLATES_DIR='$HOME/Templates'
+# Quotes not closed on the line.
+XDG_PUBLICSHARE_DIR="$HOME/Public
+# Another variable.
+XDG_DOCUMENTS_DIR="$XDG_DATA_HOME/Documents"
+# A variable whose name begins with HOME.
+XDG_DOCUMENTS_DIR="$HOMEPATH/Documents"
+# A command substitution.
+XDG_MUSIC_DIR="$(xdg-user-dir MUSIC)"
+# A command substitution in back quotes.
+XDG_MUSIC_DIR="/srv/`id -un`"
+# A relative path.
+XDG_PICTURES_DIR="Pictures"
+# An escaped dollar sign: no expansion, so no absolute path either.
+XDG_PICTURES_DIR="\$HOME/Pictures"
+# A directory an earlier line names keeps that path through the refused
+# lines after it.
+XDG_VIDEOS_DIR="$HOME/Videos"
+# Text after the value that is no comment.
+XDG_VIDEOS_DIR="$HOME/Videos"/More
+# A hash straight after the value continues the word in the shell.
+XDG_VIDEOS_DIR="$HOME/Videos"#More
+XDG_MUSIC_DIR="$HOME/Music"

@@ -80,6 +80,7 @@
 //!   [`crate::sound::connection`] says; meanwhile the sound is published as
 //!   not known.
 
+use std::ffi::OsString;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -88,6 +89,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::address::Address;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
+use atomos_directories::Directories;
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
@@ -192,13 +194,12 @@ impl Places {
     /// [`Error::Handed`] where `WAYLAND_SOCKET` names no descriptor the
     /// process was handed.
     pub fn of(uid: u32, environment: impl Fn(&str) -> Option<String>) -> Result<Self, Error> {
+        let directories =
+            Directories::of(|variable| environment(variable.word()).map(OsString::from));
+        let runtime = directories.runtime().ok();
         let session_bus = environment("DBUS_SESSION_BUS_ADDRESS")
             .or_else(|| {
-                environment("XDG_RUNTIME_DIR")
-                    .filter(|directory| directory.starts_with('/'))
-                    .map(|directory| {
-                        Address::of_socket(&Path::new(&directory).join("bus")).to_string()
-                    })
+                runtime.map(|directory| Address::of_socket(&directory.join("bus")).to_string())
             })
             .ok_or(Error::NoSessionBus)?;
         let compositor = environment("WAYLAND_SOCKET")
@@ -211,14 +212,11 @@ impl Places {
                     .map_err(|source| Error::Handed { value, source })
             })
             .transpose()?;
-        let runtime = environment("XDG_RUNTIME_DIR")
-            .filter(|directory| directory.starts_with('/'))
-            .map(PathBuf::from);
-        let bluetooth = runtime.as_ref().map(|directory| bluetooth::Place {
+        let bluetooth = runtime.map(|directory| bluetooth::Place {
             socket: directory.join(bluetooth::SOCKET),
             processes: PathBuf::from("/proc"),
         });
-        let sound = runtime.as_deref().map(atomos_pulseaudio::socket);
+        let sound = runtime.map(atomos_pulseaudio::socket);
         Ok(Self {
             system_bus: environment("DBUS_SYSTEM_BUS_ADDRESS")
                 .unwrap_or_else(|| atomos_dbus::address::SYSTEM_BUS.to_owned()),

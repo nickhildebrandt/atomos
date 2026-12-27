@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use atomos_directories::{Base, Directories, Variable};
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::Timestamp;
@@ -386,8 +387,9 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// modules the schedule's code calls (starting a program, the task's exit
 /// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
 /// date) and the crates beneath every program of the driver (`atomos-error`,
-/// `atomos-output`, `atomos-syscall-process`) are not the schedule's own: a
-/// change to them renews no machine's program.
+/// `atomos-output`, `atomos-syscall-process`, and `atomos-directories`, where
+/// a person's directories are) are not the schedule's own: a change to them
+/// renews no machine's program.
 pub const CODE: [(&str, &[u8]); 17] = [
     (
         "crates/atomos-ci/src/schedule.rs",
@@ -541,6 +543,10 @@ pub enum Failed {
     /// No person's place to install the jobs in.
     #[error("HOME is not set: there is no person's place to install the jobs in")]
     Homeless,
+    /// No configuration directory of the person's to write the jobs'
+    /// units in.
+    #[error("there is no person's configuration directory to write the jobs' units in")]
+    Unconfigured(#[source] atomos_directories::Error),
     /// The program the timers run is not this one: where this one keeps
     /// its snapshots elsewhere, the timers refresh a place no run reads.
     #[error(
@@ -881,9 +887,15 @@ fn checked(
 fn install(places: &Places, output: &Output) -> Result<(), Failed> {
     let home = places.home.as_ref().ok_or(Failed::Homeless)?;
     let libexec = home.join(LIBEXEC);
-    let units = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|value| !value.is_empty())
-        .map_or_else(|| home.join(".config"), PathBuf::from)
+    // The configuration home by the one reading of a person's directories,
+    // beneath the home the places name.
+    let directories = Directories::of(|variable| match variable {
+        Variable::Home => Some(home.as_os_str().to_owned()),
+        other => std::env::var_os(other.word()),
+    });
+    let units = directories
+        .base(Base::Config)
+        .map_err(Failed::Unconfigured)?
         .join("systemd/user");
     let written = |path: &Path| {
         let path = path.to_owned();
@@ -1562,6 +1574,7 @@ mod tests {
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",
             "crates/atomos-conformance/src/origin/cases",
+            "crates/atomos-directories/",
             "crates/atomos-error/",
             "crates/atomos-output/",
             "crates/atomos-syscall-process/",

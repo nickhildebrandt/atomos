@@ -102,6 +102,10 @@ fn engine_tests() -> Vec<Test> {
             the_program_ends_failed_rather_than_write_over_a_file_it_cannot_read,
         ),
         Test::new(
+            "the_program_ends_failed_where_no_state_directory_is_named",
+            the_program_ends_failed_where_no_state_directory_is_named,
+        ),
+        Test::new(
             "a_setting_of_the_time_and_a_change_of_zone_move_the_alarms",
             a_setting_of_the_time_and_a_change_of_zone_move_the_alarms,
         ),
@@ -1746,6 +1750,28 @@ fn the_program_ends_failed_rather_than_write_over_a_file_it_cannot_read() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(file.is_dir(), "left alone");
+}
+
+/// Where neither `XDG_STATE_HOME` nor `HOME` names an absolute path, the
+/// alarms have no place to be kept, and the program says so and ends
+/// failed rather than keep them nowhere.
+///
+/// Verifies: REQ-DIRECTORIES-1. Technique: partition. Oracle: specification.
+fn the_program_ends_failed_where_no_state_directory_is_named() {
+    let output = atomos_testkit::run::Run::new(PROGRAM)
+        .env("XDG_STATE_HOME", "state")
+        .env_remove("HOME")
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains(
+            "<3>there is no place to keep the alarms and timers: \
+             neither XDG_STATE_HOME nor HOME names an absolute path\n"
+        ),
+        "{output:?}"
+    );
 }
 
 fn the_program_says_its_version_and_nothing_else() {

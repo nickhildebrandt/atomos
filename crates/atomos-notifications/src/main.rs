@@ -5,11 +5,11 @@
 //! It serves `org.freedesktop.Notifications`, `org.gtk.Notifications` and
 //! the shell's `de.ts13.atomos.Notifications1` on the session bus that
 //! `DBUS_SESSION_BUS_ADDRESS` names, and keeps what it holds in
-//! `$XDG_STATE_HOME/atomos/notifications` (`~/.local/state` where the
-//! variable names no absolute path: `atomos_syscall_process::xdg`). The
-//! shell's interface answers the connection that owns
-//! `de.ts13.atomos.Shell` alone: the daemon asks the bus who does at its
-//! start and follows the bus's word of each change after. Who sent a
+//! `atomos/notifications` in the person's state directory, as
+//! `atomos-directories` finds it (`$XDG_STATE_HOME`, else
+//! `~/.local/state`). The shell's interface answers the connection that
+//! owns `de.ts13.atomos.Shell` alone: the daemon asks the bus who does at
+//! its start and follows the bus's word of each change after. Who sent a
 //! notification it asks the bus and reads from `/proc`
 //! (`atomos_notifications::caller`).
 //!
@@ -41,6 +41,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Kind, Message};
+use atomos_directories::{Base, Directories};
 use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
 use atomos_journal::Priority;
 use atomos_notifications::caller;
@@ -67,9 +68,9 @@ enum Error {
     /// No session bus is named.
     #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
     NoBus,
-    /// No state directory of the user's is known.
+    /// The person's state directory is not known.
     #[error("there is no place to keep the notifications")]
-    NoState(#[source] atomos_syscall_process::xdg::Homeless),
+    NoState(#[source] atomos_directories::Error),
     /// The bus failed.
     #[error(transparent)]
     Bus(#[from] connection::Error),
@@ -178,8 +179,9 @@ fn run() -> Result<Infallible, Error> {
     // what waits written.
     let signals = Signals::new(&[Signal::TERM, Signal::INT])?;
     let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(|_| Error::NoBus)?;
-    let state = atomos_syscall_process::xdg::state_home().map_err(Error::NoState)?;
-    let path = record::path(&state);
+    let directories = Directories::of_this_process();
+    let state = directories.base(Base::State).map_err(Error::NoState)?;
+    let path = record::path(state);
     let store = record::load(&path).unwrap_or_else(|error| {
         say(
             Priority::Warning,

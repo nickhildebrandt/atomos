@@ -44,7 +44,7 @@ pub enum Error {
     /// Neither `XDG_CACHE_HOME` nor `HOME` names a directory of the
     /// person's own to write the index's files into.
     #[error("no directory of the person's own to write the index's files into")]
-    Placeless(#[source] atomos_syscall_process::xdg::Homeless),
+    Placeless(#[source] atomos_directories::Error),
     /// Symbolic links stand where the rules or the tools read: above a path
     /// a place names, which hides every file beneath it from the rules, or,
     /// for the tools, among the files themselves. Cargo, the compiler and
@@ -482,7 +482,7 @@ pub(crate) fn blobs(answered: &[u8], asked: usize) -> Result<Vec<Vec<u8>>, Error
 
 /// The directory of the person's own the index's files are written out
 /// in: `atomos-ci` in their cache directory `cache_home`, as
-/// `atomos_syscall_process::xdg` finds it -- `$XDG_CACHE_HOME`, or
+/// `atomos_directories` finds it -- `$XDG_CACHE_HOME`, or
 /// `$HOME/.cache`, each where it is absolute. Never the shared directory
 /// for temporary files: Cargo reads its configuration from every directory
 /// above the one it runs in, and another user may write
@@ -491,9 +491,7 @@ pub(crate) fn blobs(answered: &[u8], asked: usize) -> Result<Vec<Vec<u8>>, Error
 /// # Errors
 ///
 /// [`Error::Placeless`] where no cache directory is known.
-pub fn scratch(
-    cache_home: Result<PathBuf, atomos_syscall_process::xdg::Homeless>,
-) -> Result<PathBuf, Error> {
+pub fn scratch(cache_home: Result<&Path, atomos_directories::Error>) -> Result<PathBuf, Error> {
     Ok(cache_home.map_err(Error::Placeless)?.join("atomos-ci"))
 }
 
@@ -900,6 +898,7 @@ pub fn commit(root: &Path, revision: &str, places: &[&str]) -> Result<Option<Tre
 
 #[cfg(test)]
 mod tests {
+    use atomos_directories::{Base, Directories, Variable};
     use proptest::prelude::*;
 
     use super::{
@@ -1073,11 +1072,12 @@ mod tests {
     #[test]
     fn the_index_is_written_out_in_the_person_s_own_cache() {
         let of = |cache: Option<&str>, home: Option<&str>| {
-            scratch(atomos_syscall_process::xdg::Base::Cache.of(
-                cache.map(std::ffi::OsStr::new),
-                home.map(std::ffi::OsStr::new),
-            ))
-            .map_err(|error| atomos_error::said(&error))
+            let directories = Directories::of(|variable| match variable {
+                Variable::CacheHome => cache.map(std::ffi::OsString::from),
+                Variable::Home => home.map(std::ffi::OsString::from),
+                _ => None,
+            });
+            scratch(directories.base(Base::Cache)).map_err(|error| atomos_error::said(&error))
         };
         let at = |path: &str| Ok(std::path::PathBuf::from(path));
         assert_eq!(of(Some("/c"), Some("/h")), at("/c/atomos-ci"));
