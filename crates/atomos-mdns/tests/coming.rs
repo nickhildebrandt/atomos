@@ -57,8 +57,11 @@ fn a_query_from(frame: &[u8], from: Ipv4Addr) -> bool {
 /// watch gives, a moment after it says `IFF_RUNNING` --, its peer after
 /// it. The browse hears the kernel announce the end, asks on it once it
 /// transmits, and the query leaves it: a packet socket of the network sees
-/// the frame. Only then is the first query answered, which lets the browse
-/// end for quiet with the instance found.
+/// the frame. Before, the card it asked at its start is changed -- its MTU
+/// set -- and the kernel's first announcement of it since, saying it
+/// transmits, has the browse ask on it once more: a query leaves it again.
+/// Only then is the first query answered, which lets the browse end for
+/// quiet with the instance found.
 fn a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits() {
     // A wire's end carries multicast, as a dummy card does not; it is
     // waited for until it transmits, before the browse starts.
@@ -99,15 +102,27 @@ fn a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits() {
     let frames = net::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL))
         .expect("a packet socket, with the namespace's CAP_NET_RAW");
     net::bind(&frames, &SocketAddrLink::new(eth::ALL, 0, [0; 6])).expect("every card's frames");
+    let mut watched = [PollFd::new(&frames, PollFlags::IN)];
+    let bound = Timespec::from(Timeout::Answer.duration());
+    let mut frame = vec![0; 9_000];
+    card::mtu("ready0", 1400).unwrap_or_else(|error| panic!("{}", said(&error)));
+    loop {
+        assert_eq!(
+            atomos_syscall::event::poll(&mut watched, Some(&bound)),
+            Ok(1),
+            "no query left the card asked at the start once it was announced"
+        );
+        let (size, _) = net::recv(&frames, &mut frame, RecvFlags::empty()).expect("a frame");
+        if a_query_from(&frame[..size], Ipv4Addr::new(10, 0, 0, 1)) {
+            break;
+        }
+    }
     card::wire("late1", "peer1")
         .and_then(|()| card::addressed("late1", IpAddr::V4(LATE), 24))
         .and_then(|()| card::addressed("peer1", IpAddr::V4(Ipv4Addr::new(10, 0, 1, 2)), 24))
         .and_then(|()| card::up("late1"))
         .and_then(|()| card::up("peer1"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut watched = [PollFd::new(&frames, PollFlags::IN)];
-    let bound = Timespec::from(Timeout::Answer.duration());
-    let mut frame = vec![0; 9_000];
     loop {
         assert_eq!(
             atomos_syscall::event::poll(&mut watched, Some(&bound)),

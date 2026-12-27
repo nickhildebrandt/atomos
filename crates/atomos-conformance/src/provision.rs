@@ -1452,6 +1452,22 @@ mod tests {
                  which holds the row, is not there"
             ]
         );
+        // A row the roadmap holds in a table with no Done column, as the
+        // roadmap's reader gives it.
+        let rows = std::collections::BTreeMap::from([("M22.14".to_owned(), None)]);
+        assert_eq!(
+            super::row_wrong(
+                "atomos-gamma waits for atomos-beta until M22.14",
+                "atomos-beta",
+                "M22.14",
+                Some(&rows)
+            )
+            .as_deref(),
+            Some(
+                "atomos-gamma waits for atomos-beta until M22.14, which has no Done column: give \
+                 the row its Days, Done and Source columns"
+            )
+        );
     }
 
     /// Verifies: REQ-CI-786. Technique: partition -- each kind of item and
