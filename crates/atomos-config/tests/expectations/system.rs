@@ -675,3 +675,80 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
         );
     }
 }
+
+/// The claim `system:openssl-policy` of every image, its script and what
+/// it is to say.
+fn openssl_policy() -> (String, String, Breaker) {
+    let claim = claims("")
+        .into_iter()
+        .find(|expectation| expectation.id == "system:openssl-policy")
+        .expect("every image asks its OpenSSL configuration");
+    assert_eq!(claim.level, Level::Three);
+    let Check::CommandOutputContains { argv, needle } = claim.check else {
+        panic!("{:?}", claim.check);
+    };
+    let [shell, c, script] = argv.as_slice() else {
+        panic!("{argv:?}");
+    };
+    assert_eq!((shell.as_str(), c.as_str()), ("sh", "-c"));
+    (script.clone(), needle, claim.breaker)
+}
+
+/// What the claim's script says on this machine, OpenSSL reading `file`
+/// as its configuration; and, for a failure to name, how it ended and its
+/// trace (`sh -x`: each command as it ran, on standard error).
+fn said_under(script: &str, file: &std::path::Path) -> (String, String) {
+    let ran = atomos_testkit::run::Run::new("timeout")
+        .args(["60", "sh", "-xc", script])
+        .env("OPENSSL_CONF", file)
+        // `timeout` ends it within 60 s, past the testkit's strictest bound.
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("the script run");
+    (
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        format!("{}\n{}", ran.status, String::from_utf8_lossy(&ran.stderr)),
+    )
+}
+
+/// Verifies: REQ-SEC-245. Technique: differential -- the claim's own
+/// script, run by this machine's OpenSSL under the machine's configuration
+/// and under an empty one, which is what the claim's breaker lays over it.
+/// Oracle: the page of OpenSSL 3.5.10's `s_server -www` as Debian 13 ships
+/// it, measured on 2026-12-27 under the machine's file (the policy's two
+/// suites alone in common, its groups in its order) and with no file read
+/// (the suite of 128 bits beside them, OpenSSL's groups with `ffdhe2048`).
+#[test]
+fn every_image_asks_its_openssl_what_a_program_that_says_nothing_offers() {
+    let (script, needle, breaker) = openssl_policy();
+    assert_eq!(
+        needle,
+        "Ciphers common between both SSL end points:\n\
+         TLS_AES_256_GCM_SHA384     TLS_CHACHA20_POLY1305_SHA256\n\
+         Supported groups: SecP384r1MLKEM1024:X25519MLKEM768\n"
+    );
+    assert_eq!(
+        breaker,
+        Breaker::Commands {
+            breaks: "mount --bind /dev/null /etc/ssl/openssl.cnf".to_owned(),
+            mends: "umount /etc/ssl/openssl.cnf".to_owned(),
+        }
+    );
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-openssl-policy-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let machine = temporary.path().join("openssl.cnf");
+    std::fs::write(&machine, atomos_cryptography::tls::system::configuration()).expect("written");
+    let (said, ended) = said_under(&script, &machine);
+    assert!(said.contains(&needle), "{said}\n{ended}");
+    // What the breaker lays over the file.
+    let (said, ended) = said_under(&script, std::path::Path::new("/dev/null"));
+    assert!(
+        said.starts_with(
+            "Ciphers common between both SSL end points:\n\
+             TLS_AES_256_GCM_SHA384     TLS_CHACHA20_POLY1305_SHA256 TLS_AES_128_GCM_SHA256"
+        ) && said.contains(":ffdhe2048"),
+        "{said}\n{ended}"
+    );
+}

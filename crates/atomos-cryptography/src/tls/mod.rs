@@ -30,7 +30,9 @@
 //! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
 //! image's [`Dates`] while the clock is not set, and the exporter its keys
 //! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
-//! requires `ntske/1`.
+//! requires `ntske/1`. And the machine's own OpenSSL configuration
+//! ([`system`]), which holds every other program that speaks TLS through
+//! OpenSSL to the same version, suites and groups.
 //!
 //! A peer that offers nothing its profile agrees is refused, and the
 //! refusal says what it lacked and the declared exception that would let it
@@ -56,6 +58,7 @@ mod mutual;
 pub mod nonblocking;
 mod nts;
 mod server;
+pub mod system;
 pub mod trust;
 mod uninterrupted;
 
@@ -1133,7 +1136,10 @@ pub(crate) mod tests {
 
     /// A root, and a server certificate it signs for `name`, in `at`:
     /// `root.crt` and its `root.key`, `server.crt` and `server.key`, each of a
-    /// P-256 key, and `names.ext`, the name the server's is for.
+    /// P-256 key, and `names.ext`, the name the server's is for. The root
+    /// says it is an authority itself, rather than by the `v3_ca` section of
+    /// whichever `openssl.cnf` the command reads: the machine's says nothing
+    /// of the `openssl` command's (`system`).
     ///
     /// # Panics
     ///
@@ -1157,6 +1163,10 @@ pub(crate) mod tests {
                 "2",
                 "-subj",
                 "/CN=a test's root",
+                "-addext",
+                "basicConstraints=critical,CA:TRUE",
+                "-addext",
+                "keyUsage=critical,keyCertSign,cRLSign",
             ],
         );
         openssl(

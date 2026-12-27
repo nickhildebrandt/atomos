@@ -11,7 +11,7 @@ use atomos_config::expectations::PCR_BARRIER;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Device, ProgramManifest};
+use atomos_program_manifest::{Device, ProgramManifest, Variable};
 use atomos_unit_file::written::{Part, Unit};
 
 use super::{DIRECTORY, ID, text_or_refusal};
@@ -36,6 +36,17 @@ pub const TPM_STACK: &[&str] = &[
 /// is its member (`SupplementaryGroups=`) rather than given a capability that
 /// passes every file's mode: the one device vocabulary's `tpm` row's.
 pub const TPM_GROUP: &str = atomos_config::schema::devices::TPM_GROUP;
+
+/// What `tpm2-tools` reaches the TPM through, said in the environment of a
+/// unit that runs them: the kernel's resource manager, `/dev/tpmrm0`, of
+/// [`TPM_GROUP`].
+pub const TPM_TOOLS_DEVICE: (Variable, &str) = (
+    match Variable::new("TPM2TOOLS_TCTI") {
+        Ok(variable) => variable,
+        Err(_) => panic!("TPM2TOOLS_TCTI is a variable a unit sets"),
+    },
+    "device:/dev/tpmrm0",
+);
 
 /// systemd's units that reach the TPM before `sysinit.target`, which every
 /// unit of atomos's that opens a sealed secret, or uses a key bound to the

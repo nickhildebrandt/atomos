@@ -17,8 +17,7 @@ decided once, here. Addresses are [`kea`](kea.md)'s.
 | --- | --- | --- |
 | `/etc/unbound/unbound.conf` | The machine asks its own resolver ([`networks`](networks.md), who the machine asks): a `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, no user to switch to (its unit's is the one it starts as) and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); on a machine on networks the project's machines run, a `forward-zone` per zone of the project's names -- the instance's domain and those networks' reverse zones, past a `/24` each address's own name, as the `/24`'s zone holds a neighbour's names too -- to the resolver of the machine that runs them, on port 53, each zone `transparent` (above any default zone, a private network's reverse zone, and above the refusal of `.`), `domain-insecure` and, where rebinding is refused, a `private-domain` (the owner's answer of 2026-12-22, item 11.8); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
 | `/etc/unbound/atomos.d/10-<network>.conf` | Once per `provider` network | `interface: <address>` and `access-control: <subnet> allow`; the subdomain as a `static` zone where it has one -- the declared one, or its name where it has a pool; this machine's name, whole name and name under the subdomain as its address there, and its address in reverse; the project's other machines with an address of their own ([below](#the-projects-other-machines)); and a view of the same records, which a client of the network is answered from first |
-| `/etc/systemd/system/unbound.service` | With `unbound.conf` | Unbound's unit, atomos's own, written by the [unit module](systemd-unit.md) ([below](#hardening)): `Type=notify`, `/usr/sbin/unbound -d -p` as the `unbound` account from its first instruction, `CAP_NET_BIND_SERVICE` alone, reloaded by `unbound-control reload`; `OPENSSL_CONF` where the resolvers are asked over TLS |
-| `/etc/unbound/openssl.cnf` | the resolvers are asked over TLS: every machine that asks upstream but one whose `dns.tls_name` is `none` | OpenSSL's part of the TLS the resolvers are asked over ([below](#over-tls)) |
+| `/etc/systemd/system/unbound.service` | With `unbound.conf` | Unbound's unit, atomos's own, written by the [unit module](systemd-unit.md) ([below](#hardening)): `Type=notify`, `/usr/sbin/unbound -d -p` as the `unbound` account from its first instruction, `CAP_NET_BIND_SERVICE` alone, reloaded by `unbound-control reload` |
 
 The call that writes `unbound.conf` also installs `unbound`, `dns-root-data`
 and `bind9-dnsutils` through [`apt`](apt.md) and enables its own
@@ -96,16 +95,24 @@ weakening that holds the build until the project acknowledges it
 trust store (`tls-cert-bundle`,
 [`trust`](trust.md)): `forward-tls-upstream: yes`, `forward-addr:
 <address>@853#<name>`. The cryptography standard's outbound default (O10)
-applies as to every client of atomos's: `tls-protocols: "TLSv1.3"` and the two
-256-bit suites, `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256`. The key
+applies as to every client of atomos's -- TLS 1.3 alone and the two 256-bit
+suites, `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256` -- from the
+machine's [`openssl.cnf`](openssl.md), not from Unbound's own words: its
+`tls-protocols` and `tls-ciphersuites` hold only the TLS it serves
+(`unbound.conf(5)`, 1.26.3), which the oracle proves -- with the machine's
+file hidden, a resolver of TLS 1.2 alone and one of a 128-bit suite alone
+are asked although both lines are written -- so `unbound.conf` says neither. The key
 groups -- `SecP384r1MLKEM1024:*X25519MLKEM768`, the highest post-quantum
 exchange listed and the middle level's share sent, no classical group
 ([decision 0066](../decisions/0066-post-quantum-key-exchange.md) as amended
-on 2026-12-28) -- Unbound has no option for, so
-`/etc/unbound/openssl.cnf` says them, and `MinProtocol` and the suites once
-more, to OpenSSL, which reads it for every context Unbound makes through
-`OPENSSL_CONF` in its unit. The groups are
-`atomos_cryptography::tls::GROUPS`, the policy's one list.
+on 2026-12-28) -- are the machine's: Unbound says nothing of them, so
+OpenSSL takes them, as for every program that says nothing, from the
+machine's one configuration, `/etc/ssl/openssl.cnf`, which the
+[`openssl`](openssl.md) module writes from
+`atomos_cryptography::tls::GROUPS`, the policy's one list. Unbound has no
+configuration of OpenSSL's of its own, and its unit names none: no unit may
+(`OPENSSL_CONF` is refused where a unit is built, [the unit
+module](systemd-unit.md)).
 
 Unbound makes one TLS context for every upstream, so a declared exception
 named for one server (`cryptographic_exceptions`) cannot apply to it: a
@@ -122,7 +129,9 @@ An oracle proves it against a resolver of its own over TLS
 offering TLS 1.3 and the hybrid group with a certificate for the name; refused
 by one offering TLS 1.2 alone, finite-field groups alone, a 128-bit suite
 alone, a certificate for another name, or one of an authority the trust store
-does not hold, and by one answering in plain text on the port.
+does not hold, and by one answering in plain text on the port. The hello
+Unbound sends offers the machine's groups, the hybrid first, as the server it
+reaches reports them.
 
 In a test the world the prober stands for answers over TLS as well, with a
 certificate for the name the resolvers prove, signed by the test world's
@@ -496,7 +505,7 @@ and the modules against an in-memory image:
 | Every `harden-*` option, `unwanted-reply-threshold` and `aggressive-nsec` said | No default moves them |
 | `ede: yes` and `dns-error-reporting: no` said | The reason for an answer goes to the client that asked, and to nobody else |
 | The anchor file, or `module-config: "iterator"` and no anchor | Checked unless the configuration says not |
-| `forward-tls-upstream`, `@853#<name>`, the bundle, TLS 1.3 and the suites; `openssl.cnf` with the groups, named by the unit; none of it in the clear | DoT, as the cryptography standard has it; the groups are `atomos_cryptography::tls::GROUPS` |
+| `forward-tls-upstream`, `@853#<name>`, the bundle, TLS 1.3 and the suites; the groups left to the machine's `openssl.cnf`; none of it in the clear | DoT, as the cryptography standard has it; the groups are the machine's, `atomos_cryptography::tls::GROUPS` |
 | When the sandbox refuses to install anything, `unbound.conf` is not written; a tree that will not take a file names it | A configuration for a program that is not there is a file nothing reads |
 | A step that reaches this module is refused, naming `unbound::serve` | It contributes no steps |
 
@@ -585,7 +594,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:upstream/<address>` | L1 | `unbound.conf` says `forward-addr: <address>`, with `@853#<name>` over TLS |
 | `dns:asks_nowhere_else` | L1 | `unbound.conf` says `forward-first: no` |
 | `dns:asks_the_project/<zone>` | L1 | Where the machine runs its own resolver and is on networks the project's machines run: `unbound.conf` forwards `<zone>` -- the instance's domain, or a reverse zone of such a network -- to exactly the resolvers of those machines that answer it, `forward-first: no` |
-| `dns:over_tls`, `dns:tls_protocol` | L1 | Asked over TLS: `forward-tls-upstream: yes`, `tls-protocols: "TLSv1.3"` |
+| `dns:over_tls` | L1 | Asked over TLS: `forward-tls-upstream: yes`; its version and suites are the machine's, which `system:openssl-policy` asks ([`openssl`](openssl.md)) |
 | `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and kept from the wire, in a table of nftables' of its own -- but what goes to the project's resolvers, which it asks for the project's zones in the clear by design and neither cuts nor counts; Unbound started again under the cut (`systemctl restart`), the time its start took said beside the count; a name it does not hold asked beneath every zone `unbound-control list_auth_zones` names, and one of the world's, each answered; nothing counted; the table taken away, Unbound read again and its infrastructure cache flushed (`unbound-control flush_infra all`: a reload keeps it, and with it both resolvers out of reach for 900 s) on every way out, two minutes at most. Broken by a zone of a policy's told it without its cover |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `unbound.conf` says `interface: 127.0.0.1` |
