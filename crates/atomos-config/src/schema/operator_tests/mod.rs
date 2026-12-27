@@ -238,8 +238,12 @@ pub struct Test {
     /// by, of another (round 15): never in a machine's own file.
     #[serde(default)]
     pub by: Option<Spanned<String>>,
-    /// The network whose address of the machine a `port`, a name or a page
-    /// is asked at: `from`, where it names none.
+    /// The network whose address of the machine a kind asked from outside
+    /// is asked at: `from`, where it names none. For a kind that holds only
+    /// on an answer it is `from` itself -- a client reaches the machine at
+    /// its address on its own network alone -- and another is refused
+    /// (`answered_where_asked`): another network is for a `port` or
+    /// `reachable` turned round, and `reachable: []`.
     #[serde(default)]
     pub network: Option<Spanned<String>>,
     /// An address a name `resolves` to, among those it is answered with.
@@ -2627,8 +2631,32 @@ fn held_to(path: &str, test: &Test) -> Result<(), Error> {
             ));
         }
     }
+    // A bound the prober cannot time past is none: as written such a test
+    // holds wherever a connection is made at all, and turned round it can
+    // never hold, since a connection slower than the wait is none.
+    if let Some(within) = test
+        .within
+        .as_ref()
+        .filter(|within| within.value.milliseconds() >= CONNECTION_WAITED_MS)
+    {
+        return Err(invalid(
+            path,
+            at(within),
+            "tests.within",
+            "a bound past the longest a connection is waited for",
+            "a duration under 2s: the prober gives up on a connection after two seconds",
+            within.value.to_string(),
+            "write how long a connection may take, under 2s: 5ms. A port that is only to \
+             answer at all is `port`",
+        ));
+    }
     Ok(())
 }
+
+/// The longest the prober waits for one connection a `latency` times, in
+/// milliseconds: atomos-testd's `data/connected-within-ms`, which it compiles
+/// in and the schema test of `within` holds this to.
+const CONNECTION_WAITED_MS: u64 = 2_000;
 
 /// What a kind asked from outside takes: the network it is asked from, an
 /// address a name resolves to that is one, and a name to be authenticated
@@ -2718,7 +2746,69 @@ fn from_outside(path: &str, test: &Test) -> Result<(), Error> {
             "take authenticated out: a resolver that refuses a forged answer answers with no address",
         ));
     }
-    Ok(())
+    answered_where_asked(path, test)
+}
+
+/// A test asked at the machine's address on one network from another, of a
+/// kind that holds only on an answer from there: the machine's firewall drops
+/// a packet for one of its addresses that arrives on another network's
+/// interface, whatever the routes (`services:resolver_closed` claims it),
+/// so no answer comes and the test could never hold -- a prober that hears
+/// nothing fails a name, a page, a certificate, a handshake, an audit and a
+/// connection's time either way round. Turned round, a port, the time and
+/// the ports that answer hold on that silence, and stand: they are what the
+/// firewall is asked. The mirror of `elsewhere`, where a route and an echo
+/// are to cross the machine.
+fn answered_where_asked(path: &str, test: &Test) -> Result<(), Error> {
+    let (Some(from), Some(kind)) = (&test.from, test.kind()) else {
+        return Ok(());
+    };
+    let not = test.negated();
+    // Whether the kind holds only on an answer: the prober fails one it
+    // hears nothing from either way round, but a port, the time and the
+    // ports that answer, which, turned round, are to be met with silence.
+    let (field, asked_at, answered_alone) = match (kind, &test.network) {
+        (Kind::Ntp(network), _) => ("tests.ntp", network, !not),
+        (Kind::Port(_), Some(network)) => ("tests.network", network, !not),
+        (Kind::Reachable(ports), Some(network)) => {
+            ("tests.network", network, !not && !ports.value.is_empty())
+        }
+        (
+            Kind::Resolves(_)
+            | Kind::Http(..)
+            | Kind::Tls(_)
+            | Kind::Encrypted(_)
+            | Kind::Audit(_)
+            | Kind::Latency(..),
+            Some(network),
+        ) => ("tests.network", network, true),
+        _ => return Ok(()),
+    };
+    if asked_at.value == from.value || !answered_alone {
+        return Ok(());
+    }
+    let written = if field == "tests.ntp" {
+        format!("`ntp: {}`", from.value)
+    } else {
+        format!("`network: {}`, or no `network`", from.value)
+    };
+    Err(invalid(
+        path,
+        at(asked_at),
+        field,
+        "asked at the machine's address on one network from another, where no answer comes",
+        &format!(
+            "the network it is asked from, {}: the machine's own address there",
+            from.value
+        ),
+        format!("{} from {}", asked_at.value, from.value),
+        &format!(
+            "ask it at the machine's address on {}: {written}. The firewall drops what \
+             arrives on {} for the machine's address on {}, whatever the routes, so the test \
+             could never hold",
+            from.value, from.value, asked_at.value
+        ),
+    ))
 }
 
 /// A field written beside a kind that does not take it.
