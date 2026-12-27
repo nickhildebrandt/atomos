@@ -479,6 +479,8 @@ mod tests {
         // Q-370: what the ESP holds beside the UKI and its boot loader is
         // what the installer handed it -- the list of the members it drew --
         // read back as a hypervisor shows the disk, in either sector size.
+        // A UKI systemd-boot makes an entry of, by its `.osrel`.
+        let uki = atomos_testkit::uki::of_version("20261209t0130z", "the build's");
         let list = b"data:1 ... internal\n";
         let beside = [atomos_image::fat::File {
             path: atomos_image::disk::MEMBERS_FILE,
@@ -487,7 +489,7 @@ mod tests {
         for sector in [Size::Bytes512, Size::Bytes4096] {
             let layout = around_the_uki(
                 "runner",
-                (b"MZ uki", &beside),
+                (&uki, &beside),
                 system(),
                 virtual_data(&TWO_POOLS).expect("drawn"),
                 (sector, BOOT_DISK),
@@ -502,7 +504,7 @@ mod tests {
                 std::path::Path::new("runner.qcow2"),
             )
             .expect("read back");
-            assert_eq!(read.uki, b"MZ uki");
+            assert_eq!(read.uki, uki);
             assert_eq!(read.members.as_deref(), Some(list.as_slice()));
             written.set_position(0);
             let esp = atomos_image::read::esp_from_reader(

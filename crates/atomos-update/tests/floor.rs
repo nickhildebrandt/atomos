@@ -175,6 +175,7 @@ fn on_the_emulator(machine: &Machine, emulator: &Emulator, today: Day) -> Contex
         tpm: Device::Emulator {
             port: emulator.port(),
         },
+        trigger: None,
     }
 }
 
