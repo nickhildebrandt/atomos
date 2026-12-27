@@ -16,7 +16,7 @@
 //! written to by anybody, a machine's identity, a private key, a privilege
 //! raised, an owner the image does not define ([`laid_after_fits`]).
 //!
-//! ## Sixteen rules
+//! ## Seventeen rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the package
@@ -137,6 +137,20 @@
 //! every drop-in over it, says `After=` the keyring's unit. A unit file is
 //! the same on every machine, so this is asked here, once, of the file --
 //! not of each running machine, where a template is only ever its instances.
+//!
+//! **A credential taken by its name** (roadmap M5.244, decision 0337).
+//! systemd looks a credential a unit takes by its name -- an
+//! `ImportCredential=`, or a `LoadCredential=` with no absolute path --
+//! up first in what the machine was handed at its start: a hypervisor's,
+//! a firmware's, a container manager's (systemd.exec(5)). A credential of
+//! that name handed from outside then stands in for the image's own, and a
+//! pattern takes whatever is handed under a name it matches. So every
+//! service unit, of any writer's, loads each credential from an absolute
+//! path once every drop-in over it is read -- the image's drop-ins that
+//! reset systemd's own imports
+//! (`atomos_config::expectations::CREDENTIAL_IMPORTS`) read as systemd
+//! reads them -- and the one credential an image takes from outside,
+//! `atomos.vault`, the keyring's (decision 0031), alone by its name.
 //!
 //! **A file that raises a privilege** (decision 0325). A set-user-ID or
 //! set-group-ID file runs as its owner or its group, whoever starts it, and
@@ -499,6 +513,28 @@ pub enum Carries {
         giver: &'static str,
     },
 
+    /// A unit that takes a credential by its name, which what the machine
+    /// was handed at its start answers first.
+    #[error(
+        "{unit:?} in the finished image takes the credential {credential:?} by its name \
+         ({setting}=): systemd looks a name up first in what the machine was handed at its \
+         start -- a hypervisor's, a firmware's -- so a credential of that name handed from \
+         outside the image stands in for the image's own (decision 0337). A unit loads each \
+         credential from an absolute path -- LoadCredential=<name>:<path> -- and a package's \
+         import is reset by a drop-in (ImportCredential= empty); atomos.vault, the keyring's, \
+         is the one credential taken by its name"
+    )]
+    TakenByName {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The setting that takes it: `ImportCredential`,
+        /// `LoadCredential` or `LoadCredentialEncrypted`.
+        setting: &'static str,
+        /// The credential's name, or the pattern, as its unit or a
+        /// drop-in says it.
+        credential: String,
+    },
+
     /// A file in OpenSSH's own directory of `sshd`'s configuration, which
     /// atomos never writes and `sshd` reads before atomos's policy.
     #[error(
@@ -660,7 +696,8 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     the_kiosk_logs_in_alone(image)?;
     every_console_is_declared(image)?;
     every_state_is_classified(image)?;
-    every_credential_after_its_giver(image)
+    every_credential_after_its_giver(image)?;
+    no_credential_by_name_but_the_vault(image)
 }
 
 /// OpenSSH's own directory of `sshd`'s configuration, as the image keys
@@ -808,6 +845,64 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
             });
         if let Some(refusal) = unordered {
             return Err(refusal);
+        }
+    }
+    Ok(())
+}
+
+/// The seventeenth rule, alone: every service unit of `image` -- of any
+/// writer's, a template among them, with every drop-in over it -- loads
+/// each credential from an absolute path once every assignment is read (an
+/// empty one resets the list): none by its name, an import or a
+/// `LoadCredential=` without one, but `atomos.vault` imported by its
+/// name for the keyring
+/// ([`atomos_config::schema::vault::IMPORTED`]). What [`fit_to_ship`]
+/// asks of the finished image: class C, the build refuses to make an image
+/// that holds such a unit, so no image that ships can.
+///
+/// # Errors
+///
+/// [`Carries::TakenByName`], naming the first such unit in the order of
+/// their names, and its first such credential.
+pub fn no_credential_by_name_but_the_vault(image: &Rootfs) -> Result<(), Carries> {
+    use atomos_config::schema::vault::IMPORTED;
+    // A credential's name, before the path or the new name after a colon.
+    let named = |value: &str| -> String {
+        value
+            .split_once(':')
+            .map_or(value, |(name, _)| name)
+            .trim()
+            .to_owned()
+    };
+    for unit in &services(image) {
+        let imported = unit
+            .service
+            .values("ImportCredential")
+            .into_iter()
+            .map(|value| ("ImportCredential", value));
+        let loaded = ["LoadCredential", "LoadCredentialEncrypted"]
+            .into_iter()
+            .flat_map(|setting| {
+                unit.service
+                    .values(setting)
+                    .into_iter()
+                    .map(move |value| (setting, value))
+            })
+            .filter(|(_, value)| {
+                value
+                    .split_once(':')
+                    .is_none_or(|(_, source)| !source.trim().starts_with('/'))
+            });
+        if let Some((setting, credential)) = imported
+            .chain(loaded)
+            .map(|(setting, value)| (setting, named(value)))
+            .find(|(_, credential)| credential != IMPORTED)
+        {
+            return Err(Carries::TakenByName {
+                unit: unit.path.clone(),
+                setting,
+                credential,
+            });
         }
     }
     Ok(())

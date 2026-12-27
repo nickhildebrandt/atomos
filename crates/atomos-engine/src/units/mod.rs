@@ -76,6 +76,22 @@ impl Section {
         self.assigned(key).last()
     }
 
+    /// The values a setting said more than once holds once every
+    /// assignment is read -- a credential's `LoadCredential=` or
+    /// `ImportCredential=` -- each value kept, and an empty value taking
+    /// back every one before it.
+    pub(crate) fn values<'a>(&'a self, key: &'a str) -> Vec<&'a str> {
+        let mut out = Vec::new();
+        for value in self.assigned(key) {
+            if value.trim().is_empty() {
+                out.clear();
+            } else {
+                out.push(value);
+            }
+        }
+        out
+    }
+
     /// The words a list setting holds once every assignment is read: each
     /// value's words added, and an empty value taking back every word before
     /// it.

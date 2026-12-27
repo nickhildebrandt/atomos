@@ -22,6 +22,7 @@ use atomos_cryptography::tls;
 use atomos_error::said;
 use atomos_https::policy::QUORUM;
 use atomos_https::{Answer, Bound, Failure};
+use atomos_secret::credential::Handed;
 
 use crate::answers::{self, Members, Transacted};
 use crate::quorum::ANSWERED_WITHIN;
@@ -100,7 +101,8 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// Where a file cannot be read, or holds nothing a client is made of.
+    /// Where a file cannot be read, k3s has not made one yet -- each named
+    /// -- or they hold nothing a client is made of.
     pub fn at(place: Place<'_>) -> Result<Self, Error> {
         let files = place.files;
         let unread = |path: &str| {
@@ -110,12 +112,31 @@ impl Client {
                 why: said(&error),
             }
         };
-        let read = |path: &str| std::fs::read(path).map_err(unread(path));
+        let read = |path: &str| {
+            std::fs::read(path)
+                .map(|read| Handed::judged(read, Vec::as_slice))
+                .map_err(unread(path))
+        };
         let authority = read(files.authority)?;
         let certificate = read(files.certificate)?;
         let key = std::fs::File::open(files.key)
             .and_then(|mut file| atomos_secret::whole(&mut file, LONGEST_KEY))
+            .map(|key| Handed::judged(key, |key| key.expose_secret()))
             .map_err(unread(files.key))?;
+        let not_made: Vec<String> = [
+            (authority.is_made(), files.authority),
+            (certificate.is_made(), files.certificate),
+            (key.is_made(), files.key),
+        ]
+        .into_iter()
+        .filter(|(made, _)| !made)
+        .map(|(_, file)| file.to_owned())
+        .collect();
+        let (Handed::Made(authority), Handed::Made(certificate), Handed::Made(key)) =
+            (authority, certificate, key)
+        else {
+            return Err(Error::NotMadeYet(not_made));
+        };
         let certified = tls::Certified::read(&certificate, &key)
             .map_err(|error| Error::Certificate(said(&error)))?;
         let https = atomos_https::Client::trusting_only_presenting(

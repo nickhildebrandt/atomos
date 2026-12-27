@@ -153,6 +153,14 @@ pub const SEALING: &str = "/efi/EFI/atomos/vault/vault.new";
 /// opening to: a credential sealed for another name opens nothing here.
 pub const CREDENTIAL: &str = "atomos-vault";
 
+/// The credential a hypervisor hands the vault's passphrase over as
+/// (Q-120, decision 0031), which systemd imports from what the machine was
+/// handed at its start (SMBIOS type 11) and hands the keyring alone: the
+/// one credential a unit of an atomos image takes from outside the image,
+/// by its name (decision 0337), which the build's audit holds
+/// (`atomos_engine::audit::no_credential_by_name_but_the_vault`).
+pub const IMPORTED: &str = "atomos.vault";
+
 /// Where `atomos-init` hands the sealed passphrase on to be opened: its
 /// copy, there only where the credential is sealed as atomos seals it.
 pub const HANDED: &str = "/run/atomos-init/vault.tpm";

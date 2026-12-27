@@ -10,6 +10,11 @@
 use atomos_engine::audit;
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
 
+/// The seventeenth rule: no unit takes a credential by its name but the
+/// keyring's `atomos.vault` (decision 0337, roadmap M5.244).
+#[path = "audit/taken_by_name.rs"]
+mod taken_by_name;
+
 /// A tree with one file in it.
 fn holding(path: &str, contents: &str) -> Rootfs {
     let mut entries = std::collections::BTreeMap::new();
