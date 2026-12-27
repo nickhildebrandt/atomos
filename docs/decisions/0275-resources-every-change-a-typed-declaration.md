@@ -19,7 +19,10 @@ an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md
 its table of namespaces refined by 0276 point 1 (`listen:` and `dbus:`
 scoped, `control:` added; the table's edit 02-conflictdocs's); the
 coordinator's ruling of 2026-12-26 on the review of M3.137 (finding 3) --
-the realisers in a crate without input or output (below) · builds on 0010, 0022, 0049, 0056, 0091,
+the realisers in a crate without input or output (below);
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27,
+D-20261227-1051) -- no NVIDIA graphics in 1.0, nouveau refused too
+(below) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
 **Narrowed 2026-12-23** (the owner, 08:03; [decision
@@ -326,7 +329,10 @@ decided.
   virtual machines; whoever installs something else brings and tends its
   dependencies, unhindered, and the documentation says so. No foreign
   kernel modules; NVIDIA only with nouveau, the kernel's own open source
-  driver. The project's
+  driver -- *amended 2026-12-27 by
+  [decision 0407](0407-no-nvidia-graphics-in-atomos-1-0.md): atomos 1.0
+  supports no NVIDIA graphics, and nouveau is refused too; no foreign
+  kernel module stands.* The project's
   own files, commands and tests at build time, confined as point 8 says,
   are unchanged.
 - **No `network` grant for a command** (the coordinator, 2026-12-23, on
