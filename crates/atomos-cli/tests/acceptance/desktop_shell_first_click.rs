@@ -17,8 +17,8 @@ use std::path::Path;
 
 use atomos_frametrace::suites::first_presented;
 use atomos_hardware_harness::claims::at_once::Way;
-use atomos_hardware_harness::record::Verdict;
 use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
+use atomos_test_record::Verdict;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::{self, AfterSuper, Picture};
 use atomos_testkit::timeout::Timeout;

@@ -20,6 +20,7 @@ use atomos_journal::message::camera::{
 use atomos_node::journal::file::Entry;
 use atomos_syscall::uinput::{KEY_ENTER, KEY_P, KEY_R, KEY_T};
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Verdict};
 
 use super::{
     Error, Machined, ON_THEIR_WAY, PROGRAM, RECORDING, STROKE, SWITCH, Said, Use, VIEWING, Watched,
@@ -33,7 +34,6 @@ use crate::injection::{self, Blanks, Drive, Recording, Timing, Typing};
 use crate::journal_reader;
 use crate::machine::Machine;
 use crate::manager::{self, Units};
-use crate::record::{Record, Verdict};
 use crate::session::COMPOSITOR;
 
 /// The Camera's unit, as the kit names it: held to the kit's own by
@@ -330,7 +330,7 @@ fn broke_off() -> Error {
 
 /// Whether some line of `record`'s evidence holds the journal broken off,
 /// said whole.
-fn says_broken_off(record: &Record) -> bool {
+fn says_broken_off(record: &Conclusion) -> bool {
     says(record, &atomos_error::said(&broke_off()))
 }
 
@@ -401,7 +401,7 @@ fn blanks(seconds: i64) -> u32 {
 }
 
 /// The measure `name`'s value.
-fn measure(record: &Record, name: &str) -> i64 {
+fn measure(record: &Conclusion, name: &str) -> i64 {
     record
         .measures
         .iter()
@@ -411,7 +411,7 @@ fn measure(record: &Record, name: &str) -> i64 {
 }
 
 /// Whether some line of the evidence holds `words`.
-fn says(record: &Record, words: &str) -> bool {
+fn says(record: &Conclusion, words: &str) -> bool {
     record.evidence.iter().any(|line| line.contains(words))
 }
 
@@ -465,7 +465,7 @@ fn counted_batch() -> Vec<Said> {
 /// `camera-path` started a second before the scene, watched for
 /// [`VIEWING`], its trace `trace`, its entries `batches`, then the
 /// Camera's count as the video mode is chosen ([`counted_batch`]).
-fn path(trace: String, batches: Vec<Vec<Said>>) -> (Record, Kept, Manager, Heard) {
+fn path(trace: String, batches: Vec<Vec<Said>>) -> (Conclusion, Kept, Manager, Heard) {
     path_counted(trace, batches, Some(counted_batch()))
 }
 
@@ -475,7 +475,7 @@ fn path_counted(
     trace: String,
     mut batches: Vec<Vec<Said>>,
     count: Option<Vec<Said>>,
-) -> (Record, Kept, Manager, Heard) {
+) -> (Conclusion, Kept, Manager, Heard) {
     batches.extend(count);
     let mut drive = Kept::at(ORIGIN_NS - 1_000_000_000, vec![trace]);
     let mut units = Manager::default();
@@ -1027,7 +1027,7 @@ fn record_of(
     traces: Vec<String>,
     batches: Vec<Vec<Said>>,
     listings: Vec<Result<Vec<PathBuf>, Error>>,
-) -> (Record, Kept, Heard) {
+) -> (Conclusion, Kept, Heard) {
     let mut drive = Kept::at(ORIGIN_NS, traces);
     let mut units = Manager::default();
     let mut opened = vec![opened_at_the_first_blank()];

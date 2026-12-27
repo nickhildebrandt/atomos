@@ -95,6 +95,7 @@ atomos-image = { workspace = true }
 # native protocol written by its one writer; and the compositor's entry
 # that it took a device known by its catalogue's message and fields.
 atomos-journal = { workspace = true }
+# A user's record of userdb, read as JSON for the identifiers it holds.
 atomos-json = { workspace = true }
 # The desktop's one duration (decision 0257), which atomos's compositor
 # gives the overview's passage and the switcher's fade: the animation
@@ -113,9 +114,6 @@ atomos-namespace = { workspace = true }
 # liblzma and libzstd, which journald's compressed fields need, as every
 # machine running Debian 13 has them (decision 0263).
 atomos-node = { workspace = true }
-# The one vocabulary of outcomes a person reads (docs/cli/standard.md,
-# "Outcomes"): a claim's verdict said in a record's evidence in its word.
-atomos-output = { workspace = true }
 # An app's unit named by the one function that names it (decision 0239),
 # for `app-memory` to start each app as its desktop entry does; and the app
 # slice (decision 0227): the apps that run while the `power` claim leaves
@@ -140,14 +138,15 @@ atomos-syscall = { workspace = true }
 # one seeded stream, which the restore claim draws its files from
 # (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
+# A claim's conclusion, the one record of its verdict, written as the JSON
+# line `cargo xtask hardware` reads (decision 0263).
+atomos-test-record = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
 # The privacy check's search of a capture for each of the machine's
 # identifiers.
 memchr = { workspace = true }
-# A record, one JSON object a line (decision 0263).
-serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -162,6 +161,9 @@ atomos-testkit = { workspace = true }
 atomos-yaml = { workspace = true }
 # Property tests over the readers and the judgements (§7).
 proptest = { workspace = true }
+# A capture's recording read back into its events, as `libinput replay`
+# reads the YAML: the shapes the tests hold it to.
+serde = { features = ["derive"], workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052): the machine's files laid out as the kernel shows them.
 tempfile = { workspace = true }
