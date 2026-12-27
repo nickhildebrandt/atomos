@@ -57,11 +57,17 @@ const DIGEST_DEADLINE: Duration = Duration::from_mins(1);
 /// written to for `sha256sum`, and removed from after; `named` the base the
 /// run was given ([`repository::BASE`]), none for the repository's own.
 #[must_use]
-pub fn run(root: &Path, digests: &Path, log: File, tier: Tier, named: Option<&str>) -> Outcome {
+pub fn run(
+    root: &Path,
+    digests: &Path,
+    log: File,
+    tier: Tier,
+    named: Option<&str>,
+) -> (Outcome, u64) {
     let digest = |texts: &[String]| sha256sum(texts, digests);
-    let (lines, outcome) = scanned(root, tier, named, &digest);
+    let (lines, outcome, read) = scanned(root, tier, named, &digest);
     crate::run::written(log, &lines);
-    outcome
+    (outcome, read)
 }
 
 /// The digests of the findings' texts, in their order, all asked at once:
@@ -167,7 +173,9 @@ struct Version {
     bytes: Vec<u8>,
 }
 
-/// What [`run`] writes and how the job comes out, `named` the base
+/// What [`run`] writes, how the job comes out and how many files and
+/// versions it read -- its work, which its time is judged for
+/// ([`crate::model::Stage::counted`]) -- `named` the base
 /// `ATOMOS_AFFECTED_BASE` names, `digest` the digests of the findings'
 /// texts, all of them at once.
 fn scanned(
@@ -175,7 +183,7 @@ fn scanned(
     tier: Tier,
     named: Option<&str>,
     digest: &Digest<'_>,
-) -> (Vec<String>, Outcome) {
+) -> (Vec<String>, Outcome, u64) {
     let failed = |why: String, action: &str| {
         (
             vec![
@@ -183,6 +191,7 @@ fn scanned(
                 format!("        \u{2192} {action}"),
             ],
             Outcome::Failed(why),
+            0,
         )
     };
     let base = match repository::base(root, named) {
@@ -249,6 +258,7 @@ fn scanned(
         }
     };
     let (lines, findings) = (said.lines, said.findings);
+    let read = u64::try_from(said.scanned).unwrap_or(u64::MAX);
     let mut out = Vec::new();
     for line in &lines {
         out.push(format!("  FAIL  {line}"));
@@ -260,11 +270,12 @@ fn scanned(
              them, every vault sealed",
             said.scanned
         ));
-        (out, Outcome::Passed)
+        (out, Outcome::Passed, read)
     } else {
         (
             out,
             Outcome::Failed(format!("{findings} finding(s) of the secrets scan")),
+            read,
         )
     }
 }
@@ -627,7 +638,7 @@ mod tests {
         git(root, &["commit", "-q", "-m", "feat: a key"]);
         let added = git(root, &["rev-parse", "HEAD"]);
         // The key in the tree and in the commit that wrote it: one finding.
-        let (lines, _) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (lines, _, _) = scanned(root, Tier::Commit, Some(&base), &digests);
         assert_eq!(
             lines
                 .iter()
@@ -648,7 +659,7 @@ mod tests {
         let cacheinfo = format!("160000,{added},sub");
         git(root, &["update-index", "--add", "--cacheinfo", &cacheinfo]);
         git(root, &["commit", "-q", "-m", "fix: the key taken out"]);
-        let (lines, outcome) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, Some(&base), &digests);
         assert_eq!(
             outcome,
             Outcome::Failed("1 finding(s) of the secrets scan".to_owned()),
@@ -666,7 +677,7 @@ mod tests {
         // The block's base found by itself: the repository has no develop
         // and a clean tree, so its last commit is judged, which removed
         // the key and holds none.
-        let (lines, outcome) = scanned(root, Tier::Commit, None, &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, None, &digests);
         assert_eq!(outcome, Outcome::Passed, "{lines:?}");
         assert!(lines[0].ends_with("read, no key, password or token in them, every vault sealed"));
     }
@@ -689,7 +700,7 @@ mod tests {
             &format!("fixture.pem\t{allowed}\ta test's key\ngone.pem\t0123456789abcdef\tgone\n"),
         );
         write(root, "fixture.pem", &format!("{first}{second}"));
-        let (lines, outcome) = scanned(root, Tier::Release, Some(&base), &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Release, Some(&base), &digests);
         assert_eq!(
             outcome,
             Outcome::Failed("2 finding(s) of the secrets scan".to_owned()),
@@ -718,7 +729,7 @@ mod tests {
                 "fixture.pem\t{allowed}\ta test's key\nfixture.pem\tfedcba9876543210\tanother\n"
             ),
         );
-        let (lines, _) = scanned(root, Tier::Release, Some(&base), &digests);
+        let (lines, _, _) = scanned(root, Tier::Release, Some(&base), &digests);
         assert_eq!(
             lines[0],
             "  FAIL  ci/secrets-allowed.tsv:2: fixture.pem holds no finding fedcba9876543210; remove the line"
@@ -735,7 +746,7 @@ mod tests {
         write(root, "notes.txt", &key(BODY));
         git(root, &["add", "notes.txt"]);
         write(root, "notes.txt", "nothing\n");
-        let (lines, outcome) = scanned(root, Tier::Feature, Some(&base), &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Feature, Some(&base), &digests);
         assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
         assert!(
             lines[0].starts_with("  FAIL  notes.txt (staged):1: a private key [finding "),
@@ -744,7 +755,7 @@ mod tests {
         // A file not yet tracked is read as the working tree holds it.
         git(root, &["rm", "-q", "--cached", "-f", "notes.txt"]);
         write(root, "new.txt", &key(BODY));
-        let (lines, _) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (lines, _, _) = scanned(root, Tier::Commit, Some(&base), &digests);
         assert!(
             lines[0].starts_with("  FAIL  new.txt:1: a private key"),
             "{lines:?}"
@@ -759,7 +770,7 @@ mod tests {
     fn what_the_scan_cannot_read_fails_it() {
         let (directory, base) = repository();
         let root = directory.path();
-        let (lines, outcome) = scanned(root, Tier::Commit, Some("nowhere"), &digests);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, Some("nowhere"), &digests);
         assert_eq!(
             outcome,
             Outcome::Failed(
@@ -775,7 +786,7 @@ mod tests {
                 said: "no digest".to_owned(),
             })
         };
-        let (_, outcome) = scanned(root, Tier::Commit, Some(&base), &refuse);
+        let (_, outcome, _) = scanned(root, Tier::Commit, Some(&base), &refuse);
         assert_eq!(
             outcome,
             Outcome::Failed(
@@ -784,7 +795,7 @@ mod tests {
             )
         );
         std::fs::remove_file(root.join("ci/secrets-allowed.tsv")).expect("removed");
-        let (_, outcome) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (_, outcome, _) = scanned(root, Tier::Commit, Some(&base), &digests);
         assert!(
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("ci/secrets-allowed.tsv could not be read")),
             "{outcome:?}"
@@ -792,20 +803,21 @@ mod tests {
         // An index Git cannot read: what changed cannot be listed.
         std::fs::write(root.join("ci/secrets-allowed.tsv"), "# the list\n").expect("written");
         std::fs::write(root.join(".git/index"), "no index").expect("written");
-        let (_, outcome) = scanned(root, Tier::Commit, Some(&base), &digests);
+        let (_, outcome, _) = scanned(root, Tier::Commit, Some(&base), &digests);
         assert!(
             matches!(outcome, Outcome::Failed(ref why) if why.starts_with("secrets: Git could not say what to read: ")),
             "{outcome:?}"
         );
         let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
         let log = elsewhere.path().join("log");
-        let outcome = run(
+        let (outcome, read) = run(
             elsewhere.path(),
             &elsewhere.path().join("digests"),
             std::fs::File::create(&log).expect("made"),
             Tier::Commit,
             None,
         );
+        assert_eq!(read, 0, "nothing read where the base was not found");
         assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
         assert!(
             std::fs::read_to_string(&log)
@@ -826,13 +838,14 @@ mod tests {
         let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
         let digests = elsewhere.path().join("digests");
         let log = elsewhere.path().join("log");
-        let outcome = run(
+        let (outcome, read) = run(
             root,
             &digests,
             std::fs::File::create(&log).expect("made"),
             Tier::Commit,
             None,
         );
+        assert_eq!(read, 1, "the one file of the change, its work");
         assert_eq!(
             outcome,
             Outcome::Failed("1 finding(s) of the secrets scan".to_owned())
@@ -928,7 +941,7 @@ mod tests {
             asked.borrow_mut().push(texts.len());
             digests(texts)
         };
-        let (lines, outcome) = scanned(root, Tier::Commit, Some(&base), &counted);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, Some(&base), &counted);
         assert_eq!(*asked.borrow(), [40], "one call, each distinct text once");
         assert_eq!(
             outcome,
@@ -946,12 +959,12 @@ mod tests {
         let none = |_: &[String]| -> Result<Vec<String>, Undigested> {
             panic!("no digest is asked of a tree without a finding")
         };
-        let (_, outcome) = scanned(clean.path(), Tier::Commit, Some(&clean_base), &none);
+        let (_, outcome, _) = scanned(clean.path(), Tier::Commit, Some(&clean_base), &none);
         assert_eq!(outcome, Outcome::Passed);
         // A digest short of one for each text: none is taken, and nothing
         // passes.
         let short = |_: &[String]| Ok(Vec::new());
-        let (lines, outcome) = scanned(root, Tier::Commit, Some(&base), &short);
+        let (lines, outcome, _) = scanned(root, Tier::Commit, Some(&base), &short);
         assert_eq!(
             outcome,
             Outcome::Failed(

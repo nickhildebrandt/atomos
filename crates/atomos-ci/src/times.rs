@@ -15,6 +15,11 @@
 //!   [`Time::Processor`]): what its jobs spent, never what the clock says,
 //!   which counts every wait for a processor on a loaded machine
 //!   (CONTRIBUTING §5d rule 45; decision 0279 section 4, the cpu gate). A
+//!   stage whose work is the change's size ([`Stage::counted`]: the commits
+//!   the commit stage judged, the files and versions the secrets stage
+//!   read) keeps how much its jobs did beside its times, and is held to
+//!   what its runs before took for that much work ([`judge::counted`],
+//!   roadmap M0.440). A
 //!   stage that compiles nothing fails the run where its time is none of
 //!   its own ([`SLOW`]); a stage that compiles is said instead, for what
 //!   it spends is what its build directory left it to compile -- all of it
@@ -158,6 +163,9 @@ pub struct Timed {
     /// What its jobs spent of the processor together; none where a job of
     /// it was not accounted.
     pub processor: Option<Duration>,
+    /// How many units of work its jobs did together, where the stage
+    /// counts them ([`Stage::counted`]) and each of its jobs said it.
+    pub work: Option<u64>,
     /// How it is kept: `failed`, `hung`, or the judge's word on its time.
     pub kept: String,
     /// The judge's verdict on its processor time, where its jobs passed and
@@ -224,6 +232,11 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row], tree: &str) -> Vec<Tim
             .max()
             .unwrap_or(SystemTime::UNIX_EPOCH);
         let processor = summed(of_stage.iter().map(|done| done.processor));
+        let work = job.stage.counted().and(
+            of_stage
+                .iter()
+                .try_fold(0, |sum: u64, done| sum.checked_add(done.work?)),
+        );
         let (kept, verdict) = if of_stage
             .iter()
             .any(|done| matches!(done.outcome, Outcome::Overran(_)))
@@ -241,7 +254,13 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row], tree: &str) -> Vec<Tim
                     let runs =
                         judge::runs_of(history, tier, &plan.timed_as(job.stage), Time::Processor);
                     let floor = floors[usize::from(job.stage.compiles())];
-                    let verdict = judge::judged(&runs, spent.as_secs_f64(), floor, tree);
+                    let verdict = judge::judged_work(
+                        &runs,
+                        (spent.as_secs_f64(), work),
+                        job.stage.counted(),
+                        floor,
+                        tree,
+                    );
                     (verdict.kept.to_owned(), Some(verdict))
                 }
                 None => (deadline::PASSED.to_owned(), None),
@@ -252,6 +271,7 @@ pub fn timed(plan: &Plan, done: &[Done], history: &[Row], tree: &str) -> Vec<Tim
             ended: last,
             wall: last.duration_since(first).unwrap_or_default(),
             processor,
+            work,
             kept,
             verdict,
         });
@@ -444,6 +464,7 @@ pub fn kept_stages(
                 result: stage.kept.clone(),
                 name: plan.timed_as(stage.stage),
                 processor: stage.processor.map(|spent| spent.as_secs_f64()),
+                work: stage.work,
             },
         )?;
     }
@@ -482,6 +503,7 @@ pub fn kept_whole(
                 .to_owned(),
                 name: format!("the {tier} tier"),
                 processor: spent(done).map(|spent| spent.as_secs_f64()),
+                work: None,
             },
         )?;
     }
@@ -518,6 +540,10 @@ pub fn own(took: Duration, done: &[Done]) -> String {
     )
 }
 
+/// How the note of the stages a level held nothing to judge by begins.
+pub const UNLEVELLED: &str = "kept and not judged, as their level on this machine holds nothing \
+                              to judge them by";
+
 /// Whether `spent` is within `bound`: at the bound is within it.
 #[must_use]
 pub fn within(spent: Duration, bound: Duration) -> bool {
@@ -525,9 +551,10 @@ pub fn within(spent: Duration, bound: Duration) -> bool {
 }
 
 /// What a run's times say: a line for each stage the judge found above its
-/// level or whose level moved, one line naming the stages with too few runs
-/// on the machine since their level was set to be judged (`judge::NEW`,
-/// kept and failing nothing), and stage 1's processor time against its
+/// level or whose level moved, one line naming the stages whose level on
+/// the machine holds nothing to judge them by -- too few runs since it was
+/// set, or none of so much work ([`judge::counted`]) -- each said why
+/// (`judge::NEW`, kept and failing nothing), and stage 1's processor time against its
 /// bound, the clock's beside it, for a whole run of the commit tier whose
 /// jobs all ran to their end and passed; and the failures among them, each
 /// a line.
@@ -575,13 +602,13 @@ pub fn said(
             _ => {}
         }
     }
-    // A stage with too few runs on this machine since its level was set --
-    // a fresh machine, or a level just moved -- keeps its time, and says
-    // that it judged none (decision 0358): never a red, never silent.
+    // A stage whose level on this machine holds nothing to judge it by --
+    // a fresh machine, a level just moved, work of a count its runs never
+    // did -- keeps its time, and says that it judged none and why
+    // (decision 0358): never a red, never silent.
     if !unlevelled.is_empty() {
         said.notes.push(format!(
-            "too few runs on this machine since its level was set, so kept and not judged \
-             (decision 0358): {}",
+            "{UNLEVELLED} (decision 0358): {}",
             unlevelled.join(", ")
         ));
     }
@@ -616,8 +643,8 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
-        Bound, STAGE_ONE_GOAL, Unbounded, again, kept, loosened, merged, planned_again, said,
-        said_again, spent, timed, within,
+        Bound, STAGE_ONE_GOAL, UNLEVELLED, Unbounded, again, kept, loosened, merged, planned_again,
+        said, said_again, spent, timed, within,
     };
     use crate::deadline::{Basis, Deadline};
     use crate::history::Row;
@@ -646,6 +673,7 @@ mod tests {
             outcome,
             ran: Some((SystemTime::UNIX_EPOCH, Duration::from_secs_f64(wall))),
             processor: Some(Duration::from_secs_f64(processor)),
+            work: None,
         }
     }
 
@@ -661,6 +689,7 @@ mod tests {
             result: "ok".to_owned(),
             name: stage.to_owned(),
             processor: Some(processor),
+            work: None,
         }
     }
 
@@ -672,9 +701,6 @@ mod tests {
             .map(|_| done(Outcome::Passed, wall, processor))
             .collect()
     }
-
-    /// How the note of the stages no level holds yet begins.
-    const UNLEVELLED: &str = "too few runs on this machine since its level was set";
 
     /// What `notes` say but the note of the stages no level holds yet on
     /// the machine: what a test of another subject holds them to.
@@ -882,8 +908,7 @@ mod tests {
         assert_eq!(
             lint_said.notes,
             [format!(
-                "{UNLEVELLED}, so kept and not judged (decision 0358): lint (0 runs before, too \
-                 few to judge by)"
+                "{UNLEVELLED} (decision 0358): lint (0 runs before, too few to judge by)"
             )]
         );
         // A job that failed, or that the run ended: the rest spent part of
@@ -1030,6 +1055,92 @@ mod tests {
         );
     }
 
+    // Requirement: a stage whose work is the change's size keeps the work
+    // its jobs said beside its times and is judged for that work (roadmap
+    // M0.440); work its level never saw, or work its job did not say, is
+    // kept and said, failing nothing; a stage that counts nothing keeps
+    // none. Technique: partition of a run's work (held, beyond its level,
+    // unsaid) and of stages (counting, not). Oracle: the brief
+    // commitperunit and decision 0358's rule for the same work.
+    #[test]
+    fn a_stage_that_counts_its_work_keeps_it_and_is_judged_for_it() {
+        let named = planned(&Asked {
+            stages: vec![Stage::Commit, Stage::Format],
+            ..Asked::default()
+        });
+        let tier = crate::model::kept_word(named.kept);
+        let history: Vec<Row> = (0..10)
+            .map(|when| {
+                let (seconds, work) = if when % 2 == 0 { (0.2, 1) } else { (4.1, 40) };
+                Row {
+                    when: when.to_string(),
+                    tier: tier.to_owned(),
+                    tree: "abc1234".to_owned(),
+                    seconds,
+                    result: "ok".to_owned(),
+                    name: "commit".to_owned(),
+                    processor: Some(seconds),
+                    work: Some(work),
+                }
+            })
+            .collect();
+        let run = |work: Option<u64>| {
+            let mut ran = vec![
+                done(Outcome::Passed, 5.0, 4.1),
+                done(Outcome::Passed, 1.0, 1.0),
+            ];
+            ran[0].work = work;
+            // A job of a stage that counts nothing says nothing it keeps.
+            ran[1].work = Some(3);
+            ran
+        };
+        let forty = run(Some(40));
+        let stages = timed(&named, &forty, &history, "t");
+        assert_eq!(
+            stages
+                .iter()
+                .map(|stage| (stage.stage, stage.work))
+                .collect::<Vec<_>>(),
+            [(Stage::Commit, Some(40)), (Stage::Format, None)]
+        );
+        let verdict = stages[0].verdict.clone().expect("judged");
+        assert_eq!(
+            (verdict.verdict, verdict.words.as_str()),
+            ("ok", "its level 4.1 s of 10 for 40 commits, +0.0 spreads")
+        );
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        super::kept_stages(&named, &stages, directory.path(), "t").expect("kept");
+        let rows = crate::history::read_file(&directory.path().join(super::STAGES)).expect("read");
+        assert_eq!(
+            rows.iter()
+                .map(|row| (row.name.as_str(), row.work))
+                .collect::<Vec<_>>(),
+            [("commit", Some(40)), ("format", None)]
+        );
+        // More commits than its line reaches, and commits not said: kept,
+        // and said in the one note of what was not judged.
+        for (work, why) in [
+            (
+                Some(300),
+                "300 commits, more than 5 times the span of its level's runs, 1 to 40, above \
+                 the most, so its line extrapolated that far judges nothing",
+            ),
+            (None, "its commits were not counted, so none to judge by"),
+        ] {
+            let ran = run(work);
+            let stages = timed(&named, &ran, &history, "t");
+            assert_eq!(stages[0].kept, "ok");
+            assert!(!stages[0].fails());
+            assert_eq!(
+                said(&named, &stages, &ran, Duration::ZERO, None).notes,
+                [format!(
+                    "{UNLEVELLED} (decision 0358): commit ({why}), format (0 runs before, too few \
+                     to judge by)"
+                )]
+            );
+        }
+    }
+
     /// Verifies: REQ-CI-780. Technique: boundary value analysis at the
     /// fewest runs a level is made of -- four before, five before -- for a
     /// stage ten times its time before. Oracle: specification -- decision
@@ -1057,11 +1168,9 @@ mod tests {
         assert_eq!(
             said(&named, &fresh, &ten_times, Duration::ZERO, None),
             super::Said {
-                notes: vec![
-                    "too few runs on this machine since its level was set, so kept and not \
-                     judged (decision 0358): format (4 runs before, too few to judge by)"
-                        .to_owned()
-                ],
+                notes: vec![format!(
+                    "{UNLEVELLED} (decision 0358): format (4 runs before, too few to judge by)"
+                )],
                 failures: Vec::new(),
             }
         );
@@ -1390,6 +1499,7 @@ mod tests {
                 outcome: Outcome::Failed("never started".to_owned()),
                 ran: None,
                 processor: None,
+                work: None,
             })
             .collect();
         let other = directory.path().join("other");
