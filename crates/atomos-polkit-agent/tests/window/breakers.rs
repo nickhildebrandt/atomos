@@ -369,8 +369,7 @@ fn a_call_while_the_database_does_not_answer_is_refused_and_said() {
     let said = journal::awaited(Sought::Failure(&unlooked));
     assert_eq!(said.priority, Priority::Error);
     assert!(
-        said.text.contains(": the user database at")
-            && said.text.contains("ServiceNotAvailable"),
+        said.text.contains(": the user database at") && said.text.contains("ServiceNotAvailable"),
         "{}",
         said.text
     );
