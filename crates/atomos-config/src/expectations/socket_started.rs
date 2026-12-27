@@ -65,10 +65,8 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             // Active: listening while nothing asks, running while the unit
-            // it started serves.
-            check: Check::UnitActive {
-                unit: socket.clone(),
-            },
+            // it started serves -- asked as every claim of a unit's state.
+            check: Check::unit_active(&socket),
         },
         Expectation {
             // Its listening said elsewhere: what systemd shows of the

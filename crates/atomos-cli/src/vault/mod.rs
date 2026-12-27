@@ -907,8 +907,8 @@ pub(crate) struct MachineVault {
     pub(crate) written: String,
     /// What it opens with, which a test of the image opens a copy of it by.
     pub(crate) passphrase: SecretBox<str>,
-    /// The entries it holds, each with what refers to it: the field, and
-    /// its line.
+    /// The entries it holds, each with what refers to it: the field and
+    /// its place, as [`Reason::place`] says it.
     pub(crate) holds: Vec<(String, Vec<String>)>,
     /// What this build did with it.
     pub(crate) kept: Kept,
@@ -1011,8 +1011,9 @@ fn is_witnessed(witnessed: &Path) -> Result<bool, Error> {
 /// it, and the floor that field holds the secret to, where it has one
 /// ([`atomos_config::schema::secret_floor`]).
 pub(crate) struct Reason {
-    /// The field, and its line: `networks.wifi.passphrase, line 9`.
-    pub(crate) place: String,
+    /// Where the field refers to it: its file, field, line and column, said
+    /// `networks.wifi.passphrase:9:19`.
+    pub(crate) place: atomos_config::expectations::Origin,
     /// The least the secret must be there.
     pub(crate) floor: Option<&'static atomos_config::schema::secret_floor::Floor>,
 }
@@ -1101,7 +1102,10 @@ pub(crate) fn of_the_machine(
             .map(|(entry, reasons)| {
                 (
                     entry.clone(),
-                    reasons.iter().map(|reason| reason.place.clone()).collect(),
+                    reasons
+                        .iter()
+                        .map(|reason| reason.place.to_string())
+                        .collect(),
                 )
             })
             .collect(),
@@ -1356,10 +1360,9 @@ fn brought_up_to_date(
             format!("{} holds no entry called {wanted:?}", vault_path.display())
         })?;
         for reason in reasons {
-            if let Some(why) = reason
-                .floor
-                .and_then(|floor| floor.refused(wanted, &reason.place, secret.expose_secret()))
-            {
+            if let Some(why) = reason.floor.and_then(|floor| {
+                floor.refused(wanted, &reason.place.to_string(), secret.expose_secret())
+            }) {
                 anyhow::bail!(why);
             }
         }
