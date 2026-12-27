@@ -1255,7 +1255,7 @@ mod tests {
         // of what holds the program keeps on.
         let mount = text(&format!(
             "/etc/systemd/system/{}",
-            atomos_ingress::xdp::layout::PINS_MOUNT
+            atomos_ingress_definition::layout::PINS_MOUNT
         ));
         assert!(mount.contains("\nType=bpf\n"), "{mount}");
         assert!(
@@ -1757,7 +1757,7 @@ mod tests {
             interfaces in proptest::collection::btree_set("[a-z][a-z0-9]{0,8}", 1..6),
             served in proptest::collection::vec(proptest::bool::ANY, 6),
         ) {
-            let attachments: Vec<atomos_ingress::xdp::Attachment> = interfaces
+            let attachments: Vec<atomos_ingress_definition::attachment::Attachment> = interfaces
                 .iter()
                 .zip(1_u32..)
                 .zip(&served)
@@ -1767,7 +1767,7 @@ mod tests {
                     } else {
                         String::new()
                     };
-                    atomos_ingress::xdp::read(&format!("{number}:{interface}=early{dhcp}"))
+                    atomos_ingress_definition::attachment::read(&format!("{number}:{interface}=early{dhcp}"))
                         .expect("an attachment")
                 })
                 .collect();
@@ -1784,7 +1784,7 @@ mod tests {
                 .filter(|service| !service.program.stop_after.is_empty())
                 .map(|service| format!("{}.service", service.program.name))
                 .collect();
-            taking.push(atomos_ingress::xdp::layout::PINS_MOUNT.to_owned());
+            taking.push(atomos_ingress_definition::layout::PINS_MOUNT.to_owned());
             taking.sort();
             proptest::prop_assert_eq!(unique, taking);
             // Where it is attached nowhere, nothing of it runs to hold.
