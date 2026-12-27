@@ -197,14 +197,9 @@ mod tests {
                 said.push_str(&entry.text());
             });
         }
-        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/periods/start.txt");
-        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
-            std::fs::create_dir_all(golden.parent().expect("a directory")).expect("made");
-            std::fs::write(&golden, &said).expect("blessed");
-        }
-        assert_eq!(
+        atomos_testkit::golden::held(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/periods/start.txt"),
             said,
-            std::fs::read_to_string(&golden).expect("the golden lines; ATOMOS_BLESS=1 writes them"),
         );
     }
 

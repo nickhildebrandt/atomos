@@ -180,17 +180,7 @@ fn generated_table() -> String {
 /// the 256 codes.
 #[test]
 fn the_pdf_doc_encoding_table_is_every_row_of_its_source() {
-    let at = format!("{CRATE}/{TABLE}");
-    let made = generated_table();
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&at, &made).expect(TABLE);
-    }
-    let held = crate_file(TABLE);
-    assert!(
-        held == made,
-        "{TABLE} is not what {SOURCE} makes: `cargo xtask bless atomos-pdf-syntax tables` writes \
-         it again"
-    );
+    atomos_testkit::golden::held(format!("{CRATE}/{TABLE}"), generated_table());
 }
 
 /// Verifies: REQ-PDF-208. Technique: exhaustive. Oracle: specification

@@ -276,17 +276,7 @@ fn golden(name: &str) -> PathBuf {
 
 /// Holds `page` to its golden, or writes it where the run blesses.
 fn approved(name: &str, page: &str) {
-    let path = golden(name);
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        let kept = std::fs::read_to_string(&path).unwrap_or_default();
-        if kept != page {
-            std::fs::create_dir_all(golden("")).expect("the goldens' directory");
-            std::fs::write(&path, page).expect("the golden written");
-        }
-        return;
-    }
-    let kept = std::fs::read_to_string(&path).expect("the golden");
-    assert_eq!(page, kept, "{name}: bless with ATOMOS_BLESS=1");
+    atomos_testkit::golden::held(golden(name), page);
 }
 
 /// Verifies: REQ-STATUS-8, REQ-STATUS-6. Technique: scenario. Oracle: approved.

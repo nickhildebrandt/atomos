@@ -23,12 +23,5 @@ fn the_documentation_s_table_of_items_is_what_the_table_generates() {
         let headlines = page.matches(&format!("{row}* |")).count();
         assert_eq!(lines + headlines, 1, "{row}");
     }
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        if std::fs::read_to_string(&path).unwrap_or_default() != page {
-            std::fs::write(&path, &page).expect("the page written");
-        }
-        return;
-    }
-    let kept = std::fs::read_to_string(&path).expect("the page");
-    assert_eq!(page, kept, "write it again with ATOMOS_BLESS=1");
+    atomos_testkit::golden::held(path, page);
 }
