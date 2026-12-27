@@ -1143,11 +1143,12 @@ fn keyed<S>(tls: &Stream<S>, asked: Request, keys: &RwLock<KeySet>) -> Result<Ve
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::collections::VecDeque;
     use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream, UdpSocket};
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixDatagram;
-    use std::sync::{Arc, Mutex, PoisonError, RwLock};
+    use std::sync::{Arc, Mutex, PoisonError, RwLock, mpsc};
     use std::time::{Duration, Instant};
 
     use atomos_cryptography::tls::NtsServer;
@@ -1156,7 +1157,7 @@ mod tests {
         NTS_COOKIE_KEYS_NOT_ROTATED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
         NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_STATUS_UNREADABLE,
     };
-    use atomos_journal::{Priority, SharedRecording};
+    use atomos_journal::{Priority, Recording, Sending};
     use atomos_ntp::identifiers::ReferenceId;
     use atomos_ntp::packet::NtpLeapIndicator;
     use atomos_ntp::server::cookie::{self, KeySet, ROTATED_EVERY, Rotated};
@@ -1172,10 +1173,30 @@ mod tests {
         precision_of, sorted, told, turned,
     };
 
+    /// What a journal said, heard as it was said on whichever thread, and
+    /// kept: each read is everything said so far.
+    struct Heard {
+        receiver: mpsc::Receiver<atomos_journal::Recorded>,
+        kept: RefCell<Recording>,
+    }
+
+    impl Heard {
+        /// Everything said so far, in order.
+        fn recording(&self) -> Recording {
+            let mut kept = self.kept.borrow_mut();
+            kept.entries.extend(self.receiver.try_iter());
+            kept.clone()
+        }
+    }
+
     /// A journal, and what it said.
-    fn journal() -> (Journal, SharedRecording) {
-        let shared = SharedRecording::default();
-        (Journal::new(Box::new(shared.clone())), shared)
+    fn journal() -> (Journal, Heard) {
+        let (sender, receiver) = mpsc::channel();
+        let heard = Heard {
+            receiver,
+            kept: RefCell::default(),
+        };
+        (Journal::new(Box::new(Sending(sender))), heard)
     }
 
     /// The moment of the tests' records: 2025-12-22, in nanoseconds since

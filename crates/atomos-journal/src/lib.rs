@@ -67,7 +67,7 @@ pub mod reader;
 mod recording;
 mod system;
 
-pub use recording::{Recorded, Recording, Sending, SharedRecording};
+pub use recording::{Recorded, Recording, Sending};
 pub use system::{
     Journal, Process, SOCKET, STREAM, Stream, System, keep_the_stream, record, say, say_to,
 };

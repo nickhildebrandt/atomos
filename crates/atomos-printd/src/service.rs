@@ -1748,14 +1748,16 @@ fn hundredths(decimal: &str, per_unit: i64) -> Option<i32> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::str::FromStr as _;
+    use std::sync::mpsc;
 
     use atomos_cryptography::tls::Fingerprint;
     use atomos_ipp::message::Value;
     use atomos_ipp::printer::{Choices, Description, State};
     use atomos_journal::entry::FieldName;
     use atomos_journal::message::printd::{PRINT_DOCUMENT_NOT_REMOVED, PRINT_JOB_OVER};
-    use atomos_journal::{Priority, SharedRecording};
+    use atomos_journal::{Priority, Recorded, Recording, Sending};
     use proptest::prelude::*;
 
     use super::{
@@ -1766,6 +1768,32 @@ mod tests {
     use crate::jobs::{self, Job, PATIENCE};
     use crate::outcome;
     use crate::printers::{Described, Network, Standing};
+
+    /// What a service's journal said, heard as it was said on whichever
+    /// thread, and kept: each read is everything said so far.
+    struct Heard {
+        receiver: mpsc::Receiver<Recorded>,
+        kept: RefCell<Recording>,
+    }
+
+    impl Heard {
+        /// A journal for a service, and what it said.
+        fn journal() -> (Sending, Self) {
+            let (sender, receiver) = mpsc::channel();
+            let heard = Self {
+                receiver,
+                kept: RefCell::default(),
+            };
+            (Sending(sender), heard)
+        }
+
+        /// Everything said so far, in order.
+        fn recording(&self) -> Recording {
+            let mut kept = self.kept.borrow_mut();
+            kept.entries.extend(self.receiver.try_iter());
+            kept.clone()
+        }
+    }
 
     /// The office printer of the directory, the default where `default`.
     fn entry(default: bool) -> Entry {
@@ -2172,7 +2200,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = SharedRecording::default();
+        let (sending, journal) = Heard::journal();
         let service = std::sync::Arc::new(Service::new(
             // No printer is named, and no network asked.
             Box::new(Network::default()),
@@ -2184,7 +2212,7 @@ mod tests {
                 budget: 4096,
             },
             PATIENCE,
-            Box::new(journal.clone()),
+            Box::new(sending),
         ));
         // Cancelled while its document was kept: not queued, and the
         // document goes with it.
@@ -2225,8 +2253,8 @@ mod tests {
 
     /// The final states of the outcomes `journal` holds of the job `id`,
     /// by their fields, each said at the notice level.
-    fn over(journal: &SharedRecording, id: i32) -> Vec<String> {
-        let field = |entry: &atomos_journal::Recorded, name: &FieldName| {
+    fn over(journal: &Heard, id: i32) -> Vec<String> {
+        let field = |entry: &Recorded, name: &FieldName| {
             entry
                 .fields
                 .iter()
@@ -2293,7 +2321,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = SharedRecording::default();
+        let (sending, journal) = Heard::journal();
         let service = std::sync::Arc::new(Service::new(
             Box::new(Network::default()),
             Places {
@@ -2308,7 +2336,7 @@ mod tests {
                 incoming: std::time::Duration::ZERO,
                 ..PATIENCE
             },
-            Box::new(journal.clone()),
+            Box::new(sending),
         ));
         // Kept: then queued, it ends cancelled, its document gone.
         let id = service.admitted(incoming()).expect("admitted");
@@ -2369,7 +2397,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let spool = directory.path().join("jobs");
         std::fs::create_dir(&spool).expect("the spool");
-        let journal = SharedRecording::default();
+        let (sending, journal) = Heard::journal();
         let service = Service::new(
             Box::new(Network::default()),
             Places {
@@ -2380,7 +2408,7 @@ mod tests {
                 budget: 4096,
             },
             PATIENCE,
-            Box::new(journal.clone()),
+            Box::new(sending),
         );
         let id = service.admitted(incoming()).expect("admitted");
         let refusal = service.spool(id, &mut Broken(false)).expect_err("refused");
@@ -2393,6 +2421,6 @@ mod tests {
         );
         assert!(!service.spooled(id).exists());
         assert_eq!(service.jobs()[0].size, 0);
-        assert_eq!(journal.recording(), atomos_journal::Recording::default());
+        assert_eq!(journal.recording(), Recording::default());
     }
 }
