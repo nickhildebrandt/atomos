@@ -30,10 +30,10 @@ The reference is a parameter of the moment (`Moment::referenced`), empty
 as `systemd-measure` signs: a later policy can take approvals made under a
 reference of its own, which no `.pcrsig` satisfies.
 
-The PCRs are `atomos_init::sealed_key`'s `POLICED` (11) and `BOUND` (7 and
-12), not written anywhere else; PCR 7's value is a parameter, so that atomos
-Setup can work out the policy for the next Secure Boot configuration with
-the same code. The digest is held equal, byte for byte, to the one in the
+The PCRs are `atomos_init_interface::sealed_key`'s `POLICED` (11) and
+`BOUND` (7 and 12), not written anywhere else; PCR 7's value is a
+parameter, so that atomos Setup can work out the policy for the next Secure
+Boot configuration with the same code. The digest is held equal, byte for byte, to the one in the
 header of a credential `systemd-creds` sealed to the same key and values, by
 an oracle in the mechanism stage (`crates/atomos-tpm/tests/tpm.rs`, with
 `swtpm` and `systemd-creds`).

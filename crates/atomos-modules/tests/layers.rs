@@ -240,56 +240,11 @@ fn an_operator_s_service_stands_above_the_base() {
 
 #[test]
 fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
-    use atomos_config::layers as claimed;
-    use atomos_init::layers as laid;
-    assert_eq!(laid::FLOOR_LEAST, claimed::FLOOR_LEAST);
-    assert_eq!(laid::FLOOR_MOST, claimed::FLOOR_MOST);
-    assert_eq!(laid::FLOOR_PARTS, claimed::FLOOR_PARTS);
-    assert_eq!(laid::HEADROOM_PARTS, claimed::HEADROOM_PARTS);
-    assert_eq!(laid::HEADROOM_LEAST, claimed::HEADROOM_LEAST);
-    assert_eq!(laid::SWAP_PARTS, claimed::SWAP_PARTS);
-    assert_eq!(laid::THROTTLE_PARTS, claimed::THROTTLE_PARTS);
-    assert_eq!(laid::PROCESS_COST, claimed::PROCESS_COST);
-    assert_eq!(laid::TASKS_OF_THE_THROTTLE, claimed::TASKS_OF_THE_THROTTLE);
-    assert_eq!(format!("/{}", laid::UNITS), claimed::UNITS);
-    // The build's reckoning of the workload's bound, the requirements',
-    // is the one atomos-init lays, to the byte.
-    for total in [
-        0,
-        1,
-        300 << 20,
-        1_235_152_896,
-        4 << 30,
-        16 << 30,
-        1 << 40,
-        u64::MAX,
-    ] {
-        for kept in [0, 8, 38, 100] {
-            assert_eq!(
-                claimed::workload_most(total, kept),
-                laid::of(total, kept).most,
-                "{total}, {kept}%"
-            );
-            assert_eq!(
-                claimed::workload_tasks(total, kept),
-                laid::of(total, kept).tasks,
-                "{total}, {kept}%: tasks"
-            );
-        }
-    }
-    assert_eq!(format!("/{}", laid::BASE_MEMORY), claimed::BASE_MEMORY);
-    assert_eq!(
-        format!("/{}", laid::WORKLOAD_MEMORY),
-        claimed::WORKLOAD_MEMORY
-    );
-    assert_eq!(
-        format!("/{}", laid::BASE_MEMORY_TEXT),
-        claimed::BASE_MEMORY_TEXT
-    );
-    assert_eq!(
-        format!("/{}", laid::WORKLOAD_MEMORY_TEXT),
-        claimed::WORKLOAD_MEMORY_TEXT
-    );
+    // The numbers and the arithmetic are one, the interface's, which the
+    // claims and the build reckon by too (atomos_config::layers), and the
+    // places it lays and reads are held to the configuration's by its own
+    // tests: what is left to hold is the module's side.
+    use atomos_init_interface::layers as laid;
     // The workload's swap is a quarter of the compressed swap the memory
     // module keeps in half of the memory: an eighth of it.
     assert!(
@@ -297,7 +252,7 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
             .text("/etc/systemd/zram-generator.conf")
             .contains("\nzram-size = ram / 2\n")
     );
-    assert_eq!(claimed::SWAP_PARTS, 2 * 4);
+    assert_eq!(laid::SWAP_PARTS, 2 * 4);
     // And the texts it fills in are the ones the module writes, each of
     // which it fills in whole.
     let built = built("");
@@ -371,10 +326,10 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
     ]);
     let mut kept = Vec::new();
     for root in [&none, &seat, &odd] {
-        let units = root.path().join(atomos_init::layers::UNITS);
+        let units = root.path().join(atomos_init_interface::layers::UNITS);
         let root = root.path();
         kept.push((
-            atomos_init::layers::kept(root).expect("what the slices keep"),
+            atomos_init_interface::layers::kept(root).expect("what the slices keep"),
             units,
         ));
     }
@@ -406,7 +361,7 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
                 ])
                 .output()
                 .expect("bash runs");
-            let memory = atomos_init::layers::of(total, *share);
+            let memory = atomos_init_interface::layers::of(total, *share);
             assert_eq!(
                 String::from_utf8_lossy(&said.stdout).trim(),
                 format!(
@@ -422,7 +377,7 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
 
 /// Requirement: decision 0152 as amended 2026-12-26 (the review of that
 /// day, finding 3) -- the slices whose size kept the build refuses
-/// (`atomos_config::layers::kept_beside`) are the slices whose size kept
+/// (`atomos_init_interface::layers::kept_beside`) are the slices whose size kept
 /// atomos-init refuses at every start, so no built image reaches that
 /// refusal. Technique: equivalence partitioning of unit names, a size kept
 /// over each. Oracle: atomos-init's one reader of the image's drop-ins.
@@ -441,8 +396,12 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
         "session-.scope",
     ] {
         let image = units(&[(&format!("{unit}.d/20-atomos-kept.conf"), "MemoryMin=16M\n")]);
-        let refused = atomos_init::layers::kept(image.path()).is_err();
-        assert_eq!(refused, atomos_config::layers::kept_beside(unit), "{unit}");
+        let refused = atomos_init_interface::layers::kept(image.path()).is_err();
+        assert_eq!(
+            refused,
+            atomos_init_interface::layers::kept_beside(unit),
+            "{unit}"
+        );
     }
 }
 
@@ -451,7 +410,10 @@ fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
 fn units(drop_ins: &[(&str, &str)]) -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a directory of the test's own");
     for (path, text) in drop_ins {
-        let path = root.path().join(atomos_init::layers::UNITS).join(path);
+        let path = root
+            .path()
+            .join(atomos_init_interface::layers::UNITS)
+            .join(path);
         std::fs::create_dir_all(path.parent().expect("its slice's"))
             .and_then(|()| std::fs::write(&path, text))
             .expect("written");
@@ -479,7 +441,7 @@ fn read_by_systemd(total: u64) -> Shown {
         .expect("a directory of the test's own");
     let directory = temporary.path();
     let built = built("");
-    let memory = atomos_init::layers::of(total, 0);
+    let memory = atomos_init_interface::layers::of(total, 0);
     // The drop-ins as atomos-init lays them: the module's text, filled in.
     let laid = |text: &str| {
         memory
@@ -487,10 +449,13 @@ fn read_by_systemd(total: u64) -> Shown {
             .expect("filled in")
     };
     for (slice, laid) in [
-        ("base.slice", laid(atomos_init::layers::BASE_MEMORY_TEXT)),
+        (
+            "base.slice",
+            laid(atomos_init_interface::layers::BASE_MEMORY_TEXT),
+        ),
         (
             "workload.slice",
-            laid(atomos_init::layers::WORKLOAD_MEMORY_TEXT),
+            laid(atomos_init_interface::layers::WORKLOAD_MEMORY_TEXT),
         ),
     ] {
         std::fs::write(
@@ -571,7 +536,7 @@ fn property(section: &str, name: &str) -> String {
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them() {
     for total in [1_u64 << 30, 4 << 30, 64 << 30] {
-        let memory = atomos_init::layers::of(total, 0);
+        let memory = atomos_init_interface::layers::of(total, 0);
         let Shown {
             base,
             workload,

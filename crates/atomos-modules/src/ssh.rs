@@ -897,7 +897,7 @@ fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
 ///   [`SSH_HOST_KEY_HANDED`], never the ESP's file: the ESP is not signed,
 ///   `systemd-creds` opens a credential however the credential says it is
 ///   sealed, and PID 1 hands on only one sealed exactly as the other unit
-///   seals it (`atomos_init::sealed_key`) -- one it refused, said on the
+///   seals it (`atomos_init_interface::sealed_key`) -- one it refused, said on the
 ///   console, is never opened, and the machine makes a new key. One that
 ///   does not open -- another TPM, another Secure Boot state, a command
 ///   line from outside the image -- fails, said on the console, and the

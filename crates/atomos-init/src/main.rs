@@ -837,7 +837,11 @@ fn told_of_the_slot(slot: &Path, run: bool) {
 /// without it, and that is said where it is asked.
 fn handed_the_policy(setup: bool) {
     use atomos_init::policy;
-    match policy::hand(Path::new(policy::FROM), Path::new(MERGED), setup) {
+    match policy::hand(
+        Path::new(atomos_init_interface::policy::FROM),
+        Path::new(MERGED),
+        setup,
+    ) {
         Ok(policy::Handed::Both) => say(
             Priority::Info,
             "atomos-init: the image's signed PCR policy is handed to systemd\n",
@@ -867,7 +871,8 @@ fn handed_the_policy(setup: bool) {
 /// refused, said, where it is not. Never a reason to stop the boot: a host
 /// key refused is made anew and sealed in its place.
 fn handed_the_sealed_host_key() {
-    use atomos_init::sealed_key::{self, HOST_KEY, Handed};
+    use atomos_init::sealed_key::{self, Handed};
+    use atomos_init_interface::sealed_key::HOST_KEY;
     let root = Path::new(MERGED);
     let esp = root.join(atomos_init::esp::RUNNING_AT.trim_start_matches('/'));
     let instead = "this boot makes a new one and seals it in its place";
