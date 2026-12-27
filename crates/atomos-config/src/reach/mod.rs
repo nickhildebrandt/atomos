@@ -14,10 +14,10 @@
 //! (M5.87), which declares none yet.
 //!
 //! Each item is named, statically, by the claims and the tests whose check
-//! asks it ([`covered`]) -- a port asked from its network, a unit's name, a
+//! asks it ([`reached`]) -- a port asked from its network, a unit's name, a
 //! path at or below the declared one -- and, from a run, by the tests in
 //! whose window the port took a connection ([`record::Record`], written by `atomos
-//! test --report coverage=<file>`). Where no test of the project's reaches an
+//! test --report reach=<file>`). Where no test of the project's reaches an
 //! item, a test to copy is proposed ([`Proposal`]), every part derivation
 //! knows filled and the one part only its author knows left open, which
 //! `validate` refuses until it is written -- or, where no kind of test asks
@@ -229,7 +229,7 @@ fn holding<'a>(config: &'a Config, path: &str) -> Option<&'a str> {
 
 /// One item of the surface, and what asks it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Covered {
+pub struct ItemReach {
     /// The item.
     pub item: Item,
     /// The field it is declared at.
@@ -255,7 +255,7 @@ pub struct Covered {
     pub unproposed: Option<Unproposed>,
 }
 
-impl Covered {
+impl ItemReach {
     /// Whether a test of the project's reaches it: by what it asks, or by
     /// what a run saw while it was asked.
     #[must_use]
@@ -275,10 +275,10 @@ pub struct Repeated {
 }
 
 /// A machine's surface, item by item, and the tests of the project's that
-/// repeat a derived claim: what `atomos coverage show` says of it -- the
+/// repeat a derived claim: what `atomos reach show` says of it -- the
 /// result its `--json` will give (roadmap M3.19).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Coverage {
+pub struct Reach {
     /// The machine, by its name in the project.
     pub machine: String,
     /// Its host name, which its image claims to have written: what a run's
@@ -289,12 +289,12 @@ pub struct Coverage {
     /// these alone.
     pub tests: Vec<String>,
     /// Each item, in [`surface`]'s order.
-    pub items: Vec<Covered>,
+    pub items: Vec<ItemReach>,
     /// The tests that repeat a derived claim.
     pub repeated: Vec<Repeated>,
 }
 
-impl Coverage {
+impl Reach {
     /// How many items a test of the project's reaches, of how many.
     #[must_use]
     pub fn reached(&self) -> (usize, usize) {
@@ -311,22 +311,22 @@ impl Coverage {
     #[must_use]
     pub fn with(mut self, record: &record::Record) -> Self {
         let counted = self.counted(record);
-        for covered in &mut self.items {
-            let Item::Port { network, port, .. } = &covered.item else {
+        for part in &mut self.items {
+            let Item::Port { network, port, .. } = &part.item else {
                 continue;
             };
             for connection in counted
                 .iter()
                 .filter(|connection| connection.network == *network && connection.port == *port)
             {
-                if !covered.connected.contains(&connection.test) {
-                    covered.connected.push(connection.test.clone());
+                if !part.connected.contains(&connection.test) {
+                    part.connected.push(connection.test.clone());
                 }
             }
-            covered.connected.sort();
-            if covered.reached() {
-                covered.proposal = None;
-                covered.unproposed = None;
+            part.connected.sort();
+            if part.reached() {
+                part.proposal = None;
+                part.unproposed = None;
             }
         }
         self
@@ -364,7 +364,7 @@ impl Coverage {
 /// copy for each item no test of the project's reaches, and the tests that
 /// repeat a derived claim.
 #[must_use]
-pub fn covered(config: &Config, claims: &[Expectation]) -> Coverage {
+pub fn reached(config: &Config, claims: &[Expectation]) -> Reach {
     let repeated = repeats(claims);
     // A test that repeats a derived claim reaches nothing the claim does
     // not: it is said, and counts for nothing.
@@ -399,7 +399,7 @@ pub fn covered(config: &Config, claims: &[Expectation]) -> Coverage {
             } else {
                 (None, None)
             };
-            Covered {
+            ItemReach {
                 claims: ids(&derived, &declared.item),
                 tests,
                 connected: Vec::new(),
@@ -411,7 +411,7 @@ pub fn covered(config: &Config, claims: &[Expectation]) -> Coverage {
             }
         })
         .collect();
-    Coverage {
+    Reach {
         machine: config.name.value.to_string(),
         host: config.host_name().to_owned(),
         tests: tests.iter().map(|test| test.id.clone()).collect(),
@@ -448,7 +448,7 @@ pub fn repeats(claims: &[Expectation]) -> Vec<Repeated> {
 /// elevated or above (`application-without-tests`).
 #[must_use]
 pub fn findings(config: &Config) -> Vec<Warning> {
-    let coverage = covered(config, &crate::expectations::derive(config));
+    let coverage = reached(config, &crate::expectations::derive(config));
     let mut found = repeated(config, &coverage.repeated);
     found.extend(untested(config, &coverage, &crate::risk::assess(config)));
     found
@@ -488,10 +488,10 @@ fn repeated(config: &Config, repeats: &[Repeated]) -> Vec<Warning> {
 /// where it is declared and nowhere else; what it answers, only a test of
 /// its author's shows. Its facts are the service's surface, so that a part
 /// declared since lapses its acknowledgement; its way forward is the test
-/// `atomos coverage show` proposes for each part, or why none is.
+/// `atomos reach show` proposes for each part, or why none is.
 fn untested(
     config: &Config,
-    coverage: &Coverage,
+    coverage: &Reach,
     assessment: &crate::risk::Assessment,
 ) -> Vec<Warning> {
     if !assessment.elevated() {
@@ -502,7 +502,7 @@ fn untested(
         .iter()
         .filter_map(|service| {
             let name = &service.name.value;
-            let parts: Vec<&Covered> = coverage
+            let parts: Vec<&ItemReach> = coverage
                 .items
                 .iter()
                 .filter(|covered| covered.item.service() == name)
@@ -543,7 +543,7 @@ fn untested(
                 format!("nothing is proposed for it: {}", why.join("; "))
             } else {
                 format!(
-                    "`atomos coverage show -m {}` proposes the tests to copy into its `tests` -- \
+                    "`atomos reach show -m {}` proposes the tests to copy into its `tests` -- \
                      {}",
                     coverage.machine,
                     proposed.join("; ")

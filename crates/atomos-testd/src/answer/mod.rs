@@ -20,7 +20,7 @@ use atomos_error::said;
 use crate::claim::Claim;
 use running::{dated, output_of};
 
-pub(crate) use atomos_test_world::answer::Said;
+pub(crate) use atomos_test_record::Said;
 pub(crate) use atomos_test_world::patience::PATIENCE;
 pub(crate) use running::{
     Ran, Running, WEIGHED, output_within, ran_once, start, talk_to, weighed_run, weighing,
@@ -209,7 +209,7 @@ impl Answer {
         // What was asked, a page claim's request content by its digest
         // alone, as `atomos test` says it of a claim it answers itself: the
         // one function of both.
-        let asked = Said::asked(
+        let asked = answer::asked(
             &claim.kind,
             &claim.fields,
             atomos_cryptography::digest::content,

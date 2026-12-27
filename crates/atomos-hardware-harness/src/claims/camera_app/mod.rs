@@ -113,6 +113,7 @@ use atomos_statistics::{Level, Sample};
 use atomos_syscall::fs::{self, AtFlags, Mode, OFlags, ResolveFlags};
 use atomos_syscall::uinput::{KEY_ENTER, KEY_P, KEY_R, KEY_T};
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::app_memory::{self, App};
 use super::resize::{self, Person};
@@ -124,7 +125,6 @@ use crate::machine::Machine;
 use crate::manager::{Manager, Units};
 use crate::memory;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// What `camera-path` traces to.
@@ -1048,8 +1048,13 @@ fn nanoseconds_of(microseconds: u64) -> i64 {
 }
 
 /// The claim's record.
-fn record(claim: Use, verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(
+    claim: Use,
+    verdict: Verdict,
+    measures: Vec<Measure>,
+    evidence: Vec<String>,
+) -> Conclusion {
+    Conclusion {
         claim: claim.word().to_owned(),
         requirements: claim
             .requirements()
@@ -1064,13 +1069,13 @@ fn record(claim: Use, verdict: Verdict, measures: Vec<Measure>, evidence: Vec<St
 
 /// The claim `claim` asked of `machine`.
 #[must_use]
-pub fn run(claim: Use, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(claim: Use, machine: &Machine, settings: &Settings) -> Conclusion {
     asked(claim, machine, settings, &app_memory::kit())
 }
 
 /// The claim `claim` asked of `machine`, the Camera found among the kit's
 /// apps `kit`.
-fn asked(claim: Use, machine: &Machine, settings: &Settings, kit: &[App]) -> Record {
+fn asked(claim: Use, machine: &Machine, settings: &Settings, kit: &[App]) -> Conclusion {
     let ended = |verdict, why: String| record(claim, verdict, Vec::new(), vec![why]);
     if session::compositors(machine).is_empty() {
         return ended(
@@ -1120,7 +1125,7 @@ pub fn measured(
     drive: &mut (impl Typing + Timing),
     units: &mut impl Units,
     watched: &mut impl Watched,
-) -> Record {
+) -> Conclusion {
     let ended = |verdict, why: String| record(claim, verdict, Vec::new(), vec![why]);
     match units.running(unit) {
         Ok(false) => {}

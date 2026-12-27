@@ -38,11 +38,11 @@
 //! fails the claim.
 
 use atomos_node::journal::file::Entry;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::journal_reader::{self, BATCH, BATCHES, Journals};
 use crate::machine::Machine;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "seal-opening";
@@ -218,7 +218,7 @@ pub fn read(machine: &Machine) -> Result<(Vec<Line>, Vec<String>), journal_reade
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let ima = machine
         .text(MEASUREMENTS)
         .map(|list| measured(&list))
@@ -296,8 +296,8 @@ fn count(value: usize) -> i64 {
 }
 
 /// The claim's record of `verdict`, `measures` and `evidence`.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -314,7 +314,7 @@ pub fn judged(
     journal: Result<(Vec<Line>, Vec<String>), String>,
     ima: Result<Measured, String>,
     secure_boot: Result<bool, String>,
-) -> Record {
+) -> Conclusion {
     let mut evidence = Vec::new();
     let mut measures = Vec::new();
     let verdict = match journal {
@@ -401,6 +401,7 @@ pub fn judged(
 #[cfg(test)]
 mod tests {
     use atomos_node::journal::file::Entry;
+    use atomos_test_record::{Measure, Unit, Verdict};
 
     use super::{
         DONE, Error, FAILED, Kind, Line, MEASUREMENTS, Measured, OPENINGS, PCR_CHANGED,
@@ -409,7 +410,6 @@ mod tests {
     use crate::command::Settings;
     use crate::journal_reader::{BOOT_ID, JOURNALS, MACHINE_ID};
     use crate::machine::Machine;
-    use crate::record::{Measure, Unit, Verdict};
 
     /// The host key's opening unit.
     const HOST_KEY: &str = OPENINGS[0];
