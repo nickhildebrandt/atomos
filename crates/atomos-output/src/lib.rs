@@ -285,7 +285,9 @@ impl Output {
     /// A diagnostic as a compiler shows one: the entry's label and the
     /// header on its line, the header's later lines under its first; then
     /// `body`, each line as it is -- never wrapped, so that a mark stays
-    /// under what it marks.
+    /// under what it marks -- but escaped where it enters, as every foreign
+    /// text is: a file's name or a key a person wrote can hold a control
+    /// sequence, which is shown, never obeyed.
     pub fn diagnostic(
         &self,
         entry: &'static atomos_catalogue::Entry,
@@ -294,7 +296,7 @@ impl Output {
     ) {
         self.finding(entry, header);
         for line in body {
-            self.emit(line);
+            self.emit(&escaped(line));
         }
     }
 
@@ -1234,6 +1236,24 @@ mod tests {
         assert_eq!(
             said(&kept),
             "error[below-image-minimum]: a: refused\n --> f.yaml:1:4\n1 | a: *\n"
+        );
+    }
+
+    #[test]
+    fn a_diagnostic_s_body_shows_a_control_sequence_and_never_obeys_it() {
+        // Requirement: another's text is escaped where it enters the display
+        // (this crate's rule); a key or a file's name in a refusal is foreign.
+        // Technique: error guessing -- an escape that clears the screen in a
+        // file's name. Oracle: the escaped form the finding's text takes.
+        let (output, kept) = Output::kept(false);
+        output.diagnostic(
+            &REFUSED,
+            "a: refused",
+            &[" --> f\u{1b}[2J.yaml:1:4".to_owned(), "1 | a: *".to_owned()],
+        );
+        assert_eq!(
+            said(&kept),
+            "error[below-image-minimum]: a: refused\n --> f\\x1b[2J.yaml:1:4\n1 | a: *\n"
         );
     }
 
