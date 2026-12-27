@@ -2029,7 +2029,7 @@ mod tests {
         let said = "1.101.0 fedcba9876543210fedcba9876543210fedcba98";
         for preset in [None, Some(said)] {
             assert_eq!(
-                toolchain(verbose, preset).map_err(|error| error.to_string()),
+                toolchain(verbose, preset).map_err(|error| atomos_error::said(&error)),
                 Ok(said.to_owned()),
                 "{preset:?}"
             );
@@ -2038,7 +2038,7 @@ mod tests {
             verbose,
             Some("1.100.0 0000000000000000000000000000000000000000"),
         )
-        .map_err(|error| error.to_string());
+        .map_err(|error| atomos_error::said(&error));
         assert_eq!(
             refused,
             Err("ATOMOS_TOOLCHAIN is set to \"1.100.0 \
