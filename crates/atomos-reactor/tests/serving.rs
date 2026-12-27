@@ -175,6 +175,7 @@ fn total(reactor: &Reactor) -> Snapshot {
             expired: sum.expired + counts.expired,
             spent: sum.spent + counts.spent,
             refused_buffer: sum.refused_buffer + counts.refused_buffer,
+            refused_accept: sum.refused_accept + counts.refused_accept,
         })
 }
 

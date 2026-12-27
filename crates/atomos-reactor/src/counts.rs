@@ -24,6 +24,7 @@ pub struct Counts {
     expired: AtomicU64,
     spent: AtomicU64,
     refused_buffer: AtomicU64,
+    refused_accept: AtomicU64,
 }
 
 /// The counts of one thread as they were read.
@@ -55,6 +56,9 @@ pub struct Snapshot {
     pub spent: u64,
     /// The times a connection found no buffer in the thread's pool.
     pub refused_buffer: u64,
+    /// The times its listener could not accept -- the process out of
+    /// descriptors, above all -- and rested.
+    pub refused_accept: u64,
 }
 
 impl Snapshot {
@@ -92,6 +96,7 @@ impl Counts {
             expired: read(&self.expired),
             spent: read(&self.spent),
             refused_buffer: read(&self.refused_buffer),
+            refused_accept: read(&self.refused_accept),
         }
     }
 
@@ -144,6 +149,11 @@ impl Counts {
     pub(crate) fn refused_buffer(&self) {
         add(&self.refused_buffer, 1);
     }
+
+    /// A failure to accept, which rested the listener.
+    pub(crate) fn refused_accept(&self) {
+        add(&self.refused_accept, 1);
+    }
 }
 
 /// `count` added to `counter`: the thread's own count, which no other
@@ -183,6 +193,7 @@ mod tests {
         counts.expired();
         counts.spent();
         counts.refused_buffer();
+        counts.refused_accept();
         assert_eq!(
             counts.read(),
             Snapshot {
@@ -198,6 +209,7 @@ mod tests {
                 expired: 1,
                 spent: 1,
                 refused_buffer: 1,
+                refused_accept: 1,
             }
         );
         assert_eq!(counts.read().events_per_turn().to_bits(), 2.0_f64.to_bits());

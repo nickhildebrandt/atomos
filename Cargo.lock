@@ -3716,6 +3716,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-event-loop",
  "atomos-statistics",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
