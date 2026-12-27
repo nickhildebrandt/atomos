@@ -42,6 +42,7 @@ use atomos_journal::accepting::Backoff;
 use atomos_journal::notify::Supervisor;
 use atomos_peer::Refusal;
 use atomos_peer::User;
+use atomos_printd_interface::CONNECTIONS;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -51,29 +52,13 @@ use atomos_user_database::Database;
 use crate::http::{self, Framing};
 use crate::service::{Caller, LONGEST_DOCUMENT, Service};
 
-/// The socket systemd listens on for the service (`atomos-printd.socket`,
-/// which the desktop's printing module writes).
-pub const SOCKET: &str = "/run/atomos-printd/ipp";
-
 /// How long the program waits for a connection, with no job left, before
 /// it ends.
 pub const IDLE: Duration = Duration::from_secs(60);
 
-/// The most connections answered at once.
-pub const CONNECTIONS: usize = 32;
-
 /// The most connections of one account's answered at once, and of all
 /// users no account names together.
 pub const CONNECTIONS_A_USER: usize = 8;
-
-/// How many threads the program runs at most: its own, which accepts; one
-/// for each connection it answers at once ([`CONNECTIONS`]); and one worker
-/// for each printer with a job ([`crate::directory::MOST_PRINTERS`]). No
-/// thread resolves a name beside them: a printer's name is resolved on the
-/// thread that asks it, and the HTTPS client is handed the address taken,
-/// which it resolves on no thread of its own. The printing module sets the
-/// unit's `TasksMax=` from it.
-pub const MOST_THREADS: usize = 1 + CONNECTIONS + crate::directory::MOST_PRINTERS;
 
 /// How long a connection may say nothing, or take nothing of its answer,
 /// before it is closed.
@@ -470,10 +455,11 @@ mod tests {
 
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
     use atomos_journal::notify::Supervisor;
+    use atomos_printd_interface::CONNECTIONS;
 
     use super::{
-        Answered, CONNECTIONS, CONNECTIONS_A_USER, Crowded, Ended, Open, admission, admitted,
-        encoded, ended, left,
+        Answered, CONNECTIONS_A_USER, Crowded, Ended, Open, admission, admitted, encoded, ended,
+        left,
     };
     use crate::jobs::PATIENCE;
     use crate::service::{Places, Service};
