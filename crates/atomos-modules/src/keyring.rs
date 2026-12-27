@@ -152,14 +152,14 @@ impl Legacy for Keyring {
         // a step that runs a program, before the one that only writes files.
         if way == Unlock::Tpm {
             steps.push(
-                apt::installing(
+                systemd::using_the_tpm(apt::installing(
                     Step::new(
                         ID,
                         "Keep the vault's passphrase sealed to the TPM",
                         crate::limits::INSTALLS,
                     ),
-                    systemd::TPM_STACK.iter().copied().chain([TPM_TOOLS]),
-                )
+                    [TPM_TOOLS],
+                ))
                 .with(SEALED_INPUT, "tpm")
                 // Decision 0065's barrier, one file of one writer: laid by
                 // the SSH step where the host key is sealed too.
