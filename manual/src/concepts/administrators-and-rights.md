@@ -150,18 +150,19 @@ names every entry they could read, as removing them does.
 
 ## Renewing a key
 
-An administrator's key expires a year after it was made. `atomos admin
-renew` renews yours, before it expires or within the month after:
+An administrator's key expires a year after it was made. `atomos key
+rotate administrator` renews yours, before it expires or within the month
+after:
 
 - It makes a new key under the same passphrase, signs the new key's entry
   with the old key and keeps the old one in the entry under `renewed`.
 - It signs every admission you made again, with the new key.
 - It seals the vault for the new key in place of the old. There is no
   fingerprint to vouch for, because the key is the one just made.
-- It keeps the old key file as `<key>.previous`. Running `atomos admin
-  renew` in each other project you administer carries the new key there,
-  signed by the old one. Once every project is renewed, `atomos admin renew
-  --forget-previous` removes the old key; it is refused while this project
+- It keeps the old key file as `<key>.previous`. Running the same command
+  in each other project you administer carries the new key there, signed by
+  the old one. Once every project is renewed, `atomos key retire
+  administrator` removes the old key; it is refused while this project
   still lists it.
 - Where the repository signs commits with your key's file, it goes on doing
   so.
@@ -201,7 +202,7 @@ Sealing the vault anew stops future reads; it does not take back what the
 person could read, and a copy of the vault they kept still opens with their
 key. So the summary names every entry, with how to change it:
 
-- **A key the project derives** is made anew with `atomos vault rotate`.
+- **A key the project derives** is made anew with `atomos key rotate`.
   For the SSH host authority that is `--at-once`, never through a
   transition; then every machine is built again, and every remaining
   administrator runs `atomos ssh trust`.
@@ -212,11 +213,12 @@ key. So the summary names every entry, with how to change it:
 
 A person who vouched for the recovery key may still hold its paper. They
 are removed only with `--rotate-recovery`, which replaces the recovery key
-first: shown, or written to a file, and typed back from the paper. Every
+first: shown, or written to a file, its blank sheet first with
+`--blank-sheet-output`, and typed back from the paper. Every
 other removal reminds you to replace the recovery key if the
 person ever saw it. What they signed of the recovery key, its replacements,
-is signed again by you, and their acknowledgements of the recovery key's
-uses leave with them.
+is signed again by you, and their confirmations of the recovery key's uses
+leave with them.
 
 A signature cannot be taken back, though. An admission an owner removed, or
 replaced with a narrower one, is still validly signed, and anyone who can
@@ -251,7 +253,8 @@ someone seals the vault under a new key, as removing them would.
 Whom the vault is sealed for is the vault's to say, not the project
 file's. The file is anyone's who can write to the repository; the vault's
 recipients change only by the hand of someone who holds its key. So
-`atomos admin add`, `remove`, `renew` and `recovery-key` compare the two
+`atomos admin add` and `remove`, and `atomos key create recovery`, `atomos
+key rotate recovery` and `atomos key rotate administrator`, compare the two
 before they change anything: the administrators the file admits and its
 recovery key on one side, the keys the vault is sealed for on the other. An
 administrator the vault is not sealed for, or a key the vault is sealed for
@@ -266,7 +269,7 @@ Every project has one recovery key. It is the way back in when no
 administrator is left: when the only owner's laptop is wiped, or the last
 owner leaves without handing over.
 
-`atomos init` makes it with the project, and `atomos admin recovery-key`
+`atomos init` makes it with the project, and `atomos key create recovery`
 makes one for a project that has none. Its 27 words are shown once, in
 nine numbered rows of three under the title `PROJECT RECOVERY KEY`, or
 written to a file that must not exist yet, and atomos keeps it nowhere
@@ -280,10 +283,10 @@ place, never a word; nothing typed, or a third mistake, ends the command
 with nothing made. If the project file or the vault cannot be written, the
 file is removed again and both are put back as they were.
 
-`atomos admin recovery-key --blank-sheet <file>` writes a blank sheet for
-the words to a file that must not exist yet -- the title and 27 numbered
-boxes, no word -- for any printer, and does nothing else. The words go in
-by hand, never through a printer, as a printer's spool keeps what it
+`--blank-sheet-output <file>`, given to the command that shows the words,
+writes their blank sheet to a file that must not exist yet, before the
+words are shown -- the title and 27 numbered boxes, no word -- for any
+printer. The words go in by hand, never through a printer, as a printer's spool keeps what it
 prints. Nobody and no window asks you for them: to recover, an
 administrator types them into `atomos admin add --recovery` on their own
 computer.
@@ -312,25 +315,27 @@ Each use is recorded in the project file under `recovery.used`, signed by
 the recovery key and naming the admission by its digest. `atomos
 validate`, `atomos build` and `atomos test` say it, with their other
 warnings at the end, as `recovery-key-used`, until another administrator
-acknowledges it with `atomos admin recovery-key --acknowledge <name>
---because <why>`. That signs the use and the reason, on one line, under the
-use's `acknowledged`.
+confirms it with `atomos admin confirm <name> --because <why>`. That signs
+the use and the reason, on one line, under the use's `confirmed`.
 
 The warning cannot be silenced like other warnings. An entry in the
 `acknowledge` block would silence the next use too, before anyone read it,
-and a line written by hand in the file is anyone's. The acknowledgement is
+and a line written by hand in the file is anyone's. The confirmation is
 refused where the use admitted you, or where your own admission leads back
-through that use or through another use that nobody acknowledged: nobody
+through that use or through another use that nobody confirmed: nobody
 vouches for their own admission, directly or by way of another. Where
-nobody can acknowledge it, the use stays said, and says why. An
-acknowledgement is its administrator's word: when they are removed, it
+nobody can confirm it, the use stays said, and says why. A confirmation is
+its administrator's word: when they are removed, it
 leaves with them, and the use is said again.
 
 ### Replacing it
 
-`atomos admin recovery-key --rotate` replaces the recovery key, for example
-where the old paper may have been seen:
+`atomos key rotate recovery` replaces the recovery key, for example where
+the old paper may have been seen:
 
+- The new key is shown, or written to a file, with its blank sheet first
+  under `--blank-sheet-output`, and typed back from the paper, as when it
+  was made.
 - You vouch for the new key with yours.
 - The old key is kept under `recovery.rotated`, with the day, your name,
   how many uses stood and your signature over the old key, the new key and
@@ -367,6 +372,65 @@ and when a signature counts:
   is made. A publication that was held back is then put in place, with the
   approval beside it, for `atomos publish` to push, and the project's record
   of what was published names the acts approved and by whom.
+
+## The admission register of a project without a plane
+
+Whether one of the project's machines is admitted is decided by acts in
+the project's admission register. `atomos device` makes them: `admit` a
+machine by its public identity, `lock` and `unlock` it, `revoke` it and
+`lift` the revocation, and `wipe` it, which orders a locked machine to
+wipe itself. Each act is signed by your administrator key, judged by the
+register's rule of who signs and by [the velocity
+brake](the-velocity-brake.md), and appended to the register's log, kept
+beside the project file as `atomos.project.register`. A project with a
+Management Plane is refused: its register is the plane's, written by the
+majority of its sites.
+
+- **One administrator, acting alone.** Without a plane, a project that
+  keeps a register has exactly one administrator. The register's first
+  act, logged by the first command that writes it, grants your key `full`
+  until the day the project file says it expires, and it must be an
+  owner's key the project file admits. Where the file names a recovery
+  key, the second act names it, so that the register's history replays
+  from its log alone. `atomos admin add` admits nobody else, with the
+  recovery key neither, and is refused before anything is written. Owners
+  the file lists beside you are nobody to the register.
+- **A machine is admitted by its identity.** That is the file of its TPM's
+  endorsement key, or, for a foreign device, its WireGuard key; a virtual
+  machine is a guest. A machine that serves others, such as a router or a
+  server, is admitted as infrastructure, and one that serves a person as
+  an endpoint. Its id is the SHA-256 of the project, its kind and its
+  identity, and it is admitted once.
+- **An infrastructure machine's lock is confirmed.** It first says what
+  the register and the project file place at the machine's site, and is
+  confirmed by typing the machine's name. An endpoint's lock asks for no
+  name. A wiped machine is not unlocked: it is revoked, and then the
+  revocation lifted.
+- **Each act is judged before anything is written.** `-n`/`--dry-run`
+  rehearses an act: it is made, signed and judged against the register as
+  it stands, and the standing it would leave is said; nothing is written.
+  An act past one of the brake's limits is still logged, as the one
+  administrator holds `full`, and is said as an alert; one at half a limit
+  is said as a note. `atomos publish` reads the register before every push
+  and pushes nothing to a machine it locked, wiped or revoked.
+- **The administrator list's changes are acts too.** `atomos admin set`,
+  `atomos admin remove`, and the recovery key made by `atomos key create
+  recovery` or replaced by `atomos key rotate recovery` or `atomos admin
+  remove --rotate-recovery` are judged the same way before the project
+  file is written. Each is kept as `atomos.project.register/pending` until
+  the file is written, then logged. A run stopped between the two leaves
+  it there, and the next command that writes the register finishes it:
+  logged where the project file now says it, and discarded, with an alert,
+  where it does not. `atomos key rotate administrator` logs the renewal as
+  one act once the files are written, signed by the old key alone, and
+  `atomos key retire administrator` keeps the old key until it is logged.
+
+The log's checkpoint is signed by a key made from a seed the project's
+vault keeps, `register_checkpoint`, made by the first write and never
+printed. Its verifier is kept as `atomos.project.register/verifier`, so
+that a push reads the register without opening the vault. Whoever can
+write the project's directory can replace the register with its verifier,
+as they can take it away.
 
 ## External administrators
 
