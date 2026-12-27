@@ -29,8 +29,8 @@ use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, wi
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
-    answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
-    journal_at_its_largest_measured, journal_rooms_measured,
+    answers_the_backup_s_calls_as_openzfs_was_recorded, attacks_asked_again_measured,
+    copies_measured, journal_at_its_largest_measured, journal_rooms_measured,
     keeps_its_journal_on_the_pool_across_a_restart,
     keeps_its_journal_through_a_flood_on_a_full_pool,
     kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
@@ -266,4 +266,35 @@ fn what_journald_s_file_size_costs_a_reader_and_the_least_room_at_its_largest_jo
     // FILE_MOST, five times each, and exhaustion:disk_fill asked eight
     // times at the least room there, printed as `MEASURED`.
     journal_at_its_largest_measured(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when exhaustion:fork_bomb's claim, its bounds or the breaking round's ask after a mend change (measurement 0456); red in about one boot of three, the base's start held at the serial console's lock, until roadmap M4.248 is mended"]
+fn the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_boot() {
+    // Decision 0152's breaking round, as measurement 0456 asks it: the fork
+    // bomb's claim asked, broken, mended and asked again in twenty rounds of
+    // one boot, ten quiet and ten beside processes spinning in the workload,
+    // on one processor and 16 GiB.
+    attacks_asked_again_measured(&workspace(), &["fork_bomb"], 20);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when an exhaustion attack's claim, its bounds or the breaking round's ask after a mend change (measurement 0456)"]
+fn every_other_attack_s_claim_holds_asked_again_after_its_mend_four_times_in_one_boot() {
+    // Decision 0152's breaking round, as measurement 0456 asks it: every
+    // other attack of the catalogue asked, broken, mended and asked again in
+    // four rounds of one boot, two quiet and two beside processes spinning
+    // in the workload.
+    attacks_asked_again_measured(
+        &workspace(),
+        &[
+            "thread_bomb",
+            "memory_bomb",
+            "file_descriptors",
+            "log_flood",
+            "memory_files",
+            "disk_fill",
+        ],
+        4,
+    );
 }
