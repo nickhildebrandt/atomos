@@ -208,7 +208,7 @@ impl Undo {
             }),
             Self::Writes(contents) => contents
                 .into_iter()
-                .try_for_each(|(path, content)| Self::Write(path, content).apply()),
+                .try_for_each(|(path, content)| Self::Write(path, content).apply(units)),
             // Over what may have been made there since: the path is put back
             // as it was, as a directory copied aside is filled again.
             Self::Rename { aside, back } => {
