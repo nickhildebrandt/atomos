@@ -35,6 +35,7 @@
 # --libdir, which configure.ac:436-463 takes as explicit and then never asks
 # the compiler for a multilib directory.
 name: libffi
+project: libffi
 version: 3.8.3
 tag: v3.8.3
 released: 2026-12-04T13:14:33Z
