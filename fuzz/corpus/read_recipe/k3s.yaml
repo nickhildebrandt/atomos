@@ -225,6 +225,23 @@ check:
         reason: "its tests dial an etcd on 127.0.0.1:2379, and a build has no network (network is unreachable), and give their files to a user a build's namespace does not map (chown: invalid argument)"
       - package: github.com/k3s-io/k3s/pkg/flock
         reason: "Test_UnitFlock reads its lock back with lsof (pkg/flock/flock_unix_test.go:29), which is no input of this build; on a build VM without lsof it fails on the host's network as well: CheckLock() = false"
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is GitHub's archive of the tag, so its tree is its
+# own; the tag is lightweight: its object is the commit. tree is the
+# tag's commit's tree, whose directory SWHID the record prints;
+# export_tree is git's tree of the export, which .gitattributes leaves
+# whole. The tag's object names the commit and the commit that tree
+# (measured when the recipe met the rule, 2026-12-28: git ls-remote of
+# the tag, the commit's tree fetched, the archive's content read by
+# atomos_engine::content).
+tag_tree:
+  object: 7543011913203918f19d4049d8cc58ab42d67605
+  commit: 7543011913203918f19d4049d8cc58ab42d67605
+  tree: 5e69bc202280ce91645bf3819d27a93098ac508b
+  export_tree: 5e69bc202280ce91645bf3819d27a93098ac508b
+  url: https://github.com/k3s-io/k3s/archive/refs/tags/v1.37.4+k3s1.tar.gz
+  content: e6b5e68c3720a6612de7b2a6062d2795bbd9cf55258a551571dc898a78449955
+
 outputs:
   runtime:
     - file: /usr/bin/k3s
