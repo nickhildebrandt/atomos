@@ -1696,6 +1696,86 @@ mod tests {
         assert!(estimate.presentation_time_us >= shown + 3 * INTERVAL);
     }
 
+    /// The frames of shares of a thousand of a refresh at `rate`: `before`,
+    /// one of `cost`, `after`, through [`held_stream`]; answers the first
+    /// from the costly one on that was not aimed at and shown at the blank
+    /// after the one before.
+    fn after_a_costly_frame(
+        rate: u32,
+        before: &[i64],
+        cost: i64,
+        after: &[i64],
+    ) -> Result<(), String> {
+        let interval = FrameClock::new(rate, 0).refresh_interval_us();
+        let of = |share: i64| interval * share / 1000;
+        let mut renders: Vec<i64> = before.iter().map(|share| of(*share)).collect();
+        renders.push(of(cost));
+        renders.extend(after.iter().map(|share| of(*share)));
+        let mut clock = FrameClock::new(rate, 0);
+        let stream = held_stream(&mut clock, &renders, false);
+        for pair in stream[before.len()..].windows(2) {
+            let (_, last) = pair[0];
+            let (target, shown) = pair[1];
+            if (target, shown) != (Some(last + interval), last + interval) {
+                return Err(format!(
+                    "after {last}: aimed at {target:?}, shown at {shown}: {stream:?}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// Verifies: M22.358. Technique: error guessing -- the case
+    /// `after_a_costly_frame_every_blank_shows_the_frame_drawn_for_it`
+    /// shrank to on build13 (2026-12-27, block firstpassage), its last frame
+    /// within the property's bound and at it. Oracle: that property's.
+    ///
+    /// Before, the property's frames after the costly one went up to half
+    /// a refresh. The costly frame, of half a refresh, rose within the
+    /// margin above the frames before it and raised the maximum by a
+    /// fiftieth of that (the estimate to 10,093 us at 50 Hz); seven that
+    /// took nothing took it down, a two-hundredth of the maximum a frame,
+    /// to 9,803; and the last, drawn in 9,820, missed its blank by 17 us:
+    /// Clutter's estimate to the microsecond (D-44), a frame dearer than
+    /// the estimate, as the overview's first frame after a rest was
+    /// (M22.614), not a frame aimed wrong. The property's frames after the
+    /// costly one go up to two fifths of a refresh, below what the estimate
+    /// keeps over 40 frames that take nothing.
+    #[test]
+    fn cheap_frames_after_a_costly_one_and_a_long_rest_are_each_shown_at_their_blank() {
+        let before = [353, 437, 0, 0, 0, 66, 174, 13, 281, 20, 58, 46];
+        for last in [0, 399] {
+            assert_eq!(
+                after_a_costly_frame(50_000, &before, 500, &[0, 0, 0, 0, 0, 0, 0, last]),
+                Ok(())
+            );
+        }
+        // The case's own last frame, dearer than the estimate, misses.
+        assert!(after_a_costly_frame(50_000, &before, 500, &[0, 0, 0, 0, 0, 0, 0, 491]).is_err());
+    }
+
+    /// Verifies: M22.358. Technique: error guessing -- the case the same
+    /// property shrank to in block uiscene's search for unsteady tests
+    /// (atomos-build21, 2026-12-27, round 2 of 20261227T045114Z), in 4 of 5
+    /// rounds on train C's tip. Oracle: that property's.
+    ///
+    /// Sixteen frames that took nothing after the costly one took the
+    /// estimate down, and the last, drawn in 484 thousandths of a refresh,
+    /// was shown a refresh after its blank (aimed at 480,000 us, shown at
+    /// 500,000): the same frame dearer than the estimate after a rest,
+    /// beyond the property's two fifths, and at them none misses.
+    #[test]
+    fn cheap_frames_after_a_costly_one_and_sixteen_that_took_nothing_are_shown_at_their_blank() {
+        let before = [391, 107, 85, 453, 429];
+        let rest = [0; 16];
+        for last in [0, 399] {
+            let after: Vec<i64> = rest.iter().copied().chain([last]).collect();
+            assert_eq!(after_a_costly_frame(50_000, &before, 500, &after), Ok(()));
+        }
+        let after: Vec<i64> = rest.iter().copied().chain([484]).collect();
+        assert!(after_a_costly_frame(50_000, &before, 500, &after).is_err());
+    }
+
     proptest! {
         // Each case runs a stream of up to sixty frames through the clock;
         // 64 streams reach every state and boundary the tier's count
@@ -1803,31 +1883,20 @@ mod tests {
         }
 
         /// Whatever cheap frames came before -- drawn in up to half a
-        /// refresh -- and however costly one frame is, up to five
-        /// refreshes, every cheap frame after it is aimed at the blank
-        /// after the one before it and shown there by a display that holds
-        /// each frame to its blank: a frame at every blank, none early and
-        /// none late (M22.358).
+        /// refresh -- and however costly one frame is, from half a refresh
+        /// to five, every cheap frame after it -- drawn in up to two fifths
+        /// of one, within what the estimate holds after it -- is aimed at
+        /// the blank after the one before it and shown there by a display
+        /// that holds each frame to its blank: a frame at every blank, none
+        /// early and none late (M22.358).
         #[test]
         fn after_a_costly_frame_every_blank_shows_the_frame_drawn_for_it(
             rate in proptest::sample::select(vec![50_000_u32, 60_000, 60_038, 75_000, 120_000, 144_000]),
             before in proptest::collection::vec(0_i64..500, 1..40),
             cost in 500_i64..5000,
-            after in proptest::collection::vec(0_i64..500, 2..40),
+            after in proptest::collection::vec(0_i64..400, 2..40),
         ) {
-            // Shares of a thousand of the refresh.
-            let interval = FrameClock::new(rate, 0).refresh_interval_us();
-            let of = |share: i64| interval * share / 1000;
-            let mut renders: Vec<i64> = before.iter().map(|share| of(*share)).collect();
-            renders.push(of(cost));
-            renders.extend(after.iter().map(|share| of(*share)));
-            let mut clock = FrameClock::new(rate, 0);
-            let stream = held_stream(&mut clock, &renders, false);
-            for pair in stream[before.len()..].windows(2) {
-                let (_, last) = pair[0];
-                let (target, shown) = pair[1];
-                prop_assert_eq!((target, shown), (Some(last + interval), last + interval));
-            }
+            prop_assert_eq!(after_a_costly_frame(rate, &before, cost, &after), Ok(()));
         }
 
         /// Whatever each frame costs, up to five refreshes, no frame is
