@@ -29,7 +29,8 @@
 //!   the fuzz targets, every feature on -- the licence rule, each
 //!   program's licence computed from what it links ([`licences`]), every
 //!   package published or adopted ([`sources`]), every C library Debian's,
-//!   and `tempfile` in no member an image ships ([`development`]);
+//!   no library of the machine in the CI's driver, and `tempfile` in no
+//!   member an image ships ([`development`]);
 //! - **the shipped programs' features** ([`shipped()`]): each program a
 //!   release ships, its graph held by cargo-deny to `ci/deny-shipped.toml`;
 //! - **the resolved features** ([`features()`]): what Cargo resolves in
@@ -45,7 +46,7 @@ pub mod metadata;
 pub mod shipped;
 pub mod sources;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs::File;
 use std::io::Write as _;
 use std::path::Path;
@@ -404,8 +405,8 @@ impl Said {
 }
 
 /// The graph's job, over the repository at `root`: the licence rule,
-/// the sources of every package, the C libraries -- what it found written
-/// to `log`.
+/// the sources of every package, the C libraries, the driver's -- what it
+/// found written to `log`.
 #[must_use]
 pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     let mut said = Said::default();
@@ -464,6 +465,7 @@ pub fn graph(root: &Path, cargo: &Program, log: File) -> Outcome {
     published(&tree, &root, &graphs, &mut said);
     if let Some((_, workspace)) = graphs.iter().find(|(name, _)| *name == "workspace") {
         debian(&tree, workspace, &mut said);
+        unbound(workspace, &mut said);
         unshipped(workspace, &mut said);
     }
     said.outcome(log, "the dependency graph")
@@ -674,6 +676,80 @@ fn debian(tree: &Tree, workspace: &Metadata, said: &mut Said) {
     } else {
         "no -sys crate compiles a copy of its library; every C library is Debian's"
     });
+}
+
+/// The CI's driver, the one entry of `cargo xtask` (decision 0200).
+const DRIVER: &str = "atomos-xtask";
+
+/// No library of the machine in the CI's driver (decision 0200, amended
+/// 2026-12-27), into `said`: every stage 1 builds the driver, so no package
+/// of its graph -- `atomos-xtask` and what it builds into itself, through
+/// whatever crate between, of the workspace or of crates.io -- says
+/// `links` in its manifest, Cargo's own word for a package that binds a
+/// native library. Read from what Cargo resolved, never from a name: a
+/// `-sys` crate of raw system calls binds none, and one of another
+/// system's is never built here. A package found is said with the way the
+/// driver reaches it by. A graph without the driver holds nothing to judge:
+/// a workspace without it is the closure rule's to refuse (C-CRATES-4).
+fn unbound(workspace: &Metadata, said: &mut Said) {
+    let Some(entry) = workspace
+        .packages
+        .iter()
+        .find(|package| package.name == DRIVER && workspace.is_member(&package.id))
+    else {
+        said.note(format!(
+            "no library of the machine judged: {DRIVER}, the CI's driver, is no member of this graph"
+        ));
+        return;
+    };
+    let nodes: BTreeMap<&str, &metadata::Node> = workspace
+        .resolve
+        .nodes
+        .iter()
+        .map(|node| (node.id.as_str(), node))
+        .collect();
+    // Each package reached, with the one it was first reached from.
+    let mut from: BTreeMap<&str, Option<&str>> = BTreeMap::from([(entry.id.as_str(), None)]);
+    let mut queue = VecDeque::from([entry.id.as_str()]);
+    let mut bound = Vec::new();
+    while let Some(id) = queue.pop_front() {
+        if let Some(library) = workspace
+            .package(id)
+            .and_then(|package| package.links.as_deref())
+        {
+            bound.push((id, library));
+        }
+        for edge in nodes.get(id).map_or(&[][..], |node| node.deps.as_slice()) {
+            if edge.is_built_in() && !from.contains_key(edge.pkg.as_str()) {
+                from.insert(edge.pkg.as_str(), Some(id));
+                queue.push_back(edge.pkg.as_str());
+            }
+        }
+    }
+    let name = |id: &str| {
+        workspace
+            .package(id)
+            .map_or_else(|| id.to_owned(), |package| package.name.clone())
+    };
+    for &(id, library) in &bound {
+        let mut way = vec![name(id)];
+        let mut at = from.get(id).copied().flatten();
+        while let Some(before) = at {
+            way.push(name(before));
+            at = from.get(before).copied().flatten();
+        }
+        way.reverse();
+        said.fail(format!(
+            "the CI's driver reaches a library of the machine ({}: links = \"{library}\"): every stage 1 builds the driver, so it links no library of the machine (decision 0200); take the edge out, or move what the driver needs of it into a leaf that binds none",
+            way.join(" -> ")
+        ));
+    }
+    if bound.is_empty() {
+        said.note(format!(
+            "the CI's driver links no library of the machine: none of the {} packages it builds says `links`",
+            from.len()
+        ));
+    }
 }
 
 /// The shipped programs' job, over the repository at `root`: each program
@@ -937,7 +1013,7 @@ pub fn features(root: &Path, cargo: &Program, log: File) -> Outcome {
 mod tests {
     use atomos_conformance::Tree;
 
-    use super::{Said, debian, last_error, metadata};
+    use super::{Said, debian, last_error, metadata, unbound};
     use crate::run::Outcome;
 
     /// Verifies: REQ-DEP-6. Technique: partition. Oracle: specification.
@@ -990,6 +1066,117 @@ mod tests {
         assert_eq!(
             said.noted,
             ["no -sys crate compiles a copy of its library; every C library is Debian's"]
+        );
+    }
+
+    /// Verifies: REQ-CI-783. Technique: partition -- a package that says
+    /// `links` reached by a normal edge, through a crate between, by a
+    /// development edge alone, and a `-sys` crate that says none; the
+    /// driver not a member. Oracle: specification.
+    #[test]
+    fn the_driver_reaches_no_package_that_binds_a_library_of_the_machine() {
+        // Each package: its name, whether a member, its `links`; each edge:
+        // from, to, its kind.
+        let graph = |packages: &[(&str, bool, Option<&str>)], edges: &[(&str, &str, &str)]| {
+            let listed: Vec<String> = packages
+                .iter()
+                .map(|(name, _, links)| {
+                    let links = links.map_or_else(|| "null".to_owned(), |library| format!("{library:?}"));
+                    format!("{{\"id\":\"{name}\",\"name\":\"{name}\",\"version\":\"1.0.0\",\"source\":null,\"manifest_path\":\"/{name}\",\"links\":{links}}}")
+                })
+                .collect();
+            let members: Vec<String> = packages
+                .iter()
+                .filter(|(_, member, _)| *member)
+                .map(|(name, _, _)| format!("{name:?}"))
+                .collect();
+            let nodes: Vec<String> = packages
+                .iter()
+                .map(|(name, _, _)| {
+                    let deps: Vec<String> = edges
+                        .iter()
+                        .filter(|(from, _, _)| from == name)
+                        .map(|(_, to, kind)| {
+                            let kind = if kind.is_empty() { "null".to_owned() } else { format!("{kind:?}") };
+                            format!("{{\"pkg\":\"{to}\",\"name\":\"{to}\",\"dep_kinds\":[{{\"kind\":{kind}}}]}}")
+                        })
+                        .collect();
+                    format!("{{\"id\":\"{name}\",\"deps\":[{}]}}", deps.join(","))
+                })
+                .collect();
+            metadata::read(
+                format!(
+                    "{{\"packages\":[{}],\"workspace_members\":[{}],\"resolve\":{{\"nodes\":[{}]}}}}",
+                    listed.join(","),
+                    members.join(","),
+                    nodes.join(",")
+                )
+                .as_bytes(),
+            )
+            .expect("its form")
+        };
+        let packages = [
+            ("atomos-xtask", true, None),
+            ("atomos-ci", true, None),
+            ("flate2", false, None),
+            ("libz-sys", false, Some("z")),
+            ("rustix", false, None),
+            ("linux-raw-sys", false, None),
+            ("openssl-sys", false, Some("openssl")),
+        ];
+        let mut said = Said::default();
+        unbound(
+            &graph(
+                &packages,
+                &[
+                    ("atomos-xtask", "atomos-ci", ""),
+                    ("atomos-ci", "flate2", ""),
+                    ("flate2", "libz-sys", "build"),
+                    ("atomos-ci", "rustix", ""),
+                    ("rustix", "linux-raw-sys", ""),
+                    ("atomos-ci", "openssl-sys", "dev"),
+                ],
+            ),
+            &mut said,
+        );
+        assert_eq!(
+            said.failed,
+            [
+                "the CI's driver reaches a library of the machine (atomos-xtask -> atomos-ci -> flate2 -> libz-sys: links = \"z\"): every stage 1 builds the driver, so it links no library of the machine (decision 0200); take the edge out, or move what the driver needs of it into a leaf that binds none"
+            ]
+        );
+        // The same graph without the edge to flate2: a `-sys` crate of raw
+        // system calls and one reached by a test alone bind nothing of the
+        // driver's.
+        let mut said = Said::default();
+        unbound(
+            &graph(
+                &packages,
+                &[
+                    ("atomos-xtask", "atomos-ci", ""),
+                    ("atomos-ci", "rustix", ""),
+                    ("rustix", "linux-raw-sys", ""),
+                    ("atomos-ci", "openssl-sys", "dev"),
+                ],
+            ),
+            &mut said,
+        );
+        assert!(said.failed.is_empty(), "{:?}", said.failed);
+        assert_eq!(
+            said.noted,
+            [
+                "the CI's driver links no library of the machine: none of the 4 packages it builds says `links`"
+            ]
+        );
+        // A graph whose driver is no member: nothing judged, and said so.
+        let mut said = Said::default();
+        unbound(&graph(&[("atomos-xtask", false, None)], &[]), &mut said);
+        assert!(said.failed.is_empty(), "{:?}", said.failed);
+        assert_eq!(
+            said.noted,
+            [
+                "no library of the machine judged: atomos-xtask, the CI's driver, is no member of this graph"
+            ]
         );
     }
 

@@ -22,6 +22,10 @@ kind = "own"
 # asked for.
 atomos-archive-decoder = { workspace = true }
 atomos-crc = { workspace = true }
+# The one record's verdicts, which an answer's words are mapped onto here,
+# on the answer's side, so that the record knows nothing of who reports
+# into it (decision 0277 §6, amended 2026-12-26).
+atomos-test-record = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -4,7 +4,9 @@
 //! M0.268): what its time went to, phase by phase, and what its machines
 //! said. A test that took 400 s once and 600 s the next time, passing both
 //! times, left nothing to tell where the 200 s went while its workspace was
-//! taken away as it passed; its record says it.
+//! taken away as it passed; its record says it. The record's type -- its
+//! layout, its names and what its time is spent on -- is the one record's
+//! QEMU part, `atomos_test_record::qemu`, which the CI's driver reads by.
 //!
 //! A test is recorded from when it takes its workspace
 //! ([`crate::qemu::workspace`]) until the workspace is dropped, on its own
@@ -26,7 +28,7 @@
 //!   atomos has -- the Trace Event Format, written by `atomos-output`'s
 //!   writer, read by `cargo xtask bench` and by the CI's time judge. Its
 //!   track is named after the test; each span of the test's time is a
-//!   complete event of the [`Phase`] it was spent in, named for what was
+//!   complete event of the [`Activity`] it was spent in, named for what was
 //!   done; the spans follow one another without a gap, so that they add up
 //!   to the test's time, which the test whole -- an event of the phase
 //!   `route` -- says, with how the test came out (`ran` or `failed`). A
@@ -76,16 +78,17 @@
 //! [`WITHHELD`](atomos_secret_patterns::WITHHELD) in it.
 //!
 //! **What a phase is.** The harness marks what it knows: a program run to
-//! its end ([`Phase::Build`] for `atomos build`, [`Phase::Install`] for
-//! `atomos install`, [`Phase::Tested`] for `atomos test`, [`Phase::Program`]
-//! for any other); a machine started ([`Phase::Start`]); a wait on what a
-//! machine says, which is its start until the machine is up and asked of it
-//! after ([`Phase::AskedInside`]) -- and within a wait, what the console
-//! says moves it on: the kernel's restart begins the next start, the test
-//! daemon's first line (`TESTD `) of a start its claims, the kernel's
-//! power-down or halt the shutdown; a machine powered off
-//! ([`Phase::Shutdown`]). A test marks the rest itself ([`phase`]); what
-//! nothing marks is [`Phase::Other`], the test's own work. Only the test's
+//! its end ([`Activity::Build`] for `atomos build`, [`Activity::Install`]
+//! for `atomos install`, [`Activity::Tested`] for `atomos test`,
+//! [`Activity::Program`] for any other); a machine started
+//! ([`Activity::Start`]); a wait on what a machine says, which is its start
+//! until the machine is up and asked of it after ([`Activity::AskedInside`])
+//! -- and within a wait, what the console says moves it on: the kernel's
+//! restart begins the next start, the test daemon's first line (`TESTD `)
+//! of a start its claims, the kernel's power-down or halt the shutdown; a
+//! machine powered off ([`Activity::Shutdown`]). A test marks the rest
+//! itself ([`phase`]); what nothing marks is [`Activity::Other`], the
+//! test's own work. Only the test's
 //! own thread is recorded: what threads it starts do beside it is in the
 //! span it waited for them in.
 //!
@@ -116,49 +119,21 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_output::timeline::{Outcome, Timed, Timeline};
 use atomos_secret_patterns::withheld;
 use atomos_syscall_process::replacement;
-
-/// What the CI's driver names the directory of its run's records in, where
-/// a test's record is kept as the run's evidence: the one place the driver,
-/// its judge and the effect stage all take it from (atomos-ci's `run`).
-pub const RECORDS: &str = "ATOMOS_CI_RECORDS";
+use atomos_test_record::qemu::{Activity, CONSOLES, Evidence, KEPT_CONSOLES, RECORDS, TIMELINE};
 
 /// What names the file a program's timeline is written into (`atomos`'s,
 /// docs/cli.md "Its timeline").
 pub const TIMINGS: &str = atomos_output::timeline::VARIABLE;
 
-/// What names the directory a program keeps its machines' consoles in:
-/// `atomos test` copies there every console of its run, passed or failed
-/// (docs/cli.md "Its machines' consoles"), where the record finds them.
-pub const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
-
 /// How long a record outside a run is kept on the machine: a week, which
 /// holds the runs of a block from its start to its landing, and no more.
 pub const KEPT_FOR: Duration = Duration::from_hours(7 * 24);
-
-/// The test's own timeline, in its record: what the CI's time judge reads
-/// (atomos-ci holds its own name of it equal to this one).
-pub const TIMELINE: &str = "timeline.json";
-
-/// The programs' timelines, in its record: `programs/<n>.json`, which the
-/// CI's effect stage sums by phase (atomos-ci's `timelines`, holding its own
-/// name of it equal to this one).
-pub const PROGRAMS: &str = "programs";
-
-/// The consoles, in its record; and the directory of the workspace the
-/// programs keep their machines' consoles in, `<n>` for the `n`th.
-const KEPT_CONSOLES: &str = "consoles";
 
 /// What each breaker of a breaking run did, in a workspace and in the
 /// record: `breakers.log` or `<machine>.breakers.log`, which the test kit
 /// writes of a breaking run it reads and `atomos test` of its own
 /// (docs/cli.md "Its machines' consoles").
 pub const BREAKERS: &str = atomos_test_world::broken::BREAKERS;
-
-/// The breaking runs' lines, in the record.
-const KEPT_BREAKERS: &str = "breakers";
-
-/// What the record does not keep, and why.
-const LEFT_OUT: &str = "left-out";
 
 /// Where records outside a run are kept, in the test program's profile.
 const ALONE: &str = "qemu-records";
@@ -185,64 +160,21 @@ const HALTED: &str = "reboot: System halted";
 /// What begins every line of the test daemon's (docs/boot/testd.md).
 const TESTD: &str = "TESTD ";
 
-/// What a span of a test's time was spent on: the phase its event says,
-/// what the CI's time judge sums a test by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Phase {
-    /// An image built: `atomos build`.
-    Build,
-    /// An image laid on its disks: `atomos install`, or a test laying a
-    /// disk out around an image itself.
-    Install,
-    /// A machine started, until it is up or its claims begin.
-    Start,
-    /// A machine asked: its claims answered on it, and what a test waits to
-    /// hear from it once it is up -- the word `atomos test`'s own timeline
-    /// says it by.
-    AskedInside,
-    /// A machine shut down.
-    Shutdown,
-    /// An `atomos test`, whose own timeline says its phases.
-    Tested,
-    /// Any other program run to its end.
-    Program,
-    /// The test's own work: no phase named.
-    Other,
-}
-
-impl Phase {
-    /// The phase as its timeline says it: lower-case words joined by
-    /// hyphens, as every phase of a timeline is.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::Build => "build",
-            Self::Install => "install",
-            Self::Start => "start",
-            Self::AskedInside => "asked-inside",
-            Self::Shutdown => "shutdown",
-            Self::Tested => "atomos-test",
-            Self::Program => "program",
-            Self::Other => "other",
-        }
+/// The activity of the program `program` run with `arguments`: `atomos`
+/// by its command -- the first argument that is no option -- and any other
+/// program [`Activity::Program`].
+fn activity_of_program(program: &OsStr, arguments: &[&OsStr]) -> Activity {
+    if Path::new(program).file_name() != Some(OsStr::new("atomos")) {
+        return Activity::Program;
     }
-
-    /// The phase of the program `program` run with `arguments`: `atomos`
-    /// by its command -- the first argument that is no option -- and any
-    /// other program [`Self::Program`].
-    fn of_program(program: &OsStr, arguments: &[&OsStr]) -> Self {
-        if Path::new(program).file_name() != Some(OsStr::new("atomos")) {
-            return Self::Program;
-        }
-        let command = arguments
-            .iter()
-            .find(|argument| !argument.as_encoded_bytes().starts_with(b"-"));
-        match command.and_then(|command| command.to_str()) {
-            Some("build") => Self::Build,
-            Some("install") => Self::Install,
-            Some("test") => Self::Tested,
-            _ => Self::Program,
-        }
+    let command = arguments
+        .iter()
+        .find(|argument| !argument.as_encoded_bytes().starts_with(b"-"));
+    match command.and_then(|command| command.to_str()) {
+        Some("build") => Activity::Build,
+        Some("install") => Activity::Install,
+        Some("test") => Activity::Tested,
+        _ => Activity::Program,
     }
 }
 
@@ -344,8 +276,8 @@ struct Recording {
     test: String,
     /// Its workspace, where its consoles are.
     workspace: PathBuf,
-    /// Its record's directory.
-    record: PathBuf,
+    /// Its record: where its evidence is kept.
+    evidence: Evidence,
     /// How large its record may grow.
     bounds: Bounds,
     /// Its timeline, and its track on it.
@@ -356,9 +288,9 @@ struct Recording {
     clock: Clock,
     /// The phase its time is spent in now, what it is called and since
     /// when.
-    now: (Phase, String, Instant),
+    now: (Activity, String, Instant),
     /// The phases to come back to, the innermost last.
-    outer: Vec<(Phase, String)>,
+    outer: Vec<(Activity, String)>,
     /// How many programs it ran to their end.
     programs: usize,
     /// Its machines' consoles, in the order they started, each watched.
@@ -396,7 +328,7 @@ enum State {
 
 impl Watched {
     /// The phase a wait on it is spent in, and what it is called.
-    fn waited(&self) -> (Phase, String) {
+    fn waited(&self) -> (Activity, String) {
         let Self {
             label,
             starts,
@@ -404,13 +336,13 @@ impl Watched {
             ..
         } = self;
         match state {
-            State::Starting => (Phase::Start, format!("start {starts} of {label}")),
+            State::Starting => (Activity::Start, format!("start {starts} of {label}")),
             State::Claimed => (
-                Phase::AskedInside,
+                Activity::AskedInside,
                 format!("claims of start {starts} of {label}"),
             ),
-            State::Up => (Phase::AskedInside, format!("asked of {label}")),
-            State::Down => (Phase::Shutdown, format!("shutdown of {label}")),
+            State::Up => (Activity::AskedInside, format!("asked of {label}")),
+            State::Down => (Activity::Shutdown, format!("shutdown of {label}")),
         }
     }
 
@@ -420,7 +352,7 @@ impl Watched {
     /// counted. A line still being written is read once it is whole; a
     /// console shorter than what was read was written anew and is read from
     /// its beginning; one that cannot be read says nothing yet.
-    fn heard(&mut self, console: &Path) -> Vec<(Phase, String)> {
+    fn heard(&mut self, console: &Path) -> Vec<(Activity, String)> {
         let Some((unread, from)) = unread(console, self.seen) else {
             return Vec::new();
         };
@@ -482,21 +414,22 @@ impl Recording {
         record: &Path,
         (bounds, clock): (Bounds, Clock),
     ) -> Result<Self, Unkept> {
-        let programs = record.join(PROGRAMS);
+        let evidence = Evidence::in_directory(record);
+        let programs = evidence.programs();
         std::fs::create_dir_all(&programs).map_err(at(&programs))?;
-        let path = record.join(TIMELINE);
+        let path = evidence.timeline();
         let began = clock();
         let timeline = Timeline::create(&path, began).map_err(at(&path))?;
         let (track, named) = timeline.track(test);
         Ok(Self {
             test: test.to_owned(),
             workspace: workspace.to_owned(),
-            record: record.to_owned(),
+            evidence,
             bounds,
             timeline: (timeline, track),
             began,
             clock,
-            now: (Phase::Other, OWN_WORK.to_owned(), began),
+            now: (Activity::Other, OWN_WORK.to_owned(), began),
             outer: Vec::new(),
             programs: 0,
             machines: Vec::new(),
@@ -506,7 +439,7 @@ impl Recording {
 
     /// The span of the phase now ended at `at` with `outcome`, and `next`
     /// begun there.
-    fn switch(&mut self, at: Instant, next: (Phase, String), outcome: Outcome) {
+    fn switch(&mut self, at: Instant, next: (Activity, String), outcome: Outcome) {
         let (phase, name, since) = std::mem::replace(&mut self.now, (next.0, next.1, at));
         let (timeline, track) = &self.timeline;
         let written = timeline.step(
@@ -521,7 +454,7 @@ impl Recording {
 
     /// `phase`, called `name`, entered now: the one before comes back when
     /// it is left.
-    fn enter(&mut self, phase: Phase, name: String) {
+    fn enter(&mut self, phase: Activity, name: String) {
         let outer = (self.now.0, self.now.1.clone());
         self.outer.push(outer);
         self.switch((self.clock)(), (phase, name), Outcome::Ran);
@@ -532,7 +465,7 @@ impl Recording {
         let back = self
             .outer
             .pop()
-            .unwrap_or((Phase::Other, OWN_WORK.to_owned()));
+            .unwrap_or((Activity::Other, OWN_WORK.to_owned()));
         self.switch((self.clock)(), back, outcome);
     }
 
@@ -585,7 +518,7 @@ impl Recording {
             Outcome::Failed
         };
         let end = (self.clock)();
-        self.switch(end, (Phase::Other, OWN_WORK.to_owned()), outcome);
+        self.switch(end, (Activity::Other, OWN_WORK.to_owned()), outcome);
         let (timeline, track) = &self.timeline;
         let whole = timeline.step(
             (&self.test, *track),
@@ -600,14 +533,12 @@ impl Recording {
             left: self.bounds.record,
             left_out: Vec::new(),
         };
-        let mut timelines = vec![self.record.join(TIMELINE)];
-        timelines.extend(
-            (1..=self.programs).map(|n| self.record.join(PROGRAMS).join(format!("{n}.json"))),
-        );
+        let mut timelines = vec![self.evidence.timeline()];
+        timelines.extend((1..=self.programs).map(|n| self.evidence.program(n)));
         for path in timelines {
             room.timeline(&path)?;
         }
-        let consoles = self.record.join(KEPT_CONSOLES);
+        let consoles = self.evidence.consoles();
         std::fs::create_dir_all(&consoles).map_err(at(&consoles))?;
         let mut found: Vec<PathBuf> = self
             .machines
@@ -631,7 +562,7 @@ impl Recording {
         }
         let breakers = named_in(&self.workspace, BREAKERS);
         if !breakers.is_empty() {
-            let kept = self.record.join(KEPT_BREAKERS);
+            let kept = self.evidence.breakers();
             std::fs::create_dir_all(&kept).map_err(at(&kept))?;
             for (number, run) in breakers.iter().enumerate() {
                 let inside = run.strip_prefix(&self.workspace).unwrap_or(run);
@@ -640,7 +571,7 @@ impl Recording {
             }
         }
         if !room.left_out.is_empty() {
-            let path = self.record.join(LEFT_OUT);
+            let path = self.evidence.left_out();
             std::fs::write(&path, room.left_out.concat()).map_err(at(&path))?;
         }
         Ok(())
@@ -979,7 +910,7 @@ pub(crate) fn end(passed: bool) -> Result<(), Unkept> {
     let Some(recording) = RECORDING.with(|open| open.borrow_mut().take()) else {
         return Ok(());
     };
-    let record = recording.record.clone();
+    let record = recording.evidence.directory().to_path_buf();
     recording.ended(passed)?;
     if !passed {
         let mut begun = BEGUN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -1017,7 +948,7 @@ pub struct Marked {
 
 impl Marked {
     /// `phase`, called `name`, entered where this thread is recorded.
-    fn entered(phase: Phase, name: String, machine: Option<PathBuf>) -> Self {
+    fn entered(phase: Activity, name: String, machine: Option<PathBuf>) -> Self {
         let entered = with(|recording| recording.enter(phase, name)).is_some();
         Self {
             entered,
@@ -1059,9 +990,9 @@ impl Drop for Marked {
 /// `phase`, called `name`, spent from now until what this returns is
 /// dropped, where this thread records a test: for what the harness cannot
 /// tell on its own, such as a disk a test lays out around an image itself
-/// ([`Phase::Install`]). A phase marked inside another is its own until it
+/// ([`Activity::Install`]). A phase marked inside another is its own until it
 /// ends, and the other's again after.
-pub fn phase(phase: Phase, name: &str) -> Marked {
+pub fn phase(phase: Activity, name: &str) -> Marked {
     Marked::entered(phase, name.to_owned(), None)
 }
 
@@ -1075,7 +1006,7 @@ pub(crate) fn program(
     program: &OsStr,
     arguments: &[&OsStr],
 ) -> (Marked, Vec<(&'static str, PathBuf)>) {
-    let phase = Phase::of_program(program, arguments);
+    let phase = activity_of_program(program, arguments);
     let named = Path::new(program)
         .file_name()
         .unwrap_or(program)
@@ -1094,13 +1025,7 @@ pub(crate) fn program(
         (
             number,
             vec![
-                (
-                    TIMINGS,
-                    recording
-                        .record
-                        .join(PROGRAMS)
-                        .join(format!("{number}.json")),
-                ),
+                (TIMINGS, recording.evidence.program(number)),
                 (
                     CONSOLES,
                     recording
@@ -1127,7 +1052,7 @@ pub(crate) fn started(serial: &Path, directory: &Path) -> Marked {
     let named = with(|recording| recording.watched(serial, directory).waited());
     match named {
         Some((phase, name)) => Marked::entered(phase, name, None),
-        None => Marked::entered(Phase::Other, String::new(), None),
+        None => Marked::entered(Activity::Other, String::new(), None),
     }
 }
 
@@ -1138,7 +1063,7 @@ pub(crate) fn waiting(serial: &Path) -> Marked {
     let named = with(|recording| recording.machine(serial).map(|watched| watched.waited()));
     match named.flatten() {
         Some((phase, name)) => Marked::entered(phase, name, Some(serial.to_owned())),
-        None => Marked::entered(Phase::Other, OWN_WORK.to_owned(), None),
+        None => Marked::entered(Activity::Other, OWN_WORK.to_owned(), None),
     }
 }
 
@@ -1179,7 +1104,7 @@ pub(crate) fn shutting_down(serial: &Path) -> Marked {
     let label = label
         .flatten()
         .unwrap_or_else(|| serial.display().to_string());
-    Marked::entered(Phase::Shutdown, format!("shutdown of {label}"), None)
+    Marked::entered(Activity::Shutdown, format!("shutdown of {label}"), None)
 }
 
 /// The daemon of the machine whose console is at `serial` told `line` on
@@ -1195,7 +1120,7 @@ pub(crate) fn told(serial: &Path, line: &str) -> Marked {
         .flatten()
         .unwrap_or_else(|| serial.display().to_string());
     Marked::entered(
-        Phase::AskedInside,
+        Activity::AskedInside,
         format!("{line} told the daemon of {label}"),
         None,
     )
@@ -1212,10 +1137,12 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
+    use atomos_test_record::qemu::KEPT_BREAKERS;
+
     use super::{
-        BREAKERS, Bounds, KEPT_BREAKERS, Phase, Recording, State, Unkept, Watched, begin,
-        begin_for, begin_in, begin_timed, end, heard, phase, placed, program, reset, shutting_down,
-        started, swept, told, waiting,
+        Activity, BREAKERS, Bounds, Recording, State, Unkept, Watched, begin, begin_for, begin_in,
+        begin_timed, end, heard, phase, placed, program, reset, shutting_down, started, swept,
+        told, waiting,
     };
     use crate::run::Run;
     use crate::timeout::Timeout;
@@ -1399,12 +1326,12 @@ mod tests {
         begin_timed(test, &workspace, &record, (Bounds::KEPT, held)).expect("begun");
         later(1);
         {
-            let _built = phase(Phase::Build, "1 atomos build");
+            let _built = phase(Activity::Build, "1 atomos build");
             later(30);
         }
         {
-            let _laid = phase(Phase::Install, "the disk laid out");
-            let _inner = phase(Phase::Program, "2 qemu-img");
+            let _laid = phase(Activity::Install, "the disk laid out");
+            let _inner = phase(Activity::Program, "2 qemu-img");
             later(5);
         }
         later(2);
@@ -1499,11 +1426,11 @@ mod tests {
             .expect("begun");
             later(1);
             {
-                let _built = phase(Phase::Build, "1 atomos build");
+                let _built = phase(Activity::Build, "1 atomos build");
                 later(10);
             }
             {
-                let _started = phase(Phase::Start, "start 1 of the machine");
+                let _started = phase(Activity::Start, "start 1 of the machine");
                 later(10 + slower);
             }
             end(true).expect("kept");
@@ -1668,27 +1595,27 @@ mod tests {
         let of = |program: &str, arguments: &[&str]| {
             let arguments: Vec<&std::ffi::OsStr> =
                 arguments.iter().map(std::ffi::OsStr::new).collect();
-            Phase::of_program(std::ffi::OsStr::new(program), &arguments)
+            super::activity_of_program(std::ffi::OsStr::new(program), &arguments)
         };
         assert_eq!(
             of("/t/release/atomos", &["--yes", "build", "gw01"]),
-            Phase::Build
+            Activity::Build
         );
-        assert_eq!(of("atomos", &["install", "gw01"]), Phase::Install);
-        assert_eq!(of("atomos", &["test", "gw01.efi"]), Phase::Tested);
-        assert_eq!(of("atomos", &["validate"]), Phase::Program);
-        assert_eq!(of("atomos", &["--version"]), Phase::Program);
-        assert_eq!(of("/usr/bin/qemu-img", &["create", "a"]), Phase::Program);
-        assert_eq!(of("atomos-cli", &["build"]), Phase::Program);
+        assert_eq!(of("atomos", &["install", "gw01"]), Activity::Install);
+        assert_eq!(of("atomos", &["test", "gw01.efi"]), Activity::Tested);
+        assert_eq!(of("atomos", &["validate"]), Activity::Program);
+        assert_eq!(of("atomos", &["--version"]), Activity::Program);
+        assert_eq!(of("/usr/bin/qemu-img", &["create", "a"]), Activity::Program);
+        assert_eq!(of("atomos-cli", &["build"]), Activity::Program);
         let words: Vec<&str> = [
-            Phase::Build,
-            Phase::Install,
-            Phase::Start,
-            Phase::AskedInside,
-            Phase::Shutdown,
-            Phase::Tested,
-            Phase::Program,
-            Phase::Other,
+            Activity::Build,
+            Activity::Install,
+            Activity::Start,
+            Activity::AskedInside,
+            Activity::Shutdown,
+            Activity::Tested,
+            Activity::Program,
+            Activity::Other,
         ]
         .iter()
         .map(|phase| phase.word())
@@ -1914,9 +1841,9 @@ mod tests {
             .name(test.to_owned())
             .spawn(move || {
                 begin_in(test, &workspace, &into, Bounds::KEPT).expect("begun");
-                drop(phase(Phase::Build, "1 atomos build"));
+                drop(phase(Activity::Build, "1 atomos build"));
                 let failed = std::panic::catch_unwind(|| {
-                    let _started = phase(Phase::Start, "start 1 of the machine");
+                    let _started = phase(Activity::Start, "start 1 of the machine");
                     panic!("a claim did not hold");
                 });
                 assert!(failed.is_err());
@@ -1943,7 +1870,7 @@ mod tests {
         // module's rule -- only the test's own thread is recorded; every
         // mark there is no phase and no file.
         let serial = Path::new("/nonexistent/serial.log");
-        drop(phase(Phase::Build, "nothing"));
+        drop(phase(Activity::Build, "nothing"));
         let (marked, environment) = program(std::ffi::OsStr::new("atomos"), &[]);
         drop(marked);
         assert_eq!(environment, []);
@@ -2027,16 +1954,22 @@ mod tests {
             heard(first),
             (
                 vec![
-                    (Phase::AskedInside, "claims of start 1 of gw01".to_owned()),
-                    (Phase::Start, "start 2 of gw01".to_owned()),
-                    (Phase::AskedInside, "claims of start 2 of gw01".to_owned()),
-                    (Phase::Shutdown, "shutdown of gw01".to_owned()),
+                    (
+                        Activity::AskedInside,
+                        "claims of start 1 of gw01".to_owned()
+                    ),
+                    (Activity::Start, "start 2 of gw01".to_owned()),
+                    (
+                        Activity::AskedInside,
+                        "claims of start 2 of gw01".to_owned()
+                    ),
+                    (Activity::Shutdown, "shutdown of gw01".to_owned()),
                 ],
                 u64::try_from(first.len()).expect("a length")
             )
         );
         watched.state = State::Up;
-        assert_eq!(watched.waited().0, Phase::AskedInside);
+        assert_eq!(watched.waited().0, Activity::AskedInside);
         // What was read is not read again: a first part changed in place
         // says nothing more.
         let said = format!(
@@ -2049,14 +1982,14 @@ mod tests {
         };
         assert_eq!(
             heard(&said),
-            [(Phase::Shutdown, "shutdown of gw01".to_owned())],
+            [(Activity::Shutdown, "shutdown of gw01".to_owned())],
             "up, the test daemon's line begins nothing"
         );
         assert_eq!(heard(&said), Vec::new(), "nothing new");
         let again = format!("{said}TESTD after\nreboot: Restarting system\n");
         assert_eq!(
             heard(&again),
-            [(Phase::Start, "start 3 of gw01".to_owned())],
+            [(Activity::Start, "start 3 of gw01".to_owned())],
             "down, only a restart"
         );
         // Written anew, shorter than what was read: read again from its
@@ -2064,7 +1997,10 @@ mod tests {
         std::fs::write(&console, b"\xff\xfeTESTD a\n").expect("written");
         assert_eq!(
             watched.heard(&console),
-            [(Phase::AskedInside, "claims of start 3 of gw01".to_owned())]
+            [(
+                Activity::AskedInside,
+                "claims of start 3 of gw01".to_owned()
+            )]
         );
         assert_eq!(watched.seen, 10);
         std::fs::remove_file(&console).expect("removed");
