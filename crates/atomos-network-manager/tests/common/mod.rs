@@ -190,6 +190,10 @@ pub(crate) fn guarded_kernel() -> Rtnetlink {
 /// (`NFNL_MSG_BATCH_BEGIN`, `NFT_MSG_NEWTABLE`, `NFNL_MSG_BATCH_END`), as
 /// `nft` loads a ruleset, and acknowledged. The kernel answers a batch
 /// within the send that hands it over, so nothing is waited for.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its tests load a table into nftables as nft does, a netlink batch (ci/raw-datagram-senders.tsv)"
+)]
 pub(crate) fn table(family: u8, named: &str, dormant: bool) {
     use atomos_netlink::{Heard, Requests};
     use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE};

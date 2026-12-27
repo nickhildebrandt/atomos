@@ -301,12 +301,12 @@ impl Fixture {
                  [performance](planning/performance.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
-            // The format table, which the formats' rules read (C-FORMATS-1
-            // and C-FORMATS-2): no format owned.
+            // The technology table, which the technologies' rules read
+            // (C-TECHNOLOGIES-1 and C-FORMATS-2): no technology owned.
             (
-                "ci/formats.tsv",
-                "# No format owned.\n# kind: data\n\
-                 # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n",
+                "ci/technologies.tsv",
+                "# No technology owned.\n# kind: data\n\
+                 # columns:\ttechnology\towner\taccess\tlibraries\tfuzz\t[kind:]\t[layer:]\t[replaced:]\t[foreign:]\t[users:]\t[tests:]\t[primitives:]\t[review:]\t[standard:]\t[versions:]\twhy\n",
             ),
             // The table of test kinds, which the deps fixture adds its
             // crates' rows to (\u{a7}7 test kinds).
