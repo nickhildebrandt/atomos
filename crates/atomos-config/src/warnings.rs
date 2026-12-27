@@ -444,6 +444,12 @@ entries! {
     /// a unit that declares none shares what is left, and is not counted.
     WORKLOAD_TASKS_BEYOND_ITS_BOUND = "workload-tasks-beyond-its-bound", Sense, Refused, Tree, None,
         "The workload's units declare more tasks than its bound holds";
+    /// A unit whose `TasksMax=` is below the tasks its start holds before
+    /// its program runs (decision 0152 §4): systemd's executor and the
+    /// helpers it forks beside itself while it sets the unit up -- a start
+    /// that fails at every attempt, before its program runs.
+    UNIT_TASKS_BELOW_ITS_START = "unit-tasks-below-its-start", Sense, Refused, Tree, None,
+        "A unit's task ceiling is below what its start holds";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never

@@ -232,6 +232,54 @@ pub fn workload_tasks(total: u64, kept: u8) -> u64 {
     (high / TASKS_OF_THE_THROTTLE / PROCESS_COST).max(1)
 }
 
+/// The settings of a unit for which systemd 257's executor, while it sets
+/// the unit up, forks a helper into the unit's group beside itself and
+/// ends it before it goes on: `(sd-mkuserns)` for each execution directory,
+/// to learn whether its file system maps IDs (src/core/exec-invoke.c:2700,
+/// src/basic/namespace-util.c:354); `(sd-userns)` for `PrivateUsers=`
+/// (exec-invoke.c:2165); `(sd-pidns-child)` for `PrivatePIDs=`
+/// (exec-invoke.c:2348); and `(sd-mkdcreds)` for a credential
+/// (src/core/exec-credential.c:1061).
+pub const FORKED_FOR: [&str; 12] = [
+    "RuntimeDirectory",
+    "StateDirectory",
+    "CacheDirectory",
+    "LogsDirectory",
+    "ConfigurationDirectory",
+    "PrivateUsers",
+    "PrivatePIDs",
+    "LoadCredential",
+    "LoadCredentialEncrypted",
+    "SetCredential",
+    "SetCredentialEncrypted",
+    "ImportCredential",
+];
+
+/// The tasks a unit's start holds at once where a setting of
+/// [`FORKED_FOR`] has the executor fork its helper: the executor, which
+/// becomes the program, and the helper beside it.
+pub const HELPED_START: u64 = 2;
+
+/// The most tasks a unit's start holds at once in its group before its
+/// program runs, its settings' last values given by `last`: the executor,
+/// which becomes the program; its helper, where a setting of [`FORKED_FOR`]
+/// is on ([`HELPED_START`]); and the `(sd-pam)` that stays beside the
+/// program where it says `PAMName=` (src/core/exec-invoke.c:1186). A
+/// `TasksMax=` below it fails the start with EAGAIN at every attempt,
+/// before the program runs.
+#[must_use]
+pub fn start_tasks(last: impl Fn(&str) -> Option<String>) -> u64 {
+    let on = |key: &str| {
+        last(key).is_some_and(|value| !matches!(value.trim(), "" | "no" | "false" | "off" | "0"))
+    };
+    let alone = if FORKED_FOR.iter().any(|key| on(key)) {
+        HELPED_START
+    } else {
+        1
+    };
+    alone + u64::from(on("PAMName"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{BASE, Layer, WORKLOAD};
@@ -282,5 +330,39 @@ mod tests {
         ] {
             assert!(!super::kept_beside(unit), "{unit}");
         }
+    }
+
+    /// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_start_holds_the_executor_its_helper_and_pam_s_process_as_its_settings_say() {
+        // systemd 257's executor alone; with a helper for an execution
+        // directory, a private user or PID namespace or a credential;
+        // with PAM's process beside it -- and a setting turned off, or a
+        // list emptied, forks nothing.
+        let holds = |settings: &[(&'static str, &'static str)]| {
+            super::start_tasks(|key| {
+                settings
+                    .iter()
+                    .rev()
+                    .find(|(set, _)| *set == key)
+                    .map(|(_, value)| (*value).to_owned())
+            })
+        };
+        assert_eq!(holds(&[]), 1);
+        assert_eq!(
+            holds(&[("ExecStart", "/bin/true"), ("PrivateNetwork", "yes")]),
+            1
+        );
+        for key in super::FORKED_FOR {
+            assert_eq!(holds(&[(key, "yes")]), super::HELPED_START, "{key}");
+        }
+        assert_eq!(holds(&[("StateDirectory", "bluetooth")]), 2);
+        assert_eq!(holds(&[("StateDirectory", "")]), 1);
+        assert_eq!(holds(&[("PrivateUsers", "self")]), 2);
+        for off in ["no", "false", "off", "0"] {
+            assert_eq!(holds(&[("PrivateUsers", off)]), 1, "{off}");
+        }
+        assert_eq!(holds(&[("PAMName", "login")]), 2);
+        assert_eq!(holds(&[("PAMName", "login"), ("RuntimeDirectory", "a")]), 3);
     }
 }

@@ -778,6 +778,9 @@ fn held(
     // packed: held to the workload's bound once the image, whose size the
     // least memory counts, is made.
     let tasking = crate::units::workload_tasking(&assembled.rootfs);
+    // A unit whose own ceiling of tasks is below what its start holds fails
+    // at every start, whatever the memory: refused before the tree is packed.
+    starts_within_their_tasks(config, delivery.file, &assembled.rootfs)?;
 
     let (moment, booting) = booting(delivery, &ingredients, version)?;
     let (root, system) = progress::stage(watching, at.pack, || {
@@ -1275,6 +1278,18 @@ fn within_the_workload_s_tasks(
     let kept = atomos_config::memory::Shares::of(config).kept();
     let Some(finding) = atomos_config::requirements::tasks_beyond_the_bound(tasking, least, kept)
     else {
+        return Ok(());
+    };
+    let said = atomos_config::warnings::said(config, vec![finding], None);
+    atomos_config::warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))
+}
+
+/// Stop where a unit of the finished tree `rootfs` has a ceiling of tasks
+/// below what its start holds (decision 0152 §4): a refused finding of the
+/// configuration read from `file`, which nothing acknowledges.
+fn starts_within_their_tasks(config: &Config, file: &str, rootfs: &Rootfs) -> Result<(), Error> {
+    let starting = crate::units::below_their_start(rootfs);
+    let Some(finding) = atomos_config::requirements::ceilings_below_their_starts(&starting) else {
         return Ok(());
     };
     let said = atomos_config::warnings::said(config, vec![finding], None);
@@ -1881,6 +1896,40 @@ mod tests {
         assert!(
             said.contains("The workload's units declare more tasks than its bound holds")
                 && said.contains("a.service"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_unit_whose_ceiling_is_below_its_start_is_refused() {
+        // A machine of the recommended configuration: a tree whose unit's
+        // start fits builds; at a ceiling of one, the start that also holds
+        // the helper for its state directory is refused, naming the unit
+        // and the finding.
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let tree = |ceiling: u32| {
+            let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+            rootfs
+                .put(
+                    "/usr/lib/systemd/system/bluetooth.service",
+                    atomos_modulekit::rootfs::Entry::file(
+                        format!("[Service]\nStateDirectory=bluetooth\nTasksMax={ceiling}\n"),
+                        0o644,
+                    ),
+                )
+                .expect("a unit's path");
+            rootfs
+        };
+        super::starts_within_their_tasks(&config, "gw.atomos.yaml", &tree(2))
+            .expect("its start fits");
+        let refused = super::starts_within_their_tasks(&config, "gw.atomos.yaml", &tree(1))
+            .expect_err("below its start");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains("A unit's task ceiling is below what its start holds")
+                && said.contains("bluetooth.service holds 1 at most and its start 2"),
             "{said}"
         );
     }

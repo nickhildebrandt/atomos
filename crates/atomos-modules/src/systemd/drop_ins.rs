@@ -40,9 +40,12 @@ pub struct Daemon<'a> {
     /// said for every daemon, as nothing a package ships knows atomos's
     /// layers.
     pub layer: Layer,
-    /// The most tasks it holds, where its own configuration bounds them:
-    /// its unit's `TasksMax=`, which the build sums for the workload's
-    /// bound (decision 0152 §4); none leaves systemd's default.
+    /// The most tasks its program holds, where its own configuration bounds
+    /// them: its unit's `TasksMax=` is that, or what its start holds
+    /// ([`atomos_config::layers::start_tasks`]) where that is more, as the
+    /// drop-in's settings over its package's unit say -- the build sums it
+    /// for the workload's bound (decision 0152 §4); none leaves systemd's
+    /// default.
     pub tasks: Option<u32>,
     /// Why it runs, and why each grant below: a line each, in the drop-in.
     pub because: &'a [&'a str],
@@ -162,9 +165,6 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     // The layer's slice, as every unit atomos writes is placed (decision
     // 0152).
     let _ = writeln!(out, "Slice={}", daemon.layer.slice());
-    if let Some(tasks) = daemon.tasks {
-        let _ = writeln!(out, "TasksMax={tasks}");
-    }
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
@@ -213,6 +213,20 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(mode) = daemon.configuration_mode {
         let _ = writeln!(out, "ConfigurationDirectoryMode={mode:04o}");
     }
+    if let Some(tasks) = daemon.tasks {
+        // Its program's tasks, or what its start holds where that is more,
+        // as this drop-in's settings over its package's unit say them
+        // (decision 0152 §4).
+        let packaged = rootfs
+            .read(&format!("{}/{}", super::PACKAGED, daemon.unit))
+            .map_or_else(String::new, |bytes| {
+                String::from_utf8_lossy(bytes).into_owned()
+            });
+        let start = atomos_config::layers::start_tasks(|key| {
+            last_set(&out, key).or_else(|| last_set(&packaged, key))
+        });
+        let _ = writeln!(out, "TasksMax={}", u64::from(tasks).max(start));
+    }
     for (directive, why) in daemon.lifted {
         let _ = writeln!(
             out,
@@ -228,6 +242,14 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
             because: format!("the hardening of {} (Q-091)", daemon.unit),
         },
     )
+}
+
+/// The value of the last line of the unit file `text` that sets `key`.
+fn last_set(text: &str, key: &str) -> Option<String> {
+    text.lines()
+        .rev()
+        .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix('='))
+        .map(|value| value.trim().to_owned())
 }
 
 /// Make a unit the image already has a check of the boot's assessment

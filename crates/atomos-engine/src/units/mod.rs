@@ -464,6 +464,26 @@ pub(crate) fn workload_tasking(image: &Rootfs) -> Vec<atomos_config::requirement
         .collect()
 }
 
+/// Each service of the image whose `TasksMax=` is a number below the tasks
+/// its start holds before its program runs, as its settings say
+/// ([`atomos_config::layers::start_tasks`]): the start fails at every
+/// attempt, whatever slice it is in.
+pub(crate) fn below_their_start(image: &Rootfs) -> Vec<atomos_config::requirements::Starting> {
+    services(image)
+        .iter()
+        .filter_map(|unit| {
+            let most = unit.service.last("TasksMax")?.parse::<u64>().ok()?;
+            let start =
+                atomos_config::layers::start_tasks(|key| unit.service.last(key).map(str::to_owned));
+            (most < start).then(|| atomos_config::requirements::Starting {
+                unit: unit.name().to_owned(),
+                most,
+                start,
+            })
+        })
+        .collect()
+}
+
 /// The assignments of the sections named `section` of a unit file or a
 /// drop-in, in order: a comment and a blank line skipped, a line that ends
 /// in a backslash continued on the next.
@@ -763,6 +783,71 @@ mod tests {
                 unit("share.service", None),
                 unit("two@.service", Some(8)),
                 unit("web.service", None),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_unit_whose_ceiling_is_below_its_start_is_found_in_any_slice() {
+        // bluetoothd's one task with its state directory -- the start that
+        // failed with EAGAIN at systemd's `(sd-mkuserns)` --, found
+        // whatever its slice; the same with room for the helper, a ceiling
+        // of one with nothing forked for it, a PAM session beside a
+        // runtime directory, and ceilings that are no number.
+        use atomos_config::requirements::Starting;
+        let mut image = Rootfs::new();
+        let systemd = "/usr/lib/systemd/system";
+        let written = "/etc/systemd/system";
+        for (path, contents) in [
+            (
+                format!("{systemd}/bluetooth.service"),
+                "[Service]\nExecStart=/usr/libexec/bluetooth/bluetoothd\n",
+            ),
+            (
+                format!("{written}/bluetooth.service.d/90-atomos-hardening.conf"),
+                "[Service]\nSlice=workload.slice\nStateDirectory=bluetooth\nTasksMax=1\n",
+            ),
+            (
+                format!("{systemd}/helped.service"),
+                "[Service]\nSlice=workload.slice\nStateDirectory=helped\nTasksMax=2\n",
+            ),
+            (
+                format!("{systemd}/feed@.service"),
+                "[Service]\nSlice=workload.slice\nPrivateNetwork=yes\nTasksMax=1\n",
+            ),
+            (
+                format!("{systemd}/agent.service"),
+                "[Service]\nSlice=base-agent.slice\nPrivateUsers=self\nTasksMax=1\n",
+            ),
+            (
+                format!("{systemd}/emptied.service"),
+                "[Service]\nStateDirectory=a\nStateDirectory=\nTasksMax=1\n",
+            ),
+            (
+                format!("{systemd}/session.service"),
+                "[Service]\nPAMName=login\nRuntimeDirectory=s\nTasksMax=2\n",
+            ),
+            (
+                format!("{systemd}/open.service"),
+                "[Service]\nStateDirectory=open\nTasksMax=infinity\n",
+            ),
+        ] {
+            image
+                .put(&path, Entry::file(contents, 0o644))
+                .expect("a unit's path");
+        }
+        let starting = |unit: &str, most: u64, start: u64| Starting {
+            unit: unit.to_owned(),
+            most,
+            start,
+        };
+        assert_eq!(
+            super::below_their_start(&image),
+            [
+                starting("agent.service", 1, 2),
+                starting("bluetooth.service", 1, 2),
+                starting("session.service", 2, 3),
             ]
         );
     }
