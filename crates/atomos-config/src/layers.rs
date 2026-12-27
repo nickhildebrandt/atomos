@@ -24,6 +24,8 @@
 //! their layer, and a test holds every unit any example writes to the layer
 //! decision 0152 assigns it.
 
+use atomos_init_interface::layers::{Own, THROTTLE_PARTS, workload_room};
+
 /// A layer of a machine's services, the lowest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Layer {
@@ -114,27 +116,6 @@ pub const BASE: &str = "base.slice";
 /// The slice everything above the base runs in, and is limited in.
 pub const WORKLOAD: &str = "workload.slice";
 
-/// The least of the machine's memory the base's floor is, in bytes: what
-/// the measured base of a machine of one service needs, with room
-/// (measurement 0140). `atomos_init::layers` works the floor out at every
-/// start, and a test holds the two to the same numbers.
-pub const FLOOR_LEAST: u64 = 128 << 20;
-
-/// The most the base's floor is, in bytes.
-pub const FLOOR_MOST: u64 = 1 << 30;
-
-/// The share of the memory the base's floor is, between [`FLOOR_LEAST`]
-/// and [`FLOOR_MOST`]: one part in this many.
-pub const FLOOR_PARTS: u64 = 8;
-
-/// The room kept beside the base and the workload for the kernel and
-/// everything else, at least: one part of the memory in this many.
-pub const HEADROOM_PARTS: u64 = 20;
-
-/// The room kept besides, at least, where the memory is large enough:
-/// 1 GiB, or a quarter of the memory, whichever is less.
-pub const HEADROOM_LEAST: u64 = 1 << 30;
-
 /// The base's share of the processors when they are busy, against
 /// [`WORKLOAD_CPU`] (`CPUWeight=`): ten times the workload's, which kept a
 /// base service at its whole pace beside a workload that took every
@@ -145,40 +126,22 @@ pub const BASE_CPU: u16 = 1000;
 /// default, said.
 pub const WORKLOAD_CPU: u16 = 100;
 
-/// The workload's swap is one part of the memory in this many
-/// (`atomos_init::layers`).
-pub const SWAP_PARTS: u64 = 8;
-
-/// The workload is throttled one part of the memory in this many below its
-/// bound.
-pub const THROTTLE_PARTS: u64 = 20;
-
 /// Where `atomos-init` lays the base's floor over its slice, for one boot
-/// (`atomos_init::layers::BASE_MEMORY`, held equal by a test).
+/// (`atomos_init_interface::layers::BASE_MEMORY`, held equal by a test).
 pub const BASE_MEMORY: &str = "/run/systemd/system/base.slice.d/50-atomos-memory.conf";
 
 /// Where `atomos-init` lays the workload's bounds over its slice, for one
-/// boot (`atomos_init::layers::WORKLOAD_MEMORY`).
+/// boot (`atomos_init_interface::layers::WORKLOAD_MEMORY`).
 pub const WORKLOAD_MEMORY: &str = "/run/systemd/system/workload.slice.d/50-atomos-memory.conf";
 
 /// Where the image carries the text of [`BASE_MEMORY`], as the unit module
 /// writes it, its numbers left for `atomos-init` to fill in
-/// (`atomos_init::layers::BASE_MEMORY_TEXT`).
+/// (`atomos_init_interface::layers::BASE_MEMORY_TEXT`).
 pub const BASE_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/base-memory.conf";
 
 /// Where the image carries the text of [`WORKLOAD_MEMORY`], its numbers
-/// left for `atomos-init` (`atomos_init::layers::WORKLOAD_MEMORY_TEXT`).
+/// left for `atomos-init` (`atomos_init_interface::layers::WORKLOAD_MEMORY_TEXT`).
 pub const WORKLOAD_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/workload-memory.conf";
-
-/// What one process of a fork bomb holds of the workload's memory, in
-/// bytes, held at 280 KiB (measurement 0432;
-/// `atomos_init::layers::PROCESS_COST`, held equal by a test).
-pub const PROCESS_COST: u64 = 280 << 10;
-
-/// The workload's bound of tasks holds as many processes as one part in
-/// this many of its throttle does, each at [`PROCESS_COST`]
-/// (`atomos_init::layers::TASKS_OF_THE_THROTTLE`).
-pub const TASKS_OF_THE_THROTTLE: u64 = 2;
 
 /// The least throttle under which a unit of the workload starts, in bytes:
 /// twice the least seen to start one. Under `MemoryHigh=1M` systemd 257
@@ -187,7 +150,7 @@ pub const TASKS_OF_THE_THROTTLE: u64 = 2;
 /// 2026-12-27), and under 4 MiB the first in 3.47 s (build19, the same
 /// day): what the executor that sets a unit up charges to it before its
 /// program runs, more than a process of a fork bomb holds
-/// ([`PROCESS_COST`]).
+/// ([`atomos_init_interface::layers::PROCESS_COST`]).
 pub const THROTTLE_STARTING: u64 = 4 << 20;
 
 /// How the kernel weighs a process of the base's when it picks what to
@@ -242,190 +205,26 @@ pub const PID_MAX_CONF: &str = "/usr/lib/sysctl.d/50-pid-max.conf";
 
 /// Where the image declares its units and the drop-ins over them, whose
 /// top-level slices' floors and protections the workload's bound leaves
-/// room for (`atomos_init::layers::UNITS` and `atomos_init::layers::kept`).
+/// room for (`atomos_init_interface::layers::UNITS` and
+/// `atomos_init_interface::layers::kept`).
 pub const UNITS: &str = "/etc/systemd/system";
 
-/// Whether what `unit` keeps of the memory is one of what the workload's
-/// bound leaves room for: a top-level slice beside the base and the
-/// workload -- a slice whose name holds no dash, which would put it a step
-/// down the tree (systemd.slice(5)), nor names the base's or the
-/// workload's -- as `atomos_init::layers::kept` reads the image's drop-ins.
-/// What such a slice keeps is a share of the memory, which grows with the
-/// machine as the bound does; a size there `atomos-init` refuses at every
-/// start, so a build refuses to write one (the review of 2026-12-26).
-#[must_use]
-pub fn kept_beside(unit: &str) -> bool {
-    unit.strip_suffix(".slice")
-        .is_some_and(|name| !name.contains('-') && unit != BASE && unit != WORKLOAD)
-}
-
 /// Where the image carries what its own services, its system and its kernel
-/// hold of a machine's memory while it runs ([`Own::text`]), which
-/// `atomos-init` reads at every start (`atomos_init::layers::OWN_MEMORY_TEXT`).
+/// hold of a machine's memory while it runs
+/// ([`atomos_init_interface::layers::Own::text`]), which `atomos-init` reads
+/// at every start (`atomos_init_interface::layers::OWN_MEMORY_TEXT`, held
+/// equal by a test).
 pub const OWN_MEMORY_TEXT: &str = "/usr/lib/atomos/layers/own-memory";
 
-/// What a machine's own services, its system and its kernel hold of its
-/// memory while it runs, beside its workload (decision 0152 §5, amended
-/// 2026-12-27): the requirements' measured model of it
-/// (`crate::requirements::own`), as the image carries it for `atomos-init`
-/// to reckon on the machine it starts on -- the reserve the workload's bound
-/// leaves, where it is more than the base's floor and the room.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Own {
-    /// What they hold whatever the memory, in bytes: the rest of the
-    /// machine's and every part's that peaks while it runs.
-    pub held: u64,
-    /// The shares of the installed memory they keep besides, each a part
-    /// of it in so many and at least so many bytes: the rest's growth with
-    /// the memory, and the ARC's floor on a machine with a pool.
-    pub kept: Vec<(u64, u64)>,
-    /// What they hold besides where the installed memory is more than the
-    /// first number, in bytes: the second.
-    pub above: (u64, u64),
-    /// What the kernel keeps of the installed memory before `MemTotal`:
-    /// so many bytes, so many 2048ths of it, and so many bytes more above
-    /// [`Own::above`]'s first number.
-    pub before: (u64, u64, u64),
-}
-
-impl Own {
-    /// The installed memory of a machine whose `MemTotal` is `total` bytes:
-    /// what the kernel keeps before `MemTotal` added back -- of each whole
-    /// 2048 bytes installed it keeps [`Own::before`]'s second number, so the
-    /// `MemTotal` counts `2048 - parts` of them, and of the rest, which is
-    /// less than 2048, all. Where several sizes give the `MemTotal`, the one
-    /// whose own hold the most within it: above [`Own::above`]'s size
-    /// rather than below it, as they hold more there than the kernel's
-    /// bounce buffers take, and the least size otherwise, as of each byte
-    /// more installed they hold a share alone, and all of it lies before
-    /// `MemTotal`.
-    #[must_use]
-    pub fn installed(&self, total: u64) -> u64 {
-        let (bytes, parts, bounced) = self.before;
-        let parts = parts.min(2047);
-        let counted = 2048 - parts;
-        // Each size whose `MemTotal` it is, the least first: `blocks` whole
-        // 2048 bytes and the rest, or, where the rest is less than what the
-        // kernel keeps of a whole one, a whole one fewer and the rest more.
-        let back = |plus: u64| {
-            let whole = total.saturating_add(bytes).saturating_add(plus);
-            let (blocks, rest) = (whole / counted, whole % counted);
-            let installed = blocks.saturating_mul(2048).saturating_add(rest);
-            let fewer = (rest < parts && blocks > 0).then(|| installed - parts);
-            fewer.into_iter().chain([installed])
-        };
-        // Read as a machine above the size first: where a `MemTotal` could
-        // be either's, its own hold more there than on the smaller one.
-        back(bounced)
-            .find(|installed| *installed > self.above.0)
-            .or_else(|| back(0).next())
-            .unwrap_or(total)
-    }
-
-    /// What they hold of a machine of `installed` bytes, as the
-    /// requirements count it: what they hold whatever the memory, each
-    /// share of it, and what they hold above [`Own::above`]'s size.
-    #[must_use]
-    pub fn of_installed(&self, installed: u64) -> u64 {
-        let shares = self.kept.iter().fold(0_u64, |sum, &(parts, least)| {
-            sum.saturating_add(least.max(installed.div_ceil(parts.max(1))))
-        });
-        let above = if installed > self.above.0 {
-            self.above.1
-        } else {
-            0
-        };
-        self.held.saturating_add(shares).saturating_add(above)
-    }
-
-    /// What they hold within a `MemTotal` of `total` bytes: what they hold
-    /// of the memory installed ([`Own::installed`], [`Own::of_installed`])
-    /// less what the kernel keeps of it before `MemTotal`, which is never
-    /// counted there.
-    #[must_use]
-    pub fn within(&self, total: u64) -> u64 {
-        let installed = self.installed(total);
-        self.of_installed(installed)
-            .saturating_sub(installed.saturating_sub(total))
-    }
-
-    /// The text the image carries at [`OWN_MEMORY_TEXT`], below its header:
-    /// a line for each number, its word first -- `held`, `kept` for each
-    /// share, `above` and `before` -- in decimal.
-    #[must_use]
-    pub fn text(&self) -> String {
-        use std::fmt::Write as _;
-        let mut text = format!("held {}\n", self.held);
-        for (parts, least) in &self.kept {
-            let _ = writeln!(text, "kept {parts} {least}");
-        }
-        let _ = writeln!(text, "above {} {}", self.above.0, self.above.1);
-        let _ = writeln!(
-            text,
-            "before {} {} {}",
-            self.before.0, self.before.1, self.before.2
-        );
-        text
-    }
-}
-
-/// The workload's bound on a machine of `total` bytes whose image's slices
-/// beside the base and the workload keep `kept` percent of it and whose own
-/// services, system and kernel hold `own` ([`Own`]): decision 0152's rule
-/// as `atomos_init::layers::of` works it out at every start -- the memory
-/// less the greater of what the base's floor, the room and those slices
-/// keep together and what the machine holds of its own, which those
-/// protect, and less the workload's swap whole -- for what a build reckons
-/// before any machine is known
-/// (`crate::requirements`). A test of the modules holds the two to the same
-/// byte. Nothing where they leave nothing ([`workload_room`]).
-#[must_use]
-pub fn workload_most(total: u64, kept: u8, own: &Own) -> u64 {
-    workload_room(total, kept, own).unwrap_or(0)
-}
-
-/// [`workload_most`] where the machine holds its own, or what its floor,
-/// its room and its other slices keep, and the workload's swap: `None`
-/// where those together are more than its memory, and the workload's bound
-/// would be less than nothing.
-#[must_use]
-pub fn workload_room(total: u64, kept: u8, own: &Own) -> Option<u64> {
-    let quarter = total / 4;
-    let floor = (total / FLOOR_PARTS)
-        .clamp(FLOOR_LEAST, FLOOR_MOST)
-        .min(quarter);
-    let swap = total / SWAP_PARTS;
-    let room = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter));
-    let kept = total / 100 * u64::from(kept) + total % 100 * u64::from(kept) / 100;
-    let reserve = floor
-        .saturating_add(room)
-        .saturating_add(kept)
-        .max(own.within(total));
-    total.checked_sub(reserve)?.checked_sub(swap)
-}
-
-/// The workload's bound of tasks on a machine of `total` bytes whose
-/// image's slices beside the base and the workload keep `kept` percent of
-/// it, and whose own services, system and kernel hold `own`: as many
-/// processes as [`TASKS_OF_THE_THROTTLE`] of its throttle hold, each at
-/// [`PROCESS_COST`], and one at the least -- what `atomos_init::layers::of`
-/// lays at every start, for what a build reckons before any machine is
-/// known. A test of the modules holds the two equal.
-#[must_use]
-pub fn workload_tasks(total: u64, kept: u8, own: &Own) -> u64 {
-    let high = workload_most(total, kept, own).saturating_sub(total / THROTTLE_PARTS);
-    (high / TASKS_OF_THE_THROTTLE / PROCESS_COST).max(1)
-}
-
 /// Whether the workload's throttle on a machine of `total` bytes of
-/// `MemTotal` -- its bound ([`workload_room`]) less a twentieth of the
-/// memory, as [`workload_tasks`] works it out -- starts a unit at all, at
-/// [`THROTTLE_STARTING`]: a workload bound with no throttle left of it,
-/// `MemoryHigh=0`, or one too small for a unit's setting up, holds even its
-/// stand-in back from its start. False where there is no bound.
+/// `MemTotal` -- its bound ([`atomos_init_interface::layers::workload_room`])
+/// less a twentieth of the memory, as atomos-init lays it -- starts a unit
+/// at all, at [`THROTTLE_STARTING`]: a workload bound with no throttle left
+/// of it, `MemoryHigh=0`, or one too small for a unit's setting up, holds
+/// even its stand-in back from its start. False where there is no bound.
 #[must_use]
 pub fn throttle_holds_a_process(total: u64, kept: u8, own: &Own) -> bool {
-    workload_room(total, kept, own)
+    workload_room(total, kept, own.within(total))
         .is_some_and(|most| most.saturating_sub(total / THROTTLE_PARTS) >= THROTTLE_STARTING)
 }
 
@@ -503,30 +302,28 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0152 as amended 2026-12-26 -- what the
-    /// workload's bound leaves room for is what the top-level slices beside
-    /// the base and the workload keep. Technique: equivalence partitioning
-    /// of unit names -- top-level slices, the base's and the workload's,
-    /// slices a step down, the root slice, other kinds of unit. Oracle:
-    /// systemd.slice(5), a dash a step down the tree.
+    /// Requirement: decision 0152 §5 -- the drop-ins atomos-init lays over
+    /// the slices, the texts it fills in and the units it reads what the
+    /// slices beside keep from are where the claims and the build look for
+    /// them: the interface's places under the root, said from `/`.
+    /// Technique: example, each place. Oracle: the interface's constants
+    /// (`atomos_init_interface::layers`).
     #[test]
-    fn what_is_kept_beside_is_a_top_level_slice_other_than_the_base_and_the_workload() {
-        for unit in ["user.slice", "system.slice", "machine.slice", "kiosk.slice"] {
-            assert!(super::kept_beside(unit), "{unit}");
-        }
-        for unit in [
-            BASE,
-            WORKLOAD,
-            "base-agent.slice",
-            "user-.slice",
-            "user-1000.slice",
-            "-.slice",
-            "ssh.service",
-            "session-.scope",
-            "user.slice.d",
+    fn the_places_of_the_layers_are_the_ones_atomos_init_lays_and_reads() {
+        use atomos_init_interface::layers as laid;
+        for (ours, pid_1) in [
+            (super::BASE_MEMORY, laid::BASE_MEMORY),
+            (super::WORKLOAD_MEMORY, laid::WORKLOAD_MEMORY),
+            (super::BASE_MEMORY_TEXT, laid::BASE_MEMORY_TEXT),
+            (super::WORKLOAD_MEMORY_TEXT, laid::WORKLOAD_MEMORY_TEXT),
+            (super::UNITS, laid::UNITS),
+            (super::OWN_MEMORY_TEXT, laid::OWN_MEMORY_TEXT),
         ] {
-            assert!(!super::kept_beside(unit), "{unit}");
+            assert_eq!(ours, format!("/{pid_1}"));
         }
+        // The base's and the workload's slices are the two PID 1 counts
+        // nothing kept beside.
+        assert!(!laid::kept_beside(BASE) && !laid::kept_beside(WORKLOAD));
     }
 
     /// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.
