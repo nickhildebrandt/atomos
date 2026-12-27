@@ -15,9 +15,11 @@
 //!   the result's key is made of (Q-400), and what it is kept under in the
 //!   one store, so that recipes of the same packages lay it once
 //!   ([`Facility::kept_environment`]);
-//! - **a pinned source**, fetched and held to its SHA-256 and to the
-//!   signature its project puts on it, by a key atomos carries by
-//!   fingerprint;
+//! - **a pinned source** ([`atomos_recipe::source::Source`], the one shape
+//!   of the base line's recipes and finished releases), fetched and held to
+//!   its SHA-256 and to its project's word -- a signature, a signed list of
+//!   checksums or a signed tag, by a key the line carries pinned -- or,
+//!   where the project gives none, to atomos's own pin, said so;
 //! - **a place to keep the result** under the hash of everything it depends
 //!   on, in the step store ([`Facility::recipe`]), so that a second build
 //!   against the same kernel builds nothing;
@@ -49,6 +51,8 @@
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
 use std::collections::BTreeMap;
+
+use atomos_recipe::value::Moment;
 
 use crate::build::Build;
 use crate::packages::Variant;
@@ -201,30 +205,6 @@ impl Package {
     }
 }
 
-/// A source taken from upstream, pinned by atomos: where it is, what it
-/// hashes to, and the signature its project puts on that hash.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Pinned<'a> {
-    /// Where the release is: an HTTPS address.
-    pub url: &'a str,
-    /// The SHA-256 atomos pins it to, in hex.
-    pub sha256: &'a str,
-    /// Its size in bytes.
-    pub size: u64,
-    /// Where its project's clear-signed list of checksums is, which names
-    /// [`Pinned::sha256`] beside the file's name.
-    pub checksums: &'a str,
-    /// The key that signs that list, as its project publishes it: an
-    /// OpenPGP public key, armoured or not.
-    pub key: &'a [u8],
-    /// That key's pin, sixty-four hexadecimal digits: the SHA-256 of its
-    /// primary key packet as a version-4 fingerprint frames it -- what atomos
-    /// trusts, rather than whatever key arrives in the file, and never the
-    /// fingerprint, SHA-1, which names a key without vouching for it (the
-    /// cryptography standard of 2026-12-13).
-    pub key_sha256: &'a str,
-}
-
 /// What a step of a recipe gave: its tree, the content address the
 /// facility keeps it under ([`Facility::recipe`]'s key), and whether it was
 /// built now or kept from an earlier build. An image's build installs the
@@ -303,13 +283,21 @@ pub trait Facility: Sync {
         lay: &Lay<'_>,
     ) -> Result<(Rootfs, Made), crate::module::Error>;
 
-    /// The source `pinned` names: fetched, or taken from where an earlier
-    /// build kept it, and held to its hash and its project's signature.
+    /// The release `source` names, of the release tagged `tag` and
+    /// `released` at that moment -- as its recipe or finished release says
+    /// them: fetched, or taken from where an earlier build kept it, and held
+    /// to its hash and its project's word, the moment its signature says
+    /// among it, by the key the base line carries for it
+    /// (`atomos_engine::release::verify`, the one verifier).
     ///
     /// # Errors
     ///
     /// [`Refusal`], saying what could not be fetched or did not hold.
-    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal>;
+    fn source(
+        &self,
+        source: &atomos_recipe::source::Source,
+        release: (&str, &Moment),
+    ) -> Result<Vec<u8>, Refusal>;
 
     /// The result of a recipe, `(what, key)` -- what it makes in a person's
     /// words, and its key: what an earlier build kept under the key, or what
@@ -327,6 +315,32 @@ pub trait Facility: Sync {
         recipe: (&str, &[u8; 32]),
         build: &mut dyn FnMut() -> Result<Rootfs, crate::module::Error>,
     ) -> Result<(Rootfs, Made), crate::module::Error>;
+
+    /// Keep `bytes`, a file a recipe took out of a release, under its
+    /// SHA-256 `sha256` in the build's one store of files by their hash --
+    /// the downloads' -- so that a build takes it again by that hash alone
+    /// ([`Facility::file`]): a recipe whose result names files rather than
+    /// holding them keeps each once, whatever image takes it (the kernel's
+    /// firmware, roadmap M24.15). A facility that keeps no files refuses.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], where the file is not kept: a store that cannot keep
+    /// it, or one whose recipes are served only and kept by another.
+    fn keep_file(&self, sha256: &[u8; 32], bytes: &[u8]) -> Result<(), Refusal> {
+        let _ = (sha256, bytes);
+        Err(Refusal(
+            "this build keeps no file by its hash: no step of it was to take one".to_owned(),
+        ))
+    }
+
+    /// The file kept under `sha256` ([`Facility::keep_file`]), of `size`
+    /// bytes, held to its hash as it is read: none where the store holds no
+    /// such file whole -- never kept, or collected since.
+    fn file(&self, sha256: &[u8; 32], size: u64) -> Option<Vec<u8>> {
+        let _ = (sha256, size);
+        None
+    }
 
     /// `module`, a kernel module, signed as the kernel's own `sign-file`
     /// signs one, with the operator's Secure Boot db key -- outside the
@@ -382,7 +396,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
-    use super::{Facility, Kept, Lay, Made, Package, Pinned, Recipe};
+    use super::{Facility, Kept, Lay, Made, Moment, Package, Recipe};
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, Holder, Refusal, Sandbox};
 
@@ -442,7 +456,11 @@ mod tests {
             ))
         }
 
-        fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        fn source(
+            &self,
+            _: &atomos_recipe::source::Source,
+            _: (&str, &Moment),
+        ) -> Result<Vec<u8>, Refusal> {
             Err(Refusal("no source".to_owned()))
         }
 
@@ -503,6 +521,25 @@ mod tests {
                 .expect("nothing else holds it"),
             [variables]
         );
+    }
+
+    /// Verifies: a facility that keeps no files by their hashes refuses to
+    /// keep one, saying so, and gives none back -- what a recipe that names
+    /// its files by hash is refused by, never a result naming a file kept
+    /// nowhere. Technique: specification-based, the trait's defaults.
+    /// Oracle: `Facility::keep_file`'s and `Facility::file`'s documentation.
+    #[test]
+    fn a_facility_that_keeps_no_files_refuses_one_and_gives_none() {
+        let giving = Giving(Recording::default());
+        let sha256 = [7; 32];
+        let refused = giving
+            .keep_file(&sha256, b"firmware")
+            .expect_err("not kept");
+        assert_eq!(
+            refused.0,
+            "this build keeps no file by its hash: no step of it was to take one"
+        );
+        assert_eq!(giving.file(&sha256, 8), None);
     }
 
     #[test]
