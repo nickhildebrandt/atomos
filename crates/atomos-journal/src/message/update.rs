@@ -216,6 +216,25 @@ messages! {
         finding: None,
     };
 
+    /// The boot that runs counts nothing, a check of it failed, and every
+    /// newer version on the ESP is out of tries: the machine stays where it
+    /// is (decision 0067, amended 2026-12-27).
+    TRIAL_STAYED = Message {
+        id: 0x9cf3_2ae3_aadc_46e5_a960_7245_b854_4089,
+        name: "trial-stayed",
+        subject: "A check of a boot failed while every newer version is out of tries",
+        explanation: "The version that runs counts no try, a check of its boot's assessment \
+                      failed, and each newer version on the ESP was written and failed three \
+                      times: no version completes a boot on this machine -- as a fault of \
+                      the machine's own, a TPM that does not answer or a link down, fails \
+                      every version -- so it stays where it is, nothing repaired. The entry \
+                      names the version that runs and the versions out of tries.",
+        remedy: "A person decides: `systemctl --failed` names the check and `journalctl -b \
+                 -u <check>` says why it failed; with that mended, push a version newer than \
+                 the newest the entry names, which is not tried again.",
+        finding: None,
+    };
+
     /// The trial's unit could not read the boot's state on trial.
     TRIAL_UNDECIDED = Message {
         id: 0xf174_3c14_6cef_47db_91c3_1486_ed96_4025,
