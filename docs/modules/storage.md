@@ -155,9 +155,7 @@ The root is a verified image with a writable layer in memory over it, so what
 a service writes under `/var/lib` is gone at the next start unless something
 keeps it. Where a service keeps what protects somebody -- Kea's leases on a
 machine that hands out addresses, the threat feeds' zones and lists where
-it runs threat protection, BlueZ's bonds where it has Bluetooth
-(`<pool>/atomos-bluetooth` at `/var/lib/bluetooth`, `root:root 700`, 16 MiB:
-lost, every paired device must be paired again), the keys of the scanners a
+it runs threat protection, the keys of the scanners a
 person confirmed where it runs the scan service (decision 0224: a desktop,
 once the Desktop root takes it, roadmap M22.130) -- each place is a
 **dataset of its own on the first pool**, `<pool>/atomos-kea`,

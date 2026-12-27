@@ -5,8 +5,7 @@
 //! choosing a microphone sees that it hears them (new in the port; the
 //! design's §5.3 placed a meter on the empty page, which this record moves:
 //! a meter there would capture the whole time the window is open, showing
-//! the session's microphone indicator, costing power, and switching a
-//! Bluetooth headset to its call profile -- decision 0143).
+//! the session's microphone indicator and costing power -- decision 0143).
 //!
 //! The meter captures only while it lives: it is made as the preferences
 //! are shown and dropped as they are hidden, and its pipeline stops with

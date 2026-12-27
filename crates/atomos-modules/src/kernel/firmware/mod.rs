@@ -198,7 +198,6 @@ fn families_of(config: &Config) -> Vec<Family> {
                 Hardware::IntelGraphics => Family::IntelGraphics,
                 Hardware::Audio => Family::Audio,
                 Hardware::Wifi => Family::Wifi,
-                Hardware::Bluetooth => Family::Bluetooth,
             }),
     );
     taken.sort_unstable();

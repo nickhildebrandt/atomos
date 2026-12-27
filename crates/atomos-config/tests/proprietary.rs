@@ -152,7 +152,7 @@ fn a_virtual_machine_lays_and_claims_no_firmware_whatever_category_it_names() {
     let blocks = "sites:\n  - name: here\n    timezone: Europe/Vienna\n";
     let config = on(
         blocks,
-        "target: vm\nhardware: [amd_graphics, wifi, bluetooth, audio]\n",
+        "target: vm\nhardware: [amd_graphics, wifi, audio]\n",
     );
     assert!(!atomos_config::expectations::firmware_laid(&config));
     assert!(!atomos_config::proprietary::microcode_and_firmware(&config));

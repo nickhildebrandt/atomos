@@ -11,6 +11,5 @@ capture	variables
 capture	sound
 capture	camera
 capture	wifi
-capture	bluetooth
 capture	devices
 capture	kdf

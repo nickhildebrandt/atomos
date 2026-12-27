@@ -13,7 +13,7 @@
 mod common;
 
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::rootfs::Rootfs;
 
 use common::sandboxes::Recording;
 
@@ -56,6 +56,17 @@ fn germany() -> atomos_config::country::Country {
         because: "its site's `country`".to_owned(),
         line: None,
     }
+}
+
+/// The text of `path` in `image`.
+fn text_of(image: &Rootfs, path: &str) -> String {
+    String::from_utf8(
+        image
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is not there"))
+            .to_vec(),
+    )
+    .expect("text")
 }
 
 #[test]
@@ -226,7 +237,7 @@ fn a_sound_card_is_set_to_its_initial_state_by_alsactl_as_it_appears() {
         "{rule}"
     );
     // A machine without a sound card has no rule for one.
-    let (none, _) = build_asking("hardware: [bluetooth]\n");
+    let (none, _) = build_asking("hardware: [amd_graphics]\n");
     assert!(!none.exists(ALSA_INIT));
 }
 
@@ -321,6 +332,59 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
         "{}",
         atomos_error::said(&error)
     );
+}
+
+/// Verifies: REQ-PERIPHERAL-133. Technique: exhaustive. Oracle:
+/// relation -- the step reads a category by the word the configuration
+/// spells it with, for every category there is ([`Hardware::ALL`], the one
+/// list of them since `bluetooth` left it, decision 0406), each alone and
+/// all of them in one step.
+///
+/// [`Hardware::ALL`]: atomos_config::schema::hardware::Hardware::ALL
+#[test]
+fn every_category_there_is_runs_as_a_step_by_its_word() {
+    use atomos_config::schema::hardware::Hardware;
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::step::Step;
+
+    let words: Vec<&str> = Hardware::ALL
+        .iter()
+        .map(|hardware| hardware.word())
+        .collect();
+    let all = words.join(" ");
+    for categories in words.iter().copied().chain([all.as_str()]) {
+        let mut image = common::image();
+        let step = Step::new(
+            atomos_modules::drivers::ID,
+            "install and configure the drivers",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("categories", categories);
+        // A wireless card is told its country with the reason for it, as
+        // the planner tells every step that has one.
+        let country = germany();
+        let step = if categories
+            .split(' ')
+            .any(|word| word == Hardware::Wifi.word())
+        {
+            step.with("country", country.code.as_str())
+                .with("country_because", country.because.as_str())
+        } else {
+            step
+        };
+        atomos_modules::drivers::Drivers
+            .run(
+                &step,
+                &mut Build {
+                    image: &mut image,
+                    sources: &common::nothing_to_read(),
+                    sandbox: &Recording::default(),
+                    written: &atomos_modulekit::written::Written::default(),
+                },
+            )
+            .unwrap_or_else(|error| panic!("{categories}: {}", atomos_error::said(&error)));
+    }
 }
 
 #[test]
@@ -708,557 +772,81 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
     assert!(!image.exists(SUPPLICANT_HARDENING) && !image.exists(SUPPLICANT_POLICY));
 }
 
-// --- Bluetooth -----------------------------------------------------------------
+/// Where Debian's packages lay firmware, and the kernel looks for it.
+const FIRMWARE: &str = "/usr/lib/firmware";
 
-/// BlueZ's two files, as the module writes them.
-const BLUEZ_MAIN: &str = "/etc/bluetooth/main.conf";
-const BLUEZ_INPUT: &str = "/etc/bluetooth/input.conf";
-
-/// The text of `path` in `image`.
-fn text_of(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not there"))
-            .to_vec(),
-    )
-    .expect("text")
-}
-
+/// Verifies: REQ-PERIPHERAL-133. Technique: partition. Oracle:
+/// specification -- decision 0406 and the coordinator's ruling of
+/// 2026-12-27: of the firmware dpkg unpacks, one file of each kind of
+/// Bluetooth controller's that Debian 13's packages ship is left out, and
+/// the Wi-Fi cards' beside it stay, the combined chips' among them: a file
+/// both halves of one chip load (the `MT7663`'s patch, Marvell's
+/// combined firmware) and a name that leads to one (libertas' `SD8688`). Each
+/// name as the package lays it, each Wi-Fi one as its driver names it.
 #[test]
-fn bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin() {
-    // The daemon alone where nothing plays sound -- a keyboard and a mouse
-    // need no codec -- and PipeWire's plugin with its codecs where a sound
-    // server is there to play through it (ME-14).
-    let (_, alone) = build_asking("hardware: [bluetooth]\n");
-    assert!(alone.iter().any(|word| word == "bluez"), "{alone:?}");
-    assert!(!alone.iter().any(|word| word == "libspa-0.2-bluetooth"));
-    assert!(!alone.iter().any(|word| word == "pipewire"));
+fn a_bluetooth_controller_s_firmware_is_left_out_and_every_wi_fi_card_s_stays() {
+    use atomos_modules::apt::left_out;
 
-    let (_, with_audio) = build_asking("hardware: [audio, bluetooth]\n");
-    for name in ["bluez", "pipewire", "libspa-0.2-bluetooth"] {
-        assert!(
-            with_audio.iter().any(|word| word == name),
-            "{name} is missing"
-        );
-    }
-    // And the plugin is no part of either category alone.
-    let (_, audio) = build_asking("hardware: [audio]\n");
-    assert!(!audio.iter().any(|word| word == "libspa-0.2-bluetooth"));
-}
-
-/// Requirement: a Bluetooth controller's firmware is no package of
-/// Debian's (decision 0300; roadmap M24.15). Technique: the category
-/// alone. Oracle: the category's one package.
-#[test]
-fn bluetooth_takes_bluez_and_no_firmware_package() {
-    // A controller's firmware is the kernel step's, laid from
-    // linux-firmware's release for the drivers the image carries -- Intel's
-    // `ibt-*` by btusb's stanza, Realtek's `rtl_bt/`, Qualcomm's `qca/`,
-    // MediaTek's, Broadcom's, TI's (roadmap M24.15) -- never one of Debian's
-    // packages (decision 0300).
-    use atomos_config::schema::hardware::Hardware;
-
-    let taken = atomos_modules::drivers::packages(&[Hardware::Bluetooth]);
-    assert_eq!(taken, ["bluez"]);
-}
-
-#[test]
-fn bluetooth_pairs_only_securely_and_is_visible_only_for_a_while() {
-    // The policy (M22.20, peripheral-security P6), every line of it as
-    // bluetoothd reads it: visible for two minutes when asked, bonding only
-    // with an agent, private addresses, no silent re-pairing, Secure
-    // Connections alone; powered when it appears.
-    let (image, _) = build_asking("hardware: [bluetooth]\n");
-    let main = text_of(&image, BLUEZ_MAIN);
-    let settings: Vec<&str> = main
-        .lines()
-        .filter(|line| !line.starts_with('#') && !line.is_empty())
-        .collect();
-    assert_eq!(
-        settings,
-        [
-            "[General]",
-            "DiscoverableTimeout = 120",
-            "AlwaysPairable = false",
-            "Privacy = device",
-            "JustWorksRepairing = never",
-            "SecureConnections = on",
-            "[Policy]",
-            "AutoEnable = true",
-        ],
-        "{main}"
-    );
-    assert!(main.starts_with("# Written by atomos"), "{main}");
-    assert!(main.contains("CVE-2023-24023"), "and why: {main}");
-    let input = text_of(&image, BLUEZ_INPUT);
-    assert!(input.contains("\n[General]\n"), "{input}");
-    assert!(input.contains("\nClassicBondedOnly = true\n"), "{input}");
-    assert!(input.contains("CVE-2023-45866"), "and why: {input}");
-}
-
-#[test]
-fn bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confined() {
-    let (image, _) = build_asking("hardware: [bluetooth]\n");
-    for (link, unit) in [
-        (
-            "/etc/systemd/system/bluetooth.target.wants/bluetooth.service",
-            "/usr/lib/systemd/system/bluetooth.service",
-        ),
-        (
-            "/etc/systemd/system/dbus-org.bluez.service",
-            "/usr/lib/systemd/system/bluetooth.service",
-        ),
+    for bluetooth in [
+        "intel/ibt-0040-0041.sfi",
+        "rtl_bt",
+        "rtl_bt/rtl8761b_fw.bin",
+        "mediatek/BT_RAM_CODE_MT7922_1_1_hdr.bin",
+        "mediatek/mt7925/BT_RAM_CODE_MT7925_1_1_hdr.bin",
+        "mediatek/mt7622pr2h.bin",
+        "mediatek/mt7668pr2h.bin",
+        "qca",
+        "qca/rampatch_00130300.bin",
+        "qca/QCA2066/rampatch_usb_00130201.bin",
+        "ar3k",
+        "ar3k/AthrBT_0x01020001.dfu",
+        "ath3k-1.fw",
+        "ti-connectivity/TIInit_6.2.31.bts",
+        "brcm/BCM-0bb4-0306.hcd",
+        "nxp/uartuart8987_bt.bin",
+        "nxp/uartspi_n61x_v1.bin.se",
+        "nxp/helper_uart_3000000.bin",
     ] {
-        assert_eq!(
-            image.entry(link).map(|entry| &entry.content),
-            Some(&Content::Symlink(unit.to_owned())),
-            "{link} names the package's unit"
-        );
-    }
-    let drop_in = text_of(
-        &image,
-        "/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf",
-    );
-    for line in [
-        "NoNewPrivileges=yes\n",
-        "SystemCallFilter=@system-service memfd_secret\n",
-        "RestrictAddressFamilies=AF_UNIX AF_BLUETOOTH AF_ALG\n",
-        "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN\n",
-        "DeviceAllow=/dev/rfkill rw\n",
-        "DeviceAllow=/dev/uhid rw\n",
-        "DeviceAllow=/dev/uinput rw\n",
-        "StateDirectory=bluetooth\n",
-        "ConfigurationDirectoryMode=0755\n",
-    ] {
-        assert!(drop_in.contains(line), "{line:?} in:\n{drop_in}");
-    }
-    assert!(!drop_in.contains("PrivateDevices=yes"), "{drop_in}");
-    assert!(drop_in.contains("# bluetoothd drives"), "why:\n{drop_in}");
-
-    // Nothing of it on a machine without Bluetooth.
-    let (none, _) = build_asking("hardware: [audio]\n");
-    assert!(!none.exists(BLUEZ_MAIN));
-    assert!(!none.exists("/etc/systemd/system/dbus-org.bluez.service"));
-}
-
-#[test]
-fn bluetooth_s_daemon_runs_as_a_user_of_its_own_with_two_capabilities_and_its_devices() {
-    // Roadmap M22.104, as decision 0243 point 9 runs the supplicant: not
-    // root. Its own account, no way in; its unit told the user and the two
-    // capabilities its hardening bounds it to; the bus told that the user
-    // holds BlueZ's name and may call what registered with it, as
-    // Debian's policy lets root; and the devices it opens its group's.
-    use atomos_config::schema::hardware::BLUETOOTH_ACCOUNT;
-    use atomos_modules::drivers::{BLUEZ_DEVICES, BLUEZ_POLICY};
-
-    const BLUEZ_HARDENING: &str =
-        "/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf";
-
-    let (image, _) = build_asking("hardware: [bluetooth]\n");
-    let account = text_of(&image, "/etc/passwd")
-        .lines()
-        .find(|line| line.starts_with(&format!("{BLUETOOTH_ACCOUNT}:")))
-        .map(str::to_owned)
-        .expect("bluetoothd's account");
-    assert!(
-        account.ends_with(":/nonexistent:/usr/sbin/nologin"),
-        "{account}"
-    );
-    assert!(
-        text_of(&image, "/etc/group")
-            .lines()
-            .any(|line| line.starts_with(&format!("{BLUETOOTH_ACCOUNT}:"))),
-        "its group"
-    );
-    let unit = text_of(&image, BLUEZ_HARDENING);
-    assert!(
-        unit.contains(&format!("\nUser={BLUETOOTH_ACCOUNT}\n")),
-        "{unit}"
-    );
-    assert!(
-        unit.contains(
-            "\nAmbientCapabilities=\nAmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN\n"
-        ),
-        "{unit}"
-    );
-    let policy = text_of(&image, BLUEZ_POLICY);
-    assert!(policy.starts_with("<?xml version=\"1.0\"?>\n"), "{policy}");
-    assert!(
-        policy.contains(&format!(
-            "<policy user=\"{BLUETOOTH_ACCOUNT}\">\n    <allow own=\"org.bluez\"/>\n"
-        )),
-        "{policy}"
-    );
-    // One policy, its user's alone: what it grants is held call by call on
-    // a running bus (`bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other`).
-    assert_eq!(policy.matches("<policy ").count(), 1, "{policy}");
-    assert_eq!(policy.matches("own=").count(), 1, "{policy}");
-    let devices = text_of(&image, BLUEZ_DEVICES);
-    for node in ["uhid", "uinput"] {
         assert!(
-            devices.contains(&format!(
-                "KERNEL==\"{node}\", GROUP=\"{BLUETOOTH_ACCOUNT}\", MODE=\"0660\", OPTIONS+=\"static_node={node}\"\n"
-            )),
-            "{node}:\n{devices}"
+            left_out(&format!("{FIRMWARE}/{bluetooth}")),
+            "{bluetooth} is kept"
         );
     }
-    assert!(
-        devices.contains(&format!(
-            "KERNEL==\"rfkill\", SUBSYSTEM==\"misc\", GROUP=\"{BLUETOOTH_ACCOUNT}\", MODE=\"0664\"\n"
-        )),
-        "{devices}"
-    );
-    // A machine without Bluetooth has none of it.
-    let (none, _) = build_asking("hardware: [audio]\n");
-    for path in [BLUEZ_HARDENING, BLUEZ_POLICY, BLUEZ_DEVICES] {
-        assert!(!none.exists(path), "{path}");
-    }
-    assert!(
-        none.read("/etc/passwd")
-            .is_none_or(|accounts| !String::from_utf8_lossy(accounts).contains(BLUETOOTH_ACCOUNT))
-    );
-}
-
-/// How long the test's bus is waited for, and each answer on it.
-const BUS_PATIENCE: std::time::Duration = atomos_testkit::timeout::Timeout::Answer.duration();
-
-/// The name BlueZ's daemon owns on the system bus, which its policy
-/// grants it alone.
-const BLUEZ: atomos_namespace::ReverseDomainName =
-    atomos_namespace::ReverseDomainName::standard(atomos_namespace::Standard::BlueZ, "org.bluez");
-
-/// Every call `bluetoothd` 5.82 makes of the programs registered with it
-/// on an atomos machine that the policy grants -- one member of each
-/// interface, at an object the agent, PipeWire or WirePlumber serves it at,
-/// and the object managers at each root they register -- as interface,
-/// member and path.
-const BLUEZ_CALLS: &[(&str, &str, &str)] = &[
-    (
-        "org.bluez.Agent1",
-        "RequestConfirmation",
-        "/de/ts13/atomos/Bluetooth/Agent",
-    ),
-    (
-        "org.bluez.MediaEndpoint1",
-        "ClearConfiguration",
-        "/MediaEndpoint/A2DPSink/sbc",
-    ),
-    ("org.bluez.Profile1", "NewConnection", "/Profile/HFPAG"),
-    ("org.bluez.GattProfile1", "Release", "/midi/profile"),
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/MediaEndpoint",
-    ),
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/MediaEndpointLE",
-    ),
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/org/freedesktop/pipewire/battery",
-    ),
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/midi",
-    ),
-];
-
-/// What the policy grants `bluetoothd` no longer, as [`BLUEZ_CALLS`]: another
-/// service's properties and object tree, the BLE-MIDI server atomos
-/// switches off, a profile no registered program serves, and the
-/// interfaces no program of an atomos machine registers.
-const BLUEZ_REFUSED: &[(&str, &str, &str)] = &[
-    // Another service's state, read or rewritten.
-    (
-        "org.freedesktop.DBus.Properties",
-        "Set",
-        "/fi/w1/wpa_supplicant1",
-    ),
-    (
-        "org.freedesktop.DBus.Properties",
-        "GetAll",
-        "/MediaEndpoint",
-    ),
-    // Another service's object tree.
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/org/freedesktop/NetworkManager",
-    ),
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/",
-    ),
-    // WirePlumber's BLE-MIDI server, switched off -- as first made,
-    // and made again -- and its characteristics and descriptors; and a
-    // profile's release elsewhere than WirePlumber's profile.
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/midiserver0",
-    ),
-    (
-        "org.freedesktop.DBus.ObjectManager",
-        "GetManagedObjects",
-        "/midiserver1",
-    ),
-    (
-        "org.bluez.GattCharacteristic1",
-        "ReadValue",
-        "/midiserver0/service/chr",
-    ),
-    (
-        "org.bluez.GattDescriptor1",
-        "ReadValue",
-        "/midiserver0/service/chr/dsc",
-    ),
-    ("org.bluez.GattProfile1", "Release", "/org/example/profile"),
-    // BlueZ's player is BlueZ's to serve, never to call; what no
-    // program of an atomos machine registers is called on nobody.
-    (
-        "org.bluez.MediaPlayer1",
-        "Play",
-        "/org/bluez/hci0/dev_00/player0",
-    ),
-    (
-        "org.bluez.LEAdvertisement1",
-        "Release",
-        "/org/bluez/advertisement",
-    ),
-    ("org.bluez.AdvertisementMonitor1", "Activate", "/monitor"),
-    ("org.mpris.MediaPlayer2.Player", "Pause", "/media_player0"),
-];
-
-/// Whether the call `caller` makes of `member` of `interface` at `path` of
-/// the connection `to` reaches it: `Ok` where it does -- it answers every
-/// call -- or the name of the bus's refusal.
-fn reaches(
-    caller: &mut atomos_dbus::connection::Connection,
-    to: &str,
-    (interface, member, path): (&'static str, &str, &str),
-) -> Result<(), String> {
-    let call = atomos_dbus::message::Message::method_call(path, member)
-        .and_then(|call| call.with_interface(standard(interface)))
-        .and_then(|call| call.with_destination(to))
-        .expect("a call");
-    match caller.call(&call, BUS_PATIENCE) {
-        Ok(_) => Ok(()),
-        Err(atomos_dbus::connection::Error::Refused { name, .. }) => Err(name),
-        Err(other) => panic!("the call failed: {}", atomos_error::said(&other)),
+    for wifi in [
+        "intel",
+        "iwlwifi-so-a0-gf-a0-89.ucode",
+        "mediatek/mt7663pr2h.bin",
+        "mediatek/mt7663pr2h_rebb.bin",
+        "mediatek/WIFI_RAM_CODE_MT7922_1.bin",
+        "mediatek/mt7925/WIFI_RAM_CODE_MT7925_1_1.bin",
+        "rtw88/rtw8822c_fw.bin",
+        "rtw89/rtw8852b_fw-1.bin",
+        "ath10k/QCA6174/hw3.0/firmware-6.bin",
+        "ath11k/WCN6855/hw2.0/amss.bin",
+        "brcm/brcmfmac43241b0-sdio.bin",
+        "mrvl/sd8787_uapsta.bin",
+        "mrvl/sdsd8997_combo_v4.bin",
+        "mrvl/sd8688.bin",
+        "libertas/sd8688.bin",
+        "ti-connectivity/wl18xx-fw-4.bin",
+        "nxp",
+    ] {
+        assert!(
+            !left_out(&format!("{FIRMWARE}/{wifi}")),
+            "{wifi} is left out"
+        );
     }
 }
 
 /// `interface`, a name of the standard whose namespace it is within:
-/// BlueZ's, freedesktop.org's or MPRIS's, the ones `bluetoothd` calls.
+/// `wpa_supplicant`'s, the one the tests call.
 fn standard(interface: &'static str) -> atomos_namespace::ReverseDomainName {
-    use atomos_namespace::Standard;
-    let standard = [
-        Standard::BlueZ,
-        Standard::FreeDesktop,
-        Standard::Mpris,
-        Standard::WpaSupplicant,
-    ]
-    .into_iter()
-    .find(|standard| atomos_namespace::is_within(interface, standard.namespace()))
-    .unwrap_or_else(|| panic!("{interface} is no standard's the tests call"));
+    let standard = atomos_namespace::Standard::WpaSupplicant;
+    assert!(
+        atomos_namespace::is_within(interface, standard.namespace()),
+        "{interface} is no standard's the tests call"
+    );
     atomos_namespace::ReverseDomainName::standard(standard, interface)
-}
-
-/// A program registered with BlueZ, on a thread of its own: a connection
-/// that owns no name, as PipeWire and the pairing agent own none, and
-/// answers every call it is sent until its bus ends.
-fn registered(
-    bus: &atomos_testkit::dbus_daemon::DbusDaemon,
-) -> (String, std::thread::JoinHandle<()>) {
-    let mut program = bus.connect();
-    let name = program.unique_name().to_string();
-    let serving = std::thread::spawn(move || {
-        while let Ok(received) = program.receive(BUS_PATIENCE) {
-            if let Some(call) =
-                received.filter(|message| message.kind() == atomos_dbus::message::Kind::MethodCall)
-            {
-                let answer =
-                    atomos_dbus::message::Message::method_return(&call).expect("an answer");
-                program.send(&answer, BUS_PATIENCE).expect("answered");
-            }
-        }
-    });
-    (name, serving)
-}
-
-#[test]
-fn bluetooth_s_daemon_may_make_the_calls_bluez_makes_and_no_other() {
-    // Least privilege, on the reader of the policy itself: the image's
-    // policy, its user named as the test's own, on Debian's system bus.
-    // Each call bluez 5.82 makes of a registered program passes, and BlueZ's
-    // name is held; the same calls from an account outside the policy are
-    // refused. And what the policy no longer grants -- another service's
-    // properties and object tree, a path no registered program serves --
-    // is refused to the daemon too.
-    use atomos_config::schema::hardware::BLUETOOTH_ACCOUNT;
-    use atomos_modules::drivers::BLUEZ_POLICY;
-    use atomos_testkit::dbus_daemon::{DbusDaemon, NOBODY};
-
-    const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
-
-    let (image, _) = build_asking("hardware: [bluetooth]\n");
-    let policy = text_of(&image, BLUEZ_POLICY);
-    let named = format!("<policy user=\"{BLUETOOTH_ACCOUNT}\">");
-    assert!(policy.contains(&named), "{policy}");
-    let own = atomos_testkit::peers::own_uid();
-    let as_account = |uid: u32| policy.replace(&named, &format!("<policy user=\"{uid}\">"));
-
-    // The daemon's account.
-    let bus = DbusDaemon::system("bluez-policy", Some(&as_account(own)));
-    let (program, serving) = registered(&bus);
-    let mut daemon = bus.connect();
-    assert_eq!(
-        daemon
-            .request_name(BLUEZ, 4, BUS_PATIENCE)
-            .expect("BlueZ's name"),
-        1
-    );
-    for &call in BLUEZ_CALLS {
-        assert_eq!(reaches(&mut daemon, &program, call), Ok(()), "{call:?}");
-    }
-    for &refused in BLUEZ_REFUSED {
-        assert_eq!(
-            reaches(&mut daemon, &program, refused),
-            Err(ACCESS_DENIED.to_owned()),
-            "{refused:?}"
-        );
-    }
-    drop(daemon);
-    drop(bus);
-    serving.join().expect("the program served");
-
-    // An account outside the policy, one every machine has: `nobody`, or
-    // root where the test runs as `nobody` -- a policy of an account the
-    // machine does not have is one `dbus-daemon` leaves out whole.
-    let outside = if own == NOBODY { 0 } else { NOBODY };
-    let bus = DbusDaemon::system("bluez-policy", Some(&as_account(outside)));
-    let (program, serving) = registered(&bus);
-    let mut outsider = bus.connect();
-    let refused = outsider
-        .request_name(BLUEZ, 4, BUS_PATIENCE)
-        .expect_err("BlueZ's name is its daemon's");
-    assert!(
-        matches!(&refused, atomos_dbus::connection::Error::Refused { name, .. } if name == ACCESS_DENIED),
-        "{refused:?}"
-    );
-    for &call in BLUEZ_CALLS {
-        assert_eq!(
-            reaches(&mut outsider, &program, call),
-            Err(ACCESS_DENIED.to_owned()),
-            "{call:?}"
-        );
-    }
-    drop(outsider);
-    drop(bus);
-    serving.join().expect("the program served");
-}
-
-#[test]
-fn where_a_sound_server_meets_bluetooth_wireplumber_makes_no_ble_midi_server() {
-    // Roadmap M4.179: the server, which offers the machine as a Bluetooth
-    // MIDI instrument, is numbered anew as the session comes back to the
-    // front, past what `bluetoothd`'s exact grants name -- so it is not
-    // made, its list emptied over whatever was read before. Its device
-    // enumeration is no part of the list, and stays. Where nothing plays
-    // through Bluetooth, nothing of WirePlumber's is told anything.
-    use atomos_modules::drivers::MIDI_SERVER;
-
-    let (image, _) = build_asking("hardware: [audio, bluetooth]\n");
-    let fragment = text_of(&image, MIDI_SERVER);
-    assert!(
-        fragment.starts_with("# Written by atomos: no BLE-MIDI server"),
-        "{fragment}"
-    );
-    assert_eq!(
-        fragment
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .collect::<Vec<_>>(),
-        ["override.monitor.bluez-midi.servers = []"],
-        "{fragment}"
-    );
-    for alone in ["hardware: [bluetooth]\n", "hardware: [audio]\n"] {
-        let (image, _) = build_asking(alone);
-        assert!(!image.exists(MIDI_SERVER), "{alone}");
-    }
-}
-
-#[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
-)]
-fn a_tree_that_will_not_take_bluez_s_policy_says_which_file() {
-    // As the country: the file refused, said, and nothing after it -- no
-    // daemon started without its policy.
-    use atomos_modulekit::build::Build;
-
-    let mut image = Rootfs::new();
-    image
-        .write("/usr/lib/os-release", b"VERSION_CODENAME=trixie\n", 0o644)
-        .expect("it says which release it is");
-    // The image's preset, which the root's step begins before any package
-    // is installed.
-    image
-        .undergo(
-            &[],
-            vec![(
-                atomos_modules::systemd::presets::PRESET
-                    .trim_start_matches('/')
-                    .to_owned(),
-                atomos_modulekit::rootfs::Entry::file("", 0o644),
-            )],
-        )
-        .expect("the image's preset");
-    image
-        .link("/etc/bluetooth", "../usr/lib/bluetooth")
-        .expect("a link");
-
-    let Err(error) = atomos_modules::drivers::support(
-        &mut Build {
-            image: &mut image,
-            sources: &common::nothing_to_read(),
-            sandbox: &Recording::default(),
-            written: &atomos_modulekit::written::Written::default(),
-        },
-        &[atomos_config::schema::hardware::Hardware::Bluetooth],
-        None,
-    ) else {
-        panic!("nothing can be written through a link");
-    };
-    assert!(
-        error.to_string().contains("main.conf"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert!(
-        image
-            .read("/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf")
-            .is_none(),
-        "nothing after what failed"
-    );
-}
-
-#[test]
-fn a_bluetooth_step_is_run_from_its_category_s_word() {
-    // The planner's step, run: the word `bluetooth` read back as the
-    // category, beside a radio's, whose country its site settles -- of
-    // Bluetooth none is asked: it hops in the 2.4 GHz band every country
-    // gives it alike.
-    let (image, _) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [bluetooth, wifi]\n");
-    assert!(image.exists(BLUEZ_MAIN));
-    assert!(image.exists(REGULATORY), "and the radio's beside it");
 }
 
 // --- The system bus's policies, compiled ---------------------------------------
@@ -1382,71 +970,6 @@ fn the_supplicant_s_bus_policy_compiles_and_grants_its_user_the_name_and_root_it
     );
 }
 
-/// Verifies: M22.37, REQ-PERM-110. Technique: decision table, act by principal and destination. Oracle: dbus-daemon(1)'s semantics as the compiled policy judges them, and the policy's doc comment.
-/// BlueZ's bus policy, as the drivers module writes it, compiles by the bus's
-/// own compiler, and grants `bluetoothd`'s user BlueZ's name and the calls
-/// BlueZ makes of what registered with it at any destination -- an object
-/// manager asked at the paths named alone -- and no call of the properties'
-/// interface, to the supplicant neither (roadmap M22.104, M4.179).
-#[test]
-fn bluez_s_bus_policy_compiles_and_grants_its_user_its_name_and_its_calls_but_not_the_supplicant() {
-    use atomos_config::schema::hardware::{BLUETOOTH_ACCOUNT, SUPPLICANT_BUS_NAME};
-    use atomos_modules::drivers::BLUEZ_POLICY;
-
-    let (image, _) = build_asking("hardware: [bluetooth]\n");
-    let (policy, accounts) = compiled_in(&image, BLUEZ_POLICY);
-    let (uid, groups) = ids_of(&accounts, BLUETOOTH_ACCOUNT);
-    let bluetoothd = atomos_bus_policy::Principal {
-        uid,
-        groups: &groups,
-    };
-    assert!(policy.own(bluetoothd, "org.bluez").allows());
-    let decision = policy.own(somebody_else(), "org.bluez");
-    assert!(!decision.allows(), "somebody else owns it by {decision}");
-    // What registered with it is known by its unique name alone.
-    let agent = [":1.42"];
-    for (path, interface, member) in [
-        ("/agent", "org.bluez.Agent1", "RequestConfirmation"),
-        ("/agent", "org.bluez.MediaEndpoint1", "SetConfiguration"),
-        ("/agent", "org.bluez.Profile1", "NewConnection"),
-        (
-            "/midi",
-            "org.freedesktop.DBus.ObjectManager",
-            "GetManagedObjects",
-        ),
-    ] {
-        let message = call(path, interface, member);
-        let decision = policy.send(bluetoothd, &message, &agent);
-        assert!(decision.allows(), "{interface}: {decision}");
-        let decision = policy.send(somebody_else(), &message, &agent);
-        assert!(!decision.allows(), "somebody else, {interface}: {decision}");
-    }
-    // An object manager at a path not named, and the properties' interface
-    // anywhere, are not its calls.
-    for (path, interface, member) in [
-        (
-            "/agent",
-            "org.freedesktop.DBus.ObjectManager",
-            "GetManagedObjects",
-        ),
-        ("/agent", "org.freedesktop.DBus.Properties", "Get"),
-    ] {
-        let decision = policy.send(bluetoothd, &call(path, interface, member), &agent);
-        assert!(!decision.allows(), "{path} {interface}: {decision}");
-    }
-    // Nor the supplicant's.
-    let rewrite = call(
-        "/fi/w1/wpa_supplicant1",
-        "org.freedesktop.DBus.Properties",
-        "Set",
-    );
-    let decision = policy.send(bluetoothd, &rewrite, &[":1.7", SUPPLICANT_BUS_NAME]);
-    assert!(
-        !decision.allows(),
-        "it rewrites the supplicant by {decision}"
-    );
-}
-
 /// Verifies: M22.37, REQ-PERM-115. Technique: error guessing, a form the compiler refuses. Oracle: the compiler's own refusal, said whole.
 /// A bus policy a module would write that does not compile is refused where its
 /// plan is made, naming the module, the file, the line and why
@@ -1472,9 +995,9 @@ fn a_bus_policy_a_module_would_write_that_does_not_compile_is_refused_naming_the
         )),
         "{said}"
     );
-    // And what the module writes compiles: the plan of a machine with both
-    // radios is made.
-    let config = common::on(&sited_in("Europe/Vienna"), "hardware: [bluetooth, wifi]\n");
+    // And what the module writes compiles: the plan of a machine with a
+    // radio is made.
+    let config = common::on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
     let steps = atomos_modulekit::module::Legacy::steps(
         &atomos_modules::drivers::Drivers,
         &config,
@@ -1482,4 +1005,214 @@ fn a_bus_policy_a_module_would_write_that_does_not_compile_is_refused_naming_the
     )
     .unwrap_or_else(|error| panic!("the plan: {}", atomos_error::said(&error)));
     assert_eq!(steps.len(), 1);
+}
+
+// --- the oracle --------------------------------------------------------
+
+/// The blocklist, held to the Debian kernel it is for.
+///
+/// Two questions a test of our own cannot answer. Whether a module that
+/// *depends* on a blocked one was missed -- the kernel's own `modules.dep`
+/// says what depends on what, so a driver Debian adds next year that needs
+/// `firewire-core` is found here rather than left half-loadable. And whether
+/// a blocked module is built into the kernel, where the kernel never loads
+/// it and so never refuses it by name (`module_blacklist=`) -- its own
+/// `modules.builtin` says what is.
+///
+/// The kernel is the one every image installs: the package
+/// `linux-image-amd64` depends on, from Debian's archive as a build asks
+/// it, laid whole by the engine's extractor -- not installed by dpkg, whose
+/// filters leave the very modules judged here out -- and its `modules.dep`
+/// made by Debian's own `depmod`, pinned (decision 0077), as the package's
+/// `postinst` makes it. Not the build machine's kernel: the build machines
+/// run Debian's cloud kernel, which carries neither Bluetooth nor Wi-Fi
+/// (the coordinator's ruling of 2026-12-27, relayed by coretech-r30).
+#[test]
+#[ignore = "an oracle: needs Debian's archive and the pinned depmod, and the mechanism stage runs it"]
+fn debian_s_kernel_has_no_blocked_module_built_in_and_none_needs_one_unlisted() {
+    let debian = common::debian::Debian::asked();
+    let (_, image) = debian
+        .catalogue
+        .newest("linux-image-amd64", "amd64")
+        .expect("linux-image-amd64 in the archive");
+    let kernel = image
+        .relationships()
+        .expect("linux-image-amd64's relationships read")
+        .depends
+        .iter()
+        .flat_map(|relation| &relation.alternatives)
+        .map(|alternative| alternative.name.as_str())
+        .find(|name| name.starts_with("linux-image-"))
+        .expect("the kernel linux-image-amd64 depends on");
+    let (_, entry) = debian
+        .catalogue
+        .newest(kernel, "amd64")
+        .expect("the kernel in the archive");
+    let package = debian
+        .fetch(&entry.path, entry.size)
+        .unwrap_or_else(|error| panic!("{kernel}: {}", atomos_error::said(&error)));
+    let mut laid = Rootfs::new();
+    atomos_engine::bootstrap::extract(&mut laid, &[(kernel.to_owned(), package)])
+        .unwrap_or_else(|error| panic!("{kernel}: {}", atomos_error::said(&error)));
+
+    // Its module tree on a disk of the test's own, where depmod reads it.
+    let release = kernel
+        .strip_prefix("linux-image-")
+        .expect("Debian names a kernel's package for its release");
+    let under = format!("usr/lib/modules/{release}/");
+    let base = tempfile::tempdir().expect("a directory of the test's own");
+    for (path, entry) in laid.entries().range(under.clone()..) {
+        if !path.starts_with(&under) {
+            break;
+        }
+        if let atomos_modulekit::rootfs::Content::File(bytes) = &entry.content {
+            let at = base.path().join(path);
+            std::fs::create_dir_all(at.parent().expect("in a directory")).expect("made");
+            std::fs::write(&at, bytes).expect("written");
+        }
+    }
+    let made = atomos_testkit::run::pinned("/usr/sbin/depmod")
+        .arg("-b")
+        .arg(base.path())
+        .args(["-m", "/usr/lib/modules", release])
+        .output()
+        .expect("depmod runs");
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    if let Err(why) = blocklist_held_to(&base.path().join(&under)) {
+        panic!("{why}");
+    }
+}
+
+#[test]
+fn a_kernel_that_carries_none_of_a_category_s_modules_is_refused_by_the_oracle() {
+    // The oracle's breaker: a kernel with no Bluetooth module at all, as
+    // Debian's cloud kernel is, judges nothing of the category, and so the
+    // oracle refuses it rather than passing empty.
+    let tree = tempfile::tempdir().expect("a directory of the test's own");
+    std::fs::write(
+        tree.path().join("modules.builtin"),
+        "kernel/fs/ext4/ext4.ko\n",
+    )
+    .expect("written");
+    std::fs::write(
+        tree.path().join("modules.dep"),
+        "kernel/fs/squashfs/squashfs.ko.xz:\n",
+    )
+    .expect("written");
+    let why = blocklist_held_to(tree.path()).expect_err("a kernel the oracle judges nothing in");
+    assert!(why.contains("carries no bluetooth module"), "{why}");
+}
+
+/// The oracle over the kernel module tree at `tree` -- a kernel's
+/// `/usr/lib/modules/<release>`, by its own `modules.builtin` and
+/// `modules.dep`, read here apart from the reader under test: why it does
+/// not hold, if it does not. Refused first, a kernel that carries no
+/// module of a category whose modules need others, where nothing of it
+/// would be judged.
+fn blocklist_held_to(tree: &std::path::Path) -> Result<(), String> {
+    let blocked: Vec<String> = atomos_config::expectations::blocklist::names()
+        // As Kbuild spells a name, folded here as the oracle reads the
+        // kernel's own files below: independent of the reader under test.
+        .map(|name| name.replace('-', "_"))
+        .collect();
+    let read = |file: &str| {
+        std::fs::read_to_string(tree.join(file)).map_err(|error| {
+            format!(
+                "{}: the kernel's own {file}: {}",
+                tree.display(),
+                atomos_error::said(&error)
+            )
+        })
+    };
+    let name = |path: &str| {
+        let file = path.rsplit('/').next().unwrap_or(path);
+        file.split(".ko").next().unwrap_or(file).replace('-', "_")
+    };
+    let in_the_kernel: Vec<String> = read("modules.builtin")?.lines().map(name).collect();
+    let graph: Vec<(String, Vec<String>)> = read("modules.dep")?
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .map(|(module, needs)| (name(module), needs.split_whitespace().map(name).collect()))
+        .collect();
+    if in_the_kernel.is_empty() || graph.is_empty() {
+        return Err(format!(
+            "{}: the kernel lists nothing built in, or no module",
+            tree.display()
+        ));
+    }
+    let carried = |module: &String| {
+        in_the_kernel.contains(module) || graph.iter().any(|(listed, _)| listed == module)
+    };
+
+    // A category whose modules need others the kernel carries some of, or
+    // the oracle would judge nothing of it.
+    for category in atomos_config::expectations::blocklist::BLOCKED
+        .iter()
+        .filter(|category| !category.needing.is_empty())
+    {
+        let ours: Vec<String> = category
+            .refused
+            .iter()
+            .chain(category.needing)
+            .map(|name| name.replace('-', "_"))
+            .collect();
+        if !ours.iter().any(carried) {
+            return Err(format!(
+                "{}: this kernel carries no {} module: the oracle judges nothing of it",
+                tree.display(),
+                category.refused.first().unwrap_or(&"such")
+            ));
+        }
+    }
+
+    // Nothing the list names is part of the kernel: each one is a module
+    // of its own or not built at all (cramfs, today), and either way the
+    // kernel refuses it by name.
+    let built_in: Vec<&String> = blocked
+        .iter()
+        .filter(|module| in_the_kernel.contains(module))
+        .collect();
+    if !built_in.is_empty() {
+        return Err(format!(
+            "built into the kernel, where nothing refuses them: {built_in:?}"
+        ));
+    }
+
+    // Nothing that needs a blocked module was left out of the list.
+    let missed: Vec<&String> = graph
+        .iter()
+        .filter(|(module, needs)| {
+            !blocked.contains(module) && needs.iter().any(|need| blocked.contains(need))
+        })
+        .map(|(module, _)| module)
+        .collect();
+    if !missed.is_empty() {
+        return Err(format!(
+            "these need a blocked module and are not blocked themselves: {missed:?}"
+        ));
+    }
+    // And every module a category leaves off the command line needs one it
+    // refuses there, so that the kernel refuses it with that one:
+    // `modules.dep` lists every module a module needs, directly or not.
+    for category in atomos_config::expectations::blocklist::BLOCKED {
+        let refused: Vec<String> = category
+            .refused
+            .iter()
+            .map(|name| name.replace('-', "_"))
+            .collect();
+        for needing in category.needing {
+            let needing = needing.replace('-', "_");
+            // A module this kernel does not build needs nothing here.
+            if let Some((_, needs)) = graph.iter().find(|(module, _)| *module == needing)
+                && !needs.iter().any(|need| refused.contains(need))
+            {
+                return Err(format!("{needing} needs none of {refused:?}: {needs:?}"));
+            }
+        }
+    }
+    Ok(())
 }
