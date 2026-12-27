@@ -149,7 +149,7 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
     // transition -- backed up, changed, ordered, fetched and checked,
     // restarted, put in place, confirmed -- each state read beside the
     // restore, by root over SSH, never from what its programs say. Oracle:
-    // the specification of `atomos restore` (docs/cli.md): the datasets
+    // the specification of `atomos restore` (the command reference): the datasets
     // are the backup's moment after the start that puts them in place, the
     // live ones replaced are kept aside until `--confirm`, then destroyed;
     // the machine starts again once, and only after the check marked what
@@ -378,7 +378,7 @@ fn a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_car
     // made anew, and a breaker of each step before the restart -- the fetch
     // ordered a moment the hub never held, the check handed an older
     // backup under a newer moment's name. Oracle: the specification of
-    // `atomos restore` (docs/cli.md, docs/modules/backup.md): a pool made
+    // `atomos restore` (the command reference, docs/modules/backup.md): a pool made
     // anew keeps no bookmark of its lost pool's backups -- whether or not it
     // has taken snapshots of its own since -- so only the machine's
     // signature can make one its own; an order the hub cannot carry is
