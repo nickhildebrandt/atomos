@@ -1546,7 +1546,18 @@ leaf of its own, `atomos-protobuf`, before a second reader of it was
 written, and made the KMS v2 plugin of etcd's encryption at rest a crate
 of its own, `atomos-kms`, so that the keyring stays a process that answers
 a local socket with no HTTP/2 stack (the cluster-secrets research, section
-4.4).
+4.4);
+and the owner's Q-591 of 2026-12-20, by which the sandbox and the broker
+read one profile per app, and decision 0323, by which the build writes it
+from the app's one description: its format, its three typed sections --
+the bus, the confinement and the network, each one block fills -- and the
+one reader of it a leaf, `atomos-app-profile`, which the build, the
+sandbox, the bus's launcher and the firewall read alike, in place of a
+reader each block of a section would have written for itself, and the ID
+it is of a leaf on nothing of this project, `atomos-app-id`, taken out of
+`atomos-peer` so that a reader of a profile links no kernel interface for
+one validated string (the coordinator, 2026-12-26, granting the change of
+`atomos-peer`).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1814,6 +1825,8 @@ can test.
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
 | `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
 | `atomos-kms` | etcd's encryption at rest through Kubernetes' KMS v2 (roadmap M5.36, decision 0384): the plugin's messages read and written, a data encryption key's seed sealed with AES-256-GCM-SIV under a key derived of the cluster's key encryption key and bound to its key ID and cluster, the key ID named by its generation, and the three calls answered with no input or output |
+| `atomos-app-profile` | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
+| `atomos-app-id` | An app's ID (decision 0239): the one type every service tells an app by -- its desktop file ID, its name on the bus, its unit's and its profile's -- and the names of its unit by systemd's convention, written and read back; a leaf on nothing of this project |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2148,6 +2161,12 @@ inherited from the workspace, each by the crate it is:
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
   PID 1's side and the build's alike (decision 0319).
+- `atomos-app-id` depends on nothing of this project: an app's ID and its unit's names by
+  systemd's convention (decision 0239), which the reader of a caller's unit,
+  the build that names an app's unit and every reader of an app's profile
+  reach -- the last without the kernel's interface a caller is judged by.
+  Not `atomos-namespace`'s: an app's ID is any app's, another vendor's too,
+  where the namespace is the names atomos coins.
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, on `atomos-version` and on `atomos-dns`, which reads a
@@ -2295,8 +2314,9 @@ inherited from the workspace, each by the crate it is:
   `SO_PEERPIDFD` and `poll(2)` name the peer and tell that it is still
   there (decision 0216), on `atomos-syscall-process`, the error number
   they fail with, and on `atomos-accounts`, the one reader of the account
-  databases (decision 0290), by which it names the account a caller is.
-  It reads the files that say who a process is -- its
+  databases (decision 0290), by which it names the account a caller is,
+  and on `atomos-app-id`, by which a unit a process runs in is read as an
+  app's (decision 0239). It reads the files that say who a process is -- its
   pidfd's information, logind's record of its person and its sessions, the
   processes of a control group, the process's own control group -- and
   decides nothing else: whoever names or judges a caller by it, the one
@@ -2305,10 +2325,7 @@ inherited from the workspace, each by the crate it is:
   the process takes a `Caller`, whose judgment closes the pidfd and leaves
   a `Judged` caller; each service's handler takes the one or the other.
   `atomos-testd` depends on it too, to place the machine's processes in
-  the units that hold them by the same reader. `atomos-modules` reads its
-  writer of an app's unit's name, `unit::app_unit` -- a pure function --
-  so that the unit the image writes and the name every service reads back
-  to the app are one description (decisions 0227 and 0239).
+  the units that hold them by the same reader.
   `atomos-console-model` and `atomos-console` read its `unit::Unit`, a
   unit as its manager describes it, and its one judgement of whether the
   image installed that unit, `Unit::installed` (R22.35) -- pure, over
@@ -3520,7 +3537,12 @@ inherited from the workspace, each by the crate it is:
   it, and on nothing else of this project: it reads, writes, shows and
   records nothing itself, and every program that makes, shows or reads a
   recovery code -- `atomos-vault` and `atomos-cli` for the project's key
-  today -- asks it. `atomos-search` depends on `atomos-matching`, on
+  today -- asks it. `atomos-app-profile` depends on `atomos-app-id`, whose
+  `AppId` is the one ID a profile is of and read for, and on `atomos-yaml`,
+  which reads it -- two leaves -- and on nothing else of this project: it reads a text it
+  is handed and writes a text, and opens nothing; `atomos-modules` writes
+  each app's profile with its unit, and the sandbox, the bus's launcher and
+  the firewall read it on the machine. `atomos-search` depends on `atomos-matching`, on
   `atomos-syscall` for the walk and the changes, and on
   `atomos-search-feed`, whose library is the feed's protocol, the client
   side; no app depends on it -- an app is a provider the shell asks over
@@ -4173,7 +4195,7 @@ it.
     cryptography, desktop-entry, dns, dyndns, engine, escl, hardware, image, init,
     cryptography, dns, dyndns, engine, escl, etcd, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
-    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
+    oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: app-profile, cbor, http, jinja,
     network-pppoe, output, provider-simulator, resample, settings, statistics, template, terminal-text. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
@@ -5906,6 +5928,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | The one append-only log engine, `atomos-ledger` (decision 0307), and nothing else | `ledger` | for the CI's share of the machine `ledger` (it is the `allotment`), for the archive manager's marks of half-written files `ledger` (they are its `register`) |
 | The one log of signed acts on whether a subject is admitted (decision 0379), and its crate | the admission `register`, `atomos-register` | `approval list` and `device directory` for its acts, which the register replaced (decision 0379 item 1); the archive manager's marks of half-written files keep their own `register` inside that crate |
 | A log's signed head (decision 0307), and a secret bound to a machine's TPM | `checkpoint`, `seal` -- two things, two words | `seal` for a checkpoint, `sealing` for a journal's checkpoints |
+| An app's ID and rights as the sandbox, the bus's launcher and the firewall read them (Q-591), `atomos-app-profile` | `app profile`, `AppProfile` -- "profile" alone is a power, a cargo, a cryptography, a tunnel's or a browser's profile | `sandbox.toml`, `sandbox profile` (the build sandbox's word, M12.24) |
 | A machine's actual state apart from its plan (§11e) | `deviation` (the owner's word, 04:23); §11e's prose keeps his verb, "departs" | `departure`, `drift` -- the network's records keep `drift` until 47-netreconciler |
 | Whoever supplies a piece of software, as CycloneDX, NTIA and CISA say it (decision 0281) | `supplier` | `maker` |
 | A Debian userland a person develops and runs foreign programs in ([decision 0298](docs/decisions/0298-development-environments.md)) | `environment` (development environment in prose); every other sense is qualified: environment variables, a test environment, a build environment | `container`, `toolbox`, `box`, `devenv` |
@@ -11966,7 +11989,10 @@ does not have is refused at its line.
 its first line or its magic is the format's name alone --
 `atomos-brake-ledger`, `atomos-cache` -- one constant its writer writes and
 its reader compares. A text format's reader refuses any other first line at
-line 1 by that name; a binary one takes a file with another magic for none
+line 1 by that name. A format of ours in YAML writes its name as a comment,
+`# atomos-app-profile`, so that what follows is one YAML table its one
+reader reads (the app profile, 2026-12-26). A binary one takes a file with
+another magic for none
 of its own. A JSON document of ours has no member naming the version of its
 form, and a release's version is never written to decide whether a file is
 read.

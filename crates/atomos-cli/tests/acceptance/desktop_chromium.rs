@@ -57,7 +57,7 @@ fn chromium_s_processes(readout: &str) -> Vec<(&str, &str)> {
 /// every service tells an app by (decision 0227 amended 2026-12-23). What
 /// it found is printed: each unit, process and group.
 pub(crate) fn chromium_keeps_its_app_identity(port: u16, key: &Path) {
-    let unit = atomos_peer::unit::app_unit(CHROMIUM_APP);
+    let unit = atomos_app_id::app_unit(CHROMIUM_APP);
     as_ada(
         port,
         key,
@@ -91,11 +91,11 @@ pub(crate) fn chromium_keeps_its_app_identity(port: u16, key: &Path) {
         .trim()
         .parse()
         .unwrap_or_else(|error| panic!("{uid}: {}", atomos_error::said(&error)));
-    let app: Result<Option<atomos_peer::unit::AppId>, _> = CHROMIUM_APP.parse().map(Some);
+    let app: Option<atomos_app_id::AppId> = CHROMIUM_APP.parse().ok();
     for (unit, group) in chromium_s_processes(readout) {
         let placement = atomos_peer::unit::read(&format!("{group}\n"), uid);
         assert!(
-            matches!(&placement, Ok(Some(placed)) if placed.app() == app),
+            matches!(&placement, Ok(Some(placed)) if app.is_some() && placed.app() == Ok(app.clone())),
             "{unit} {group}: {placement:?}"
         );
     }
