@@ -21,13 +21,14 @@
 
 use std::time::Duration;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use crate::capture::display::DEBUG;
 use crate::command::Settings;
 use crate::injection::{self, Hardware, Pointing};
 use crate::input::Uinput;
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The word the claim is asked by.
 pub const CLAIM: &str = "cursor-plane";
@@ -118,7 +119,7 @@ pub fn displays(machine: &Machine) -> Vec<(String, String)> {
 
 /// The claim asked of `machine` with `settings`.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     measured(
         machine,
         settings.samples.unwrap_or(MOTIONS),
@@ -127,8 +128,8 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
 }
 
 /// A record of the claim.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -139,7 +140,7 @@ fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Re
 
 /// The claim measured on `machine` through `drive`, with `motions` of the
 /// pointer.
-pub fn measured(machine: &Machine, motions: u32, drive: &mut impl Pointing) -> Record {
+pub fn measured(machine: &Machine, motions: u32, drive: &mut impl Pointing) -> Conclusion {
     if let Err((verdict, why)) = injection::pointer_moved(drive, motions, GAP) {
         return record(verdict, Vec::new(), vec![why]);
     }
@@ -148,7 +149,7 @@ pub fn measured(machine: &Machine, motions: u32, drive: &mut impl Pointing) -> R
 }
 
 /// The claim judged from the devices' `displays`, each by its path.
-fn judged(displays: &[(String, String)]) -> Record {
+fn judged(displays: &[(String, String)]) -> Conclusion {
     if displays.is_empty() {
         return record(
             Verdict::Unmet,
@@ -216,11 +217,12 @@ fn judged(displays: &[(String, String)]) -> Record {
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::Verdict;
+
     use super::{DISPLAY_INFO, MOTIONS, Plane, displays, measured, planes, run};
     use crate::command::Settings;
     use crate::injection::{self, Device, Drive, Pointing};
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// A part of `i915_display_info` as Linux 6.12 wrote it on the test
     /// laptop (measurement 0391): pipe A's CRTC with its primary plane, its
