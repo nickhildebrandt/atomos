@@ -549,7 +549,7 @@ pub(super) fn defended_on_the_wire(
 
 /// The lease of `client` given back, asked for again first as a client
 /// gives back what it holds -- and the client taken away.
-fn given_back(namespace: &str, client: &Client, label: &str, runner: Runner<'_>) {
+pub(super) fn given_back(namespace: &str, client: &Client, label: &str, runner: Runner<'_>) {
     let _ = runner(&words(&exchanged(
         &client.namespace,
         Exchange::GivenBack,

@@ -423,10 +423,17 @@ impl Prober {
             dhcp::leased(&client, "starved", asking)
         });
         dhcp::left_nothing(namespace, &client, asking);
+        // The new client's lease given back as the client ends: a hardware
+        // address drawn anew each flood would otherwise hold an address of
+        // the pool for as long as the lease lasts, and a run that asks the
+        // flood again and again -- the breaking run asks it broken and
+        // mended -- would empty the pool for whatever is asked after it.
+        // The known client's lease stays: it is one address, the same each
+        // flood, which the machine's ingress program knows it by.
         let new = new_client(randomness).and_then(|hardware| {
             let (newcomer, made) = dhcp::client(namespace, &hardware, asking);
             let leased = made.and_then(|()| dhcp::leased(&newcomer, "newcomer", asking));
-            dhcp::left_nothing(namespace, &newcomer, asking);
+            dhcp::given_back(namespace, &newcomer, "newcomer", asking);
             leased
         });
         withstood(
@@ -736,6 +743,29 @@ mod tests {
             asked
                 .iter()
                 .any(|line| line.contains("address 02:00:00:a7:5a:5a type macvlan")),
+            "{asked:?}"
+        );
+        // The new client gives its lease back as it ends, and its card and
+        // namespace go; the known client's lease stays.
+        let given_back = asked
+            .iter()
+            .position(|line| {
+                line.starts_with("ip netns exec probe0-ask020000a75a5a busybox udhcpc ")
+                    && line.contains(" -R ")
+                    && line.contains("hostname:newcomer")
+            })
+            .unwrap_or_else(|| panic!("the new client gave nothing back: {asked:?}"));
+        assert!(
+            asked[given_back..]
+                .iter()
+                .any(|line| line == "ip netns del probe0-ask020000a75a5a"),
+            "{asked:?}"
+        );
+        assert!(
+            !asked.iter().any(
+                |line| line.starts_with("ip netns exec probe0-ask02000000a701 ")
+                    && line.contains(" -R ")
+            ),
             "{asked:?}"
         );
     }
