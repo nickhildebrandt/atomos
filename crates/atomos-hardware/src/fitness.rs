@@ -608,7 +608,7 @@ pub(crate) mod tests {
             ]
         );
         assert_eq!(
-            serde_json::to_string(&findings).expect("JSON"),
+            atomos_json::to_string(&findings).expect("JSON"),
             r#"[{"rule":"processor-vulnerable","evidence":{"kind":"flaws","facts":[{"name":"tsa","said":"Vulnerable"}]}}]"#
         );
         assert_eq!(

@@ -972,7 +972,7 @@ mod tests {
         // An update is held to it the same way: not refused by what is not
         // known.
         assert_eq!(judged_level(&both, Some(&unread)), Judgement::default());
-        let json = serde_json::to_string(&judgement).expect("JSON");
+        let json = atomos_json::to_string(&judgement).expect("JSON");
         assert!(
             json.contains(r#""not_judged":[{"subject":"tpm-2.0","needed_by":"minimum","state":"not-reported","why":"not reported: no driver says"}"#),
             "{json}"

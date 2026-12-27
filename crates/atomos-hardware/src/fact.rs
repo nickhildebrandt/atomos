@@ -161,7 +161,7 @@ mod tests {
         assert_eq!(
             states
                 .iter()
-                .map(|state| serde_json::to_string(state).expect("JSON"))
+                .map(|state| atomos_json::to_string(state).expect("JSON"))
                 .collect::<Vec<_>>(),
             [
                 r#"{"state":"known","said":true}"#,
