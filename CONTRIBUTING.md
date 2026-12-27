@@ -1612,6 +1612,7 @@ can test.
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
+| `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
@@ -2137,9 +2138,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-display-scale` depends on nothing: the one type of a monitor's
   scale, in 120ths from 1 to 4, and the arithmetic it is drawn by -- its
   ceiling for a client without fractional scaling, a logical coordinate on
-  the nearest pixel and a mode's logical size -- which `atomos-monitor`
-  chooses and keeps, `atomos-wayland` tells clients and the compositor
-  draws at, so that no part of the desktop holds a scale of another kind
+  the nearest pixel or part of one and a mode's logical size -- which
+  `atomos-monitor` chooses and keeps, `atomos-wayland` tells clients, the
+  compositor draws at and `atomos-scene` snaps a window's edges by, so
+  that no part of the desktop holds a scale of another kind
   (decision 0341). An Apache leaf, so that the GPL monitors' crate and
   compositor and the Apache `atomos-wayland` all reach it (§11).
 - `atomos-palette` depends on nothing: the desktop's colours --
@@ -2575,6 +2577,17 @@ inherited from the workspace, each by the crate it is:
   handed to it and does no input or output and reads no PDF (decision
   0254 §2): the PDF engine, the drawing kit and the image editor each
   make a list, and each draws it the same way.
+- `atomos-scene` depends on `atomos-display-scale` alone of this
+  project: the one type of a scale and its rounding onto device pixels,
+  so that a scene's edges land where the compositor places the same
+  logical edges (decision 0341; D-20261226-2153, a core technology stands
+  once). It holds what a window draws as data -- a closed set of
+  primitives, no trait object and no callback -- with its writer and its
+  reader, and draws nothing and links no graphics library (decision
+  0393): the runtime builds a scene, the renderer draws it, and a
+  confined drawing service could read it one day, each linking the scene
+  and the scale's leaf alone. PDF's imaging model stays `atomos-paint`'s;
+  a document reaches a window as textures.
 - `atomos-pdf-lab` depends on `atomos-oci`, whose one fetch scheduler
   fetches every corpus file, on `atomos-archive-read`, which reads a file
   out of the ZIP or tar archive that holds it, on `atomos-archive`, for a
