@@ -7,9 +7,9 @@
 //!
 //! Its network is one of its own (`atomos_testkit::network_namespace`,
 //! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
-//! the resolvers the fixtures and the examples name, which `validate` asks,
-//! are stand-ins of the target's own there (`common::RESOLVERS`), and
-//! nothing past the loopback is reached.
+//! the resolvers the fixtures, the examples and the reference project name,
+//! which `validate` asks, are stand-ins of the target's own there
+//! (`common::RESOLVERS`), and nothing past the loopback is reached.
 
 use std::process::ExitCode;
 
@@ -153,6 +153,208 @@ fn the_studio_validates_each_machine_told_of_the_others() {
     ] {
         assert!(stdout.contains(named), "{named}: {stdout}");
     }
+}
+
+/// The reference project, the one every page of the schema's documentation
+/// points to: by the path ci/affected.py reads to run this target again
+/// when it changes.
+const REFERENCE: &str = "../../docs/schema/reference";
+
+/// The directory of the example projects, by the path ci/affected.py reads
+/// to run this target again when one of them changes.
+const EXAMPLES: &str = "../../examples";
+
+/// A project's file, as far as it lists its machines.
+#[derive(serde::Deserialize)]
+struct ProjectFile {
+    machines: Vec<MachineEntry>,
+}
+
+/// A machine's entry in its project's file.
+#[derive(serde::Deserialize)]
+struct MachineEntry {
+    name: String,
+    file: Option<String>,
+}
+
+/// The files of the machines the project in `project` lists: each its
+/// `file`, or `<name>.atomos.yaml` where it names none, as the schema says
+/// of the key (docs/schema/reference/atomos.project.yaml, `machines`). Read
+/// from the project's file by a type of this test's own, not by the
+/// project reader under test; the YAML beneath both is the one reader
+/// atomos has (`atomos-yaml`), so a defect of that reader that loses a
+/// list's item would be shared, and is the YAML suites' to find.
+fn machine_files(project: &std::path::Path) -> Vec<String> {
+    let file = project.join("atomos.project.yaml");
+    let text = std::fs::read_to_string(&file)
+        .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+    let read: ProjectFile = atomos_yaml::read(&text)
+        .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+    read.machines
+        .into_iter()
+        .map(|machine| {
+            machine
+                .file
+                .unwrap_or_else(|| format!("{}.atomos.yaml", machine.name))
+        })
+        .collect()
+}
+
+/// The reference project and every directory of `examples/`: the list read
+/// from the tree, so that a project added later is run with no edit here.
+fn documented_projects() -> Vec<std::path::PathBuf> {
+    let mut examples: Vec<std::path::PathBuf> = std::fs::read_dir(EXAMPLES)
+        .expect("the examples")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| path.is_dir())
+        .collect();
+    examples.sort();
+    std::iter::once(std::path::PathBuf::from(REFERENCE))
+        .chain(examples)
+        .collect()
+}
+
+/// The note `validate` says of a resolver that did not answer from where it
+/// runs (`atomos-config`'s advisories). The suites' network stands in for
+/// every resolver a documented project names, each answering
+/// (`common::RESOLVERS`): this note of such a project says the stand-ins
+/// are wrong, never that the project is.
+const RESOLVER_SILENT: &str = "note[resolver-silent-from-here]";
+
+/// Whether every line of `stderr` is one `validate` says of a project it
+/// finds valid in a network where each resolver it names answers (decision
+/// 0028: the status on standard error): a machine's route
+/// (`Validate <file> · <n> steps`), a step that ended well
+/// (` ✓ [1/6] ...`), or a finding the route notes (`warning[...]`,
+/// `note[...]`, but [`RESOLVER_SILENT`]) with its later lines under its
+/// first, indented.
+fn only_routes_steps_and_findings(stderr: &str) -> Result<(), String> {
+    let mut in_finding = false;
+    for line in stderr.lines() {
+        if line.starts_with(RESOLVER_SILENT) {
+            return Err(format!(
+                "a resolver the project names did not answer, where every one has a stand-in \
+                 that answers (common::RESOLVERS): {line:?}"
+            ));
+        }
+        let finding = line.starts_with("warning[") || line.starts_with("note[");
+        let owed = finding
+            || line.starts_with("Validate ")
+            || line.starts_with(" \u{2713} [")
+            || (in_finding && line.starts_with("  "));
+        if !owed {
+            return Err(format!("no route, step or finding: {line:?}"));
+        }
+        in_finding = finding || (in_finding && line.starts_with("  "));
+    }
+    Ok(())
+}
+
+/// Verifies: REQ-CLI-282. Technique: partition. Oracle: specification.
+///
+/// What [`only_routes_steps_and_findings`] takes and refuses, a class each:
+/// a route, a step, a warning and a note with a later line under it, taken;
+/// a resolver's silence, an error, a line indented under no finding and a
+/// panic's line, refused.
+fn standard_error_holds_routes_steps_and_findings_and_no_resolver_s_silence() {
+    let route = "Validate ../../examples/office/gw01.atomos.yaml \u{b7} 6 steps\n \u{2713} [1/6] \
+                 Read configuration and resolve variables  0.0 s\n";
+    let findings = "warning[unbuilt-journal-sealing]: the journal's seal is not built yet\n\
+                    note[no-vault-to-check-against]: the secrets' names would be checked\n\
+                    \x20                              from dns.upstream:62\n";
+    assert_eq!(
+        only_routes_steps_and_findings(&format!("{route}{findings}")),
+        Ok(())
+    );
+    for refused in [
+        "note[resolver-silent-from-here]: 94.140.14.14 did not answer from this machine\n",
+        "error[schema-mismatch]: gw01.atomos.yaml:37:1: unknown field `no_such_key`\n",
+        "   from dns.upstream:62\n",
+        "thread 'main' panicked at crates/atomos-cli/src/reading/mod.rs:833:5:\n",
+    ] {
+        assert!(
+            only_routes_steps_and_findings(&format!("{route}{refused}")).is_err(),
+            "{refused:?} taken"
+        );
+    }
+}
+
+/// `Ok` where `validate` judged the project in `project` as a person who
+/// runs it is owed, else what it said: it ends 0; each machine the
+/// project's file lists has one route of its own, naming the machine's
+/// file; and standard error holds nothing but routes, steps and findings
+/// ([`only_routes_steps_and_findings`]). Standard output, the summaries'
+/// form, is left to the report's own tests: a block changes it (roadmap
+/// M14.61).
+fn judged_whole(project: &std::path::Path) -> Result<(), String> {
+    let mut wanted: Vec<String> = machine_files(project)
+        .iter()
+        .map(|file| project.join(file).display().to_string())
+        .collect();
+    wanted.sort();
+    let out = atomos()
+        .args(["validate"])
+        .args([project])
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let said = || {
+        format!(
+            "{:?}\n{}{stderr}",
+            out.status,
+            String::from_utf8_lossy(&out.stdout)
+        )
+    };
+    if !out.status.success() {
+        return Err(format!("it did not succeed: {}", said()));
+    }
+    let mut routes: Vec<&str> = stderr
+        .lines()
+        .filter_map(|line| line.strip_prefix("Validate "))
+        .map(|route| route.split_once(" \u{b7} ").map_or(route, |(file, _)| file))
+        .collect();
+    routes.sort_unstable();
+    if routes != wanted {
+        return Err(format!(
+            "routes of {routes:?}, where {wanted:?}: {}",
+            said()
+        ));
+    }
+    only_routes_steps_and_findings(&stderr).map_err(|why| format!("{why}: {}", said()))
+}
+
+/// Verifies: REQ-CLI-282, REQ-DOCS-267. Technique: scenario. Oracle: specification.
+///
+/// The built `atomos validate`, as a person runs it, on the reference
+/// project and on every example project, as they are written (roadmap
+/// M14.61): the libraries' tests read them short of the program -- its
+/// command line, its route, its output -- and a panic of the program on
+/// the reference project passed every gate once. The machines each must
+/// judge are those its own file lists ([`machine_files`]).
+fn the_reference_and_every_example_project_validate_with_each_machine_judged() {
+    let projects = documented_projects();
+    let not_projects: Vec<String> = projects
+        .iter()
+        .filter(|project| !project.join("atomos.project.yaml").is_file())
+        .map(|project| project.display().to_string())
+        .collect();
+    assert!(
+        not_projects.is_empty(),
+        "every directory of examples/ is a project, and these hold none: {not_projects:?}"
+    );
+    assert!(
+        projects.len() > 1,
+        "the reference project and the examples read: {projects:?}"
+    );
+    let refused: Vec<String> = projects
+        .iter()
+        .filter_map(|project| {
+            judged_whole(project)
+                .err()
+                .map(|why| format!("{}: {why}", project.display()))
+        })
+        .collect();
+    assert!(refused.is_empty(), "{}", refused.join("\n\n"));
 }
 
 /// Technique: golden comparison of the lines that matter, end to end.
@@ -2125,6 +2327,14 @@ const TESTS: &[Test] = &[
     Test {
         name: "the_studio_validates_each_machine_told_of_the_others",
         body: the_studio_validates_each_machine_told_of_the_others,
+    },
+    Test {
+        name: "standard_error_holds_routes_steps_and_findings_and_no_resolver_s_silence",
+        body: standard_error_holds_routes_steps_and_findings_and_no_resolver_s_silence,
+    },
+    Test {
+        name: "the_reference_and_every_example_project_validate_with_each_machine_judged",
+        body: the_reference_and_every_example_project_validate_with_each_machine_judged,
     },
     Test {
         name: "the_studio_s_workloads_are_said_once_with_their_lines",
