@@ -19,6 +19,7 @@
 # the others). They are the toolchain's LLVM's libraries, not this
 # recipe's inputs, and wait with the build environment's tools (M24.4).
 name: mesa-clc
+project: mesa
 version: 26.3.3
 tag: mesa-26.3.3
 released: 2026-12-21T22:11:08Z
