@@ -380,6 +380,24 @@ fn a_handle_without_a_storage_key_is_refused_naming_what_is_there() {
         Err(Error::Tpm(tpm::Error::Empty(HANDLE)))
     );
     drop(empty);
+    // None made where another system set the owner's authorization, which
+    // keeps anything from making one: said so (REQ-TPM-23).
+    tpm.tool("tpm2_changeauth", &["-c", "o", "another-system-s"]);
+    let mut owned = opened(&tpm);
+    let refused = parent::take(&mut owned);
+    assert_eq!(refused, Err(Error::OwnerElsewhere { handle: HANDLE }));
+    assert!(
+        refused
+            .map_err(|error| error.to_string())
+            .is_err_and(|said| {
+                said.contains(
+            "the TPM's owner hierarchy has an authorization nothing on this machine was given -- \
+             another system set it"
+        )
+            })
+    );
+    drop(owned);
+    tpm.tool("tpm2_changeauth", &["-c", "o", "-p", "another-system-s"]);
     // A signing key kept at the handle: no storage key.
     let context = directory.path().join("signing.ctx");
     tpm.tool(
