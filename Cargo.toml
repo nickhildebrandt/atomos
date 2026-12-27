@@ -53,6 +53,7 @@ members = [
     "crates/atomos-yaml-edit",
     "crates/atomos-test-world",
     "crates/atomos-test-image",
+    "crates/atomos-test-record",
     "crates/atomos-removal",
     "crates/atomos-kiosk-options",
     "crates/atomos-cargo",
@@ -280,7 +281,6 @@ members = [
     "crates/atomos-intake",
     "crates/atomos-pdf-lab",
     "crates/atomos-git-configuration",
-    "crates/atomos-suite-report",
     "crates/atomos-operations",
     "crates/atomos-operations-interface",
     "crates/atomos-user-database",
@@ -787,7 +787,6 @@ atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-replication = { path = "crates/atomos-replication", version = "0.1.0" }
 atomos-report-oracles = { path = "crates/atomos-report-oracles", version = "0.1.0" }
 atomos-sysroot = { path = "crates/atomos-sysroot", version = "0.1.0" }
-atomos-suite-report = { path = "crates/atomos-suite-report", version = "0.1.0" }
 atomos-revision = { path = "crates/atomos-revision", version = "0.1.0" }
 atomos-scan = { path = "crates/atomos-scan", version = "0.1.0" }
 atomos-scand = { path = "crates/atomos-scand", version = "0.1.0" }
@@ -805,6 +804,7 @@ atomos-mime = { path = "crates/atomos-mime", version = "0.1.0" }
 atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-test-harness = { path = "crates/atomos-test-harness", version = "0.1.0" }
 atomos-test-image = { path = "crates/atomos-test-image", version = "0.1.0" }
+atomos-test-record = { path = "crates/atomos-test-record", version = "0.1.0" }
 atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }

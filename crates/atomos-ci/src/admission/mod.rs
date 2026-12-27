@@ -1105,7 +1105,7 @@ mod tests {
     /// none.
     #[test]
     fn what_is_placed_for_the_tests_is_each_variable_that_names_anything() {
-        assert_eq!(PLACED[1], atomos_testkit::evidence::RECORDS);
+        assert_eq!(PLACED[1], atomos_test_record::qemu::RECORDS);
         assert_eq!(PLACED[2], atomos_testkit::driver_run::VARIABLE);
         assert_eq!(MEASUREMENT, atomos_testkit::measured::VARIABLE);
         let environment = |empty: &'static str, unset: &'static str| {

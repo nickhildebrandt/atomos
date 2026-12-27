@@ -2,11 +2,12 @@
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
 //! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
-//! `pdf-lab`, `compliance`, `generate` and `rust`, which `cargo xtask`
-//! hands to this program, built in the product's own debug profile beside
-//! the crates it links, so that the CI's driver links none of them.
+//! `pdf-lab`, `compliance`, `generate`, `rust` and `claims`, which
+//! `cargo xtask` hands to this program, built in the product's own debug
+//! profile beside the crates it links, so that the CI's driver links none
+//! of them.
 //!
-//! Nine tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Ten tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -19,10 +20,12 @@
 //! release of the BSI's and the compliance data set's rows checked against
 //! it (roadmap M14.30); every file of the repository generated from the
 //! tree, written again or compared with what its generator writes
-//! (`ci/generated.tsv`, STD-STRUCT-15); and a release of Rust's verified by
+//! (`ci/generated.tsv`, STD-STRUCT-15); a release of Rust's verified by
 //! its signed manifest, for the CI's toolchain snapshot, whose scheduled job
-//! runs a copy of this program outside any checkout (roadmap M0.279): that
-//! task alone reads no target directory.
+//! runs a copy of this program outside any checkout (roadmap M0.279); and
+//! the claims a run's machine tests judged, counted from the run's records
+//! at the end of the effect stage (roadmap M0.268). Those two alone read no
+//! target directory.
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -34,6 +37,7 @@
 
 #![forbid(unsafe_code)]
 
+mod claims;
 mod compliance;
 mod desktop;
 mod generated;
@@ -80,6 +84,30 @@ enum Task {
         /// What to do with one.
         #[command(subcommand)]
         what: RustTask,
+    },
+    /// The claims a run's machine tests judged, read back from their
+    /// records (roadmap M0.268): a task that reads no target directory, no
+    /// modules and no network.
+    Claims {
+        /// What to do with them.
+        #[command(subcommand)]
+        what: ClaimsTask,
+    },
+}
+
+/// What can be done with the claims a run's machine tests judged.
+#[derive(Debug, Subcommand)]
+enum ClaimsTask {
+    /// Count the answers the records of a run's QEMU tests keep, by kind
+    /// and verdict, and name each test whose record does not keep what its
+    /// machines answered; fail where one does not, or where the stage ran
+    /// acceptance test targets and no test kept a record.
+    Counted {
+        /// The run's directory of QEMU tests' records.
+        #[arg(value_parser = clap::builder::NonEmptyStringValueParser::new())]
+        records: String,
+        /// How many acceptance test targets the stage ran.
+        ran: usize,
     },
 }
 
@@ -429,6 +457,9 @@ fn main() -> ExitCode {
                 &output,
             );
         }
+        Task::Claims {
+            what: ClaimsTask::Counted { records, ran },
+        } => return claims::count(records, *ran, &output),
     };
     let fetcher = atomos_oci::fetch::Fetcher::default();
     let download = |url: &str, most: u64| {

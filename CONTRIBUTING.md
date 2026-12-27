@@ -1931,7 +1931,12 @@ written once and fuzzed, and atomos's RADIUS server a program of its own,
 `atomos-radiusd` -- to run unprivileged and with no capability, by a unit
 still owed (roadmap M18.16, part 2), reading what every authenticator of a
 site sends it -- so that no process that holds a key of the CA's or a
-machine's reads a RADIUS packet.
+machine's reads a RADIUS packet;
+and archreview-r19's R19-10 (roadmap M3.230), which made the one record of
+a claim's verdict -- its vocabulary, numbers in named units and every form
+it is written in -- a leaf, `atomos-test-record`, once the hardware
+harness's line was read by the driver's copy of it and `atomos test` built a
+second record inside the command line, out of the other runners' reach.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -2074,6 +2079,7 @@ can test.
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the kernel's audit record with AppArmor's refusals in it, the long run's resources judged by their slope with the line each judgement is said in, the summary each round is held to, the breaking run's line of each claim, and the record each of their lines travels to the harness in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
+| `atomos-test-record` | The one record of a claim's verdict for every runner -- `atomos test`, the hardware harness and the CI's driver -- its one vocabulary of verdicts and of a red's classes, numbers in named units, and every form it is written in: CTRF, JUnit's XML, TAP 14, CTRF Stream and the hardware harness's JSON line |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on the one reading of TOML, the `toml` crate's document, which Cargo reads them with, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused; and what of a caller's environment a build never inherits: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner and the repository's rules read and write with, and the harness reads |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the modules a kind of result's code reaches, read from the source, the crates beneath them by the manifests and the lock, closed over on `atomos-graph`, the features cargo resolves in them as the CI's driver writes them down, and the one framed SHA-256 over every file they compile, each path and its bytes a field |
@@ -2087,7 +2093,7 @@ can test.
 | `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, and the one loop that answers atomos's refusals by it, which the bench operates its copies by and the effect stage's test founds them by |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
-| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
+| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, the claims a run's machine tests judged counted from their records, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, JOSE, the verification of keys another party dictates, one-time passwords and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on atomos-syscall-process's secret memory and no OpenSSL, which every crate reaches, PID 1 among them |
@@ -2184,7 +2190,6 @@ can test.
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the desktop shell, and the sound server's volumes for the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
-| `atomos-suite-report` | What people's own test suites report, read: JUnit's XML, CTRF 0.4 and TAP 14, each by what the document is and never by its file's name, each total -- every input read or refused |
 | `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
@@ -3700,6 +3705,20 @@ inherited from the workspace, each by the crate it is:
   the image, reads the moment of the snapshot an earlier version of a file
   lies in (M22.23); a second reader of the grammar would let the two
   disagree about which snapshots are the backup's.
+- `atomos-test-record` depends on `atomos-namespace`, whose reverse domain
+  keys atomos's own fields in a CTRF document, `atomos-yaml`, whose one
+  writer of a double-quoted scalar writes a TAP block's texts and whose
+  one reader reads a TAP test point's YAML block, and `atomos-xml`, the
+  one XML reader a person's suite's JUnit report is read by, and
+  `atomos-json`, the one JSON that CTRF, CTRF Stream and the harness's
+  line are read and written by (roadmap M3.104), alone of this project:
+  each format's writer and its reader in one crate
+  (C-TECHNOLOGIES-1). It is the one record of a claim's verdict, which the hardware
+  harness writes on a machine under test, the CI's driver reads without
+  the product and without a library of the machine (decision 0200), and
+  `atomos test` keeps of a run (decisions 0263 and 0277 §6) -- held by no crate all
+  three may reach (§5d rule 28). It knows nothing of who reports into it:
+  `atomos-test-world` maps the daemons' answer words onto its verdicts.
 - `atomos-kernel-modules` depends on `atomos-elf` alone, which finds a
   module's `.modinfo` among its sections. Both sides read the kernel's
   modules (§5d rule 28): PID 1 loads the drivers of the disks and its own
@@ -4310,7 +4329,11 @@ inherited from the workspace, each by the crate it is:
   whatever crate between, is held by the `deps` stage's rule C-CRATES-4,
   the driver's closure: the crates a build of `atomos-xtask` links, read
   from the manifests, are the crates decision 0200's table lists for it,
-  from its row through every row it reaches. The program runs in the
+  from its row through every row it reaches. And since every stage 1 builds
+  the driver, the `deps` stage's graph holds that it binds no library of
+  the machine: no package Cargo resolves beneath `atomos-xtask`, of the
+  workspace or of crates.io, says `links` in its manifest. The program
+  runs in the
   repository, or copied
   into a test guest to record a trace there, never on a machine atomos
   builds.
@@ -4357,16 +4380,6 @@ inherited from the workspace, each by the crate it is:
   test of a project's run (decision 0277 §6). It is a check, as
   `atomos-cyclonedx` is, and the direction table names it on no crate's
   line.
-- `atomos-suite-report` depends on `atomos-xml`, the one XML reader a
-  JUnit report is read by, on `atomos-yaml`, which reads a TAP test
-  point's YAML block, and on `atomos-json`, the one JSON reader its CTRF
-  is read by (roadmap M3.104), and on nothing else of this project.
-  `atomos-testd` reads with it the report a person's
-  own suite wrote, each case said as a result of its own (decision 0277
-  §5). It is the product's reader of people's reports, inside a test
-  machine, and kept apart from `atomos-report-oracles`, the check of
-  atomos's own reports, which holds them to their specifications strictly
-  where a consumer reads what it needs.
 - `atomos-example-operation` depends on nothing of this project: how
   each example that builds only with an administrator is operated to its
   first build (roadmap M15.116) -- the data, and the one loop that answers

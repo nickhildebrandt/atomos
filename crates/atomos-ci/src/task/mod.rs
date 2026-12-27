@@ -120,9 +120,9 @@
 //!   by `atomos-sysroot-check`, the program on the sysroot's own crate
 //!   ([`crate::sysroot`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin` and
-//!   `rust ...` -- handed to `atomos-manual-build`, which links the product
-//!   the driver does not.
+//!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`,
+//!   `rust ...` and `claims ...` -- handed to `atomos-manual-build`, which
+//!   links the product and the decoders the driver does not.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -205,7 +205,6 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "rerun" => crate::verdict::rerun::main(rest),
         crate::verdict::program::TASK => crate::verdict::program::main(rest),
         "recipes" => crate::recipes::main(rest),
-        "claims" => crate::claims::main(rest),
         JOB => job(rest),
         "gating" => gating(rest),
         "deadlines" => deadlines(rest),
@@ -238,7 +237,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "binding" => crate::binding::task(rest),
         "sysroot" if rest == ["check"] => handed(&crate::sysroot::checking(Path::new("."))),
         "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
-        | "sysroot" | "rust" => manual(&arguments),
+        | "sysroot" | "rust" | "claims" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
             ExitCode::SUCCESS
@@ -278,6 +277,7 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 claims counted <records> <ran>\n\
     \x20                    the claims a run's machine tests judged, counted by kind, and\n\
     \x20                    each test whose record does not keep its machines' answers named\n\
+    \x20                    (atomos-manual-build)\n\
     \x20 job <stage>/<name> [<argument>...]\n\
     \x20                    a job of the driver's own work, as a run starts it: the rules,\n\
     \x20                    the commit messages, the secrets, the style, the replay, deps,\n\
@@ -1819,10 +1819,6 @@ fn placing(directory: &Path) -> [(String, String); 2] {
     ]
 }
 
-/// The record a test of a run keeps: its own timeline, in the directory of
-/// the run's records named after the test (atomos-testkit's evidence).
-pub(crate) const RECORDED: &str = "timeline.json";
-
 /// `cargo xtask job <stage>/<name> [<argument>...]`: the driver's own work
 /// of the job a run's plan names so ([`crate::plan::own`]), handed what its
 /// stage was handed, in the repository the working directory is in, what
@@ -2490,9 +2486,9 @@ fn setup(arguments: &[String]) -> ExitCode {
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...`, `pdf-lab ...`, `compliance ...` and `sysroot lay|pin`,
-/// handed to their program in the product's own debug profile, beside the
-/// crates it links.
+/// `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`,
+/// `rust ...` and `claims ...`, handed to their program in the product's
+/// own debug profile, beside the crates it links.
 fn manual(arguments: &[String]) -> ExitCode {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     handed(&crate::sysroot::handed(Path::new("."), &arguments))

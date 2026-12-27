@@ -65,11 +65,11 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-frametrace`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-secret-patterns`, `atomos-syscall-process`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-cargo`, `atomos-conformance`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-record`, `atomos-toolchain-file`, `atomos-tsv`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-cargo` | Cargo's files read -- a manifest, the lock, the resolved features, Cargo's configuration (amendment of 2026-12-24), on the one reading of TOML (amendment of 2026-12-25) -- the resolved features written (FNV-1a moved to `atomos-crc`, amendment of 2026-12-26) | `atomos-crc`, `atomos-json`, `atomos-tsv`; `thiserror`, `toml` |
 | `atomos-syscall-process` | a process's own system calls, moved beneath `atomos-syscall`, named by each caller there: the error number, signals noted and sent, process groups, `waitid`, the subreaper, the parent's death signal, the mask, the terminal, and `openat2` (amendment of 2026-12-23); the XDG Base Directory places moved to `atomos-directories` (amendment of 2026-12-27) | `libc`, `bitflags`, `thiserror` |
 | `atomos-error` | `said`: an error said whole (§5d rule 39), named there by every caller; what kind a JSON parser's fault is, its feature of 2026-12-26, said by `atomos-json`'s own error since the amendment of 2026-12-27 (block jsonadopt) | nothing |
-| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-ecmascript-pattern`, `atomos-error`, `atomos-namespace`, `atomos-openapi`, `atomos-xml`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
+| `atomos-conformance` | the repository's rules as pure functions over the tree a commit holds, read from the syntax tree, each with breakers and passers a registry test holds | `atomos-cargo`, `atomos-ecmascript-pattern`, `atomos-error`, `atomos-namespace`, `atomos-openapi`, `atomos-roadmap`, `atomos-xml`; `jiff`, `proc-macro2`, `pulldown-cmark`, `regex`, `syn`, `thiserror`, `toml`, `unicode-normalization` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics` |
 | `atomos-compositor-interface` | the compositor's frame records, their fields, their reader and their writer, one JSON object a line, which the fluidity harness reads them by ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-json`; `serde`, `thiserror` |
 | `atomos-debian` | Debian's own formats, read once: dpkg's status among them, which the host's tools are read from ([decision 0273](0273-debian-s-formats-read-once.md)) | `thiserror` |
@@ -77,6 +77,8 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-elf` | the one reader of ELF files, by which the setup asks whether a program it needs static names a loader | `atomos-json`; `thiserror` |
 | `atomos-directories` | a person's directories, read once: the XDG Base Directory places and the user directories of `user-dirs.dirs` (amendment of 2026-12-27; roadmap M22.621) | `thiserror` |
 | `atomos-crc` | the one CRC-32 and the one FNV-1a, its 64 bits and its 128, which the resolved features' inputs are hashed by (amendment of 2026-12-26) | nothing |
+| `atomos-diff` | the difference of two sequences, once for the workspace ([decision 0387](0387-one-difference-of-sequences-atomos-diff.md)): a longest common subsequence and two texts' difference in the unified format | nothing |
+| `atomos-statistics` | the statistics every measurement is judged in, defined once ([decision 0343](0343-the-statistics-of-every-measurement.md)): a sample, its quantile, its spread and the shift between two versions | `thiserror` |
 | `atomos-tsv` | tab-separated values, read once: a table's form, the columns its reader declares once, its rows read and written by it, and the repository's lists' declaration and rows (amendment of 2026-12-26) | `thiserror` |
 | `atomos-output` | how every tool shows what it does and asks (§6b): the route, its steps, the log and the summary | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror`, `tracing`, `tracing-subscriber` |
 | `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | nothing |
@@ -91,6 +93,11 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-json` | JSON read and written through serde, adopted from serde_json (roadmap M3.104): a value, its reader and writer, and RFC 8785's canonical form | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | nothing |
 | `atomos-terminal-text` | another's text escaped for a terminal, and its columns (REQ-OUT-1 to 3) | nothing |
+| `atomos-test-record` | the one record of a claim's verdict for every runner, its vocabulary and every form it is written in, which the driver reads the hardware harness's lines and a QEMU test's evidence by (decisions 0263 and 0277 §6, amended 2026-12-26) | `atomos-json`, `atomos-namespace`, `atomos-xml`, `atomos-yaml`; `jiff`, `serde`, `thiserror` |
+| `atomos-example-operation` | how each example that builds only with an administrator is operated to its first build: the writes its administrator makes and the one loop that answers atomos's refusals by them, which the bench operates its copies by (roadmap M15.116) | `thiserror` |
+| `atomos-programs` | atomos's own programs, each declared once with its crate: the one table, from which `cargo xtask release programs` takes the set a release builds together ([decision 0318](0318-one-build-for-every-image.md)) | `atomos-namespace` |
+| `atomos-synthetic` | the synthetic heavy user project, which the bench writes and measures ([decision 0279](0279-the-rules-and-checks-of-the-test-strategy.md) section 4) | nothing |
+| `atomos-roadmap` | the roadmap's rows, read once: by their id, line, part and Done, for every rule that reads the roadmap (REQ-CI-6096) | `jiff` |
 | `atomos-manual-build` | the manual, the desktop's tree, the website and the oracles' packages, which link the product: today's `manual`, `desktop`, `site` and `oracles` | as `atomos-xtask` did |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
@@ -115,6 +122,37 @@ with (`atomos-xml`, `atomos-yaml`, `atomos-openapi`,
 `atomos-ecmascript-pattern`) and atomos's namespace (`atomos-conformance`),
 and the escape of another's text for a terminal (`atomos-output`). Each
 depends on nothing of the product's programs.
+*Amended 2026-12-27 (block testrecord, folded onto line P; the
+coordinator's ruling of that day):* the one record of a claim's verdict,
+`atomos-test-record`, is the driver's too: it reads the hardware harness's
+lines and a QEMU test's evidence by it. The record depends on atomos's
+namespace, its one YAML writer and the tree's one calendar (`jiff`, which
+the driver links already) alone and knows nothing of who reports
+into it -- the test
+daemons' answer words are mapped onto its verdicts on the answer line's
+side, in `atomos-test-world` -- so that the driver does not reach the
+decoders a world is unpacked with. Every stage 1 builds the driver, so it
+links no library of the machine: no package of its graph as Cargo
+resolves it, of the workspace or of crates.io, says `links` in its
+manifest, which the `deps` stage's graph refuses. Cargo's `links` is the
+mark, not a `-sys` name: `linux-raw-sys`, which `tempfile` reaches
+through `rustix`, makes raw system calls and binds no library, and
+`windows-sys` is built for no machine of ours.
+*Amended 2026-12-28 (train P folded onto line B; the closure rule,
+C-CRATES-4):* the leaves the driver came to link on line B are named, each a row of its own: how the
+examples that build only with an administrator are operated
+(`atomos-example-operation`), the one table of atomos's programs
+(`atomos-programs`) and the synthetic heavy user project
+(`atomos-synthetic`), which the bench and the release's programs take (the
+CI's driver), and the roadmap's one reader (`atomos-conformance`). Each
+depends on nothing of the product's programs, and none says `links`. The
+claims a run's machine tests judged (`cargo xtask claims counted`, roadmap
+M0.268) are counted by `atomos-manual-build`, which the driver hands the
+job to as it hands the tasks that link the product: a record's lines are
+unpacked by the workspace's one bounded decoder, `atomos-archive-decoder`,
+which links Debian's compression libraries, and the answer line is read by
+`atomos-test-world`, which links that decoder, so that neither is the
+driver's.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts
