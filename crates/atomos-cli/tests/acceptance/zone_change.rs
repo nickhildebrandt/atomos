@@ -15,6 +15,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::alarms::CALL;
 use super::desktop::{as_ada, as_ada_until};
+use super::desktop_apps::activations;
 use super::desktop_shell::said_in_the_journal_of;
 use super::pooled::as_root;
 
@@ -93,7 +94,8 @@ pub(crate) fn a_change_of_zone_is_followed(port: u16, key: &Path, root: &Path) {
         &format!(
             "{CALL} SetAlarm 'a{{sv}}' 9 id s {id} name s Zone hour x 7 minute x 0 \
              days ax 7 1 2 3 4 5 6 7 state s ready snooze-minutes x 5 ring-minutes x 5 \
-             sound s beep-beep && systemctl --user start {clocks}"
+             sound s beep-beep && {}",
+            activations(&[atomos_config::schema::desktop::CLOCKS])
         ),
         "the alarm could not be set, or the Clocks not opened",
     );
