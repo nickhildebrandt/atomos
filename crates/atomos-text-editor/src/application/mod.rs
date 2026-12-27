@@ -58,6 +58,7 @@ pub static PROGRAM: Program = Program {
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
     window_state: WindowState::Session,
+    command_line: &atomos_text_editor_model::command_line::COMMAND_LINE,
 };
 
 /// GNOME Text Editor 51.0's developers, designers and documenters, as its

@@ -21,7 +21,9 @@
 //! and beside them what upstream decides in its widgets: the [`zoom`]'s
 //! steps, whether a [`paste`] is shown before it runs, the
 //! [`quoting`] that makes a dropped file safe text for the shell, the
-//! [`search`] pattern of the text typed, and the [`command_line`]'s command.
+//! [`search`] pattern of the text typed, and what the program is started
+//! with: its [`command_line`] -- its tree, the terminal a start asks for,
+//! and the command taken off before GLib reads the rest.
 //!
 //! The [`interface`] of the host's service, which starts a terminal's shell
 //! outside the app's sandbox, is named here too, so that the service and
