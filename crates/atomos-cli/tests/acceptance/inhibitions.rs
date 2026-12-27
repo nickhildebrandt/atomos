@@ -14,12 +14,13 @@
 //! Text Editor's own rule (upstream's `editor_window_update_inhibit`),
 //! which holds the session's end off while a page is modified.
 //!
-//! logind's half -- each inhibition held there as a `block` inhibitor,
-//! read in `ListInhibitors` -- is not claimed yet: logind asks polkit
-//! before it hands a process other than root a `block` inhibitor, and no
-//! image has polkit's daemon until atomos's own polkit is built (the
-//! owner, 2026-12-22, D-20261222-2233), so logind refuses each one, which
-//! the session manager says in the journal.
+//! logind's half: each inhibition held there as a `block` inhibitor, read
+//! in `ListInhibitors`. logind asks polkit before it hands a process other
+//! than root an inhibitor, and atomos's own authority answers it (roadmap
+//! M4.125): the session manager, a unit in the person's account slice,
+//! stands in the active session and holds its inhibitors (the coordinator,
+//! 2026-12-27). The compositor's `delay` of sleep is not claimed: no program
+//! takes it on this base (`Logind::inhibit_sleep` has no caller yet).
 
 use std::io::BufRead as _;
 use std::path::Path;
@@ -308,7 +309,24 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
         );
     }
     assert!(end_held(port, key), "the session's end is not held off");
-    println!("{}", said_by_both(port, key, root));
+    let both = said_by_both(port, key, root);
+    println!("{both}");
+    // logind holds it too, a `block` of shutdown in the editor's name:
+    // atomos's authority let the session manager hold it (the coordinator,
+    // 2026-12-27).
+    let holding = format!(" of {EDITOR} (");
+    assert!(
+        manager_entries(port, root, &SESSION_INHIBITION_HELD)
+            .iter()
+            .any(|text| text.contains(&holding) && text.contains("): held at logind as shutdown")),
+        "the session manager holds no inhibitor at logind:\n{}",
+        said_by_both(port, key, root)
+    );
+    // Its `ListInhibitors`, as she read it in `both`.
+    assert!(
+        both.contains(&format!("\"shutdown\" \"{EDITOR}\"")) && both.contains("\"block\""),
+        "logind holds no block of shutdown for {EDITOR}: {both}"
+    );
     let holders = holders(port, key);
     assert!(
         holders
