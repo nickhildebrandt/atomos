@@ -685,7 +685,7 @@ pub const PRINTD: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };
@@ -703,7 +703,7 @@ pub const RADIUSD: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: true,
+    carried: false,
     tested_on_machines: false,
     profile: "release",
 };
