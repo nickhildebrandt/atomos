@@ -29,7 +29,7 @@
 //! two rules meet here, or in the registry when their lists are joined, and
 //! no number is claimed beforehand.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax::{has_extension, is_rust};
 use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Rule, Set, Tree, registry};
@@ -39,7 +39,7 @@ const ID: &str = "C-RULES-1";
 
 /// The books that number their rules by the bold lead of each rule's
 /// bullet: the configuration's rulebook.
-const NUMBERED: &[&str] = &["docs/schema/rules.md"];
+pub(crate) const NUMBERED: &[&str] = &["docs/schema/rules.md"];
 
 /// The decisions' records, which keep the words they were accepted with.
 const RECORDS: &str = "docs/decisions/";
@@ -202,6 +202,16 @@ fn defined(path: &str, text: &str) -> (BTreeMap<String, usize>, Vec<Finding>) {
         }));
     }
     (ids, findings)
+}
+
+/// The ids the numbered books of `tree` define: what the registry reads of
+/// them ([`registry::Books`]).
+pub(crate) fn numbered(tree: &Tree) -> BTreeSet<String> {
+    NUMBERED
+        .iter()
+        .filter_map(|book| tree.file(book))
+        .flat_map(|bytes| defined("", &String::from_utf8_lossy(bytes)).0.into_keys())
+        .collect()
 }
 
 /// A finding of the rule.

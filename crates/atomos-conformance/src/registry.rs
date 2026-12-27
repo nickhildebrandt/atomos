@@ -35,7 +35,7 @@
 //! holds that list to them when it compiles: a rule whose id is out of
 //! form, or one an earlier entry has, is no rule the build makes.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{CHANGE_RULES, RULES, Tree};
 
@@ -97,11 +97,64 @@ pub fn registered(id: &str) -> bool {
     IDS.contains(&id)
 }
 
+/// What a book of the registry defines an id as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Defined {
+    /// A requirement of the specification in force, met or not yet.
+    InForce,
+    /// A requirement of the specification that is superseded.
+    Superseded,
+    /// A rule: one of the registry's lists ([`IDS`]), or one a numbered
+    /// book writes beside itself ([`crate::rule_ids::NUMBERED`]).
+    Rule,
+}
+
+/// The ids the registry's books define in a tree, as the registry reads
+/// them: the specification's requirements, through its one reader
+/// ([`crate::specification::requirements`]); the rules of [`IDS`]; and the
+/// rules of the numbered books. A book the registry does not read yet --
+/// the standards' table, the desktop's rulebook, the command line's and the
+/// API's standards -- defines nothing here until it does
+/// (01-standardsregistry2).
+pub(crate) struct Books {
+    /// Each requirement's id, and whether it is in force: the first row of
+    /// its id.
+    requirements: BTreeMap<String, bool>,
+    /// The ids the numbered books define.
+    numbered: BTreeSet<String>,
+}
+
+impl Books {
+    /// The books of `tree`.
+    pub(crate) fn of(tree: &Tree) -> Self {
+        let mut requirements = BTreeMap::new();
+        for requirement in crate::specification::requirements(tree) {
+            requirements
+                .entry(requirement.id)
+                .or_insert(requirement.in_force);
+        }
+        Books {
+            requirements,
+            numbered: crate::rule_ids::numbered(tree),
+        }
+    }
+
+    /// What the books define `id` as; none where no book defines it.
+    pub(crate) fn defines(&self, id: &str) -> Option<Defined> {
+        match self.requirements.get(id) {
+            Some(true) => Some(Defined::InForce),
+            Some(false) => Some(Defined::Superseded),
+            None => (registered(id) || self.numbered.contains(id)).then_some(Defined::Rule),
+        }
+    }
+}
+
 /// What every rule of this crate says it verifies beside its own id
 /// ([`crate::Rule::verifies`], [`crate::ChangeRule::verifies`]) that names
 /// nothing: neither a requirement in force on a page of
-/// `docs/specification/` in `tree` nor an id of the registry. Each is said
-/// as the rule's id and the id it names, in the registry's order.
+/// `docs/specification/` in `tree` nor a rule of the registry's books --
+/// the registered rules and the numbered books. Each is said as the rule's
+/// id and the id it names, in the registry's order.
 #[must_use]
 pub fn unknown_verified(tree: &Tree) -> Vec<(&'static str, &'static str)> {
     unknown(
@@ -119,14 +172,12 @@ fn unknown(
     rules: impl Iterator<Item = (&'static str, &'static [&'static str])>,
     tree: &Tree,
 ) -> Vec<(&'static str, &'static str)> {
-    let in_force: BTreeSet<String> = crate::specification::requirements(tree)
-        .into_iter()
-        .filter(|requirement| requirement.in_force)
-        .map(|requirement| requirement.id)
-        .collect();
+    let books = Books::of(tree);
     rules
         .flat_map(|(id, verifies)| verifies.iter().map(move |named| (id, *named)))
-        .filter(|(_, named)| !in_force.contains(*named) && !registered(named))
+        .filter(|(_, named)| {
+            !matches!(books.defines(named), Some(Defined::InForce | Defined::Rule))
+        })
         .collect()
 }
 
@@ -368,13 +419,14 @@ mod tests {
         assert_eq!(IDS.to_vec(), expected);
         let stated = IDS.len() - STATED.len();
         assert_eq!(
-            IDS[stated - 5..stated],
+            IDS[stated - 6..stated],
             [
                 "C-LISTS-1",
                 "C-LISTS-2",
                 "C-MAKESHIFT-1",
                 "C-QUARANTINE-1",
-                "C-QUARANTINE-2"
+                "C-QUARANTINE-2",
+                "C-TRACE-3"
             ]
         );
         assert_eq!(IDS[stated], "C-COMPOSITION-1");

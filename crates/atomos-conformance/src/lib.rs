@@ -108,6 +108,7 @@ mod temporary_code;
 mod test_code;
 mod testing;
 pub mod trace;
+mod traceability;
 mod transient;
 mod unsafety;
 mod window_waits;
@@ -520,8 +521,9 @@ pub enum Set {
     /// the hardening of the units atomos writes, and the rules of the licence
     /// headers, the processor level, the language, the data's places and the
     /// desktop's apps, a float drawn in a property test the one way, a
-    /// window test's waits through the kit, the accuracy statement, and
-    /// every property test's failing cases kept beside it.
+    /// window test's waits through the kit, the accuracy statement,
+    /// every property test's failing cases kept beside it, and every test
+    /// traced and every requirement verified by its techniques.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -710,6 +712,8 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
     rule_ids::RULE,
+    traceability::TESTS,
+    traceability::REQUIREMENTS,
 ];
 
 // Every rule's id, of both lists, in decision 0279's grammar, and none an
@@ -979,6 +983,8 @@ mod tests {
         "C-CODE-44",
         "C-GENERATED-1",
         "C-RULES-1",
+        "C-TRACE-1",
+        "C-TRACE-2",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.

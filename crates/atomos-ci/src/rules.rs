@@ -850,7 +850,8 @@ mod tests {
         ),
         (
             "crates/atomos-modules/tests/golden.rs",
-            "#[test]\nfn each_module_writes_its_cases() {\n    let _ = \"time\";\n}\n",
+            "/// Each module writes its cases.\n///\n/// Verifies: C-MODULES-2.\n\
+             #[test]\nfn each_module_writes_its_cases() {\n    let _ = \"time\";\n}\n",
         ),
         ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),
         (
