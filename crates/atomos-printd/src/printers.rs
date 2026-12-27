@@ -22,7 +22,7 @@ use atomos_ipp::dnssd::{self, Advertised};
 use atomos_ipp::printer::Description;
 use atomos_mdns::browse::{Instance, Unasked};
 
-use crate::directory::Entry;
+use crate::directory::{Entry, Transport};
 
 /// The document format the service takes and sends on.
 pub const PDF: &str = "application/pdf";
@@ -156,8 +156,68 @@ impl Standing {
     }
 }
 
-/// The printer `entry` names among `advertised` -- the printers a browse
-/// found, at the addresses admitted -- by its UUID.
+/// How long the machine's resolver is given to name a printer: the C
+/// library's own bound of one question (resolv.conf(5): a timeout of five
+/// seconds, asked twice), within which `atomos-https` asks again where the
+/// failure is temporary -- so that a lost question never holds a printer's
+/// standing longer than the name took before.
+pub const LOOKED_UP_WITHIN: Duration = Duration::from_secs(10);
+
+/// The address `entry` is reached at: its URI's address, or the first of
+/// those its name resolves to now that `admits` takes -- the machine's
+/// resolver asked as `atomos_https::socket_addresses` asks it, within
+/// [`LOOKED_UP_WITHIN`] -- as `atomos_mdns::admission::reachable` chooses;
+/// or how it stands where there is none.
+///
+/// # Errors
+///
+/// [`Standing::Unreachable`] where its name could not be resolved in time,
+/// and [`Standing::Unadmitted`] where no address it led to is admitted.
+pub fn reached(entry: &Entry, admits: &dyn Fn(IpAddr) -> bool) -> Result<IpAddr, Standing> {
+    reached_within(entry, admits, LOOKED_UP_WITHIN)
+}
+
+/// [`reached`], its name looked up within `within`.
+fn reached_within(
+    entry: &Entry,
+    admits: &dyn Fn(IpAddr) -> bool,
+    within: Duration,
+) -> Result<IpAddr, Standing> {
+    let Transport::Ipps(uri) = &entry.transport;
+    let addresses: Vec<IpAddr> = match uri.host() {
+        Host::Address(address) => vec![*address],
+        Host::Name(name) => atomos_https::socket_addresses(name.as_str(), uri.port(), Some(within))
+            .map_err(|error| {
+                Standing::Unreachable(format!(
+                    "its name {name} could not be resolved: {}",
+                    atomos_error::said(&error)
+                ))
+            })?
+            .into_iter()
+            .map(|address| address.ip())
+            .collect(),
+    };
+    atomos_mdns::admission::reachable(&addresses, admits).ok_or(Standing::Unadmitted {
+        printer: entry.name.clone(),
+        addresses,
+    })
+}
+
+/// The client of the printer `entry`, at the address [`reached`] took,
+/// taking it by the key `entry` confirms for it and by nothing else.
+///
+/// # Errors
+///
+/// How it stands where it is reached at no address: [`reached`]'s.
+pub fn client(entry: &Entry, admits: &dyn Fn(IpAddr) -> bool) -> Result<Printer, Standing> {
+    let address = reached(entry, admits)?;
+    let Transport::Ipps(uri) = &entry.transport;
+    let client = atomos_https::Client::for_device(atomos_https::policy::PRINTER, Some(entry.key));
+    Ok(Printer::at(client, uri, address))
+}
+
+/// How `entry` stands now: reached where `admits` takes, and asked over
+/// IPPS what it is, for `account`.
 #[must_use]
 pub fn advertised_as<'a>(entry: &Entry, advertised: &'a [Advertised]) -> Option<&'a Advertised> {
     advertised
@@ -224,8 +284,8 @@ mod tests {
     use atomos_ipp::client::Error;
     use atomos_ipp::dnssd::Advertised;
 
-    use super::{Discovery, Network, Standing, advertised_as, client, refused, standing};
-    use crate::directory::Entry;
+    use super::{Standing, client, reached, reached_within, refused, standing};
+    use crate::directory::{Entry, Transport};
 
     /// The office printer of the directory.
     fn entry() -> Entry {
@@ -283,13 +343,87 @@ mod tests {
             standing(&entry(), Some(&plain), "alice"),
             Standing::Unencrypted
         );
-        assert!(matches!(
-            client(&entry(), &plain),
-            Err(Error::Unencrypted { .. })
-        ));
-        // An error of no device's refusal is the printer's being out of
-        // reach, said.
-        let standing = refused(&Error::Truncated);
+        assert_eq!(
+            reached(&entry("ipps://[fd00::20]/ipp/print"), &admits),
+            Ok(IpAddr::V6(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 0x20)))
+        );
+    }
+
+    /// Verifies: M12.75 and the coordinator's condition of 2026-12-24 (a
+    /// name that leads only to this machine's own addresses is never
+    /// connected to, and the person reads where it led). Technique: use
+    /// case -- `localhost`, which the C library's resolver answers from
+    /// the hosts file alone. Oracle: the loopback's addresses.
+    #[test]
+    fn a_name_that_leads_only_to_this_machine_is_refused_saying_where() {
+        let printer = entry("ipps://localhost:631/ipp/print");
+        let Err(Standing::Unadmitted {
+            printer: named,
+            addresses,
+        }) = reached(&printer, &admits)
+        else {
+            panic!("localhost is refused");
+        };
+        assert_eq!(named, "office");
+        let loopbacks = [Ipv4Addr::LOCALHOST.into(), Ipv6Addr::LOCALHOST.into()];
+        assert!(
+            addresses.iter().any(|address| loopbacks.contains(address)),
+            "{addresses:?}"
+        );
+        assert!(addresses.iter().all(IpAddr::is_loopback), "{addresses:?}");
+        // The test's own admission takes the loopback: the one seam.
+        let loopback = |address: IpAddr| address.is_loopback();
+        assert!(reached(&printer, &loopback).is_ok_and(|address| address.is_loopback()));
+    }
+
+    /// Verifies: decision 0249 as amended 2026-12-24 (a printer named by a
+    /// name is reached at what the name resolves to when it is asked; a
+    /// name that resolves to nothing is the printer's being out of reach
+    /// for now, said with the name, and no refusal). Technique: use case --
+    /// a name under `.invalid`, which RFC 6761 section 6.4 reserves never
+    /// to resolve. Oracle: the standing and what it says.
+    #[test]
+    fn a_name_that_resolves_to_nothing_stands_out_of_reach_saying_the_name() {
+        let printer = entry("ipps://printer.invalid/ipp/print");
+        let Err(standing) = reached(&printer, &admits) else {
+            panic!("printer.invalid is reached");
+        };
+        assert!(!standing.is_refusal(), "{standing:?}");
+        let said = standing.hindrance().expect("a hindrance");
+        assert!(
+            said.starts_with(
+                "the printer could not be asked: its name printer.invalid could not be resolved: "
+            ),
+            "{said}"
+        );
+    }
+
+    /// Verifies: brief 03-dnsonce2 item 7 (every lookup under its caller's
+    /// deadline): a name the resolver has not named by the bound stands out
+    /// of reach, saying the bound, rather than waiting on. Technique:
+    /// boundary value -- a bound of nothing, which has passed before the
+    /// resolver is asked. Oracle: `atomos_https::Overdue`'s words.
+    #[test]
+    fn a_name_not_resolved_within_the_bound_stands_out_of_reach_saying_so() {
+        let printer = entry("ipps://printer.example/ipp/print");
+        let Err(standing) = reached_within(&printer, &admits, std::time::Duration::ZERO) else {
+            panic!("reached with no time to look its name up");
+        };
+        let said = standing.hindrance().expect("a hindrance");
+        assert!(
+            said.contains("the machine's resolver gave no answer within 0ns"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: decision 0249 (a printer that shows another key is named
+    /// in what the person reads; an error of no device's refusal is the
+    /// printer's being out of reach, said). Technique: equivalence
+    /// partitioning. Oracle: the standings.
+    #[test]
+    fn a_printer_out_of_reach_is_said_so_and_a_changed_key_names_it() {
+        let printer = entry("ipps://10.231.0.20/ipp/print");
+        let standing = refused(&printer, &Error::Truncated);
         assert!(
             matches!(&standing, Standing::Unreachable(_)),
             "{standing:?}"

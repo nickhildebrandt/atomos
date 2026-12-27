@@ -1332,13 +1332,7 @@ fn rotation(entry: &str, rotations: &Rotations) -> String {
                 remaining administrator's computer"
             .to_owned();
     }
-    if let Some(machine) = entry.strip_prefix("passphrase_") {
-        return format!(
-            "{machine}'s own passphrase, which the machine opens its vault with: kept, and made \
-             anew when {machine} is installed anew"
-        );
-    }
-    if atomos_brake::kept::is_name(entry, atomos_brake::kept::NAME) {
+    if atomos_dns::name::is_name(entry, atomos_brake::kept::NAME) {
         return format!(
             "put in by a person: change it where it is used, then `atomos vault set {entry}`"
         );

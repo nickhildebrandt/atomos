@@ -275,7 +275,19 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
         panic!("{refused:?}");
     };
     assert!(
-        breaks.contains("'    local-data: \"intranet.example.org. A 192.168.50.5\"'"),
+        breaks.contains("'    local-data: \"intranet.example.org. 3600 IN A 192.168.50.5\"'"),
+        "{breaks}"
+    );
+    // A name not to resolve at all: told it is at one of TEST-NET-1's.
+    let nowhere = outside_claim(
+        "  - name: g\n    resolves: gone.example.org\n    from: lan\n    holds: false\n",
+        "g",
+    );
+    let Breaker::Commands { breaks, .. } = &nowhere.breaker else {
+        panic!("{nowhere:?}");
+    };
+    assert!(
+        breaks.contains("'    local-data: \"gone.example.org. 3600 IN A 192.0.2.53\"'"),
         "{breaks}"
     );
 }

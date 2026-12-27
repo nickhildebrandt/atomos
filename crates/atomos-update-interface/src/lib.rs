@@ -18,20 +18,12 @@
 
 #![forbid(unsafe_code)]
 
-/// `name`, where it is a name of the project's -- lowercase letters, digits
-/// and hyphens, a letter first, no hyphen last, 63 at most.
+/// `name`, where it is a name of the project's: one DNS label by the
+/// project's one name rule ([`atomos_dns::name::is_name`], decision 0271),
+/// held here for the updater and `atomos-rollout` alike.
 #[must_use]
 pub fn well_named(name: &str) -> Option<String> {
-    let well_formed = name
-        .bytes()
-        .next()
-        .is_some_and(|byte| byte.is_ascii_lowercase())
-        && name.len() <= 63
-        && !name.ends_with('-')
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    well_formed.then(|| name.to_owned())
+    atomos_dns::name::is_name(name, atomos_dns::name::LONGEST_LABEL).then(|| name.to_owned())
 }
 
 /// Whether `text` is a version as a build writes one, in small letters:

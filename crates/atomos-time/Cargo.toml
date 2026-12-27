@@ -38,6 +38,9 @@ atomos-cryptography = { workspace = true }
 # DNS's wire format, read and written once (decision 0271): the query for
 # a server's addresses and the resolver's answer.
 atomos-dns = { workspace = true }
+# One bounded exchange with one resolver: over UDP, over TCP where the
+# answer comes truncated, the answer held to the query.
+atomos-dns-exchange = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # A line for the journal (§5d rule 27), and the journal's files read for

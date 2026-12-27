@@ -91,11 +91,12 @@ pub fn url_at(url: &str) -> Option<(String, u16, String)> {
 }
 
 /// Where `rfc2136`'s zone's primary server is reached: its host, in lower
-/// case, and its port, DNS over TLS's ([`super::dns::TLS_PORT`]) where it
-/// names none.
+/// case, and its port -- where it names none, DNS over TLS's
+/// ([`atomos_dns::TLS_PORT`], RFC 7858 section 3.1): an update goes over
+/// TLS alone, its server proved by the name the block gives it.
 #[must_use]
 pub fn primary_at(server: &str) -> Option<(String, u16)> {
-    host_and_port(server, super::dns::TLS_PORT)
+    host_and_port(server, atomos_dns::TLS_PORT)
 }
 
 /// A host and a port after a colon, `default` where there is none.
@@ -580,7 +581,7 @@ fn server(written: &str) -> bool {
         Some((host, port))
             if port
                 .parse::<u16>()
-                .is_ok_and(|port| port > 0 && port != super::dns::CLEAR_PORT) =>
+                .is_ok_and(|port| port > 0 && port != atomos_dns::PORT) =>
         {
             host
         }

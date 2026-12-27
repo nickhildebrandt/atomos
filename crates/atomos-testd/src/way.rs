@@ -13,14 +13,6 @@ use std::time::Duration;
 /// How long the world is given to answer.
 const PATIENCE: Duration = Duration::from_secs(2);
 
-/// What asks the kernel the route to an address, the address after it.
-const ROUTE: &[&str] = &["ip", "-4", "-o", "route", "get"];
-
-/// The port the world's resolver takes a connection on: DNS over TCP (RFC
-/// 7766), which it serves at every address it stands at, asked over TLS or
-/// not.
-const RESOLVER: u16 = 53;
-
 /// Say which way out `address` is reached by, on the daemon's line: `TESTD
 /// way <address> <device>`, and why after a tab where the world's resolver
 /// there did not answer by it.
@@ -29,10 +21,15 @@ const RESOLVER: u16 = 53;
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn tell(address: Ipv4Addr) {
-    println!(
-        "{}",
-        line(address, &out(ROUTE, SocketAddrV4::new(address, RESOLVER)))
-    );
+    crate::said::line(&said(address));
+}
+
+/// What [`tell`] says of `address`: the way it was found to go.
+fn said(address: Ipv4Addr) -> String {
+    // The world's resolver takes a connection on DNS's port: DNS over TCP
+    // (RFC 7766), which it serves at every address it stands at, asked over
+    // TLS or not.
+    line(address, &out(SocketAddrV4::new(address, atomos_dns::PORT)))
 }
 
 /// The line [`tell`] says of `address` and the way it was found to go.
@@ -168,7 +165,7 @@ mod tests {
         let impatient = super::answered(at, Duration::ZERO);
         assert!(impatient.is_err(), "{impatient:?}");
         let everybody = super::answered(
-            SocketAddrV4::new(Ipv4Addr::BROADCAST, super::RESOLVER),
+            SocketAddrV4::new(Ipv4Addr::BROADCAST, atomos_dns::PORT),
             super::PATIENCE,
         );
         assert!(
