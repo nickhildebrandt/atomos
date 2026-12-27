@@ -38,7 +38,7 @@ one of them.
 | Term | Meaning |
 | --- | --- |
 | **Component** | The software whose state a migration changes: atomos's release, OpenZFS, a module's own schema. One module owns each, under one name across all modules. |
-| **Generation** | A component's state format version: one to three numbers (`13`, `1.34`, `3.5.32`), only ever rising. It is written as its upstream writes it, so `13` and `13.0` are two generations, and a component keeps to one spelling. |
+| **Generation** | A component's state format version: one to three numbers (`13`, `1.34`, `3.5.32`), only ever rising. It is written as its upstream writes it, so `13` and `13.0` are two generations, and a component keeps to one spelling. It is read by the component's carrier, the one reader (see "The generation vector"). |
 | **Scope** | Where the state lives: a unit (a machine, a pod), a consistency group (a CloudNativePG cluster, an S3 store, etcd, a VRRP pair, a service's replicas) of a stated number of members, a cluster, a site, a project. |
 | **Shape** | How the migration runs: `rolling`, unit by unit; `collective`, once for the whole group, either online or `exclusive` with every member stopped; `background`, a throttled conversion while the store serves. |
 | **Phase** | When it runs: an `expand` is compatible with the generation before and runs before or during the roll; a `contract` and a `convert` run after finalisation. |
@@ -49,7 +49,12 @@ one of them.
 
 A module declares, in Rust, through `Module::migrations`:
 
-- its **components**, each with its step rules;
+- its **components**, each with its step rules (`Component::new`, with its
+  row of `atomos_modules::generations`), where a build carries it
+  (`Component::carried_by`, see "The generation vector") and, where its
+  module pins one release of an upstream project, that release
+  (`Component::pinned`, a `Pin` naming the constant the module builds from
+  and the first generation atomos shipped);
 - the **migrations** between each component's generations, declared on the
   component they migrate, so a migration of a component nobody declared
   cannot be written;
@@ -153,10 +158,12 @@ holds what a configuration describes and may acknowledge with a reason.
 | `migration-declared-twice` | One migration, one identifier. |
 | `migration-edge-claimed-twice` | One migration of a component for each edge and phase: two expands of one edge, or two contracts, or two converts, would run in an order nobody declared. |
 | `migration-edge-refused` | No migration crosses an edge that the component's step rules refuse. |
-| `migration-edge-missing` | From every generation the migrations name, the newest one is reached; where it is not, the missing edge is named. |
+| `migration-edge-missing` | From every generation the declarations name -- those the migrations go from and to, refused ones among them, and a pinned component's first generation -- the newest one is reached; where it is not, the missing edge is named. A refused declaration that goes forward bridges its generations, so that it is its one finding. |
 | `migration-contract-without-its-expand` | A contract that names the expand it completes names one of its own component. A contract that completes no expand -- a field no longer written, taken away -- names none. |
 | `migration-contract-before-its-expand` | That expand comes at the contract's edge or an earlier one: expand, migrate, contract, as the database standard orders them (`docs/database/access.md`). |
 | `migration-application-without-its-job` | An application whose migration on start is switched off is migrated by the module's migrations of the name it gives, with its command as a `job.run` (rule 6); otherwise nothing would migrate it. |
+| `migration-shipped-generation-not-newest` | A pinned component ships the newest generation its declarations name -- the first it shipped and every generation its migrations, refused ones among them, go from and to. A raise of the pin within a generation (a patch release) is asked nothing; a raise across one is refused until the migration to it is declared, and a migration declared before the raise that ships its generation is refused too. A pinned release its carrier reads no generation from, or a pin with no carrier, is named. |
+| `migration-upstream-without-its-claim` | Every migration of a pinned component, an upstream's release, names a claim among its checks: the claim of the machine its stage-3 test runs on data of the generation before (see "Upgrade paths" below). That the claim exists, and is that test's, the rule does not see. |
 
 Some faults are not on this list because they cannot be written at all. A
 migration of a component its module does not declare cannot be written,
@@ -165,6 +172,48 @@ on start without saying how that is switched off cannot be written, because
 `Start::Migrates` requires the declaration. Cycles between generations cannot
 occur either, since every migration moves forward. The order and
 reachability over migrations are computed by atomos-graph (decision 0159).
+
+## Upgrade paths: a raise brings its migration and its test
+
+Every component follows the newest stable release of its upstream, with its
+fixes: watched, built, all of atomos tested, migrated where needed, released
+(the owner's decision D-20261224-0130-2). "Migrated where needed" is held by
+the two rules above, so that a block cannot raise a component across a
+generation alone:
+
+1. A module that pins one release of a component in its code declares it
+   with `Component::pinned` and that release -- for OpenZFS, `zfs`'s
+   `VERSION` itself, which a test of the module holds; k3s the same way once
+   its module ships it -- so that raising the pin raises the generation a
+   build ships. That generation is read from the pinned release by the
+   component's carrier, the same reading as of the installed package's
+   version, so that what the rule checks and what a machine carries are one
+   generation. Its first generation stays as written. A PostgreSQL major is no such pin: it is each cluster's, raised only by a
+   planned major upgrade and never by an atomos release (DAS-1300); and
+   etcd ships inside k3s with no pin of its own. Their carriers (M5.9,
+   M16.13) model them; the rows of the table below hold their step rules,
+   and a test plants a raise for every row at each granularity a carrier
+   reads, which the rule refuses.
+2. A patch release keeps the generation and is asked nothing.
+3. A release of another generation is refused when the registry is made --
+   by every `atomos validate`, every build, and every test that makes the
+   registry -- until the block that raises it declares the migration to it,
+   with a claim among its checks.
+4. What the rules cannot see is the block's to write and the review's to
+   hold. The migration's steps follow the upstream's own procedure: k3s one
+   minor at a time with the Kubernetes storage-version migration; `zpool`
+   features raised only after bless, the pool's `compatibility` pinned to the
+   fallback slot (M16.16). The claim is the one its stage-3 test runs on data
+   of the former release (roadmap M16.13): a machine of the former release
+   filled by the module's fixture, updated, and its data compared with the
+   same fixture read on a fresh installation of the new release; then the
+   fallback forced before bless and the data compared again. Until stage-3
+   claims have a registry (M16.13), the rule checks that a claim is named,
+   and its name against nothing.
+
+atomos's own components pin nothing: before 1.0 their
+forms break freely (see "Before 1.0"), and from 1.0 their readers read every
+earlier form.
 
 ## Step rules and mixed generations
 
@@ -554,7 +603,8 @@ as the composite; no decision chooses between them for this log yet.
 ## The canonical form
 
 `atomos_modulekit::migration::canonical::text` writes a module's
-declarations as one text: one line per fact, with hand-written text escaped.
+declarations as one text: one line per fact -- what a build ships of a
+component among them -- with hand-written text escaped.
 What is a list keeps its order (a migration's steps run in it); what is a set
 (the components, a component's migrations, the applications) is sorted by its
 text. Equal declarations give equal bytes and different declarations give
