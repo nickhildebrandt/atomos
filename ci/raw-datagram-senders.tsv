@@ -14,6 +14,7 @@ crates/atomos-compositor/src/kms/udev.rs	its tests play udev's monitor, a kernel
 crates/atomos-dyndns/src/address.rs	asks the kernel's route family for the machine's addresses, a netlink request
 crates/atomos-feeds/src/conntrack.rs	tells the kernel's conntrack family over netlink which tracked connections to forget
 crates/atomos-mdns/src/browse.rs	asks the kernel's route family for the links to browse on, a netlink request
+crates/atomos-modules/tests/ipv6.rs	its test plays the neighbour's end of a wire, raw Ethernet frames on a packet socket, and judges what the machine's firewall passes
 crates/atomos-netlink/tests/kernel.rs	its test asks the kernel over netlink, the crate's own family
 crates/atomos-network-manager/src/netlink/mod.rs	the network manager's requests to the kernel's route family, netlink
 crates/atomos-network-manager/tests/common/mod.rs	its tests load a table into nftables as nft does, a netlink batch
