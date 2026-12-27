@@ -4,15 +4,22 @@
 //! 0086): the live program judges a frame tagged with a network's VLAN, on
 //! every interface the network's frames arrive on, as the network's.
 //!
-//! A DHCP discovery tagged `vlan`, from a hardware address made up for the
-//! claim, is run once through the program the kernel runs -- the pinned
-//! one, on its live tables -- as arriving on each interface the network is
+//! A DHCP discovery tagged `vlan`, from a hardware address made up afresh
+//! for each asking, is run once through the program the kernel runs -- the
+//! pinned one, on its live tables -- as arriving on each interface the network is
 //! judged on: its port, or each card of the bond its port is, where the tag
 //! is still in the frame. The program records a newcomer, or a broadcaster,
 //! under the number of the network it judged the frame as: a record under
 //! `number` is the network's. A frame judged as another network's -- the
 //! port's untagged one, a bond's that the program was attached to instead
-//! of its cards -- leaves none there.
+//! of its cards -- leaves none there. The live tables keep every record a
+//! frame made before, an asking's among them: an address of a former
+//! asking would find its record still there under the network's number,
+//! and the claim would hold of a program that judges the frame as another
+//! network's now (the gateway's breaking test of 2026-12-27, whose broken
+//! VLAN the claim held of). So no two askings send from one address.
+
+use std::io::Read as _;
 
 use atomos_ingress::xdp::loader::source;
 
@@ -31,23 +38,45 @@ pub(crate) fn about(fields: &[&str], kernel: &mut dyn Kernel) -> Option<Answer> 
         [interface, number, vlan] => {
             let number = number.parse().ok()?;
             let vlan = vlan.parse().ok()?;
-            Some(answered(judged(interface, (number, vlan), kernel)))
+            Some(answered(judged(
+                interface,
+                (number, vlan),
+                kernel,
+                &mut drawn,
+            )))
         }
         _ => None,
     }
 }
 
+/// Four bytes of the kernel's randomness, which make an asking's hardware
+/// address one no asking before sent from.
+fn drawn() -> Result<[u8; 4], String> {
+    drawn_from(std::path::Path::new("/dev/urandom"))
+}
+
+/// Four bytes read from `randomness`, or why not.
+fn drawn_from(randomness: &std::path::Path) -> Result<[u8; 4], String> {
+    let mut bytes = [0; 4];
+    std::fs::File::open(randomness)
+        .and_then(|mut file| file.read_exact(&mut bytes))
+        .map_err(|error| format!("{}: {}", randomness.display(), atomos_error::said(&error)))?;
+    Ok(bytes)
+}
+
 /// The frame of the VLAN `vlan` judged as the network numbered `number` on
-/// every interface the network of `interface` arrives on.
+/// every interface the network of `interface` arrives on, each sent from a
+/// hardware address of `fresh` bytes.
 fn judged(
     interface: &str,
     (number, vlan): (u32, u16),
     kernel: &mut dyn Kernel,
+    fresh: &mut dyn FnMut() -> Result<[u8; 4], String>,
 ) -> Result<(), String> {
     let unasked = |why: String| format!("not asked: {why}");
     let port = kernel.port(interface).map_err(unasked)?;
     for (card, at) in kernel.cards(&port).map_err(unasked)? {
-        let [a, b, c, d] = at.to_be_bytes();
+        let [a, b, c, d] = fresh().map_err(unasked)?;
         let hardware = made_up([0x02, 0x4a, a, b, c, d]);
         let frame = tagged(&discovery(hardware, at), vlan);
         let records = kernel.tried(&frame, at).map_err(unasked)?;
@@ -72,13 +101,14 @@ mod tests {
     use super::about;
     use crate::answer::Answer;
     use crate::ingress::Kernel;
-    use crate::ingress::frames::made_up;
 
     /// The bond `trunk`, its cards `eth1` at 5 and `eth2` at 6; the records
-    /// the program makes under `number`, or its refusal.
+    /// the program makes under `number`, or its refusal -- each kept, as the
+    /// live tables keep them.
     struct Bond {
         number: Result<u32, String>,
         tried: Vec<(usize, u32)>,
+        kept: BTreeSet<[u8; 12]>,
     }
 
     impl Kernel for Bond {
@@ -105,12 +135,9 @@ mod tests {
         fn tried(&mut self, frame: &[u8], at: u32) -> Result<Vec<BTreeSet<[u8; 12]>>, String> {
             self.tried.push((frame.len(), at));
             let number = self.number.clone()?;
-            let [a, b, c, d] = at.to_be_bytes();
-            let hardware = made_up([0x02, 0x4a, a, b, c, d]);
-            Ok(vec![
-                BTreeSet::new(),
-                BTreeSet::from([source(number, hardware)]),
-            ])
+            let hardware: [u8; 6] = frame[6..12].try_into().expect("a source");
+            self.kept.insert(source(number, hardware));
+            Ok(vec![BTreeSet::new(), self.kept.clone()])
         }
 
         fn shown(&mut self, _: &str) -> Result<String, String> {
@@ -134,6 +161,7 @@ mod tests {
         Bond {
             number,
             tried: Vec::new(),
+            kept: BTreeSet::new(),
         }
     }
 
@@ -169,6 +197,45 @@ mod tests {
             about(&["gone", "2", "30"], &mut bond(Ok(2))),
             Some(Answer::Failed("not asked: gone is not there".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_record_an_asking_before_left_does_not_hold_the_claim_of_a_frame_judged_elsewhere() {
+        // Requirement: the claim fails while the VLAN is judged as another
+        // network's, whatever the tables kept of an asking before (Q-230).
+        // Technique: state transition -- held, then the program judging the
+        // VLAN's frames as network 1's. Oracle: the gateway's breaking test
+        // of 2026-12-27, which a record of the first asking held.
+        let mut kernel = bond(Ok(2));
+        assert_eq!(about(&["voice", "2", "30"], &mut kernel), Some(Answer::Ok));
+        kernel.number = Ok(1);
+        assert!(
+            matches!(
+                about(&["voice", "2", "30"], &mut kernel),
+                Some(Answer::Failed(why)) if why.contains("recorded nothing of it")
+            ),
+            "{:?}",
+            kernel.kept
+        );
+        // Each card of each asking sent from an address of its own: two
+        // of the first, and the first card of the second, where it failed.
+        let sources: BTreeSet<&[u8]> = kernel.kept.iter().map(|record| &record[4..]).collect();
+        assert_eq!(
+            (kernel.tried.len(), sources.len()),
+            (3, 3),
+            "{:?}",
+            kernel.kept
+        );
+    }
+
+    #[test]
+    fn randomness_that_cannot_be_read_is_said_by_its_path() {
+        let why = super::drawn_from(std::path::Path::new("/nonexistent/urandom"))
+            .expect_err("nothing to read");
+        assert!(why.starts_with("/nonexistent/urandom: "), "{why}");
+        let short = tempfile::NamedTempFile::new().expect("a file");
+        std::fs::write(short.path(), [1, 2]).expect("two bytes");
+        assert!(super::drawn_from(short.path()).is_err());
     }
 
     #[test]
