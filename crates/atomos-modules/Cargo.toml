@@ -311,6 +311,12 @@ atomos-search-feed-interface = { workspace = true }
 # atomos-serving's accepting path: a connection that could not be accepted waited
 # out and said (atomos_serving::accepting).
 atomos-serving = { workspace = true }
+# The IPv6 oracle's neighbour: a packet socket on its end of the wire,
+# which sends the frames a neighbour, a router or a forger would.
+atomos-syscall = { workspace = true }
+# The IPv6 oracle's wires by their numbers, as the neighbour's packet
+# socket names the end it sends from.
+atomos-syscall-process = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }

@@ -38,6 +38,8 @@ pub enum Dimension {
     Ipv6Source,
     /// Its IPv6 destination address.
     Ipv6Destination,
+    /// Its IPv6 hop limit.
+    HopLimit,
     /// Its transport source port.
     SourcePort,
     /// Its transport destination port: for a protocol with no ports, the
@@ -64,12 +66,14 @@ pub enum Dimension {
     /// Whether its source is one of the machine's own addresses: 0 it is,
     /// 1 it is not.
     Source,
-    /// Whether it is an IPv4 fragment: 0 whole, 1 a fragment.
+    /// Whether it is a fragment: 0 whole, 1 a fragment -- over IPv4 one
+    /// whose offset or more-fragments flag is set, over IPv6 one that
+    /// carries a fragment header.
     Fragment,
 }
 
 /// Every dimension, in the order a class holds them.
-pub const DIMENSIONS: [Dimension; 21] = [
+pub const DIMENSIONS: [Dimension; 22] = [
     Dimension::InputInterface,
     Dimension::OutputInterface,
     Dimension::Family,
@@ -78,6 +82,7 @@ pub const DIMENSIONS: [Dimension; 21] = [
     Dimension::Ipv4Destination,
     Dimension::Ipv6Source,
     Dimension::Ipv6Destination,
+    Dimension::HopLimit,
     Dimension::SourcePort,
     Dimension::DestinationPort,
     Dimension::OriginalDestinationPort,
@@ -113,7 +118,7 @@ impl Dimension {
         match self {
             Self::InputInterface | Self::OutputInterface => Vec::new(),
             Self::Family => points(&[families::IPV4, families::IPV6]),
-            Self::Protocol | Self::IcmpType => up_to(255),
+            Self::Protocol | Self::IcmpType | Self::HopLimit => up_to(255),
             Self::Ipv4Source | Self::Ipv4Destination | Self::Mark => up_to(u32::MAX.into()),
             Self::Ipv6Source | Self::Ipv6Destination => up_to(u128::MAX),
             Self::SourcePort
@@ -693,7 +698,8 @@ impl Packet {
 
 impl fmt::Display for Packet {
     /// The packet as a person reads it: `tcp from 192.168.10.2 port 1 to
-    /// 10.0.0.1 port 22 (new, flags syn), in on private, out on uplink`.
+    /// 10.0.0.1 port 22 (new, flags syn), in on private, out on uplink`;
+    /// an IPv6 packet with its hop limit, `(new, hop limit 255)`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let protocol = self.number(Dimension::Protocol);
         let ipv4 = self.number(Dimension::Family) == families::IPV4;
@@ -731,6 +737,11 @@ impl fmt::Display for Packet {
         } else {
             String::new()
         };
+        let hops = if ipv4 {
+            String::new()
+        } else {
+            format!(", hop limit {}", self.number(Dimension::HopLimit))
+        };
         let state = match self.number(Dimension::State) {
             states::NEW => "new",
             states::ESTABLISHED => "established",
@@ -749,7 +760,7 @@ impl fmt::Display for Packet {
         };
         write!(
             formatter,
-            "{named} from {}{} to {}{}{icmp} ({state}{tcp_flags}), in on {}{leaving}",
+            "{named} from {}{} to {}{}{icmp} ({state}{tcp_flags}{hops}), in on {}{leaving}",
             address(source),
             port(Dimension::SourcePort),
             address(target),
