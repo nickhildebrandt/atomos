@@ -26,9 +26,9 @@ checks of a machine.
 - **An installation beside another system**, `atomos install --beside`: a
   machine without a pool, written onto a disk that holds another system.
 
-atomos Setup, the installer every image carries, is to install a machine
-interactively from the installer medium. It is not built yet, so for now
-the medium starts the chosen machine's system and installs nothing.
+atomos Setup, the installer every image carries, installs a machine from
+the installer medium onto the disks that the machine's settings file names,
+as [The installer medium](#the-installer-medium) explains.
 
 ## Building and writing are two acts
 
@@ -163,7 +163,10 @@ gives the disk, such as `/dev/sdb`:
   never through a link.
 
 `atomos install` finds its disks by their serials, as the settings file
-names them pool by pool, under `/dev/disk/by-id/`. `--disk
+names them pool by pool: by udev's link in `/dev/disk/by-id/` that names
+the serial of a whole disk, exactly. A disk that is not attached yet is
+looked for again each time the kernel or udev reports a block device, for
+up to 60 seconds, and the command says so before it waits. `--disk
 <serial>=<path>` names a disk that is not attached: a device, or a file of
 the disk's size that you make that size first, for example with
 `truncate`. A pipeline uses such a file to install for a disk it does not
@@ -262,6 +265,29 @@ an installation, in the project's order. Naming one machine names its
 project. A virtual machine is not on a medium, and a project of virtual
 machines alone has no medium: the command says to name one of them.
 
+Each machine the medium carries is given its settings file with
+`--settings <machine>=<file>`, once for each machine, and for every one.
+The settings name the disks that atomos Setup installs the machine onto,
+by their serials. Before anything is opened, each settings file is held to
+what of the machine's configuration Setup holds it to without its disks:
+a single machine's file names the machine, a class's device's file names
+nothing, every socket carries what the machine's networks say, and each
+pool is given as many disks as it declares. Whether each disk is there and
+large enough, Setup sees on the machine. A machine given no settings file,
+or a settings file for a machine the medium does not carry, is refused,
+and the message names the machines it carries; a machine given two is
+refused too. A machine's networks come up on the sockets its settings name
+where its build was bound by the same settings, with `atomos build
+--settings`: the machine does not yet read its networks from the settings
+on the EFI System Partition when it starts.
+
+```text
+$ atomos build office/gw01.atomos.yaml --settings gw01.yaml
+$ atomos build office/files.atomos.yaml --settings files.yaml
+$ sudo atomos installer write /dev/sdb office/atomos.project.yaml --settings gw01=gw01.yaml --settings files=files.yaml
+$ atomos installer write office-medium.img office --settings gw01=gw01.yaml --settings files=files.yaml --sector-size 4096
+```
+
 The firmware starts one systemd-boot from the medium, so every machine's
 firmware has to trust it. Each machine trusts what the project's Secure
 Boot db key signed: `atomos init` makes that key pair once, and every
@@ -273,18 +299,30 @@ The medium holds:
 - An EFI System Partition of one gibibyte, larger where the machines'
   unified kernel images need it. It holds systemd-boot at the fallback
   path, its `loader/loader.conf` and an entry for each machine,
-  `loader/entries/<machine>.conf`, titled by the machine and sorted in the
-  project's order. Each machine's unified kernel image is under
-  `EFI/atomos/<machine>/`.
+  `loader/entries/<machine>.conf`, titled `atomos Setup: <machine>` and
+  sorted in the project's order. Each machine's unified kernel image and
+  its `settings.yml` are under `EFI/atomos/<machine>/`.
 - Each machine's system and verity partition beside the EFI System
   Partition, `medium-<n>` and `medium-<n>-verity`, each as large as it
   needs to the mebibyte. They are copied from the build's files as the
   medium is written, and never held in memory.
 
 A medium carries one version of each machine and no second slot: the
-versions a machine keeps are an installed machine's. systemd-boot shows
-its menu for ten seconds and starts the entry chosen, or the project's
-first machine where none is chosen.
+versions a machine keeps are an installed machine's.
+
+The medium installs the machine chosen, and nothing by itself. systemd-boot
+shows its menu and waits for a choice however long it is left (`timeout
+menu-force`): a medium left in a machine that starts from it writes no
+disk, and choosing a machine there is the consent to write over the disks
+its settings name. The entry chosen starts the machine's unified kernel
+image in atomos Setup's profile, never its system. Setup installs the
+machine onto the disks its settings name, refuses the disk it started from
+as in use, writes a boot entry for those disks first in the firmware's boot
+order and starts the machine again from them. A machine chosen in another
+machine, whose disks its settings do not name, installs nothing. Setup
+waits a minute for them and stops, saying which disks it waited for. Setup
+does not yet say what each disk holds before it writes, nor refuse one
+that holds another machine's installation; that is planned.
 
 The summary names the project, each machine and its version, where the
 medium was written, the sectors it is laid out in, how it starts and how
@@ -414,11 +452,11 @@ the image.
 A machine whose vault its TPM opens is refused by `atomos install` and
 `atomos install --beside`, and on an installer medium by `atomos installer
 write`, before anything is built or written. Only atomos Setup seals the vault to the
-machine's TPM, as it installs the machine. Installed any other way, the
-machine would find no seal at its first start and stop at every start.
-Until Setup is built, `atomos validate` and `atomos build` say so of such a
-machine with the warning `unbuilt-tpm-staging`, and `atomos test` stands in
-for Setup.
+machine's TPM, as it installs the machine, and Setup does not seal yet, so
+it refuses such a machine too. Installed, the machine would find no seal at
+its first start and stop at every start. Until Setup seals,
+`atomos validate` and `atomos build` say so of such a machine with the
+warning `unbuilt-tpm-staging`, and `atomos test` stands in for Setup.
 
 ## Beside another system
 
@@ -478,11 +516,34 @@ With Secure Boot off, the summary says so.
 
 ## What atomos doctor checks
 
-`atomos doctor` runs on a machine and holds its hardware to what an image
+`atomos doctor` holds the computer it runs on to what it needs in each of
+three roles: as a build machine, as a test machine and as a target, a
+machine an image is installed on. `--for build`, `--for test` or `--for
+target` names one role alone, `--image` the target alone, and where
+neither is named, every role is held.
+
+As a build machine and as a test machine, the computer is held to every
+requirement of the one table that a build's start and `atomos test` judge
+too, each by its identifier, with when it is judged and what failing it
+does: [what the machine
+needs](https://github.com/nickhildebrandt/atomos/blob/main/docs/building.md#7-what-the-machine-needs).
+The build sandbox is proven by setting it up once in the build cache's
+directory, which `--cache` names, with every step a run takes, as a build
+does before its first package step. A step that fails is named, with what
+the kernel answered and what on this computer is known to answer so. Where
+the sandbox fails, a build still finishes from the build cache, and its
+first package step that the cache does not hold is refused before a package
+is fetched. The archive is asked as a build asks it, through the proxy the
+environment names, so `atomos doctor --for build`, and `atomos doctor` with
+no role, reach the network. A requirement that only warns is the warning
+`build-machine-short`.
+
+As a target, the computer's hardware is held to what an image
 needs, as the installer does before it writes and the machine's updater
 does before it writes a version: what they refuse, the doctor reports as
 missing. [Requirements](../overview/requirements.md) describes the
-dimensions and the two levels, the minimum and the recommended level.
+dimensions and the two levels, the minimum and the recommended level. The
+doctor says this under the heading *As a target*.
 
 It reads the processor's capabilities as CPUID reports them, and everything
 else as the kernel reports it: the memory, the processors online, KVM, the
@@ -505,8 +566,10 @@ acknowledged it, the doctor shows it greyed, with the reason, as the build
 record carries both.
 
 The doctor exits with 4 where the machine falls short of the image's
-minimum or its firmware has Secure Boot off or in setup mode, and with 0
-otherwise. A firmware that has no Secure Boot at all, with no `SecureBoot`
+minimum, its firmware has Secure Boot off or in setup mode, or a
+requirement of a build or a test machine that refuses is not met, and with
+0 otherwise. A requirement that only warns is said and does not change the
+exit status. A firmware that has no Secure Boot at all, with no `SecureBoot`
 variable, raises no error and exits with 0, with or without `--image`. It
 exits with 1 where it could not read the hardware or the record, and with
 2 for a usage error.

@@ -200,7 +200,7 @@ The manifest pushed before is kept beside the new one, as
 ## The project's record
 
 Each hop is recorded, as the machine decides it, in the project's
-record beside the project file: `atomos.project.brake/<machine>.ledger`.
+record beside the project file: `atomos.project.brake/<machine>.record`.
 Every `atomos` run in the project's directory says the record's alerts
 first. `atomos brake show` shows the whole record:
 

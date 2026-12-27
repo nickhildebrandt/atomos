@@ -441,7 +441,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         "atomos installer",
         &[Example {
             does: "Write the project's installer medium onto a stick.",
-            line: "atomos installer write /dev/sdb",
+            line: "atomos installer write /dev/sdb --settings gw01=gw01.yaml",
             runs: Runs::Elsewhere(DISKS),
         }],
     ),
@@ -449,7 +449,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         "atomos installer write",
         &[Example {
             does: "Write the project's installer medium onto a stick.",
-            line: "atomos installer write /dev/sdb",
+            line: "atomos installer write /dev/sdb --settings gw01=gw01.yaml",
             runs: Runs::Elsewhere(DISKS),
         }],
     ),
