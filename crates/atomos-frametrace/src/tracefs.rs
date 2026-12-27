@@ -22,7 +22,12 @@
 //! tracefs parses what a write hands it; nothing runs another program.
 //! What the recording needs of the kernel is DRM's tracepoints, kprobes
 //! and kretprobes on `drm.ko`'s functions, and the vblank interrupt left
-//! on (`drm.vblankoffdelay=0`), which the image's command line sets.
+//! on (`drm.vblankoffdelay=0`) where blanks are counted, which no image
+//! built from this tree sets on its command line -- on at rest it would
+//! cost power; measurement 0160's vkms guest had it by hand, and roadmap
+//! M22.101 names it for the vkms test images --: the hardware harness
+//! keeps it on for each recording of an animation claim
+//! (`atomos-hardware-harness`'s `injection`).
 
 use std::fs::OpenOptions;
 use std::io::Write as _;

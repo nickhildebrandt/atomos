@@ -220,7 +220,7 @@ match. Train C's fold of 2026-12-26 (21:10 to 21:25, picks `ac75b093ab`,
 `cd8789057a`, `4dcafd5ef0`, `981c3fca97` and `d42118447e`) left seven rows
 of `ci/dependency-direction.tsv` ending in words without sentences; the
 merge called them resolved, `fold check` passed, and QA found them by
-reading (mended in `8c095e280f`; escape ESC-n of [the
+reading (mended in `8c095e280f`; escape ESC-10 of [the
 ledger](../escapes.md#the-entries)). A word is no unit of meaning; a
 sentence is the smallest text a person writes whole.
 
