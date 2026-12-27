@@ -17,10 +17,10 @@ use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::kept::vault_secret;
 use crate::acceptance::prober::{standing, the_prober_built, the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    UPLINK_CARD, WAY_OUT, WORLD_CARD, on_wires_alone, router_building, the_router,
-    the_router_s_project,
+    WORLD_CARD, on_wires_alone, router_building, the_router, the_router_s_project,
 };
 use crate::acceptance::vm::assembled;
+use crate::common::fixtures::{UPLINK_CARD, WAY_OUT};
 
 /// Verifies: REQ-UNBOUND-6. Technique: scenario. Oracle: observation.
 ///

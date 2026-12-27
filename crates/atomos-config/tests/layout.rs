@@ -202,21 +202,30 @@ fn a_word_of_several_homes_names_one_noun_in_each() {
     assert_eq!(shared, 8, "{homes:?}");
 }
 
-/// The refusal of `source` as the project's file, or as an image file:
-/// the reader's words and their line.
+/// The refusal of `source`'s unknown field as the project's file, or as
+/// an image file: the reader's words and their line -- among every
+/// refusal one run says of the file.
 fn refusal_read_in(home_read: Home, source: &str) -> (String, u64) {
     let read = match home_read {
         Home::Image => project::image("t.atomos.yaml", source).map(drop),
         _ => project::read(project::FILE, source).map(drop),
     };
-    match read {
-        Err(Error::Parse {
-            message,
-            location: Some(location),
-            ..
-        }) => (message, location.line),
-        other => panic!("refused as it is read: {source}\n{other:?}"),
-    }
+    let refused = match read {
+        Err(Error::Refusals(every)) => every,
+        Err(one) => vec![one],
+        Ok(()) => panic!("read, refused nowhere: {source}"),
+    };
+    refused
+        .iter()
+        .find_map(|refusal| match refusal {
+            Error::Parse {
+                message,
+                location: Some(location),
+                ..
+            } if message.contains("unknown field") => Some((message.clone(), location.line)),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("refused as it is read: {source}\n{refused:?}"))
 }
 
 /// `key` written alone in `home`, as the first key of the block, after a

@@ -127,7 +127,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-grafana | yes | yes | yes | yes |
-| atomos-migrate | yes | no -- the contract is held module by module in `src/`, and whole by atomos-migrate-simulator's runs, which drive a reconciler through it | yes | no -- it reads no input: what it is handed is typed, and drive_migrations fuzzes the simulation it is driven through |
+| atomos-migrate | yes | no -- the contract and the planner are held module by module in `src/`, and whole by atomos-migrate-simulator's runs, which drive the planner and a reconciler through it | yes | no -- it reads no input: what it is handed is typed, and drive_migrations fuzzes the simulation the planner is driven through |
 | atomos-migrate-simulator | yes | yes | yes | yes |
 | atomos-composition | yes | yes | yes | yes |
 | atomos-objects | yes | no -- the composition's integration tests declare every kind of resource keyed in its objects, and the test daemon's tests say a machine's sockets, bus names and kernel settings in them | yes | yes |
@@ -149,10 +149,12 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-ingress-definition | yes | no -- data and pure readers, each held by its unit and property tests where it is, and what the build and the units make of them by atomos-modules' and atomos-config's integration tests | yes | yes |
 | atomos-init | yes | yes | yes | yes |
+| atomos-installer | yes | no -- a library of the two installers, held through its public functions by its unit tests on files and directories of the test's own, by `atomos install`'s and `atomos installer write`'s tests, and on a machine by the QEMU tests of both (`installed`, `installed_by_setup`) | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
 | atomos-journal | yes | yes | yes | yes |
 | atomos-keyring | yes | yes | yes | yes |
 | atomos-ledger | yes | yes | yes | yes |
+| atomos-machine-ledger | yes | no -- one library over a log's store: its log written, opened again and read beside its writer by its unit tests over a directory store, and the planner reads it in atomos-migrate's | yes | yes |
 | atomos-login | yes | yes | yes | yes |
 | atomos-pam | yes | yes | yes | no -- it parses nothing: Linux-PAM's messages reach the caller's conversation as they came, and the login daemon's PAM exchange is held by `atomos-login`'s tests |
 | atomos-password-policy | yes | yes | yes | yes |
@@ -180,6 +182,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | yes | yes | yes | yes |
+| atomos-setup | yes | yes | yes | no -- what it reads is read by its libraries' readers, each fuzzed there: the declared installation (`read_installation`), the settings (`read_settings`), the verified root's words (`read_verity_parameters`, which holds `verity::rooted` too) and systemd-boot's entry (`check_boot_entry`) |
 | atomos-syscall | yes | yes | yes | yes |
 | atomos-syscall-process | yes | yes | yes | no -- it reads nothing: what it hands the kernel are numbers, names and contents it is given, and the replacement writes what its caller hands it |
 | atomos-template | yes | yes | yes | yes |
@@ -274,6 +277,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-pki | yes | yes | yes | yes |
+| atomos-kms | yes | yes | yes | yes |
+| atomos-protobuf | yes | no -- a leaf of functions with no input or output: its unit tests read and write every wire type, error and bound within the crate, and the KMS plugin and the OTLP agent test it through their messages | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
 | atomos-user-database | yes | yes | yes | yes |

@@ -412,6 +412,8 @@ and the router that runs it, the access's end:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
   - network: vpn
     role: provider
 
@@ -469,7 +471,11 @@ machines:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
   - network: staff
+    socket: pci-0000:00:11.0
+    tagged: false
     role: provider
 
 dns:

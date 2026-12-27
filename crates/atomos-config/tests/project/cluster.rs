@@ -175,19 +175,6 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         .expect("k3s's dataset");
     assert_eq!(dataset.path, project::CLUSTER_DATA);
     assert!(node.forwards(), "a member forwards its pods' packets");
-    assert_eq!(
-        node.cluster_sysctls()
-            .iter()
-            .map(|(key, _)| *key)
-            .collect::<Vec<_>>(),
-        [
-            "vm.overcommit_memory",
-            "vm.panic_on_oom",
-            "kernel.panic_on_oops",
-            "kernel.keys.root_maxkeys",
-            "kernel.keys.root_maxbytes",
-        ]
-    );
     // Each broken by its kind: the test daemon gives a count one less
     // (`atomos_testd::setting::another`), which neither refuses while the
     // count held is above one.
@@ -261,6 +248,63 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         ("/".to_owned(), vec![project::CLUSTER_DATA.to_owned()])
     );
     assert_eq!(passed_over(desk), ("/".to_owned(), Vec::new()));
+}
+
+#[test]
+fn a_member_reserves_no_huge_page_and_each_count_is_claimed_whole() {
+    // No huge page on a member, whose kernel has no hugetlb controller to
+    // bound one (roadmap M5.180): both counts in its settings at 0, each
+    // asked whole -- 10 holds a 0 -- and broken by reserving one page,
+    // mended by none.
+    let files = members();
+    let machines = cluster_lab(LAB, three(&files)).expect("the lab assembles");
+    let node = machines
+        .iter()
+        .find(|config| config.name.value == "node1")
+        .expect("node1");
+    // What the kubelet holds the kernel to, and the two counts of huge
+    // pages at 0.
+    assert_eq!(
+        node.cluster_sysctls(),
+        [
+            ("vm.overcommit_memory", "1"),
+            ("vm.panic_on_oom", "0"),
+            ("kernel.panic_on_oops", "1"),
+            ("kernel.keys.root_maxkeys", "1000000"),
+            ("kernel.keys.root_maxbytes", "25000000"),
+            ("vm.nr_hugepages", "0"),
+            ("vm.nr_overcommit_hugepages", "0"),
+        ]
+    );
+    let claims = atomos_config::expectations::derive(node);
+    for key in ["vm.nr_hugepages", "vm.nr_overcommit_hugepages"] {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == format!("hardening:{key}"))
+            .expect("claimed");
+        // Read whole by the test daemon under /proc/sys, word by word: 10
+        // is no 0.
+        assert!(
+            matches!(
+                &claim.check,
+                atomos_config::expectations::Check::KernelSetting { name, value, held: true }
+                    if name == key && value == "0"
+            ),
+            "{:?}",
+            claim.check
+        );
+        // Broken by its kind: the test daemon gives a count of 0 one more
+        // (`atomos_testd::setting::another`) -- one page reserved -- and
+        // mends it by the 0 held.
+        assert!(
+            matches!(
+                &claim.breaker,
+                atomos_config::expectations::Breaker::OfItsKind
+            ),
+            "{:?}",
+            claim.breaker
+        );
+    }
 }
 
 #[test]
@@ -830,5 +874,40 @@ fn a_member_s_pods_ask_the_resolver_it_runs_itself_or_nobody() {
     assert_eq!(
         pods(&served),
         [None, Some("10.9.1.12".to_owned()), None, None]
+    );
+}
+
+#[test]
+fn a_member_s_ports_are_let_through_by_the_router_from_the_other_members_alone() {
+    // Verifies: REQ-SEC-236
+    // Technique: partition of the senders of a member's cluster ports
+    // through the provider of their network, whose clients are kept apart
+    // (Q-492): each other member, and nobody else. Oracle: decision 0148,
+    // "from that member's address alone" -- the openings' own narrowing,
+    // carried over as the backup's and the failover's are (Q-454, 0128).
+    let files = members();
+    let router = files[1].replace(
+        "    address: 10.9.1.12\n",
+        "    role: provider\n    address: 10.9.1.12\n",
+    );
+    let tagged = LAB
+        .replace("    internet: none\n", "    internet: none\n    vlan: 9\n")
+        .replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:");
+    let machines = cluster_lab(&tagged, [&files[0], &router, &files[2]]).expect("assembles");
+    let mut through: Vec<(String, Option<String>)> =
+        atomos_config::openings::hairpins(&machines[1])
+            .into_iter()
+            .filter(|hairpin| hairpin.port == project::ETCD_PEER_PORT)
+            .map(|hairpin| (hairpin.machine, hairpin.source))
+            .collect();
+    through.sort();
+    assert_eq!(
+        through,
+        [
+            ("node1".to_owned(), Some("10.9.1.12".to_owned())),
+            ("node1".to_owned(), Some("10.9.1.13".to_owned())),
+            ("node3".to_owned(), Some("10.9.1.11".to_owned())),
+            ("node3".to_owned(), Some("10.9.1.12".to_owned())),
+        ]
     );
 }

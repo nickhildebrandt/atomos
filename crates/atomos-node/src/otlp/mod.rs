@@ -68,7 +68,6 @@
 pub mod answer;
 pub mod metrics;
 pub mod request;
-mod wire;
 
 /// The media type OTLP/HTTP's binary encoding is sent as, and answered in.
 pub const CONTENT_TYPE: &str = "application/x-protobuf";
@@ -237,92 +236,11 @@ pub struct Answer {
 /// start of the input.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// The input ends inside a field.
-    #[error("{within} ends inside {inside} begun at byte {at}")]
-    Truncated {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where the cut part begins.
-        at: usize,
-        /// What it is: a varint, eight fixed bytes, four fixed bytes.
-        inside: &'static str,
-    },
-    /// A varint is longer than ten bytes or 64 bits.
-    #[error("{within} has a varint at byte {at} longer than ten bytes or 64 bits")]
-    Overlong {
-        /// The message the varint is in.
-        within: &'static str,
-        /// Where it begins.
-        at: usize,
-    },
-    /// A length reaches past the end of the message it is in.
-    #[error("{within} has a length of {length} bytes at byte {at}, where {remaining} remain")]
-    Beyond {
-        /// The message the length is in.
-        within: &'static str,
-        /// Where the length begins.
-        at: usize,
-        /// The length it says.
-        length: u64,
-        /// The bytes left in the message after it.
-        remaining: usize,
-    },
-    /// A field's number is 0 or above 2^29 - 1, which protobuf does not
-    /// allow.
-    #[error("{within} has field number {number} at byte {at}, outside 1 to 536870911")]
-    FieldNumber {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where its key begins.
-        at: usize,
-        /// The number.
-        number: u64,
-    },
-    /// A field is a group's start or end (wire types 3 and 4), which proto3
-    /// does not write.
-    #[error(
-        "{within} has a group at byte {at} (wire type {wire_type}), which proto3 does not write"
-    )]
-    Group {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where its key begins.
-        at: usize,
-        /// 3 or 4.
-        wire_type: u64,
-    },
-    /// A field's wire type is 6 or 7, which protobuf does not define.
-    #[error("{within} has wire type {wire_type} at byte {at}, which protobuf does not define")]
-    UndefinedWireType {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where its key begins.
-        at: usize,
-        /// 6 or 7.
-        wire_type: u64,
-    },
-    /// A known field has a wire type its schema does not give it.
-    #[error("{within} has field {number} at byte {at} as {found}, where its schema has {expected}")]
-    Mistyped {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where its key begins.
-        at: usize,
-        /// The field's number.
-        number: u32,
-        /// What it is on the wire.
-        found: &'static str,
-        /// What its schema says it is.
-        expected: &'static str,
-    },
-    /// A string field's bytes are not UTF-8.
-    #[error("{within} is not UTF-8 from byte {at}")]
-    NotUtf8 {
-        /// The field.
-        within: &'static str,
-        /// Where its first byte that is not UTF-8 is.
-        at: usize,
-    },
+    /// The bytes are no protocol buffer: cut, a varint too long, a length
+    /// past its message, a field number or wire type protobuf does not
+    /// allow, a field of the wrong wire type, a string not UTF-8.
+    #[error(transparent)]
+    Wire(#[from] atomos_protobuf::Error),
     /// A value is of a kind atomos does not send: a bool, a double, an
     /// array, a list of keys and values, a string by its index.
     #[error("{within} at byte {at} is {kind}, where atomos sends a string, an integer or bytes")]
@@ -408,22 +326,24 @@ impl Value {
         match self {
             // AnyValue.string_value = 1; a member of a oneof is written
             // even when empty.
-            Self::String(text) => wire::delimited_len(1, text.len()),
+            Self::String(text) => atomos_protobuf::delimited_len(1, text.len()),
             // AnyValue.int_value = 3, an int64: its two's complement as a
             // varint.
-            Self::Int(number) => wire::key_len(3) + wire::varint_len(number.cast_unsigned()),
+            Self::Int(number) => {
+                atomos_protobuf::key_len(3) + atomos_protobuf::varint_len(number.cast_unsigned())
+            }
             // AnyValue.bytes_value = 7.
-            Self::Bytes(bytes) => wire::delimited_len(7, bytes.len()),
+            Self::Bytes(bytes) => atomos_protobuf::delimited_len(7, bytes.len()),
         }
     }
 
     /// The value appended as field `number`, an `AnyValue`.
     fn put(&self, out: &mut Vec<u8>, number: u32) {
-        wire::put_delimited_head(out, number, self.len());
+        atomos_protobuf::put_delimited_head(out, number, self.len());
         match self {
-            Self::String(text) => wire::put_delimited(out, 1, text.as_bytes()),
-            Self::Int(number) => wire::put_varint_field(out, 3, number.cast_unsigned()),
-            Self::Bytes(bytes) => wire::put_delimited(out, 7, bytes),
+            Self::String(text) => atomos_protobuf::put_delimited(out, 1, text.as_bytes()),
+            Self::Int(number) => atomos_protobuf::put_varint_field(out, 3, number.cast_unsigned()),
+            Self::Bytes(bytes) => atomos_protobuf::put_delimited(out, 7, bytes),
         }
     }
 }
@@ -433,12 +353,12 @@ impl Value {
 fn attribute_len(key: &str, value: &Value) -> usize {
     // KeyValue.key = 1, omitted when empty as proto3 omits it; KeyValue.value
     // = 2.
-    text_len(1, key) + wire::delimited_len(2, value.len())
+    text_len(1, key) + atomos_protobuf::delimited_len(2, value.len())
 }
 
 /// An attribute appended as field `number`, a `KeyValue`.
 fn put_attribute(out: &mut Vec<u8>, number: u32, key: &str, value: &Value) {
-    wire::put_delimited_head(out, number, attribute_len(key, value));
+    atomos_protobuf::put_delimited_head(out, number, attribute_len(key, value));
     put_text(out, 1, key);
     value.put(out, 2);
 }
@@ -448,7 +368,7 @@ fn put_attribute(out: &mut Vec<u8>, number: u32, key: &str, value: &Value) {
 fn attributes_len(number: u32, attributes: &[(String, Value)]) -> usize {
     attributes
         .iter()
-        .map(|(key, value)| wire::delimited_len(number, attribute_len(key, value)))
+        .map(|(key, value)| atomos_protobuf::delimited_len(number, attribute_len(key, value)))
         .sum()
 }
 
@@ -465,7 +385,7 @@ fn put_attributes(out: &mut Vec<u8>, number: u32, attributes: &[(String, Value)]
 fn resource_len(attributes: &[(String, Value)]) -> usize {
     match attributes_len(1, attributes) {
         0 => 0,
-        len => wire::delimited_len(1, len),
+        len => atomos_protobuf::delimited_len(1, len),
     }
 }
 
@@ -476,7 +396,7 @@ fn put_resource(out: &mut Vec<u8>, attributes: &[(String, Value)]) {
     if len != 0 {
         // ResourceLogs.resource = 1, ResourceMetrics.resource = 1;
         // Resource.attributes = 1.
-        wire::put_delimited_head(out, 1, len);
+        atomos_protobuf::put_delimited_head(out, 1, len);
         put_attributes(out, 1, attributes);
     }
 }
@@ -486,14 +406,14 @@ fn text_len(number: u32, text: &str) -> usize {
     if text.is_empty() {
         0
     } else {
-        wire::delimited_len(number, text.len())
+        atomos_protobuf::delimited_len(number, text.len())
     }
 }
 
 /// A string appended as field `number`, unless it is empty.
 fn put_text(out: &mut Vec<u8>, number: u32, text: &str) {
     if !text.is_empty() {
-        wire::put_delimited(out, number, text.as_bytes());
+        atomos_protobuf::put_delimited(out, number, text.as_bytes());
     }
 }
 
@@ -502,14 +422,14 @@ fn fixed64_len(number: u32, value: u64) -> usize {
     if value == 0 {
         0
     } else {
-        wire::key_len(number) + 8
+        atomos_protobuf::key_len(number) + 8
     }
 }
 
 /// A `fixed64` appended as field `number`, unless it is 0.
 fn put_fixed64(out: &mut Vec<u8>, number: u32, value: u64) {
     if value != 0 {
-        wire::put_fixed64(out, number, value);
+        atomos_protobuf::put_fixed64(out, number, value);
     }
 }
 
@@ -520,7 +440,7 @@ impl Scope {
     fn len(&self) -> usize {
         match self.inner_len() {
             0 => 0,
-            len => wire::delimited_len(1, len),
+            len => atomos_protobuf::delimited_len(1, len),
         }
     }
 
@@ -536,7 +456,7 @@ impl Scope {
         if len != 0 {
             // ScopeLogs.scope = 1, ScopeMetrics.scope = 1;
             // InstrumentationScope.name = 1, .version = 2.
-            wire::put_delimited_head(out, 1, len);
+            atomos_protobuf::put_delimited_head(out, 1, len);
             put_text(out, 1, &self.name);
             put_text(out, 2, &self.version);
         }
@@ -552,19 +472,19 @@ impl Record {
     #[must_use]
     pub fn written_len(&self) -> usize {
         // ScopeLogs.log_records = 2.
-        wire::delimited_len(2, self.len())
+        atomos_protobuf::delimited_len(2, self.len())
     }
 
     /// How many bytes the `LogRecord` takes, without its key and length.
     fn len(&self) -> usize {
         let severity = match self.severity_number.number() {
             0 => 0,
-            number => wire::key_len(2) + wire::varint_len(u64::from(number)),
+            number => atomos_protobuf::key_len(2) + atomos_protobuf::varint_len(u64::from(number)),
         };
         fixed64_len(1, self.time_unix_nano)
             + severity
             + text_len(3, &self.severity_text)
-            + wire::delimited_len(5, self.body.len())
+            + atomos_protobuf::delimited_len(5, self.body.len())
             + attributes_len(6, &self.attributes)
             + fixed64_len(11, self.observed_time_unix_nano)
     }
@@ -572,13 +492,13 @@ impl Record {
     /// The record appended as a `LogRecord`, its fields in the order of
     /// their numbers as protobuf's own writers write them.
     fn put(&self, out: &mut Vec<u8>) {
-        wire::put_delimited_head(out, 2, self.len());
+        atomos_protobuf::put_delimited_head(out, 2, self.len());
         // LogRecord.time_unix_nano = 1.
         put_fixed64(out, 1, self.time_unix_nano);
         // LogRecord.severity_number = 2, omitted when unspecified.
         let severity = self.severity_number.number();
         if severity != 0 {
-            wire::put_varint_field(out, 2, u64::from(severity));
+            atomos_protobuf::put_varint_field(out, 2, u64::from(severity));
         }
         // LogRecord.severity_text = 3.
         put_text(out, 3, &self.severity_text);
@@ -598,11 +518,11 @@ impl Request {
     pub fn written(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.written_len());
         // ExportLogsServiceRequest.resource_logs = 1.
-        wire::put_delimited_head(&mut out, 1, self.resource_logs_len());
+        atomos_protobuf::put_delimited_head(&mut out, 1, self.resource_logs_len());
         // ResourceLogs.resource = 1.
         put_resource(&mut out, &self.resource);
         // ResourceLogs.scope_logs = 2.
-        wire::put_delimited_head(&mut out, 2, self.scope_logs_len());
+        atomos_protobuf::put_delimited_head(&mut out, 2, self.scope_logs_len());
         // ScopeLogs.scope = 1.
         self.scope.put(&mut out);
         for record in &self.records {
@@ -614,12 +534,12 @@ impl Request {
     /// How many bytes [`Request::written`] gives, counted without writing.
     #[must_use]
     pub fn written_len(&self) -> usize {
-        wire::delimited_len(1, self.resource_logs_len())
+        atomos_protobuf::delimited_len(1, self.resource_logs_len())
     }
 
     /// How many bytes the `ResourceLogs` takes, without its key and length.
     fn resource_logs_len(&self) -> usize {
-        resource_len(&self.resource) + wire::delimited_len(2, self.scope_logs_len())
+        resource_len(&self.resource) + atomos_protobuf::delimited_len(2, self.scope_logs_len())
     }
 
     /// How many bytes the `ScopeLogs` takes, without its key and length.

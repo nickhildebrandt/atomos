@@ -100,9 +100,9 @@ fn the_plain_package_builds() -> ExitCode {
     // What the build lays after the steps, before its audit: the time
     // service's program, which every image's units start (decision 0207),
     // and every program of atomos's own the modules run for this machine --
-    // the USB admission service among them, on every image (decision
-    // 0310). The steps alone are assembled here, so stand-ins take their
-    // places.
+    // the USB admission service (decision 0310) and atomos Setup's install
+    // program (roadmap M8.29) among them, on every image. The steps alone
+    // are assembled here, so stand-ins take their places.
     image
         .write(atomos_config::schema::time::PROGRAM, b"\x7fELF", 0o755)
         .expect("the time service's program laid");

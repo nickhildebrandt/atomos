@@ -1758,8 +1758,7 @@ fn declaring_nothing() -> crate::expectations::traffic::Declared {
     }
 }
 
-/// One of every kind that is a setting the machine's kernel or a daemon
-/// of systemd's holds.
+/// One of every kind that is a setting the machine's kernel holds.
 fn of_its_settings() -> Vec<Check> {
     vec![
         Check::KernelSetting {
@@ -1771,12 +1770,6 @@ fn of_its_settings() -> Vec<Check> {
             name: String::new(),
             value: String::new(),
             held: false,
-        },
-        Check::SystemdSetting {
-            file: String::new(),
-            section: String::new(),
-            key: String::new(),
-            value: String::new(),
         },
     ]
 }

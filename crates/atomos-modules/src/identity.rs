@@ -71,6 +71,15 @@
 //! ([the schema](../../../docs/schema/README.md)), which is why the file is
 //! written now rather than when its readers arrive.
 //!
+//! So is the **floor** its machine is held to,
+//! `/etc/atomos/hardware-floor` (`atomos_hardware::requirements::FLOOR_IN_IMAGE`):
+//! the least the configuration alone asks of the hardware, none of what
+//! depends on the UKI's size, in the two lines a manifest writes, the floor
+//! at both (Q-513, decision 0099). atomos Setup holds the machine to it
+//! before it installs the image, and the hardware's reader at every start
+//! where the machine takes updates, so every image carries it, whichever
+//! modules it has.
+//!
 //! ## The identity this image must *not* have
 //!
 //! A root laid in a build sandbox can hold a machine ID, and it is the same
@@ -93,6 +102,7 @@ use std::fmt::Write as _;
 
 use atomos_config::os_release;
 use atomos_config::schema::{Config, at};
+use atomos_hardware::requirements::FLOOR_IN_IMAGE;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -286,7 +296,11 @@ impl Legacy for Identity {
         // changed how it reaches its machine is a different image, and one
         // served from the cache with the previous answer would tell the
         // first boot the wrong thing.
-        .with("target", config.target.value.word());
+        .with("target", config.target.value.word())
+        // In the step because it is what the file says: a configuration
+        // that asks more of the hardware is another image.
+        .with("floor", hardware_floor(config))
+        .writes(Place::path(FLOOR_IN_IMAGE));
         if let Some(description) = &config.description {
             step = step
                 .writes(Place::path(MACHINE_INFO))
@@ -388,6 +402,28 @@ impl Legacy for Identity {
             },
         )?;
 
+        let floor = given("floor", "every step of this module says the floor")?;
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: FLOOR_IN_IMAGE.to_owned(),
+                contents: floor.clone(),
+                because: "the least the configuration alone holds this machine to, which atomos \
+                          Setup holds it to before it installs it and the hardware's reader at \
+                          every start where it takes updates (Q-513, decision 0099)"
+                    .to_owned(),
+            },
+        )?;
+
         forget_the_machine(build.image)
     }
+}
+
+/// The floor the machine `config` describes is held to -- its
+/// configuration's alone, none of what depends on the UKI's size (decision
+/// 0099, amended 2026-12-26) -- in the two lines a manifest writes, the
+/// floor at both.
+fn hardware_floor(config: &Config) -> String {
+    let floor = atomos_config::requirements::floor(config);
+    atomos_hardware::requirements::Requirements::new(&floor, &floor).lines()
 }

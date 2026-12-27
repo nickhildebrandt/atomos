@@ -54,6 +54,9 @@ atomos-namespace = { workspace = true }
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).
 atomos-power = { workspace = true }
+# OTLP's protocol buffers written and its answers read by the workspace's
+# one wire format (decision 0384).
+atomos-protobuf = { workspace = true }
 # The certificate's key, read by the one reader of a credential straight
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).

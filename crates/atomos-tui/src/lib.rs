@@ -152,11 +152,12 @@ fn secret_from(
 )]
 pub fn confirm(question: &str, word: &str) -> Result<bool, Error> {
     let input = std::io::stdin();
-    confirm_from(question, word, input.as_fd(), &mut std::io::stderr())
+    confirm_on(question, word, input.as_fd(), &mut std::io::stderr())
 }
 
-/// [`confirm`], asked of `input`, the question said on `terminal`.
-fn confirm_from(
+/// [`confirm`], asked of `input`, the question said on `terminal`: both a
+/// terminal, or nobody is there to ask.
+fn confirm_on(
     question: &str,
     word: &str,
     input: BorrowedFd<'_>,
@@ -165,6 +166,24 @@ fn confirm_from(
     if !attended_on(input, terminal.as_fd()) {
         return Err(Error::Unattended(question.to_owned()));
     }
+    confirm_from(question, word, input, terminal)
+}
+
+/// [`confirm`], answered by the line read from `input` -- the terminal's,
+/// for [`confirm`] -- whoever is there, the question said on `terminal`:
+/// the word typed in full is yes, and anything else -- another word, an
+/// empty line, the end of input -- is no.
+///
+/// # Errors
+///
+/// [`Error`] where the question cannot be said, `input` cannot be read, or
+/// what it holds is no text.
+pub fn confirm_from(
+    question: &str,
+    word: &str,
+    input: BorrowedFd<'_>,
+    terminal: &mut impl Write,
+) -> Result<bool, Error> {
     prompt(terminal, &format!("{question} Type {word} to go on: "))?;
     let typed = a_line(question, input)?;
     Ok(typed.expose_secret().trim() == word)
@@ -275,7 +294,7 @@ mod tests {
 
     use atomos_syscall_process::termios::{LocalModes, tcgetattr};
 
-    use super::{Error, answer_from, confirm_from, one_line, secret_from};
+    use super::{Error, answer_from, confirm_on, one_line, secret_from};
 
     /// What [`secret_from`] reads of `written`, sent down a pipe -- no
     /// terminal, so no echo to turn off -- by a writer of its own, as a
@@ -477,21 +496,21 @@ mod tests {
         let question = "Write over /dev/sdb?";
         controller.write_all(b"yes\ny\n").expect("typed");
         assert_eq!(
-            confirm_from(question, "yes", side.as_fd(), &mut terminal).ok(),
+            confirm_on(question, "yes", side.as_fd(), &mut terminal).ok(),
             Some(true)
         );
         assert_eq!(
-            confirm_from(question, "yes", side.as_fd(), &mut terminal).ok(),
+            confirm_on(question, "yes", side.as_fd(), &mut terminal).ok(),
             Some(false),
             "y is not yes"
         );
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
         assert!(matches!(
-            confirm_from(question, "yes", reader.as_fd(), &mut terminal),
+            confirm_on(question, "yes", reader.as_fd(), &mut terminal),
             Err(Error::Unattended(asked)) if asked == question
         ));
         assert!(matches!(
-            confirm_from(question, "yes", side.as_fd(), &mut writer),
+            confirm_on(question, "yes", side.as_fd(), &mut writer),
             Err(Error::Unattended(asked)) if asked == question
         ));
     }

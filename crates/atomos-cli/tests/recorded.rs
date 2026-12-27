@@ -81,8 +81,8 @@ fn recorded_with(
         "users:\n  - name: nick\n    service: false\n",
     )
     .expect("a machine");
-    let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
-        .expect("held");
+    let held =
+        atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
     let version = "20261209T0130Z";
     let moment = atomos_engine::moment::of_version(version).expect("a version");
     let record = atomos_engine::manifest::Manifest {
@@ -127,6 +127,8 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
             "atomos-time=program",
             "--program",
             "atomos-hotplug=program",
+            "--program",
+            "atomos-setup=program",
             "--cache",
             "cache",
         ])
@@ -249,7 +251,7 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
     );
     assert!(
         said.contains(
-            "building from gw.manifest.json: not as recorded: the plan has 20 steps, and the \
+            "building from gw.manifest.json: not as recorded: the plan has 21 steps, and the \
              record's 0"
         ),
         "{said}"

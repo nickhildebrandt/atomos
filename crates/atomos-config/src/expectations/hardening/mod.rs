@@ -1417,6 +1417,15 @@ pub const UNHELD: &[Debt] = &[
         row: "M4.116",
         until: "2027-01-15",
     },
+    Debt {
+        unit: "atomos-setup*.service",
+        reason: "atomos Setup's install program and the start after it (roadmap M8.29): written \
+             through the unit module under its baseline, root's with no capability and no socket, \
+             run in atomos Setup alone, never measured",
+        decision: UNMEASURED,
+        row: "M4.116",
+        until: "2027-01-15",
+    },
 ];
 
 /// What settles every row of [`UNHELD`]: each ceiling derived by the unit
@@ -2375,7 +2384,9 @@ fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
 }
 
 /// What the kubelet holds the kernel to, on a member of a cluster (decision
-/// 0148): each setting a claim of its own.
+/// 0148), and no huge page there (roadmap M5.180): each setting a claim of
+/// its own, the value the whole of what `sysctl` answers -- a count of huge
+/// pages of 10 holds a 0 too.
 fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
     for (key, value) in config.cluster_sysctls() {
         out.push(Expectation {

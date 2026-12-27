@@ -36,7 +36,7 @@ entered by the block that adds it.
 | [0015](../decisions/0015-coarse-driver-categories.md) | amended by [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | in force in part; superseded in part by Q-466 | owed: PERIPHERAL, IMAGE |
 | [0016](../decisions/0016-the-resolution-phase.md) | amended by [0017](../decisions/0017-the-whole-template-language.md) | in force in part; superseded in part by [0017](../decisions/0017-the-whole-template-language.md) | owed: CONFIG |
 | [0017](../decisions/0017-the-whole-template-language.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | superseded by Q-270 | owed: CONFIG |
-| [0018](../decisions/0018-what-a-template-error-says.md) | - | in force | REQ-TEMPLATE-7; owed: CONFIG, CLI |
+| [0018](../decisions/0018-what-a-template-error-says.md) | amended 2026-12-25 | in force | REQ-CONFIG-708, REQ-TEMPLATE-7; owed: CONFIG, CLI |
 | [0019](../decisions/0019-the-vault-sealed-whole.md) | amended by [0057](../decisions/0057-the-administrators-trust-model.md) | in force in part; superseded in part by [0057](../decisions/0057-the-administrators-trust-model.md) | REQ-VAULT-16, REQ-VAULT-30, REQ-VAULT-31, REQ-VAULT-32, REQ-VAULT-33, REQ-VAULT-34, REQ-VAULT-37, REQ-VAULT-173 |
 | [0020](../decisions/0020-jemalloc.md) | amended 2026-12-20 | in force | REQ-BUILD-693; owed: BUILD, DEP |
 | [0021](../decisions/0021-a-value-is-one-value.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force in part; superseded in part by [0126](../decisions/0126-atomos-yaml.md) | owed: CONFIG |
@@ -96,13 +96,13 @@ entered by the block that adds it.
 | [0075](../decisions/0075-the-vulnerability-scan.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force in part; superseded in part by [0162](../decisions/0162-one-software-advisory-step.md) | owed: SCAN, DEP |
 | [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md) | amended by [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | in force | owed: NET, SEC |
 | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | amended 2026-12-18 | in force | REQ-CI-555, REQ-CI-570, REQ-CI-6084; owed: TEST |
-| [0078](../decisions/0078-the-tpm-anchored-minimum-version.md) | amended 2026-12-26 | in force | REQ-BOOT-67, REQ-BOOT-68, REQ-BOOT-71, REQ-FIREWALL-18, REQ-FIREWALL-143, REQ-SIGN-106, REQ-SIGN-107, REQ-SIGN-108, REQ-SIGN-109, REQ-SIGN-110, REQ-SIGN-111, REQ-SIGN-112, REQ-SIGN-113, REQ-SIGN-114, REQ-SIGN-115, REQ-SIGN-163, REQ-SIGN-165, REQ-UPDATE-8, REQ-UPDATE-20, REQ-UPDATE-21, REQ-UPDATE-22, REQ-UPDATE-23, REQ-UPDATE-24, REQ-UPDATE-25, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-55, REQ-UPDATE-56, REQ-UPDATE-57, REQ-UPDATE-58, REQ-UPDATE-59, REQ-UPDATE-60, REQ-UPDATE-61, REQ-UPDATE-66, REQ-UPDATE-67, REQ-UPDATE-68, REQ-UPDATE-69, REQ-UPDATE-70, REQ-UPDATE-71, REQ-UPDATE-72, REQ-UPDATE-73, REQ-UPDATE-74, REQ-UPDATE-75, REQ-UPDATE-76, REQ-UPDATE-77, REQ-UPDATE-78, REQ-UPDATE-79, REQ-UPDATE-80, REQ-UPDATE-81, REQ-UPDATE-82, REQ-UPDATE-83, REQ-UPDATE-84, REQ-UPDATE-85, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-189, REQ-UPDATE-190, REQ-UPDATE-230, REQ-VAULT-122 |
+| [0078](../decisions/0078-the-tpm-anchored-minimum-version.md) | amended 2026-12-26 | in force | REQ-BOOT-67, REQ-BOOT-68, REQ-BOOT-71, REQ-FIREWALL-18, REQ-FIREWALL-143, REQ-MIGRATIONS-69, REQ-SIGN-106, REQ-SIGN-107, REQ-SIGN-108, REQ-SIGN-109, REQ-SIGN-110, REQ-SIGN-111, REQ-SIGN-112, REQ-SIGN-113, REQ-SIGN-114, REQ-SIGN-115, REQ-SIGN-163, REQ-SIGN-165, REQ-UPDATE-8, REQ-UPDATE-20, REQ-UPDATE-21, REQ-UPDATE-22, REQ-UPDATE-23, REQ-UPDATE-24, REQ-UPDATE-25, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-55, REQ-UPDATE-56, REQ-UPDATE-57, REQ-UPDATE-58, REQ-UPDATE-59, REQ-UPDATE-60, REQ-UPDATE-61, REQ-UPDATE-66, REQ-UPDATE-67, REQ-UPDATE-68, REQ-UPDATE-69, REQ-UPDATE-70, REQ-UPDATE-71, REQ-UPDATE-72, REQ-UPDATE-73, REQ-UPDATE-74, REQ-UPDATE-75, REQ-UPDATE-76, REQ-UPDATE-77, REQ-UPDATE-78, REQ-UPDATE-79, REQ-UPDATE-80, REQ-UPDATE-81, REQ-UPDATE-82, REQ-UPDATE-83, REQ-UPDATE-84, REQ-UPDATE-85, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-189, REQ-UPDATE-190, REQ-UPDATE-230, REQ-VAULT-122 |
 | [0079](../decisions/0079-a-guest-s-vault-key-in-two-halves.md) | - | superseded by Q-424, in its own amendment of 2026-12-20 | REQ-VAULT-101, REQ-VAULT-102; owed: VM, CLUSTER |
 | [0080](../decisions/0080-physical-access-and-the-pin.md) | amended 2026-12-20 | in force in part; superseded in part by Q-585 | REQ-BOOT-129, REQ-LOGIN-136, REQ-UPDATE-50, REQ-UPDATE-51, REQ-VAULT-92, REQ-VAULT-93, REQ-VAULT-94, REQ-VAULT-96; owed: CONFIG |
 | [0081](../decisions/0081-the-site-switch-by-majority.md) | - | in force | REQ-VAULT-209; owed: BACKUP, CLUSTER |
 | [0082](../decisions/0082-no-compatibility-before-1-0.md) | - | in force | REQ-SERVICES-12, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-123, REQ-SIGN-124, REQ-SIGN-125, REQ-SIGN-143, REQ-TESTIMAGE-10, REQ-VAULT-36, REQ-VAULT-168, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-247, REQ-VAULT-272; owed: CONFIG |
 | [0083](../decisions/0083-the-incident-assistant.md) | - | in force | REQ-FIREWALL-172, REQ-FIREWALL-173, REQ-VAULT-154, REQ-VAULT-189; owed: OBSERVE, FLEET |
-| [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | owed: CLUSTER, BACKUP, CONFIG |
+| [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | REQ-MIGRATIONS-64; owed: CLUSTER, BACKUP, CONFIG |
 | [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151, REQ-NET-11; owed: NET, IDENTITY |
 | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-25 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152, REQ-FIREWALL-214, REQ-SYSCALL-105; owed: NET |
 | [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | owed: DOCS |
@@ -116,7 +116,7 @@ entered by the block that adds it.
 | [0095](../decisions/0095-journal-verification-in-rust.md) | amended 2026-12-16 | in force | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-159, REQ-VAULT-160, REQ-VAULT-161, REQ-VAULT-162, REQ-VAULT-163, REQ-VAULT-164, REQ-VAULT-165, REQ-VAULT-166; owed: OBSERVE, CRYPTO |
 | [0096](../decisions/0096-the-administrators-rights.md) | amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | in force | REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-SEC-7, REQ-SIGN-88, REQ-SIGN-90, REQ-SIGN-120, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212; owed: IDENTITY |
 | [0097](../decisions/0097-the-velocity-brake.md) | amended 2026-12-24 | in force | REQ-LOGIN-120, REQ-SIGN-164, REQ-SIGN-165, REQ-UPDATE-93, REQ-UPDATE-94, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97, REQ-UPDATE-98, REQ-UPDATE-99, REQ-UPDATE-100, REQ-UPDATE-101, REQ-UPDATE-102, REQ-UPDATE-103, REQ-UPDATE-104, REQ-UPDATE-105, REQ-UPDATE-106, REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109, REQ-UPDATE-110, REQ-UPDATE-111, REQ-UPDATE-112, REQ-UPDATE-113, REQ-UPDATE-114, REQ-UPDATE-191, REQ-UPDATE-192, REQ-UPDATE-237; owed: FLEET, IDENTITY |
-| [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | amended 2026-12-26 | in force | REQ-FIREWALL-38, REQ-FIREWALL-192, REQ-PERM-60, REQ-SIGN-96, REQ-SIGN-98, REQ-SIGN-102, REQ-SIGN-105, REQ-SIGN-119, REQ-SIGN-120, REQ-SIGN-121, REQ-SIGN-122, REQ-TESTIMAGE-9, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-17, REQ-UPDATE-27, REQ-UPDATE-45, REQ-UPDATE-77, REQ-UPDATE-115, REQ-UPDATE-120, REQ-UPDATE-121, REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-126, REQ-UPDATE-127, REQ-UPDATE-128, REQ-UPDATE-129, REQ-UPDATE-130, REQ-UPDATE-131, REQ-UPDATE-132, REQ-UPDATE-133, REQ-UPDATE-134, REQ-UPDATE-135, REQ-UPDATE-136, REQ-UPDATE-137, REQ-UPDATE-138, REQ-UPDATE-139, REQ-UPDATE-140, REQ-UPDATE-141, REQ-UPDATE-142, REQ-UPDATE-143, REQ-UPDATE-144, REQ-UPDATE-145, REQ-UPDATE-146, REQ-UPDATE-228, REQ-UPDATE-229, REQ-UPDATE-233, REQ-UPDATE-234, REQ-UPDATE-235, REQ-VAULT-71; owed: FLEET, CRYPTO |
+| [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | amended 2026-12-27 | in force | REQ-FIREWALL-38, REQ-FIREWALL-192, REQ-MIGRATIONS-55, REQ-PERM-60, REQ-SIGN-96, REQ-SIGN-98, REQ-SIGN-102, REQ-SIGN-105, REQ-SIGN-119, REQ-SIGN-120, REQ-SIGN-121, REQ-SIGN-122, REQ-TESTIMAGE-9, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-17, REQ-UPDATE-27, REQ-UPDATE-45, REQ-UPDATE-77, REQ-UPDATE-115, REQ-UPDATE-120, REQ-UPDATE-121, REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-126, REQ-UPDATE-127, REQ-UPDATE-128, REQ-UPDATE-129, REQ-UPDATE-130, REQ-UPDATE-131, REQ-UPDATE-132, REQ-UPDATE-133, REQ-UPDATE-134, REQ-UPDATE-135, REQ-UPDATE-136, REQ-UPDATE-137, REQ-UPDATE-138, REQ-UPDATE-139, REQ-UPDATE-140, REQ-UPDATE-141, REQ-UPDATE-142, REQ-UPDATE-143, REQ-UPDATE-144, REQ-UPDATE-145, REQ-UPDATE-146, REQ-UPDATE-228, REQ-UPDATE-229, REQ-UPDATE-240, REQ-UPDATE-233, REQ-UPDATE-234, REQ-UPDATE-235, REQ-VAULT-71; owed: FLEET, CRYPTO |
 | [0099](../decisions/0099-hardware-requirements-per-image.md) | amended 2026-12-26 | in force | REQ-BOOT-137, REQ-PLANE-14, REQ-PLANE-15, REQ-PLANE-16, REQ-PLANE-20, REQ-SIGN-103, REQ-SIGN-104, REQ-UPDATE-147, REQ-UPDATE-148, REQ-UPDATE-149, REQ-UPDATE-150; owed: IMAGE, INSTALL |
 | [0100](../decisions/0100-no-implicit-choices.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-FIREWALL-38, REQ-FIREWALL-101, REQ-FIREWALL-192, REQ-PLANE-17, REQ-PLANE-19, REQ-PLANE-27, REQ-UPDATE-140; owed: CONFIG |
 | [0101](../decisions/0101-the-configuration-editor.md) | amended 2026-12-22 | in force in part; superseded in part by [0126](../decisions/0126-atomos-yaml.md) | REQ-PERM-157, REQ-VAULT-192; owed: CONFIG |
@@ -164,7 +164,7 @@ entered by the block that adds it.
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
 | [0158](../decisions/0158-the-postgresql-pooler.md) | - | in force | owed: DATABASE |
-| [0159](../decisions/0159-the-dependency-model-s-engine.md) | - | in force | REQ-MIGRATIONS-34; owed: BUILD, MODULE |
+| [0159](../decisions/0159-the-dependency-model-s-engine.md) | - | in force | REQ-MIGRATIONS-34, REQ-MIGRATIONS-64; owed: BUILD, MODULE |
 | [0160](../decisions/0160-three-retention-classes.md) | - | in force | owed: OBSERVE, CONFIG |
 | [0161](../decisions/0161-graded-containment.md) | - | in force | REQ-FIREWALL-78, REQ-FIREWALL-79, REQ-FIREWALL-80, REQ-FIREWALL-81, REQ-FIREWALL-185, REQ-FIREWALL-186, REQ-FIREWALL-187 |
 | [0162](../decisions/0162-one-software-advisory-step.md) | - | in force | owed: SCAN, BUILD |
@@ -213,7 +213,7 @@ entered by the block that adds it.
 | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-TESTIMAGE-1, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270; owed: INSTALL |
 | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | - | in force | owed: DESKTOP |
 | [0263](../decisions/0263-the-hardware-test-harness.md) | - | in force | REQ-CI-633; owed: TEST |
-| [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | amended 2026-12-24 | in force | REQ-CI-528, REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-5, REQ-IMAGE-6, REQ-IMAGE-7, REQ-IMAGE-8; owed: BUILD |
+| [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | amended 2026-12-24 | in force | REQ-CI-528, REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-5, REQ-IMAGE-6, REQ-IMAGE-7, REQ-IMAGE-8, REQ-MIGRATIONS-55, REQ-SEC-237; owed: BUILD |
 | [0267](../decisions/0267-one-overview-shape.md) | - | in force | owed: DESKTOP |
 | [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | - | in force | REQ-LOGIN-106, REQ-LOGIN-107, REQ-LOGIN-108, REQ-LOGIN-109, REQ-LOGIN-110, REQ-LOGIN-111, REQ-LOGIN-112, REQ-LOGIN-113, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-13, REQ-VAULT-14, REQ-VAULT-218, REQ-VAULT-219, REQ-VAULT-220, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223, REQ-VAULT-224, REQ-VAULT-225, REQ-VAULT-226, REQ-VAULT-227, REQ-VAULT-228, REQ-VAULT-230, REQ-VAULT-253; owed: IDENTITY |
 | [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md) | - | in force | REQ-CI-607, REQ-LOGIN-1, REQ-LOGIN-2, REQ-LOGIN-3, REQ-LOGIN-5, REQ-LOGIN-6, REQ-LOGIN-7, REQ-LOGIN-8, REQ-LOGIN-9, REQ-LOGIN-12, REQ-LOGIN-13, REQ-LOGIN-14, REQ-LOGIN-15, REQ-LOGIN-16, REQ-LOGIN-21, REQ-LOGIN-22, REQ-LOGIN-23, REQ-LOGIN-24, REQ-LOGIN-25, REQ-LOGIN-27, REQ-LOGIN-28, REQ-LOGIN-29, REQ-LOGIN-30, REQ-LOGIN-31, REQ-LOGIN-32, REQ-LOGIN-34, REQ-LOGIN-35, REQ-LOGIN-39, REQ-LOGIN-46, REQ-LOGIN-90, REQ-LOGIN-130, REQ-LOGIN-136, REQ-LOGIN-137, REQ-PERM-47, REQ-PERM-132, REQ-VAULT-168, REQ-VAULT-171, REQ-VAULT-173, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-177, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-194, REQ-VAULT-196, REQ-VAULT-197, REQ-VAULT-199, REQ-VAULT-200, REQ-VAULT-201, REQ-VAULT-202, REQ-VAULT-203, REQ-VAULT-209, REQ-VAULT-210, REQ-VAULT-211, REQ-VAULT-212, REQ-VAULT-213, REQ-VAULT-214, REQ-VAULT-216, REQ-VAULT-217, REQ-VAULT-272 |
@@ -226,6 +226,7 @@ entered by the block that adds it.
 | [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | - | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-72, REQ-BOOT-81, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-104, REQ-BOOT-105, REQ-BOOT-106, REQ-BOOT-107, REQ-BOOT-108, REQ-BOOT-109, REQ-BOOT-110, REQ-BOOT-111, REQ-BOOT-112, REQ-BOOT-113, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-145, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270 |
 | [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | - | in force | owed: SCAN |
 | [0302](../decisions/0302-what-a-machine-says-of-itself.md) | - | in force | REQ-OBSERVE-369, REQ-OBSERVE-371, REQ-STATUS-1, REQ-STATUS-2, REQ-STATUS-3, REQ-STATUS-4, REQ-STATUS-5, REQ-STATUS-6, REQ-STATUS-7, REQ-STATUS-8, REQ-STATUS-9, REQ-STATUS-11, REQ-STATUS-12, REQ-STATUS-13; owed: CLI |
+| [0307](../decisions/0307-atomos-ledger-the-one-log-engine.md) | - | in force | REQ-MIGRATIONS-71 |
 | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | - | in force | owed: IMAGE |
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19, REQ-PERIPHERAL-20, REQ-PERIPHERAL-21 |
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
@@ -236,6 +237,7 @@ entered by the block that adds it.
 | [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8; owed: BUILD |
 | [0334](../decisions/0334-the-document-store.md) | - | in force | REQ-DOC-1, REQ-DOC-2, REQ-DOC-3, REQ-DOC-4, REQ-DOC-5, REQ-DOC-6, REQ-DOC-7, REQ-DOC-8, REQ-DOC-9, REQ-DOC-10, REQ-DOC-11, REQ-DOC-12, REQ-DOC-13; owed: DESKTOP |
 | [0335](../decisions/0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md) | - | in force | REQ-OPS-1, REQ-OPS-2, REQ-OPS-3, REQ-OPS-4, REQ-OPS-5, REQ-OPS-6, REQ-OPS-7, REQ-OPS-8, REQ-OPS-9, REQ-OPS-10, REQ-OPS-11, REQ-OPS-12, REQ-OPS-13, REQ-OPS-14, REQ-OPS-15, REQ-OPS-16, REQ-OPS-17; owed: DESKTOP |
+| [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
 | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
 | [0341](../decisions/0341-every-set-of-monitors-remembered.md) | - | in force | REQ-DISPLAY-1, REQ-DISPLAY-2, REQ-DISPLAY-3, REQ-DISPLAY-4, REQ-DISPLAY-5, REQ-DISPLAY-6, REQ-DISPLAY-7, REQ-DISPLAY-8, REQ-DISPLAY-9, REQ-DISPLAY-10, REQ-DISPLAY-11, REQ-DISPLAY-12; owed: DESKTOP |
@@ -366,7 +368,7 @@ entered by the block that adds it.
 | Q-116 | - | in force | owed: NET |
 | Q-117 | - | in force | owed: BUILD |
 | Q-118 | - | superseded by Q-370 | owed: STORAGE, VM, FORMAT |
-| Q-119 | amended 2026-12-20 | in force | owed: NET, INSTALL |
+| Q-119 | amended 2026-12-20 | in force | REQ-CONFIG-709; owed: NET, INSTALL |
 | Q-120 | amended 2026-12-20 | in force in part; superseded in part by [0041](../decisions/0041-libdbus.md), Q-405 | REQ-VAULT-135; owed: BUS, VM |
 | Q-121 | - | in force | owed: NET |
 | Q-122 | - | in force | REQ-VAULT-33, REQ-VAULT-248; owed: CONFIG, BUILD |
@@ -605,7 +607,7 @@ entered by the block that adds it.
 | Q-355 | - | in force | REQ-API-2, REQ-API-3, REQ-API-4, REQ-API-5; owed: FLEET |
 | Q-356 | amended by Q-491 | in force | REQ-PERM-15, REQ-PERM-164, REQ-SEC-27, REQ-SEC-28; owed: CONFIG, FLEET |
 | Q-357 | amended by Q-487 | in force | owed: CONFIG, FLEET |
-| Q-358 | amended by Q-480 | in force | REQ-DOCUMENT-4, REQ-DOCUMENT-24, REQ-PLANE-27; owed: FLEET |
+| Q-358 | amended by Q-480 | in force | REQ-DOCUMENT-4, REQ-DOCUMENT-24, REQ-MIGRATIONS-62, REQ-PLANE-27; owed: FLEET |
 | Q-359 | - | in force | owed: OBSERVE |
 | Q-360 | amended by Q-467 | in force | none: carried by 0058 |
 | Q-361 | amended by Q-440, Q-441 | in force | none: carried by 0058 |
@@ -628,11 +630,11 @@ entered by the block that adds it.
 | Q-378 | - | in force | REQ-VAULT-266; owed: NET |
 | Q-379 | - | in force | owed: NET |
 | Q-380 | - | in force | owed: CONFIG, FLEET |
-| Q-381 | amended by Q-620 | in force | REQ-SIGN-117 |
+| Q-381 | amended by Q-620 | in force | REQ-MIGRATIONS-62, REQ-SIGN-117 |
 | Q-382 | - | superseded by Q-491 | none: carried by 0057 |
 | Q-383 | - | in force | REQ-SIGN-97, REQ-SIGN-98, REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-153, REQ-VAULT-122 |
 | Q-384 | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-PERM-144, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-180, REQ-VAULT-209, REQ-VAULT-210, REQ-VAULT-211, REQ-VAULT-213, REQ-VAULT-214, REQ-VAULT-216, REQ-VAULT-217 |
-| Q-385 | - | in force | REQ-UPDATE-151; owed: FLEET |
+| Q-385 | - | in force | REQ-MIGRATIONS-61, REQ-UPDATE-151; owed: FLEET |
 | Q-386 | amended by Q-438 | in force | none: carried by 0058 |
 | Q-387 | amended 2026-12-20 | in force | none: carried by 0058 |
 | Q-388 | - | in force | owed: OBSERVE |
@@ -719,7 +721,7 @@ entered by the block that adds it.
 | Q-469 | - | in force | owed: BACKUP |
 | Q-470 | - | in force | owed: BACKUP |
 | Q-471 | amended 2026-12-20 | in force in part; superseded in part by Q-511, Q-512 | REQ-SIGN-117, REQ-UPDATE-1, REQ-UPDATE-115, REQ-UPDATE-120, REQ-UPDATE-145, REQ-UPDATE-146, REQ-UPDATE-160, REQ-UPDATE-166, REQ-UPDATE-167, REQ-UPDATE-168; owed: FLEET |
-| Q-472 | amended 2026-12-20 | in force | REQ-PLANE-25, REQ-PLANE-26, REQ-PLANE-27, REQ-PLANE-28; owed: FLEET, BUILD |
+| Q-472 | amended 2026-12-20 | in force | REQ-MIGRATIONS-61, REQ-PLANE-25, REQ-PLANE-26, REQ-PLANE-27, REQ-PLANE-28; owed: FLEET, BUILD |
 | Q-473 | - | in force | REQ-LOGIN-115, REQ-LOGIN-117, REQ-LOGIN-126, REQ-LOGIN-127; owed: OBSERVE, FLEET |
 | Q-474 | amended by Q-514 | in force in part; superseded in part by Q-514, Q-511 | owed: OBSERVE |
 | Q-475 | amended 2026-12-20 | in force in part; superseded in part by Q-512 | owed: OBSERVE, IDENTITY |
@@ -727,7 +729,7 @@ entered by the block that adds it.
 | Q-477 | - | in force | owed: OBSERVE, CONFIG |
 | Q-478 | - | in force | owed: OBSERVE |
 | Q-479 | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force | REQ-FIREWALL-41, REQ-SERVICES-1, REQ-SERVICES-13, REQ-SERVICES-14; owed: CONFIG, CLI |
-| Q-480 | amended 2026-12-24 | in force | REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97; owed: FLEET, IDENTITY |
+| Q-480 | amended 2026-12-24 | in force | REQ-MIGRATIONS-62, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97; owed: FLEET, IDENTITY |
 | Q-481 | amended 2026-12-24 | in force | REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-103, REQ-UPDATE-113, REQ-UPDATE-114, REQ-UPDATE-191, REQ-UPDATE-192, REQ-VAULT-185; owed: FLEET, IDENTITY |
 | Q-482 | - | in force | REQ-PERM-127, REQ-PERM-129, REQ-PERM-134, REQ-SEC-26, REQ-VAULT-186; owed: IDENTITY |
 | Q-483 | - | in force | REQ-PERM-14, REQ-PERM-127, REQ-PERM-142, REQ-PERM-163; owed: IDENTITY |
@@ -754,11 +756,11 @@ entered by the block that adds it.
 | Q-504 | - | in force | REQ-DOCUMENT-6, REQ-DOCUMENT-7; owed: DOCS |
 | Q-505 | - | in force | REQ-SIGN-104, REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-506 | - | in force | REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-157, REQ-UPDATE-161, REQ-UPDATE-163, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-172 |
-| Q-507 | amended by Q-518 | in force | owed: STORAGE |
+| Q-507 | amended by Q-518 | in force | REQ-STORAGE-341, REQ-STORAGE-342, REQ-STORAGE-343, REQ-STORAGE-344, REQ-STORAGE-345, REQ-STORAGE-346, REQ-STORAGE-347, REQ-STORAGE-348; owed: STORAGE |
 | Q-508 | - | in force | REQ-BOOT-138; owed: STORAGE, INSTALL |
 | Q-509 | - | in force | owed: STORAGE |
 | Q-510 | - | in force | owed: STORAGE |
-| Q-511 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force | REQ-LOGIN-139, REQ-PLANE-10, REQ-PLANE-11, REQ-PLANE-12, REQ-PLANE-17, REQ-PLANE-19, REQ-PLANE-26, REQ-PLANE-28; owed: FLEET, CLUSTER, IDENTITY |
+| Q-511 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force | REQ-LOGIN-139, REQ-MIGRATIONS-61, REQ-PLANE-10, REQ-PLANE-11, REQ-PLANE-12, REQ-PLANE-17, REQ-PLANE-19, REQ-PLANE-26, REQ-PLANE-28; owed: FLEET, CLUSTER, IDENTITY |
 | Q-512 | - | in force | owed: IDENTITY, FLEET, DATABASE |
 | Q-513 | amended by Q-622 | in force | REQ-PLANE-14, REQ-PLANE-15; owed: FLEET, INSTALL |
 | Q-514 | - | in force | owed: OBSERVE, FLEET |
@@ -805,7 +807,7 @@ entered by the block that adds it.
 | Q-580 | amended by Q-610 | in force | owed: CLUSTER, VM |
 | Q-581 | - | in force | none: carried by 0230 |
 | Q-582 | - | in force | REQ-UPDATE-176; owed: CLUSTER |
-| Q-583 | - | in force | REQ-MIGRATIONS-5, REQ-MIGRATIONS-6, REQ-UPDATE-177; owed: CLUSTER, TEST |
+| Q-583 | - | in force | REQ-MIGRATIONS-5, REQ-MIGRATIONS-6, REQ-MIGRATIONS-59, REQ-UPDATE-177; owed: CLUSTER, TEST |
 | Q-584 | - | in force | owed: VM, DEP |
 | Q-585 | - | in force | REQ-BOOT-129, REQ-LOGIN-67, REQ-UPDATE-50, REQ-VAULT-92, REQ-VAULT-93, REQ-VAULT-94, REQ-VAULT-95; owed: CONFIG |
 | Q-586 | amended 2026-12-20 | in force | REQ-CI-338, REQ-SIGN-127; owed: RELEASE, TEST |
@@ -825,11 +827,11 @@ entered by the block that adds it.
 | Q-600 | - | in force | REQ-BOOT-150, REQ-BOOT-165; owed: BUILD, INSTALL, IMAGE |
 | Q-601 | amended by Q-627, Q-628 | in force | REQ-RATES-1, REQ-RATES-2, REQ-RATES-3, REQ-RATES-5, REQ-RATES-6, REQ-RATES-7, REQ-RATES-8, REQ-RATES-9; owed: DESKTOP |
 | Q-602 | amended by Q-629, Q-637 | in force | REQ-OPS-8; owed: DESKTOP |
-| Q-603 | - | in force | REQ-MIGRATIONS-15, REQ-MIGRATIONS-16, REQ-UPDATE-178; owed: CONTAINER |
-| Q-604 | - | in force | REQ-UPDATE-174 |
+| Q-603 | - | in force | REQ-MIGRATIONS-15, REQ-MIGRATIONS-16, REQ-MIGRATIONS-63, REQ-UPDATE-178; owed: CONTAINER |
+| Q-604 | - | in force | REQ-MIGRATIONS-70, REQ-UPDATE-174 |
 | Q-605 | - | in force | owed: DATABASE |
 | Q-606 | amended 2026-12-20 | in force | owed: DATABASE |
-| Q-607 | - | in force | REQ-UPDATE-173 |
+| Q-607 | - | in force | REQ-MIGRATIONS-67, REQ-MIGRATIONS-68, REQ-UPDATE-173 |
 | Q-608 | - | in force | none: a direction, its rule is Q-621 |
 | Q-609 | - | in force | owed: DESKTOP |
 | Q-610 | - | in force | owed: CLUSTER |
@@ -842,7 +844,7 @@ entered by the block that adds it.
 | Q-617 | - | in force | REQ-SERVICES-14, REQ-RISK-1, REQ-RISK-2, REQ-RISK-3; owed: CONFIG |
 | Q-618 | - | in force | none: the project's nightly reconciliation |
 | Q-619 | - | in force | REQ-CI-572; owed: BUILD |
-| Q-620 | - | in force | REQ-UPDATE-165 |
+| Q-620 | - | in force | REQ-MIGRATIONS-62, REQ-UPDATE-165 |
 | Q-621 | amended by [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | in force | REQ-PLANE-10, REQ-PLANE-17; owed: FLEET, IDENTITY |
 | Q-622 | - | in force | REQ-FIREWALL-85, REQ-PLANE-12, REQ-PLANE-13, REQ-PLANE-14; owed: FLEET, NET, CLUSTER |
 | Q-623 | amended 2026-12-20 | in force | REQ-FIREWALL-85, REQ-PLANE-12; owed: MODULE, CLUSTER |
@@ -899,7 +901,7 @@ entered by the block that adds it.
 | decided.md "Q-527" | amended 2026-12-20 | in force | REQ-FIREWALL-85; owed: NET, CLUSTER |
 | decided.md "Round 14" | amended 2026-12-20 | in force in part; superseded in part by Q-314 | REQ-FIREWALL-15, REQ-FIREWALL-166, REQ-FIREWALL-167, REQ-LOGIN-141, REQ-PERM-12, REQ-PERM-13, REQ-PERM-145; owed: IDENTITY, NET, CONFIG, CLI, TEST, MODULE, DEP |
 | decided.md "The atomos Network Manager" | - | in force | owed: NET, BUS |
-| decided.md "Round 15" | amended 2026-12-20 | in force in part; superseded in part by Q-454 | owed: CONFIG, BUILD, BACKUP, OBSERVE, DESKTOP, IMAGE, FLEET |
+| decided.md "Round 15" | amended 2026-12-20 | in force in part; superseded in part by Q-454 | REQ-MIGRATIONS-62; owed: CONFIG, BUILD, BACKUP, OBSERVE, DESKTOP, IMAGE, FLEET |
 | decided.md "Volumes that do not replicate themselves" | - | in force | owed: CLUSTER, STORAGE, BACKUP |
 | decided.md "Logging" | - | in force | owed: OBSERVE, IDENTITY |
 | decided.md "The owner's decisions by their ids" | - | in force | REQ-BUILD-718 |
@@ -1204,7 +1206,7 @@ entered by the block that adds it.
 | M3.105 | - | in force | owed: DOCS |
 | M3.107 | - | in force | owed: BUILD |
 | M3.108 | - | in force | REQ-RESOURCE-13; owed: BUILD, FLEET |
-| M3.109 | - | in force | owed: FLEET, BUILD |
+| M3.109 | - | in force | REQ-MIGRATIONS-67, REQ-MIGRATIONS-72; owed: FLEET, BUILD |
 | M3.110 | - | in force | owed: BUILD, MODULE |
 | M3.111 | 2026-12-22 | in force | owed: BUILD, NET |
 | M3.113 | - | in force | REQ-VAULT-215; owed: CLI, OBSERVE |
@@ -1333,6 +1335,7 @@ entered by the block that adds it.
 | M4.100 | - | in force | owed: TEST, PERIPHERAL, DOCS |
 | M4.103 | - | in force | REQ-UPDATE-7, REQ-VAULT-256; owed: MODULE |
 | M4.117 | - | in force | owed: SCAN |
+| M4.113 | - | in force | REQ-SEC-236 |
 | M4.165 | 2026-12-25 | in force | REQ-IMAGE-341, REQ-IMAGE-342 |
 | M4.199 | - | in force | owed: SCAN, CONTAINER |
 | M4.205 | - | in force | REQ-FIREWALL-215 |
@@ -1372,7 +1375,7 @@ entered by the block that adds it.
 | M5.33 | 2026-12-20 | superseded by M5.87 | owed: CLUSTER, CONFIG |
 | M5.34 | amended 2026-12-27 | superseded by [0311](../decisions/0311-no-plugins-and-no-webassembly.md), Q-709 | REQ-SIGN-43; owed: MODULE, BUILD, CONTAINER |
 | M5.35 | amended 2026-12-27 | in force | REQ-SIGN-41; owed: CONTAINER, DEP |
-| M5.36 | 2026-12-20 | in force | owed: CLUSTER |
+| M5.36 | 2026-12-25 | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253; owed: CLUSTER |
 | M5.37 | 2026-12-20 | in force | owed: CLUSTER |
 | M5.38 | 2026-12-20 | in force | owed: CLUSTER, OBSERVE, BACKUP |
 | M5.39 | 2026-12-20 | superseded by [0084](../decisions/0084-the-continuity-model.md) | owed: CLUSTER |
@@ -1636,7 +1639,7 @@ entered by the block that adds it.
 | M9.13 | amended 2026-12-20 | superseded by M9.24 | owed: BUILD, FLEET |
 | M9.14 | - | in force | owed: CLI, CONFIG |
 | M9.15 | amended 2026-12-20 | in force | owed: SCAN, FLEET |
-| M9.16 | amended 2026-12-22 | in force | REQ-MIGRATIONS-13; owed: FLEET |
+| M9.16 | amended 2026-12-25 | in force | REQ-MIGRATIONS-13, REQ-MIGRATIONS-56; owed: FLEET |
 | M9.17 | amended 2026-12-16 | in force | owed: FLEET |
 | M9.18 | - | in force | owed: FLEET |
 | M9.19 | amended 2026-12-20 | in force | REQ-UPDATE-22, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-56, REQ-UPDATE-57, REQ-UPDATE-67, REQ-UPDATE-68, REQ-UPDATE-78, REQ-UPDATE-83, REQ-VAULT-122 |
@@ -1947,7 +1950,7 @@ entered by the block that adds it.
 | M15.66 | - | in force | owed: BUILD, IMAGE |
 | M15.67 | amended 2026-12-27 | in force | owed: BUILD |
 | M15.68 | - | in force | owed: TEST, BUILD |
-| M15.69 | - | in force | owed: BUILD, DEP |
+| M15.69 | - | in force | REQ-SEC-237; owed: BUILD, DEP |
 | M15.70 | - | in force | owed: BUILD, CONFIG |
 | M15.71 | - | in force | REQ-BOOT-25; owed: BUILD |
 | M15.72 | - | in force | owed: DOCS, BUILD |
@@ -1997,7 +2000,7 @@ entered by the block that adds it.
 | M17.40 | - | in force | owed: FLEET, DESKTOP |
 | M17.41 | amended 2026-12-20 | in force | none: decision records and their amendments written |
 | M16.1 | amended 2026-12-20 | in force | REQ-MIGRATIONS-2, REQ-MIGRATIONS-3, REQ-MIGRATIONS-4, REQ-MIGRATIONS-5, REQ-MIGRATIONS-6, REQ-MIGRATIONS-7, REQ-MIGRATIONS-9, REQ-MIGRATIONS-13, REQ-MIGRATIONS-14, REQ-MIGRATIONS-18, REQ-MIGRATIONS-19, REQ-UPDATE-172 |
-| M16.2 | amended 2026-12-20 | in force | REQ-UPDATE-172, REQ-UPDATE-173; owed: FLEET |
+| M16.2 | amended 2026-12-27 | in force | REQ-MIGRATIONS-7, REQ-MIGRATIONS-55, REQ-MIGRATIONS-56, REQ-MIGRATIONS-57, REQ-MIGRATIONS-58, REQ-MIGRATIONS-59, REQ-MIGRATIONS-60, REQ-MIGRATIONS-61, REQ-MIGRATIONS-62, REQ-MIGRATIONS-63, REQ-MIGRATIONS-64, REQ-MIGRATIONS-65, REQ-MIGRATIONS-66, REQ-MIGRATIONS-67, REQ-MIGRATIONS-71, REQ-UPDATE-172, REQ-UPDATE-173; owed: FLEET |
 | M16.3 | amended 2026-12-20 | in force | REQ-UPDATE-179; owed: TEST |
 | M16.4 | amended 2026-12-20 | in force | REQ-UPDATE-182 |
 | M16.5 | amended 2026-12-20 | in force | owed: CLUSTER |
@@ -2007,13 +2010,14 @@ entered by the block that adds it.
 | M16.9 | amended 2026-12-21 | in force | owed: CLUSTER |
 | M16.10 | amended 2026-12-20 | in force | REQ-UPDATE-176 |
 | M16.11 | - | in force | owed: STORAGE |
-| M16.12 | amended 2026-12-24 | in force | REQ-MIGRATIONS-29, REQ-MIGRATIONS-30, REQ-MIGRATIONS-31, REQ-MIGRATIONS-32, REQ-MIGRATIONS-33, REQ-MIGRATIONS-34, REQ-MIGRATIONS-35, REQ-MIGRATIONS-36, REQ-MIGRATIONS-37, REQ-UPDATE-175; owed: TEST |
+| M16.12 | amended 2026-12-25 | in force | REQ-MIGRATIONS-29, REQ-MIGRATIONS-30, REQ-MIGRATIONS-31, REQ-MIGRATIONS-32, REQ-MIGRATIONS-33, REQ-MIGRATIONS-34, REQ-MIGRATIONS-35, REQ-MIGRATIONS-36, REQ-MIGRATIONS-37, REQ-UPDATE-175; owed: TEST |
 | M16.13 | amended 2026-12-20 | in force | REQ-MIGRATIONS-18; owed: CLUSTER |
 | M16.14 | amended 2026-12-20 | superseded by Q-605 | owed: CLUSTER |
 | M16.15 | - | in force | owed: CLUSTER |
 | M16.16 | - | in force | REQ-MIGRATIONS-18, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-171; owed: STORAGE |
 | M16.17 | amended 2026-12-20 | in force | REQ-UPDATE-177; owed: CLUSTER |
-| M16.18 | amended 2026-12-22 | in force | REQ-MIGRATIONS-15, REQ-MIGRATIONS-16, REQ-UPDATE-178; owed: CONTAINER |
+| M16.18 | amended 2026-12-25 | in force | REQ-MIGRATIONS-15, REQ-MIGRATIONS-16, REQ-MIGRATIONS-63, REQ-UPDATE-178; owed: CONTAINER |
+| M16.19 | - | in force | owed: MIGRATIONS, CLUSTER |
 | M18.1 | - | in force | none: decision records written |
 | M18.2 | amended 2026-12-12 | in force | REQ-VAULT-139, REQ-VAULT-153, REQ-VAULT-209; owed: IDENTITY |
 | M18.3 | - | in force | owed: IDENTITY, CRYPTO |
@@ -2077,7 +2081,7 @@ entered by the block that adds it.
 | M19.13 | amended 2026-12-22 | superseded by M19.3 | owed: STORAGE |
 | M19.14 | amended 2026-12-16 | in force | owed: STORAGE, RELEASE |
 | M19.15 | amended 2026-12-21 | in force | REQ-UPDATE-85; owed: STORAGE |
-| M19.16 | - | in force | owed: STORAGE, INSTALL |
+| M19.16 | amended 2026-12-26 | in force | REQ-STORAGE-341, REQ-STORAGE-342, REQ-STORAGE-343, REQ-STORAGE-344, REQ-STORAGE-345, REQ-STORAGE-346, REQ-STORAGE-347, REQ-STORAGE-348; owed: INSTALL |
 | M19.17 | amended 2026-12-20 | in force | owed: STORAGE |
 | M19.18 | - | in force | owed: STORAGE |
 | M19.19 | amended 2026-12-20 | in force | owed: STORAGE, CONFIG |

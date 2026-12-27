@@ -109,6 +109,8 @@
 //! [`retained`].
 //! And the one shape of a test of a fetcher's body bound -- its length
 //! read, a byte more refused: [`bound`].
+//! And a whole disk of the machine a test runs on, which a test that is not
+//! root is refused writing onto: [`disks`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -126,6 +128,7 @@ pub mod changed;
 pub mod contention;
 pub mod credentials;
 pub mod dbus_daemon;
+pub mod disks;
 pub mod dyndns2;
 pub mod elf;
 pub mod evidence;

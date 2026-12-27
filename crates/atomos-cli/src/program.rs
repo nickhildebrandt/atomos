@@ -137,15 +137,22 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     let yes = cli.unattended();
     let ran = match &cli.command {
         Command::Validate {
+            config: None,
+            expectations,
+            plan,
             settings: Some(settings),
-            ..
-        } => machine::check(settings, output),
+        } => machine::check(settings, (*expectations, *plan), output),
         Command::Validate {
             config,
             expectations,
             plan,
-            settings: None,
-        } => validate::every(config.as_deref(), *expectations, *plan, output),
+            settings,
+        } => validate::every(
+            config.as_deref(),
+            (*expectations, *plan),
+            settings.as_ref(),
+            output,
+        ),
         Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
         asked @ Command::Install { .. } => install::command(asked, yes, output),
         asked @ Command::Build { .. } => built(asked, yes, output),
@@ -162,6 +169,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Device { what } => devices(what, (yes, cli.yes_to()), output),
         Command::Init(arguments) => founded(arguments, yes, output),
         Command::Coverage { what } => crate::coverage::command(what, output),
+        Command::Protection { what } => crate::protection::command(what, output),
         Command::Doc { what } => crate::doc::command(what, output),
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),

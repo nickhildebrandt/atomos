@@ -173,7 +173,10 @@ exposed of the machines it names, so that each says it with one severity
 too ([`single-power-feed`](single-power-feed.md)).
 What an operation met -- an archive, a key's days, a test -- carries none;
 a vulnerability's own rating is mapped onto the same four words by one
-table ([the scan](../build/scan.md)).
+table ([the scan](../build/scan.md)), and weighed by the software-advisory
+step as an entry's impact is: its rating's severity -- critical for an
+urgent one -- raised by the machine's exposure, against its project's tier
+([the step's levels](../build/scan.md#the-software-advisory-step)).
 
 **A severity never changes a finding's kind, nor whether it holds**
 ([decision 0154](../decisions/0154-one-taxonomy-of-findings.md), Q-479):
@@ -230,6 +233,9 @@ Each held entry's own impact:
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | medium |
 | [`below-recommended-disks`](below-recommended-disks.md) | medium |
 | [`below-recommended-ports`](below-recommended-ports.md) | low |
+| [`known-vulnerability`](known-vulnerability.md) | critical, as every urgent finding weighs |
+| [`vulnerable-package`](vulnerable-package.md) | high, where nothing weighed it; the step weighs it as its most severe vulnerability's rating on the machine, a weight `risk::judged` keeps |
+| [`software-against-principles`](software-against-principles.md) | medium |
 
 ## Acknowledging a finding
 
@@ -292,9 +298,15 @@ both. One that nothing raises is refused,
 first command that knows every finding of its entry: each entry says where
 its findings are first known -- the configuration, which `validate` and
 `build` read alike, so both refuse it on one path; the tree the build
-assembles, so only the build can (`account-id-held-by-the-image`); or the
-hardware, which only a place that knows the machine's hardware raises, and
-neither `validate` nor a build ever does.
+assembles, so only the build can (`account-id-held-by-the-image`); the
+finished image held to the advisory feeds, so only the software-advisory
+step can (`known-vulnerability`, `vulnerable-package`,
+`software-against-principles`, [decision
+0162](../decisions/0162-one-software-advisory-step.md)), and only where it
+assessed every image against today's feeds -- an
+acknowledgement of it changes nothing of the image, and the step alone runs
+again; or the hardware, which only a place that knows the machine's
+hardware raises, and neither `validate` nor a build ever does.
 
 A held finding not acknowledged stops the command, every one at once, each
 with the acknowledgement to copy:
@@ -410,7 +422,7 @@ space of the identifiers here.
 | [`workload-tasks-beyond-its-bound`](workload-tasks-beyond-its-bound.md) | configuration sense | The workload's units declare more tasks than its bound holds | refused | -- |
 | [`unit-tasks-below-its-start`](unit-tasks-below-its-start.md) | configuration sense | A unit's task ceiling is below what its start holds | refused | -- |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
-| [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing seals the vault to the TPM but atomos Setup, not built yet | held until acknowledged | -- |
+| [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing seals the vault to the TPM but atomos Setup, which does not seal yet | held until acknowledged | -- |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- |
 | [`unbuilt-journal-sealing`](unbuilt-journal-sealing.md) | not built yet | The journal is not tamper-evident | operational | -- |
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- |
@@ -429,6 +441,7 @@ space of the identifiers here.
 | [`sandbox-leftover`](sandbox-leftover.md) | the run | What a killed build left beside the sandbox could not be taken away | operational | -- |
 | [`not-kept`](not-kept.md) | the run | Something built was not kept in the cache | information | -- |
 | [`not-pruned`](not-pruned.md) | the run | A version the publication store no longer keeps could not be taken away | information | -- |
+| [`version-passed-over`](version-passed-over.md) | the run | A version the publication store keeps was passed over: its generation does not read | operational | -- |
 | [`install-scripts-off`](install-scripts-off.md) | the run | Packages of the project's lock have install scripts, which stay off | information | -- |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the run | The record was built by an atomos whose tree was not its commit | operational | -- |
 | [`package-unit-disabled`](package-unit-disabled.md) | the run | A package's unit is left disabled: a service runs only through a module | information | -- |
@@ -447,3 +460,9 @@ space of the identifiers here.
 | [`not-assessed`](not-assessed.md) | the scan | Part of an image could not be assessed for vulnerabilities | operational | -- |
 | [`feeds-out-of-date`](feeds-out-of-date.md) | the scan | The scan's feeds are not current | operational | -- |
 | [`feeds-reproduced`](feeds-reproduced.md) | the scan | The scan took the feeds an earlier report names, and fetched none | information | -- |
+| [`known-vulnerability`](known-vulnerability.md) | security | The image holds an urgent known vulnerability | held until acknowledged | vulnerability, by its identifier, package and version held -- `CVE-2024-6387 openssh 1:9.2p1-2` |
+| [`vulnerable-package`](vulnerable-package.md) | security | A package of the image holds known vulnerabilities | held until acknowledged | package, by its name and the version held -- `openssh 1:9.2p1-2` |
+| [`software-against-principles`](software-against-principles.md) | security | The image holds software that runs against atomos's principles | held until acknowledged | package |
+| [`malicious-component`](malicious-component.md) | security | The image holds malicious code | refused | -- |
+| [`vulnerabilities-of-little-weight`](vulnerabilities-of-little-weight.md) | security | Vulnerabilities the image holds weigh little on this machine | information | -- |
+| [`component-unmaintained`](component-unmaintained.md) | security | A component of the image is unmaintained, or its maintainers give notice | information | -- |

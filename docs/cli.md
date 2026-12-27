@@ -660,7 +660,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
 │ Expectations  201                                                                                │
-│ Build steps   19                                                                                 │
+│ Build steps   20                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   a literal                                                                              │
 │ revision  printed by /usr/bin/git rev-parse --short=12 HEAD                                      │
@@ -722,7 +722,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  443                                                                                │
-│ Build steps   37                                                                                 │
+│ Build steps   38                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
@@ -825,6 +825,17 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ built         uki                             because `target: installation`, line 98: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
+├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
+│ Admission            22 not built (M5.72)                                                        │
+│ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │
+│ Firewall             21 held, 4 not built (M5.71)                                                │
+│ Threat lists         6 held, 6 by design or another machine's                                    │
+│ Ingress program      20 held, 2 not built (M5.71), 1 by design or another machine's              │
+│ Intrusion detection  18 not built (M5.58), 2 by design or another machine's                      │
+│ Decoys               5 not built (M5.128)                                                        │
+│ Rate limits          21 held, 2 not built (M5.71), 2 by design or another machine's              │
+│ Destination host     14 by design or another machine's                                           │
+│ Each cell            atomos protection show                                                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    medium                                                                                  │
 │ reach    the internet reaches nothing                                                            │
@@ -837,7 +848,7 @@ note[no-vault-to-check-against]: the secrets' names would be checked against a v
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
-warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- and which switches it reaches cannot be known until it is bound, so no single switch is judged of it -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2 -- and which switches it reaches cannot be known until it is bound, so no single switch is judged of it
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
 ```
@@ -870,6 +881,19 @@ anything is built, and without a VM.
 | --- | --- |
 | `--expectations` | List the claims, each with its level and the declaration it came from |
 | `--plan` | List the steps a build would take, in order, with the beginning of the key each one's result is cached under — enough to find the whole key in a build's manifest — and the limit each declares ([decision 0051](decisions/0051-every-step-has-a-time-limit.md)) |
+| `--settings <file>` | The settings of the one machine the image is for: with a configuration, bound as [`atomos build --settings`](#atomos-build-config) binds them, its networks to their sockets; alone, the file checked by itself ([below](#atomos-validate---settings-file)) |
+
+A machine is bound to its sockets here as its build binds it, by the one
+function: what its file names itself, and the settings where `--settings`
+names them. So what a build of the same files would refuse is refused here,
+at the line: a **stateless** image -- one without a pool, which nothing
+installs -- whose network neither its file nor the settings bind,
+`the network staff is bound to no socket, and this image is stateless`. A
+class binds its networks by the PCI slot its cards are in, as udev names it
+(`pci-0000:00:10.0`), which every device of the class has alike -- never by a
+card's hardware address, which is one device's
+([the schema](schema/README.md)). A machine that is installed leaves what its
+file does not bind to the installer.
 
 The count of build steps is always shown, because a configuration that plans no steps
 builds nothing and that is worth seeing without asking for it. Working the plan
@@ -1118,8 +1142,19 @@ opens -- the TPM's way too
 
 ## `atomos validate --settings <file>`
 
-Reads the file that says **which machine** an image runs on, refuses one that
-contradicts itself, and says what it binds.
+Reads the file that says **which machine** an image runs on, by the one reader
+`atomos build` and `atomos install` read it with, refuses one that
+contradicts itself, and says what it binds. Named alone -- in a project's
+directory too -- the file is all that is checked, and the answer says so in
+one line; `--expectations` and `--plan`, which list what a build of a
+configuration expects and does, are refused with it. Named with a
+configuration, `atomos validate gw01.atomos.yaml --settings
+gw01.settings.yaml`, the configuration is bound by the file as
+[`atomos build --settings`](#atomos-build-config) binds it, by the same
+function: whatever that build refuses of the two files is refused here in
+the same words -- the file naming another machine, a network the
+configuration does not declare, a stateless image's network bound nowhere --
+and the expectations and the plan listed are those of the machine as bound.
 
 ```
 $ atomos validate --settings gw01.settings.yaml
@@ -1127,6 +1162,7 @@ Check gw01.settings.yaml · 1 step
  ✓ [1/1] Read settings and check them for contradictions                                       [..] s
 ┌─ Settings usable ────────────────────────────────────────────────────────────────────────────────┐
 │ File      gw01.settings.yaml                                                                     │
+│ Checked   the settings file alone; name a configuration to check it against                      │
 │ Hostname  gw01                                                                                   │
 │ Layout    0e5c1d2b9a7f4e63                                                                       │
 ├─ Bonds ──────────────────────────────────────────────────────────────────────────────────────────┤
@@ -1461,7 +1497,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
-warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- and which switches it reaches cannot be known until it is bound, so no single switch is judged of it -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', which a build given them binds -- `--settings`, as `atomos install --settings` builds -- while the settings a medium carries for atomos Setup are not read for it until roadmap M8.2 -- and which switches it reaches cannot be known until it is bound, so no single switch is judged of it
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
 ┌─ Cache pruned ───────────────────────────────────────────────────────────────────────────────────┐
@@ -1993,8 +2029,8 @@ release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--program atomos-init=target/release/atomos-init`, one `--program` for each. The init and
-the time service every build reads; each other is asked for only by a
+and passes `--program atomos-init=target/release/atomos-init`, one `--program` for each. The init, the
+time service and atomos Setup every build reads; each other is asked for only by a
 configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is
@@ -2094,27 +2130,31 @@ it runs where images are built, never on a device.
 The feeds are fetched live, where they changed since the last scan kept
 them, in the cache under `scan/`, each held to its SHA-256; the report names
 each by it. The first scan fetches some hundreds of megabytes -- the one
-below, of the test fixture's bill on 2026-12-22, took 71 seconds from an
-empty cache; with the feeds kept and asked only whether they changed, 16;
-and the same bill with `--feeds` of that report 12 (a debug build, on a
-build machine): the feeds are read as they are kept, and only the
-packages and crates the image holds are kept of them.
+below, of the test fixture's bill on 2026-12-25, took 68 seconds from an
+empty cache; on 2026-12-22, with the feeds kept and asked only whether they
+changed, 16; and the same bill with `--feeds` of that report 12 (a debug
+build, on a build machine): the feeds are read as they are kept, and only
+the packages and crates the image holds are kept of them.
 
-**It exits with 0 where every image was assessed against current feeds and
-no finding holds one back; with 4 where one does** -- a critical finding,
-by a CVSS score or as malicious code but not by GitHub's rating alone, or
-one CISA knows exploited in the wild -- a score or a listing not where
-Debian holds it `unimportant` for its build, which the table says (round
-16, Q-338, [decision
-0287](decisions/0287-the-crates-of-crates-io-in-the-scan.md), [the
-scan](build/scan.md)); **with 3 where it
-holds no verdict** -- any package of an image not assessed, nothing of an
-image assessed, a feed older than a day or never fetched here, or one
-frozen at its source: its content older than its publisher ever leaves it,
-however recently it was fetched ([decision
+**It is the software-advisory step** ([decision
+0162](decisions/0162-one-software-advisory-step.md), [the
+step](build/scan.md#the-software-advisory-step)): each finding is said at
+Q-479's level, which the risk analysis decides on the machine the image is
+of -- named by `--machine` -- never the source's rating
+alone. **It exits with 0 where every image was assessed against current
+feeds and nothing holds one back; with 4 where the step holds one back** --
+a warning the machine's file does not acknowledge, malicious code, an
+acknowledgement nothing answers any more; with no machine named, every
+warning, each finding weighed as on the most exposed machine; **with 3
+where it holds no verdict** -- any package of an image not assessed,
+nothing of an image assessed, a feed older than a day or never fetched
+here, or one frozen at its source: its content older than its publisher
+ever leaves it, however recently it was fetched ([decision
 0147](decisions/0147-a-feed-is-current-by-its-content.md)). 1 is a scan
 that could not be made -- a bill that does not read, a feed that could not
-be fetched or is not as it was kept -- and 2 a usage error, as everywhere.
+be fetched or is not as it was kept, a machine's file that does not read or
+is named for more than one image, an acknowledgement of malicious code --
+and 2 a usage error, as everywhere.
 
 ```sh
 $ atomos scan --bill-of-materials gw.cdx.json
@@ -2122,55 +2162,71 @@ $ atomos scan --bill-of-materials gw.cdx.json
 
 ```text
  ✓ [1] Read the bill of materials                                                              0.0 s
- ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                               10.0 s
- ✓ [3] Match the packages                                                                      1.9 s
- ✓ [4] Fetch NVD's assessments, 21 years                                                      58.1 s
+ ✓ [2] Fetch Debian's tracker, OSV, CISA's KEV and FIRST's EPSS                               10.5 s
+ ✓ [3] Match the packages                                                                      2.1 s
+ ✓ [4] Fetch NVD's assessments, 21 years                                                      55.4 s
 ┌─ Scan of gw ─────────────────────────────────────────────────────────────────────────────────────┐
 │ Bill of materials  gw.cdx.json                                                                   │
 │ Debian             trixie                                                                        │
 │ Assessed           9 source packages, 3 crates                                                   │
-│ Found              515 critical, 3097 high, 1597 medium, 34 low, 77 negligible, 4333 unknown     │
+│ Found              515 critical, 3119 high, 1598 medium, 34 low, 77 negligible, 4749 unknown     │
 ├─ Vulnerabilities ────────────────────────────────────────────────────────────────────────────────┤
+│ LEVEL                                                                                            │
 │ SEVERITY                                                                                         │
+│                RATING                                                                            │
 │ VULNERABILITY                                                                                    │
-│                PACKAGE      EXPLOITED   EPSS    FIXED IN                                         │
+│                            PACKAGE                                                               │
+│ EXPLOITED                                                                                        │
+│                                         EPSS    FIXED IN                                         │
+│ warning                                                                                          │
+│ critical                                                                                         │
 │ critical                                                                                         │
 │ CVE-2026-98432                                                                                   │
-│                linux        no          85.1%   6.12.113-1                                       │
+│                            linux    no  85.1%   6.12.113-1                                       │
+│ warning                                                                                          │
+│ critical                                                                                         │
 │ critical                                                                                         │
 │ CVE-2023-38408                                                                                   │
-│                openssh      no          79.7%   1:9.3p2-1                                        │
+│                            openssh  no  79.7%   1:9.3p2-1                                        │
+│ warning                                                                                          │
+│ critical                                                                                         │
 │ critical                                                                                         │
 │ CVE-2026-99362                                                                                   │
-│                linux        no          8.3%    6.12.117-1                                       │
+│                            linux    no  8.3%    6.12.117-1                                       │
 ...
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
-│ linux        6.12.57-1                 9393 findings, held by linux-image-6.12.57+deb13-amd64    │
+│ linux        6.12.57-1                 9829 findings, held by linux-image-6.12.57+deb13-amd64    │
 │ openssh      1:9.2p1-2                 48 findings, held by openssh-client, openssh-server       │
-│ openssl      3.5.1-1                   75 findings, held by libssl3t64                           │
-│ busybox      1:1.37.0-6                42 findings, held by busybox-static                       │
+│ openssl      3.5.1-1                   76 findings, held by libssl3t64                           │
+│ busybox      1:1.37.0-6                44 findings, held by busybox-static                       │
 │ golang-1.24  1.24.4-1                  86 findings, held by containerd                           │
 │ cggmp21      crate 0.3.0               3 findings, held by atomos-init, atomos-pools             │
 │ containerd   1.7.24-1                  4 findings, held by containerd                            │
 │ zlib         1:1.3.dfsg+really1.3.1-1  2 findings, held by zlib1g                                │
+├─ Not urgent: the distribution's word on its build ───────────────────────────────────────────────┤
+│ CVE-2026-123158  listed in CISA's catalogue since 2026-11-09, and not urgent: Debian holds it    │
+│                  unimportant for its build                                                       │
 ├─ Maintenance: advisories of no vulnerability ────────────────────────────────────────────────────┤
 │ KIND          ADVISORY           PACKAGE     GITHUB'S RATING  FIXED IN                           │
 │ unmaintained  RUSTSEC-2020-0144  lzw 0.10.0  -                0.10.1-0                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Feeds: fetched, of, and their SHA-256 ──────────────────────────────────────────────────────────┐
 │ debian-security-tracker                                                                          │
-│                2026-12-22T15:56:34Z  2026-12-22T15:49:03Z                                        │
-│ c9df9a8a24fccef00523006486d10ad28ec5268742f39d0872d25753726a8e60                                 │
-│ osv-debian-13  2026-12-22T15:56:37Z  2026-12-22T15:00:07Z                                        │
-│ 78a92f766c9c2b57c4f5022c15e05f6b1cb7fccf6036ba93c74fabf1c2eb6dcb                                 │
-│ osv-crates.io  2026-12-22T15:56:34Z  2026-12-22T09:45:02Z                                        │
-│ 621775a8136f001db366de333f62b20baedc837ccfaaf45811b7114dcc6ce1f2                                 │
-│ cisa-kev       2026-12-22T15:56:34Z  2026-12-22T14:43:26Z                                        │
-│ f005724de92dc22c66ff888592ef020f83c3feb13d50e5f0de8a89f2cff2e8f8                                 │
+│                2026-12-25T17:49:38Z  2026-12-25T17:36:44Z                                        │
+│ 33d347bcad576af134c8b7cb2604443c01b069d6f3415a3b84aaa9c115a740e6                                 │
+│ osv-debian-13  2026-12-25T17:49:41Z  2026-12-25T17:02:15Z                                        │
+│ 0e55bd33ef72616b04f04d930915719ca394875fa61da1a0377715cc1ee8e66f                                 │
+│ osv-crates.io  2026-12-25T17:49:38Z  2026-12-24T12:15:03Z                                        │
+│ 29c7227de3a137f46ff7c30c778e337ee50fa648abc3b7a6952ee7f1b9f7d831                                 │
+│ cisa-kev       2026-12-25T17:49:38Z  2026-12-23T17:48:01Z                                        │
 ...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the cache: nothing freed; 454.6 MiB kept
-note: [..] urgent findings hold the scan to failing: listed in CISA's catalogue of known exploited vulnerabilities, a CVSS score of 9.0 or more, or malicious code
+note: the cache: nothing freed; 458.1 MiB kept
+note[vulnerabilities-of-little-weight]: gw: 77 vulnerabilities weigh little on this machine -- each mended by no released version and weighed below high by the risk analysis, or held unimportant by its distribution for its build: the report lists every one
+note[component-unmaintained]: gw: RUSTSEC-2020-0144 of the crate lzw 0.10.0: RustSec's advisory of the kind `unmaintained`, not of 0.10.1-0 and later
+...
+note: no machine's file is named to acknowledge a warning in, and no machine is weighed: every finding is held as on the most exposed -- name the image's machine with --machine
+note: the software-advisory step holds the image back: it exits with 4
 ```
 
 (A bill of old versions, the scan's test fixture: trixie's own are some
@@ -2179,18 +2235,29 @@ assessed as the OpenZFS 2.4.5 it was built from against Debian's
 `zfs-linux`, of which nothing affects it; its three crates are those of two
 of atomos's programs, a crate's findings named `crate <version>` and held
 by the programs built from it. A table wider than the frame is set a cell
-to a line, as every summary is.) Each finding says whether CISA knows it
+to a line, as every summary is; where the transcript's last `...` is
+stand 520 `warning[known-vulnerability]` lines, one for each urgent
+vulnerability, and 8 `warning[vulnerable-package]` lines, one for each
+package whose other vulnerabilities hold the image back -- the kernel's
+says `linux 6.12.57-1 holds 9264 known vulnerabilities this machine holds
+back, 8500 of them mended by a released version`, and the report lists
+every one (a run of the same bill on the live feeds at 21:55Z that day,
+one finding a root cause, Q-617).) Each finding says its level and its
+severity on the machine -- with no machine named, as on the most
+exposed, so that every one but the 77 negligible is a warning -- and the
+rating its sources give it; whether CISA knows it
 exploited, since when; its EPSS probability; and the version that fixes it,
 `not yet` where none does, `undetermined` where Debian has not looked. A
 finding CISA lists, or of a CVSS score of 9.0 or more, that Debian holds
 `unimportant` for its build is said again under `Not urgent: the
 distribution's word on its build`, with why it holds nothing back (the
-fixture's CVE-2008-3844: `a CVSS score of 9.3, and not urgent: Debian holds
-it unimportant for its build`). An
+live feeds' CVE-2026-123158 above; the fixture's CVE-2008-3844: `a CVSS
+score of 9.3, and not urgent: Debian holds it unimportant for its build`).
+An
 advisory of a crate that is no vulnerability -- RustSec's word that it is
 unmaintained, or a notice -- is said under `Maintenance`, with the rating
-a mirror of GitHub's gives it, and holds nothing back ([the
-scan](build/scan.md#a-crate)). The last frame names every feed by its
+a mirror of GitHub's gives it, and is a hint,
+`component-unmaintained` ([the scan](build/scan.md#a-crate)). The last frame names every feed by its
 digest, when it was fetched and the moment its content is of: OSV's newest
 record of trixie and of `crates.io`, CISA's release, the tracker's
 `Last-Modified`.
@@ -2198,6 +2265,8 @@ record of trixie and of `crates.io`, CISA's release, the tracker's
 | Option | Meaning |
 | --- | --- |
 | `--bill-of-materials <file>` | An image's bill of materials; given again for each image |
+| `-m`, `--machine <name>` | The machine of the project the one image is of: the risk analysis weighs each finding on it, and its file's acknowledgements answer the step's warnings -- an acknowledgement changes nothing of the image, and only the step runs again ([the step](build/scan.md#the-software-advisory-step)) |
+| `-p`, `--project <path>` | The project the machine is of, its file or its directory; the working directory's where none is named |
 | `--json` | The report on standard output in the one envelope of every answer (roadmap M3.19): `{"result": {"feeds": [...], "images": [...]}, "findings": [{"id": ..., "kind": ..., "text": ...}]}` -- each finding its catalogue `id`, its `kind`, its `severity` where the risk analysis weighed one, and its `text` |
 | `--feeds <report>` | Fetch nothing: exactly the feeds an earlier `--json` report names, by their digests, as they are kept here -- a reproduction of that report, said as one; feeds older than a day, or of content older than its publisher ever leaves it, exit 3 |
 | `--cache`, `--cache-size <size>` | Where the feeds are kept, as `build`'s |
@@ -3311,6 +3380,71 @@ error[choice-not-written]: docs/listings/refused/unnamed/atomos.project.yaml: `t
                               |
                               = every choice is written where it applies (rules.md, D7); nothing is recommended here: a project's title is a fact only the project knows: the title of the release document every version comes with (Q-504, decision 0314), which nothing derives
                               = or run, once the assistant is built (M3.61): atomos project set title=<title>
+error: refused: 2 refusals above, each of them to mend
+```
+
+## `atomos protection show`
+
+Shows each machine's **protection matrix** ([Q-494](QUESTIONS.md#settled),
+roadmap M5.69): for every class of flow through every network the machine
+runs or stands on -- a client to another client of its network, one network
+to another along a route or with none, the internet reaching a service or
+anything else, a client to its provider's openings, the link's control
+plane, discovery, a WireGuard peer, a link between sites -- each protection
+layer the class requires (the fixed table of the manual's chapter "How
+atomos protects each network"), and what that layer is there. `-p` names the
+project, as every command's scope does, and `-m` a machine of it, given
+again for each; every machine of the project where none is.
+
+A cell is **held** by the one claim that proves it on the running machine,
+a claim the machine's configuration derives and its test breaks to show it
+can fail (`held`); **absent by design**, with why (`design`); held by
+**another machine** -- the network's provider, the machine a flow reaches --
+in its own matrix (`other`); known only **at run time**, judged there by its
+roadmap row (`run M5.74`: whether the switch on a wire keeps its ports
+apart); **not built** yet, by the roadmap row that builds it (`M5.58`); or a
+**gap** a weakening the configuration writes opens (`GAP`), whose finding --
+`clients-not-isolated` for `isolation: none`, `threat-feed-left-out` for a
+free feed left out -- names every cell it opens, and which the build holds
+until it is acknowledged. A cell a class requires that none of these
+accounts for is atomos's own fault, and three commands refuse the
+configuration for it, naming the cell, each once it has bound the machine as
+it binds it: this command on the sockets its file names, as a build with no
+settings file binds it; `validate` on those sockets too, and to the root it
+trusts and the host certificate kept for it; and a build to all of these and
+to its settings file. `coverage show` reads no matrix. The matrix shown is of the
+machine bound so, so that a VLAN its socket carries untagged is said as the
+image has it; the build report's section `Protection` counts the cells of the
+machine that build bound, by layer, and names this command for the cells. The
+table comes first, then every cell said in full under its flow, on standard
+output.
+
+```
+$ atomos protection show -p examples/office -m gw01
+Show the protection matrix of examples/office/gw01.atomos.yaml · 5 steps
+ ✓ [1/5] Read configuration and resolve variables                                             [..] s
+ ✓ [2/5] Check schema and coherence                                                           [..] s
+ ✓ [3/5] Check build inputs on this machine                                                   [..] s
+ ✓ [4/5] Check secret references against the vault                                            [..] s
+ ✓ [5/5] Bind networks to their sockets                                                       [..] s
+# examples/office/gw01.atomos.yaml
+
+Flow                                       ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
+C1 private: its other clients              M5.72     run M5.74 held      -         held      M5.58     M5.128    held      -
+C3 private: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
+C5 private: admin                          M5.72     -         held      -         held      M5.58     M5.128    held      -
+C6 private: external                       M5.72     -         held      held      held      M5.58     -         held      -
+...
+C1 private: its other clients (client to client, same network, not allowed)
+  ADM  not built yet: roadmap row M5.72
+  ISO  known only at run time, judged there by M5.74
+  NFT  the drop between its clients, each attempt counted, held by `networks:peers_counted/private`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/private`
+  IDS  not built yet: roadmap row M5.58
+  DEC  not built yet: roadmap row M5.128
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+...
 ```
 
 ## `atomos installer write <destination> [config]`
@@ -3328,13 +3462,14 @@ out for no disk in particular. Building it and writing it are two acts, so
 this is a command and nothing in a configuration.
 
 ```text
-atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--cache DIR] [--sector-size BYTES]
+atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--settings MACHINE=FILE]... [--cache DIR] [--sector-size BYTES]
 ```
 
 ```text
-$ atomos build office/atomos.project.yaml
-$ sudo atomos installer write /dev/sdb office/atomos.project.yaml
-$ atomos installer write office-medium.img office --sector-size 4096
+$ atomos build office/gw01.atomos.yaml --settings gw01.yaml
+$ atomos build office/files.atomos.yaml --settings files.yaml
+$ sudo atomos installer write /dev/sdb office/atomos.project.yaml --settings gw01=gw01.yaml --settings files=files.yaml
+$ atomos installer write office-medium.img office --settings gw01=gw01.yaml --settings files=files.yaml --sector-size 4096
 $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images build
 ```
 
@@ -3344,6 +3479,7 @@ $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images buil
 | `[config]` | The project, its directory, or one of its machines, whose project is meant -- but a virtual machine, which names its own disk; the project in the working directory where none is named |
 | `--images <dir>` | Where the machines' finished builds are, each `<machine>.efi` with its system and record beside it, as `atomos build` writes them; the working directory where none is named |
 | `--keys <dir>` | Where the project's db certificate is found; each machine's own keys, `atomos.project.keys/<machine>/`, where none is named |
+| `--settings <machine>=<file>` | A machine's [settings](settings.md) -- its name, its wiring, each pool's disks by their serials -- which atomos Setup installs it onto; given again for each machine the medium carries, and for every one. A virtual machine's disk carries none |
 | `--cache <dir>` | Where the image written onto a device is laid out first; the user cache where none is named |
 | `--sector-size <bytes>` | For a file: 512, where it is not given, or 4096 for a 4Kn disk the file is written onto later, or for a hypervisor told to present a virtual machine's disk in 4096-byte sectors. A device answers for itself and is refused it |
 
@@ -3355,6 +3491,19 @@ $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images buil
   machine of the test world alone (`target: test_world`, decision 0277 §5)
   is never written: a medium leaves it out, and naming it is refused, as
   `atomos install` and `atomos publish` refuse it.
+- **Each machine with its settings.** `--settings <machine>=<file>` gives
+  each machine the medium carries its settings, which name the disks
+  Setup installs it onto by their serials. Each is held to what of the
+  machine's configuration Setup holds it to without its disks -- a single
+  machine's name it, a class's device's name nothing, every socket carries
+  what the socket rule says (Q-121), each pool is given as many disks as it
+  declares (Q-370) -- before anything is opened; whether each disk is
+  there and large enough, Setup sees on the machine. A machine given none
+  or one not carried is refused, naming the machines it carries, and one
+  given twice is refused too. The machine's
+  networks come up on the sockets its settings name where its build was
+  bound by the same settings (`atomos build --settings`): the start reads no
+  network from the settings on the ESP until roadmap M8.2.
 - **What each build is, is held to its record** before anything is
   written, as [`atomos install`](#atomos-install-config---settings-file)
   holds it: the record beside the UKI is the machine's, every file it names
@@ -3372,19 +3521,30 @@ $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images buil
 - **What is on it.** The partition table; an ESP of a gibibyte, larger
   where the machines' UKIs need it, holding systemd-boot at the fallback
   path, its `loader/loader.conf`, an entry for each machine,
-  `loader/entries/<machine>.conf`, titled by the machine and listed in the
-  project's order (`sort-key`), and each machine's UKI under
+  `loader/entries/<machine>.conf`, titled `atomos Setup: <machine>` and
+  listed in the project's order (`sort-key`), and each machine's UKI and
+  its `settings.yml` under
   `EFI/atomos/<machine>/`; and each machine's system and verity partition
   beside the ESP, `medium-<n>` and `medium-<n>-verity`, as large as they
   hold to the mebibyte, copied from their build files as the medium is
   written and never held in memory. A medium carries one version of each
   machine and no second slot: the versions a machine keeps are an installed machine's
   ([`docs/output/disks.md`](output/disks.md#the-installer-medium)).
-- **It starts the machine chosen.** systemd-boot shows its menu for ten
-  seconds and starts the entry chosen there, or the project's first machine
-  where none is. atomos Setup, which every image carries (M8.24), will
-  install the chosen machine from it; until Setup is built, the medium
-  starts the chosen machine's system and installs nothing.
+- **It installs the machine chosen, and nothing by itself.** systemd-boot
+  shows its menu and waits for a choice however long it is left (`timeout
+  menu-force`): a medium left in a machine that starts from it writes no
+  disk, and choosing a machine there is the consent to write over the disks
+  its settings name. The entry chosen starts the machine's UKI in atomos
+  Setup's profile (`options @1`,
+  [decision 0260](decisions/0260-atomos-setup-the-uki-s-second-profile.md)),
+  never its system. Setup installs the machine onto the disks its settings
+  name, the disk it started from refused as in use, writes a boot entry for
+  them first in the firmware's boot order and starts the machine again from
+  them ([the setup module](modules/setup.md)). A machine chosen in another
+  machine, whose disks its settings do not name, installs nothing: Setup
+  waits a minute for them and stops, saying which. Setup saying what each
+  disk holds before it writes, and refusing one that holds another
+  machine's installation, is roadmap M8.50.
 - **In the destination's own sectors.** A device is laid out in the
   logical sectors the kernel says of it (`BLKSSZGET`), 512 bytes or 4096
   (4Kn), and refused `--sector-size`. A file is a disk of 512-byte sectors,
@@ -3565,8 +3725,8 @@ A machine whose vault its TPM opens (`vault: { unlock: tpm }`) is refused as
 well, by `install`, `install --beside` and an installer medium's `installer
 write` alike, before anything is built or written: only atomos Setup seals the vault to its TPM as
 it installs it ([decision 0258](decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)),
-and Setup is not built (M8.24) -- installed any other way, the machine would
-find no seal and stop at every start. `validate` and `build` hold it with
+and Setup does not seal yet (M8.30), so it refuses the machine too -- installed,
+the machine would find no seal and stop at every start. `validate` and `build` hold it with
 [`unbuilt-tpm-staging`](warnings/unbuilt-tpm-staging.md); `atomos test`
 stands in for Setup.
 
@@ -3619,7 +3779,10 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
   `/dev/disk/by-id`, `/dev/disk/by-path` or `/dev/mapper` is measured, and
   read in sysfs, as the device it opens, by its numbers.
 - **Its disks are found by their serials**, as the settings file names them
-  pool by pool, under `/dev/disk/by-id`. `--disk <serial>=<path>` names one
+  pool by pool: udev's link in `/dev/disk/by-id` that names the serial of a
+  whole disk, exactly; one not attached yet is asked for again each time the
+  kernel or udev reports a block device, up to 60 seconds, said before the
+  wait. `--disk <serial>=<path>` names one
   that is not attached: a device, or a file of the disk's size, made that
   size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
   it does not have.
@@ -4346,17 +4509,22 @@ $ atomos validate docs/listings/refused/codeset/gw.atomos.yaml
 Validate docs/listings/refused/codeset/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[value-refused]: docs/listings/refused/codeset/gw.atomos.yaml:4:9: locale: missing the codeset
-                        expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
-                        found:    "de_DE"
-                        a codeset is required, and it must be UTF-8
+error[value-refused]: locale: missing the codeset
+ --> docs/listings/refused/codeset/gw.atomos.yaml:4:9
+  |
+4 | locale: *****
+  |         ^^^^^
+  = expected: language_TERRITORY.UTF-8, such as de_DE.UTF-8, with an optional @modifier last, such as sr_RS.UTF-8@latin; or C.UTF-8
+  = found:    "de_DE"
+  = help: a codeset is required, and it must be UTF-8
+error: refused: 1 refusal above
 ```
 
 The step that failed says so in its place on the route, and the route stops
 there. Then the error: its identifier in the catalogue, whose page
-`docs/warnings/<id>.md` says more; file, line and column; the field by the
-name you wrote it under; what was expected against what was found; and what
-to do. That shape is required of every
+`docs/warnings/<id>.md` says more, and the field by the name you wrote it
+under; file, line and column; the line with what is refused marked beneath
+it; what was expected against what was found; and what to do. That shape is required of every
 error in the project (CONTRIBUTING.md §6), and the exit code is non-zero.
 
 A key misspelling is answered with the set of keys that would have worked
@@ -4368,13 +4536,23 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[schema-mismatch]: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+error[schema-mismatch]: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, file_cache, target, updates, acknowledge
+ --> docs/listings/refused/misspelled/gw.atomos.yaml:3:1
+  |
+3 | keybord: ********
+  | ^^^^^^^
+  = help: did you mean `keyboard`?
+error: refused: 1 refusal above
 ```
 
-The lines around a mistake are not quoted. Any of them could be a secret written
-where a `vault:` reference belongs — under a misspelled key, in a flow mapping,
-as a block scalar — and an error goes to terminals and CI logs; the file, line
-and column are where to look.
+The refusal shows its line as a compiler does, with what is refused marked
+beneath it and the nearest key as `help:` (D-20261225-0413-6; CONTRIBUTING §6,
+"The line, every value masked"). Every value and comment in the line is
+asterisks -- any of them could be a secret written where a `vault:` reference
+belongs, and a refusal goes to terminals and CI logs -- and a value under a
+field a secret is referred to in, or under a key its block does not take, is
+the same number of asterisks whatever its length. Every refusal of the files
+read is said, each once, and their count after the last.
 
 A server the internet reaches is judged by what it speaks, never by a port
 (Q-336; [the catalogue](schema/protocols.md)): its pages over HTTP, HTTPS
@@ -4399,6 +4577,7 @@ error[finding-not-acknowledged]: docs/listings/refused/public/web.atomos.yaml: w
                                             subject: service console
                                             digest: 359151ade0142cf68cb33729245e29753610f0297aba0bf6357a2f58499758aa
                                             because: <why it is right anyway>
+error: refused: 1 refusal above
 ```
 
 ## Not yet implemented

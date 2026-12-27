@@ -74,9 +74,6 @@ enable atomos-dyndns.service
 # The units the firewall module runs:
 enable nftables.service
 
-# The units the hardening module runs:
-enable atomos-hotplug.service
-
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -102,8 +99,8 @@ enable atomos-keyring.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
-# The units the nss module runs:
-enable systemd-userdbd.socket
+# The units the setup module runs:
+enable atomos-setup.service
 
 # The units the systemd-unit module runs:
 enable getty@.service tty1
@@ -112,10 +109,9 @@ enable systemd-pstore.service
 
 # The units the time module runs:
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.service
+enable atomos-time-synchronised.path
 enable atomos-time-wait.service
 enable atomos-time.service
-enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

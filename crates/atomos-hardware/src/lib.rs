@@ -9,10 +9,19 @@
 //!   recommended level -- derived from its configuration by
 //!   `atomos_config::requirements`, carried in its build's record and
 //!   signed in its manifest, as two lines this module writes and reads;
+//! - [`asked`]: what a configuration asks of a machine before the UKI its
+//!   image is installed with is known, and the one rule that closes it over
+//!   that UKI, which the build and atomos Setup both hold an image to;
 //! - [`capability`]: what a processor and a platform can do, by name;
 //! - [`inventory`]: what a machine has, read from what its kernel says
 //!   ([`sysfs`] and [`cpulist`] read the kernel's files) and what its
 //!   processor answers ([`cpuid`]);
+//! - [`disk`]: what each disk of the machine's own is -- its class,
+//!   sectors, write cache, zone model, error recovery control, RAID,
+//!   controller and place -- which the plan of its pools reads (Q-507);
+//! - [`serial`]: a disk's serial, read once from what the kernel shows and
+//!   spelled as udev spells it -- the one string the record, atomos
+//!   Setup, the installer and a settings file all name a disk by;
 //! - [`transport`]: what carries a disk, fixed in the machine or not -- the
 //!   one definition the pools, the installer and the inventory share;
 //! - [`judged`]: the one comparison of the two;
@@ -41,9 +50,11 @@
 
 #![forbid(unsafe_code)]
 
+pub mod asked;
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod disk;
 pub mod edid;
 pub mod inventory;
 pub mod judged;
@@ -51,6 +62,7 @@ pub mod level;
 pub mod memory;
 pub mod parts;
 pub mod requirements;
+pub mod serial;
 pub mod signatures;
 pub mod smbios;
 pub mod sysfs;

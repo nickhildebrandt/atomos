@@ -184,6 +184,10 @@ pub struct ProgramManifest {
     /// a virtual machine that keeps its console's log, reads it. One that
     /// halts the machine says its reason there in any case.
     pub standard_error: Output,
+    /// Where what it says on its standard output goes: the journal, or the
+    /// machine's console as well -- for what a person at the machine reads
+    /// as the result, the summary of atomos Setup's installation among it.
+    pub standard_output: Output,
     /// Who it runs as.
     pub user: User,
     /// Whose PID namespace a service account's processes run in
@@ -344,6 +348,7 @@ impl ProgramManifest {
             failing: Failing::Said,
             succeeding: Succeeding::Said,
             standard_error: Output::Journal,
+            standard_output: Output::Journal,
             user: User::Dynamic,
             pids: Pids::Machine,
             slice: Slice::Layer,

@@ -132,15 +132,6 @@ fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
         about(&claim("kernel-setting-not", &["kernel/ostype", "Linux"])),
         Answer::Failed(_)
     ));
-    // And one of systemd's configuration's, asked of the machine's own
-    // files: a file no machine has assigns nothing.
-    assert!(matches!(
-        about(&claim(
-            "systemd-setting",
-            &["systemd/atomos-none.conf", "None", "Key", "value"]
-        )),
-        Answer::Failed(_)
-    ));
 }
 
 /// A claim of this kind, with these fields.

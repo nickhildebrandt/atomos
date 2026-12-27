@@ -1024,6 +1024,9 @@ mod tests {
         for came in [
             Broken::Failed(String::new()),
             Broken::Failed("nothing in /etc/hostname matched \"gw\"".to_owned()),
+            // A command's why, every line of it on the one: the script, a
+            // tab, what it said, a backslash and a carriage return.
+            Broken::Failed("timeout 180 sh -c node=$0\nroot=$1\texited 1: a\\b\r".to_owned()),
             Broken::Held("it held while it was broken".to_owned()),
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
@@ -1036,7 +1039,9 @@ mod tests {
                 mended: Some("TESTD probed ok ssh:reachable/private [x:1]".to_owned()),
                 took: Some(Duration::from_millis(4021)),
             };
-            assert_eq!(broken(&broken_line(&claim)), Some(claim));
+            let line = broken_line(&claim);
+            assert!(!line.contains(['\n', '\r']), "{line}");
+            assert_eq!(broken(&line), Some(claim));
         }
         // Why it failed while broken, after a tab as the daemon says it --
         // or nothing there -- and how long it took after another.

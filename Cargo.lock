@@ -612,6 +612,7 @@ dependencies = [
  "atomos-https",
  "atomos-image",
  "atomos-init",
+ "atomos-installer",
  "atomos-journal",
  "atomos-ledger",
  "atomos-login",
@@ -1395,6 +1396,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-installer",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-keyring",
@@ -1403,7 +1405,6 @@ dependencies = [
  "atomos-oci",
  "atomos-peer",
  "atomos-pki",
- "atomos-pools",
  "atomos-programs",
  "atomos-recipe",
  "atomos-recipe-runner",
@@ -2001,6 +2002,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-installer"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-init",
+ "atomos-mounts",
+ "atomos-output",
+ "atomos-pools",
+ "atomos-settings",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
@@ -2117,6 +2140,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kms"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-protobuf",
+ "atomos-secret",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -2198,6 +2235,20 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-machine-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-secret",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -2316,16 +2367,20 @@ dependencies = [
 name = "atomos-migrate"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-graph",
+ "atomos-machine-ledger",
  "atomos-modulekit",
  "atomos-testkit",
  "proptest",
+ "thiserror",
 ]
 
 [[package]]
 name = "atomos-migrate-simulator"
 version = "0.1.0"
 dependencies = [
- "atomos-graph",
  "atomos-migrate",
  "atomos-modulekit",
  "atomos-testkit",
@@ -2382,6 +2437,7 @@ dependencies = [
  "atomos-image",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-installer",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-mdns",
@@ -2403,6 +2459,7 @@ dependencies = [
  "atomos-ruleset",
  "atomos-scand",
  "atomos-search-feed",
+ "atomos-settings",
  "atomos-signer",
  "atomos-template",
  "atomos-testkit",
@@ -2562,6 +2619,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-power",
+ "atomos-protobuf",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3140,6 +3198,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-protobuf"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-provider-simulator"
 version = "0.1.0"
 dependencies = [
@@ -3677,6 +3744,27 @@ dependencies = [
  "thiserror",
  "wayland-client",
  "wayland-server",
+]
+
+[[package]]
+name = "atomos-setup"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-init",
+ "atomos-installer",
+ "atomos-mounts",
+ "atomos-output",
+ "atomos-settings",
+ "atomos-testkit",
+ "atomos-update",
+ "atomos-version",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

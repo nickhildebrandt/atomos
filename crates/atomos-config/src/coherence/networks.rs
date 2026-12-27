@@ -303,11 +303,13 @@ fn the_internet_is_behind_a_network_we_join(path: &str, config: &Config) -> Resu
                 network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&network.role),
                 field: "networks.role".to_owned(),
                 note: "provider: we hand out the addresses on this network".to_owned(),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(internet),
                 field: "networks.internet".to_owned(),
                 note: format!(
@@ -340,11 +342,13 @@ fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), Err
                 network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&network.role),
                 field: "networks.role".to_owned(),
                 note: "provider: we are this network, and we run its DHCP server".to_owned(),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(&network.address),
                 field: "networks.address".to_owned(),
                 note: format!(
@@ -388,11 +392,13 @@ fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), Er
                 network.name.value, network.address.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&network.address),
                 field: "networks.address".to_owned(),
                 note: format!("a /{prefix} has no room for anyone to be handed an address"),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(&network.role),
                 field: "networks.role".to_owned(),
                 note: "provider: this address is where clients look for us".to_owned(),
@@ -483,7 +489,7 @@ fn subdomains_hide_no_name(path: &str, config: &Config) -> Result<(), Error> {
             (&network.name.value, own, subdomain_field(network)),
             &zone,
             hidden,
-            hidden.field.to_owned(),
+            (None, hidden.field.to_owned()),
         ));
     }
     Ok(())
@@ -497,7 +503,7 @@ pub(crate) fn a_subdomain_hides(
     (network, own, field): (&str, &Spanned<String>, &'static str),
     zone: &str,
     hidden: &NameInUse,
-    hidden_field: String,
+    (hidden_file, hidden_field): (Option<String>, String),
 ) -> Error {
     // The zone is the name, or holds it: the name is under the zone.
     let (holds, relation) = if hidden.name == zone {
@@ -523,11 +529,13 @@ pub(crate) fn a_subdomain_hides(
             hidden.what, hidden.name
         ),
         primary: Anchor {
+            file: None,
             location: location(own),
             field: field.to_owned(),
             note: format!("its clients' names are under {zone}"),
         },
         related: vec![Anchor {
+            file: hidden_file,
             location: hidden.at,
             field: hidden_field,
             note: format!("{} {relation} {zone}", hidden.name),
@@ -574,6 +582,7 @@ fn a_served_network_needs_a_domain(path: &str, config: &Config) -> Result<(), Er
             served.name.value
         ),
         primary: Anchor {
+            file: None,
             location: location(&served.role),
             field: "networks.role".to_owned(),
             note: "provider: the names on it are this instance's".to_owned(),
@@ -599,11 +608,13 @@ fn dhcp_ranges_do_not_include_us(path: &str, config: &Config) -> Result<(), Erro
                 network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&dhcp.range),
                 field: "networks.dhcp.range".to_owned(),
                 note: dhcp.range.value.clone(),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(&network.address),
                 field: "networks.address".to_owned(),
                 note: format!("we are {}", network.address.value),
@@ -632,11 +643,13 @@ fn wifi_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), E
                 network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: location(&wifi.ssid),
                 field: "networks.wifi.ssid".to_owned(),
                 note: format!("joining {:?}", wifi.ssid.value),
             },
             related: vec![Anchor {
+                file: None,
                 location: location(&network.role),
                 field: "networks.role".to_owned(),
                 note: "provider: we would have to be the access point".to_owned(),
@@ -678,6 +691,7 @@ fn wifi_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> 
             network.name.value
         ),
         primary: Anchor {
+            file: None,
             location: location(&wifi.ssid),
             field: "networks.wifi.ssid".to_owned(),
             note: format!("joining {:?}", wifi.ssid.value),
@@ -688,6 +702,7 @@ fn wifi_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> 
             .hardware
             .first()
             .map(|first| Anchor {
+                file: None,
                 location: location(first),
                 field: "hardware".to_owned(),
                 note: "names the machine's hardware, without wifi".to_owned(),
@@ -738,11 +753,13 @@ fn two_of_a_kind(
         path: path.to_owned(),
         problem,
         primary: Anchor {
+            file: None,
             location: here.0,
             field: here.1.to_owned(),
             note: here.2,
         },
         related: vec![Anchor {
+            file: None,
             location: there.0,
             field: there.1.to_owned(),
             note: there.2,

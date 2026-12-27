@@ -276,11 +276,13 @@ pub struct Image {
     pub format: Format,
     /// The UKI: the file itself, or what the disk holds where the firmware
     /// looks -- or, where that is systemd-boot, the newest version's it
-    /// starts.
+    /// starts, or on an installer medium the UKI of the entry its menu
+    /// begins on, its `default`.
     pub uki: Vec<u8>,
     /// What starts that UKI where it is a version's under `EFI/Linux/`
-    /// (decision 0061): nothing for a UKI, a disk that holds it where the
-    /// firmware looks, or one with no boot loader to start it by.
+    /// (decision 0061), or a machine's on an installer medium: nothing for
+    /// a UKI, a disk that holds it where the firmware looks, or one with no
+    /// boot loader to start it by.
     pub started: Option<Started>,
     /// The list of the partitions the machine may create its pools on, as
     /// its ESP holds it (Q-370, [`crate::disk::MEMBERS_FILE`]): nothing for a
@@ -311,7 +313,8 @@ pub struct Started {
     pub version: String,
     /// The UKI's name under `EFI/Linux/`, its boot counter with it where it
     /// has one -- `atomos_20261209T0130Z+2-1.efi` -- as systemd-boot reads
-    /// and renames it.
+    /// and renames it; on an installer medium its name in its machine's
+    /// directory, which counts nothing.
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
     /// `EFI/atomos/` on an ESP shared with another system
@@ -340,7 +343,8 @@ pub struct Esp {
     /// directories list them.
     pub files: Vec<(String, Vec<u8>)>,
     /// The path of the UKI the disk starts, as [`Image::uki`] is found: a
-    /// version's under `EFI/Linux/`, or the file at the fallback path.
+    /// version's under `EFI/Linux/`, a machine's on an installer medium,
+    /// or the file at the fallback path.
     pub started: String,
     /// What the volume records of how it was last let go.
     pub state: crate::fat::State,
@@ -506,7 +510,7 @@ fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
     let (esp, _) = esp_of(disk)?;
     let (at, partition, sector) = (esp.at, esp.size, esp.sector);
     let mut fat = Fat::open(esp)?;
-    let (_, started) = fat.boot_file()?;
+    let (_, _, started) = fat.boot_file()?;
     Ok(Esp {
         format,
         disk: size,
@@ -514,10 +518,7 @@ fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
         at,
         size: partition,
         files: fat.files()?,
-        started: started.map_or_else(
-            || crate::disk::BOOT_FILE.to_owned(),
-            |started| format!("{}/{}", crate::disk::BOOT_IMAGES, started.name),
-        ),
+        started,
         state: fat.state,
     })
 }
@@ -611,7 +612,7 @@ fn on_the_disk(format: Format, disk: &mut dyn Disk) -> Result<Image, Unreadable>
         esp.size / esp.sector.bytes(),
     );
     let mut fat = Fat::open(esp)?;
-    let (uki, started) = fat.boot_file()?;
+    let (uki, started, _) = fat.boot_file()?;
     let members = fat.members()?;
     let entry = fat.entry(partition)?;
     Ok(Image {
@@ -630,6 +631,23 @@ const LARGEST_TABLE: u64 = 32 << 20;
 
 /// Where the firmware looks, as the error says it is missing.
 const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
+
+/// The value `name` has in `text`, a file of the Boot Loader
+/// Specification's form -- systemd-boot's settings, or an entry of its
+/// first type: what follows the name and the white space after it on the
+/// last line whose first word it is -- systemd-boot takes a key said again
+/// in its place -- to the line's end, its trailing white space left out.
+/// Nothing where no line says it with something after it.
+fn key(text: &[u8], name: &str) -> Option<String> {
+    String::from_utf8_lossy(text)
+        .lines()
+        .rev()
+        .find_map(|line| {
+            let (word, value) = line.trim_start().split_once(char::is_whitespace)?;
+            let value = value.trim();
+            (word == name && !value.is_empty()).then(|| value.to_owned())
+        })
+}
 
 /// The `N` bytes at `at`, or zeroes for what is past the end.
 fn field<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
@@ -1256,11 +1274,13 @@ impl<'a> Fat<'a> {
         }
     }
 
-    /// The UKI the disk starts: of the versions' under `EFI/Linux/`, the
-    /// one systemd-boot starts on a disk whose system is in a slot (decision
-    /// 0061, [`Entry::rank`]), with its name and that boot loader; where
-    /// there is none, the file at the fallback path itself.
-    fn boot_file(&mut self) -> Result<(Vec<u8>, Option<Started>), Unreadable> {
+    /// The UKI the disk starts, and its path: of the versions' under
+    /// `EFI/Linux/`, the one systemd-boot starts on a disk whose system is
+    /// in a slot (decision 0061, [`Entry::rank`]), with its name and that
+    /// boot loader; where there is none, the UKI of the entry an installer
+    /// medium's menu begins on ([`Self::medium_s`]); and
+    /// where there is none either, the file at the fallback path itself.
+    fn boot_file(&mut self) -> Result<(Vec<u8>, Option<Started>, String), Unreadable> {
         let (efi, _) = self.find(self.root, "EFI", true)?;
         let versions = match self.find(efi, "Linux", true) {
             Ok((linux, _)) => self.listed(linux)?,
@@ -1272,9 +1292,21 @@ impl<'a> Fat<'a> {
             .filter_map(|entry| Some((Entry::named(entry.long.as_deref()?)?, entry)))
             .max_by(|one, other| one.0.rank().cmp(&other.0.rank()));
         let Some((version, entry)) = started else {
+            if let Some((uki, version, path)) = self.medium_s()? {
+                let loader = self.file(crate::disk::BOOT_FILE)?;
+                return Ok((
+                    uki,
+                    loader.map(|loader| Started {
+                        name: path.rsplit('/').next().unwrap_or_default().to_owned(),
+                        version,
+                        loader,
+                    }),
+                    path,
+                ));
+            }
             return self
                 .file(crate::disk::BOOT_FILE)?
-                .map(|uki| (uki, None))
+                .map(|uki| (uki, None, crate::disk::BOOT_FILE.to_owned()))
                 .ok_or(Unreadable::NoBootFile);
         };
         let uki = self.read_file(entry.first, entry.length)?;
@@ -1284,6 +1316,7 @@ impl<'a> Fat<'a> {
             Some(beside) => Some(beside),
             None => self.file(crate::disk::BOOT_FILE)?,
         };
+        let path = format!("{}/{}", crate::disk::BOOT_IMAGES, version.name);
         Ok((
             uki,
             loader.map(|loader| Started {
@@ -1291,7 +1324,40 @@ impl<'a> Fat<'a> {
                 name: version.name,
                 loader,
             }),
+            path,
         ))
+    }
+
+    /// The UKI of the entry an installer medium's menu begins on
+    /// ([`crate::installer`]), its version and its path: the one the
+    /// entry systemd-boot's settings name as their `default` starts as its
+    /// `efi`, where both are there and the UKI is named as a version's is.
+    /// Nothing for an ESP that is no medium's.
+    fn medium_s(&mut self) -> Result<Option<(Vec<u8>, String, String)>, Unreadable> {
+        let Some(settings) = self.file(crate::installer::LOADER_CONF)? else {
+            return Ok(None);
+        };
+        let default = key(&settings, "default");
+        let Some(entry) = default.map(|id| format!("{}/{id}", crate::installer::ENTRIES)) else {
+            return Ok(None);
+        };
+        let Some(text) = self.file(&entry)? else {
+            return Ok(None);
+        };
+        let Some(path) = key(&text, "efi").map(|path| path.trim_start_matches('/').to_owned())
+        else {
+            return Ok(None);
+        };
+        let version = path
+            .rsplit('/')
+            .next()
+            .and_then(|name| name.strip_suffix(".efi"))
+            .and_then(crate::disk::version_of)
+            .map(str::to_owned);
+        let (Some(version), Some(uki)) = (version, self.file(&path)?) else {
+            return Ok(None);
+        };
+        Ok(Some((uki, version, path)))
     }
 
     /// The file of `length` bytes whose chain starts at `first`.

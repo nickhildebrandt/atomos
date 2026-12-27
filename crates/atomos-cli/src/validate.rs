@@ -39,6 +39,23 @@ fn long_limits<'a>(
     }
 }
 
+/// What the project's machines in `places` need of each other, whichever of
+/// them are validated (Q-464): a need no machine meets refused before any
+/// is said valid. A machine that does not read is said by its own
+/// validation, with its file and line; what kept the project from being
+/// judged is answered, to be said after the machines given have said
+/// theirs.
+///
+/// # Errors
+///
+/// A need no machine meets.
+fn needs_judged(places: &[Place]) -> Result<Option<Error>, Error> {
+    match crate::module::needs_met(places) {
+        Ok(met) => met.map(|()| None).map_err(Error::from),
+        Err(error) => Ok(Some(error)),
+    }
+}
+
 /// Check every machine `config` names -- one, or a project's -- and, for
 /// more than one, what the internet reaches of them all, in one place; and,
 /// for every machine of a project, each of the project's acknowledgements
@@ -47,8 +64,8 @@ fn long_limits<'a>(
 /// run; anything else refused ends there.
 pub(crate) fn every(
     config: Option<&std::path::Path>,
-    show_expectations: bool,
-    show_plan: bool,
+    (show_expectations, show_plan): (bool, bool),
+    settings: Option<&std::path::PathBuf>,
     output: &Output,
 ) -> Result<(), Error> {
     let crate::reading::Located {
@@ -57,24 +74,19 @@ pub(crate) fn every(
         acknowledged,
         project,
     } = crate::reading::located(config)?;
-    // What the project's machines need of each other, whichever of them
-    // are validated (Q-464): a need no machine meets refused before any is
-    // said valid. A machine that does not read is said by its own
-    // validation below, with its file and line; one not given, after those
-    // given have said theirs.
-    let unread = match crate::module::needs_met(&places) {
-        Ok(met) => {
-            met?;
-            None
-        }
-        Err(error) => Some(error),
-    };
+    let unread = needs_judged(&places)?;
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
     let mut once = Once::new();
     for place in &places {
-        match validate(place, (show_expectations, show_plan), output, &mut once) {
+        match validate(
+            place,
+            (show_expectations, show_plan),
+            settings,
+            output,
+            &mut once,
+        ) {
             Ok(validated) => {
                 public.extend(validated.exposure);
                 answered.extend(validated.answered);
@@ -210,12 +222,15 @@ pub(crate) struct Validated {
     pub(crate) answered: std::collections::BTreeSet<atomos_config::warnings::Answered>,
 }
 
-/// Check a configuration, and say what it is and what a build of it would do.
+/// Check a configuration, and say what it is and what a build of it would
+/// do -- bound by the settings at `settings` where they are named, as the
+/// build is ([`crate::machine::bound`]).
 ///
 /// Answers what of it is said of the project ([`Validated`]).
 pub(crate) fn validate(
     place: &Place,
     (show_expectations, show_plan): (bool, bool),
+    settings: Option<&std::path::PathBuf>,
     output: &Output,
     once: &mut Once,
 ) -> Result<Validated, Error> {
@@ -229,13 +244,16 @@ pub(crate) fn validate(
     reading::trusting(&mut read.config, &[&place.shared_keys()])?;
     read.lagging =
         crate::ssh_hosts::bound(&mut read.config, &[&place.shared_keys()], &place.keys())?;
-    // What the configuration binds itself is bound here as the build binds it,
-    // so that its claims and its plan are the build's; what it leaves is the
-    // installer's or a settings file's, which validating has neither of.
-    if let Some(settings) = &read.own {
-        crate::machine::bind(&mut read.config, settings, false)
-            .with_context(|| format!("{display} on the sockets it names"))?;
-    }
+    // Bound as the build binds it, by the one function -- what the
+    // configuration binds itself, and the settings where they are named --
+    // so that its claims and its plan are the build's, and what the build
+    // would refuse of the files is refused here: a stateless image's
+    // network bound nowhere among it. What a machine that is installed
+    // leaves is the installer's.
+    crate::machine::bound(&display, &mut read.config, settings)?;
+    // Its claims and protection matrix, derived once, of the configuration
+    // as bound.
+    let claimed = reading::derived(&display, &read.config)?;
     let config = &read.config;
 
     // Everything that can still fail comes before the summary: a source the
@@ -262,7 +280,7 @@ pub(crate) fn validate(
     // refuses the configuration was said there, with the file's line.
     let modules = atomos_engine::plan::modules(config, &registry, &nothing_generated)?;
 
-    let claims = expectations::derive(config);
+    let claims = &claimed.claims;
     let mut summary = Summary::new("Configuration valid");
     summary.row(["File", display.as_str()]);
     let name = config.name.value.to_string();
@@ -276,7 +294,7 @@ pub(crate) fn validate(
     // Always, rather than only on request: a configuration that plans no
     // steps builds nothing, and that is worth seeing without asking for it.
     summary.row(["Build steps", &plan.len().to_string()]);
-    read.told(&mut summary);
+    read.told(&claimed, &mut summary);
     risk(&mut summary, config);
     // What the machine's modules need on it comes with them (Q-464), and
     // is said with why, never silently: a module nothing in the file asked
@@ -315,7 +333,7 @@ pub(crate) fn validate(
     );
 
     if show_expectations {
-        listed(&mut summary, &claims);
+        listed(&mut summary, claims);
     }
     output.summary(&summary);
 

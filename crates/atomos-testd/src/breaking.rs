@@ -315,16 +315,6 @@ enum ByItsKind {
         value: String,
         held: bool,
     },
-    /// A key of one of systemd's configuration files given another value
-    /// than the claim's by a drop-in under the root's `/run`, read after
-    /// every other, and the drop-in taken away again.
-    DroppedIn {
-        root: PathBuf,
-        file: String,
-        section: String,
-        key: String,
-        value: String,
-    },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -366,13 +356,6 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
-        ("systemd-setting", [file, section, key, value]) => ByItsKind::DroppedIn {
-            root: PathBuf::from("/"),
-            file: (*file).to_owned(),
-            section: (*section).to_owned(),
-            key: (*key).to_owned(),
-            value: (*value).to_owned(),
-        },
         (kind @ ("kernel-setting" | "kernel-setting-not"), [name, value]) => ByItsKind::Set {
             root: PathBuf::from(atomos_testd::setting::ROOT),
             name: (*name).to_owned(),
@@ -436,42 +419,6 @@ fn set_otherwise(root: &Path, name: &str, value: &str, held: bool) -> Result<Und
     }
     atomos_testd::setting::write(&last, &value).map_err(|error| said(&error))?;
     Ok(Undo::Writes(held))
-}
-
-/// The drop-in a claim of a key of systemd's configuration is broken by:
-/// under `/run`, which systemd reads beside `/etc`, and named to sort after
-/// every drop-in a package or a module writes.
-const BROKEN_DROP_IN: &str = "zz-atomos-broken.conf";
-
-/// A claim that `key` in `[section]` of systemd's configuration `file`
-/// holds `value` broken: a drop-in under `root`'s `/run` that says another
-/// value ([`atomos_testd::setting::another`]), read after every other
-/// drop-in; and taken away to mend it. One that is there already is never
-/// overwritten, so that taking it away takes nothing of anybody else's.
-fn dropped_in_otherwise(
-    root: &Path,
-    file: &str,
-    section: &str,
-    key: &str,
-    value: &str,
-) -> Result<Undo, String> {
-    let directory = root.join("run").join(format!("{file}.d"));
-    let path = directory.join(BROKEN_DROP_IN);
-    if path.exists() {
-        return Err(format!("{} is there already", path.display()));
-    }
-    std::fs::create_dir_all(&directory)
-        .and_then(|()| {
-            std::fs::write(
-                &path,
-                format!(
-                    "[{section}]\n{key}={}\n",
-                    atomos_testd::setting::another(value)
-                ),
-            )
-        })
-        .map_err(|error| format!("{} could not be written: {}", path.display(), said(&error)))?;
-    Ok(Undo::Remove(path))
 }
 
 /// Break a claim as its kind says to, and how to put it back.
@@ -546,13 +493,6 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             value,
             held,
         } => set_otherwise(&root, &name, &value, held),
-        ByItsKind::DroppedIn {
-            root,
-            file,
-            section,
-            key,
-            value,
-        } => dropped_in_otherwise(&root, &file, &section, &key, &value),
     }
 }
 
@@ -977,6 +917,25 @@ impl Broken {
             Self::None(_) => Came::None,
         }
     }
+
+    /// The record of how `claim` came out, `asked` as it was answered,
+    /// breaking it having taken `took` milliseconds: written, its why is
+    /// escaped as a field is, so that every line of it reaches the run (a
+    /// command's why is a script and what it said, over many lines), on the
+    /// one line of the claim.
+    fn record(self, claim: &Claim, asked: Asked, took: u64) -> atomos_test_world::broken::Broken {
+        let came = self.came();
+        let (Self::Failed(why) | Self::Held(why) | Self::Unmended(why) | Self::None(why)) = self;
+        atomos_test_world::broken::Broken {
+            came,
+            id: claim.id.clone(),
+            origin: claim.origin.clone(),
+            why,
+            asked: asked.asked,
+            mended: asked.mended,
+            took: Some(took),
+        }
+    }
 }
 
 /// Break `claim`, ask it, mend it and ask it again -- each of the breaking
@@ -1149,32 +1108,12 @@ pub(crate) fn run_over(
             )
         };
         let took = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let detail = match &came {
-            Broken::Failed(why) => {
-                failed += 1;
-                why
-            }
-            Broken::Held(why) | Broken::Unmended(why) => {
-                wrong += 1;
-                why
-            }
-            Broken::None(why) => {
-                none += 1;
-                why
-            }
-        };
-        crate::said::line(
-            &atomos_test_world::broken::Broken {
-                came: came.came(),
-                id: claim.id.clone(),
-                origin: claim.origin.clone(),
-                why: detail.clone(),
-                asked: asked.asked,
-                mended: asked.mended,
-                took: Some(took),
-            }
-            .written(),
-        );
+        match &came {
+            Broken::Failed(_) => failed += 1,
+            Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
+            Broken::None(_) => none += 1,
+        }
+        crate::said::line(&came.record(claim, asked, took).written());
     }
     crate::said::line(&format!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
@@ -1194,7 +1133,7 @@ mod tests {
     use atomos_user_database::{Database, WITHIN};
 
     use super::{
-        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, applied, broken,
+        Asked, BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, Undo, applied, broken,
         by_its_kind, declared, keymap_broken, run_over, set_otherwise,
     };
     use super::{KEYMAP_BROKEN, aside_of, copied_aside_s, loaded_back};
@@ -1688,82 +1627,6 @@ mod tests {
     }
 
     #[test]
-    fn a_systemd_setting_is_said_otherwise_by_a_drop_in_and_the_drop_in_taken_away() {
-        // Requirement: a claim of a key of systemd's configuration is broken
-        // as its kind is (docs/boot/testd.md, "How each claim is broken"): a
-        // drop-in under /run read after every other says another value, and
-        // is taken away again. Technique: a tree standing for the machine's
-        // root, the claim asked before, during and after. Oracle: the
-        // daemon's own reading of the configuration
-        // (`atomos_testd::configuration`), as the claim reads it.
-        let root = scratch("configuration");
-        let fields = ["systemd/coredump.conf", "Coredump", "ProcessSizeMax", "0"];
-        assert_eq!(
-            by_its_kind("systemd-setting", &fields),
-            Ok(ByItsKind::DroppedIn {
-                root: PathBuf::from("/"),
-                file: fields[0].to_owned(),
-                section: fields[1].to_owned(),
-                key: fields[2].to_owned(),
-                value: fields[3].to_owned(),
-            })
-        );
-        let modules = root.path().join("etc/systemd/coredump.conf.d");
-        std::fs::create_dir_all(&modules).expect("made");
-        std::fs::write(
-            modules.join("atomos.conf"),
-            "[Coredump]\nStorage=none\nProcessSizeMax=0\n",
-        )
-        .expect("written");
-        let in_effect = |key: &str| {
-            atomos_testd::configuration::in_effect(
-                root.path(),
-                "systemd/coredump.conf",
-                "Coredump",
-                key,
-            )
-            .expect("read")
-            .map(|(value, _)| value)
-        };
-        let plan = |key: &str, value: &str| ByItsKind::DroppedIn {
-            root: root.path().to_owned(),
-            file: "systemd/coredump.conf".to_owned(),
-            section: "Coredump".to_owned(),
-            key: key.to_owned(),
-            value: value.to_owned(),
-        };
-        let undo = applied(plan("ProcessSizeMax", "0")).expect("broken");
-        assert_eq!(in_effect("ProcessSizeMax"), Some("1".to_owned()));
-        assert_eq!(in_effect("Storage"), Some("none".to_owned()));
-        // One broken already is never written over.
-        let why = applied(plan("Storage", "none"))
-            .map(|_| ())
-            .expect_err("there already");
-        assert!(
-            why.ends_with("zz-atomos-broken.conf is there already"),
-            "{why}"
-        );
-        undo.apply().expect("mended");
-        assert_eq!(in_effect("ProcessSizeMax"), Some("0".to_owned()));
-        let undo = applied(plan("Storage", "none")).expect("broken");
-        assert_eq!(in_effect("Storage"), Some("atomos-broken".to_owned()));
-        undo.apply().expect("mended");
-        // Where nothing can be written: no breaker, and why.
-        let blocked = scratch("blocked");
-        std::fs::write(blocked.path().join("run"), "a file").expect("written");
-        let why = applied(ByItsKind::DroppedIn {
-            root: blocked.path().to_owned(),
-            file: "systemd/coredump.conf".to_owned(),
-            section: "Coredump".to_owned(),
-            key: "Storage".to_owned(),
-            value: "none".to_owned(),
-        })
-        .map(|_| ())
-        .expect_err("no directory");
-        assert!(why.contains("could not be written"), "{why}");
-    }
-
-    #[test]
     fn a_kernel_setting_is_given_another_value_on_its_last_match_and_given_back() {
         // Requirement: a kernel setting's claim is broken as its kind is
         // (docs/boot/testd.md, "How each claim is broken"), on the last
@@ -2048,6 +1911,32 @@ mod tests {
             ("", ""),
             manager.machine()
         ));
+    }
+
+    #[test]
+    fn why_a_claim_failed_while_broken_is_said_whole_on_its_one_line() {
+        // A command's why: the script over lines, a tab, and what it said.
+        let why = "timeout 180 sh -c node=$0\nroot=/sys/fs/cgroup/$1\texited 1: a\\b\r";
+        let held = claim("command-succeeds", &["true"]);
+        let line = Broken::Failed(why.to_owned())
+            .record(&held, Asked::default(), 212)
+            .written();
+        assert!(!line.contains(['\n', '\r']), "{line}");
+        let (said, took) = line
+            .strip_prefix("TESTD broken failed a:b [a:1]\t")
+            .and_then(|rest| rest.rsplit_once("\ttook="))
+            .expect(&line);
+        assert_eq!(took, "212");
+        assert_eq!(atomos_test_world::unescape(said), why);
+        let read = atomos_test_world::broken::Broken::read(&line).expect(&line);
+        assert_eq!(read.why, why);
+        assert_eq!(read.took, Some(212));
+        assert_eq!(
+            Broken::None(String::new())
+                .record(&held, Asked::default(), 0)
+                .written(),
+            "TESTD broken none a:b [a:1]\t\ttook=0"
+        );
     }
 
     #[test]

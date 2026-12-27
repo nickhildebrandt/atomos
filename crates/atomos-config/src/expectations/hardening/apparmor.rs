@@ -117,6 +117,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-vault-*.service"),
     unprofiled("atomos-ask-password-serial.service"),
     unprofiled("atomos-update-*.service"),
+    unprofiled("atomos-setup*.service"),
 ];
 
 /// The debt row of the configuration's own services, each by its name: the

@@ -360,7 +360,12 @@ pub(crate) fn published(
         ));
         return Ok(target.version);
     }
-    let hops = store::chain(&store.kept()?, &report.version, &target.version)?;
+    let (kept, passed) = store.kept()?;
+    for unread in &passed {
+        let warning = store::passed_over(unread.as_ref());
+        output.finding(warning.entry, &warning.text);
+    }
+    let hops = store::chain(&kept, &report.version, &target.version)?;
     // Each hop newer than what runs, and each the next once the one
     // before settled (`store::chain`).
     let publishing = Publishing {
@@ -908,11 +913,12 @@ mod tests {
             // is what the version needs at its minimum, its disk on NVMe
             // among them where it asks for one.
             let minimum = &signed.manifest.requirements.minimum;
-            let disk = |name: &str, bytes, nvme| atomos_hardware::inventory::Disk {
-                name: name.to_owned(),
-                bytes,
-                identity: name.to_owned(),
-                nvme,
+            let disk = |name: &str, bytes: u64, class: &str| {
+                atomos_hardware::disk::Disk::from_line(&format!(
+                    "{name} {bytes} [{name}] {class} 512/512 write-back not-reported \
+                     not-reported no-raid"
+                ))
+                .expect("a plain disk's line")
             };
             let carries = atomos_hardware::inventory::Inventory {
                 memory: minimum.memory.max(minimum.boot),
@@ -922,8 +928,8 @@ mod tests {
                 disks: minimum
                     .disks
                     .iter()
-                    .map(|&bytes| disk("vda", bytes, false))
-                    .chain((minimum.nvme > 0).then(|| disk("nvme0n1", minimum.nvme, true)))
+                    .map(|&bytes| disk("vda", bytes, "hdd"))
+                    .chain((minimum.nvme > 0).then(|| disk("nvme0n1", minimum.nvme, "nvme")))
                     .collect(),
                 ports: (0..minimum.ports)
                     .map(|port| format!("eth{port}"))
@@ -1158,7 +1164,8 @@ mod tests {
             self.at.join("atomos.project.yaml")
         }
 
-        /// A finished build of `gw` of `version`, its root laid from `release`:
+        /// A finished build of `gw` of `version`, its root carrying
+        /// `base-files` at `release`:
         /// a system of its own, `seed` its bytes, its verity partition, and a
         /// UKI whose command line names the two and whose `.osrel` says its
         /// version and the digest of what the project declares, it and its
@@ -1168,7 +1175,7 @@ mod tests {
             let system: Vec<u8> = (0..4 * 4096u32)
                 .map(|n| u8::try_from(n % 251).unwrap_or_default() ^ seed)
                 .collect();
-            let written = atomos_image::verity::write(&system, [7; 32], [9; 16]).expect("held");
+            let written = atomos_image::verity::write(&system, [7; 32]).expect("held");
             let keys = self.keys();
             let db = atomos_engine::secure_boot::Signer::new(
                 &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key"),
@@ -1343,7 +1350,7 @@ mod tests {
         use atomos_register::act::Kind;
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         for (kinds, standing, ending) in [
             (&[Kind::Lock][..], "locked", "atomos device unlock gw"),
             (
@@ -1389,7 +1396,7 @@ mod tests {
     fn a_register_that_does_not_read_holds_every_push_back() {
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         registered(&project, &[]);
         let root = crate::register::directory(&project.file());
         std::fs::write(
@@ -1413,7 +1420,7 @@ mod tests {
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         // Asked once more before it starts again: still the version before.
         machine.state.borrow_mut().lingers = 1;
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         assert_eq!(
             project.published(&image, &machine).expect("published"),
             "20240101T0000Z"
@@ -1431,10 +1438,11 @@ mod tests {
             store
                 .kept()
                 .expect("listed")
+                .0
                 .iter()
-                .map(|kept| (kept.version.as_str(), kept.release.as_str()))
+                .map(|kept| (kept.version.clone(), kept.generation.to_string()))
                 .collect::<Vec<_>>(),
-            [("20240101T0000Z", "trixie")]
+            [("20240101T0000Z".to_owned(), "13".to_owned())]
         );
         let mut names: Vec<String> = std::fs::read_dir(project.keys().join("published"))
             .expect("listed")
@@ -1484,7 +1492,7 @@ mod tests {
         machine.state.borrow_mut().root_hash = ran;
         assert_eq!(machine.written().len(), 1);
         // An older version than the machine runs: refused here, nothing pushed.
-        let older = project.built("20230601T0000Z", "trixie", 2);
+        let older = project.built("20230601T0000Z", "13.1", 2);
         let refused = format!(
             "{:#}",
             project.published(&older, &machine).expect_err("older")
@@ -1518,13 +1526,13 @@ mod tests {
             let mut project = Project::new();
             let administrators = project.administrators.clone();
             let first = Machine::running(administrators.clone(), "20230101T0000Z");
-            let barrier = project.built("20240101T0000Z", "trixie", 1);
+            let barrier = project.built("20240101T0000Z", "13.1", 1);
             project.published(&barrier, &first).expect("published");
             let before = project.declared();
             project.changed(change);
             let after = project.declared();
             assert_ne!(before, after, "{change:?}");
-            let image = project.built("20250101T0000Z", "forky", 2);
+            let image = project.built("20250101T0000Z", "14.1", 2);
             // A machine behind the barrier is pushed it as it was built,
             // then the version of today: each declaring what its own image
             // carries.
@@ -1583,10 +1591,10 @@ mod tests {
         // Published to the first machine as each generation comes: its
         // barriers kept, and what is between them taken away.
         for (version, release, seed) in [
-            ("20240101T0000Z", "trixie", 1),
-            ("20240201T0000Z", "trixie", 2),
-            ("20250101T0000Z", "forky", 3),
-            ("20250201T0000Z", "forky", 4),
+            ("20240101T0000Z", "13.1", 1),
+            ("20240201T0000Z", "13.1", 2),
+            ("20250101T0000Z", "14.1", 3),
+            ("20250201T0000Z", "14.1", 4),
         ] {
             let image = project.built(version, release, seed);
             project.published(&image, &first).expect("published");
@@ -1612,7 +1620,7 @@ mod tests {
         // refuses.
         let behind = Machine::running(project.administrators.clone(), "20230601T0000Z");
         behind.state.borrow_mut().store = Some(project.keys().join("published"));
-        let image = project.built("20260101T0000Z", "duke", 5);
+        let image = project.built("20260101T0000Z", "15.1", 5);
         project.published(&image, &behind).expect("published");
         // The store locked through every hop: no other command keeps,
         // pushes or prunes beside it.
@@ -1637,6 +1645,7 @@ mod tests {
             store
                 .kept()
                 .expect("listed")
+                .0
                 .iter()
                 .map(|kept| kept.version.as_str())
                 .collect::<Vec<_>>(),
@@ -1675,14 +1684,13 @@ mod tests {
         }
         // The barriers between, kept as a publication to another keeps them.
         let first = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        for (version, release, seed) in [
-            ("20240101T0000Z", "trixie", 1),
-            ("20250101T0000Z", "forky", 3),
-        ] {
+        for (version, release, seed) in
+            [("20240101T0000Z", "13.1", 1), ("20250101T0000Z", "14.1", 3)]
+        {
             let image = project.built(version, release, seed);
             project.published(&image, &first).expect("published");
         }
-        let image = project.built("20260101T0000Z", "duke", 5);
+        let image = project.built("20260101T0000Z", "15.1", 5);
         project.published(&image, &behind).expect("published");
         let state = behind.state.borrow();
         assert_eq!(state.written.len(), 3, "{:?}", state.written);
@@ -1716,7 +1724,7 @@ mod tests {
             ];
             state.missing = 1;
         }
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let said = format!("{:#}", project.published(&image, &held).expect_err("held"));
         assert_eq!(
             said,
@@ -1731,7 +1739,7 @@ mod tests {
     #[test]
     fn a_server_back_short_of_the_quorum_or_not_back_in_time_is_said_and_a_risk_is_handed_over() {
         let project = Project::new();
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let short = Machine::running(project.administrators.clone(), "20230101T0000Z");
         short.state.borrow_mut().rejoining = vec![Rejoin::Short(ANSWERED.to_owned())];
         let said = format!(
@@ -1780,7 +1788,7 @@ mod tests {
     #[test]
     fn a_publication_run_again_waits_until_the_server_it_reached_is_back_in_its_cluster() {
         let project = Project::new();
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         project.published(&image, &machine).expect("published");
         // Cut off while it was away: run again, it pushes nothing, and
@@ -1797,7 +1805,7 @@ mod tests {
         // holds nothing back before a push: the machine's own admission
         // decides its restart. Nor does one still running past the
         // patience.
-        let newer = project.built("20250101T0000Z", "forky", 3);
+        let newer = project.built("20250101T0000Z", "14.1", 3);
         for before in [
             Rejoin::Short(ANSWERED.to_owned()),
             Rejoin::Unasked,
@@ -1831,7 +1839,7 @@ mod tests {
             atomos_testkit::mode::set(&locked, mode).expect("set");
         };
         set(0o500);
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let published = project.published(&image, &machine);
         set(0o700);
         // Pushed and marked good, and so published: what is left stays, read as
@@ -1839,15 +1847,40 @@ mod tests {
         assert_eq!(published.expect("published"), "20240101T0000Z");
         assert_eq!(machine.written(), [("20240101T0000Z".to_owned(), None)]);
         assert!(locked.join("held").exists());
-        let image = project.built("20240201T0000Z", "trixie", 2);
+        let image = project.built("20240201T0000Z", "13.1", 2);
         project.published(&image, &machine).expect("published");
         assert!(!left.exists());
+    }
+
+    /// Verifies: REQ-UPDATE-240. Technique: scenario. Oracle: specification.
+    #[test]
+    fn a_kept_version_whose_generation_does_not_read_is_passed_over_by_a_publication() {
+        let project = Project::new();
+        let first = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        let image = project.built("20240101T0000Z", "13.1", 1);
+        project.published(&image, &first).expect("published");
+        // Its record kept without the base-files its generation is read from.
+        let kept = project.store().join("20240101T0000Z/record.json");
+        let mut recorded: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&kept).expect("kept")).expect("json");
+        recorded["packages"] = serde_json::Value::Array(Vec::new());
+        std::fs::write(&kept, recorded.to_string()).expect("written");
+        // The next publication says it and goes on past it: the version is
+        // pushed nothing from, and stays where it is.
+        let second = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        let image = project.built("20240201T0000Z", "13.1", 2);
+        assert_eq!(
+            project.published(&image, &second).expect("published"),
+            "20240201T0000Z"
+        );
+        assert_eq!(second.written(), [("20240201T0000Z".to_owned(), None)]);
+        assert!(kept.exists());
     }
 
     #[test]
     fn a_machine_that_says_it_is_another_is_pushed_nothing_and_one_that_is_refuses() {
         let project = Project::new();
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         // The first check: its report names another machine.
         let other = Machine::running(project.administrators.clone(), "20230101T0000Z");
         other.state.borrow_mut().said.1 = "nas".to_owned();
@@ -1875,7 +1908,7 @@ mod tests {
             key: PrivateKey::generate().expect("a key"),
             ..Project::new()
         };
-        let image = stranger.built("20240101T0000Z", "trixie", 1);
+        let image = stranger.built("20240101T0000Z", "13.1", 1);
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         let refused = format!(
             "{:#}",
@@ -1929,10 +1962,9 @@ mod tests {
     #[test]
     fn a_publication_cut_off_goes_on_where_the_machine_is() {
         let project = Project::new();
-        for (version, release, seed) in [
-            ("20240101T0000Z", "trixie", 1),
-            ("20250101T0000Z", "forky", 3),
-        ] {
+        for (version, release, seed) in
+            [("20240101T0000Z", "13.1", 1), ("20250101T0000Z", "14.1", 3)]
+        {
             let image = project.built(version, release, seed);
             let keeper = Machine::running(project.administrators.clone(), "20231201T0000Z");
             project.published(&image, &keeper).expect("published");
@@ -1940,7 +1972,7 @@ mod tests {
         // Cut off while the first hop starts: the machine is not reached again
         // within the patience.
         let machine = Machine::running(project.administrators.clone(), "20230601T0000Z");
-        let image = project.built("20260101T0000Z", "duke", 5);
+        let image = project.built("20260101T0000Z", "15.1", 5);
         let cut = {
             let place = project.place();
             let keys = project.keys();
@@ -2006,7 +2038,7 @@ mod tests {
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         machine.state.borrow_mut().fails = true;
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let fell = format!(
             "{:#}",
             project.published(&image, &machine).expect_err("fell back")
@@ -2043,7 +2075,7 @@ mod tests {
     fn a_version_is_held_to_its_record_and_its_db_certificate_before_anything_is_pushed() {
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let certificate = project.keys().join("secure-boot-db.crt");
         let held = std::fs::read(&certificate).expect("the certificate");
         std::fs::remove_file(&certificate).expect("taken away");
@@ -2064,7 +2096,7 @@ mod tests {
         assert!(refused.contains("is not the file"), "{refused}");
         assert_eq!(machine.written(), []);
         // The machine's own writer: a hop its writer cannot take whole is said.
-        let image = project.built("20240201T0000Z", "trixie", 2);
+        let image = project.built("20240201T0000Z", "13.1", 2);
         let failing = Answering(Verdict::Failed {
             said: "the slot is gone".to_owned(),
         });
@@ -2119,7 +2151,7 @@ mod tests {
         let today = Day::of(std::time::SystemTime::now());
         let project = Project::with_days(today.days_later(-30), today.days_later(-1));
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let refused = project
             .published(&image, &machine)
             .expect_err("past its days");
@@ -2135,7 +2167,7 @@ mod tests {
         // An image built already, named as a test boots one.
         let place = reading::Place::File(project.at.join("gw.img"));
         let keys = project.keys();
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let refused = published(
             &Asked {
                 place: &place,
@@ -2182,7 +2214,7 @@ mod tests {
             std::fs::write(project.at.join("gw.atomos.yaml"), written).expect("the machine");
             atomos_config::recommended::write(&project.at).expect("its choices written");
             let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-            let image = project.built("20240101T0000Z", "trixie", 1);
+            let image = project.built("20240101T0000Z", "13.1", 1);
             let refused = project.published(&image, &machine).expect_err("refused");
             assert_eq!(atomos_error::said(refused.as_ref()), said);
             let unaccepted = super::pinned(&project.at.join("atomos.project.yaml"), "gw")
@@ -2433,7 +2465,7 @@ mod tests {
         .signed(&project.key)
         .expect("signed");
         std::fs::write(store.join(super::store::MANIFEST), &before).expect("written");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         let waiting = format!(
             "{:#}",
             project.published(&image, &machine).expect_err("held back")
@@ -2490,7 +2522,7 @@ mod tests {
     fn a_planned_publication_is_held_back_and_a_record_that_does_not_read_pushes_nothing() {
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         // Planned: held back though a lone administrator's publication is
         // counted alone, recorded as planned.
         let waiting = format!(
@@ -2551,7 +2583,7 @@ mod tests {
                 .expect("appended");
         }
         crate::brake::keep(&file, "gw", &ledger).expect("kept");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         // Pushed, as the machine takes it past its limit and alerts --
         // this one of the test's own does not brake -- with no approval to
         // hand over; recorded past its limit, which every run alerts of

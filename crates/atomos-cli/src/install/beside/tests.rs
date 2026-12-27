@@ -13,13 +13,13 @@ use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_image::uki::{Section, open};
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::Shared;
+use atomos_installer::direct::Alignment;
 use atomos_output::Output;
 
 use super::{
     Entry, Files, Ours, Plan, Starting, esp_read_back, finished, installed, prepared,
     slots_read_back, table_read_back, told, written,
 };
-use crate::direct::Alignment;
 use crate::program::Where;
 use crate::reading;
 use crate::slot::tests::{a_uki_of, stub};
@@ -133,7 +133,7 @@ pub(crate) fn a_disk_beside_another_system_in(
 /// bytes, the system image's and its verity partition's.
 fn built(directory: &Path) -> (PathBuf, Vec<u8>, Vec<u8>, atomos_image::verity::Written) {
     let image = vec![7; 3 * atomos_image::verity::BLOCK];
-    let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+    let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
     let uki = a_uki_of(Section::Cmdline, &written.verity.cmdline());
     let path = directory.join("laptop.efi");
     std::fs::write(&path, &uki).expect("written");
@@ -1761,7 +1761,7 @@ fn where_atomos_owns_the_fallback_path_its_entry_is_said_beside_it() {
             atomos_s_entry(),
             efivars.clone(),
             "a boot entry of its firmware names the disk's ESP",
-            named.map_err(str::to_owned),
+            named.map_err(|why| atomos_installer::firmware::device_path::Unnamed(why.to_owned())),
         )),
         secure_boot: None,
     };

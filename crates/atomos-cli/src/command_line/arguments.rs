@@ -86,12 +86,18 @@ pub enum Command {
         #[arg(long)]
         plan: bool,
 
-        /// A machine's settings file, checked by itself in place of a
-        /// project: read, refused where it contradicts itself, and what it
-        /// binds said. A file written by hand -- how a machine built for its
-        /// wiring gets its bindings -- is checked so before an installer
-        /// exists.
-        #[arg(long, value_name = "FILE", conflicts_with_all = ["config", "expectations", "plan"])]
+        /// A machine's settings file. Named alone, it is checked by itself,
+        /// also in a project's directory: read, refused where it contradicts
+        /// itself, and what it binds said -- a file written by hand, how a
+        /// machine built for its wiring gets its bindings, is checked so
+        /// before an installer exists. Named with a configuration, that
+        /// configuration is bound by it as `atomos build --settings` binds it
+        /// (Q-052), by the same function: what that build would refuse is
+        /// refused here -- a stateless image's network bound nowhere among
+        /// it -- and the expectations and the plan are the machine's as
+        /// bound. `--expectations` and `--plan` are refused with the file
+        /// alone, which has neither.
+        #[arg(long, value_name = "FILE")]
         settings: Option<PathBuf>,
     },
 
@@ -371,21 +377,26 @@ pub enum Command {
     /// time.
     Test(TestArguments),
 
-    /// Scan images for known vulnerabilities: what each one's bill of
-    /// materials names, held to Debian's security tracker, OSV, NVD, CISA's
-    /// catalogue of vulnerabilities known to be exploited (KEV) and FIRST's
-    /// scores of exploitation (EPSS).
+    /// The software-advisory step on finished images: what each one's bill
+    /// of materials names, held to Debian's security tracker, OSV, NVD,
+    /// CISA's catalogue of vulnerabilities known to be exploited (KEV) and
+    /// FIRST's scores of exploitation (EPSS), and to atomos's own list of
+    /// what runs against its principles.
     ///
-    /// The feeds are fetched where they changed and kept in the cache, each
-    /// by its digest, which the report names; `--feeds` reproduces an
-    /// earlier report from exactly its feeds. Run where images are built,
-    /// never on a device.
+    /// Each finding is a hint, a warning or an error, weighed by the risk of
+    /// the machine `--machine` names; its file acknowledges a warning with a
+    /// reason, and only this step runs again. The feeds are fetched
+    /// where they changed and kept in the cache, each by its digest, which
+    /// the report names; `--feeds` reproduces an earlier report from exactly
+    /// its feeds. Run where images are built, never on a device.
     ///
     /// Exits with 0 where every image was assessed against current feeds and
-    /// nothing found holds one back; 4 where a finding does -- critical, or
-    /// exploited in the wild; 3 where the scan holds no verdict on all it
-    /// was given -- a Debian package it could not assess, or feeds older
-    /// than a day; 1 where it could not be made; 2 for a usage error.
+    /// nothing holds one back; 4 where the step holds an image back -- an
+    /// error, a warning not acknowledged, or an acknowledgement that
+    /// answers no finding any more; 3 where the scan holds no
+    /// verdict on all it was given -- a Debian package it could not assess,
+    /// or feeds older than a day; 1 where it could not be made; 2 for a
+    /// usage error.
     Scan(ScanArguments),
     /// Push a new version of a machine to it, signed with your
     /// administrator key (decision 0098).
@@ -546,6 +557,18 @@ pub enum Command {
         what: Coverages,
     },
 
+    /// Each machine's protection matrix: which layer holds each flow
+    ///
+    /// For each class of flow through each network a machine runs or
+    /// stands on, each protection layer the class requires and what holds
+    /// it: the claim that proves it, or why it is absent, another
+    /// machine's, known at run time, not built yet, or a gap (Q-494).
+    Protection {
+        /// What to do.
+        #[command(subcommand)]
+        what: Protections,
+    },
+
     /// The project's release document, as its model
     ///
     /// The document every release of the project carries (decision 0314):
@@ -652,8 +675,8 @@ pub struct CoverageShowArguments {
     #[command(flatten)]
     pub project: Project,
 
-    /// A machine of the project, by its name: the coverage of it alone.
-    /// Given again for each; every machine of the project where none is.
+    /// A machine of the project, by its name: that machine alone. Given
+    /// again for each; every machine of the project where none is.
     #[arg(short, long = "machine", value_name = "NAME")]
     pub machines: Vec<String>,
 
@@ -661,6 +684,36 @@ pub struct CoverageShowArguments {
     /// wrote it: the tests in whose time each port took a connection.
     #[arg(long, value_name = "FILE")]
     pub record: Option<PathBuf>,
+}
+
+/// What can be asked of a machine's protection matrix.
+#[derive(Debug, Subcommand)]
+pub enum Protections {
+    /// Show each machine's protection matrix, per network and flow class
+    ///
+    /// For each class of flow through each network a machine runs or
+    /// stands on -- a client to another client, one network to another, the
+    /// internet reaching in -- each protection layer the class requires and
+    /// what it is there: held, with the one claim that proves it on the
+    /// running machine; absent by design, with why; another machine's; known
+    /// only at run time, or not built yet, with the roadmap row; or a gap a
+    /// weakening the configuration writes opens, with the finding that says
+    /// it. Reads the configuration, binds it on the sockets it names as a
+    /// build with no settings file does, and writes nothing.
+    Show(ProtectionShowArguments),
+}
+
+/// What `atomos protection show` is told.
+#[derive(Debug, clap::Args)]
+pub struct ProtectionShowArguments {
+    /// The project.
+    #[command(flatten)]
+    pub project: Project,
+
+    /// A machine of the project, by its name: that machine alone. Given
+    /// again for each; every machine of the project where none is.
+    #[arg(short, long = "machine", value_name = "NAME")]
+    pub machines: Vec<String>,
 }
 
 /// What can be asked of a machine's DNS threat protection.
@@ -1683,6 +1736,20 @@ pub struct ScanArguments {
     #[arg(long = "bill-of-materials", value_name = "FILE", required = true)]
     pub bills: Vec<PathBuf>,
 
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+
+    /// The machine of the project the image is of, by its name: the
+    /// software-advisory step weighs each finding by the machine's risk, and
+    /// its file acknowledges its warnings -- then only this step runs again,
+    /// never the build. Without it, every finding is weighed as on the most
+    /// exposed machine, and none is acknowledged. One machine, of one
+    /// image: one `--bill-of-materials` beside it.
+    #[arg(short, long, value_name = "NAME")]
+    pub machine: Option<String>,
+
     /// Answer with the report as JSON on standard output, in place of the
     /// tables.
     #[arg(long)]
@@ -1815,13 +1882,13 @@ pub enum Medium {
     /// Write the project's installer medium onto a stick or a disk, or
     /// into a file standing for one: every machine of the project whose
     /// target is an installation, each its finished build -- its system on
-    /// partitions of its own beside the ESP, its UKI and an entry for it in
-    /// systemd-boot's menu, which starts the one chosen -- laid out in the
-    /// logical sectors of the disk it is written onto, 512 bytes or 4096
-    /// (decision 0133, Q-324). atomos Setup, which every image carries
-    /// (M8.24), is to install the chosen machine from it; until Setup is
-    /// built, the medium starts the chosen machine's system and installs
-    /// nothing. A virtual machine is no machine a medium carries: named, its
+    /// partitions of its own beside the ESP, its UKI, its settings and an
+    /// entry for it in systemd-boot's menu -- laid out in the logical
+    /// sectors of the disk it is written onto, 512 bytes or 4096 (decision
+    /// 0133, Q-324). The entry chosen starts atomos Setup, which every
+    /// image carries (decision 0260), and Setup installs that machine onto
+    /// the disks its settings name, by their serials, and starts it from
+    /// them (M8.29). A virtual machine is no machine a medium carries: named, its
     /// own disk is written instead, into a file named `.img` or `.raw`, as
     /// the one sparse raw image every hypervisor imports, with the
     /// descriptor VMware reads it through beside it (`.vmdk`) -- laid out in
@@ -1860,6 +1927,14 @@ pub enum Medium {
         /// Defaults to each machine's, `atomos.project.keys/<machine>/`.
         #[arg(long)]
         keys: Option<PathBuf>,
+
+        /// A machine's settings, `<machine>=<file>`: its name, its wiring and
+        /// which disk is each pool's, by its serial -- what atomos Setup,
+        /// started from the medium for that machine, installs it onto. Held
+        /// to the machine's configuration before anything is written. Given
+        /// again for each machine the medium carries, and for every one.
+        #[arg(long = "settings", value_name = "MACHINE=FILE")]
+        settings: Vec<String>,
 
         /// Where the image written onto a device is laid out first. Defaults
         /// to the user cache.

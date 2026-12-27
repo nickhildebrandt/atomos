@@ -205,6 +205,9 @@ atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
 # (`analyse_graph`, decision 0159), and a graph's canonical form read
 # (`read_graph`, roadmap M3.108).
 atomos-graph = { path = "../crates/atomos-graph" }
+# A machine's ledger entry read as the planner and the plane read it
+# (`read_machine_ledger`, roadmap M16.2).
+atomos-machine-ledger = { path = "../crates/atomos-machine-ledger" }
 # The deterministic simulation of migrations, its reference reconciler held
 # to every invariant under any schedule (`drive_migrations`, roadmap M16.12).
 atomos-migrate-simulator = { path = "../crates/atomos-migrate-simulator" }
@@ -230,6 +233,9 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
+# What an image declares its installation lays out, which atomos Setup's
+# install program reads (`read_installation`, roadmap M8.29).
+atomos-installer = { path = "../crates/atomos-installer" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to
 # (`read_places_table`), which matches any text (`match_text`, decision
@@ -315,6 +321,13 @@ atomos-node = { path = "../crates/atomos-node" }
 # A provider's replies to io.systemd.Metrics as atomos-node reads them
 # (`read_metrics_record`).
 atomos-metrics = { path = "../crates/atomos-metrics" }
+# A KMS v2 plugin's requests as an API server sends them, read and answered
+# by the plugin of etcd's encryption at rest (`read_kms_request`, decision
+# 0384).
+atomos-kms = { path = "../crates/atomos-kms" }
+# What the plugin answers, read field by field by the one protobuf wire
+# (`read_kms_request`).
+atomos-protobuf = { path = "../crates/atomos-protobuf" }
 # The PPPoE client a dialled line runs, driven by `dial_pppoe`.
 atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 # An NTP packet with NTS's fields (`read_ntp_packet`), an NTS key
@@ -438,11 +451,9 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # a desktop session's manual pages as its claims read them
-# (`read_manual_page`), a kernel setting's value as the kernel prints one
-# and the breaker's other value for it (`read_kernel_setting_name`), and
-# a configuration file of systemd's as a claim reads it
-# (`look_up_systemd_setting`): the test daemon's library, which holds
-# those alone.
+# (`read_manual_page`), and a kernel setting's value as the kernel prints
+# one and the breaker's other value for it (`read_kernel_setting_name`):
+# the test daemon's library, which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`), and a leak search and a list of open
@@ -733,7 +744,8 @@ netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
 # and a key's fingerprint and a policy written as systemd-measure writes them
 # (`read_tpm_key`); and a digest read written back as SigV4 writes it
-# (`read_s3_signature`), as the workspace takes it.
+# (`read_s3_signature`); and a root hash and a salt written as the line
+# says them (`read_verity_parameters`), as the workspace takes it.
 hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032), and the keyring's configuration
@@ -961,6 +973,10 @@ name = "read_boot_count"
 path = "targets/read_boot_count.rs"
 
 [[bin]]
+name = "read_installation"
+path = "targets/read_installation.rs"
+
+[[bin]]
 name = "read_mountinfo"
 path = "targets/read_mountinfo.rs"
 
@@ -1066,10 +1082,6 @@ path = "targets/read_manual_page.rs"
 [[bin]]
 name = "read_kernel_setting_name"
 path = "targets/read_kernel_setting_name.rs"
-
-[[bin]]
-name = "look_up_systemd_setting"
-path = "targets/look_up_systemd_setting.rs"
 
 [[bin]]
 name = "read_etcd_answers"
@@ -1732,6 +1744,10 @@ path = "targets/read_metrics_record.rs"
 [[bin]]
 name = "read_otlp_answer"
 path = "targets/read_otlp_answer.rs"
+
+[[bin]]
+name = "read_kms_request"
+path = "targets/read_kms_request.rs"
 
 [[bin]]
 name = "read_journal_entries"
@@ -2412,6 +2428,10 @@ path = "targets/code_erasure_shards.rs"
 [[bin]]
 name = "read_ledger_tile"
 path = "targets/read_ledger_tile.rs"
+
+[[bin]]
+name = "read_machine_ledger"
+path = "targets/read_machine_ledger.rs"
 
 [[bin]]
 name = "read_realtime_files"

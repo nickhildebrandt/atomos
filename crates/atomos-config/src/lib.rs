@@ -24,6 +24,7 @@ pub mod country;
 pub mod coverage;
 pub mod debian;
 pub mod decisions;
+pub mod diagnostic;
 pub mod edit;
 pub mod error;
 pub mod expectations;
@@ -36,7 +37,6 @@ pub mod machine;
 pub mod media;
 pub mod memory;
 pub mod name;
-pub mod near;
 pub mod observation;
 pub mod openings;
 pub mod os_release;
@@ -73,19 +73,15 @@ use crate::error::{Error, Location};
 /// written in a block of the project's files that is not its home says
 /// where its home is (`layout::elsewhere`, decision 0282's layout).
 ///
-/// The reader quotes no line around a mistake: any of them can be a secret
-/// written where a reference belongs, and a parse error goes to a terminal,
-/// a CI log, a screenshot (§6).
+/// The reader's words quote no value: any of them can be a secret written
+/// where a reference belongs, and a parse error goes to a terminal, a CI
+/// log, a screenshot (§6). The line is shown beside them, its values masked
+/// ([`diagnostic`]).
 pub(crate) fn parser_said(error: &atomos_yaml::Error) -> String {
     let atomos_yaml::Kind::UnknownField { field, expected } = error.kind() else {
         return error.kind().to_string();
     };
-    let offered = expected
-        .iter()
-        .filter(|key| !crate::schema::removed::is_removed(key, expected))
-        .copied()
-        .collect::<Vec<_>>()
-        .join(", ");
+    let offered = offered(expected).join(", ");
     // A key of another home is that key, written in the wrong place: said
     // before any near miss is guessed at.
     let why = crate::layout::elsewhere(field)
@@ -97,6 +93,35 @@ pub(crate) fn parser_said(error: &atomos_yaml::Error) -> String {
         Some(why) => format!("unknown field `{field}`, expected one of {offered}; {why}"),
         None => format!("unknown field `{field}`, expected one of {offered}"),
     }
+}
+
+/// What the reader's refusal suggests be written instead: for a key nobody
+/// knows, the key of its block nearest it, where it is no key of another
+/// home and none of the block's removed keys says why it went; else the
+/// reader's own ([`atomos_yaml::Kind::help`]). A renamed key is a key nobody
+/// knows, its successor among its block's keys, and nothing says it was
+/// ever another (decision 0082).
+pub(crate) fn parser_help(error: &atomos_yaml::Error) -> Option<String> {
+    let atomos_yaml::Kind::UnknownField { field, expected } = error.kind() else {
+        return error.kind().help();
+    };
+    if crate::layout::elsewhere(field).is_some()
+        || crate::schema::removed::meant(field, expected).is_some()
+        || crate::schema::operator_tests::not_a_test_s(field, expected).is_some()
+    {
+        return None;
+    }
+    let near = atomos_yaml::near::nearest(field, offered(expected));
+    (!near.is_empty()).then(|| format!("did you mean {}?", atomos_yaml::near::either(&near)))
+}
+
+/// The keys a block offers: those it takes, but a removed one's.
+fn offered(expected: &'static [&'static str]) -> Vec<&'static str> {
+    expected
+        .iter()
+        .filter(|key| !crate::schema::removed::is_removed(key, expected))
+        .copied()
+        .collect()
 }
 
 /// Where the reader refused a text, as the configuration's errors say it.

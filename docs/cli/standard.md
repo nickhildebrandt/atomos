@@ -112,6 +112,7 @@ generated from the API (M6.19) one mechanical step.
 | `module` | The modules atomos builds images from, and what each needs | Q-464 (roadmap M3.60) |
 | `device` | A machine's standing in the admission register: admitted, locked, revoked, wiped | decision 0379 item 15 (roadmap M18.8) |
 | `doc` | The project's release document | Q-318, R-69 (the owner kept `atomos doc`); decision 0314 |
+| `protection` | Each machine's protection matrix: which layer holds each flow | Q-494 (roadmap M5.69); the coordinator's ruling of 2026-12-27 on train O's move onto R |
 
 `image`, in the review's noun list for `image write`, is not a noun: decision
 0133 named the medium's noun `installer`, as what is written is no image as
@@ -126,7 +127,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `device`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `node`, `of`, `once`, `only`, `organisation`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `pool`, `pools`, `port`, `program`, `project`, `proprietary`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `threats`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `wipe`, `write`, `yes` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `device`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `node`, `of`, `once`, `only`, `organisation`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `pool`, `pools`, `port`, `program`, `project`, `proprietary`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `threats`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `wipe`, `write`, `yes` |
 
 ## Verbs
 

@@ -215,7 +215,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
     // Decision 0061: systemd-boot at the fallback path, each version's UKI
     // under `EFI/Linux/`, one an update wrote with its boots counted.
     let image = vec![5; 2 * atomos_image::verity::BLOCK];
-    let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+    let held = atomos_image::verity::write(&image, [1; 32]).expect("held");
     let (first, newer) = (uki(), b"MZ, the newer version".to_vec());
     let beside = [
         atomos_image::fat::File {
@@ -1338,4 +1338,100 @@ fn a_disk_s_sectors_are_read_off_where_its_table_s_header_is_in_every_format() {
         &read::sector(&blank).expect_err("no header at either"),
         "no GPT partition table",
     );
+}
+
+#[test]
+fn on_an_installer_medium_the_uki_its_menu_starts_where_nobody_chooses_is_read() {
+    // Requirement: what a medium starts is its first machine's UKI, by its
+    // entry (decision 0133 as amended 2026-12-26), which `atomos test`'s
+    // overlay and a test of Setup put a UKI of theirs in place of. Technique:
+    // partition -- every link from systemd-boot's settings to the UKI there,
+    // or one missing, which is then no medium's and the file at the fallback
+    // path is what starts. Oracle: the Boot Loader Specification -- the
+    // settings' `default` names an entry by its identifier, its file's name
+    // under `loader/entries/`, whose `efi` names the program from the ESP's
+    // root -- and the UKI's name, a version's.
+    let directory = tempfile::tempdir().expect("a directory");
+    let fallback = uki();
+    let theirs = b"MZ, the gateway's UKI";
+    let entry =
+        b"title atomos Setup: gw\nefi /EFI/atomos/gw/atomos_20261226T0900Z.efi\noptions @1\n";
+    let read_with = |files: &[(&str, &[u8])]| {
+        let beside: Vec<atomos_image::fat::File<'_>> = files
+            .iter()
+            .map(|&(path, contents)| atomos_image::fat::File { path, contents })
+            .collect();
+        let path = disk_beside(directory.path(), Format::Raw, &fallback, &beside);
+        (
+            read::image(&path).expect("a disk"),
+            read::esp(&path).expect("its ESP"),
+        )
+    };
+    // A key said again is taken in its last place, as systemd-boot takes it.
+    let conf: &[u8] = b"default desk.conf\ntimeout menu-force\ndefault gw.conf\n";
+    let uki_at = "EFI/atomos/gw/atomos_20261226T0900Z.efi";
+    let (read, esp) = read_with(&[
+        ("loader/loader.conf", conf),
+        ("loader/entries/gw.conf", entry),
+        (uki_at, theirs),
+    ]);
+    assert_eq!(read.uki, theirs);
+    assert_eq!(
+        read.started,
+        Some(read::Started {
+            version: "20261226T0900Z".to_owned(),
+            name: "atomos_20261226T0900Z.efi".to_owned(),
+            loader: fallback.clone(),
+        })
+    );
+    assert_eq!(esp.started, uki_at);
+    // Each link missing: no medium's, and the file at the fallback path.
+    for (what, files) in [
+        (
+            "no default",
+            vec![
+                ("loader/loader.conf", &b"timeout menu-force\ndefault\n"[..]),
+                ("loader/entries/gw.conf", &entry[..]),
+                (uki_at, &theirs[..]),
+            ],
+        ),
+        (
+            "no such entry",
+            vec![("loader/loader.conf", conf), (uki_at, &theirs[..])],
+        ),
+        (
+            "an entry that starts no program",
+            vec![
+                ("loader/loader.conf", conf),
+                ("loader/entries/gw.conf", &b"title gw\n"[..]),
+                (uki_at, &theirs[..]),
+            ],
+        ),
+        (
+            "a program named as no version's UKI",
+            vec![
+                ("loader/loader.conf", conf),
+                (
+                    "loader/entries/gw.conf",
+                    &b"efi /EFI/atomos/gw/shell.efi\n"[..],
+                ),
+                ("EFI/atomos/gw/shell.efi", &theirs[..]),
+            ],
+        ),
+        (
+            "a UKI not there",
+            vec![
+                ("loader/loader.conf", conf),
+                ("loader/entries/gw.conf", &entry[..]),
+            ],
+        ),
+    ] {
+        let (read, esp) = read_with(&files);
+        assert!(
+            differs(&read.uki, &fallback).is_none(),
+            "{what}: another UKI read"
+        );
+        assert_eq!(read.started, None, "{what}");
+        assert_eq!(esp.started, disk::BOOT_FILE, "{what}");
+    }
 }

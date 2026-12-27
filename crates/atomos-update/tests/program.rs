@@ -129,6 +129,7 @@ fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
     machine.write("sys/block/vda/device/vendor", "0x1af4\n");
     machine.write("sys/block/vda/size", "67108864\n");
     machine.write("sys/block/vda/removable", "0\n");
+    atomos_testkit::disks::plain_queue(machine.root(), "sys/block/vda");
     machine.write("sys/class/net/enp0s2/device/vendor", "0x1af4\n");
     machine.write("sys/class/net/enp0s2/type", "1\n");
 }
@@ -158,12 +159,12 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
                 ])
                 .collect(),
             secure_boot: atomos_hardware::sysfs::SecureBoot::On,
-            disks: vec![atomos_hardware::inventory::Disk {
-                name: "vda".to_owned(),
-                bytes: 32 << 30,
-                identity: "vda".to_owned(),
-                nvme: false,
-            }],
+            disks: vec![
+                atomos_hardware::disk::Disk::from_line(
+                    "vda 34359738368 [vda] hdd 512/512 write-back not-reported not-reported no-raid"
+                )
+                .expect("a plain disk's line")
+            ],
             ports: vec!["enp0s2".to_owned()],
         }
     );

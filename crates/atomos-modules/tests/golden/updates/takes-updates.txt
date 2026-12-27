@@ -3,7 +3,7 @@
 # Changes here are replaced on the next build; change the configuration instead.
 nick 2026-12-12 2027-12-12 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBERERERERERERERERERERERERERERERERERERERERER
 == /etc/atomos/brake  file, 0644, 0:0
-# Written by atomos: updates: how many acts of each class one administrator and the project may make before the velocity brake blocks the next of anyone but an owner, and alerts an owner's.
+# Written by atomos: updates: how many acts of each class one administrator and the project may make before the velocity brake blocks the next.
 # Changes here are replaced on the next build; change the configuration instead.
 administrator_grants 3 5 6 10
 administrator_removals 5 10 10 20
@@ -26,11 +26,6 @@ give	atomos-update-receive@.service	receiver.key	receiver_gw
 == /etc/atomos/entries  file, 0644, 0:0
 # Written by atomos: updates: the entries that keep the workloads' data, each one a newer version no longer keeps a deletion the velocity brake counts.
 # Changes here are replaced on the next build; change the configuration instead.
-== /etc/atomos/hardware-floor  file, 0644, 0:0
-# Written by atomos: updates: the least the configuration alone holds this machine to, which the hardware's reader holds it to at every start (Q-513, decision 0099).
-# Changes here are replaced on the next build; change the configuration instead.
-hardware-minimum boot 0 memory 17179869184 cores 0 disks none nvme 256000000000 ports 0 capabilities none
-hardware-recommended boot 0 memory 17179869184 cores 0 disks none nvme 256000000000 ports 0 capabilities none
 == /etc/atomos/recovery  file, 0644, 0:0
 # Written by atomos: updates: the project's recovery key, the one signature that admits a second administrator and releases what the velocity brake blocks on its own.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -235,14 +230,12 @@ SupplementaryGroups=tss
 Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
-TemporaryFileSystem=/run
-BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 TimeoutStartSec=5min
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -530,14 +523,12 @@ SupplementaryGroups=tss
 Environment=TPM2TOOLS_TCTI=device:/dev/tpmrm0
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
-TemporaryFileSystem=/run
-BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time
 TimeoutStartSec=1200s
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX
+RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
@@ -820,9 +811,6 @@ enable fstrim.timer
 enable atomos-connection-table.service
 enable nftables.service
 
-# The units the hardening module runs:
-enable atomos-hotplug.service
-
 # The units the health module runs:
 enable atomos-memory-errors.timer
 enable atomos-sensors.service
@@ -849,8 +837,8 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
 
-# The units the nss module runs:
-enable systemd-userdbd.socket
+# The units the setup module runs:
+enable atomos-setup.service
 
 # The units the systemd-unit module runs:
 enable getty@.service tty1
@@ -861,9 +849,8 @@ enable systemd-pstore.service
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.service
+enable atomos-time-synchronised.path
 enable atomos-time.service
-enable atomos-time.socket
 
 # The units the updates module runs:
 enable atomos-update-fallback.timer

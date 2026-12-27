@@ -98,6 +98,32 @@ fn the_worked_example_validates() {
     assert!(stdout.contains("\u{2502} Expectations  443"), "{stdout}");
 }
 
+/// Every example under `examples/` and the reference project, as a person
+/// takes one up: `atomos validate` of the project refuses nothing and says
+/// each machine valid -- a stateless image among them binding each network
+/// it is on to a socket, as its build refuses one bound nowhere (Q-119).
+/// Technique: every member of the set. Oracle: each project's own claim to
+/// be a configuration atomos builds as it is.
+fn every_example_and_the_reference_validates() {
+    let mut projects: Vec<std::path::PathBuf> = std::fs::read_dir("../../examples")
+        .expect("the examples")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| path.join(atomos_config::project::FILE).is_file())
+        .collect();
+    projects.sort();
+    projects.push(std::path::PathBuf::from("../../docs/schema/reference"));
+    assert!(projects.len() >= 7, "the examples are found: {projects:?}");
+    let refused: Vec<String> = projects
+        .iter()
+        .filter_map(|project| {
+            validates(project, machines_of(project).len())
+                .err()
+                .map(|why| format!("{}:\n{why}", project.display()))
+        })
+        .collect();
+    assert!(refused.is_empty(), "{}", refused.join("\n\n"));
+}
+
 fn the_studio_validates_each_machine_told_of_the_others() {
     // The example of machines referring to each other (M3.8): four machines
     // read together, the router told of the servers by the addresses their
@@ -251,6 +277,206 @@ fn a_workload_s_image_is_pinned_by_its_digest() {
     }
 }
 
+/// Verifies: REQ-CONFIG-709. Technique: scenario. Oracle: specification.
+fn a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it() {
+    // Requirement: what a build of the files refuses, `validate` refuses
+    // (Q-119; the benchgate measurement of 2026-12-22, where `validate`
+    // passed a desk its build then refused): a stateless image's network
+    // that neither its file nor the settings bind, at its line, the remedy
+    // naming the slot a class binds by and `--settings`; and the settings
+    // named with `--settings` bind it, as the build's do. Technique: state
+    // transition -- the same files, without the settings and with them.
+    // Oracle: Q-119's rule as the build states it
+    // (`machine::every_network_is_bound`), whose refusal is the build's.
+    let temporary = directory("unbound");
+    let at = temporary.path();
+    one(
+        at,
+        "gw",
+        "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      password: \
+         vault:isp\nvault:\n  unlock: passphrase\n",
+    );
+    let validated = |arguments: &[&str]| {
+        let out = atomos()
+            .args(["validate", "gw.atomos.yaml"])
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("run");
+        (
+            out.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let (valid, said) = validated(&[]);
+    assert!(!valid, "{said}");
+    assert!(
+        said.contains("error[contradiction]: the network wan is bound to no socket")
+            && said.contains(" --> ./gw.atomos.yaml:2:14")
+            && said.contains("this image is stateless")
+            && said.contains("pci-0000:00:10.0")
+            && said.contains("`--settings`"),
+        "{said}"
+    );
+    assert!(!said.contains("Configuration valid"), "{said}");
+    std::fs::write(
+        at.join("gw.settings.yaml"),
+        "hostname: gw\nnetworks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: \
+         false\n",
+    )
+    .expect("the settings");
+    let (valid, said) = validated(&["--settings", "gw.settings.yaml"]);
+    assert!(valid, "{said}");
+    assert_eq!(said.matches("Configuration valid").count(), 1, "{said}");
+}
+
+/// Verifies: REQ-CONFIG-709. Technique: scenario. Oracle: specification.
+fn a_settings_file_named_alone_is_checked_alone_also_in_a_project_s_directory() {
+    // Requirement: ruling (b) of the setupinstall fold -- `validate
+    // --settings` with no configuration named checks the file alone, by the
+    // one reader and its refusals, also in a project's directory, and says
+    // so in one line; `--expectations` and `--plan`, which a file alone has
+    // neither of, are refused with it. Technique: example of each, in the
+    // directory of a project whose machine the file does not bind. Oracle:
+    // the file's own meaning, the project left unread.
+    let temporary = directory("settings-alone");
+    let at = temporary.path();
+    one(at, "gw", "networks:\n  - network: lte\n");
+    std::fs::write(at.join("gw.settings.yaml"), "hostname: gw\n").expect("the settings");
+    let validated = |arguments: &[&str]| {
+        let out = atomos()
+            .args(["validate"])
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("run");
+        (
+            out.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+    let (valid, said) = validated(&["--settings", "gw.settings.yaml"]);
+    assert!(valid, "{said}");
+    assert!(
+        said.contains("Settings usable")
+            && said.contains("the settings file alone; name a configuration to check it against")
+            && !said.contains("bound to no socket")
+            && !said.contains("Configuration valid"),
+        "{said}"
+    );
+    for asked in ["--expectations", "--plan"] {
+        let (valid, said) = validated(&[asked, "--settings", "gw.settings.yaml"]);
+        assert!(!valid, "{asked}: {said}");
+        assert!(
+            said.contains(&format!(
+                "{asked} lists what a build of a configuration expects"
+            )) && said.contains("name the configuration it is for"),
+            "{asked}: {said}"
+        );
+    }
+    // Named with the configuration, the two are bound as the build binds
+    // them: the file binds nothing, and the stateless machine's network is
+    // refused.
+    let (valid, said) = validated(&["gw.atomos.yaml", "--settings", "gw.settings.yaml"]);
+    assert!(!valid, "{said}");
+    assert!(
+        said.contains("the network lte is bound to no socket"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-CONFIG-709. Technique: differential. Oracle: specification.
+fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words() {
+    // Requirement: ruling (b) of the setupinstall fold -- a configuration
+    // named with `--settings` is bound by the one function `atomos build
+    // --settings` binds it with, so what the build refuses of the two files
+    // `validate` refuses in the same words. Technique: differential, over a
+    // partition of the files the binding refuses -- one that contradicts
+    // itself, one tagging the machine's network on a socket that carries no
+    // network untagged (Q-121), one binding a network the configuration
+    // does not declare, one leaving a stateless machine's network bound
+    // nowhere. Oracle: `atomos build --settings` of the same
+    // files, stopped before anything is fetched.
+    let temporary = directory("settings-differential");
+    let at = temporary.path();
+    one(at, "gw", "networks:\n  - network: lte\n");
+    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let said = |arguments: Vec<String>| {
+        let out = atomos()
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("run");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        // What refused it: every line of its error, the causes under it.
+        let refused: Vec<String> = said
+            .lines()
+            .skip_while(|line| !line.starts_with("error"))
+            .map(str::to_owned)
+            .collect();
+        (out.status.success(), refused, said)
+    };
+    let slot = "socket: pci-0000:00:10.0\n    tagged: false\n";
+    for (case, settings) in [
+        ("contradicts itself", "hostname: GW\n".to_owned()),
+        (
+            "tagged on a socket of no network",
+            "hostname: gw\nnetworks:\n  - network: lte\n    socket: pci-0000:00:10.0\n    \
+             tagged: true\n"
+                .to_owned(),
+        ),
+        (
+            "an undeclared network",
+            format!(
+                "hostname: gw\nnetworks:\n  - network: lte\n    {slot}  - network: wan\n    \
+                 socket: pci-0000:00:11.0\n    tagged: false\n"
+            ),
+        ),
+        ("bound nowhere", "hostname: gw\n".to_owned()),
+    ] {
+        std::fs::write(at.join("gw.settings.yaml"), settings).expect("the settings");
+        let given = ["--settings".to_owned(), "gw.settings.yaml".to_owned()];
+        let (built, by_the_build, whole) = said(
+            common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT])
+                .into_iter()
+                .chain(given.clone())
+                .collect(),
+        );
+        assert!(!built, "{case}: {whole}");
+        assert!(!at.join("cache").exists(), "{case}: fetched: {whole}");
+        assert!(!by_the_build.is_empty(), "{case}: no refusal: {whole}");
+        // Refused by the binding, not where a build stops later on without
+        // its init.
+        assert!(
+            !by_the_build.iter().any(|line| line.contains("not-there")),
+            "{case}: the build went past the binding: {whole}"
+        );
+        let (valid, by_validate, whole) = said(
+            ["validate".to_owned(), "gw.atomos.yaml".to_owned()]
+                .into_iter()
+                .chain(given)
+                .collect(),
+        );
+        assert!(
+            !valid,
+            "{case}: validate took what the build refused, {by_the_build:?}: {whole}"
+        );
+        assert_eq!(by_validate, by_the_build, "{case}");
+    }
+}
+
 fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
     // Q-454: the pool that `holds: [backups]` makes its machine the site's
     // hub, which pulls every other machine of the site with a pool, and
@@ -376,17 +602,87 @@ fn validates(project: &std::path::Path, machines: usize) -> Result<(), String> {
 /// The lobby's kiosk as the kiosks' tests build it, in `at`, with no
 /// administrator: root reaching it over SSH, acknowledged as `atomos
 /// validate` raises it ([`common::fixtures::lobby_kiosk_reached_as_root`]),
-/// validated -- or what refused it.
+/// and its one network bound to a card of its own by the settings it is
+/// built with, as a stateless image's must be -- validated, or what
+/// refused it.
 fn the_lobby_s_kiosk_validates(at: &std::path::Path) -> Result<(), String> {
     let lobby = at.join("lobby");
     std::fs::create_dir_all(&lobby).expect("a directory for the lobby");
-    let kiosk =
-        std::fs::read_to_string(common::fixtures::KIOSK_CONFIGURATION).expect("the lobby's kiosk");
-    common::fixtures::lobby_kiosk_reached_as_root(
+    let kiosk = common::fixtures::office_left_to_the_settings(
+        &std::fs::read_to_string(common::fixtures::KIOSK_CONFIGURATION).expect("the lobby's kiosk"),
+    );
+    let file = common::fixtures::lobby_kiosk_reached_as_root(
         &lobby,
         &format!("{kiosk}\n{}", common::fixtures::ROOT_OVER_SSH),
     );
-    validates(&lobby, 1)
+    // Its office and the intranet its tests join it to, each the settings',
+    // as the kiosks' tests build it.
+    let settings = common::fixtures::settings_binding_slots(
+        at,
+        "kiosk01",
+        &["office", common::fixtures::INTRANET],
+    );
+    machine_validates(&file, Some(&at.join(settings)))
+}
+
+/// `atomos validate` of the fixture `fixture`, copied into `project` with
+/// its `machines`, as its tests build it: the whole project at once, where
+/// they build no machine of it with a settings file; and otherwise each
+/// machine alone, one they build with settings given them as `--settings`
+/// ([`common::fixtures::built_with_settings`]) -- a project's build takes no
+/// machine's settings, so a fixture whose machine needs them is built, and
+/// validated, machine by machine.
+fn validates_as_built(
+    project: &std::path::Path,
+    fixture: &str,
+    machines: &[String],
+) -> Result<(), String> {
+    let settings: Vec<(&str, String)> = common::fixtures::built_with_settings()
+        .into_iter()
+        .filter(|(of, _, _)| *of == fixture)
+        .map(|(_, machine, text)| (machine, text))
+        .collect();
+    if settings.is_empty() {
+        return validates(project, machines.len());
+    }
+    for machine in machines {
+        let given = settings
+            .iter()
+            .find(|(named, _)| named == machine)
+            .map(|(_, text)| {
+                // Beside the project, as a settings file is no file of it.
+                let file =
+                    std::path::PathBuf::from(format!("{}.{machine}.settings", project.display()));
+                std::fs::write(&file, text).expect("the machine's settings");
+                file
+            });
+        machine_validates(&project.join(machine), given.as_deref())
+            .map_err(|why| format!("{machine}: {why}"))?;
+    }
+    Ok(())
+}
+
+/// `atomos validate` of the one machine `machine`, bound by the settings
+/// file `settings` where one is given (`--settings`) -- or what refused it.
+fn machine_validates(
+    machine: &std::path::Path,
+    settings: Option<&std::path::Path>,
+) -> Result<(), String> {
+    let mut arguments = vec![machine.as_os_str().to_owned()];
+    if let Some(file) = settings {
+        arguments.extend(["--settings".into(), file.as_os_str().to_owned()]);
+    }
+    let out = atomos()
+        .args(["validate"])
+        .args(&arguments)
+        .output()
+        .expect("run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    if out.status.success() && stdout.matches("Configuration valid").count() == 1 {
+        Ok(())
+    } else {
+        Err(format!("{stdout}{}", String::from_utf8_lossy(&out.stderr)))
+    }
 }
 
 /// The machines' files of the project in `project`.
@@ -404,6 +700,22 @@ fn machines_of(project: &std::path::Path) -> Vec<String> {
         .collect();
     machines.sort();
     machines
+}
+
+fn every_machine_built_with_settings_is_a_fixture_s() {
+    // Requirement: the settings the acceptance tests bind a machine with
+    // are of a machine a fixture keeps, so that validating the fixtures
+    // validates what those tests build. Technique: every row of the list.
+    // Oracle: the fixture's file, there.
+    for (fixture, machine, _) in common::fixtures::built_with_settings() {
+        assert!(
+            std::path::Path::new("data/machines")
+                .join(fixture)
+                .join(machine)
+                .is_file(),
+            "{fixture}/{machine} is no fixture's machine"
+        );
+    }
 }
 
 fn every_acceptance_fixture_validates_as_its_tests_build_it() {
@@ -463,7 +775,7 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
                 &temporary.path().join(format!("{}-{state}", name(fixture))),
                 admitted.then_some(administrator.as_str()),
             );
-            if let Err(why) = validates(&project, machines.len()) {
+            if let Err(why) = validates_as_built(&project, &name(fixture), &machines) {
                 refused.push(format!("{} {state}:\n{why}", fixture.display()));
             }
         }
@@ -521,6 +833,196 @@ fn every_acceptance_fixture_validates_as_its_tests_build_it() {
         refused.push(format!("the prober:\n{why}"));
     }
     assert!(refused.is_empty(), "{}", refused.join("\n"));
+}
+
+/// One change to the office: the file, its line as it is and the line
+/// instead; a line of nothing removes the file.
+type Change = (&'static str, &'static str, &'static str);
+
+/// The office broken each way a person breaks a configuration (archreview
+/// r68, strand C1): `examples/office` copied, one or more of its lines
+/// changed, and `atomos validate .` run in the copy -- each case by its name
+/// and its changes.
+const BROKEN: &[(&str, &[Change])] = &[
+    (
+        "projectkey",
+        &[(
+            "atomos.project.yaml",
+            "domain: office.example.com\n",
+            "domian: office.example.com\n",
+        )],
+    ),
+    (
+        "kind",
+        &[(
+            "gw01.atomos.yaml",
+            "    service: false\n",
+            "    service: maybe\n",
+        )],
+    ),
+    (
+        "netname",
+        &[(
+            "gw01.atomos.yaml",
+            "  - network: admin\n",
+            "  - network: admn\n",
+        )],
+    ),
+    ("nofile", &[("files.atomos.yaml", "", "")]),
+    (
+        "removed",
+        &[(
+            "gw01.atomos.yaml",
+            "keyboard: de\n",
+            "keyboard: de\njournal:\n  keep: 30d\n",
+        )],
+    ),
+    (
+        "cross",
+        &[(
+            "files.atomos.yaml",
+            "    address: 192.168.10.5\n",
+            "    address: 192.168.10.1\n",
+        )],
+    ),
+    (
+        "two",
+        &[
+            (
+                "gw01.atomos.yaml",
+                "    service: false\n",
+                "    service: maybe\n",
+            ),
+            ("gw01.atomos.yaml", "keyboard: de\n", "keybord: de\n"),
+            (
+                "files.atomos.yaml",
+                "    address: 192.168.10.5\n",
+                "    adress: 192.168.10.5\n",
+            ),
+        ],
+    ),
+    (
+        "secret",
+        &[(
+            "gw01.atomos.yaml",
+            "      password: vault:pppoe-isp\n",
+            "      password: XYZZY-S3cret-Passw0rd\n",
+        )],
+    ),
+    (
+        "secretref",
+        &[(
+            "gw01.atomos.yaml",
+            "      password: vault:pppoe-isp\n",
+            "      password: vault:pppoe isp XYZZY\n",
+        )],
+    ),
+    (
+        "secretkey",
+        &[(
+            "gw01.atomos.yaml",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n",
+            "  upstream: [9.9.9.9, 149.112.112.112]\n  feeds_key: XYZZY-abuse-ch-key\n",
+        )],
+    ),
+    (
+        "secretkind",
+        &[(
+            "gw01.atomos.yaml",
+            "      password: vault:pppoe-isp\n",
+            "      password: [XYZZY-in-a-list]\n",
+        )],
+    ),
+    // One mistake in each of two machines, each found only once its
+    // machine is assembled: both said, the count two.
+    (
+        "twomachines",
+        &[
+            (
+                "gw01.atomos.yaml",
+                "locale: de_DE.UTF-8\n",
+                "locale: de_DE\n",
+            ),
+            (
+                "files.atomos.yaml",
+                "locale: C.UTF-8  # messages and formats; a person's language where people use it\n",
+                "locale: C  # messages and formats; a person's language where people use it\n",
+            ),
+        ],
+    ),
+];
+
+/// Verifies: REQ-CONFIG-708. Technique: partition. Oracle: approved.
+///
+/// Each transcript read as the person reads it and approved
+/// (`tests/golden/refusals/`), and the secret's text -- `XYZZY` -- in none
+/// of them.
+///
+/// The partition is the refusal's kind: a key nobody knows in the project's
+/// file and in a machine's, a value of another kind, a reference to a name
+/// the project does not have, a file missing, a removed key, a
+/// contradiction between two files, three mistakes in two files, and a
+/// secret where a reference belongs -- written out, as a reference whose
+/// entry is no name, under a key nobody knows, and as a list. Every
+/// refusal shows its line with every value masked and what it is about
+/// marked; the three mistakes are three refusals, and the count after them.
+fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
+    let office = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/refusals");
+    for (case, changes) in BROKEN {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-validate-refusals-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        for file in std::fs::read_dir(&office).expect("the office") {
+            let file = file.expect("a file of the office").path();
+            let name = file.file_name().expect("a name");
+            std::fs::copy(&file, at.path().join(name)).expect("copied");
+        }
+        for (file, line, broken) in *changes {
+            let path = at.path().join(file);
+            if line.is_empty() {
+                std::fs::remove_file(&path).expect("removed");
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("the file");
+            assert_eq!(text.matches(line).count(), 1, "{case}: {line:?} in {file}");
+            std::fs::write(&path, text.replacen(line, broken, 1)).expect("broken");
+        }
+        let out = atomos()
+            .args(["validate", "."])
+            .current_dir(at.path())
+            .output()
+            .expect("it runs");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(!out.status.success(), "{case}: {said}");
+        assert!(!said.contains("XYZZY"), "{case}: a secret said:\n{said}");
+        atomos_testkit::golden::held(golden.join(format!("{case}.txt")), seconds_elided(&said));
+    }
+}
+
+/// `said` with each step's time, which differs from run to run, as `[..]`:
+/// a line that ends with a number of seconds ends with `[..] s` after one
+/// space.
+fn seconds_elided(said: &str) -> String {
+    said.lines()
+        .map(|line| {
+            let Some(before) = line.strip_suffix(" s") else {
+                return line.to_owned();
+            };
+            let (rest, last) = before.rsplit_once(' ').unwrap_or(("", before));
+            if last.parse::<f64>().is_ok() {
+                format!("{} [..] s", rest.trim_end())
+            } else {
+                line.to_owned()
+            }
+        })
+        .map(|line| line + "\n")
+        .collect()
 }
 
 fn a_missing_file_says_which_file() {
@@ -638,7 +1140,17 @@ fn a_value_a_variable_put_in_is_refused_at_its_place_in_the_file() {
     assert!(!out.status.success(), "{stderr}");
     assert!(stderr.contains("the source is not there"), "{stderr}");
     assert!(
-        stderr.contains(&format!("gw.atomos.yaml:{line}:{column}: files.from")),
+        stderr.contains("error[value-refused]: files.from: the source is not there"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains(&format!("gw.atomos.yaml:{line}:{column}\n")),
+        "{stderr}"
+    );
+    // The place is marked from the `${` to the value's end: what was written
+    // there, never what was put in.
+    assert!(
+        stderr.contains(&format!("{}^^^^^^^\n", " ".repeat(column - 1))),
         "{stderr}"
     );
 }
@@ -902,8 +1414,9 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     one(
         at,
         "gw",
-        "networks:\n  - network: wan\n    pppoe:\n      username: ISP-user\n      \
-         password: vault:shared\n  - network: lte\n    pppoe:\n      username: LTE-user\n      \
+        "networks:\n  - network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    \
+         pppoe:\n      username: ISP-user\n      password: vault:shared\n  - network: lte\n    \
+         socket: pci-0000:00:11.0\n    tagged: false\n    pppoe:\n      username: LTE-user\n      \
          password: vault:shared\nvault:\n  unlock: passphrase\n",
     );
     let out = atomos()
@@ -948,6 +1461,8 @@ fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
         "target: vm
 networks:
   - network: wan
+    socket: pci-0000:00:10.0
+    tagged: false
     pppoe:
       username: isp
       password: vault:isp
@@ -1041,9 +1556,10 @@ fn office_project(test: &str) -> tempfile::TempDir {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = temporary.path();
-    let router = "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
-                  consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
-                  unlock: passphrase\n";
+    let router = "networks:\n  - network: lan\n    role: provider\n    socket: pci-0000:00:10.0\n    \
+                  tagged: false\n  - network: uplink\n    role: consumer\n    address: dhcp\n    \
+                  socket: pci-0000:00:11.0\n    tagged: false\ndns:\n  upstream: [9.9.9.9, \
+                  149.112.112.112]\nvault:\n  unlock: passphrase\n";
     for (file, text) in [
         (
             "atomos.project.yaml",
@@ -1055,7 +1571,8 @@ fn office_project(test: &str) -> tempfile::TempDir {
         ("gw.atomos.yaml", router),
         (
             "files.atomos.yaml",
-            "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
+            "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n    \
+             socket: pci-0000:00:10.0\n    tagged: false\n",
         ),
     ] {
         std::fs::write(at.join(file), text).expect("written");
@@ -1725,8 +2242,24 @@ fn main() -> ExitCode {
 /// This target's tests, each named as its function is.
 const TESTS: &[Test] = &[
     Test {
+        name: "a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it",
+        body: a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it,
+    },
+    Test {
+        name: "a_settings_file_named_alone_is_checked_alone_also_in_a_project_s_directory",
+        body: a_settings_file_named_alone_is_checked_alone_also_in_a_project_s_directory,
+    },
+    Test {
+        name: "what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words",
+        body: what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words,
+    },
+    Test {
         name: "the_worked_example_validates",
         body: the_worked_example_validates,
+    },
+    Test {
+        name: "every_example_and_the_reference_validates",
+        body: every_example_and_the_reference_validates,
     },
     Test {
         name: "the_studio_validates_each_machine_told_of_the_others",
@@ -1749,8 +2282,16 @@ const TESTS: &[Test] = &[
         body: a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it,
     },
     Test {
+        name: "every_machine_built_with_settings_is_a_fixture_s",
+        body: every_machine_built_with_settings_is_a_fixture_s,
+    },
+    Test {
         name: "every_acceptance_fixture_validates_as_its_tests_build_it",
         body: every_acceptance_fixture_validates_as_its_tests_build_it,
+    },
+    Test {
+        name: "every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend",
+        body: every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend,
     },
     Test {
         name: "a_missing_file_says_which_file",

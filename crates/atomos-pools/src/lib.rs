@@ -2689,8 +2689,9 @@ mod tests {
             asked(&faked).ok(),
             Some(format!("recorded {GUID} /dev/vdb1"))
         );
-        // A disk whose logical block sysfs does not say, or says as no
-        // number: its table is never read at a guessed 512.
+        // A disk whose logical block sysfs does not say, or says as no size
+        // the kernel writes -- read by the hardware's one reader: its table
+        // is never read at a guessed 512.
         let sectors = faked
             .directory
             .path()
@@ -2703,12 +2704,12 @@ mod tests {
                 && said.contains("sys/vdb/queue/logical_block_size: No such file or directory"),
             "{said}"
         );
-        std::fs::write(&sectors, "many\n").expect("written");
-        let said = atomos_error::said(&asked(&faked).expect_err("unread"));
-        assert!(
-            said.ends_with("sys/vdb/queue/logical_block_size: \"many\" is no number of bytes"),
-            "{said}"
-        );
+        for size in ["many", "0512", "513"] {
+            std::fs::write(&sectors, format!("{size}\n")).expect("written");
+            let said = atomos_error::said(&asked(&faked).expect_err("unread"));
+            let refused = format!("\"{size}\" is no sector size the kernel writes");
+            assert!(said.ends_with(&refused), "{said}");
+        }
         std::fs::write(&sectors, "512\n").expect("written");
         assert_eq!(
             asked(&faked).ok(),

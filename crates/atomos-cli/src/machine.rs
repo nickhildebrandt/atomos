@@ -207,6 +207,7 @@ fn refused(path: &str, config: &Config, problem: &str, name: Option<&str>, remed
         path: path.to_owned(),
         problem: problem.to_owned(),
         primary: Anchor {
+            file: None,
             location,
             field: field.to_owned(),
             note: "bound here".to_owned(),
@@ -263,16 +264,62 @@ pub(crate) fn every_network_is_bound(
             }
         ),
         primary: Anchor {
+            file: None,
             location: at(&first.name),
             field: "networks.name".to_owned(),
             note: "declared, and nowhere bound".to_owned(),
         },
         related: Vec::new(),
         remedy: "nothing installs a stateless image, so nothing would bind it later: give each \
-               a `socket:` here, or build with `--settings` naming its socket"
+                 a `socket:` here -- the PCI slot its card is in, as udev names it \
+                 (`pci-0000:00:10.0`), which every machine of a class has alike, or for a single \
+                 machine its card's hardware address -- or build and validate with `--settings` \
+                 naming its socket"
             .to_owned(),
     }
     .at())
+}
+
+/// The configuration `config` bound to the machine it is built for
+/// (Q-052, Q-119): by the sockets it names itself, by the settings file at
+/// `file`, or both -- and, for a stateless image, every network or none.
+/// The one binding `atomos build` and `atomos validate` both make, so that
+/// what a build of the files would refuse, validating them refuses too.
+///
+/// # Errors
+///
+/// A settings file that does not read or fit the configuration, a network
+/// bound twice, a stateless image's network bound nowhere
+/// ([`every_network_is_bound`]), or bindings the settings' rules refuse --
+/// each at its line.
+pub(crate) fn bound(
+    display: &str,
+    config: &mut Config,
+    file: Option<&std::path::PathBuf>,
+) -> Result<(), anyhow::Error> {
+    let named = Some(naming(config));
+    let file = file
+        .map(|path| crate::reading::settings_read(path, named).map(|settings| (path, settings)))
+        .transpose()?;
+    if let Some((path, settings)) = &file {
+        file_fits(path, config, settings)?;
+    }
+    let settings = settings_for(display, config, file.as_ref().map(|(_, settings)| settings))?;
+    every_network_is_bound(display, config, settings.as_ref())?;
+    let Some(settings) = settings else {
+        return Ok(());
+    };
+    // With a file, or on a machine nothing installs, every network is bound
+    // now; otherwise those the configuration leaves are the installer's.
+    let every = file.is_some() || !config.is_persistent();
+    // Said of the file where one binds, else of the configuration's own
+    // sockets -- whose bindings its schema has held to the profiles' rules
+    // already.
+    let whose = file.as_ref().map_or_else(
+        || format!("{display} on the sockets it names"),
+        |(path, _)| format!("{display} for the machine in {}", path.display()),
+    );
+    bind(config, &settings, every).context(whose)
 }
 
 /// Bind the configuration to the machine these settings describe.
@@ -559,16 +606,35 @@ fn access(
     })
 }
 
-/// `atomos validate --settings <file>`: read a settings file and say what
-/// it binds.
+/// What [`check`] says it checked: the file, and no configuration.
+pub(crate) const ALONE: &str = "the settings file alone; name a configuration to check it against";
+
+/// `atomos validate --settings <file>` with no configuration named, in a
+/// project's directory too: read a settings file and say what it binds --
+/// and that it was checked alone ([`ALONE`]). A configuration named with
+/// it is bound by it as the build binds it ([`bound`]), which `validate`
+/// does instead.
 ///
 /// What it says is the shape of the machine rather than the file's own text:
 /// somebody checking a file they wrote by hand wants to know what it *means*,
 /// and the file is right there to read.
+///
+/// # Errors
+///
+/// `--expectations` or `--plan` asked (`shown`), which a file alone has
+/// neither of; a file that does not read or contradicts itself.
 pub(crate) fn check(
     path: &std::path::Path,
+    (expectations, plan): (bool, bool),
     output: &atomos_output::Output,
 ) -> Result<(), anyhow::Error> {
+    anyhow::ensure!(
+        !expectations && !plan,
+        "--{} lists what a build of a configuration expects and does, and {} is a settings \
+         file alone: name the configuration it is for",
+        if expectations { "expectations" } else { "plan" },
+        path.display()
+    );
     let route = output.route(format!("Check {}", path.display()));
     let reading = route.add("Read settings and check them for contradictions");
     route.plan();
@@ -577,12 +643,14 @@ pub(crate) fn check(
     Ok(())
 }
 
-/// What `atomos settings check` says of the settings at `path`: what they
-/// mean of the machine, rather than what they say -- its name, its layout,
-/// and each bond, network and pool with how it is bound.
+/// What [`check`] says of the settings at `path`: what they mean of the
+/// machine, rather than what they say -- its name, its layout, and each
+/// bond, network and pool with how it is bound -- and that they were
+/// checked alone ([`ALONE`]).
 fn usable(path: &std::path::Path, settings: &Settings) -> atomos_output::Summary {
     let mut summary = atomos_output::Summary::new("Settings usable");
     summary.row(["File", &path.display().to_string()]);
+    summary.row(["Checked", ALONE]);
     summary.row([
         "Hostname",
         settings
@@ -1335,7 +1403,7 @@ mod tests {
         assert!(said.contains("layout is \"\""), "{said}");
     }
 
-    /// `atomos settings check` says what the settings mean
+    /// `atomos validate --settings` says what the settings mean
     /// (`usable`). Technique: partition of the ways a network and a pool
     /// are bound -- tagged on a socket with a network of its own, tagged on
     /// one with none, untagged on a bond, untagged on a socket; a pool
@@ -1392,6 +1460,7 @@ mod tests {
         let path = std::path::Path::new("gw.settings.yaml");
         let mut expected = atomos_output::Summary::new("Settings usable");
         expected.row(["File", "gw.settings.yaml"]);
+        expected.row(["Checked", super::ALONE]);
         expected.row([
             "Hostname",
             "none: a device of a class, named by its image at boot",
@@ -1508,6 +1577,17 @@ mod tests {
             "{said}"
         );
         assert!(said.contains("--settings"), "{said}");
+        // The socket a class takes is named first in the remedy: its slot,
+        // which every device of the class has alike (benchgate, 2026-12-22;
+        // a class refuses a card's hardware address).
+        let slot = said
+            .find("the PCI slot its card is in")
+            .unwrap_or(usize::MAX);
+        assert!(
+            slot < said.find("hardware address").unwrap_or(0)
+                && said.contains("`pci-0000:00:10.0`"),
+            "{said}"
+        );
         every_network_is_bound("gw.yaml", &config, Some(&settings("gw", "lan")))
             .expect("bound by the settings");
         // With a pool, the installer binds what the configuration leaves.
@@ -1865,5 +1945,349 @@ mod tests {
         )
         .expect("it assembles");
         assert_eq!(super::declared(&storage)[0].resolvers, Vec::<String>::new());
+    }
+
+    /// `text` written as the settings file `name` in `directory`: its path.
+    fn written(directory: &std::path::Path, name: &str, text: &str) -> std::path::PathBuf {
+        let path = directory.join(name);
+        std::fs::write(&path, text).expect("written");
+        path
+    }
+
+    /// A build binds its configuration to the machine it is
+    /// for -- by the sockets the configuration names, by a settings file,
+    /// or both -- and leaves the networks of an installed machine nobody
+    /// bound to its installer (Q-052, Q-119, `bound`). Technique:
+    /// partition -- nothing bound and no file; a file that binds the
+    /// network; a file that binds a network the image does not declare; a
+    /// file and the configuration binding one network both. Oracle: the
+    /// machine bound as the file says; each refusal names the file or the
+    /// rule, as `bound` documents.
+    #[test]
+    fn a_build_binds_by_a_settings_file_or_leaves_an_installed_machine_s_networks_to_its_installer()
+    {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-bound-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        // An installed machine on one network, bound to a socket by
+        // `socket` -- its file's lines -- or by nothing.
+        let gw = |socket: &str| {
+            atomos_config::recommended::machine(
+                "networks:\n  - name: lan\n    internet: none\nname: gw\nmachines:\n  - name: gw\n    \
+                 instances: one\n",
+                "gw",
+                &format!(
+                    "networks:\n  - network: lan\n{socket}pools:\n  - name: data\n    disks: 1\n    \
+                     mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n"
+                ),
+            )
+            .expect("it assembles")
+        };
+        let settings = |name: &str, network: &str| {
+            written(
+                directory.path(),
+                &format!("{name}.settings.yaml"),
+                &format!(
+                    "hostname: gw\nnetworks:\n  - network: {network}\n    socket: \
+                     52:54:00:12:34:56\n    tagged: false\n"
+                ),
+            )
+        };
+
+        // Nothing bound, no file: the installer's to bind.
+        let mut config = gw("");
+        super::bound("gw.yaml", &mut config, None).expect("the installer's");
+        assert!(config.machine.is_none(), "left to the installer");
+
+        // A file that binds it: the machine it names, on that socket.
+        let lan = settings("lan", "lan");
+        super::bound("gw.yaml", &mut config, Some(&lan)).expect("bound");
+        let machine = config.machine.as_ref().expect("bound");
+        assert_eq!(
+            (machine.hostname.as_str(), machine.bound.as_slice()),
+            ("gw", &["lan".to_owned()][..])
+        );
+
+        // A file that binds a network the image does not declare.
+        let mut config = gw("");
+        let lab = settings("lab", "lab");
+        let said = format!(
+            "{:#}",
+            super::bound("gw.yaml", &mut config, Some(&lab)).expect_err("not declared")
+        );
+        assert!(
+            said.starts_with(&format!("gw.yaml for the machine in {}: ", lab.display()))
+                && said.contains("lab"),
+            "{said}"
+        );
+
+        // The configuration and the file binding one network both.
+        let mut config = gw("    socket: a4:bb:6d:00:1f:01\n    tagged: false\n");
+        let said = format!(
+            "{:#}",
+            super::bound("gw.yaml", &mut config, Some(&lan)).expect_err("bound twice")
+        );
+        assert!(
+            said.contains("the network \"lan\" is bound here and in the settings"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_configuration_is_bound_by_its_own_sockets_or_a_file_as_build_and_validate_bind_it() {
+        // Requirement: `atomos build` and `atomos validate` bind by one
+        // function (benchgate item 2), each refusal at the file or the line
+        // it is about (Q-119). Technique: partition -- nothing to bind, a
+        // file that binds, a file the socket rule refuses, a file binding a
+        // network the image does not declare, the configuration's own
+        // sockets the rule refuses, a stateless image bound nowhere, the
+        // configuration's own binding. Oracle: the
+        // configuration bound or not, and what is said.
+        let directory = tempfile::tempdir().expect("a directory");
+        let said = |config: &mut atomos_config::schema::Config,
+                    file: Option<&std::path::PathBuf>| {
+            super::bound("gw.yaml", config, file).map_or_else(
+                |error| atomos_error::said(error.as_ref()),
+                |()| String::new(),
+            )
+        };
+        // Nothing to bind: no network, no file.
+        let mut alone = on("", "gw", "").expect("it assembles");
+        assert_eq!(said(&mut alone, None), "");
+        assert!(alone.machine.is_none());
+        // A file that binds the one network.
+        let fits = written(
+            directory.path(),
+            "fits.yaml",
+            "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
+             52:54:00:12:34:56\n    tagged: false\n",
+        );
+        let mut config = kiosk();
+        assert_eq!(said(&mut config, Some(&fits)), "");
+        assert!(config.machine.is_some());
+        // A file whose tagged network has no socket of its own to sit on.
+        let tagged = written(
+            directory.path(),
+            "tagged.yaml",
+            "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
+             52:54:00:12:34:56\n    tagged: false\n  - network: lab\n    socket: \
+             52:54:00:12:34:57\n    tagged: true\n",
+        );
+        let refused = said(&mut kiosk(), Some(&tagged));
+        assert!(
+            refused.starts_with(&format!("{}, for this configuration: ", tagged.display()))
+                && refused.contains("carries 1 tagged network(s) and none untagged"),
+            "{refused}"
+        );
+        // A file that binds a network the image does not declare.
+        let stranger = written(
+            directory.path(),
+            "stranger.yaml",
+            "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
+             52:54:00:12:34:56\n    tagged: false\n  - network: lab\n    socket: \
+             52:54:00:12:34:57\n    tagged: false\n",
+        );
+        let mut config = kiosk();
+        let refused = said(&mut config, Some(&stranger));
+        assert!(
+            refused.starts_with(&format!(
+                "gw.yaml for the machine in {}: ",
+                stranger.display()
+            )) && refused.contains("lab"),
+            "{refused}"
+        );
+        assert!(config.machine.is_none());
+        // The configuration's own sockets, which the socket rule refuses at
+        // the second's line: two networks untagged on one.
+        let mut config = on(
+            "networks:\n  - name: lan\n    internet: none\n  - name: wan\n    internet: none\n",
+            "gw",
+            "networks:\n  - network: lan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n  - \
+             network: wan\n    socket: a4:bb:6d:00:1f:01\n    tagged: false\n",
+        )
+        .expect("it assembles");
+        let refused = said(&mut config, None);
+        assert!(refused.starts_with("gw.yaml:6:13: "), "{refused}");
+        // A stateless image whose network nothing binds.
+        let refused = said(&mut kiosk(), None);
+        assert!(
+            refused.contains("bound to no socket, and this image is stateless"),
+            "{refused}"
+        );
+        // The configuration's own binding, bound.
+        let mut config = joining("", "    socket: a4:bb:6d:00:1f:01\n    tagged: false\n");
+        assert_eq!(said(&mut config, None), "");
+        assert!(config.machine.is_some());
+    }
+
+    #[test]
+    fn a_refusal_of_the_settings_rules_names_the_network_bond_or_socket_it_is_about() {
+        // Requirement: a binding the settings' rules refuse is said at the
+        // line of what the refusal is about. Technique: one example of each
+        // refusal. Oracle: the refusal's own fields.
+        use atomos_settings::{Error, Named};
+        let cases = [
+            (
+                Error::Unusable {
+                    field: "networks.socket",
+                    value: "eth0".to_owned(),
+                    expected: "a socket",
+                },
+                Some("eth0"),
+            ),
+            (
+                Error::Twice {
+                    what: Named::Network,
+                    name: "lan".to_owned(),
+                },
+                Some("lan"),
+            ),
+            (
+                Error::BondLikeANetwork {
+                    name: "lan".to_owned(),
+                },
+                Some("lan"),
+            ),
+            (
+                Error::TooFewSockets {
+                    bond: "uplink".to_owned(),
+                    sockets: 1,
+                },
+                Some("uplink"),
+            ),
+            (
+                Error::IdleBond {
+                    bond: "uplink".to_owned(),
+                },
+                Some("uplink"),
+            ),
+            (
+                Error::SocketTwice {
+                    socket: "a4:bb:6d:00:1f:01".to_owned(),
+                    first: "uplink".to_owned(),
+                    second: "downlink".to_owned(),
+                },
+                Some("a4:bb:6d:00:1f:01"),
+            ),
+            (
+                Error::NoNativeNetwork {
+                    socket: "a4:bb:6d:00:1f:01".to_owned(),
+                    tagged: 1,
+                },
+                Some("a4:bb:6d:00:1f:01"),
+            ),
+            (
+                Error::TwoNativeNetworks {
+                    socket: "a4:bb:6d:00:1f:01".to_owned(),
+                    first: "lan".to_owned(),
+                    second: "wan".to_owned(),
+                },
+                Some("wan"),
+            ),
+            (
+                Error::NoDisks {
+                    pool: "data".to_owned(),
+                },
+                None,
+            ),
+        ];
+        for (error, name) in &cases {
+            assert_eq!(super::named(error), *name, "{}", atomos_error::said(error));
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_said_at_what_it_names_else_at_the_first_binding_else_at_the_name() {
+        // Requirement: a refusal points at a line of the configuration.
+        // Technique: partition of what the name is -- a network, a bond, a
+        // socket in a bond, nothing the configuration has, none -- and a
+        // configuration that binds nothing. Oracle: the location the
+        // parser recorded of each, `at`.
+        let config = joining(
+            "",
+            "    socket: uplink\n    tagged: false\nbonds:\n  - name: uplink\n    mode: lacp\n    \
+             sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+        );
+        let place = |location: atomos_config::error::Location| {
+            format!("gw.yaml:{}:{}: ", location.line, location.column)
+        };
+        let socket = config.networks[0].socket.as_ref().expect("a socket");
+        let first = place(super::at(socket));
+        for (name, expected) in [
+            (Some("lan"), first.clone()),
+            (Some("uplink"), place(super::at(&config.bonds[0].name))),
+            (
+                Some("a4:bb:6d:00:1f:02"),
+                place(super::at(&config.bonds[0].sockets[1])),
+            ),
+            (Some("nothing"), first.clone()),
+            (None, first),
+        ] {
+            let said =
+                super::refused("gw.yaml", &config, "a problem", name, "a remedy").to_string();
+            assert!(said.starts_with(&expected), "{name:?}: {said}");
+        }
+        let unbound = joining("", "");
+        let said = super::refused("gw.yaml", &unbound, "a problem", None, "a remedy").to_string();
+        assert!(said.starts_with(&place(super::at(&unbound.name))), "{said}");
+    }
+
+    #[test]
+    fn a_settings_file_is_told_as_the_shape_of_the_machine_it_binds() {
+        // Requirement: `atomos validate --settings` says what a file means.
+        // Technique: one file with each kind of binding -- a bond, a network
+        // untagged on it, one tagged on a socket's own network, one tagged
+        // on a socket only sessions use, one untagged on a socket -- and of
+        // pool, adopted and created; and an empty file. Oracle: the rows
+        // said.
+        let full = Settings::read(
+            "hostname: gw\nlayout: two-disks\nbonds:\n  - name: uplink\n    sockets: \
+             [52:54:00:12:34:56, 52:54:00:12:34:57]\nnetworks:\n  - network: lan\n    socket: \
+             uplink\n    tagged: false\n  - network: guest\n    socket: uplink\n    tagged: \
+             true\n  - network: external\n    socket: 52:54:00:12:34:58\n    tagged: true\n  - \
+             network: dmz\n    socket: 52:54:00:12:34:59\n    tagged: false\npools:\n  - pool: \
+             data\n    disks: [S1]\n    adopt: true\n  - pool: cache\n    disks: [S2, S3]\n    \
+             adopt: false\n",
+        )
+        .expect("settings");
+        let said = format!(
+            "{:?}",
+            super::usable(std::path::Path::new("gw.settings.yaml"), &full)
+        );
+        for row in [
+            "gw.settings.yaml",
+            "two-disks",
+            "lacp",
+            "untagged, and the bond's device has this name",
+            "tagged, on top of lan",
+            "tagged, on a socket with no network of its own: only PPPoE sessions may be",
+            "untagged, and the socket answers to this name",
+            "adopted, not created",
+            "2 disk(s), created here",
+        ] {
+            assert!(said.contains(row), "{row:?} not told: {said}");
+        }
+        let empty = Settings::read("hostname: gw\n").expect("settings");
+        let said = format!(
+            "{:?}",
+            super::usable(std::path::Path::new("gw.settings.yaml"), &empty)
+        );
+        for row in [
+            "none recorded, so no storage was installed against it",
+            "none bound yet",
+            "no pool bound yet",
+        ] {
+            assert!(said.contains(row), "{row:?} not told: {said}");
+        }
+        let class = Settings::read("networks: []\n").expect("settings");
+        let said = format!(
+            "{:?}",
+            super::usable(std::path::Path::new("desk.settings.yaml"), &class)
+        );
+        assert!(
+            said.contains("none: a device of a class, named by its image at boot"),
+            "{said}"
+        );
     }
 }

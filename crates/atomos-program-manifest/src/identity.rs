@@ -222,6 +222,12 @@ pub enum Root {
     /// with no capability, no socket and no device, confined as the
     /// service is, and runs to its end.
     PeripheralsOpening,
+    /// atomos Setup's install program (roadmap M8.29): what writes the
+    /// disks its settings name, which are root's, every one's ESP and the
+    /// firmware's boot entries, from the system the machine started, read
+    /// through its verity. It runs once to its end in Setup, where nothing
+    /// else of the image's does, and opens no socket.
+    Install,
 }
 
 impl Root {
@@ -263,7 +269,8 @@ impl Root {
             | Self::ClusterAuthorities
             | Self::Power
             | Self::Peripherals
-            | Self::PeripheralsOpening => None,
+            | Self::PeripheralsOpening
+            | Self::Install => None,
         }
     }
 
@@ -288,7 +295,8 @@ impl Root {
             | Self::ClusterAuthorities
             | Self::ContainerHost
             | Self::ConsoleHolder
-            | Self::PeripheralsOpening => None,
+            | Self::PeripheralsOpening
+            | Self::Install => None,
         }
     }
 
@@ -342,7 +350,8 @@ impl Root {
             | Self::Power
             | Self::KernelParameters
             | Self::ClusterAuthorities
-            | Self::ContainerHost => &[],
+            | Self::ContainerHost
+            | Self::Install => &[],
         }
     }
 
@@ -371,6 +380,10 @@ impl Root {
             Self::PasswordAgent => {
                 "answers a question for a passphrase of a unit of root's, on the socket the \
                  question names"
+            }
+            Self::Install => {
+                "installs the machine onto its disks in atomos Setup: the disks, their ESPs and \
+                 the firmware's variables are root's"
             }
             Self::Update => {
                 "keeps the machine's versions: the slots' partitions, the ESP, the TPM and the \

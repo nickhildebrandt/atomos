@@ -665,8 +665,12 @@ findings:
 # gw01.atomos.yaml
 networks:
   - network: visitors
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
   - network: external
+    socket: pci-0000:00:11.0
+    tagged: false
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 acknowledge:
@@ -1268,6 +1272,8 @@ server's key:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
   - network: vpn
     role: provider
 dns:
@@ -1316,6 +1322,8 @@ network, its configuration copied by `files`:
 # laptop.atomos.yaml
 networks:
   - network: home
+    socket: pci-0000:00:10.0
+    tagged: false
 files:
   - from: ./releases-nginx.conf
     to: /etc/releases/nginx.conf
@@ -1361,6 +1369,8 @@ them. Two fields add to that floor:
 # laptop.atomos.yaml
 networks:
   - network: home
+    socket: pci-0000:00:10.0
+    tagged: false
 services:
   - name: home
     command: [/usr/bin/home-assistant, --config, /srv/home]
@@ -1592,11 +1602,12 @@ integrity off *by name*, which puts the trade-off in the file where a reader
 will see it:
 
 ```
-error[contradiction]: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to do it from
-  line 6: pools.disks: one disk: an error can be detected and not repaired
-  integrity enforcement is on by default, because detection without repair is not
-  integrity. Give the pool two disks, or set mirrored: false to say in the
-  file that errors will be found and not fixed
+error[contradiction]: pool "data" must repair checksum errors and has one disk to do it from
+ --> gw.yaml:6:14
+  |
+6 |       disks: [*****]
+  |              ^^^^^^^ pools.disks: one disk: an error can be detected and not repaired
+  = help: integrity enforcement is on by default, because detection without repair is not integrity. Give the pool two disks, or set mirrored: false to say in the file that errors will be found and not fixed
 ```
 
 Every pool is ZFS ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)):
@@ -1672,13 +1683,21 @@ errors that do not announce themselves, because both halves are individually
 valid:
 
 ```
-error[contradiction]: gw.yaml:4:14: "backups" is a service user and is granted SSH access
-  line 4: users.service: a service user has no shell and no keys
-  line 12: ssh.users.user: and this lets it in
-  grant the person who administers the service, not the account the service runs as
+error[contradiction]: "backups" is a service user and is granted SSH access
+  --> gw.yaml:4:14
+   |
+ 4 |     service: ****
+   |              ^^^^ users.service: a service user has no shell and no keys
+  ::: gw.yaml:12:13
+   |
+12 |     - user: *******
+   |             ------- ssh.users.user: and this lets it in
+   = help: grant the person who administers the service, not the account the service runs as
 ```
 
-It names every line it involves ([S-ERROR-1](rules.md#errors)): pointing
+Every value in a line shown is asterisks, one a character, the keys as
+written: a secret written where a `vault:` reference belongs is never
+printed (D-20261225-0413-6). It names every line it involves ([S-ERROR-1](rules.md#errors)): pointing
 at one of them and calling it the error sends the reader to a line that is
 very likely correct.
 
@@ -1858,8 +1877,12 @@ machines:
 # gw01.atomos.yaml
 networks:
   - network: guests
+    socket: pci-0000:00:10.0
+    tagged: false
     role: provider
   - network: external
+    socket: pci-0000:00:11.0
+    tagged: false
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -2023,8 +2046,10 @@ rules — the socket rule, a socket in one bond, no bond nothing uses — by the
 check, before anything is built. **A network is bound in one place**: one with
 a `socket:` here, bound again in the settings, is refused, as is a bond declared
 in both. What the file leaves unbound is the installer's; on a **stateless**
-image nothing installs it, so the build refuses one it leaves unbound unless
-`--settings` binds it, and names every network that is.
+image nothing installs it, so the build -- and `atomos validate`, which binds
+it by the same function -- refuses one it leaves unbound unless `--settings`
+binds it, and names every network that is. A **class** binds by the slot: a
+hardware address is one device's card, and refused in a class's file.
 
 ### Dialling a PPPoE connection
 
@@ -2052,6 +2077,8 @@ machines:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
@@ -2162,6 +2189,8 @@ machines:
 hardware: [wifi]
 networks:
   - network: office
+    socket: pci-0000:00:10.0
+    tagged: false
 vault:
   unlock: tpm
 
@@ -2622,9 +2651,15 @@ stands on every wire with, from the network `from` names:
 # gw01.atomos.yaml
 networks:
   - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
   - network: private
+    socket: pci-0000:00:11.0
+    tagged: false
     role: provider
   - network: guests
+    socket: pci-0000:00:12.0
+    tagged: false
     role: provider
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

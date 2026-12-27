@@ -175,7 +175,7 @@ statement it follows.
 
 | Component | Skipping | Mixed | Source |
 | --- | --- | --- | --- |
-| atomos's release | one-step | n-minus 1 | today the Debian release a root is laid from: Debian 13's release notes, 4.2.1, upgrades only from Debian 12; the mixed window is atomos's own |
+| atomos's release | one-step | n-minus 1 | today the Debian release a root is laid from, read from the major version of its `base-files`: Debian 13's release notes, 4.2.1, upgrades only from Debian 12; the mixed window is atomos's own |
 | Kubernetes minor (k3s) | one-step | n-minus 1 | Kubernetes' version skew policy; k3s's manual upgrades |
 | etcd minor | one-step, 3.6 only from 3.5.32 | n-minus 1 | etcd's upgrade guides |
 | PostgreSQL major | free | none | `pg_upgrade` from 9.2; replicas stream from a primary of their own major |
@@ -194,16 +194,37 @@ statement it follows.
   generations apart while a rollout moves them; `none` keeps the whole group
   on one generation.
 
-`atomos publish` reads the skipping of atomos's release's row to decide which
-barrier a version requires (`publish/store.rs`). The row in
-`atomos_modules::generations` is the only place that rule is written down,
-and the `updates` module declares the component. The store orders releases
-by their barriers and knows no release's number, so it could not read a
-floor or a denied release: atomos does not compile if that row has one.
-Today a version's release
-is read as the Debian release its root was laid from, as its build's record
-says. When atomos leaves Debian, the record names atomos's own release; only
-that reading changes, not the rule.
+## The generation vector
+
+A component's generation is read from where its build carries it, and the
+component declares that place: its **carrier**
+(`atomos_modulekit::migration::vector::Carrier`). Today every carrier is a
+package, with how many of its upstream version's leading numbers make the
+generation: atomos's release is the major of `base-files` (13.8 is 13),
+OpenZFS the minor of `atomos-openzfs` (2.4.5 is 2.4). A Debian epoch and
+everything after the leading numbers are left out. A version with too few
+leading numbers is refused, naming the component, its carrier and the
+version.
+
+The **generation vector** of a build is the generation of each declared
+component that it carries, read from the packages its record names
+(`atomos_engine::manifest::generations`). A component the build does not
+carry is absent: a machine without a pool has no OpenZFS in its vector. The
+vector is the one reading of generations; nothing else derives one from a
+version, a Debian release's name or a build date.
+
+`atomos publish` chains a machine's versions by the vector's entry for
+atomos's release (`publish/store.rs`): each kept version's generation is
+read from its record, and the skipping of atomos's release's row in
+`atomos_modules::generations` decides which barrier a version requires. That
+row is the only place the rule is written down, and the `updates` module
+declares the component and its carrier. The chain reads that row's skipping
+alone, so a floor or a denied release on it would go unread: atomos does
+not compile if that row has one. A version that carries an older release
+than a version kept before it is refused: a release never goes back. When atomos
+leaves Debian (decision 0300), the entry is read from the composition record
+(decision 0264) instead of `base-files`; only the carrier changes, not the
+rule or the chain.
 
 ## Applications, and foreign images
 
@@ -286,6 +307,249 @@ theirs as they are built.
  <-------- a faulty N is fixed by N+1, ------------------------>|<- a fix works with
            which still reads and writes N-1's form              |   the new form
 ```
+
+## The planner
+
+The planner (`atomos_migrate::planner`, roadmap M16.2) is a pure function. It
+reads three things: the fleet as observed, the signed target and the
+modules' declarations. From them it returns either a plan or the reason
+there is none.
+
+- **Observed.** Each machine has the version it runs, its generation vector,
+  the bindings it holds and its place: site, cluster, role (server, agent or
+  alone), and whether it is a machine of the plane. Each consistency group
+  has its component, its members, the generation it made effective and, for
+  a database cluster, its primary.
+- **Target.** The releases a machine may stop at, each with the vector its
+  build carries; the last of them is the target. Also the bindings the
+  target's images need, the sites in order, the applications of foreign
+  images that change, and whether the update is automatic.
+
+The same inputs give the same plan, byte for byte, whatever order they are
+given in. The plan is a graph on atomos-graph: each instance is bound to its
+subject (the fleet, a machine, a group or an application) and is one act,
+with the impact it has and whether it can be undone. Each edge says why one
+instance follows another.
+
+### Paths
+
+Machines that share a group of two members or more move together, as a
+**cohort**. A cohort's path is the list of releases it stops at. A step from
+one stop to the next must be allowed for every component the cohort carries:
+
+- the component's step rules allow it, so one-step generations are visited
+  in turn, floors hold, and no step ends on a denied generation;
+- no declared migration of the component is crossed only in part. A step
+  that skips over a declared migration's edge takes a declared direct edge,
+  or it is not taken.
+
+A target no path reaches is refused. The refusal names the component, the
+two generations, and what is missing: the step rule that refuses the step,
+with a denied generation's advisory, or the declared migration the step
+would cross. The planner also refuses a target that has no release, a
+member or primary that is not a machine of the fleet, a machine that runs
+ahead of the target, and orders that contradict each other.
+
+### Mixed windows
+
+A group whose members would run further apart than its component's mixed
+window can only take the step in an **exclusive pass**: all of the group's
+members are stopped, moved and started together, which is an outage. Of the
+paths that reach the target, the planner takes the one with the fewest
+exclusive passes, and then the one with the fewest passes. When the path with
+the fewest passes is a different one, the plan shows it beside the planned
+one. So two invisible rolling passes are preferred to one exclusive pass,
+and the administrator sees the alternative. A machine in no group skips as
+freely as its rules allow.
+
+### Order
+
+- **Phases.** Every group's expands of its first pass lead the roll: they
+  run before any machine of the fleet takes a release, in no wave, since
+  an expand is compatible with the generation before it. A later pass's
+  expands need the generation the pass before reached, so they come after
+  that pass and before the first of the group's own members takes the
+  pass's release. The group's finalisation comes after the last member;
+  contracts, converts and background conversions come after the
+  finalisation, and the next pass comes after all of it.
+- **Inside a cluster.** Servers go before agents: an agent takes a version
+  only after each server of its cluster has taken it, whatever cohort each
+  moves in. A database cluster's
+  primary goes last, after a switchover. The plane's machines go after every
+  other machine of their pass, and the cohorts of the plane go last of all
+  (Q-472, Q-511).
+- **Sites.** Each pass moves the sites in the order the target gives them
+  (Q-385).
+
+### Foreign images
+
+A foreign image without a module is changed by the strategy its project
+wrote. `one-at-a-time` replaces its instances in turn (rolling), and
+`stop-all` stops them all (exclusive). The class is at least a pause, and
+an outage where all instances stop or there is only one; it is never
+invisible. Its snapshot comes first, before any instance stops.
+
+### The breaking-change check
+
+An update is breaking, and needs its administrators' approval, when any of
+these holds:
+
+- it is not automatic: the administrators publish it;
+- a machine's images need a binding it does not hold (a port, a pool, a
+  secret, a partitioning);
+- a step stops a group or an application (an outage);
+- a step converts a group's state.
+
+An automatic update (Q-381) runs only where none holds. decided.md lists the
+new binding. The outage and the convert follow from Q-358 and Q-480, since a
+convert cannot be undone and an outage is never automatic; the research adds
+them (atomos-migrations §2.9). The plan names every reason it found.
+
+### Its text and its digest
+
+`Plan::canonical` writes the plan as one text, and the digest is that text's
+SHA-256. The text starts with the approval and its reasons, then each
+cohort's stops, exclusive groups and shorter path with its exclusive
+groups, then each group with its members and, where derived, its budget,
+then each instance (its
+stage, subject, act, impact and whether it can be undone), then each edge
+with its reason. The administrator's approval of a plan is bound to this
+digest (M9.16).
+
+The simulation of a rollout runs this planner (`atomos_migrate::planner::Composer`
+behind the contract's `Planner`), and its schedule under the same
+invariants (below).
+
+### Budgets and admission
+
+A group's budget is derived, never written (atomos-migrations §2.6;
+`atomos_migrate::planner::budget`). What a group needs of its members is
+its kind's own arithmetic, `Need`:
+
+| Group | Needs | Budget |
+| --- | --- | --- |
+| A stateless service of `n` replicas | `max(1, ceil(minimum_capacity * n))` (decision 0084) | the most out that leave room for one more failure, at least one: `max(1, n - needs - 1)` |
+| A CloudNativePG cluster | one, its primary | one at a time |
+| etcd | its quorum, `floor(n / 2) + 1` | one at a time |
+| The S3 store | all but its parity: one from three to seven machines (k+1), two from eight (k+2) | one at a time |
+| A VRRP or Kea pair | one, its master | one at a time, the backup first |
+
+The budget is the structure function's answer for the group (decision
+0159): the most members out that still leave the group up with one more
+failed, one at a time where nothing is left for that margin, and one where
+the group can spare none -- its member's window is then its pause. For
+replicas this is `max(1, n - needs - 1)`, one fewer than the formula
+§2.6's table once wrote, `n - needs`: the section's own rule that every
+budget leaves room for one unplanned failure takes that one back, and the
+coordinator ruled on 2026-12-27 that the rule is kept -- at five replicas
+needing one, three leave at once, not four. One
+predicate, `Redundancy::admits`, asks every group of a set of units whether
+they may leave together; a property test holds it equal to the structure
+function's own answer on any group. The schedule asks it, and so will the
+run-time admission of roadmap M16.9, which adds what only the running fleet
+shows (a member down, a healing backlog: repair comes first).
+`Redundancy::of` builds the groups from the observed ones; it is the place
+the project model of dependency-model DM-d replaces. Where the
+administrators accept an outage of a group (Q-607), its budget is its whole
+membership. The accepted outage is an input of the plan
+(`Target::accepted`): the plan carries the lifted budget and an `accepted`
+line in its canonical text, so the approvals sign it with the digest, and
+the breaking-change check counts it as an outage. A group the fleet does not
+have is refused. An exclusive pass that stops a group whole is not held back by
+that group's budget -- its outage is the plan's own -- but every other group
+of its members still holds it back, and in every other pass the group's
+budget holds as before. Units that no budget or cap ever lets out together,
+even with nothing else out, have no timetable: `Unplannable::Refused` names
+them and what refuses them, and accepting that outage or raising the cap is
+the administrators' to decide.
+
+### The schedule
+
+`schedule::schedule` lays the plan in time (Q-607; dependency-model §3.5).
+With a deadline, it is laid from the deadline backwards, as late as the
+budgets let each instance go: every unit's isolated window, the trial
+included, ends by the deadline less a reserve and less the unit's repair
+time. The list is roadmap M3.109's (`atomos_graph::Scheduler`), the shortest
+first, the rule that serves a deadline; a unit leaves only where every group
+of its admits it and its site's cap holds, and only wholly inside one of its
+maintenance windows. A version that fixes a finding exploited in the wild
+overrides the windows, never a budget. The slack is how long before the
+first start it is now.
+
+The list is held to the dependency-model lab's 20-unit rollout instance
+(roadmap M3.109), frozen in the schedule's tests with CP-SAT's proven optima:
+fed to the schedule's core directly -- its resources as budgets and a site's
+cap -- it reaches both, 4,346 s from now and a slack of 13,399 s summed back
+from the deadline, on the lab's own bound of 3,097 s. On the lab's 2,500-unit
+instance the same list came 0.62 % above its bound (20,993 s against 20,864
+s), the gap the lab accepted.
+
+A negative slack is a real shortage. It is named by the deadline and every
+budget, site cap and window that holds it back: each constraint that
+refused an instance is lifted in turn and kept lifted where the shortage
+remains, so that what is left is one cause, a fewest set; with that cause
+lifted the filter runs again over the rest, round by round, until the
+causes found, lifted together, end the shortage. Two groups each short on
+its own are both named, not only the one whose lifting ends it last. Each
+set is fewest by the runs made: a list schedule can grow longer where a
+constraint is lifted (Graham's anomalies), so it is not proven fewest over
+every schedule.
+The groups among them are the blocking groups the executor's alarm names
+(roadmap M16.7). The plan then shows the shortest it can do from now, every
+budget kept. Without a deadline the plan is laid from now, the longest way
+to the end first.
+
+Beside every schedule stand its lower bound -- the critical path, and each
+budget's and capped site's work over what it lets out at once -- and the
+gap to it; for every window whether each group of its unit still tolerates
+one more failure ("during node b's window, etcd tolerates no further server
+failure", §2.6); the machines that need a person at every start; and the
+units whose staged manifest expires before their window and is pushed again
+first (decision 0078). Deadlines, windows, caps and the accepted outages are
+handed in until roadmap M9.63 writes them in the configuration.
+
+### Costs and impact
+
+Every instance takes a range of seconds, never a point, with what it rests
+on (`cost::Estimate`, §2.9): measured on the machine by its ledger, in this
+project's rehearsal (M16.3), in atomos's stage 3 by a claim, modelled by its
+module, or, where nothing was measured, the limit the plan bounds the wait
+by (decision 0051) from nothing up. The schedule plans by a range's most.
+
+`impact::impacts` says what the plan does to each service: invisible; a
+pause, bounded by the longest window that takes its group below what it
+needs; or an outage, from an exclusive pass's stop to its start, a declared
+migration's or an accepted one -- each with its range and its source, and
+every outage counted.
+
+### Re-planning
+
+`replan::compare` holds a re-plan to the approved plan's impacts (Q-604):
+where any service's class got worse, or a new outage appears, the rollout
+holds for a new approval; reordering within the same class goes on. The
+hold is the executor's.
+
+### The ledger per machine
+
+`atomos-machine-ledger` keeps a machine's path (update-compatibility §2.5):
+a line per event -- a version written with its manifest's digest, the
+machine leaving service for its hop, its trial, its blessing or fallback,
+each conversion of its own state with its snapshot and result -- appended to
+a log of the one engine, `atomos-ledger` (decision 0307). It is a crate of
+its own on the engine and nothing from the build side, so that the
+machine's updater writes it and the planner and the plane read it by one
+format. Each field is a type that holds only its form -- a version, a
+snapshot, a name in kebab case, a generation -- so that every entry made
+reads back, and `Ledger::record` appends an entry only where `path` takes
+it: an entry out of order is refused before it is written, and the log,
+append-only, never holds what its readers refuse. `path` holds the events
+to their order, and `isolated_windows` gives the planner the machine's
+measured windows (`cost::Estimate::isolated`). It is no security anchor:
+the TPM's counter and the proven manifest stay the anchors, and a
+conversion is read from the data, never from the ledger alone. Which key
+signs the ledger on the device is open: decision 0307 lets the TPM's signer
+of roadmap M18.4 sign behind the engine's `Signer`, and a software key only
+as the composite; no decision chooses between them for this log yet.
 
 ## The canonical form
 

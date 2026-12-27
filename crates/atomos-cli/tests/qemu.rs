@@ -42,6 +42,10 @@ mod shipping;
 // and beside another system (decisions 0061, 0133).
 #[path = "qemu/installed.rs"]
 mod installed;
+// atomos Setup's install program: the image it started installed onto the
+// disk its settings name, and the disk it runs from refused (roadmap M8.29).
+#[path = "qemu/installed_by_setup.rs"]
+mod installed_by_setup;
 // The SSH host key of a machine whose vault keeps none, sealed to its TPM
 // across reboots, another TPM and none (decision 0065).
 #[path = "qemu/sealed.rs"]
@@ -2520,12 +2524,15 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // ready, its node Ready, the three voters, TLS 1.3 by ML-KEM alone on
     // the API server, the kubelet and etcd's two ports, k3s and its pods in
     // the workload's slice below the base, which serves while k3s is frozen
-    // and killed, no namespace labelled below the restricted standard,
-    // no object written by hand into a workload's namespace (M5.88), its
-    // pods held to its own subnet, its kubelet telling them of atomos's
-    // resolver file -- naming nobody, as the member asks nobody -- never one
-    // k3s's agent writes (roadmap M5.245), and how it started, read back
-    // from its journal. Then the
+    // and killed, the kubelet's controllers delegated by systemd alone
+    // and its kubelet Ready after a reload -- asked again after each
+    // restart of k3s the breakers make and after the reboot -- no
+    // namespace labelled below the restricted standard, no object written
+    // by hand into a workload's namespace (M5.88), its pods held to its
+    // own subnet, its kubelet telling them of atomos's resolver file --
+    // naming nobody, as the member asks nobody -- never one k3s's agent
+    // writes (roadmap M5.245), and how it started, read back from its
+    // journal. Then the
     // founder is stopped where it is a minute, and every claim is asked
     // again while it is gone: two of three keep the quorum. Each claim is
     // broken and mended, k3s stopped and started again from its data each
@@ -2601,6 +2608,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:memory",
         "k3s:started",
         "k3s:below_the_base",
+        "k3s:controllers",
         "k3s:tls/api",
         "k3s:tls/kubelet",
         "k3s:tls/etcd",
@@ -2631,6 +2639,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:node",
             "k3s:voters",
             "k3s:below_the_base",
+            "k3s:controllers",
             "k3s:tls/api",
             "k3s:tls/etcd",
             "k3s:pod_security_labels",

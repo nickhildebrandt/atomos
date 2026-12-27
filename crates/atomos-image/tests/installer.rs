@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An installer medium of the project (Q-324, decision 0133): every machine
-//! it carries -- its system beside the ESP, its UKI and its entry in
-//! systemd-boot's menu -- laid out in either sector size, and refused where
-//! it could not start.
+//! it carries -- its system beside the ESP, its UKI, its settings and its
+//! entry in systemd-boot's menu, which starts atomos Setup -- laid out in
+//! either sector size, and refused where it could not start.
 
 mod common;
 
@@ -21,7 +21,7 @@ fn a_system(blocks: u32, seed: u32) -> (Vec<u8>, verity::Written) {
     let image: Vec<u8> = (0..blocks * 4096)
         .map(|n| u8::try_from((n + seed) % 251).expect("a byte"))
         .collect();
-    let written = verity::write(&image, [7; 32], [9; 16]).expect("held");
+    let written = verity::write(&image, [7; 32]).expect("held");
     (image, written)
 }
 
@@ -36,6 +36,7 @@ fn carried<'a>(
         uki,
         version: "20261220T0900Z",
         loader: b"MZ, systemd-boot",
+        settings: b"pools:\n  - pool: data\n    disks: [S1]\n",
         image: image.len() as u64,
         verity: written.partition.len() as u64,
     }
@@ -141,14 +142,14 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
         carried("desk", b"MZ, the desk's UKI", (&desk, &desk_held)),
     ];
     let menu = Menu::of(&machines);
-    assert_eq!(menu.conf, "timeout 10\ndefault gw.conf\n");
+    assert_eq!(menu.conf, "timeout menu-force\ndefault gw.conf\n");
     assert_eq!(
         menu.entries,
         [
-            "title gw\nsort-key atomos-001\nversion 20261220T0900Z\nefi \
-             /EFI/atomos/gw/atomos_20261220T0900Z.efi\n",
-            "title desk\nsort-key atomos-002\nversion 20261220T0900Z\nefi \
-             /EFI/atomos/desk/atomos_20261220T0900Z.efi\n",
+            "title atomos Setup: gw\nsort-key atomos-001\nversion 20261220T0900Z\nefi \
+             /EFI/atomos/gw/atomos_20261220T0900Z.efi\noptions @1\n",
+            "title atomos Setup: desk\nsort-key atomos-002\nversion 20261220T0900Z\nefi \
+             /EFI/atomos/desk/atomos_20261220T0900Z.efi\noptions @1\n",
         ]
     );
     let directory = tempfile::tempdir().expect("a directory");
@@ -189,14 +190,9 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
             "the first machine's boot loader at the fallback path"
         );
         assert_eq!(file(installer::LOADER_CONF), Some(menu.conf.as_bytes()));
-        assert_eq!(
-            file("loader/entries/gw.conf"),
-            Some(menu.entries[0].as_bytes())
-        );
-        assert_eq!(
-            file("loader/entries/desk.conf"),
-            Some(menu.entries[1].as_bytes())
-        );
+        for (machine, entry) in ["gw", "desk"].into_iter().zip(&menu.entries) {
+            assert_eq!(file(&installer::entry(machine)), Some(entry.as_bytes()));
+        }
         assert_eq!(
             file(&installer::boot_image("gw", "20261220T0900Z")),
             Some(&b"MZ, the gateway's UKI"[..])
@@ -207,16 +203,127 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
         );
         assert_eq!(
             esp.files.len(),
-            6,
-            "the boot loader, its settings, and each machine's entry and UKI: {:?}",
+            8,
+            "the boot loader, its settings, and each machine's entry, UKI and settings: {:?}",
             esp.files.iter().map(|(path, _)| path).collect::<Vec<_>>()
         );
+        for machine in ["gw", "desk"] {
+            assert_eq!(
+                file(&installer::settings(machine)),
+                Some(&b"pools:\n  - pool: data\n    disks: [S1]\n"[..]),
+                "{machine}'s settings beside its UKI"
+            );
+        }
         assert!(
             esp.files
                 .iter()
                 .all(|(path, _)| !path.starts_with(disk::BOOT_IMAGES)),
             "no version under EFI/Linux, which systemd-boot would offer untitled"
         );
+        assert_eq!(esp.started, installer::boot_image("gw", "20261220T0900Z"));
+        starts_the_first_machine_s_uki(&path);
+    }
+}
+
+/// Read as a disk, the medium at `path` starts the first machine's UKI
+/// where nobody chooses -- by its entry -- and its loader starts it.
+fn starts_the_first_machine_s_uki(path: &std::path::Path) {
+    let read = atomos_image::read::image(path).expect("a disk");
+    assert_eq!(read.uki, b"MZ, the gateway's UKI");
+    assert_eq!(
+        read.started,
+        Some(atomos_image::read::Started {
+            version: "20261220T0900Z".to_owned(),
+            name: "atomos_20261220T0900Z.efi".to_owned(),
+            loader: b"MZ, systemd-boot".to_vec(),
+        })
+    );
+}
+
+/// The keys of the entry `text` in the order it says them, each with its
+/// value: as the Boot Loader Specification reads an entry of its first
+/// type, a key and its value on a line of their own, split at the first
+/// white space.
+fn keys(text: &str) -> Vec<(&str, &str)> {
+    text.lines()
+        .map(|line| {
+            line.split_once(' ')
+                .unwrap_or_else(|| panic!("{line:?} says a key and no value"))
+        })
+        .collect()
+}
+
+#[test]
+fn each_machine_s_entry_starts_atomos_setup_from_its_uki_as_the_specification_writes_one() {
+    // Requirement: the medium starts atomos Setup for the machine chosen,
+    // which installs it (decision 0133 as amended 2026-12-26, M8.29), and
+    // never its system. Technique: partition by the number of machines,
+    // one and several. Oracle: the Boot Loader Specification's entries of
+    // its first type -- the keys it defines, each once, `efi` a path from
+    // the ESP's root -- and systemd's stub, which takes the load options'
+    // leading `@<n>` as the profile to start, atomos Setup's the second
+    // (`pcr::SETUP_PROFILE`).
+    let (image, held) = a_system(1, 0);
+    let one = [carried("gw", b"MZ", (&image, &held))];
+    let several = [
+        carried("gw", b"MZ", (&image, &held)),
+        carried("desk", b"MZ", (&image, &held)),
+        carried("printer", b"MZ", (&image, &held)),
+    ];
+    for machines in [&one[..], &several[..]] {
+        let menu = Menu::of(machines);
+        assert_eq!(menu.entries.len(), machines.len());
+        assert_eq!(
+            menu.conf,
+            format!(
+                "timeout menu-force\ndefault {}\n",
+                installer::entry_id("gw")
+            ),
+            "the first machine's entry where nobody chooses"
+        );
+        for (number, (machine, text)) in machines.iter().zip(&menu.entries).enumerate() {
+            let said = keys(text);
+            let named: Vec<&str> = said.iter().map(|(key, _)| *key).collect();
+            assert_eq!(
+                named,
+                ["title", "sort-key", "version", "efi", "options"],
+                "{text}"
+            );
+            let value = |key: &str| {
+                said.iter()
+                    .find(|(name, _)| *name == key)
+                    .map(|(_, value)| *value)
+            };
+            assert_eq!(
+                value("title"),
+                Some(format!("atomos Setup: {}", machine.machine).as_str())
+            );
+            assert_eq!(
+                value("sort-key"),
+                Some(format!("atomos-{:03}", number + 1).as_str()),
+                "sorted by its place in the project"
+            );
+            assert_eq!(value("version"), Some(machine.version));
+            assert_eq!(
+                value("efi"),
+                Some(
+                    format!(
+                        "/{}",
+                        installer::boot_image(machine.machine, machine.version)
+                    )
+                    .as_str()
+                )
+            );
+            assert_eq!(
+                value("options"),
+                Some(format!("@{}", atomos_image::pcr::SETUP_PROFILE).as_str()),
+                "atomos Setup's profile, and no other option"
+            );
+            assert_eq!(
+                installer::entry(machine.machine),
+                format!("loader/entries/{}", installer::entry_id(machine.machine))
+            );
+        }
     }
 }
 
@@ -239,7 +346,7 @@ fn the_esp_grows_past_a_gibibyte_where_the_machines_ukis_need_it() {
 #[test]
 fn a_medium_of_no_machine_or_one_too_large_or_on_a_smaller_disk_is_refused() {
     let none = Menu::of(&[]);
-    assert_eq!(none.conf, "timeout 10\ndefault .conf\n");
+    assert_eq!(none.conf, "timeout menu-force\ndefault .conf\n");
     let refused = installer::lay_out(&Medium {
         sector: Size::Bytes512,
         guid: guid(0),
@@ -316,4 +423,53 @@ fn a_medium_of_no_machine_or_one_too_large_or_on_a_smaller_disk_is_refused() {
         matches!(&refused, Error::Esp(atomos_image::fat::Error::Twice { path }) if path == "loader/entries/gw.conf"),
         "{refused:?}"
     );
+}
+
+#[test]
+fn a_small_medium_is_a_seed_of_the_fuzz_target_read_image() {
+    // Requirement: the reader of a medium's menu (`loader/loader.conf`, the
+    // entry it names, the UKI that entry starts) is reached by the fuzz
+    // target `read_image` from its corpus, not only through a FAT the
+    // fuzzer would have to build from nothing (the review of mediumsetup,
+    // finding 7). Technique: a seed laid out by the medium's own writer, as
+    // a qcow2, which holds the medium's gibibyte of ESP in what it stores.
+    // Oracle: the reader reads the seed as the medium it is -- the first
+    // machine's UKI, by its entry -- and the corpus holds the seed as the
+    // writer writes it now; `ATOMOS_BLESS=1` writes it again.
+    let (gw, gw_held) = a_system(1, 0);
+    let machines = [carried("gw", b"MZ, the gateway's UKI", (&gw, &gw_held))];
+    let menu = Menu::of(&machines);
+    let laid = installer::lay_out(&Medium {
+        sector: Size::Bytes512,
+        guid: guid(0),
+        esp: guid(1),
+        carried: &machines,
+        menu: &menu,
+        whole: None,
+    })
+    .expect("a medium");
+    let extents = laid.extents();
+    let mut seed = Vec::new();
+    atomos_image::qcow2::write(
+        &atomos_image::sparse::Disk {
+            sectors: laid.bytes() / atomos_image::sparse::SECTOR,
+            extents: &extents,
+        },
+        &mut seed,
+    )
+    .expect("written");
+    let read = atomos_image::read::from_reader(
+        std::io::Cursor::new(&seed),
+        seed.len() as u64,
+        std::path::Path::new("medium.qcow2"),
+    )
+    .expect("the seed, read");
+    assert_eq!(read.uki, b"MZ, the gateway's UKI");
+    assert_eq!(
+        read.started.map(|started| started.name),
+        Some("atomos_20261220T0900Z.efi".to_owned())
+    );
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fuzz/corpus/read_image/medium.qcow2");
+    atomos_testkit::golden::held(&path, &seed);
 }

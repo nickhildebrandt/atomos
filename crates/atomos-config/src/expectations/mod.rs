@@ -95,6 +95,7 @@ pub use hardening::{
     udisks_mount_options, unprofiled_on,
 };
 pub use health::CRASH_STORE;
+pub use k3s::CLUSTER_COMMAND_LINE;
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, DISPATCHER, DISPATCHER_BUS_NAME,
     DISPATCHER_NOT_UNPACKED, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED,
@@ -370,24 +371,6 @@ pub enum Check {
         value: String,
         /// Whether every setting matched holds the value, else another.
         held: bool,
-    },
-    /// A key of one of systemd's own configuration files holds this value as
-    /// the daemon reads it: the file -- the first of `/etc`, `/run`,
-    /// `/usr/local/lib` and `/usr/lib` that has it -- and its drop-ins in the
-    /// order of their names, the last assignment of the key in the section
-    /// taken, as the test daemon reads them itself (`coredump.conf(5)`),
-    /// no program asked. A key no file assigns fails the claim: the
-    /// daemon's own default is not what the claim says.
-    SystemdSetting {
-        /// The file, as it is named under each directory:
-        /// `systemd/coredump.conf`.
-        file: String,
-        /// The section: `Coredump`.
-        section: String,
-        /// The key: `Storage`.
-        key: String,
-        /// The value, compared word by word.
-        value: String,
     },
     /// The file exists and contains this substring.
     FileContains {

@@ -277,7 +277,7 @@ fn what_it_speaks_names_no_port_twice_and_is_reached_from_a_network() {
 /// Verifies: REQ-SERVICES-12. Technique: partition. Oracle: specification.
 ///
 /// Services, never ports (Q-336), and nothing translated before 1.0
-/// (decision 0082): a service's `ports` refused where its value begins,
+/// (decision 0082): a service's `ports` refused at its key,
 /// whatever it holds -- a list, an empty one, a bare text.
 #[test]
 fn a_service_s_ports_are_no_key_and_q_336_and_decision_0082_are_said() {
@@ -357,6 +357,15 @@ fn a_service_is_reached_from_a_declared_inward_network_alone() {
         refused.problem
     );
     assert_eq!(refused.remedy, "the declared networks are: home, lab");
+    // A name a letter off a declared one is offered it first
+    // (D-20261225-0413-6), as a machine's `- network:` is.
+    let refused = contradicted_at_home(&one(&format!(
+        "{COMMAND}    speaks: [http]\n    reachable_from: [hme]\n"
+    )));
+    assert_eq!(
+        refused.remedy,
+        "did you mean `home`? the declared networks are: home, lab"
+    );
     let refused = expect_contradiction(
         "services:\n  - name: releases\n    command: [/usr/sbin/nginx]\n    speaks: [http]\n    \
          reachable_from: [home]\n",
@@ -461,7 +470,7 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     // The tunnel is the project's network's, said at its line there.
     assert_eq!(
         (
-            refused.related[0].field.as_str(),
+            refused.related[0].qualified_field().as_str(),
             refused.related[0].location.line
         ),
         ("atomos.project.yaml: networks.name", 5)

@@ -228,8 +228,9 @@ pub enum Device {
     /// 0054).
     Zfs,
     /// The machine's disks, to read and to write: SCSI and SATA disks,
-    /// virtio's, and `NVMe`'s with every partition past a disk's fifteenth
-    /// (`blkext`) -- what a pool is looked for on, and what ZFS opens to
+    /// virtio's, `NVMe`'s with every partition past a disk's fifteenth
+    /// (`blkext`), and eMMC's and SD cards' (`mmc`) -- what a pool is looked
+    /// for on, and what ZFS opens to
     /// write as it imports one, which the kernel holds to the device policy
     /// of the process that asks.
     Disks,
@@ -251,6 +252,12 @@ pub enum Device {
     /// consoles are put back on (decision 0269) -- the one call asked of
     /// it, `FBIOPUT_CON2FBMAP`, needs no more of it.
     Framebuffer,
+    /// The device-mapper's devices, to read and nothing else -- among them
+    /// `atomos-init`'s `root`, whose number the kernel gives only at the
+    /// start, and which no udev rule links by name: the system the machine
+    /// started, through the kernel's verity, which atomos Setup installs
+    /// from (roadmap M8.29).
+    VerifiedSystem,
 }
 
 impl Device {
@@ -263,10 +270,16 @@ impl Device {
             Self::Tpm => &["/dev/tpmrm0 rw"],
             Self::GraphicsCompute => &["/dev/dri/renderD128 rw"],
             Self::Zfs => &["/dev/zfs rw"],
-            Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
+            Self::Disks => &[
+                "block-sd rw",
+                "block-virtblk rw",
+                "block-blkext rw",
+                "block-mmc rw",
+            ],
             Self::PtpClocks => &["char-ptp r"],
             Self::SerialLine => &["/dev/ttyS0 rw"],
             Self::Framebuffer => &["/dev/fb0 w"],
+            Self::VerifiedSystem => &["block-device-mapper r"],
             Self::Slot(slot) => {
                 let links = SLOT_LINKS;
                 return vec![
@@ -407,7 +420,8 @@ pub enum Exception {
     /// components need what it takes away -- a privileged handler, a
     /// launcher's file capabilities (decision 0148, granted under Q-550).
     /// And systemd is told that the unit's control groups are
-    /// k3s's to divide (`Delegate=yes`), that what it started outlives a
+    /// k3s's to divide, the kubelet's controllers delegated by name
+    /// (`Delegate=cpu cpuset memory pids`), that what it started outlives a
     /// restart of it (`KillMode=process`), that its start waits as long as
     /// its cluster takes to answer (`TimeoutStartSec=infinity`), and how
     /// much it may open and start. The case k3s's own unit is written for,

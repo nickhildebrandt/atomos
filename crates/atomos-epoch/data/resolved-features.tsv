@@ -125,6 +125,7 @@ workspace	atomos-image-viewer-model 0.1.0	-
 workspace	atomos-ingress 0.1.0	-
 workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
+workspace	atomos-installer 0.1.0	-
 workspace	atomos-intake 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
 workspace	atomos-ipp-simulator 0.1.0	-
@@ -134,10 +135,12 @@ workspace	atomos-jsonpath 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
+workspace	atomos-kms 0.1.0	-
 workspace	atomos-ledger 0.1.0	-
 workspace	atomos-location 0.1.0	-
 workspace	atomos-login 0.1.0	-
 workspace	atomos-login-client 0.1.0	-
+workspace	atomos-machine-ledger 0.1.0	-
 workspace	atomos-manual-build 0.1.0	-
 workspace	atomos-matching 0.1.0	-
 workspace	atomos-mdns 0.1.0	-
@@ -193,6 +196,7 @@ workspace	atomos-pppoe 0.1.0	-
 workspace	atomos-printd 0.1.0	-
 workspace	atomos-program-manifest 0.1.0	-
 workspace	atomos-programs 0.1.0	-
+workspace	atomos-protobuf 0.1.0	-
 workspace	atomos-provider-simulator 0.1.0	-
 workspace	atomos-publicsuffix 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
@@ -226,6 +230,7 @@ workspace	atomos-security-documents 0.1.0	-
 workspace	atomos-session-manager 0.1.0	-
 workspace	atomos-settings 0.1.0	-
 workspace	atomos-settingsd 0.1.0	-
+workspace	atomos-setup 0.1.0	-
 workspace	atomos-shell 0.1.0	-
 workspace	atomos-shell-interface 0.1.0	-
 workspace	atomos-shell-model 0.1.0	-
@@ -704,6 +709,7 @@ workspace-tests	atomos-image-viewer-model 0.1.0	-
 workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
+workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-intake 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
 workspace-tests	atomos-ipp-simulator 0.1.0	-
@@ -713,10 +719,12 @@ workspace-tests	atomos-jsonpath 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
+workspace-tests	atomos-kms 0.1.0	-
 workspace-tests	atomos-ledger 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
 workspace-tests	atomos-login 0.1.0	-
 workspace-tests	atomos-login-client 0.1.0	-
+workspace-tests	atomos-machine-ledger 0.1.0	-
 workspace-tests	atomos-manual-build 0.1.0	-
 workspace-tests	atomos-matching 0.1.0	-
 workspace-tests	atomos-mdns 0.1.0	-
@@ -772,6 +780,7 @@ workspace-tests	atomos-pppoe 0.1.0	-
 workspace-tests	atomos-printd 0.1.0	-
 workspace-tests	atomos-program-manifest 0.1.0	-
 workspace-tests	atomos-programs 0.1.0	-
+workspace-tests	atomos-protobuf 0.1.0	-
 workspace-tests	atomos-provider-simulator 0.1.0	-
 workspace-tests	atomos-publicsuffix 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
@@ -805,6 +814,7 @@ workspace-tests	atomos-security-documents 0.1.0	-
 workspace-tests	atomos-session-manager 0.1.0	-
 workspace-tests	atomos-settings 0.1.0	-
 workspace-tests	atomos-settingsd 0.1.0	-
+workspace-tests	atomos-setup 0.1.0	-
 workspace-tests	atomos-shell 0.1.0	-
 workspace-tests	atomos-shell-interface 0.1.0	-
 workspace-tests	atomos-shell-model 0.1.0	-
@@ -1214,6 +1224,7 @@ atomos-cli	atomos-image 0.1.0	-
 atomos-cli	atomos-image-names 0.1.0	-
 atomos-cli	atomos-ingress-definition 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
+atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
@@ -1245,6 +1256,7 @@ atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
+atomos-cli	atomos-protobuf 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
@@ -1416,6 +1428,7 @@ atomos-manual-build	atomos-image 0.1.0	-
 atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
+atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
@@ -1453,6 +1466,7 @@ atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
+atomos-manual-build	atomos-protobuf 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-

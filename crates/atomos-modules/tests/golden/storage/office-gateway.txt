@@ -6,7 +6,6 @@
 # derives it from what else the machine runs (decision 0054), and
 # atomos-zfs-arc.service gives the module its most of it at every start.
 50
-== /etc/hostid  file, 0644, 0:0
 == /etc/modprobe.d/atomos-zfs.conf  file, 0644, 0:0
 # Written by atomos: OpenZFS's block cloning off.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -89,6 +88,7 @@ Conflicts=shutdown.target
 After=systemd-modules-load.service systemd-udev-trigger.service
 Before=shutdown.target
 RequiresMountsFor=/efi/EFI/atomos
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -113,6 +113,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -151,6 +152,7 @@ Conflicts=shutdown.target
 After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-create-system.service
 Before=shutdown.target
 RequiresMountsFor=/efi/EFI/atomos
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -174,6 +176,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -211,6 +214,7 @@ Requires=atomos-pool-import-system.service
 Conflicts=shutdown.target
 After=atomos-pool-import-system.service
 Before=shutdown.target
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot
@@ -450,7 +454,7 @@ Slice=base-storage.slice
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-pools arc
 Restart=no
-# As root (§12b): this unit gives the kernel a parameter only the running machine knows: what it writes -- a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
+# As root (§12b): this unit sizes what the kernel holds by the machine's memory: what it writes -- a module's parameter, or files systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
 User=root
 Group=root
 PrivatePIDs=yes
@@ -489,65 +493,10 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=local-fs.target
-== /etc/systemd/system/atomos-zfs-hostid.service  file, 0644, 0:0
-# Written by atomos: the atomos-zfs-hostid service.
-# Changes here are replaced on the next build; change the configuration instead.
-[Unit]
-Description=Write the machine's host ID for ZFS
-DefaultDependencies=no
-Conflicts=shutdown.target
-Before=atomos-pool-create-system.service atomos-pool-import-system.service shutdown.target
-
-[Service]
-Type=oneshot
-Slice=base-storage.slice
-RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools hostid
-Restart=no
-# As root (§12b): this unit gives the kernel a parameter only the running machine knows: what it writes -- a module's parameter, or files OpenZFS, systemd-sysctl and the ruleset read -- is root's, and none asks a capability.
-User=root
-Group=root
-PrivatePIDs=yes
-ReadWritePaths=/etc/hostid
-TimeoutStartSec=30s
-
-# Decided by atomos, not by the service (§12).
-PrivateNetwork=yes
-IPAddressDeny=any
-RestrictAddressFamilies=none
-CapabilityBoundingSet=
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
-ProtectProc=invisible
-ProcSubset=pid
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectClock=yes
-ProtectHostname=yes
-RestrictSUIDSGID=yes
-RemoveIPC=yes
-RestrictRealtime=yes
-RestrictNamespaces=yes
-LockPersonality=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-MemoryDenyWriteExecute=yes
-UMask=0077
-DevicePolicy=closed
-
-[Install]
-WantedBy=local-fs.target
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-create-system.service  link to ../atomos-pool-create-system.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-import-system.service  link to ../atomos-pool-import-system.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-reserve-system.service  link to ../atomos-pool-reserve-system.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-zfs-arc.service  link to ../atomos-zfs-arc.service, 0777, 0:0
-== /etc/systemd/system/local-fs.target.wants/atomos-zfs-hostid.service  link to ../atomos-zfs-hostid.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/srv.mount  link to ../srv.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dfeeds.mount  link to ../var-lib-atomos\x2dfeeds.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dkeyring-vault.mount  link to ../var-lib-atomos\x2dkeyring-vault.mount, 0777, 0:0
@@ -561,6 +510,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The dataset srv of the pool system
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -582,6 +532,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=the threat feeds' zones and lists and what the fetcher knows of each, in a dataset of its own on the pool system (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -599,6 +550,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The device vault, on this machine's first pool (Q-128)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -616,6 +568,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Kea's leases, in a dataset of its own on the pool system (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -633,6 +586,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=the timers' records, in a dataset of its own on the pool system (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -650,6 +604,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=the last time the clock was known synchronised, in a dataset of its own on the pool system (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -667,6 +622,7 @@ WantedBy=local-fs.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The journal, in a dataset of its own on the pool system
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-pool-import-system.service
 After=atomos-pool-import-system.service
 
@@ -735,6 +691,7 @@ DeviceAllow=/dev/zfs rw
 DeviceAllow=block-sd rw
 DeviceAllow=block-virtblk rw
 DeviceAllow=block-blkext rw
+DeviceAllow=block-mmc rw
 RuntimeDirectory=zfs-zed
 RuntimeDirectoryPreserve=yes
 == /etc/systemd/system/zfs.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
@@ -759,9 +716,6 @@ enable fstrim.timer
 # The units the firewall module runs:
 enable atomos-connection-table.service
 enable nftables.service
-
-# The units the hardening module runs:
-enable atomos-hotplug.service
 
 # The units the health module runs:
 enable atomos-memory-errors.timer
@@ -795,8 +749,8 @@ enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service
 
-# The units the nss module runs:
-enable systemd-userdbd.socket
+# The units the setup module runs:
+enable atomos-setup.service
 
 # The units the ssh module runs:
 enable ssh.service
@@ -811,7 +765,6 @@ enable atomos-pool-room-system.timer
 enable atomos-scrub-system.timer
 enable atomos-trim-system.timer
 enable atomos-zfs-arc.service
-enable atomos-zfs-hostid.service
 enable srv.mount
 enable var-lib-atomos\x2dfeeds.mount
 enable var-lib-atomos\x2dkeyring-vault.mount
@@ -838,10 +791,9 @@ enable atomos-feeds.timer
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.service
+enable atomos-time-synchronised.path
 enable atomos-time-wait.service
 enable atomos-time.service
-enable atomos-time.socket
 
 # The units the updates module runs:
 enable systemd-boot-check-no-failures.service

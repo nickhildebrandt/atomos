@@ -430,8 +430,12 @@ atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]
    steps; an ordinary user may still build and install in one run, onto
    disks that are files.
 2. **Its disks found by their serials**, as the settings file names them,
-   pool by pool, under `/dev/disk/by-id`; a serial no disk has, or two disks
-   with one, refused before anything is written. Each is measured, and read
+   pool by pool, by each whole disk's serial as udev spells it -- the one
+   string the machine's hardware record, atomos Setup and udev's links in
+   `/dev/disk/by-id` show (`atomos_hardware::serial`) -- exactly, asked
+   for again as the kernel or udev reports a block device, up to 60
+   seconds; a serial no disk has, or two disks with one, refused before
+   anything is written. Each is measured, and read
    in sysfs, as the device that was opened, by its numbers -- never by the
    name of the link it was reached by. `--disk <serial>=<path>`
    names one where it is not attached -- a file a pipeline writes for a disk

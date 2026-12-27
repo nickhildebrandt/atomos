@@ -185,14 +185,19 @@ lease, halting at once without a cause. Each must be caught by its own
 invariant on some of the seeds the tests run, and by no other invariant on
 any of them.
 
-## The reference planner and reconciler
+## The planner and the reference reconciler
 
-The reference planner is the plan the simulation was first built around:
-each group's budget derived from its redundancy as above, its expands
-first and then its contracts and converts, each in the order declared,
-and the same limits for every fleet; its digest folds the whole fleet, so
-that another fleet is fenced by another plan. The planner (M16.2) takes
-its place.
+Every run plans by the planner of roadmap M16.2 ([Migrations: the
+planner](migrations.md#the-planner)), handed the simulation's limits. The
+contract hands a planner one pass of a fleet to one generation, and the
+planner lays it as it lays each pass of a plan: each group's budget derived
+from its redundancy as above, its expands first, then its contracts and its
+converts, each edge's in the edges' order. The digest is the SHA-256 of the
+plan's canonical text, which names every group with its members and budget,
+so that another fleet is fenced by another plan. The paths, cohorts, waves
+and orders across passes are not in the contract's fleet; the planner's own
+tests judge them. The reference planner the simulation was first built
+around is gone.
 
 The reference reconciler is the smallest rollout that keeps the contract:
 every group's expands first; then its members, each admitted where every
@@ -232,11 +237,11 @@ tape, which reproduce it: the same scenario gives the same bytes.
 `fuzz/targets/drive_migrations.rs` makes a scenario of any input: its
 first eight bytes the seed, the rest a tape the run's chance reads first,
 a byte a draw -- the adversary's choices, the world's durations and the
-reconciler's jitter alike. It runs the reference planner and reconciler
-and fails on any violation, printing the trace. Its seeds replay in every
-stage 2; the router VM's continuous fuzzing explores it by the million
-(roadmap M0.28). When the planner and the executor land, each runs under
-the same target.
+reconciler's jitter alike. It runs the planner and the reference
+reconciler and fails on any violation, printing the trace. Its seeds
+replay in every stage 2; the router VM's continuous fuzzing explores it by
+the million (roadmap M0.28). When the executor lands, it runs under the
+same target.
 
 ## What it proves, and what it cannot
 

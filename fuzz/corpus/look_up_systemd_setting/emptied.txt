@@ -1,5 +1,0 @@
-Journal	Storage
-[Journal]
-  Storage  =  volatile  
-[Journal]
-Storage=

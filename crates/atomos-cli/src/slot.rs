@@ -7,8 +7,9 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Error, anyhow};
+use atomos_installer::held::Held;
 
-use crate::install::finished::{Build, Held};
+use crate::install::finished::Build;
 
 /// The UKI at `path` -- the file itself, or what the disk around it holds
 /// where the firmware looks -- and the system its build wrote beside it, for
@@ -278,7 +279,7 @@ pub(crate) mod tests {
         );
         // Every UKI has it beside it.
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let naming = a_uki_of(Section::Cmdline, &written.verity.cmdline());
         std::fs::write(&path, &naming).expect("written");
         std::fs::write(directory.path().join("gw.root.raw"), &image).expect("written");
@@ -300,7 +301,7 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("gw.efi");
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let line = format!("quiet {}", written.verity.cmdline());
         assert!(Slot::beside(&path, "quiet").is_err());
         let missing = Slot::beside(&path, &line).err().expect("nothing beside it");
@@ -352,12 +353,13 @@ pub(crate) mod tests {
         assert!(Slot::beside(&path, "roothash=00 systemd.verity_root_options=").is_err());
     }
 
-    /// The version a test's finished build is of, and the Debian release
-    /// its root was laid from.
-    pub(crate) const RECORDED: (&str, &str) = ("20261209T0130Z", "trixie");
+    /// The version a test's finished build is of, and the version of
+    /// `base-files` its root carries, which atomos's release is read from.
+    pub(crate) const RECORDED: (&str, &str) = ("20261209T0130Z", "13.8");
 
     /// The record of a finished build of the machine `of` -- a machine
-    /// alone in its project -- of `version` and `release`, its UKI `uki`
+    /// alone in its project -- of `version`, its root carrying
+    /// `base-files` at `release` ([`base_files`]), its UKI `uki`
     /// holding its system to `verity`, naming `outputs`: begun as `atomos
     /// build` begins every record ([`atomos_engine::manifest::Manifest::of`]),
     /// so that a test's record says all a build's says of the image. Never
@@ -373,8 +375,26 @@ pub(crate) mod tests {
             .expect("a machine alone");
         let moment = atomos_engine::moment::of_version(version).expect("a version");
         atomos_engine::manifest::Manifest {
-            release: release.to_owned(),
+            release: atomos_config::debian::RELEASE.to_owned(),
+            packages: vec![base_files(release)],
             ..atomos_engine::manifest::Manifest::of(&config, (moment, version), uki, outputs)
+        }
+    }
+
+    /// `base-files` at `version`, as a build's record names it: the
+    /// package atomos's release is read from while images are laid from
+    /// Debian ([`atomos_modules::updates::RELEASE_CARRIER`]).
+    pub(crate) fn base_files(version: &str) -> atomos_engine::manifest::Package {
+        atomos_engine::manifest::Package {
+            name: "base-files".to_owned(),
+            version: version.to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: None,
+            url: None,
+            built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
         }
     }
 
@@ -384,7 +404,7 @@ pub(crate) mod tests {
     /// record what it says of the machine and nothing of the files.
     pub(crate) fn a_record_of(of: &str) -> atomos_engine::manifest::Manifest {
         use crate::testing::enrolling::tests::{a_system, an_image};
-        let held = atomos_image::verity::write(&a_system().0, [1; 32], [2; 16]).expect("held");
+        let held = atomos_image::verity::write(&a_system().0, [1; 32]).expect("held");
         a_record(of, RECORDED, (&an_image(), &held.verity), Vec::new())
     }
 
@@ -410,11 +430,13 @@ pub(crate) mod tests {
 
     #[test]
     fn a_build_is_described_from_what_was_verified_and_nothing_is_read_by_its_name_again() {
-        use crate::install::finished::{Build, Held};
+        use atomos_installer::held::Held;
+
+        use crate::install::finished::Build;
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("gw.efi");
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
-        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let line = format!("quiet {}", written.verity.cmdline());
         let uki = a_uki_of(Section::Cmdline, &line);
         let root = directory.path().join("gw.root.raw");

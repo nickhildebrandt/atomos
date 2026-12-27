@@ -764,6 +764,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-installer",
  "atomos-kernel-modules",
  "atomos-modulekit",
  "atomos-objects",
@@ -1036,6 +1037,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-installer",
  "atomos-intake",
  "atomos-ipp",
  "atomos-jinja",
@@ -1044,9 +1046,11 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-kiosk-options",
+ "atomos-kms",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
+ "atomos-machine-ledger",
  "atomos-matching",
  "atomos-mdns",
  "atomos-metadata",
@@ -1089,6 +1093,7 @@ dependencies = [
  "atomos-power",
  "atomos-pppoe",
  "atomos-printd",
+ "atomos-protobuf",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
  "atomos-qemu",
@@ -1355,6 +1360,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-installer"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-image",
+ "atomos-init",
+ "atomos-mounts",
+ "atomos-output",
+ "atomos-pools",
+ "atomos-settings",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-intake"
 version = "0.1.0"
 dependencies = [
@@ -1429,6 +1453,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kms"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-protobuf",
+ "atomos-secret",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -1483,6 +1518,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-machine-ledger"
+version = "0.1.0"
+dependencies = [
+ "atomos-ledger",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-matching"
 version = "0.1.0"
 dependencies = [
@@ -1524,14 +1568,17 @@ dependencies = [
 name = "atomos-migrate"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
+ "atomos-graph",
+ "atomos-machine-ledger",
  "atomos-modulekit",
+ "thiserror",
 ]
 
 [[package]]
 name = "atomos-migrate-simulator"
 version = "0.1.0"
 dependencies = [
- "atomos-graph",
  "atomos-migrate",
  "atomos-modulekit",
  "hex",
@@ -1653,6 +1700,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-power",
+ "atomos-protobuf",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2064,6 +2112,13 @@ dependencies = [
 [[package]]
 name = "atomos-programs"
 version = "0.1.0"
+
+[[package]]
+name = "atomos-protobuf"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-publicsuffix"

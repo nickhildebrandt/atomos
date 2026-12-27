@@ -2,7 +2,8 @@
 
 //! The installer as root onto block devices of its guest's own: `atomos
 //! installer write` laying a medium out in each disk's sectors, 512 and
-//! 4096 bytes, which then starts (decision 0133); and `atomos install
+//! 4096 bytes, which then starts atomos Setup's profile of the machine
+//! chosen (decision 0133, 0260); and `atomos install
 //! --beside` onto a disk that holds another system, which sees what a
 //! mount of the ESP wrote and leaves it clean. The disks and the builds
 //! the admission tests share stay beside the root's other helpers.
@@ -24,7 +25,7 @@ use crate::{
 
 /// The project the medium is written of: the laptop's, and a second
 /// machine, the desk, each with its system -- told apart by what it calls
-/// itself -- and its entry in the medium's menu.
+/// itself -- its settings, and its entry in the medium's menu.
 fn two_machines() -> String {
     format!("{PROJECT}  - name: desk\n    instances: one\n")
 }
@@ -47,15 +48,15 @@ fn a_disk_with_something_stale(at: &Path) {
 
 /// What PID 1 does in the guest that writes the installer medium: the
 /// shipped `atomos` as root, the finished builds of the project's two
-/// machines, onto two whole disks of its own -- `/dev/vdb`, of 512-byte
-/// sectors, and `/dev/vdc`, of 4096 -- each in the sectors the kernel says
-/// of it, confirmed by its name under `--yes`, and the sectors it says of
-/// each reported, so that a guest whose disks are not of those sizes fails
-/// the test rather than passing it for the wrong reason. Under `--yes` with
-/// another disk's name first: refused, nothing written. The device links
-/// udev would make under `/dev/block` made by hand, as nothing else here
-/// would. The disks are there once `insmod` of their driver returns, as
-/// the guest of `tests/qemu.rs` says.
+/// machines and each one's settings, onto two whole disks of its own --
+/// `/dev/vdb`, of 512-byte sectors, and `/dev/vdc`, of 4096 -- each in the
+/// sectors the kernel says of it, confirmed by its name under `--yes`, and
+/// the sectors it says of each reported, so that a guest whose disks are
+/// not of those sizes fails the test rather than passing it for the wrong
+/// reason. Under `--yes` with another disk's name first: refused, nothing
+/// written. The device links udev would make under `/dev/block` made by
+/// hand, as nothing else here would. The disks are there once `insmod` of
+/// their driver returns, as the guest of `tests/qemu.rs` says.
 fn medium_guest() -> String {
     r#"#!/bin/busybox sh
 B=/bin/busybox
@@ -68,14 +69,15 @@ for device in /sys/class/block/*; do
     $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
 done
 $B mount -t tmpfs tmpfs /cache
+S="--settings laptop=/project/laptop.settings.yaml --settings desk=/project/desk.settings.yaml"
 /usr/bin/atomos --yes=vdc installer write /dev/vdb /project/atomos.project.yaml \
-   --images /build --cache /cache > /other.txt 2>&1
+   --images /build --cache /cache $S > /other.txt 2>&1
 echo "PROBE other-name $?"
 $B cat /other.txt
 for disk in vdb vdc; do
     echo "PROBE $disk-sectors $($B cat /sys/block/$disk/queue/logical_block_size)"
     /usr/bin/atomos --yes=$disk installer write /dev/$disk /project/atomos.project.yaml \
-       --images /build --cache /cache > /$disk.txt 2>&1
+       --images /build --cache /cache $S > /$disk.txt 2>&1
     echo "PROBE $disk-written $?"
     $B cat /$disk.txt
 done
@@ -102,11 +104,26 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
         std::fs::read(atomos_testkit::measured::programs().join("atomos"))
             .expect("atomos is readable"),
     );
-    let builds = finished_builds(
+    // Each machine installed onto a pool of one disk, as its settings say.
+    let pooled = format!(
+        "{LAPTOP}file_cache: 50%\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+         datasets:\n      - name: srv\n        path: /srv\n"
+    );
+    let mut builds = finished_builds(
         parts,
-        (&two_machines(), LAPTOP),
+        (&two_machines(), &pooled),
         &[("laptop", PROBE), ("desk", DESK)],
     );
+    for machine in ["laptop", "desk"] {
+        builds.push((
+            format!("project/{machine}.settings.yaml"),
+            format!(
+                "hostname: {machine}\npools:\n  - pool: data\n    disks: [{}-1]\n",
+                machine.to_uppercase()
+            )
+            .into_bytes(),
+        ));
+    }
     with_finished_builds(&mut fs, builds, &["laptop", "desk"]);
     // Measured in a measured run: the guest runs `atomos`.
     let line = measured(parts, &mut fs, "console=ttyS0 panic=1");
@@ -116,8 +133,8 @@ fn medium_guest_image(parts: &Parts) -> Vec<u8> {
 /// That the medium on the disk `medium`, of `sector` sectors, is laid out
 /// in them -- its table's header in the second, its ESP's FAT counting in
 /// them, as atomos's own reader and the shared ESP editor of the init each
-/// find it -- carries both machines' UKIs and entries, and that each stale
-/// range is zeroes now, as `said` tells.
+/// find it -- carries both machines' UKIs, entries and settings, and that
+/// each stale range is zeroes now, as `said` tells.
 fn laid_out_in(medium: &Path, sector: atomos_image::sector::Size, said: &str) {
     use std::os::unix::fs::FileExt as _;
     assert_eq!(
@@ -138,6 +155,7 @@ fn laid_out_in(medium: &Path, sector: atomos_image::sector::Size, said: &str) {
         for path in [
             atomos_image::installer::boot_image(machine, VERSION),
             atomos_image::installer::entry(machine),
+            atomos_image::installer::settings(machine),
         ] {
             assert!(
                 shared.file(&path, WHOLE).expect("read").is_some(),
@@ -157,31 +175,31 @@ fn laid_out_in(medium: &Path, sector: atomos_image::sector::Size, said: &str) {
 }
 
 /// The machine started from the medium on `medium`, presented in `sector`
-/// sectors: the firmware starts systemd-boot from its ESP, which starts the
-/// entry `chosen` -- as `systemctl reboot --boot-loader-entry` chooses one,
-/// in its `LoaderEntryOneShot` variable -- or, where none is, the project's
-/// first machine when its menu's time is up; that machine's UKI the init
-/// that ships, and the init its system, which reports itself as `expected`.
+/// sectors: the firmware starts systemd-boot from its ESP, whose menu waits
+/// for a choice (`timeout menu-force`): the entry `chosen` highlighted by
+/// `LoaderEntryOneShot`, as `systemctl reboot --boot-loader-entry` sets
+/// it, and chosen as a person chooses it, by Enter once the menu shows it.
+/// That machine's UKI in atomos Setup's profile, never its system's: the
+/// init that ships, held to the image's line and Setup's target after it,
+/// and the init its system, which reports itself as `expected` and the
+/// line it was started with.
 fn started_from_the_medium(
     at: &Path,
     medium: &Path,
     sector: atomos_image::sector::Size,
-    (chosen, expected): (Option<&str>, &str),
+    (chosen, expected): (&str, &str),
 ) {
     std::fs::create_dir_all(at).expect("a directory for the start");
-    let firmware = match chosen {
-        Some(entry) => firmware(at).changed(at, "chosen.vars.fd", |store| {
-            store
-                .set(
-                    "LoaderEntryOneShot",
-                    LOADER_VARIABLES,
-                    atomos_qemu::variables::BOOT,
-                    &utf_16(&format!("{entry}\0")),
-                )
-                .expect("room");
-        }),
-        None => firmware(at),
-    };
+    let firmware = firmware(at).changed(at, "chosen.vars.fd", |store| {
+        store
+            .set(
+                "LoaderEntryOneShot",
+                LOADER_VARIABLES,
+                atomos_qemu::variables::BOOT,
+                &utf_16(&format!("{chosen}\0")),
+            )
+            .expect("room");
+    });
     let mut machine = Machine::start(
         &firmware,
         at,
@@ -196,6 +214,14 @@ fn started_from_the_medium(
             ..described(at)
         },
     );
+    // The menu shows every machine and waits: Enter on the highlighted one.
+    let menu = plain(&machine.until_asked("Reboot Into Firmware Interface", &[], Timeout::Boot));
+    let title = format!("atomos Setup: {}", chosen.trim_end_matches(".conf"));
+    assert!(
+        menu.contains(&title),
+        "the menu shows no {title:?}:\n{menu}"
+    );
+    machine.press(&["ret"]).expect("Enter pressed");
     let said = plain(&machine.finished_after("PROBE done", Timeout::Boot));
     drop(machine);
     let atomos = reported(&said);
@@ -208,6 +234,17 @@ fn started_from_the_medium(
     assert!(
         atomos.contains_key("handover") && atomos.contains_key("done"),
         "{said}"
+    );
+    // Setup's profile, `@1`, which the stub started: its line the image's,
+    // its target last (decision 0260).
+    let line = atomos.get("cmdline").copied().unwrap_or_default();
+    assert!(
+        line.contains(&format!(
+            "{}={}",
+            atomos_init::boot::SETUP_PARAMETER.0,
+            atomos_init::boot::SETUP_PARAMETER.1
+        )),
+        "{expected} was started in its system's profile, not atomos Setup's:\n{said}"
     );
 }
 
@@ -222,9 +259,9 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
     // laptop and the desk, each its system beside the ESP and its entry in
     // the menu -- laid out in the sectors the kernel says of it (BLKSSZGET),
     // every hole zeroed past the page cache, confirmed by the disk's name.
-    // Each medium then starts a machine, presented in its own sectors: the
-    // 512 one the laptop, the first, which starts when nobody chooses; the
-    // 4096 one the desk, chosen.
+    // Each medium then starts a machine's atomos Setup, presented in its
+    // own sectors, chosen: the 512 one the laptop's, the 4096 one the
+    // desk's.
     let at = workspace();
     let parts = Parts::fetched();
     let uki = medium_guest_image(&parts);
@@ -293,13 +330,13 @@ fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts
         &at.join("small"),
         &small,
         atomos_image::sector::Size::Bytes512,
-        (None, "atomos-init-probe"),
+        ("laptop.conf", "atomos-init-probe"),
     );
     started_from_the_medium(
         &at.join("large"),
         &large,
         atomos_image::sector::Size::Bytes4096,
-        (Some("desk.conf"), "atomos-desk-probe"),
+        ("desk.conf", "atomos-desk-probe"),
     );
 }
 

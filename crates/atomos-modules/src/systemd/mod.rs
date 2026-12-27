@@ -460,6 +460,21 @@ fn directories(out: &mut String, service: &Service) {
     }
 }
 
+/// The condition that keeps a unit from starting in atomos Setup
+/// (`ConditionKernelCommandLine=`): a kernel's line that ends in Setup's
+/// parameter, `systemd.unit=` and its target, skips it, which is no
+/// failure. For a unit `sysinit.target` pulls in that has no business
+/// there (decision 0260, roadmap M8.29): the SSH host key's opener, whose
+/// seal the TPM refuses in Setup, and each pool's units and the mounts of
+/// its datasets, which the installed machine creates and imports at its
+/// own start (Q-370).
+pub(crate) fn outside_setup() -> (String, String) {
+    (
+        "ConditionKernelCommandLine".to_owned(),
+        format!("!systemd.unit={}", atomos_config::schema::SETUP_TARGET),
+    )
+}
+
 /// Where its standard streams lead: its socket in, for a service its
 /// socket starts, and what it says to the journal -- left to systemd, its
 /// output would go where its input comes from, the socket; and its errors
@@ -472,9 +487,15 @@ fn streams(out: &mut String, service: &Service) {
         // where somebody at it reads it.
         let _ = writeln!(out, "StandardError=journal+console");
     }
+    if service.program.standard_output == Output::JournalAndConsole {
+        // The result, where somebody at the machine reads it.
+        let _ = writeln!(out, "StandardOutput=journal+console");
+    }
     if service.listening.is_some() {
         let _ = writeln!(out, "StandardInput=socket");
-        let _ = writeln!(out, "StandardOutput=journal");
+        if service.program.standard_output == Output::Journal {
+            let _ = writeln!(out, "StandardOutput=journal");
+        }
         if !to_console {
             let _ = writeln!(out, "StandardError=journal");
         }

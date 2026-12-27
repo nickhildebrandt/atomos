@@ -14,7 +14,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use crate::common::fixtures::{
-    KIOSK_CONFIGURATION, edited, on_the_intranet, the_lobby_with_its_intranet,
+    KIOSK_CONFIGURATION, edited, office_left_to_the_settings, on_the_intranet,
+    the_lobby_with_its_intranet,
 };
 
 /// The page the example shows, which the test serves in its place.
@@ -72,9 +73,10 @@ const X_SERVERS: &[&str] = &[
 /// with its project -- joined to the lobby's intranet as well, where the
 /// test's host serves them ([`on_the_intranet`]).
 pub(crate) fn kiosk_configuration(at: &Path, page: &str, allowed: &str, secure: &str) -> PathBuf {
-    let example =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION))
-            .expect("the example");
+    let example = office_left_to_the_settings(
+        &std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION))
+            .expect("the example"),
+    );
     assert!(
         example.contains(KIOSK_PAGE),
         "the example shows {KIOSK_PAGE}"

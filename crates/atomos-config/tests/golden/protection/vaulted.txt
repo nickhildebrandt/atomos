@@ -1,0 +1,178 @@
+# vaulted.atomos.yaml
+
+Flow                                      ADM       ISO       NFT       LST       XDP       IDS       DEC       RL        HOST
+C7 external: udp/51820                    -         -         held      design    design    M5.58     -         held      design
+C7 external: udp/51821                    -         -         held      design    design    M5.58     -         held      design
+C7 external: udp/51822                    -         -         held      design    design    M5.58     -         held      design
+C8 external: anything not opened          -         -         held      design    design    -         -         held      -
+C13 vpn: the networks its routes reach    held      held      held      design    design    M5.58     -         held      -
+C13 lab: the networks its routes reach    held      held      held      design    design    M5.58     -         held      -
+C1 office: its other clients              M5.72     run M5.74 held      -         held      M5.58     M5.128    held      -
+C3 office: another atomos server on it    M5.72     M5.71     M5.71     -         M5.71     design    -         M5.71     other
+C5 office: external                       M5.72     -         held      -         held      M5.58     M5.128    held      -
+C5 office: vpn                            M5.72     -         held      -         held      M5.58     M5.128    held      -
+C5 office: lab                            M5.72     -         held      -         held      M5.58     M5.128    held      -
+C9 office: tcp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 office: tcp/4460                       M5.72     -         held      design    held      M5.58     -         held      design
+C9 office: tcp/7443                       M5.72     -         held      design    held      M5.58     -         held      design
+C9 office: udp/53                         M5.72     -         held      held      held      M5.58     -         held      design
+C9 office: udp/123                        M5.72     -         held      design    held      M5.58     -         held      design
+C10 office: the provider's unopened ports M5.72     -         held      -         held      M5.58     -         held      design
+C11 office: its link                      M5.72     run M5.74 M5.71     -         held      -         -         held      -
+C12 office: its announcers                -         run M5.74 held      -         -         -         -         design    -
+
+C7 external: udp/51820 (the internet to an exposed service)
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/external`
+  LST  absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  absent by design: a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086)
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/external/udp/51820`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C7 external: udp/51821 (the internet to an exposed service)
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/external`
+  LST  absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  absent by design: a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086)
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/external/udp/51821`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C7 external: udp/51822 (the internet to an exposed service)
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/external`
+  LST  absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  absent by design: a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086)
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/external/udp/51822`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C8 external: anything not opened (the internet to anything else)
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/external`
+  LST  absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  absent by design: a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086)
+  RL   the ceiling of new connections per source, held by `firewall:ceiling/new`
+
+C13 vpn: the networks its routes reach (WireGuard peers to the networks they reach)
+  ADM  the peer's WireGuard key, held by `wireguard:keyed/vpn`
+  ISO  the provider keeps its clients apart: what one sends another passes it, held by `networks:isolation/vpn`
+  NFT  the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/vpn`
+  LST  absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  absent by design: a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086)
+  IDS  not built yet: roadmap row M5.58
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+C13 lab: the networks its routes reach (WireGuard peers to the networks they reach)
+  ADM  the peer's WireGuard key, held by `wireguard:keyed/lab`
+  ISO  the provider keeps its clients apart: what one sends another passes it, held by `networks:isolation/lab`
+  NFT  the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/lab`
+  LST  absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
+  XDP  absent by design: a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086)
+  IDS  not built yet: roadmap row M5.58
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+C1 office: its other clients (client to client, same network, not allowed)
+  ADM  not built yet: roadmap row M5.72
+  ISO  known only at run time, judged there by M5.74
+  NFT  the drop between its clients, each attempt counted, held by `networks:peers_counted/office`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  DEC  not built yet: roadmap row M5.128
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+C3 office: another atomos server on it (atomos server to atomos server, same network, direct)
+  ADM  not built yet: roadmap row M5.72
+  ISO  not built yet: roadmap row M5.71
+  NFT  not built yet: roadmap row M5.71
+  XDP  not built yet: roadmap row M5.71
+  IDS  absent by design: a direct path between two atomos servers is one the configuration allows for exactly those ends and services, through the switch's bridge firewall; no tenant of the intrusion detection system sits on it (Q-492)
+  RL   not built yet: roadmap row M5.71
+  HOST held by the destination machine, in its own matrix
+
+C5 office: external (one network to another, not allowed)
+  ADM  not built yet: roadmap row M5.72
+  NFT  nothing routed: the forward chain drops it, held by `firewall:closed/office->external`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  DEC  not built yet: roadmap row M5.128
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+C5 office: vpn (one network to another, not allowed)
+  ADM  not built yet: roadmap row M5.72
+  NFT  nothing routed: the forward chain drops it, held by `firewall:closed/office->vpn`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  DEC  not built yet: roadmap row M5.128
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+C5 office: lab (one network to another, not allowed)
+  ADM  not built yet: roadmap row M5.72
+  NFT  nothing routed: the forward chain drops it, held by `firewall:closed/office->lab`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  DEC  not built yet: roadmap row M5.128
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+
+C9 office: tcp/53 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/office`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/office/tcp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 office: tcp/4460 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/office`
+  LST  absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/office/tcp/4460`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 office: tcp/7443 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/office`
+  LST  absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/office/tcp/7443`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 office: udp/53 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/office`
+  LST  the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/office/udp/53`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C9 office: udp/123 (client to the provider's own openings)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/office`
+  LST  absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the opening's limit per source, held by `firewall:limit/office/udp/123`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C10 office: the provider's unopened ports (client to the provider, not opened)
+  ADM  not built yet: roadmap row M5.72
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/office`
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  IDS  not built yet: roadmap row M5.58
+  RL   the ceiling of connections per client, held by `firewall:ceiling/concurrent`
+  HOST absent by design: this machine is the destination: its own input chain is the firewall's cell
+
+C11 office: its link (the link's control plane abused: rogue DHCP or RA, ARP forged, storms, MAC flooding)
+  ADM  not built yet: roadmap row M5.72
+  ISO  known only at run time, judged there by M5.74
+  NFT  not built yet: roadmap row M5.71
+  XDP  the ingress program, dropping before the stack, held by `ingress:attached/office`
+  RL   the ingress program's budgets for newcomers and broadcasters, held by `ingress:judged/office`
+
+C12 office: its announcers (discovery, mDNS and SSDP)
+  ISO  known only at run time, judged there by M5.74
+  NFT  the input chain, answering what is opened and nothing else, held by `firewall:answers/office`
+  RL   absent by design: nothing is reflected into or out of it, so no reflector's budget applies; discovery among its clients is their isolation's
+

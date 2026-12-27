@@ -376,7 +376,7 @@ fn capabilities_are_bounded_and_given_once_each_in_one_order() {
 
 #[test]
 fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
-    let cases: [(Device, &[&str]); 10] = [
+    let cases: [(Device, &[&str]); 11] = [
         (Device::Tunnel, &["/dev/net/tun rw"]),
         (Device::Virtualisation, &["/dev/kvm rw"]),
         (Device::Tpm, &["/dev/tpmrm0 rw"]),
@@ -384,11 +384,17 @@ fn devices_are_allowed_one_line_each_and_a_slot_by_its_links() {
         (Device::Zfs, &["/dev/zfs rw"]),
         (
             Device::Disks,
-            &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
+            &[
+                "block-sd rw",
+                "block-virtblk rw",
+                "block-blkext rw",
+                "block-mmc rw",
+            ],
         ),
         (Device::PtpClocks, &["char-ptp r"]),
         (Device::SerialLine, &["/dev/ttyS0 rw"]),
         (Device::Framebuffer, &["/dev/fb0 w"]),
+        (Device::VerifiedSystem, &["block-device-mapper r"]),
         (Device::Slot("b"), &[]),
     ];
     for (device, lines) in cases {

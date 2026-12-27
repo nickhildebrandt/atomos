@@ -51,10 +51,6 @@ impl Reading {
 pub(crate) struct Read {
     /// The configuration itself, its variables put in and checked.
     pub(crate) config: atomos_config::schema::Config,
-    /// What it binds itself -- its bonds and the networks it puts on a
-    /// socket -- as settings of its own, held to the settings' rules as it
-    /// was read; none where it binds nothing.
-    pub(crate) own: Option<atomos_settings::Settings>,
     /// Every variable it was read with -- its project's, then its own -- and
     /// where each value came from.
     pub(crate) variables: Vec<atomos_engine::variables::Filled>,
@@ -603,6 +599,7 @@ pub(crate) fn project_read(
     ),
     Error,
 > {
+    as_read(display, source);
     let resolved = resolved(
         path,
         display,
@@ -829,6 +826,7 @@ impl Resolution {
         Error,
     > {
         let mut read = Vec::with_capacity(self.machines.len());
+        let mut refused = Vec::new();
         for (entry, written) in self.project.machines.iter().zip(self.written()) {
             let scope = atomos_config::substitution::Scope {
                 own: Some(&written.variables.values),
@@ -838,9 +836,15 @@ impl Resolution {
                     values: &self.variables.values,
                 }),
             };
-            let machine =
-                atomos_config::project::image_with(&written.display, &written.source, &scope)?;
-            read.push((entry, written.display.clone(), machine));
+            // Every file's refusals, each file read whatever another's says:
+            // what a person mends in one pass (D-20261225-0413-6).
+            match atomos_config::project::image_with(&written.display, &written.source, &scope) {
+                Ok(machine) => read.push((entry, written.display.clone(), machine)),
+                Err(error) => refused.push(error),
+            }
+        }
+        if let Some(refused) = atomos_config::error::Error::every(refused) {
+            return Err(refused.into());
         }
         Ok(read)
     }
@@ -992,7 +996,7 @@ pub(crate) fn checked(
     // the only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
-    let ((config, own), referred, variables) = route.run(reading.check, || {
+    let (config, referred, variables) = route.run(reading.check, || {
         let (config, referred, variables) = match &read {
             Gathered::Machine(resolution, name) => {
                 let (machine, referred) = resolution.machine(name)?;
@@ -1045,7 +1049,6 @@ pub(crate) fn checked(
         display,
         Read {
             config,
-            own,
             variables,
             secrets,
             unused,
@@ -1056,26 +1059,64 @@ pub(crate) fn checked(
     ))
 }
 
+/// What a configuration claims: the claims its image carries, and its
+/// protection matrix read off them (Q-494).
+pub(crate) struct Claimed {
+    /// The claims it derives.
+    pub(crate) claims: Vec<atomos_config::expectations::Expectation>,
+    /// Its protection matrix, per network and flow class.
+    pub(crate) protection: atomos_config::protection::matrix::Matrix,
+}
+
+/// What the configuration claims, derived once, by a command that has bound
+/// it as it binds it -- the root it trusts, the machine's host certificate,
+/// the sockets of its settings, a VLAN one carries untagged, each of which
+/// changes what the image claims (Q-052, decision 0268) -- or, by one that
+/// binds nothing, as it is read.
+///
+/// # Errors
+///
+/// A cell a class of flow requires that nothing accounts for: atomos's own
+/// fault, refused (Q-494).
+pub(crate) fn derived(
+    display: &str,
+    config: &atomos_config::schema::Config,
+) -> Result<Claimed, Error> {
+    let claims = atomos_config::expectations::derive(config);
+    let protection = read_off(display, config, &claims)?;
+    Ok(Claimed { claims, protection })
+}
+
+/// The protection matrix of `config`, read off its `claims`.
+///
+/// # Errors
+///
+/// A cell a class of flow requires that nothing accounts for, said of the
+/// configuration's file.
+fn read_off(
+    display: &str,
+    config: &atomos_config::schema::Config,
+    claims: &[atomos_config::expectations::Expectation],
+) -> Result<atomos_config::protection::matrix::Matrix, Error> {
+    atomos_config::protection::matrix::of(config, claims).map_err(|contradiction| {
+        anyhow::anyhow!("{display}: {}", atomos_error::said(&contradiction))
+    })
+}
+
 /// What is asked of a configuration once it reads, whichever way it was
-/// written: it, and the settings of its own its sockets make.
+/// written.
 fn sound(
     display: &str,
     config: atomos_config::schema::Config,
-) -> Result<
-    (
-        atomos_config::schema::Config,
-        Option<atomos_settings::Settings>,
-    ),
-    Error,
-> {
+) -> Result<atomos_config::schema::Config, Error> {
     // A finding about the configuration builds only acknowledged, with a
     // reason (decision 0154).
     atomos_config::warnings::acknowledged(display, &config)?;
     // The sockets the configuration names itself are held to the settings'
-    // rules here, before anything is built: whether the rest is bound is the
-    // build's to say, which knows whether it has a file.
-    let own = crate::machine::settings_for(display, &config, None)?;
-    Ok((config, own))
+    // rules here, before anything is built: whether the rest is bound is
+    // the binding's to say ([`crate::machine::bound`]), with or without a file.
+    crate::machine::settings_for(display, &config, None)?;
+    Ok(config)
 }
 
 /// Resolve every `vault:` reference against the vault beside the
@@ -1165,12 +1206,13 @@ fn secrets(
 
 impl Read {
     /// What a summary says of every configuration it is about: its secrets,
-    /// its variables, what the build decided, and what nothing builds yet.
+    /// its variables, what the build decided, its protection matrix as
+    /// `claimed` reads it, and what nothing builds yet.
     ///
     /// The decisions always, never behind a flag: a derived decision that is
     /// only visible to somebody who asked for it is a silent one for everybody
     /// else (§6a).
-    pub(crate) fn told(&self, summary: &mut Summary) {
+    pub(crate) fn told(&self, claimed: &Claimed, summary: &mut Summary) {
         match &self.secrets {
             Secrets::None => {}
             Secrets::Held { names, unmade } if unmade.is_empty() => {
@@ -1214,6 +1256,7 @@ impl Read {
                 &format!("because {}", decision.because),
             ]);
         }
+        crate::protection::summed(&claimed.protection, summary);
     }
 
     /// Every finding the configuration raises by itself -- its caveats, and
@@ -1545,23 +1588,22 @@ fn public_half(
 }
 
 /// A settings file, read and checked -- and held to who names the machine,
-/// where `naming` says it, as the image does: where a refusal is, the way
-/// every other error says it -- file, line and column (§6).
+/// where `naming` says it, as the image does -- by the installer's one
+/// reader ([`atomos_installer::installation::settings_parsed`]): where a
+/// refusal is, the way every other error says it -- file, line and column (§6).
 pub(crate) fn settings_read(
     path: &Path,
     naming: Option<atomos_settings::Naming>,
 ) -> Result<atomos_settings::Settings, Error> {
     let written = hand_written(path)?;
-    let read = match naming {
-        Some(naming) => atomos_settings::Settings::read_for(&written, naming),
-        None => atomos_settings::Settings::read(&written),
-    };
-    read.map_err(|refused| match refused.position {
-        Some((line, column)) => {
-            anyhow::anyhow!("{}:{line}:{column}: {}", path.display(), refused.error)
-        }
-        None => anyhow::anyhow!("{}: {}", path.display(), refused.error),
-    })
+    atomos_installer::installation::settings_parsed(
+        atomos_installer::installation::Settings {
+            at: path,
+            text: &written,
+        },
+        naming,
+    )
+    .map_err(|refused| anyhow::anyhow!(atomos_error::said(&refused)))
 }
 
 /// Of `places`, the machines `machines` names -- each, where it names any.
@@ -1656,7 +1698,7 @@ pub(crate) fn hand_written(path: &Path) -> Result<String, Error> {
     finished_beside(path)?;
     let display = path.display();
     let bytes = std::fs::read(path).with_context(|| format!("cannot read {display}"))?;
-    String::from_utf8(bytes).map_err(|error| {
+    let text = String::from_utf8(bytes).map_err(|error| {
         let before = error
             .as_bytes()
             .get(..error.utf8_error().valid_up_to())
@@ -1674,7 +1716,24 @@ pub(crate) fn hand_written(path: &Path) -> Result<String, Error> {
             "{display}:{line}:{column}: not UTF-8 from here -- saved in another encoding, or \
              not text at all; save it as UTF-8"
         )
-    })
+    })?;
+    as_read(&display.to_string(), &text);
+    Ok(text)
+}
+
+/// `text` kept as what the file `display` names was read as: the text a
+/// refusal of it shows its lines from ([`failed`]), the last read of it --
+/// a text changed before it is written, as an edit reads it, among them.
+fn as_read(display: &str, text: &str) {
+    READ.with_borrow_mut(|read| read.insert(display.to_owned(), text.to_owned()));
+}
+
+thread_local! {
+    /// Every text this thread's reads read ([`as_read`]), by the name the
+    /// commands give its file: where a refusal's lines are shown from
+    /// ([`failed`]) -- the text the command read, never the file again.
+    static READ: std::cell::RefCell<std::collections::BTreeMap<String, String>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
 }
 
 /// What this thread's reads found beside the files they read
@@ -1837,22 +1896,36 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 /// Why a command failed, said as its last word (§5d rule 39): a
 /// configuration's error as each diagnostic it is, under its entry's label
 /// -- `error[value-refused]:`, the identifier said once, by the label
-/// (roadmap M3.114) -- after what the layers above it add; any other failure
-/// whole, every cause once, as an error.
+/// (roadmap M3.114) -- its line shown, masked, from the text the command
+/// read (`atomos_config::diagnostic`), after what the layers above it add,
+/// and how many there were after the last (D-20261225-0413-6); any other
+/// failure whole, every cause once, as an error.
 pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
     let mut above: Vec<String> = Vec::new();
     for cause in error.chain() {
         if let Some(refused) = cause.downcast_ref::<atomos_config::error::Error>() {
-            for (entry, text) in refused.diagnostics() {
-                above.push(text);
-                output.finding(entry, &above.join(": "));
+            let source = |file: &str| READ.with_borrow(|read| read.get(file).cloned());
+            let diagnostics = refused.diagnostics();
+            for diagnostic in &diagnostics {
+                let rendered = diagnostic.rendered(&source);
+                above.push(rendered.header);
+                output.diagnostic(diagnostic.entry, &above.join(": "), &rendered.body);
                 above.pop();
             }
+            output.error(&counted(diagnostics.len()));
             return;
         }
         above.push(cause.to_string());
     }
     output.error(&atomos_error::said(error.as_ref()));
+}
+
+/// How many refusals were said, as the last line after them says it.
+fn counted(refusals: usize) -> String {
+    match refusals {
+        1 => "refused: 1 refusal above".to_owned(),
+        many => format!("refused: {many} refusals above, each of them to mend"),
+    }
 }
 
 #[cfg(test)]
@@ -1862,9 +1935,36 @@ mod tests {
     use atomos_config::warnings::{self, Said, Warning};
 
     use super::{
-        Absent, Place, Reading, assembled, backing_up, checked, hand_written, linking,
-        named_by_its_file, places, project_cache, restoring, warned,
+        Absent, Place, READ, Reading, assembled, backing_up, checked, hand_written, linking,
+        named_by_its_file, places, project_cache, project_read, read_off, restoring, warned,
     };
+
+    #[test]
+    fn a_matrix_a_cell_of_lacks_its_claim_is_refused_of_the_configuration_s_file() {
+        // Technique: error guessing -- the one claim of a router's C1
+        // firewall cell taken away. Oracle: Q-494, a required cell nothing
+        // accounts for is atomos's own fault, refused naming the file and
+        // the cell; with the claim, the matrix reads.
+        let project = "name: home\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
+                       Europe/Berlin\n    people: 4\nnetworks:\n  - name: lan\n    range: \
+                       10.0.1.0/24\n    vlan: 11\nmachines:\n  - name: gw\n    instances: one\n";
+        let router = "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: \
+                      passphrase\n";
+        let config = atomos_config::recommended::machine(project, "gw", router).expect("it reads");
+        let claims = atomos_config::expectations::derive(&config);
+        assert!(read_off("gw.atomos.yaml", &config, &claims).is_ok());
+        let lacking: Vec<_> = claims
+            .into_iter()
+            .filter(|claim| claim.id != "networks:peers_counted/lan")
+            .collect();
+        let refused = read_off("gw.atomos.yaml", &config, &lacking).expect_err("refused");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with("gw.atomos.yaml: the protection matrix's cell C1 lan")
+                && said.contains("networks:peers_counted/lan"),
+            "{said}"
+        );
+    }
 
     /// The journal of one write, `id`, under `key`, in `directory`: the
     /// project's file there given `after` where it holds `before`, its new
@@ -1894,6 +1994,31 @@ mod tests {
             journal,
         )
         .expect("written");
+    }
+
+    #[test]
+    fn a_refusal_shows_the_text_that_was_read_and_not_the_file_on_disk() {
+        // An edit reads the project's file as it would be, before it is
+        // written: a refusal of that text shows that text's line.
+        let at = tempfile::Builder::new()
+            .prefix("atomos-reading-as-read-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = at.path().join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: on-disk
+",
+        )
+        .expect("written");
+        let display = project.display().to_string();
+        hand_written(&project).expect("read");
+        let changed = "name: as-it-would-be
+domian: x
+";
+        project_read(&project, &display, changed).expect_err("refused");
+        let shown = READ.with_borrow(|read| read.get(&display).cloned());
+        assert_eq!(shown.as_deref(), Some(changed));
     }
 
     #[test]

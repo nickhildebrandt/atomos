@@ -490,6 +490,15 @@ fn a_socket_with_only_tagged_networks_is_refused_unless_they_are_sessions() {
     );
     read.check_with(&[declared_network("guests", true)])
         .expect("a socket only a PPPoE session uses");
+    // As an image declares its sessions for its installation, by name
+    // alone: the same rule, the same answers.
+    assert!(read.check_sessions(&[]).is_err(), "no session declared");
+    assert!(
+        read.check_sessions(&["wan".to_owned()]).is_err(),
+        "another network's session"
+    );
+    read.check_sessions(&["guests".to_owned()])
+        .expect("the image says guests is a session");
 }
 
 #[test]

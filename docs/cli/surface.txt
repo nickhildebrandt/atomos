@@ -198,6 +198,7 @@ atomos installer write
     [CONFIG]
     --images <DIRECTORY>
     --keys <KEYS>
+    --settings <MACHINE=FILE>...
     --cache <CACHE>
     --sector-size <BYTES>
 
@@ -246,6 +247,12 @@ atomos module list
 atomos module show
     <NAME>
 
+atomos protection
+
+atomos protection show
+    -p, --project <PATH>
+    -m, --machine <NAME>...
+
 atomos publish
     [CONFIG]
     --at <AT>  required
@@ -269,6 +276,8 @@ atomos restore
 
 atomos scan
     --bill-of-materials <FILE>...  required
+    -p, --project <PATH>
+    -m, --machine <NAME>
     --json
     --feeds <REPORT>
     --cache <CACHE>

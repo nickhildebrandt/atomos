@@ -411,9 +411,9 @@ mod tests {
                 "run",
                 "/bin/true"
             ),
-            "the products' refusals: ci/owners.tsv:1: has 2 column(s), and a row has five, a \
-             tab between each: kind, item, owners, resolves, reason -- the lint stage's rule of \
-             \u{a7}7a rule 17 says each such line"
+            "the products' refusals: ci/owners.tsv:1: has no column `owners`: write it, a tab \
+             before it; a row is five columns, a tab between each: kind, item, owners, resolves, \
+             why -- the lint stage's rule of \u{a7}7a rule 17 says each such line"
         );
         assert_eq!(
             failed(

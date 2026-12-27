@@ -33,7 +33,6 @@ mod ownership;
 mod password;
 mod running;
 pub(crate) mod suite;
-mod systemd_setting;
 
 /// What came of asking.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -245,9 +244,6 @@ pub(crate) fn about_in(claim: &Claim, accounts: &Database) -> Answer {
     if let Some(answer) =
         kernel_setting::about(Path::new(atomos_testd::setting::ROOT), kind, &fields)
     {
-        return answer;
-    }
-    if let Some(answer) = systemd_setting::about(Path::new("/"), kind, &fields) {
         return answer;
     }
     if let Some(answer) = suite::about(&claim.id, kind, &fields) {

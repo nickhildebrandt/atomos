@@ -71,6 +71,23 @@ impl Dimension {
             Self::Ports => "ports",
         }
     }
+
+    /// The dimension `word` names ([`Self::word`]): none for any other
+    /// word.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|dimension| dimension.word() == word)
+    }
+
+    /// The identifier of the warning a machine below the recommended level
+    /// in it raises, which a configuration acknowledges it by:
+    /// `below-recommended-memory`.
+    #[must_use]
+    pub fn finding(self) -> String {
+        format!("below-recommended-{}", self.word())
+    }
 }
 
 /// As a person reads it.
@@ -144,6 +161,68 @@ impl Judgement {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join("; ")
+    }
+}
+
+/// Why a machine is refused an image (decisions 0099 and 0154).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unmet {
+    /// It falls short of the minimum.
+    #[error(
+        "the machine falls short of what the image needs at the minimum -- {0} -- and it would not run there"
+    )]
+    Minimum(String),
+    /// It falls short of the recommended level, and the configuration does
+    /// not acknowledge it (decision 0154).
+    #[error(
+        "the machine falls short of what the image recommends -- {} -- and the configuration \
+         does not acknowledge it: add more, or say why this machine is right anyway, `acknowledge: \
+         [{}]`",
+        .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "),
+        .0.iter()
+            .map(|shortfall| format!(
+                "{{ warning: {}, because: <the reason> }}",
+                shortfall.dimension.finding()
+            ))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )]
+    Unacknowledged(Vec<Shortfall>),
+}
+
+/// A machine judged against an image, `judgement`, held as every place that
+/// knows a machine's hardware holds it before anything is written -- the
+/// installer, on whatever machine it runs: refused below the minimum; below
+/// the recommended level, refused in each dimension the image's
+/// configuration does not acknowledge, `acknowledged` (decision 0154). Each
+/// shortfall it acknowledges, to be said.
+///
+/// # Errors
+///
+/// [`Unmet::Minimum`] with every shortfall of the minimum, and
+/// [`Unmet::Unacknowledged`] with every one of the recommended level not
+/// acknowledged.
+pub fn held(
+    judgement: &Judgement,
+    acknowledged: &std::collections::BTreeSet<Dimension>,
+) -> Result<Vec<Shortfall>, Unmet> {
+    if judgement.refuses() {
+        return Err(Unmet::Minimum(
+            judgement
+                .below(Bound::Minimum)
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; "),
+        ));
+    }
+    let (said, unacknowledged): (Vec<Shortfall>, Vec<Shortfall>) = judgement
+        .below(Bound::Recommended)
+        .cloned()
+        .partition(|shortfall| acknowledged.contains(&shortfall.dimension));
+    if unacknowledged.is_empty() {
+        Ok(said)
+    } else {
+        Err(Unmet::Unacknowledged(unacknowledged))
     }
 }
 
@@ -290,7 +369,9 @@ mod tests {
 
     use super::{Dimension, Judgement, Shortfall, judged, judged_level};
     use crate::capability::Capability;
-    use crate::inventory::{Disk, Inventory};
+    use crate::disk::Class;
+    use crate::disk::tests::plain;
+    use crate::inventory::Inventory;
     use crate::requirements::{Bound, Level, Requirements};
     use crate::sysfs::SecureBoot;
 
@@ -329,18 +410,8 @@ mod tests {
             .into(),
             secure_boot: SecureBoot::Absent,
             disks: vec![
-                Disk {
-                    name: "sda".to_owned(),
-                    bytes: 20 * GB,
-                    identity: "sda".to_owned(),
-                    nvme: false,
-                },
-                Disk {
-                    name: "sdb".to_owned(),
-                    bytes: 30 * GB,
-                    identity: "sdb".to_owned(),
-                    nvme: false,
-                },
+                plain("sda", 20 * GB, Class::Ssd),
+                plain("sdb", 30 * GB, Class::Ssd),
             ],
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
         }
@@ -359,12 +430,7 @@ mod tests {
             cores: 1,
             capabilities: [Capability::MicroarchitectureLevel].into(),
             secure_boot: SecureBoot::Absent,
-            disks: vec![Disk {
-                name: "sda".to_owned(),
-                bytes: 40 * GB,
-                identity: "sda".to_owned(),
-                nvme: false,
-            }],
+            disks: vec![plain("sda", 40 * GB, Class::Ssd)],
             ports: vec!["eno1".to_owned()],
         };
         let judgement = judged(&requirements(), &short);
@@ -457,11 +523,12 @@ mod tests {
             disks: disks
                 .iter()
                 .enumerate()
-                .map(|(at, (bytes, nvme))| Disk {
-                    name: format!("disk{at}"),
-                    bytes: *bytes,
-                    identity: format!("disk{at}"),
-                    nvme: *nvme,
+                .map(|(at, (bytes, nvme))| {
+                    plain(
+                        &format!("disk{at}"),
+                        *bytes,
+                        if *nvme { Class::Nvme } else { Class::Ssd },
+                    )
                 })
                 .collect(),
             ..machine()

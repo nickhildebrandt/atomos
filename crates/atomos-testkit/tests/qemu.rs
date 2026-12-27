@@ -877,8 +877,7 @@ const VERSION: &str = "20261213T0000Z";
 fn held(system: &[u8]) -> (Vec<u8>, atomos_image::verity::Written) {
     let mut image = system.to_vec();
     image.resize(image.len().next_multiple_of(atomos_image::verity::BLOCK), 0);
-    let written =
-        atomos_image::verity::write(&image, [0x5a; 32], [0xa5; 16]).expect("whole blocks");
+    let written = atomos_image::verity::write(&image, [0x5a; 32]).expect("whole blocks");
     (image, written)
 }
 
@@ -1883,7 +1882,8 @@ fn the_machine(project: &str, name: &str, machine_text: &str) -> atomos_config::
 /// `machines` -- its name, and what its system calls itself -- as
 /// [`a_finished_build`] makes the laptop's, the text of each machine's
 /// file `machine_text` -- [`LAPTOP`], or one of a test's own -- and its
-/// keys holding the one db certificate of the project.
+/// keys holding the one db certificate of the project. Each UKI carries atomos Setup's
+/// profile beside the system's, as every image's does.
 fn finished_builds(
     parts: &Parts,
     (project, machine_text): (&str, &str),
@@ -1899,8 +1899,13 @@ fn finished_builds(
             b"hostname: laptop\n".to_vec(),
         ),
     ];
+    // Every UKI laid out as a build lays one out, atomos Setup's profile
+    // beside the system's (decision 0260), which a medium's entry starts.
+    let policy = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
     for (name, hostname) in machines {
-        let (uki, image, held) = the_shipped_init_s_system_named(parts, hostname);
+        let (archive, line, image, held) =
+            the_shipped_init_starting(parts, &root_named(&parts.busybox, hostname));
+        let uki = setup::every_image_s_uki(parts, &archive, &line, &policy);
         let loader = signed(parts.loader.clone());
         let outputs = [
             ("uki", &uki),

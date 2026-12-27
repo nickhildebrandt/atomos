@@ -5,6 +5,8 @@
 //! wrong, because the other half is in another machine's file or in the
 //! project's.
 //!
+//! - Each network a machine's file says it is on is one the project
+//!   declares.
 //! - Each network's range is its own, and each subdomain one network's,
 //!   and hides no name of the project's.
 //! - Each fixed address is one host's on its network -- a machine's, its
@@ -23,7 +25,7 @@
 //! A machine's own file is held to the same where it can see both halves,
 //! by the coherence checks every assembled machine is put through.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
 use atomos_yaml::Spanned;
@@ -34,6 +36,71 @@ use crate::schema::networks::{
     Addressing, Fixed, Role, mask, parse_cidr, parse_octets, parse_range,
 };
 use crate::schema::{Config, NameInUse, at};
+
+/// The project's network each attachment of each machine names, in the
+/// order they are written: what every inference of the project from its
+/// machines' networks reads.
+///
+/// # Errors
+///
+/// Every attachment that names a network the project does not declare,
+/// each at the line of the machine's file that names it, with the
+/// project's network nearest the name as the mend.
+pub(super) fn declared_networks<'p>(
+    project: &'p Project,
+    machines: &[(&Entry, String, ImageFile)],
+) -> Result<Vec<Vec<&'p ProjectNetwork>>, Error> {
+    let mut declared = Vec::with_capacity(machines.len());
+    let mut refusals = Vec::new();
+    // A line refused once: the members of a pair are read from one file.
+    let mut said = BTreeSet::new();
+    for (_, path, machine) in machines {
+        let mut found = Vec::with_capacity(machine.networks.len());
+        for attachment in &machine.networks {
+            match project.network(&attachment.network.value) {
+                Some(network) => found.push(network),
+                None if said.insert((path, attachment.network.defined)) => {
+                    refusals.push(undeclared(project, path, attachment));
+                }
+                None => {}
+            }
+        }
+        declared.push(found);
+    }
+    Error::every(refusals).map_or(Ok(declared), Err)
+}
+
+/// The refusal of `attachment`, which names a network the project does not
+/// declare: at its line, the project's networks offered, the nearest as the
+/// mend.
+fn undeclared(project: &Project, path: &str, attachment: &Attachment) -> Error {
+    let known: Vec<&str> = project
+        .networks
+        .iter()
+        .map(|network| network.name.value.as_str())
+        .collect();
+    let near = atomos_yaml::near::nearest(&attachment.network.value, known.iter().copied());
+    let remedy = if near.is_empty() {
+        "declare the network once, in the project, and say here that the machine is on it"
+            .to_owned()
+    } else {
+        format!(
+            "did you mean {}? A network is declared once, in the project, and a machine says \
+             here that it is on it",
+            atomos_yaml::near::either(&near)
+        )
+    };
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(&attachment.network),
+        field: "networks.network".to_owned(),
+        problem: "a network the project does not declare".to_owned(),
+        expected: format!("one of the project's networks: {}", known.join(", ")),
+        found: format!("{:?}", attachment.network.value),
+        remedy,
+    }
+    .at()
+}
 
 /// Two of the project's networks whose ranges share an address: one holds
 /// the other, or they are one.
@@ -68,11 +135,13 @@ pub(super) fn ranges_apart(project: &Project, path: &str) -> Result<(), Error> {
                 other.name.value, network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: at(range),
                 field: "networks.range".to_owned(),
                 note: format!("{:?} is {}", network.name.value, range.value),
             },
             related: vec![Anchor {
+                file: None,
                 location: at(theirs),
                 field: "networks.range".to_owned(),
                 note: format!("and {:?} is {}", other.name.value, theirs.value),
@@ -115,11 +184,13 @@ pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), Erro
                 subdomain.value, other.name.value, network.name.value
             ),
             primary: Anchor {
+                file: None,
                 location: at(subdomain),
                 field: network.own_subdomain_field().to_owned(),
                 note: format!("on {:?}", network.name.value),
             },
             related: vec![Anchor {
+                file: None,
                 location: at(theirs),
                 field: other.own_subdomain_field().to_owned(),
                 note: format!("and on {:?}", other.name.value),
@@ -203,7 +274,7 @@ pub(super) fn subdomains_hide_no_name(
                 subdomain,
                 &zone,
                 hidden,
-                hidden.field.to_owned(),
+                (None, hidden.field.to_owned()),
             ));
         }
         for (_, path, config) in machines {
@@ -240,7 +311,7 @@ pub(super) fn subdomains_hide_no_name(
                 subdomain,
                 &zone,
                 &hidden,
-                of_its_file(file, project_path, &field),
+                (of_its_file(file, project_path), field),
             ));
         }
     }
@@ -280,11 +351,13 @@ pub(super) fn tunnels_ended(
                  provides it"
             ),
             primary: Anchor {
+                file: None,
                 location: at(tunnelled),
                 field: "networks.wireguard".to_owned(),
                 note: format!("its peers join {name:?} through it, at the network's provider"),
             },
             related: vec![Anchor {
+                file: None,
                 location: at(&network.name),
                 field: "networks.name".to_owned(),
                 note: "which no machine's file says `role: provider` on".to_owned(),
@@ -694,21 +767,18 @@ impl Held<'_> {
             ),
         };
         Anchor {
+            file: of_its_file(self.file, primary),
             location: self.at,
-            field: of_its_file(self.file, primary, field),
+            field: field.to_owned(),
             note,
         }
     }
 }
 
-/// A field as it is said beside a line of `primary`: prefixed by its own
-/// file where that is another, as a refusal of an assembled machine says it.
-fn of_its_file(file: &str, primary: &str, field: &str) -> String {
-    if file == primary {
-        field.to_owned()
-    } else {
-        format!("{file}: {field}")
-    }
+/// The file a place is in, as a contradiction of `primary` names it: none
+/// where it is `primary` itself.
+fn of_its_file(file: &str, primary: &str) -> Option<String> {
+    (file != primary).then(|| file.to_owned())
 }
 
 /// Every fixed address on the project's networks: each `WireGuard` peer's,
@@ -818,8 +888,9 @@ pub(super) fn addresses_held_once(
                 ),
                 primary: here.anchor(here.file),
                 related: vec![Anchor {
+                    file: of_its_file(project_path, here.file),
                     location: at(run),
-                    field: of_its_file(project_path, here.file, "networks.dhcp"),
+                    field: "networks.dhcp".to_owned(),
                     note: format!("hands out {}", run.value),
                 }],
                 remedy: format!(
@@ -917,11 +988,13 @@ pub(super) fn vlans_apart_on_each_site(
                     vlan.value
                 ),
                 primary: Anchor {
+                    file: None,
                     location: at(vlan),
                     field: "networks.vlan".to_owned(),
                     note: format!("on {name:?}, which {machine} is on"),
                 },
                 related: vec![Anchor {
+                    file: None,
                     location: there,
                     field: "networks.vlan".to_owned(),
                     note: format!("and on {other:?}, which {theirs} is on"),

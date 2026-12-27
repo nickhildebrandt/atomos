@@ -2,9 +2,9 @@
 
 //! The image programs built for real ([`atomos_engine::programs`], decision
 //! 0045): this workspace's `atomos-dyndns`, `atomos-init`, `atomos-keyring`,
-//! `atomos-pools` and `atomos-testd`, compiled by the Rust project's own
-//! toolchain -- the release `rust-toolchain.toml` names, held to its release
-//! key -- against the crates `Cargo.lock` pins, in a Debian trixie
+//! `atomos-pools`, `atomos-setup` and `atomos-testd`, compiled by the Rust
+//! project's own toolchain -- the release `rust-toolchain.toml` names, held
+//! to its release key -- against the crates `Cargo.lock` pins, in a Debian trixie
 //! environment the package module lays in the real build sandbox, in a user
 //! namespace.
 //!

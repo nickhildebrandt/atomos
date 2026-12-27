@@ -102,6 +102,8 @@ fn built_from(
 struct Ready {
     display: String,
     read: Read,
+    /// What it claims, and its protection matrix, as bound.
+    claimed: reading::Claimed,
     /// The init, and the atomos Manual and Desktop for a machine with a
     /// desktop session.
     booted: Booted,
@@ -182,9 +184,9 @@ impl Carried {
     }
 }
 
-/// [`bound`], as a step of `route`, where the build was handed a settings
+/// [`crate::machine::bound`], as a step of `route`, where the build was handed a settings
 /// file or the configuration has a network to bind: nothing otherwise.
-fn bound_where_asked(
+pub(crate) fn bound_where_asked(
     route: &Route,
     display: &str,
     read: &mut Read,
@@ -197,35 +199,8 @@ fn bound_where_asked(
         Some(settings) => format!("Bind machine settings from {}", settings.display()),
         None => "Bind networks to their sockets".to_owned(),
     };
-    route.step(step, || bound(display, read, settings))
-}
-
-/// The configuration bound to the machine it is built for (Q-052, Q-119):
-/// by the sockets it names itself, by a settings file, or both -- and, for a
-/// stateless image, every network or none of the build.
-fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<(), Error> {
-    let naming = Some(crate::machine::naming(&read.config));
-    let file = file
-        .map(|path| reading::settings_read(path, naming).map(|settings| (path, settings)))
-        .transpose()?;
-    if let Some((path, settings)) = &file {
-        crate::machine::file_fits(path, &read.config, settings)?;
-    }
-    let settings = crate::machine::settings_for(
-        display,
-        &read.config,
-        file.as_ref().map(|(_, settings)| settings),
-    )?;
-    crate::machine::every_network_is_bound(display, &read.config, settings.as_ref())?;
-    let Some(settings) = settings else {
-        return Ok(());
-    };
-    // With a file, or on a machine nothing installs, every network is bound
-    // now; otherwise those the configuration leaves are the installer's.
-    let every = file.is_some() || !read.config.is_persistent();
-    crate::machine::bind(&mut read.config, &settings, every).with_context(|| match &file {
-        Some((path, _)) => format!("{display} for the machine in {}", path.display()),
-        None => format!("{display} on the sockets it names"),
+    route.step(step, || {
+        crate::machine::bound(display, &mut read.config, settings)
     })
 }
 
@@ -443,6 +418,10 @@ fn ready(
     let wants = atomos_engine::material::Material::wanted(&read.config);
     let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
     bound_where_asked(route, &display, &mut read, asked.settings)?;
+    // What the image claims, and the build report's matrix, derived once,
+    // of the configuration as bound: a host certificate, a VLAN its socket
+    // carries untagged, change both.
+    let claimed = reading::derived(&display, &read.config)?;
     let config = &read.config;
     let (opens, own) = own_vault(place, config, (route, asking))?;
     let (booted, vaulted, crates, named, servers) =
@@ -486,6 +465,7 @@ fn ready(
     Ok(Ready {
         display,
         read,
+        claimed,
         booted,
         programs,
         vaulted,
@@ -737,6 +717,7 @@ pub(crate) fn build(
     let Ready {
         display,
         read,
+        claimed,
         booted,
         programs,
         vaulted,
@@ -823,7 +804,7 @@ pub(crate) fn build(
                 path: place.home(),
                 display: &display,
                 named: &named,
-                read: &read,
+                read: (&read, &claimed),
                 built: &built,
                 kept_in: &kept_in,
                 derived: &derived,
@@ -898,7 +879,9 @@ struct Done<'a> {
     path: &'a Path,
     display: &'a str,
     named: &'a placing::Named,
-    read: &'a Read,
+    /// What it read, and what that claims with its protection matrix, as
+    /// bound: the two the summary says together.
+    read: (&'a Read, &'a reading::Claimed),
     built: &'a atomos_engine::build::Built,
     kept_in: &'a Path,
     /// What the project derives that the build made.
@@ -1011,11 +994,11 @@ pub(crate) fn staged(route: &Route, stages: &atomos_engine::progress::Stages) ->
 /// Say what a build made: its [`tables`], and after them its notes. Its
 /// warnings are the command's to say, at the end of everything.
 fn told(output: &Output, done: &Done<'_>, route: &Route) {
-    let Done { path, read, .. } = done;
     for said in tables(done, route) {
         output.summary(&said);
     }
-    read.noted(path, output);
+    let (read, _) = done.read;
+    read.noted(done.path, output);
 }
 
 /// The tables a build ends with, in the order they are said: what it stood
@@ -1035,7 +1018,7 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
         lock,
         ..
     } = done;
-    let mut said = summary(display, named, read, built, kept_in, route);
+    let mut said = summary(display, named, *read, built, kept_in, route);
     crate::derived::told(derived, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());
@@ -1196,7 +1179,7 @@ fn sized(bytes: u64) -> String {
 fn summary(
     display: &str,
     named: &placing::Named,
-    read: &Read,
+    (read, claimed): (&Read, &reading::Claimed),
     built: &atomos_engine::build::Built,
     kept_in: &Path,
     route: &Route,
@@ -1232,7 +1215,7 @@ fn summary(
         &format!("signed with the db key in {}", kept_in.display()),
     ]);
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
-    read.told(&mut summary);
+    read.told(claimed, &mut summary);
 
     // Each file the build wrote.
     summary.section("Files");
@@ -1447,6 +1430,57 @@ mod tests {
         );
     }
 
+    /// A machine bound on the sockets it names is claimed, and its
+    /// protection matrix read, as it is bound: a VLAN its socket carries
+    /// untagged is judged by no tag, a tagged one still is (Q-052, Q-494).
+    #[test]
+    fn a_machine_bound_on_its_sockets_is_claimed_and_its_matrix_read_as_bound() {
+        // Technique: state transition, read then bound. Oracle: the
+        // gateway fixture's file, which carries `dmz` untagged and `voice`
+        // tagged; the ingress program judges a frame by its tag alone
+        // (`ingress:judged`). Its `updates` line is left out: the project
+        // admits no administrator here, which a push needs.
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-bound-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/gateway");
+        atomos_testkit::mode::copied(
+            fixture.join("atomos.project.yaml"),
+            directory.path().join("atomos.project.yaml"),
+        )
+        .expect("the project");
+        let machine: String = std::fs::read_to_string(fixture.join("gateway.atomos.yaml"))
+            .expect("the machine")
+            .lines()
+            .filter(|line| !line.starts_with("updates:"))
+            .flat_map(|line| [line, "\n"])
+            .collect();
+        std::fs::write(directory.path().join("gateway.atomos.yaml"), machine)
+            .expect("the machine written");
+        let located = crate::reading::located(Some(directory.path())).expect("the project");
+        let places =
+            crate::reading::chosen(located.places, &["gateway".to_owned()]).expect("its machine");
+        let route = atomos_output::Output::new(false).route("Build gateway");
+        let reading = crate::reading::Reading::on(&route);
+        let (display, mut read) =
+            crate::reading::checked(&places[0], &route, &reading).expect("it reads");
+        let judged = |read: &crate::reading::Read, network: &str| {
+            let id = format!("ingress:judged/{network}");
+            let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
+            (
+                claimed.claims.iter().any(|claim| claim.id == id),
+                claimed.protection.said().contains(&format!("`{id}`")),
+            )
+        };
+        // Unbound, every VLAN is a tag on its socket.
+        assert_eq!(judged(&read, "dmz"), (true, true));
+        super::bound_where_asked(&route, &display, &mut read, None).expect("it binds");
+        assert_eq!(judged(&read, "dmz"), (false, false));
+        assert_eq!(judged(&read, "voice"), (true, true));
+    }
+
     /// A build's tables end with the hardware its image needs, as the
     /// record's requirements say it, and say it nowhere else (C-DOCS-4;
     /// state: a build with key material made and one without).
@@ -1466,6 +1500,7 @@ mod tests {
         let (display, read) =
             crate::reading::checked(&crate::reading::Place::File(file.clone()), &route, &reading)
                 .expect("it reads");
+        let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
         let mut built = built();
         let mut expected = Summary::new(super::NEEDS);
@@ -1488,7 +1523,7 @@ mod tests {
                 path: &file,
                 display: &display,
                 named: &named,
-                read: &read,
+                read: (&read, &claimed),
                 built: &built,
                 kept_in: std::path::Path::new("keys"),
                 derived: &[],
@@ -1660,8 +1695,9 @@ mod tests {
     /// The programs [`super::shipped_programs`] reads for `config`, each
     /// handed as `/bin/true` by `--program`: by name, with the place and
     /// the mode its module lays it with -- beside the time service and the
-    /// USB admission service, which every machine runs, and which are
-    /// asserted there.
+    /// USB admission service, which every machine runs, and atomos Setup's
+    /// install program, which every image carries: those are asserted
+    /// there.
     fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)> {
         let program = std::path::PathBuf::from("/bin/true");
         let every = crate::program::every_program_at(&program);
@@ -1683,6 +1719,13 @@ mod tests {
         for every in [&atomos_programs::TIME, &atomos_programs::HOTPLUG] {
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
         }
+        // atomos Setup's install program, which every image carries
+        // (roadmap M8.29): read for each machine as well.
+        assert!(
+            read.remove(atomos_programs::SETUP.name).is_some(),
+            "{:?}",
+            read.keys()
+        );
         let runs = registry.runs(config);
         read.into_keys()
             .map(|name| {
@@ -1891,6 +1934,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::TIME,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::SETUP,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];
@@ -2107,12 +2154,8 @@ mod tests {
             root: 2,
             system: atomos_engine::build::System {
                 image: vec![0; atomos_image::verity::BLOCK],
-                verity: atomos_image::verity::write(
-                    &[0; atomos_image::verity::BLOCK],
-                    [0; 32],
-                    [0; 16],
-                )
-                .expect("one block"),
+                verity: atomos_image::verity::write(&[0; atomos_image::verity::BLOCK], [0; 32])
+                    .expect("one block"),
                 version: "20261211T1200Z".to_owned(),
                 loader: b"MZ".to_vec(),
             },
@@ -2174,13 +2217,14 @@ mod tests {
         let (display, read) =
             crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
                 .expect("it reads");
+        let claimed = crate::reading::derived(&display, &read.config).expect("it claims");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &read.config);
         let said = format!(
             "{:?}",
             super::summary(
                 &display,
                 &named,
-                &read,
+                (&read, &claimed),
                 &built(),
                 std::path::Path::new("keys"),
                 &route,
@@ -2209,7 +2253,7 @@ mod tests {
             super::summary(
                 &display,
                 &named,
-                &read,
+                (&read, &claimed),
                 &answered,
                 std::path::Path::new("keys"),
                 &route,
@@ -2323,96 +2367,6 @@ mod tests {
                 "the configuration's vault opens by its tpm at boot, so the image carries it, \
                  and there is no vault to carry at "
             ),
-            "{said}"
-        );
-    }
-
-    /// A build binds its configuration to the machine it is
-    /// for -- by the sockets the configuration names, by a settings file,
-    /// or both -- and leaves the networks of an installed machine nobody
-    /// bound to its installer (Q-052, Q-119, `bound`). Technique:
-    /// partition -- nothing bound and no file; a file that binds the
-    /// network; a file that binds a network the image does not declare; a
-    /// file and the configuration binding one network both. Oracle: the
-    /// machine bound as the file says; each refusal names the file or the
-    /// rule, as `bound` documents.
-    #[test]
-    fn a_build_binds_by_a_settings_file_or_leaves_an_installed_machine_s_networks_to_its_installer()
-    {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-bound-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let file = directory.path().join("prober.atomos.yaml");
-        std::fs::write(&file, "target: vm\n").expect("a configuration");
-        atomos_config::recommended::write(&file).expect("its choices written");
-        let route = atomos_output::Output::new(false).route("Build gw");
-        let reading = crate::reading::Reading::on(&route);
-        let (_, mut read) =
-            crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)
-                .expect("it reads");
-        // An installed machine on one network, bound to a socket by
-        // `socket` -- its file's lines -- or by nothing.
-        let gw = |socket: &str| {
-            atomos_config::recommended::machine(
-                "networks:\n  - name: lan\n    internet: none\nname: gw\nmachines:\n  - name: gw\n    \
-                 instances: one\n",
-                "gw",
-                &format!(
-                    "networks:\n  - network: lan\n{socket}pools:\n  - name: data\n    disks: 1\n    \
-                     mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n"
-                ),
-            )
-            .expect("it assembles")
-        };
-        let settings = |name: &str, network: &str| {
-            let path = directory.path().join(format!("{name}.settings.yaml"));
-            std::fs::write(
-                &path,
-                format!(
-                    "hostname: gw\nnetworks:\n  - network: {network}\n    socket: \
-                     52:54:00:12:34:56\n    tagged: false\n"
-                ),
-            )
-            .expect("settings");
-            path
-        };
-
-        // Nothing bound, no file: the installer's to bind.
-        read.config = gw("");
-        super::bound("gw.yaml", &mut read, None).expect("the installer's");
-        assert!(read.config.machine.is_none(), "left to the installer");
-
-        // A file that binds it: the machine it names, on that socket.
-        let lan = settings("lan", "lan");
-        super::bound("gw.yaml", &mut read, Some(&lan)).expect("bound");
-        let machine = read.config.machine.as_ref().expect("bound");
-        assert_eq!(
-            (machine.hostname.as_str(), machine.bound.as_slice()),
-            ("gw", &["lan".to_owned()][..])
-        );
-
-        // A file that binds a network the image does not declare.
-        read.config = gw("");
-        let lab = settings("lab", "lab");
-        let said = format!(
-            "{:#}",
-            super::bound("gw.yaml", &mut read, Some(&lab)).expect_err("not declared")
-        );
-        assert!(
-            said.starts_with(&format!("gw.yaml for the machine in {}: ", lab.display()))
-                && said.contains("lab"),
-            "{said}"
-        );
-
-        // The configuration and the file binding one network both.
-        read.config = gw("    socket: a4:bb:6d:00:1f:01\n    tagged: false\n");
-        let said = format!(
-            "{:#}",
-            super::bound("gw.yaml", &mut read, Some(&lan)).expect_err("bound twice")
-        );
-        assert!(
-            said.contains("the network \"lan\" is bound here and in the settings"),
             "{said}"
         );
     }

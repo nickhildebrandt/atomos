@@ -164,7 +164,7 @@ pub(crate) fn updated_braked(
         (&fitted, &before),
         Size::Bytes512,
     );
-    let image = publishable(&second, &tested, None);
+    let image = publishable(&second, &tested, false);
     Updated {
         disk,
         second,
@@ -333,7 +333,7 @@ impl Updated {
         let (tested, built) =
             version_built_braked((&self.slotted, &at), added, (quiet, &version), braking);
         assert_eq!(built, version, "the version asked for");
-        (version, publishable(&at, &tested, None))
+        (version, publishable(&at, &tested, false))
     }
 
     /// `atomos publish` of the finished build at `image` to the machine

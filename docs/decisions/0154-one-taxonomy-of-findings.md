@@ -1,11 +1,14 @@
 # 0154 -- One taxonomy of findings: held until acknowledged, operational, information, refused
 
-**Date:** 2026-12-20 · **Status:** accepted 2026-12-20, by the owner's voice
+**Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20, by the owner's voice
 (22:38, 22:46, 23:06, 23:12 and 23:20, the finding taxonomy, R-121, Q4, the
 principle of acknowledgements and the dependency model's Q1); the kinds of
 each entry, the subjects and the stop's machinery the builder's, within
 them; built (roadmap M3.52), the operational findings in doctor and
-monitoring not yet (M3.113) · **Supersedes in part:**
+monitoring not yet (M3.113) · **Amended by:** the coordinator's brief of
+makeshiftcarriers (C1-07/08, 2026-12-25), read by the block mediumsetup on
+2026-12-26 -- `unbuilt-network-sockets` ended by a build given the settings
+until M8.2; the reading the builder's, for review · **Supersedes in part:**
 [0042](0042-the-warnings-catalogue.md)'s two flags, `acknowledgeable` and
 `weakens`, and its rule that only a weakening stops the build; the risk
 analysis's weighing of warnings (M3.30, Q-338's "a warning, or an
@@ -24,6 +27,17 @@ estimated · **Research:** atomos-coordination `research/finding-kinds.md` ·
 
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "A laptop
 that keeps data no hub pulls" became "a machine".
+
+> **Amended 2026-12-26** (the block mediumsetup, on the coordinator's
+> brief of makeshiftcarriers, C1-07/08; the reading the builder's, for
+> review): `unbuilt-network-sockets` stays operational, and its text below
+> -- "the installer's settings or `--settings` end it" -- holds for a build
+> given the settings until roadmap M8.2. `atomos install --settings` builds
+> with the settings it installs, so its network comes up; the settings the
+> project's medium carries, which atomos Setup writes onto the machine's
+> ESP, are read for no network until M8.2 renders the plan from them at
+> the start. The warning's page and text say so; the entry leaves the
+> catalogue with M8.2.
 
 ## Context
 
