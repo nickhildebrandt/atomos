@@ -178,10 +178,16 @@ begun less than six hours ago, which serves not even that release file
 file served, or an import begun a whole period ago and serving nothing --
 the file is lacking, not late, and the build is refused at once with that
 answer. A wait is asked again after 15 s, each pause twice the last, 30
-minutes in all, each said with its reason in the running step's line (an
+minutes in all, each said with its reason and the moment the wait ends by
+at the latest in the running step's line (an
 INFO line of the log, laid out with `--verbose`; a wait is no finding, so
 no catalogue warning), and refused after the bound with the last answer and how long it waited. A
 package of the import is not waited for: its release file was served first.
+The phases that can wait -- the release files' and the indexes' -- hold
+the whole 30 minutes besides their own limits wherever the build's record
+or lock list names a state, so that the wait, not a phase's limit, decides
+when a build gives up on snapshot.debian.org; a build that names none never
+waits, and keeps their own limits.
 Where a lock list's release file comes from the archive rather than from
 an import, no import served it first; a package that neither the archive's
 pool nor the import has is then refused at once rather than waited for --
