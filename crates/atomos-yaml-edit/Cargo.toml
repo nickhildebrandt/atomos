@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "atomos's own editor of a YAML file a person also edits (decision 0101): seven operations, each one replacement of a range of the text in the file's own style, laid out from atomos-yaml's events and proved by reading the result again, and every file of a change put in place together or none, through a journal sealed under a key of the user's own"
+description = "atomos's own editor of a YAML file a person also edits (decision 0101): seven operations and the canonical form a file is written anew in, each one replacement of a range of the text in the file's own style, laid out from atomos-yaml's events and proved by reading the result again, and every file of a change put in place together or none, through a journal sealed under a key of the user's own"
 
 [package.metadata.atomos]
 domain = "foundation"

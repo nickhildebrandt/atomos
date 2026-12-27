@@ -93,17 +93,6 @@ networks:
     internet: exposed
     vlan: 7
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-# The project admits no administrator, so it has no recovery key: a page's
-# machine its TPM opens has its unlock key escrowed nowhere.
-acknowledge:
-  - warning: unlock-key-without-escrow
-    digest: aee1c98040ab0a3e103d10a7e07459289ed9a6584dee48661384f02cc229adb9
-    because: the documentation's machines are examples, never installed
-
 # Each machine a page shows, once: its name is its host name.
 machines:
   - name: gw01
@@ -134,3 +123,14 @@ machines:
     instances: one
 time:
   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, gbg1.nts.netnod.se, bevtime1.metrologie.at, bevtime2.metrologie.at, time.cloudflare.com]  # four operators, three of them national time services, so an operator that lies is outvoted
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+# The project admits no administrator, so it has no recovery key: a page's
+# machine its TPM opens has its unlock key escrowed nowhere.
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: aee1c98040ab0a3e103d10a7e07459289ed9a6584dee48661384f02cc229adb9
+    because: the documentation's machines are examples, never installed

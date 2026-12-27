@@ -2468,11 +2468,19 @@ mod tests {
         // its uplink's card known by its slot, its LAN's by its address --
         // but for how versions reach it, which needs the administrator the
         // QEMU claim's vault admits and is nothing the preview reads.
-        let machine = include_str!("../data/machines/previewed/router.atomos.yaml")
+        let mut in_updates = false;
+        let machine: String = include_str!("../data/machines/previewed/router.atomos.yaml")
             .lines()
-            .filter(|line| !line.starts_with("updates:"))
-            .collect::<Vec<_>>()
-            .join("\n");
+            .filter(|line| {
+                if line.starts_with("updates:") {
+                    in_updates = true;
+                } else if !line.starts_with(' ') {
+                    in_updates = false;
+                }
+                !in_updates
+            })
+            .map(|line| format!("{line}\n"))
+            .collect();
         let router = || {
             let mut config = atomos_config::recommended::assembled(
                 atomos_config::project::FILE,
