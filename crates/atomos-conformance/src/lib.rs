@@ -78,7 +78,6 @@ mod flat;
 mod float_ranges;
 mod form;
 pub mod formal_models;
-pub mod formats;
 pub mod generated;
 mod generated_code;
 mod globals;
@@ -137,6 +136,7 @@ mod starters;
 pub mod surfaces;
 pub mod syntax;
 pub mod target_gates;
+pub mod technologies;
 pub mod technology_register;
 mod test_code;
 mod testing;
@@ -626,8 +626,8 @@ pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
     owners::RULE,
-    formats::OWNERS,
-    formats::FUZZ,
+    technologies::OWNERS,
+    technologies::FUZZ,
     starters::RULE,
     transient::RULE,
     kernel_files::RULE,
@@ -750,7 +750,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
     cryptography::fuzzing::FUZZING,
-    formats::versions::RULE,
+    technologies::versions::RULE,
     character_database::libraries::RULE,
     upstreams::WAYLAND_BACKEND,
     rule_ids::RULE,
@@ -1181,7 +1181,7 @@ mod tests {
         "C-FORM-3",
         "C-FORM-4",
         "C-OWNERS-1",
-        "C-FORMATS-1",
+        "C-TECHNOLOGIES-1",
         "C-FORMATS-2",
         "C-PROCESS-2",
         "C-PROCESS-3",

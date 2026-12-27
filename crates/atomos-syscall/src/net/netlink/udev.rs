@@ -824,6 +824,10 @@ mod tests {
 
     /// A datagram socket of the tests' own given udev's filter for `net`,
     /// as a socket of the group is, and one to send to it from.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests play udev's monitor through a datagram socket connected to the one they judge (ci/datagram-senders.tsv)"
+    )]
     fn restricted() -> (tempfile::TempDir, UnixDatagram, UnixDatagram) {
         let directory = tempfile::tempdir().expect("a directory");
         let reader = UnixDatagram::bind(directory.path().join("udev")).expect("bound");
