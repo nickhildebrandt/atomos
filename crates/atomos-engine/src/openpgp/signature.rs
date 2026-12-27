@@ -906,7 +906,7 @@ pub(super) mod tests {
         message.extend_from_slice(&body);
         message.extend_from_slice(&[0x04, 0xff]);
         message.extend_from_slice(&u32::try_from(body.len()).expect("short").to_be_bytes());
-        let digest = Sha2::Sha256.of(&message);
+        let digest = atomos_cryptography::digest::sha256(&message);
         body.extend_from_slice(&[0, 0]);
         body.extend_from_slice(&digest[..2]);
         let (r, s) = ed25519_signs(key, &digest);
