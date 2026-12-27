@@ -48,9 +48,10 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
-    CREDENTIAL, DEVICE_VAULT_MOUNT, DIRECTORY_UNIT, EARLY_SEALED, EARLY_UNIT, HANDED, KEYRING_UNIT,
-    MARK_ATTRIBUTES, MARK_INDEX, MARK_UNIT, OPEN_UNIT, OPENED, OPENED_DIRECTORY, SEAL_UNIT, SEALED,
-    SEALED_DIRECTORY, SEALED_IN_FULL, SEALING, STAGED, TO_SEAL, TO_SEAL_DIRECTORY, Unlock,
+    CREDENTIAL, DEVICE_VAULT_MOUNT, DIRECTORY_UNIT, EARLY_SEALED, EARLY_UNIT, HANDED, IMPORTED,
+    KEYRING_UNIT, MARK_ATTRIBUTES, MARK_INDEX, MARK_UNIT, OPEN_UNIT, OPENED, OPENED_DIRECTORY,
+    SEAL_UNIT, SEALED, SEALED_DIRECTORY, SEALED_IN_FULL, SEALING, STAGED, TO_SEAL,
+    TO_SEAL_DIRECTORY, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -225,11 +226,6 @@ const NOT_KEPT: &str = "none";
 /// The input the pool whose early key the early unit opens is under
 /// (Q-399), where the first pool is encrypted.
 const EARLY_POOL: &str = "early key of";
-
-/// The credential a hypervisor hands the passphrase over as (Q-120),
-/// which systemd imports from it at boot (SMBIOS type 11) and hands the
-/// keyring alone.
-const IMPORTED: &str = "atomos.vault";
 
 /// Where systemd's password agents read a question for a passphrase, and
 /// the keyring writes one: the one directory it may write to, beside the
