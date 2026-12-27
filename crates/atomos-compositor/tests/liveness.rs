@@ -28,7 +28,7 @@ use atomos_compositor::desktop::ANSWER_BOUND_US;
 use atomos_compositor::desktop::responsiveness::Outcome;
 use atomos_compositor::input::Event;
 use atomos_compositor::shell::HandedRole;
-use atomos_journal::Priority;
+use atomos_journal::{Priority, Recording};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
@@ -97,7 +97,9 @@ fn dialog_shown(world: &mut World, dialog: &mut Guest) -> Window {
 
 /// The close dialog's component, its window shown at once, and its
 /// `atomos_desktop_shell_v1`.
-fn close_dialog(world: &mut World) -> (Guest, Window, atomos_desktop_shell_v1::AtomosDesktopShellV1) {
+fn close_dialog(
+    world: &mut World,
+) -> (Guest, Window, atomos_desktop_shell_v1::AtomosDesktopShellV1) {
     let (mut guest, shell) = close_dialog_bound(world);
     let window = dialog_shown(world, &mut guest);
     (guest, window, shell)
@@ -367,7 +369,8 @@ fn an_app_that_answers_after_its_window_closed_is_named_by_who_it_is() {
 fn another_component_ends_nothing(world: &mut World, number: u32) {
     let mut panel = world.shell(ShellRole::Panel);
     world.as_guest(&mut panel, |world| {
-        let shell = world.bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
+        let shell = world
+            .bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
         shell.force_quit_window(number);
         world.until(|told| told.ended, "the panel ended");
     });
@@ -519,7 +522,12 @@ fn application_of(world: &mut World, process: OwnedFd, says: WindowSays<'_>) -> 
 fn unanswered(
     world: &mut World,
     app: &mut Guest,
-) -> (Guest, Window, atomos_desktop_shell_v1::AtomosDesktopShellV1, u32) {
+) -> (
+    Guest,
+    Window,
+    atomos_desktop_shell_v1::AtomosDesktopShellV1,
+    u32,
+) {
     let (mut dialog, dialog_window, shell) = close_dialog(world);
     let number = world
         .session
@@ -1023,7 +1031,8 @@ fn hidden_component(world: &mut World, role: ShellRole, process: Option<Arc<Owne
     let mut component = world.guest_on(near);
     world.as_guest(&mut component, |world| {
         let _seat = world.seat();
-        let _shell = world.bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
+        let _shell = world
+            .bind::<atomos_desktop_shell_v1::AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
         let _wm_base = world.bind::<xdg_wm_base::XdgWmBase>("xdg_wm_base", 6);
         world.pump();
     });
@@ -1337,9 +1346,11 @@ fn a_stalled_client_is_recorded_and_marked_from_the_same_wait() {
     );
     let _earlier = world.session.take_said();
     let mut lines = Vec::new();
-    world
-        .session
-        .say_said(&mut |priority, line: &str| lines.push((priority, line.to_owned())));
+    let mut detail = Recording::default();
+    world.session.say_said(
+        &mut |priority, line: &str| lines.push((priority, line.to_owned())),
+        &mut detail,
+    );
     assert_eq!(lines, []);
     assert_eq!(overdue(&mut world), [], "said to the journal, taken");
 }

@@ -94,9 +94,9 @@ use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Tex
 use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
+use atomos_wayland::alpha_modifier::{self, AlphaModifierState};
 use atomos_wayland::clients::connections::Holder;
 use atomos_wayland::clipboard_history::ClipboardHistoryState;
-use atomos_wayland::alpha_modifier::{self, AlphaModifierState};
 use atomos_wayland::compositor::{
     Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
     SurfaceState, buffer_size, layers, role, surface_tree, with_state,
@@ -2421,14 +2421,15 @@ fn refresh(
 /// pixel of four bytes the renderer samples, its colour rounded to them
 /// (Mutter's and wlroots' single-pixel buffers hold the same), and without
 /// alpha where its alpha is full, so that the scene takes it for opaque.
-/// `holding` is what its client's textures hold, kept up to date:
-/// `Ok(false)`, the buffer done with.
+/// `holding` is what its client's textures hold, kept up to date. The
+/// buffer is done with: nothing of it is sampled where it lies, and no byte
+/// of a client's memory is read, its colour told in the request.
 fn single_pixel(
     renderer: &mut Renderer,
     content: &mut Content,
     pixel: &SinglePixel,
     holding: &mut u64,
-) -> Result<bool, Refused> {
+) -> Result<Refreshed, Refused> {
     let colour = pixel.colour();
     let format = if colour.is_opaque() {
         Format::Xbgr8888
@@ -2445,7 +2446,10 @@ fn single_pixel(
         .saturating_sub(old)
         .saturating_add(uploaded_bytes(&texture));
     content.texture = Some(Rc::new(texture));
-    Ok(false)
+    Ok(Refreshed {
+        sampled: false,
+        read: 0,
+    })
 }
 
 /// Why a buffer was not shown.

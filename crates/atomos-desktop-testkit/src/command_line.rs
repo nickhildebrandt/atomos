@@ -264,7 +264,9 @@ pub fn unserved(line: &Program) -> Vec<String> {
             String::from_utf8_lossy(&refused.refusal.text())
         ),
     };
-    vec![format!("{word}, the switch the app's unit starts it with: {why}")]
+    vec![format!(
+        "{word}, the switch the app's unit starts it with: {why}"
+    )]
 }
 
 #[cfg(test)]

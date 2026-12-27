@@ -30,9 +30,9 @@
 
 use std::ffi::OsString;
 
-use atomos_arguments::{APP_SERVICE, 
-    Argument, Arity, Command, Example, Exit, FAILURE, Flag, Invocation, Kind, Operand, Program,
-    SUCCESS, USAGE,
+use atomos_arguments::{
+    APP_SERVICE, Argument, Arity, Command, Example, Exit, FAILURE, Flag, Invocation, Kind, Operand,
+    Program, SUCCESS, USAGE,
 };
 
 use crate::arguments::{Arguments, Target};

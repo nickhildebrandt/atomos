@@ -18,9 +18,9 @@
 //! read its words by once the desktop's own application library takes the
 //! hand-over to the one instance; until then GLib reads them.
 
-use atomos_arguments::{APP_SERVICE, 
-    Argument, Arity, Choice, Command, FAILURE, Flag, Invocation, Kind, Operand, Program, SUCCESS,
-    USAGE,
+use atomos_arguments::{
+    APP_SERVICE, Argument, Arity, Choice, Command, FAILURE, Flag, Invocation, Kind, Operand,
+    Program, SUCCESS, USAGE,
 };
 
 use crate::panel::{ALL, Panel};

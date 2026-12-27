@@ -59,9 +59,9 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_arguments::{APP_SERVICE, 
-    Argument, Arity, Command, Error, Example, Exit, FAILURE, Flag, Invocation, Kind, Operand,
-    Order, Program, SUCCESS, USAGE,
+use atomos_arguments::{
+    APP_SERVICE, Argument, Arity, Command, Error, Example, Exit, FAILURE, Flag, Invocation, Kind,
+    Operand, Order, Program, SUCCESS, USAGE,
 };
 
 /// The shell a command line runs through, upstream's.
