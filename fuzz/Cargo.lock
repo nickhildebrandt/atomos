@@ -514,6 +514,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-peer",
  "atomos-pki",
+ "atomos-printd-interface",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-replication",
@@ -1242,6 +1243,7 @@ dependencies = [
  "atomos-power",
  "atomos-pppoe",
  "atomos-printd",
+ "atomos-printd-interface",
  "atomos-protobuf",
  "atomos-publicsuffix",
  "atomos-pulseaudio",
@@ -1616,6 +1618,14 @@ dependencies = [
  "atomos-http-agent",
  "atomos-https",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-ipp-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-device-simulator",
 ]
 
 [[package]]
@@ -2514,6 +2524,7 @@ dependencies = [
  "atomos-journal",
  "atomos-mdns",
  "atomos-peer",
+ "atomos-printd-interface",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2522,6 +2533,10 @@ dependencies = [
  "hex",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-printd-interface"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-program-manifest"
@@ -3175,6 +3190,8 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-ip-address",
+ "atomos-ipp",
+ "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-json",
  "atomos-jsonpath",
