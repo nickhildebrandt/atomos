@@ -30,6 +30,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -836,7 +837,7 @@ pub(crate) struct KernelFiles {
     root: PathBuf,
 }
 
-/// What begins each file's part of [`KernelFiles::read`]'s answer: ASCII's
+/// What begins each file's part of [`KernelFiles::each_second`]'s answer: ASCII's
 /// record separator, which no file of the kernel's accounts writes, and `+`
 /// for a file there or `-` for one that is not.
 const RECORD: char = '\u{1e}';
@@ -850,48 +851,89 @@ impl KernelFiles {
     }
 
     /// The text of each of `paths`, in their order, `None` for one that is
-    /// not there: read in one login, so that the files are read together.
+    /// not there, `times` times a second apart by the machine's own clock:
+    /// in one login, so that a measurement of a start takes no login a
+    /// second from it, and the files of each round are read together.
     ///
     /// # Panics
     ///
     /// Where a path is none under `/proc` or `/sys` -- or holds `..`, or a
     /// letter but ASCII's letters and digits, `/`, `.`, `_`, `-` and `:` --
     /// or the login fails.
-    pub(crate) fn read(&self, paths: &[&str]) -> Vec<Option<String>> {
-        let script: String = paths
-            .iter()
-            .map(|path| {
-                assert!(
-                    is_a_kernel_file(path),
-                    "{path}: no file under /proc or /sys, all root reads before the claims are \
-                     told"
-                );
-                format!(
-                    "if [ -e '{path}' ]; then printf '\\036+\\n'; cat -- '{path}'; else printf \
-                     '\\036-\\n'; fi; "
-                )
-            })
+    pub(crate) fn each_second(&self, paths: &[&str], times: u32) -> Vec<Vec<Option<String>>> {
+        let said = self.said(&format!(
+            "for each in $(seq 1 {times}); do printf '\\035'; {}sleep 1; done",
+            reading(paths)
+        ));
+        let rounds: Vec<Vec<Option<String>>> = said
+            .split(ROUND)
+            .skip(1)
+            .map(|round| parts(paths, round))
             .collect();
-        let said = String::from_utf8_lossy(&output_as(
+        assert_eq!(
+            rounds.len(),
+            usize::try_from(times).expect("a count of rounds"),
+            "the kernel's files {paths:?} read in other rounds: {said}"
+        );
+        rounds
+    }
+
+    /// What root's login over the port said of `script`.
+    fn said(&self, script: &str) -> String {
+        String::from_utf8_lossy(&output_as(
             "root",
             self.port,
             &self.root,
-            &script,
+            script,
             Timeout::Scenario,
         ))
-        .into_owned();
-        let parts: Vec<Option<String>> = said
-            .split(RECORD)
-            .skip(1)
-            .map(|part| part.strip_prefix("+\n").map(str::to_owned))
-            .collect();
-        assert_eq!(
-            parts.len(),
-            paths.len(),
-            "the kernel's files {paths:?} read as other parts: {said}"
-        );
-        parts
+        .into_owned()
     }
+}
+
+/// What begins each round of [`KernelFiles::each_second`]'s answer: ASCII's
+/// group separator, which no file of the kernel's accounts writes.
+const ROUND: char = '\u{1d}';
+
+/// The script that prints each of `paths`, each part begun by [`RECORD`].
+///
+/// # Panics
+///
+/// Where a path is none under `/proc` or `/sys`, as [`is_a_kernel_file`]
+/// says.
+fn reading(paths: &[&str]) -> String {
+    paths.iter().fold(String::new(), |mut script, path| {
+        assert!(
+            is_a_kernel_file(path),
+            "{path}: no file under /proc or /sys, all root reads before the claims are told"
+        );
+        let _ = write!(
+            script,
+            "if [ -e '{path}' ]; then printf '\\036+\\n'; cat -- '{path}'; else printf \
+             '\\036-\\n'; fi; "
+        );
+        script
+    })
+}
+
+/// The text of each of `paths` in `said`, as [`reading`]'s script printed
+/// them.
+///
+/// # Panics
+///
+/// Where `said` holds another count of parts.
+fn parts(paths: &[&str], said: &str) -> Vec<Option<String>> {
+    let parts: Vec<Option<String>> = said
+        .split(RECORD)
+        .skip(1)
+        .map(|part| part.strip_prefix("+\n").map(str::to_owned))
+        .collect();
+    assert_eq!(
+        parts.len(),
+        paths.len(),
+        "the kernel's files {paths:?} read as other parts: {said}"
+    );
+    parts
 }
 
 /// Whether `path` names a file under `/proc` or `/sys` in letters a shell
@@ -1019,14 +1061,10 @@ pub(crate) fn over_its_start(
     ));
     let (desktop, samples) = std::thread::scope(|scope| {
         let sampling = scope.spawn(|| {
-            let began = Instant::now();
-            (1..=SAMPLED_FOR)
-                .map(|second| {
-                    let line = sample(&files.read(&SAMPLED));
-                    let next = began + Duration::from_secs(u64::from(second));
-                    std::thread::sleep(next.saturating_duration_since(Instant::now()));
-                    line
-                })
+            files
+                .each_second(&SAMPLED, SAMPLED_FOR)
+                .iter()
+                .map(|read| sample(read))
                 .collect::<Vec<String>>()
         });
         let summary = plain(

@@ -491,6 +491,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `host_keys` | project | Each single machine's host key, vouched for once | |
 | `revoked_host_keys` | project | Revoked on every machine at once | |
 | `passwords` | project | The one policy of the project's persons | |
+| `roles` | project | What the project's people may use, each declared once (Q-356) | |
 | `brake` | project | One brake on every administrator's acts | |
 | `allowances` | project | A name the threat feeds never block is a judgement of the name, the networks it is for the project's (L4) | |
 | `time` | project | Whose clocks every machine trusts | |
