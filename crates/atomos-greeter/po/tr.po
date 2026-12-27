@@ -33,15 +33,6 @@ msgstr "Üzgünüz ama işe yaramadı. Lütfen yeniden deneyin."
 msgid "Login Window"
 msgstr "Oturum Açma Penceresi"
 
-msgid "Accessibility"
-msgstr "Erişilebilirlik"
-
-msgid "Large Text"
-msgstr "Büyük Yazı"
-
-msgid "High Contrast"
-msgstr "Yüksek Karşıtlık"
-
 msgid "Power Off"
 msgstr "Gücü Kapat"
 
