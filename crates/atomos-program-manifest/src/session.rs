@@ -144,13 +144,6 @@ pub const SESSION_DESKTOP: Variable = match Variable::new("XDG_SESSION_DESKTOP")
     Err(_) => panic!("XDG_SESSION_DESKTOP is a variable a unit sets"),
 };
 
-/// glibc's tunables (`ld.so(8)`), by which a person's session's units hold
-/// its allocator's first threshold for serving by mmap(2).
-pub const GLIBC_TUNABLES: Variable = match Variable::new("GLIBC_TUNABLES") {
-    Ok(variable) => variable,
-    Err(_) => panic!("GLIBC_TUNABLES is a variable a unit sets"),
-};
-
 /// Where a program finds the compiled settings schemas
 /// (`g_settings_schema_source_get_default`): the kit's beside Debian's.
 pub const SCHEMA_DIRECTORY: Variable = match Variable::new("GSETTINGS_SCHEMA_DIR") {

@@ -1171,7 +1171,16 @@ failure by her service manager, and stays closed until it is opened again,
 then running for the compositor that serves anew -- and a boot made to break
 what the machine claims. The console held against her processes, and the
 session ended with its holder, is another,
-`a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends`. In that login it holds the desktop's memory to its budgets
+`a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends`.
+What the compositor holds of the apps it served is a fourth,
+`a_desktop_session_s_compositor_holds_nothing_of_apps_opened_and_closed_twenty_times`
+(REQ-COMPOSITOR-10, REQ-COMPOSITOR-11, roadmap M22.636): every app opened
+and closed twenty times, the compositor's resident memory growing by at
+most 256 KiB a round over the rounds after the first, by the slope of its
+readings, and none of it in transparent huge pages, each reading printed
+under `READ memory`; four rounds more, each keeping one more app open, its
+buffers held, fail the same judgement. In the second login of the first of these
+tests it holds the desktop's memory to its budgets
 (`crates/atomos-cli/tests/fixtures/desktop/memory-budgets.tsv`, rulebook
 R22.7 and R22.9; [measurement
 0186](../measurements/0186-the-desktop-apps-memory.md)): with the session
