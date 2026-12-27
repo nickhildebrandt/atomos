@@ -4782,6 +4782,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-directories",
  "atomos-error",
+ "atomos-json",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4790,7 +4791,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
