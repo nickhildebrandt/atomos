@@ -547,7 +547,8 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
         &vault,
         None,
     )
-    .expect("made");
+    .expect("made")
+    .0;
     let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, Periods::Shipped);
     assert!(said.is_empty(), "{said:?}");
     let first = kept
@@ -662,7 +663,8 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
         &vault,
         None,
     )
-    .expect("made");
+    .expect("made")
+    .0;
     let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, Periods::Shipped);
     assert!(said.is_empty(), "{said:?}");
     let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
