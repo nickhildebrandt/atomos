@@ -142,3 +142,10 @@ ImportCredential=
 # card's primary node; the session's compositor is handed it by logind.
 # Changes here are replaced on the next build; change the configuration instead.
 SUBSYSTEM=="drm", KERNEL=="card[0-9]*", TAG-="uaccess"
+== /etc/udev/rules.d/72-atomos-undriven-graphics.rules  file, 0644, 0:0
+# Written by atomos: decision 0407: no driver takes an NVIDIA card, whose
+# graphics function the kernel's runtime power management lets sleep.
+# Changes here are replaced on the next build; change the configuration instead.
+# The card the firmware booted on keeps the console's framebuffer and stays on.
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x0300*", ATTR{boot_vga}=="0", ATTR{power/control}="auto"
+ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10de", ATTR{class}=="0x03*", ATTR{class}!="0x0300*", ATTR{power/control}="auto"

@@ -14,6 +14,8 @@ by their median's confidence sequence in place of rule 45's sign test;
 [0414](0414-one-system-for-testing-measuring-and-debugging.md): the claims
 answered by atomos-testd, the program's copy onto a machine of atomos's and
 its SSH controller gone with the block labagent
+· **Amended by:** [0407](0407-no-nvidia-graphics-in-atomos-1-0.md)
+(2026-12-27: the claim `undriven-graphics`)
 
 > **Amended 2026-12-29** (block laptopzfs): the claims `seal-opening`
 > and `restore-rate`, what only the test laptop can show of its TPM's
@@ -233,6 +235,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `app-memory` | the session's renderer first, by `renderer`: a machine with no GPU, or one whose render engine the `gpu` claim's reader does not know, leaves it unmet, a session in software on one with a GPU or a renderer not proven makes it invalid; then each kit app alone and without a document, none of the person's running, started by its unit in her manager on its private socket, cold after the page cache dropped and warm; once its own process ran work on the GPU's render engine and its unit settled, the proportional set size of the unit's processes held to the harness's budgets by rule 45's judgement of the median -- its 99 % confidence sequence after each start, the most starts undecided judged by their median and said so (amended 2026-12-28, decision 0343's amendment) -- a start during a memory stall taken again; an app drawn in software fails | R22.9, R16.3, R22.7, R20.1, M0.142, ESC-2, measurement 0396 |
 | `idle-memory` | what the desktop holds at rest: every process's proportional set size from its `smaps_rollup`, read once the session's compositor has run five minutes, the harness's own control group apart; the logins' and the system's parts, the anonymous memory in transparent huge pages, the ten largest processes, the app units that ran in a login -- the owner's measure is of a desktop with none, logged in to afresh and rested five minutes (roadmap M22.424) --, and `free`'s in use, the page cache and the kernel's allocations beside. Recorded for the trend until GNOME's figure on the same machine is measured the same way, the owner's bound (added 2026-12-25, block idlememory, [measurement 0389](../measurements/0389-the-idle-desktop-s-memory-against-gnome-s.md)) | M22.424, M22.32 |
 | `storm` | each storm four transient units in `workload.slice`, each the harness's own fork bomb -- a tree of processes each starting two of itself and ending, at once again where the kernel refuses one, as the exhaustion claim's shell bomb does, the shipped image carrying no shell -- for `--seconds` (50), and every 5 s the base's start as `exhaustion:fork_bomb`'s `spawns` asks it, `systemd-run --wait --collect` of `true` into `base-agent.slice`, timed from asked to returned; the bombs stopped, 10 s of rest, `--cycles` storms (6); the starts past 2 s and past 5 s, those that never began, the median and the longest, and the storms with a start past 2 s, recorded and held to no bound yet; never on a machine read under `--root`, and a bomb's word outside `workload.slice` starts nothing | M4.222, 0152 |
+| `undriven-graphics` | every PCI function of every NVIDIA card, which no driver takes (decision 0407): no driver bound to its graphics function, every function's runtime power management suspended, and the card in D3cold where its port has ACPI power resources, with its port's power state and the port's ACPI real power state said; a machine with no NVIDIA card but the one the firmware booted on leaves it unmet; its breaker the kernel's default `on` left in `power/control` | 0407, M22.666 |
 | `seal-opening` | this start's opening of what the TPM seals, read from this boot's journal alone, the TPM asked nothing: the unit that opens the SSH host key before `sysinit.target`, from systemd's message that it is starting to the one that its start job is done or it failed, and the TPM Software Stack's lines of its process, until its next start, that a session was refused for a PCR measured while it was open (`TPM_RC_PCR_CHANGED`, 0x128), each a session started again; IMA's measurements of the start and how many are kernel modules', and the Secure Boot state; what was not read is said. The vault's openers are not read: the keyring's start is no word that the vault opened, and a passphrase waits on a person. Recorded, run once after each start; an opening that failed or never ended fails it, a start with none is unmet (added 2026-12-29, laptopzfs) | 0065, M8.30, M20.4 |
 | `restore-rate` | one scratch file of the harness's own in `/srv/work`, made new and never one there before: a mebibyte of `SplitMix64`, drawn once and each of its pages numbered, so that neither compression nor deduplication makes it smaller, written a mebibyte at a time for `--seconds` (30) or `--samples` mebibytes (16,384), never past what leaves a fifth of the file system free, synced, read back whole past the page cache (`O_DIRECT`; ZFS's ARC answers it from OpenZFS 2.3 on only, which the claim does not ask), removed by its name, and nothing removed where it could not be made; the time a gibibyte takes each way, recorded; a file left by a run cut short is said, never removed (added 2026-12-29, laptopzfs) | 0054, M19.4 |
 | `reboot` (controller) | the machine reboots into the same image, its host key unchanged (StrictHostKeyChecking against the key known before), the reason logged in its journal first; files of `/run` named with `--restore` put back after | decisions 0033 and 0065 (the host key sealed to the TPM), M22.33 |
@@ -1259,6 +1262,40 @@ waiting on one source before the other; both are bounded by the same 10 s,
 and a session where neither says the device taken within it is the error
 that says so: no compositor said it took the node within the bound, the
 claim unmet.
+## Amended 2026-12-27: an NVIDIA card no driver takes sleeps
+
+atomos 1.0 drives no NVIDIA card ([decision
+0407](0407-no-nvidia-graphics-in-atomos-1-0.md), D-20261227-1051): the
+kernel refuses nouveau and nova, and a udev rule of every machine sets the
+card's graphics function's `power/control` to `auto`, so that the kernel's
+runtime power management lets the function no driver is bound to sleep and
+the port above it go to D3cold, where the firmware gives the port the ACPI
+power resources `_PR0` and `_PR3`.
+
+- **`undriven-graphics` asks it of the machine** (roadmap M22.666): every
+  PCI function of every NVIDIA card, read by atomos-hardware's one reader
+  of the graphics cards -- the driver bound, `power/control`,
+  `power/runtime_status` -- and the card's `power_state` with its port's
+  and the port's ACPI `real_power_state`. It holds when no driver is
+  bound to a graphics function, every function is suspended and every card
+  whose port has ACPI power resources reads D3cold -- a port without them,
+  a desktop tower's slot, cannot cut its card's power, which the claim says
+  and does not ask; a machine with no NVIDIA card but the one the firmware
+  booted on (`boot_vga`, which keeps the console's framebuffer and which
+  the rule leaves on) leaves it unmet. Measured:
+  `awake-functions` (the headline), `functions` and `cards-cut`.
+- **Its breaker is the rule undone:** the kernel's own default `on` in
+  `power/control`, which keeps every function active; the claim fails
+  naming each function and the card's state.
+- **No machine of the lab has an NVIDIA card yet.** QEMU gives no device a
+  vendor of 0x10de but a host's own card passed through, so the claim is
+  proven on sysfs trees laid out as the kernel writes them until a laptop
+  with one is at hand. What QEMU can show is claimed there: the rule's
+  file on every image a test boots
+  (`hardening:graphics_device/nvidia_left_to_sleep`), and udev reading it
+  without a fault while leaving the machine's own card as the kernel has
+  it in the desktop machine's QEMU test (`udevadm verify`, `udevadm
+  test`).
 
 ## Amended 2026-12-29: a clickpad's clicks
 
