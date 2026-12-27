@@ -41,17 +41,8 @@ msgstr "ਨੈੱਟਵਰਕ"
 msgid "Control how you connect to the Internet"
 msgstr "ਕੰਟਰੋਲ ਕਰੋ ਕਿ ਇੰਟਰਨੈੱਟ ਨਾਲ ਤੁਸੀਂ ਕਿਵੇਂ ਕਨੈਕਟ ਹੋ"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "ਨੈੱਟਵਰਕ;ਨੈਟਵਰਕ;ਆਈਪੀ;ਲੈਨ;ਬਰਾਡਬੈਂਡ;ਮਾਡਮ;ਬਲੂਟੁੱਥ;ਬਲੁਟੁੱਥ;ਵੀਪੀਐਨ;ਪਰੌਕਸੀ;ਪਰਾਕਸੀ;ਵੈਨ;ਮੌਡਮ;ਡੀਐਨਐਸ;"
-
-msgid "Bluetooth"
-msgstr "ਬਲੂਟੁੱਥ"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "ਬਲੂਟੁੱਥ ਡਿਵਾਈਸ ਨੂੰ ਚਾਲੂ ਤੇ ਬੰਦ ਕਰੋ ਅਤੇ ਆਪਣੇ ਡਿਵਾਈਸਾਂ ਨਾਲ ਕਨੈਕਟ ਕਰੋ"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "ਸਾਂਝਾ ਕਰਨਾ;ਸਾਂਝਾ;ਸ਼ੇਅਰਿੰਗ;ਬਲਿਊਟੂੱਥ;ਬਲੂਟੁੱਥ;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "ਨੈੱਟਵਰਕ;ਨੈਟਵਰਕ;ਆਈਪੀ;ਲੈਨ;ਬਰਾਡਬੈਂਡ;ਮਾਡਮ;ਵੀਪੀਐਨ;ਪਰੌਕਸੀ;ਪਰਾਕਸੀ;ਵੈਨ;ਮੌਡਮ;ਡੀਐਨਐਸ;"
 
 msgid "Displays"
 msgstr "ਡਿਸਪਲੇਅ"
@@ -68,8 +59,8 @@ msgstr "ਸਾਊਂਡ"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ਸਾਊਂਡ ਲੈਵਲ, ਇਨਪੁੱਟ, ਆਉਟਪੁੱਟ ਅਤੇ ਚੇਤਾਵਨੀ ਸਾਊਂਡ ਬਦਲੋ"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "ਕਾਰਡ;ਮਾਈਕਰੋਫੋਨ;ਵਾਲੀਅਮ;ਫੇਡ;ਆਵਾਜ਼;ਬੈਲਨਸ;ਬਲਿਊਟੁੱਥ;ਹੈੱਡਸੈੱਟ;ਆਡੀਓ;ਆਉਟਪੁੱਟ;ਇੰਪੁੱਟ;ਇਨਪੁੱਟ;ਬਲੁਟੁੱਥ;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "ਕਾਰਡ;ਮਾਈਕਰੋਫੋਨ;ਵਾਲੀਅਮ;ਫੇਡ;ਆਵਾਜ਼;ਬੈਲਨਸ;ਹੈੱਡਸੈੱਟ;ਆਡੀਓ;ਆਉਟਪੁੱਟ;ਇੰਪੁੱਟ;ਇਨਪੁੱਟ;"
 
 msgid "Power"
 msgstr "ਪਾਵਰ"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "ਨਾਂ(_N)"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "ਕੋਈ ਬਲੂਟੁੱਥ ਨਹੀਂ ਲੱਭਾ"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "ਬਲੂਟੁੱਥ ਵਰਤਣ ਲਈ ਡੌਂਗਲ ਲਾਓ"
-
-msgid "Bluetooth Turned Off"
-msgstr "ਬਲੂਟੁੱਥ ਬੰਦ ਹੈ"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "ਡਿਵਾਈਸ"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

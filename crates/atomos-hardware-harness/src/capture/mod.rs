@@ -33,11 +33,10 @@
 //! The topics, each a module: [`firmware`], [`display`], [`frames`],
 //! [`input`] and [`power`] (tier 1), [`kms`] and [`suspend`] (tier 2), and
 //! [`gestures`] (tier 3, a person at the machine); [`tpm`], [`variables`],
-//! [`sound`], [`camera`], [`wifi`], [`bluetooth`] and [`devices`] (tier 2's
-//! #13 to #19, 2026-12-23); [`kdf`], M19.28's key derivation timed.
+//! [`sound`], [`camera`], [`wifi`] and [`devices`] (tier 2's #13 to #17 and
+//! #19, 2026-12-23); [`kdf`], M19.28's key derivation timed.
 
 pub mod archive;
-pub mod bluetooth;
 pub mod camera;
 pub mod devices;
 pub mod display;
@@ -107,8 +106,6 @@ pub enum Topic {
     Camera,
     /// The Wi-Fi radios' capabilities.
     Wifi,
-    /// The Bluetooth adapters.
-    Bluetooth,
     /// The PCI and USB trees.
     Devices,
     /// Argon2id's time.
@@ -117,7 +114,7 @@ pub enum Topic {
 
 impl Topic {
     /// Every topic, in the order `list` says them.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 15] = [
         Self::Firmware,
         Self::Display,
         Self::Frames,
@@ -131,7 +128,6 @@ impl Topic {
         Self::Sound,
         Self::Camera,
         Self::Wifi,
-        Self::Bluetooth,
         Self::Devices,
         Self::Kdf,
     ];
@@ -153,7 +149,6 @@ impl Topic {
             Self::Sound => "sound",
             Self::Camera => "camera",
             Self::Wifi => "wifi",
-            Self::Bluetooth => "bluetooth",
             Self::Devices => "devices",
             Self::Kdf => "kdf",
         }
@@ -310,7 +305,6 @@ fn recorded(
         Topic::Sound => sound::captured(machine),
         Topic::Camera => camera::captured(machine),
         Topic::Wifi => wifi::captured(machine, &check),
-        Topic::Bluetooth => bluetooth::captured(machine),
         Topic::Devices => devices::captured(machine),
         Topic::Kdf => kdf::captured(machine),
     };
@@ -896,7 +890,6 @@ mod tests {
                 "sound",
                 "camera",
                 "wifi",
-                "bluetooth",
                 "devices",
                 "kdf"
             ]
@@ -912,7 +905,7 @@ mod tests {
         assert_eq!(
             "weather".parse::<Topic>().map_err(|error| error.to_string()),
             Err(
-                "no capture is called \"weather\" (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
+                "no capture is called \"weather\" (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, devices or kdf)"
                     .to_owned()
             )
         );
@@ -1108,8 +1101,8 @@ mod tests {
 
     #[test]
     fn a_member_whose_name_holds_an_identifier_is_withheld_without_its_name() {
-        // A Bluetooth mouse's battery is named for its address: the member
-        // is withheld, its name not said, and the rest written.
+        // An input device's battery is named for the device's unique id:
+        // the member is withheld, its name not said, and the rest written.
         let directory = tempfile::tempdir().expect("a directory");
         let machine = laid_out(
             directory.path(),
@@ -1404,7 +1397,6 @@ mod tests {
             (Topic::Sound, "the machine has no sound card"),
             (Topic::Camera, "the machine has no V4L2 node"),
             (Topic::Wifi, "the machine has no Wi-Fi radio"),
-            (Topic::Bluetooth, "the machine has no Bluetooth adapter"),
         ] {
             let record = run(topic, &machine, &Settings::default());
             assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
@@ -1623,8 +1615,8 @@ mod tests {
             let check = Check::of(&identifiers).expect("searchable");
             let mut archive = Archive::default();
             for (index, (named, pieces)) in members.iter().enumerate() {
-                // A name holds the host name, as a Bluetooth battery's holds
-                // its address, where it is drawn so.
+                // A name holds the host name, as an input device's battery's
+                // holds its unique id, where it is drawn so.
                 let name = if *named { format!("m{index}-LAPTOP") } else { format!("m{index}") };
                 archive.put(name, member_of(pieces, &written));
             }

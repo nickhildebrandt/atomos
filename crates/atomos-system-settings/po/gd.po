@@ -45,17 +45,8 @@ msgid "Control how you connect to the Internet"
 msgstr "Stiùirich an dòigh a cheanglas tu ris an eadar-lìon"
 
 #, fuzzy
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;lìonra,uèirleas,progsaidh;bann-leathann;drochaid;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Cuir Bluetooth air is dheth is ceangail na h-uidheaman agad ris"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;co-roinn;co-roinneadh;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;Wireless;Wi-Fi;Wifi;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;lìonra,uèirleas,progsaidh;bann-leathann;drochaid;"
 
 msgid "Displays"
 msgstr "Uidheaman-taisbeanaidh"
@@ -73,8 +64,8 @@ msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Atharraich ìre na fuaime, fuaimean ion-chuir, às-chuir is chaismeachdan"
 
 #, fuzzy
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Cairt;Micreofon;Àirde na fuaime;Crìonadh;Cothrom;Bluetooth;Headset;Fuaim;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Cairt;Micreofon;Àirde na fuaime;Crìonadh;Cothrom;Headset;Fuaim;"
 
 msgid "Power"
 msgstr "Cumhachd"
@@ -423,32 +414,6 @@ msgid "_Name"
 msgstr "Ai_nm"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Cha deach Bluetooth a lorg"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr ""
-
-msgid "Bluetooth Turned Off"
-msgstr "Tha Bluetooth dheth"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Innleadan"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
