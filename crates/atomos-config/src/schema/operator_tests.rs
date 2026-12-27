@@ -202,9 +202,11 @@ pub struct Test {
     /// moment it is asked: a duration in whole seconds, `30d`.
     #[serde(default)]
     pub valid_for: Option<Spanned<Duration>>,
-    /// The identifier a `journal` line carries in its `MESSAGE_ID` field:
-    /// 128 bits, as 32 hexadecimal digits in lower case, as systemd's
-    /// catalogue writes them.
+    /// The identifier of the message a `journal` line is an instance of --
+    /// by its `MESSAGE_ID` field, or, for a message of atomos's catalogue,
+    /// by the name a program of atomos's wrote at the head of its text
+    /// (`atomos_journal::identity`): 128 bits, as 32 hexadecimal digits in
+    /// lower case, as systemd's catalogue writes them.
     #[serde(default)]
     pub message_id: Option<Spanned<String>>,
     /// The severity a `journal` line is at, or more severe -- RFC 5424's

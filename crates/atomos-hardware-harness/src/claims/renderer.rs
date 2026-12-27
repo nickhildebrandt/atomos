@@ -5,8 +5,10 @@
 //! (roadmap M22.285, measurement 0237; the rulebook's R22.57).
 //!
 //! The compositor says at its start how it draws, as entries of the
-//! journal's catalogue (decision 0256), found by their `MESSAGE_ID`, never
-//! by their prose: `compositor-draws-on-the-gpu` where it made its renderer
+//! journal's catalogue (decision 0256), found by their identity -- their
+//! `MESSAGE_ID`, or their message's name at the head of a text on a
+//! stream, as `atomos_journal::identity` judges every entry --, never by
+//! their prose: `compositor-draws-on-the-gpu` where it made its renderer
 //! on a GPU's own driver, the node it draws on in its field
 //! `ATOMOS_COMPOSITOR_NODE` -- `/dev/dri/renderD<n>` where that is the
 //! render node --, `compositor-render-node-failed` where the render node
@@ -40,6 +42,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_journal::identity;
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_FAILED, NODE,
@@ -112,8 +115,11 @@ pub struct Said {
     pub pid: u32,
     /// The identifier of the catalogue's message it is an instance of,
     /// `MESSAGE_ID`, as the journal writes it; none for a line a library
-    /// wrote, as Mesa's.
+    /// wrote, as Mesa's, and for one said as text on a stream.
     pub message: Option<String>,
+    /// The program that said it, `SYSLOG_IDENTIFIER`, by which a text on a
+    /// stream names its message ([`atomos_journal::identity`]).
+    pub identifier: Option<String>,
     /// The DRM node it names in its field [`NODE`], where it names one.
     pub node: Option<String>,
     /// Its text, `MESSAGE`.
@@ -121,9 +127,19 @@ pub struct Said {
 }
 
 impl Said {
-    /// Whether it is an instance of `message`.
+    /// It as the journal's one judge of an entry's identity reads it.
+    fn read(&self) -> identity::Read<'_> {
+        identity::Read {
+            id: self.message.as_deref(),
+            identifier: self.identifier.as_deref(),
+            text: &self.text,
+        }
+    }
+
+    /// Whether it is an instance of `message`, by its field or its text
+    /// ([`atomos_journal::identity`]).
     fn is(&self, message: &Message) -> bool {
-        self.message.as_deref() == Some(message.id().as_str())
+        identity::is(&self.read(), message)
     }
 }
 
@@ -211,6 +227,7 @@ pub fn read(
                     Said {
                         pid,
                         message: text("MESSAGE_ID"),
+                        identifier: text("SYSLOG_IDENTIFIER"),
                         node: text(NODE.word()),
                         text: text("MESSAGE").unwrap_or_default(),
                     },
@@ -270,7 +287,8 @@ pub fn judged(pids: &[u32], read: &Read) -> Record {
             continue;
         };
         let (pid, text) = (said.pid, &said.text);
-        if said.message.is_none() && text.to_lowercase().contains(SHADER_CACHE) {
+        if identity::identity(&said.read()).is_none() && text.to_lowercase().contains(SHADER_CACHE)
+        {
             cached += 1;
             evidence.push(format!("process {pid} said: {text}"));
             continue;
@@ -463,6 +481,7 @@ mod tests {
         Said {
             pid,
             message: message.map(Message::id),
+            identifier: None,
             node: node.map(str::to_owned),
             text: text.to_owned(),
         }
@@ -648,6 +667,7 @@ mod tests {
                     Said {
                         pid,
                         message: text("MESSAGE_ID"),
+                        identifier: text("SYSLOG_IDENTIFIER"),
                         node: text(NODE.word()),
                         text: text("MESSAGE")?,
                     },
@@ -784,6 +804,7 @@ mod tests {
                     .map(|(pid, message, node, text)| Said {
                         pid,
                         message: messages[message].map(Message::id),
+                        identifier: None,
                         node,
                         text,
                     })
