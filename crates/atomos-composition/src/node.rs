@@ -396,11 +396,16 @@ pub enum Family {
     Wireplumber,
     /// GStreamer's elements.
     Gst,
+    /// gettext's message catalogues, by their text domains: what
+    /// `bindtextdomain(3)` finds as `<locale>/<category>/<domain>.mo` below
+    /// the locale directory, in any language (planreconcile: the Clocks'
+    /// place names are libgweather's domain).
+    Gettext,
 }
 
 impl Family {
     /// Every family, once.
-    pub const EVERY: [Self; 14] = [
+    pub const EVERY: [Self; 15] = [
         Self::Pam,
         Self::Nss,
         Self::Gconv,
@@ -415,6 +420,7 @@ impl Family {
         Self::Pipewire,
         Self::Wireplumber,
         Self::Gst,
+        Self::Gettext,
     ];
 
     /// The word a file writes the family with.
@@ -435,6 +441,7 @@ impl Family {
             Self::Pipewire => "pipewire",
             Self::Wireplumber => "wireplumber",
             Self::Gst => "gst",
+            Self::Gettext => "gettext",
         }
     }
 }
@@ -500,10 +507,12 @@ impl PluginRole {
     }
 }
 
-/// A feature a program's `.note.dlopen` names: `systemd:tpm2`.
+/// A feature a program's `.note.dlopen` names: `systemd:tpm`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Feature {
-    /// Whose feature: the note's owner.
+    /// Whose feature: the upstream project whose release ships the noted
+    /// library (`systemd`), never the name of a package or a recipe, so
+    /// that one split or renamed keeps owning it.
     pub owner: String,
     /// The feature's name.
     pub name: String,
@@ -1292,7 +1301,8 @@ mod tests {
                 "spa",
                 "pipewire",
                 "wireplumber",
-                "gst"
+                "gst",
+                "gettext"
             ]
         );
     }
