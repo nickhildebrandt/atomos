@@ -31,10 +31,10 @@
 
 use std::time::Duration;
 
-use atomos_test_record::Status;
 use serde_json::{Map, Value};
 
-use crate::{Case, Error, MOST_CASES, added, milliseconds};
+use super::{Case, Error, MOST_CASES, added, milliseconds};
+use crate::Status;
 
 /// The cases of the CTRF report `document`.
 ///
@@ -43,7 +43,7 @@ use crate::{Case, Error, MOST_CASES, added, milliseconds};
 /// [`Error`]: what the crate refuses of every report; JSON that is not
 /// read; a field the reader takes, missing or of another type.
 pub fn read(document: &[u8]) -> Result<Vec<Case>, Error> {
-    cases(crate::text(document)?)
+    cases(super::text(document)?)
 }
 
 /// The cases of the CTRF report `text`, checked as text.
@@ -179,10 +179,9 @@ fn version(text: &str) -> bool {
 mod tests {
     use std::time::Duration;
 
-    use atomos_test_record::Status;
-
     use super::{read, version};
-    use crate::{Case, Error, MOST_CASES};
+    use crate::Status;
+    use crate::suite::{Case, Error, MOST_CASES};
 
     /// A CTRF report of `tests`, each a JSON object's text.
     fn report(tests: &[&str]) -> String {

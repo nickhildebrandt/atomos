@@ -83,7 +83,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-xml` | the one XML reader of atomos | `atomos-yaml`; `quick-xml`, `thiserror` |
 | `atomos-yaml` | atomos's own YAML reader, the subset every configuration is written in | `serde`, `thiserror` |
 | `atomos-terminal-text` | another's text escaped for a terminal, and its columns (REQ-OUT-1 to 3) | nothing |
-| `atomos-test-record` | the one record of a claim's verdict for every runner, its vocabulary and every form it is written in, which the driver reads the hardware harness's lines and a QEMU test's evidence by (decisions 0263 and 0277 §6, amended 2026-12-26) | `atomos-namespace`, `atomos-yaml`; `jiff`, `serde`, `serde_json` |
+| `atomos-test-record` | the one record of a claim's verdict for every runner, its vocabulary and every form it is written in, which the driver reads the hardware harness's lines and a QEMU test's evidence by (decisions 0263 and 0277 §6, amended 2026-12-26) | `atomos-namespace`, `atomos-xml`, `atomos-yaml`; `jiff`, `serde`, `serde_json`, `thiserror` |
 | `atomos-manual-build` | the manual, the desktop's tree, the website and the oracles' packages, which link the product: today's `manual`, `desktop`, `site` and `oracles` | as `atomos-xtask` did |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*

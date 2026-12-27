@@ -33,7 +33,7 @@
 //!   case. A suite's own `time` is not read.
 //!
 //! The document is read under [`BOUNDS`]: its bytes the crate's
-//! [`LONGEST`](crate::LONGEST), elements nested at most 64 deep, at most
+//! [`LONGEST`](super::LONGEST), elements nested at most 64 deep, at most
 //! sixteen elements a case on average, an element of at most 64
 //! attributes, 16 namespace declarations in scope, and the text of an
 //! element -- a suite's captured output among them -- as long as the
@@ -41,19 +41,19 @@
 
 use std::time::Duration;
 
-use atomos_test_record::Status;
 use atomos_xml::{Bounds, Element, Spaces};
 
-use crate::{Case, Error, MOST_CASES, abridged, added};
+use super::{Case, Error, MOST_CASES, abridged, added};
+use crate::Status;
 
 /// The bounds a JUnit report is read under.
 pub const BOUNDS: Bounds = Bounds {
-    bytes: crate::LONGEST,
+    bytes: super::LONGEST,
     depth: 64,
     elements: 16 * MOST_CASES,
     attributes: 64,
     declarations: 16,
-    text: crate::LONGEST,
+    text: super::LONGEST,
 };
 
 /// The namespaces the reader tells apart: JUnit's elements are in none,
@@ -83,7 +83,7 @@ impl Spaces for Space {
 /// read; a root that is not JUnit's; a case without its name, or whose
 /// time is no number of seconds.
 pub fn read(document: &[u8]) -> Result<Vec<Case>, Error> {
-    cases(crate::text(document)?)
+    cases(super::text(document)?)
 }
 
 /// The cases of the JUnit report `text`, checked as text.
@@ -219,10 +219,9 @@ fn seconds(time: &str) -> Option<Duration> {
 mod tests {
     use std::time::Duration;
 
-    use atomos_test_record::Status;
-
     use super::{read, seconds};
-    use crate::{Case, Error, MOST_CASES};
+    use crate::Status;
+    use crate::suite::{Case, Error, MOST_CASES};
 
     /// A case of `name` with `outcome`, `message` and no duration.
     fn case(name: &str, outcome: Status, message: &str) -> Case {

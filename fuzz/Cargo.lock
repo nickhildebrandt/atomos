@@ -2576,11 +2576,6 @@ name = "atomos-suite-report"
 version = "0.1.0"
 dependencies = [
  "atomos-test-record",
- "atomos-xml",
- "atomos-yaml",
- "serde",
- "serde_json",
- "thiserror",
 ]
 
 [[package]]
@@ -2655,10 +2650,12 @@ name = "atomos-test-record"
 version = "0.1.0"
 dependencies = [
  "atomos-namespace",
+ "atomos-xml",
  "atomos-yaml",
  "jiff",
  "serde",
  "serde_json",
+ "thiserror",
 ]
 
 [[package]]

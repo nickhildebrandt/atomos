@@ -1832,7 +1832,7 @@ can test.
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the shell, and the sound server's volumes for the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
-| `atomos-suite-report` | What people's own test suites report, read: JUnit's XML, CTRF 0.4 and TAP 14, each by what the document is and never by its file's name, each total -- every input read or refused |
+| `atomos-suite-report` | The test daemon's entry to the readers of what people's own test suites report -- JUnit's XML, CTRF 0.4 and TAP 14 -- which atomos-test-record holds beside their writers |
 | `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
@@ -3028,9 +3028,12 @@ inherited from the workspace, each by the crate it is:
   lies in (M22.23); a second reader of the grammar would let the two
   disagree about which snapshots are the backup's.
 - `atomos-test-record` depends on `atomos-namespace`, whose reverse domain
-  keys atomos's own fields in a CTRF document, and `atomos-yaml`, whose one
-  writer of a double-quoted scalar writes a TAP block's texts, alone of
-  this project: the one record of a claim's verdict, which the hardware
+  keys atomos's own fields in a CTRF document, `atomos-yaml`, whose one
+  writer of a double-quoted scalar writes a TAP block's texts and whose
+  one reader reads a TAP test point's YAML block, and `atomos-xml`, the
+  one XML reader a person's suite's JUnit report is read by, alone of
+  this project: each format's writer and its reader in one crate
+  (C-FORMATS-1). It is the one record of a claim's verdict, which the hardware
   harness writes on a machine under test, the CI's driver reads without
   the product and without a library of the machine (decision 0200), and
   `atomos test` keeps of a run (decisions 0263 and 0277 §6) -- held by no crate all
@@ -3530,11 +3533,11 @@ inherited from the workspace, each by the crate it is:
   test of a project's run (decision 0277 §6). It is a check, as
   `atomos-cyclonedx` is, and the direction table names it on no crate's
   line.
-- `atomos-suite-report` depends on `atomos-xml`, the one XML reader a
-  JUnit report is read by, and on `atomos-yaml`, which reads a TAP test
-  point's YAML block, and on nothing else of this project; its CTRF is
-  read as JSON by serde_json until atomos's own reader of JSON is built
-  (roadmap M3.104). `atomos-testd` reads with it the report a person's
+- `atomos-suite-report` depends on `atomos-test-record`, whose readers
+  of JUnit's XML, CTRF 0.4 and TAP 14 it hands on, and on nothing else of
+  this project; a CTRF report is read as JSON by serde_json until
+  atomos's own reader of JSON is built (roadmap M3.104). `atomos-testd`
+  reads with it the report a person's
   own suite wrote, each case said as a result of its own (decision 0277
   §5). It is the product's reader of people's reports, inside a test
   machine, and kept apart from `atomos-report-oracles`, the check of

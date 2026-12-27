@@ -962,13 +962,11 @@ mod formats {
     }
 
     /// What a person's suite's report says of each case once atomos's
-    /// own readers read it back (`atomos-suite-report`, decision 0277
-    /// §5): its name and status, in the order the document holds them,
-    /// and whether it says the run was incomplete. The status is this
-    /// crate's own type, of the build the reader links -- not of this
-    /// test's -- so it is compared by its word.
+    /// own readers read it back ([`crate::suite`], decision 0277 §5): its
+    /// name and status, by its word, in the order the document holds them,
+    /// and whether it says the run was incomplete.
     fn imported(document: &str) -> (Vec<(String, &'static str)>, bool) {
-        let read = atomos_suite_report::read(document.as_bytes())
+        let read = crate::suite::read(document.as_bytes())
             .unwrap_or_else(|refusal| panic!("{}\n{document}", atomos_error::said(&refusal)));
         (
             read.cases

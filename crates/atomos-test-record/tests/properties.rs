@@ -8,8 +8,8 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use atomos_suite_report::{Case, Format, MOST_CASES, Report};
 use atomos_test_record::Status;
+use atomos_test_record::suite::{Case, Format, MOST_CASES, Report};
 use proptest::prelude::*;
 
 /// One case a generated report says.
@@ -68,7 +68,7 @@ fn complete_cases(document: &[u8], format: Format) -> Vec<Case> {
         format: read,
         cases,
         incomplete,
-    } = atomos_suite_report::read(document).expect("a report");
+    } = atomos_test_record::suite::read(document).expect("a report");
     assert_eq!(read, format);
     assert_eq!(incomplete, None);
     cases
@@ -93,18 +93,18 @@ proptest! {
     ) {
         let document = [start, &bytes].concat();
         let lengths = [
-            atomos_suite_report::read(&document).map(|report| report.cases.len()),
-            atomos_suite_report::junit::read(&document).map(|cases| cases.len()),
-            atomos_suite_report::ctrf::read(&document).map(|cases| cases.len()),
+            atomos_test_record::suite::read(&document).map(|report| report.cases.len()),
+            atomos_test_record::suite::junit::read(&document).map(|cases| cases.len()),
+            atomos_test_record::suite::ctrf::read(&document).map(|cases| cases.len()),
         ];
         for length in lengths.into_iter().flatten() {
             prop_assert!(length <= MOST_CASES);
         }
-        if let Ok(report) = atomos_suite_report::read(&document) {
+        if let Ok(report) = atomos_test_record::suite::read(&document) {
             prop_assert_eq!(Some(report.format), Format::of(&document));
         }
         if let Ok(text) = std::str::from_utf8(&document) {
-            let _ = atomos_suite_report::tap::read(text);
+            let _ = atomos_test_record::suite::tap::read(text);
         }
     }
 
@@ -273,7 +273,7 @@ proptest! {
             document.push_str(&plan);
         }
         let strict = atomos_report_oracles::tap::read(&document);
-        let report = atomos_suite_report::tap::read(&document);
+        let report = atomos_test_record::suite::tap::read(&document);
         prop_assert!(strict.is_ok(), "the strict reader: {document:?}: {strict:?}");
         prop_assert!(report.is_ok(), "{document:?}: {report:?}");
         let (Ok(strict), Ok(report)) = (strict, report) else {

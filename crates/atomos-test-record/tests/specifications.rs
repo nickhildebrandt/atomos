@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The readers held to each format's own examples, through the crate's one
+//! The readers held to each format's own examples, through the readers' one
 //! entry, as the test daemon hands it a person's report: TAP 14's
 //! examples of a whole document and of its escapes, CTRF 0.4's example
 //! reports, and JUnit documents in the shapes Ant's schema, pytest,
@@ -9,8 +9,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_suite_report::{Case, Format, Report};
 use atomos_test_record::Status;
+use atomos_test_record::suite::{Case, Format, Report};
 
 /// A case of `name`, `outcome`, `message` and `duration`.
 fn case(name: &str, outcome: Status, message: &str, duration: Option<Duration>) -> Case {
@@ -24,7 +24,7 @@ fn case(name: &str, outcome: Status, message: &str, duration: Option<Duration>) 
 
 /// `document` read, in `format`.
 fn read(document: &[u8], format: Format) -> Report {
-    let report = atomos_suite_report::read(document).expect("a report");
+    let report = atomos_test_record::suite::read(document).expect("a report");
     assert_eq!(report.format, format);
     report
 }

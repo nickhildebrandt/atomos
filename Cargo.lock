@@ -3976,17 +3976,7 @@ dependencies = [
 name = "atomos-suite-report"
 version = "0.1.0"
 dependencies = [
- "atomos-cryptography",
- "atomos-report-oracles",
  "atomos-test-record",
- "atomos-testkit",
- "atomos-xml",
- "atomos-yaml",
- "hex",
- "proptest",
- "serde",
- "serde_json",
- "thiserror",
 ]
 
 [[package]]
@@ -4186,17 +4176,20 @@ dependencies = [
 name = "atomos-test-record"
 version = "0.1.0"
 dependencies = [
+ "atomos-cryptography",
  "atomos-error",
  "atomos-namespace",
  "atomos-report-oracles",
- "atomos-suite-report",
  "atomos-testkit",
+ "atomos-xml",
  "atomos-yaml",
+ "hex",
  "jiff",
  "proptest",
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]

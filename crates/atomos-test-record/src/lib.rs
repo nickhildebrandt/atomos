@@ -13,7 +13,8 @@
 //! while `atomos test` built a second record of a run, with CTRF, JUnit,
 //! TAP and a stream, inside the `atomos` binary, out of every other
 //! runner's reach. It is a leaf -- it depends on nothing of this project
-//! but atomos's namespace, and knows nothing of who reports into it: the
+//! but atomos's namespace and its one readers of YAML and XML, and knows
+//! nothing of who reports into it: the
 //! test daemons' answer words are mapped onto its verdicts on the answer
 //! line's side (`atomos_test_world::answer::Verdict::recorded`) -- so that
 //! the harness, which a machine under test runs, the driver, which links
@@ -78,6 +79,13 @@
 //! [`Conclusion`]. Each is held to its specification's oracle in its
 //! tests, and a property reads every form back to what the record says.
 //!
+//! ## The forms it is read in
+//!
+//! [`suite`] reads what people's own test suites report -- JUnit's XML,
+//! CTRF 0.4 and TAP 14 -- so that each format has its writer and its
+//! reader in this one crate (C-FORMATS-1; coretech-r25): the test daemon
+//! reads a person's suite's report by it, through `atomos-suite-report`.
+//!
 //! ## The QEMU part
 //!
 //! A QEMU test of the workspace keeps its evidence whether it passed or
@@ -93,6 +101,7 @@ pub mod ctrf;
 pub mod junit;
 pub mod qemu;
 pub mod stream;
+pub mod suite;
 pub mod tap;
 mod verdict;
 

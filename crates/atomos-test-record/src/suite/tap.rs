@@ -50,10 +50,10 @@
 //! where it bailed out, where it has no plan, and where its plan says
 //! another count of tests than its points. Lines end in `\n`, or `\r\n`.
 
-use atomos_test_record::Status;
 use serde::Deserialize;
 
-use crate::{Case, Error, Format, Report, abridged, added, milliseconds};
+use super::{Case, Error, Format, Report, abridged, added, milliseconds};
+use crate::Status;
 
 /// The words of the version line before its version.
 const VERSION: &str = "TAP version ";
@@ -95,7 +95,7 @@ struct Plan {
 /// unindented or not read; under `pragma +strict`, a line of nothing
 /// TAP has.
 pub fn read(document: &str) -> Result<Report, Error> {
-    let document = crate::checked(document)?;
+    let document = super::checked(document)?;
     let mut lines = document
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
@@ -417,10 +417,9 @@ fn diagnostics<'a>(
 mod tests {
     use std::time::Duration;
 
-    use atomos_test_record::Status;
-
     use super::{Number, described, directive, planned, point, read, unescaped};
-    use crate::{Case, Error, Format, MOST_CASES, Report};
+    use crate::Status;
+    use crate::suite::{Case, Error, Format, MOST_CASES, Report};
 
     /// A case of `name`, `outcome` and `message`, of no duration.
     fn case(name: &str, outcome: Status, message: &str) -> Case {

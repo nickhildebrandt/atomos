@@ -604,9 +604,11 @@ r48 and cioneworld) changes §6, §9 and §10:
   (the coordinator's ruling of 2026-12-27, folding this amendment onto
   roadmap M3.155).
 - **§5: a person's suite's report is read into the same status.** The
-  readers of JUnit, CTRF and TAP stay a crate of their own,
-  `atomos-suite-report` -- they need atomos's XML and YAML readers, which
-  the hardware harness and the CI's driver are not to link -- but what
+  readers of JUnit, CTRF and TAP are `atomos-test-record`'s, beside the
+  writers of the same formats, so that each format has one owner
+  (C-FORMATS-1; coretech-r25, 2026-12-27): the record links atomos's XML
+  reader for them, a leaf of decision 0200's table, and
+  `atomos-suite-report` is the test daemon's entry to them. What
   became of a case is the record's `Status`, not a second enum of three:
   CTRF's `other` is read as `other`, decided by the one type that writes
   it, and a test daemon says it as skipped, as JUnit and TAP do.
