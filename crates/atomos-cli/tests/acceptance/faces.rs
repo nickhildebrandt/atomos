@@ -105,7 +105,7 @@ fn versions_laying_out(at: &Path, recorded: &str) -> String {
     let path = at.join("image.manifest.json");
     let written = std::fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
-    let record: serde_json::Value = serde_json::from_str(&written)
+    let record: atomos_json::Value = atomos_json::from_str(&written)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
     let packages = record["packages"]
         .as_array()
