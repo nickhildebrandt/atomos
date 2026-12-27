@@ -76,6 +76,12 @@ fn numbered(reference: &str, out: &mut String) -> Option<usize> {
 /// `<`, `&`, `#` or `;`, and a `;` if one follows -- written to `out` as what
 /// the name reads as, or the longest name of two characters or more it
 /// starts with, and how much of it was read; nothing, where no name is.
+///
+/// Python tries the whole and then every beginning one character shorter,
+/// down to two characters. The names are ASCII and in order, so the names
+/// that begin with the run's first character, then its first two, and so on,
+/// are a narrowing stretch of the table: one walk along the run finds the
+/// longest of its beginnings that is a name, and stops where none goes on.
 fn named(reference: &str, out: &mut String) -> Option<usize> {
     let run = reference
         .char_indices()
@@ -84,31 +90,46 @@ fn named(reference: &str, out: &mut String) -> Option<usize> {
         .last()
         .map(|(at, c)| at + c.len_utf8())?;
     let whole = run + usize::from(reference[run..].starts_with(';'));
-    // Where each beginning of the run ends: its first character, its first
-    // two, and so on to all of it.
-    let ends: Vec<usize> = reference[..run]
-        .char_indices()
-        .skip(1)
-        .map(|(at, _)| at)
-        .chain(std::iter::once(run))
-        .collect();
-    // The whole, and then every beginning one character shorter down to two
-    // characters, as Python looks.
-    let characters = ends.len() + usize::from(whole > run);
-    let lengths = std::iter::once(whole).chain((2..characters).rev().map(|count| ends[count - 1]));
-    for length in lengths {
-        let name = &reference[..length];
-        if let Ok(at) = NAMED.binary_search_by(|(named, _)| named.as_bytes().cmp(name.as_bytes())) {
-            out.push_str(NAMED[at].1);
-            return Some(length);
+    let mut stretch = NAMED;
+    let mut longest = None;
+    for (at, &byte) in reference.as_bytes()[..whole].iter().enumerate() {
+        // Every name in the stretch begins with the run's first `at` bytes:
+        // the one that ends there first, then the rest by their next byte.
+        let next = |(named, _): &(&str, &str)| named.as_bytes().get(at).copied();
+        let start = stretch.partition_point(|entry| next(entry) < Some(byte));
+        let end = stretch.partition_point(|entry| next(entry) <= Some(byte));
+        stretch = &stretch[start..end];
+        let Some(&(name, read)) = stretch.first() else {
+            break;
+        };
+        // No name is one character long, so every one found is two or more.
+        if name.len() == at + 1 {
+            longest = Some((at + 1, read));
         }
     }
-    None
+    let (length, read) = longest?;
+    out.push_str(read);
+    Some(length)
 }
 
 #[cfg(test)]
 mod tests {
     use super::unescape;
+    use crate::entities::NAMED;
+
+    #[test]
+    fn every_name_is_ascii_two_characters_or_more_and_in_the_order_of_its_bytes() {
+        assert!(
+            NAMED
+                .iter()
+                .all(|(name, _)| name.is_ascii() && name.len() >= 2)
+        );
+        assert!(
+            NAMED
+                .windows(2)
+                .all(|pair| pair[0].0.as_bytes() < pair[1].0.as_bytes())
+        );
+    }
 
     #[test]
     fn references_read_as_python_reads_them() {
