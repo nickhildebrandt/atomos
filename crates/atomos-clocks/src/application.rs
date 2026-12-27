@@ -11,7 +11,7 @@
 //! launched, so that a missing schema is said on the command line and the
 //! program ends, rather than GLib aborting it. Upstream's search provider
 //! and its service for GNOME Shell's world clocks are not ported (the
-//! porting specification's section 8): the Clocks are the atomos shell's
+//! porting specification's section 8): the Clocks are the desktop shell's
 //! provider of their stopwatches and world clocks instead (decision 0262,
 //! [`crate::provider`]), and the actions of a stopwatch's live item are the
 //! application's.

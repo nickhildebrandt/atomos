@@ -18,8 +18,8 @@ pub mod ext_idle_notify;
 /// The protocol `linux_dmabuf_v1`.
 pub mod linux_dmabuf;
 
-/// The protocol `atomos_shell_v1`.
-pub mod atomos_shell;
+/// The protocol `atomos_desktop_shell_v1`.
+pub mod desktop_shell;
 
 /// The protocol `text_input_unstable_v3`.
 pub mod text_input;
@@ -116,9 +116,9 @@ pub static ERRORS: [(&str, u32, &str); 89] = [
     ("zwp_linux_buffer_params_v1", 6, "out_of_bounds"),
     ("zwp_linux_buffer_params_v1", 7, "invalid_wl_buffer"),
     ("zwp_linux_buffer_params_v1", 8, "invalid_dev_t_size"),
-    ("atomos_shell_v1", 0, "invalid_value"),
-    ("atomos_shell_v1", 1, "unpermitted"),
-    ("atomos_shell_v1", 2, "role"),
+    ("atomos_desktop_shell_v1", 0, "invalid_value"),
+    ("atomos_desktop_shell_v1", 1, "unpermitted"),
+    ("atomos_desktop_shell_v1", 2, "role"),
     ("zwp_input_method_v2", 0, "role"),
     ("zwp_virtual_keyboard_v1", 0, "no_keymap"),
     ("zwp_virtual_keyboard_manager_v1", 0, "unauthorized"),

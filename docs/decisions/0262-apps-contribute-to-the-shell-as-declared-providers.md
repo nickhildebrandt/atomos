@@ -103,6 +103,15 @@ the two standard interfaces (M22.12); the dock reads
    (`SearchProvider2`, `Notifications1`). Before 1.0 the version is never
    raised for compatibility (decision 0082): a change breaks, and every
    provider is changed with it.
+
+   > **Amended 2026-12-27** (roadmap M22.262, block desktopshell): the
+   > shell's name is `de.ts13.atomos.DesktopShell`, so that "the atomos
+   > Shell" names the adopted fish alone (D-20261223-0426), and the two
+   > interfaces are `de.ts13.atomos.DesktopShell.LiveItems1` and
+   > `de.ts13.atomos.DesktopShell.DateMenu1`, renamed with every provider
+   > and no former name kept (decision 0082). The component this record
+   > calls "the shell" is the desktop shell, its word in every current
+   > text (CONTRIBUTING's glossary).
 4. **The two own interfaces have one shape**, the alarm service's
    (decision 0138): `GetItems() -> aa{sv}` and the signal
    `ItemsChanged(aa{sv})`, every item whole after any change, never a
