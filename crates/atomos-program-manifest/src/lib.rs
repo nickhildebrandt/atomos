@@ -68,9 +68,9 @@ pub use paths::{
 };
 pub use resources::Limits;
 pub use session::{
-    GLIBC_TUNABLES, MESA_ENVIRONMENT, PersonBus, PersonsOwn, RUNTIME_DIRECTORY, SCHEMA_DIRECTORY,
-    SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SESSION_UNSET, SOFTWARE_RASTERISER,
-    Screen, Session, UNKILLED, WAYLAND_DISPLAY, console_held,
+    MESA_ENVIRONMENT, PersonBus, PersonsOwn, RUNTIME_DIRECTORY, SCHEMA_DIRECTORY, SESSION_BUS,
+    SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE, SESSION_UNSET, SOFTWARE_RASTERISER, Screen,
+    Session, UNKILLED, WAYLAND_DISPLAY, console_held,
 };
 pub use variables::{BYPASSING, Unsettable, Variable};
 pub use walls::{
