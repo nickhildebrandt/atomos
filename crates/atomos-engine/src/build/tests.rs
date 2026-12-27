@@ -2,6 +2,8 @@
 
 //! The tests of the build's own steps ([`super`]).
 
+#![cfg(test)]
+
 /// Verifies: ldconfig's auxiliary cache, which records the sandbox's
 /// inode numbers, is taken out where ldconfig ran and kept where it did
 /// not (§15.18: two builds of one state make the same bytes).
