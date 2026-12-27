@@ -94,6 +94,13 @@ microseconds):
 | 62.5 | 1827 | 612 | 452 | 1252 | 4 | 0 | 61 | 3721971 |
 | 76.1 | 336 | 618 | 450 | 1252 | 1210 | 180 | 241 | 4326172 |
 
+**2026-12-27:** the same test on the tree `d77cafdef2a` (foldtrainc, on
+`867ae7aa1f`), each machine read 150 times about 1.27 s apart, the attack
+round asked at the first start of machines 1 to 19 (odd): the logins held
+1.30 to 1.40 GB at rest, at most 1.19 to 1.26 MB of them in swap, reclaimed
+below their `MemoryLow=` 8 to 10 times, the compressed swap at most 374 to
+375 MB; the ten machines that asked none as above (`~/tcc/offload-logs/foldtrainc-qemu14.log`).
+
 ## What follows
 
 - **The memory test** asks the round on its first start, holds every
