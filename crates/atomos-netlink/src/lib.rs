@@ -112,7 +112,7 @@ use netlink_packet_core::{
 pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
 // The flag a request for every object of a kind is framed with, so that a
 // caller asks a dump of this crate and of no other reader of netlink's
-// (C-FORMATS-1).
+// (C-TECHNOLOGIES-1).
 // The flag a request for every object of a kind carries, a dump's.
 pub use netlink_packet_core::NLM_F_DUMP;
 // A message as the kernel frames it -- its header, its payload, the end of
@@ -124,6 +124,7 @@ pub use netlink_packet_core::{
 // The flags a request that makes or changes an object carries: an answer
 // asked, an object made, made only where none is, or one replaced.
 pub use netlink_packet_core::{NLM_F_ACK, NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
+
 // The route family's messages, which `route` reads into its objects and a
 // caller asks the kernel in, are `netlink-packet-route`'s (decision 0121).
 pub use netlink_packet_route::RouteNetlinkMessage;
