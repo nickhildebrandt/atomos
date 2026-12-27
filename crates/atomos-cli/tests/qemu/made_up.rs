@@ -136,8 +136,10 @@ const BY: &str = " by:";
 
 /// The claims that fail where atomos-time is not started, each with why:
 /// told the daemon as failing, so that it does not wait for them, and held
-/// to fail.
-const UNSTARTED: [(&str, &str); 7] = [
+/// to fail. The minimum's and its record's hold without the clock: atomos
+/// Setup lays both at the day of the version it installs, the one that runs
+/// (decision 0094 as amended 2026-12-26).
+const UNSTARTED: [(&str, &str); 5] = [
     (
         "time:",
         "atomos-time is not started: the clock stays where the test began it",
@@ -161,16 +163,6 @@ const UNSTARTED: [(&str, &str); 7] = [
         "the writer is not started where the kernel does not say that the clock is set, and \
          atomos-time, which sets it, is not started: held to the claim's own words \
          ([`REFUSED`])",
-    ),
-    (
-        "updates:floor",
-        "the minimum is raised only once atomos-time has set the clock, which it never \
-         does where it is not started",
-    ),
-    (
-        "updates:recorded",
-        "the minimum is recorded only once atomos-time has set the clock, which it never \
-         does where it is not started",
     ),
 ];
 

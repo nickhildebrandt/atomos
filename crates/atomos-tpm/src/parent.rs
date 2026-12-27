@@ -51,11 +51,24 @@ impl StorageParent {
 ///
 /// [`Error::Tpm`] where nothing is kept there
 /// (`atomos_cryptography::tpm::Error::Empty`) or the TPM does not answer;
+/// [`Error::OwnerElsewhere`] where nothing is kept there and the owner
+/// hierarchy holds an authorization, which nothing on the machine was
+/// given;
 /// [`Error::NoStorageKey`] where what is kept there lacks an attribute of a
 /// storage key, each it lacks named.
 pub fn take(tpm: &mut Tpm) -> Result<StorageParent, Error> {
     let handle = HANDLE;
-    let public = tpm.persistent(handle)?;
+    let public = match tpm.persistent(handle) {
+        // None made, where nothing could make one: the owner's
+        // authorization is another's. Where that does not read, the empty
+        // handle is what is said.
+        Err(atomos_cryptography::tpm::Error::Empty(_))
+            if tpm.owner_authorization_set().unwrap_or(false) =>
+        {
+            return Err(Error::OwnerElsewhere { handle });
+        }
+        kept => kept?,
+    };
     let lacking: Vec<&str> = STORAGE
         .iter()
         .filter(|(bit, _)| public.attributes & bit == 0)
