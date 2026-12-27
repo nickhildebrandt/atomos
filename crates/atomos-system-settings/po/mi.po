@@ -41,17 +41,8 @@ msgstr "Whatunga"
 msgid "Control how you connect to the Internet"
 msgstr "Whakahaerehia te āhua o tō hono ki te Ipurangi"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Whatunga;Takawaenga;Aunui;Pouwhanga;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Whakakāngia, whakawetohia hoki te Bluetooth, ā, honoa ō pūrere"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;tiri;tiritiri;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;Whatunga;Takawaenga;Aunui;Pouwhanga;"
 
 msgid "Displays"
 msgstr "Ngā whakaaturanga"
@@ -68,8 +59,8 @@ msgstr ""
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Hurihia ngā taumata oro, ngā tāuru, ngā tāputa, me ngā oro matohi"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Kāri;Hopuoro;Kahaoro;Muhani;Whārite;Bluetooth;Maupane;Oro;Tāputa;Tāuru;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;Kāri;Hopuoro;Kahaoro;Muhani;Whārite;Maupane;Oro;Tāputa;Tāuru;"
 
 msgid "Power"
 msgstr ""
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "_Ingoa"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Kāore he Bluetooth i Kitea"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Monoa mai he pūāpiti hei whakamahi i te Bluetooth"
-
-msgid "Bluetooth Turned Off"
-msgstr "Kua Weto te Bluetooth"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Ngā pūrere"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

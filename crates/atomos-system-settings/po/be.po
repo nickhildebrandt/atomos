@@ -41,17 +41,8 @@ msgstr "Сетка"
 msgid "Control how you connect to the Internet"
 msgstr "Налады злучэння з інтэрнэтам"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;сетка;проксі;блютуз;мадэм;мабільнае;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Уключэнне ці выключэнне Bluetooth і злучэнне з прыладамі"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;апублікаваць;абагуліць;супольны;агульны;блютуз;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;сетка;проксі;мадэм;мабільнае;"
 
 msgid "Displays"
 msgstr "Дысплэі"
@@ -68,8 +59,8 @@ msgstr "Гук"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Змяненне гучнасці, гукавых уваходаў і выхадаў, прызначэнне гукаў для абвестак"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Мікрафон;Гучнасць;Згасанне;Баланс;блютуз;Навушнікі;Аўдыя;Гук;Выхад;Уваход;Гук;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;Мікрафон;Гучнасць;Згасанне;Баланс;Навушнікі;Аўдыя;Гук;Выхад;Уваход;Гук;"
 
 msgid "Power"
 msgstr "Сілкаванне"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "_Назва"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth не знойдзены"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Каб карыстацца Bluetooth, падключыце адаптар"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth выключаны"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Прылады"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
