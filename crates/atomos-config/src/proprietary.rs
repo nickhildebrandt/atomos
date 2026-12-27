@@ -26,12 +26,15 @@
 //!
 //! - **On a real machine**, the microcode of both vendors -- the processor
 //!   is not known when the image is built, and the other vendor's is inert
-//!   -- and the general firmware (the `kernel` module's); each hardware
-//!   category's own firmware where it names one (the `drivers` module's).
+//!   -- and every firmware file the drivers of its network, its storage and
+//!   each hardware category it names ask for, whose licence is not free
+//!   (the `kernel` module's, from linux-firmware's release and SOF's:
+//!   roadmap M24.15); the free ones it lays whatever the project says.
 //! - **On a virtual machine**, neither: the kernel does not load microcode
 //!   under a hypervisor -- `check_loader_disabled_bsp()` keeps the loader
 //!   off where CPUID leaf 1 sets ECX bit 31 -- as the host applies its
-//!   processor's, and virtual hardware needs no firmware.
+//!   processor's, and virtual hardware needs no firmware: a `vm` target
+//!   carries none, whatever hardware category it names (Q-466).
 //! - **Codecs under patent pools** wherever something decodes video or
 //!   sound: the graphics categories' VA-API drivers, which Debian builds
 //!   with H.264, HEVC and VC-1 in them (VDPAU, whose one device is an X
@@ -61,12 +64,13 @@ pub fn taken(config: &Config) -> bool {
 /// every module that installs any of it, and nowhere else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Parts {
-    /// The processor microcode of both vendors, loaded early from the UKI,
-    /// and the general firmware: on a real machine of a project that
-    /// consents.
+    /// On a real machine of a project that consents: the processor
+    /// microcode of both vendors, loaded early from the UKI, and every
+    /// firmware file whose licence is not free, of each family the machine
+    /// takes -- its network's and storage's, each hardware category's. The
+    /// free files are laid whatever the project says (the `kernel` module's,
+    /// roadmap M24.15); a `vm` target carries neither (Q-466).
     pub microcode_and_firmware: bool,
-    /// Each hardware category's own firmware: in a project that consents.
-    pub firmware: bool,
     /// Codecs under patent pools where the machine decodes media -- a
     /// graphics category's VA-API drivers, a desktop session's
     /// GStreamer sets: in a project that consents.
@@ -79,7 +83,6 @@ pub fn parts(config: &Config) -> Parts {
     let consents = taken(config);
     Parts {
         microcode_and_firmware: consents && config.target.value != Target::Vm,
-        firmware: consents,
         codecs: consents,
     }
 }
@@ -167,7 +170,7 @@ pub fn patent_pool(name: &str, source: &str) -> Option<&'static str> {
 /// proprietary: each part a sentence of what it costs here -- and, where a
 /// graphics category is written, what it keeps. Nothing where the project
 /// consents, or where nothing proprietary would be taken -- a virtual
-/// machine without a hardware category or a desktop session.
+/// machine without a graphics category or a desktop session.
 #[must_use]
 pub fn left_out(config: &Config) -> Vec<String> {
     if taken(config) {
@@ -182,17 +185,19 @@ pub fn left_out(config: &Config) -> Vec<String> {
                 .to_owned(),
         );
         out.push(
-            "the general firmware: a network or storage card that needs a blob to start stays \
-             dark"
+            "the general firmware under a vendor's own terms: a network or storage card whose \
+             firmware is not free stays dark"
                 .to_owned(),
         );
     }
-    // Every category takes firmware of its own where the project consents.
+    // Every category of a real machine takes firmware of its own where the
+    // project consents; a `vm` target carries none (Q-466).
     let named: Vec<&str> = categories.iter().map(|category| category.word()).collect();
-    if !named.is_empty() {
+    if !named.is_empty() && config.target.value != Target::Vm {
         out.push(format!(
-            "the firmware of {} (hardware): most wireless cards, current graphics cards' \
-             acceleration and Intel's audio processors do not start without it",
+            "the firmware of {} (hardware) under a vendor's own terms: most wireless cards, \
+             current graphics cards' acceleration and Intel's audio processors do not start \
+             without it",
             named.join(", ")
         ));
     }
