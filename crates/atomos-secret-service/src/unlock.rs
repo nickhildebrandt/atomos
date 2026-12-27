@@ -119,8 +119,8 @@ fn failed(doing: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Er
 /// The key `file`, at `path`, read: a key's length, the person's alone.
 fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
     // One byte more than a key, to see a longer file for what it is; read
-    // into a box that wipes it.
-    let mut read = SecretBox::new(Box::new(vec![0_u8; KEY + 1]));
+    // into secret memory that wipes it.
+    let mut read = SecretBox::<[u8; KEY + 1]>::default();
     let length = file
         .read(read.expose_secret_mut())
         .map_err(failed("read", &path))?;
@@ -260,7 +260,7 @@ mod tests {
         let first = kept(dir.path()).expect("the first start's key");
         let linked = std::fs::metadata(&file).expect("the first start's key file");
         let sealed = Store::first(1).bytes();
-        store::keep(sealed.expose_secret(), dir.path(), &first).expect("the store sealed");
+        store::keep(&sealed, dir.path(), &first).expect("the store sealed");
         // The second start, its open behind it: its own key, linked second.
         let second = made(dir.path(), file.clone()).expect("the first start's key taken");
         assert_eq!(second.expose_secret(), first.expose_secret());
@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(std::fs::read(&file).expect("read"), first.expose_secret());
         assert_eq!(names(dir.path()), [FILE.to_owned(), store::FILE.to_owned()]);
         let opened = Store::open(dir.path(), &second, 2).expect("opened under the key taken");
-        assert_eq!(opened.bytes().expose_secret(), sealed.expose_secret());
+        assert_eq!(opened.bytes(), sealed);
     }
 
     #[test]

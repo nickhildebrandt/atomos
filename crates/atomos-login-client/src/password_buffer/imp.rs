@@ -12,15 +12,16 @@
 use std::cell::{Cell, RefCell};
 
 use adw::subclass::prelude::*;
-use atomos_secret::{SecretBox, Zeroize as _};
+use atomos_secret::Buffer;
 
 use super::{LONGEST, MASK};
 
 /// The password buffer's subclass.
 #[derive(Debug)]
 pub struct PasswordBuffer {
-    /// The text's bytes, UTF-8, in [`LONGEST`] bytes reserved once.
-    pub(super) kept: RefCell<SecretBox<Vec<u8>>>,
+    /// The text's bytes, UTF-8, in [`LONGEST`] bytes of secret memory
+    /// reserved once.
+    pub(super) kept: RefCell<Buffer>,
     /// Whether GTK's storage holds the text itself.
     pub(super) shown: Cell<bool>,
 }
@@ -28,7 +29,7 @@ pub struct PasswordBuffer {
 impl Default for PasswordBuffer {
     fn default() -> Self {
         Self {
-            kept: RefCell::new(SecretBox::new(Box::new(Vec::with_capacity(LONGEST)))),
+            kept: RefCell::new(Buffer::with_capacity(LONGEST)),
             shown: Cell::new(false),
         }
     }
@@ -46,12 +47,11 @@ impl ObjectImpl for PasswordBuffer {}
 impl EntryBufferImpl for PasswordBuffer {
     fn insert_text(&self, position: u32, chars: &str) -> u32 {
         let mut kept = self.kept.borrow_mut();
-        let bytes = kept.expose_secret_mut();
-        let at = offset(text(bytes), position);
-        let taken = fitting(chars, LONGEST.saturating_sub(bytes.len()));
+        let at = offset(text(kept.expose_secret()), position);
+        let taken = fitting(chars, LONGEST.saturating_sub(kept.len()));
         // Within the capacity reserved: the bytes never move.
-        bytes.extend_from_slice(taken.as_bytes());
-        bytes[at..].rotate_right(taken.len());
+        kept.extend_from_slice(taken.as_bytes());
+        kept.expose_secret_mut()[at..].rotate_right(taken.len());
         drop(kept);
         if self.shown.get() {
             self.parent_insert_text(position, taken)
@@ -62,13 +62,13 @@ impl EntryBufferImpl for PasswordBuffer {
 
     fn delete_text(&self, position: u32, n_chars: Option<u32>) -> u32 {
         let mut kept = self.kept.borrow_mut();
-        let bytes = kept.expose_secret_mut();
-        let text = text(bytes);
+        let text = text(kept.expose_secret());
         let start = offset(text, position);
         let end = n_chars.map_or(text.len(), |n| offset(text, position.saturating_add(n)));
-        bytes.drain(start..end);
-        // The bytes the tail moved from, wiped.
-        bytes.spare_capacity_mut().zeroize();
+        let length = kept.len();
+        kept.expose_secret_mut()[start..].rotate_left(end - start);
+        // The bytes the tail moved from, cut off and wiped.
+        kept.truncate(length - (end - start));
         drop(kept);
         self.parent_delete_text(position, n_chars)
     }

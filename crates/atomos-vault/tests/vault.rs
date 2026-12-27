@@ -10,7 +10,7 @@
 //! the price.
 
 use atomos_cryptography::password::Cost;
-use atomos_secret::SecretBox;
+use atomos_secret::{Buffer, SecretBox};
 use atomos_vault::{DeviceVault, Error, SECRET_LENGTHS, Vault, random_passphrase, random_secret};
 
 /// A passphrase, as the type that will not print itself.
@@ -19,8 +19,8 @@ fn phrase(text: &str) -> SecretBox<str> {
 }
 
 /// A secret, as one goes in.
-fn secret(bytes: &[u8]) -> SecretBox<Vec<u8>> {
-    SecretBox::new(Box::new(bytes.to_vec()))
+fn secret(bytes: &[u8]) -> Buffer {
+    Buffer::from(bytes)
 }
 
 /// What comes out, as bytes a test can look at.
@@ -29,7 +29,7 @@ fn seen(vault: &Vault, name: &str) -> Vec<u8> {
         .get(name)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
         .expose_secret()
-        .clone()
+        .to_vec()
 }
 
 /// A vault with two entries in it, and what it is written as.
@@ -454,7 +454,7 @@ fn kept(device_vault: &DeviceVault, name: &str) -> Vec<u8> {
         .get(name)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
         .expose_secret()
-        .clone()
+        .to_vec()
 }
 
 #[test]
@@ -874,8 +874,7 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
         device_vault
             .get("wireguard")
             .expect("the entry")
-            .expose_secret()
-            .as_slice(),
+            .expose_secret(),
         b"a private key"
     );
     // The early key the unlock key derives (Q-399), and the same through
@@ -936,7 +935,7 @@ fn the_pinned_administrator_key_opens_the_pinned_project_vault_and_its_anchor() 
     );
     let vault =
         project::Vault::open(include_str!("fixtures/known/project.vault"), &key).expect("it opens");
-    let entry = |name: &str| vault.get(name).expect("the entry").expose_secret().clone();
+    let entry = |name: &str| vault.get(name).expect("the entry").expose_secret().to_vec();
     assert_eq!(entry("registry"), b"a registry's token");
     assert_eq!(entry("backup"), b"a generated backup key");
     assert!(vault.is_generated("backup") && !vault.is_generated("registry"));
