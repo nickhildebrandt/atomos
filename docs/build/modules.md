@@ -323,7 +323,9 @@ A module whose work outlives an image declares it through
 `Module::migrations` (roadmap M16.1). It declares four things:
 
 - the **components** it owns, each with the step rules of
-  `atomos_modules::generations` or `Compatibility::OWN`;
+  `atomos_modules::generations` or `Compatibility::OWN`, where a build
+  carries it (`Component::carried_by`) and, where the module pins one
+  release of an upstream, that release (`Component::pinned`);
 - the **migrations** between their generations, one for each edge and
   phase;
 - the **applications** it wraps, with what each does when it starts -- an
@@ -344,8 +346,10 @@ where only one instance serves, is refused as it is declared and kept with
 its line. The registry then refuses the build that holds a refused
 declaration, or whose declarations do not fit together: a gap between
 generations, two migrations of one edge and phase, a contract before its
-expand, a switched-off application with no job that migrates it, or a
-component or role that two modules both own. It names the rule and the line that declared the fault, exactly as
+expand, a switched-off application with no job that migrates it, a component
+or role that two modules both own, an upstream's release raised across a
+generation without the migration to it, or an upstream's migration that
+names no claim. It names the rule and the line that declared the fault, exactly as
 it names `after` lists that go round in a circle. The rules, the vocabulary
 and the reasons are on [their own page](migrations.md).
 
