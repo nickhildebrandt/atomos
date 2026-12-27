@@ -7,7 +7,7 @@
 //! The `firewall` module renders `/etc/nftables.conf` from the
 //! configuration; this crate reads that text -- the file the kernel loads,
 //! byte for byte -- and decides, for whole classes of packets at once, every
-//! verdict it can give. Three layers, each a module:
+//! verdict it can give. Its layers, each a module:
 //!
 //! - [`rules`]: the ruleset as data, and [`rules::read`], its reader. The
 //!   reader knows the subset of nftables' language atomos writes and refuses
@@ -29,6 +29,11 @@
 //!   plan's intent -- V1, the isolation matrix, and V2, the administrators'
 //!   way in, which no run-time set can cut -- each refuted with a packet of
 //!   the failing class, the rule that decided it and what was assumed.
+//! - [`reach`]: who reaches what, asked of the same evaluation -- whether a
+//!   new conversation from some addresses on an interface reaches the
+//!   machine or crosses it, at a port -- answered with the rule that
+//!   decides, for the claims an image is tested against and for `atomos
+//!   diff` (the owner, 2026-12-24 14:34 and 14:40).
 //!
 //! The crate does nothing but decide: no file, no process, no clock. The
 //! build runs it on every plan; the Network Manager's `Explain(packet)`
@@ -38,5 +43,6 @@
 
 pub mod evaluation;
 pub mod proof;
+pub mod reach;
 pub mod rules;
 pub mod space;

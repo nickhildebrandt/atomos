@@ -515,10 +515,10 @@ tests:
     route: fibre
     port: tcp/443
     from: guests
-  - name: no-echo-out
+  - name: no-echo-out-from-guests
     # An echo is answered through the machine.
     ping: fibre
-    from: lan
+    from: guests
     holds: false
   - name: debian-found
     # The machine's resolver answers the name.
