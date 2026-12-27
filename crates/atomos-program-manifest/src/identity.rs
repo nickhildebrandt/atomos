@@ -125,12 +125,6 @@ pub enum Root {
     /// systemd accepted for it is handed in. Of `/run` the writer and the
     /// reporter see an empty one of their own.
     Update,
-    /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
-    /// directory made, the passphrase opened before `sysinit.target` and
-    /// sealed again in full (decision 0258): the passphrase and its sealed
-    /// copy are root's, as the keyring that opens the vault is;
-    /// `systemd-creds` works as root alone.
-    VaultPassphrase,
     /// What puts every virtual console back on the screen of a desktop
     /// machine, whose kernel line keeps them off it until the compositor
     /// shows the session (decision 0269), where a failure would leave the
@@ -228,7 +222,6 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
-            | Self::VaultPassphrase
             | Self::Consoles
             | Self::Sizing
             | Self::ClusterAuthorities
@@ -256,7 +249,6 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
-            | Self::VaultPassphrase
             | Self::Consoles
             | Self::ConsoleHolder
             | Self::Sizing
@@ -308,7 +300,6 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
-            | Self::VaultPassphrase
             | Self::Consoles
             | Self::ConsoleHolder
             | Self::Sizing
@@ -343,7 +334,6 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
-            | Self::VaultPassphrase
             | Self::Consoles
             | Self::ConsoleHolder
             | Self::Sizing
@@ -391,11 +381,6 @@ impl Root {
                 "keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its \
                  sealed copy are root's, never a user's of the moment, whose uid the next service \
                  is given"
-            }
-            Self::VaultPassphrase => {
-                "keeps the passphrase of the machine's vault sealed to its TPM, on the ESP: the \
-                 passphrase and its sealed copy are root's, as the keyring's, never a user's of \
-                 the moment, whose uid the next service is given"
             }
             Self::Consoles => {
                 "puts the consoles back on the screen where a failure would leave the \

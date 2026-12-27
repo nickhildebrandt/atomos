@@ -1476,6 +1476,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
+ "atomos-tpm",
  "atomos-vault",
  "atomos-version",
  "atomos-yaml",
@@ -2859,8 +2860,11 @@ name = "atomos-tpm"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-init",
  "atomos-json",
+ "atomos-secret",
+ "atomos-syscall-process",
  "hex",
  "serde",
  "thiserror",
