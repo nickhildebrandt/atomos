@@ -52,11 +52,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_roadmap::{PATH as ROADMAP, done, is_id};
 use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::Visit;
 
 use crate::lists::BUILT_SHARE;
-use crate::roadmap::{PATH as ROADMAP, done, is_id};
 use crate::syntax::{self, is_production, is_rust, is_test};
 use crate::workspace::{self, Member, Workspace};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};

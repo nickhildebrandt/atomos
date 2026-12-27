@@ -1067,6 +1067,7 @@ entered by the block that adds it.
 | M0.189 | - | in force | owed: DESKTOP |
 | M0.408 | - | in force | REQ-CI-785 |
 | M0.465 | - | in force | REQ-CI-612 |
+| M0.498 | - | in force | REQ-CI-6096 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |
@@ -2397,9 +2398,9 @@ entered by the block that adds it.
 | CONTRIBUTING §7a "Every quality characteristic" | - | in force | REQ-CI-69, REQ-CI-392, REQ-CI-446 |
 | CONTRIBUTING §7a "Escapes, flaky tests and reviews" | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-SYSCALL-103 |
 | CONTRIBUTING §7a "Construction before absence checks" | - | in force | REQ-CI-468 |
-| CONTRIBUTING §8 | amended 2026-12-17 | in force | REQ-CI-506; owed: DOCS |
+| CONTRIBUTING §8 | amended 2026-12-17 | in force | REQ-CI-506, REQ-CI-6096; owed: DOCS |
 | CONTRIBUTING §8a | - | in force | REQ-CI-349, REQ-CI-530, REQ-CI-534; owed: DOCS |
-| CONTRIBUTING §8b | - | in force | REQ-SIGN-135; owed: DOCS |
+| CONTRIBUTING §8b | - | in force | REQ-SIGN-135, REQ-CI-6096; owed: DOCS |
 | CONTRIBUTING §9 | amended 2026-12-20 | in force | REQ-CI-331, REQ-CI-334, REQ-CI-335, REQ-CI-336, REQ-CI-339, REQ-CI-505, REQ-CI-507 |
 | CONTRIBUTING §10 | - | in force | REQ-CI-330, REQ-CI-503, REQ-CI-604 |
 | CONTRIBUTING §10 "One driver" | amended by [0200](../decisions/0200-the-ci-in-rust.md) | in force | REQ-CI-330, REQ-CI-337, REQ-CI-340, REQ-CI-343, REQ-CI-344, REQ-CI-345, REQ-CI-348, REQ-CI-351, REQ-CI-352, REQ-CI-353, REQ-CI-355, REQ-CI-356, REQ-CI-357, REQ-CI-376, REQ-CI-377, REQ-CI-379, REQ-CI-381, REQ-CI-392, REQ-CI-394, REQ-CI-415, REQ-CI-419, REQ-CI-446, REQ-CI-447, REQ-CI-484, REQ-CI-489, REQ-CI-496, REQ-CI-497, REQ-CI-499, REQ-CI-500, REQ-CI-502, REQ-CI-507, REQ-CI-515, REQ-CI-516, REQ-CI-523, REQ-CI-534, REQ-CI-558 |

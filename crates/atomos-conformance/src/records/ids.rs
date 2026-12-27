@@ -8,7 +8,7 @@
 //! row. Two rows with one id are two things under one name, and one of
 //! them goes missing wherever the id is followed; a fold that keeps both
 //! sides' rows makes them. The roadmap's rows are read as every rule reads
-//! them ([`crate::roadmap`]), and its milestones' alone are counted: its
+//! them ([`atomos_roadmap`]), and its milestones' alone are counted: its
 //! table of what was dropped or changed names an id again on purpose. An
 //! index that is not there, or is no UTF-8, is a finding of its own, as
 //! every document of the records' rule is, never "no id twice".
@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 
 use super::{ID, document};
-use crate::{Finding, Tree, roadmap};
+use crate::{Finding, Tree};
 
 /// An index: its path, and how its rows' ids are read.
 struct Index {
@@ -46,7 +46,7 @@ const INDICES: [Index; 4] = [
         ids: record_numbers,
     },
     Index {
-        path: roadmap::PATH,
+        path: atomos_roadmap::PATH,
         ids: milestones,
     },
 ];
@@ -64,9 +64,9 @@ fn record_numbers(text: &str) -> Vec<(&str, usize)> {
 
 /// The ids of the roadmap's milestones' rows in `text`, each with its line.
 fn milestones(text: &str) -> Vec<(&str, usize)> {
-    roadmap::rows(text)
+    atomos_roadmap::rows(text)
         .into_iter()
-        .filter(|row| row.part == roadmap::Part::Milestones)
+        .filter(|row| row.part == atomos_roadmap::Part::Milestones)
         .map(|row| (row.id, row.line))
         .collect()
 }
@@ -130,7 +130,7 @@ pub(super) fn check(tree: &Tree) -> Vec<Finding> {
             }
         }
     }
-    if let Ok(text) = document(tree, roadmap::PATH) {
+    if let Ok(text) = document(tree, atomos_roadmap::PATH) {
         findings.extend(headings_again(text));
     }
     findings
@@ -150,11 +150,11 @@ fn lines_of(entries: Vec<(&str, usize)>) -> BTreeMap<&str, Vec<usize>> {
 /// table under its one heading.
 fn headings_again(text: &str) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for (milestone, lines) in lines_of(roadmap::milestone_headings(text)) {
+    for (milestone, lines) in lines_of(atomos_roadmap::milestone_headings(text)) {
         let said: Vec<String> = lines.iter().map(ToString::to_string).collect();
         for line in lines.iter().skip(1) {
             findings.push(Finding {
-                path: roadmap::PATH.to_owned(),
+                path: atomos_roadmap::PATH.to_owned(),
                 line: *line,
                 column: 1,
                 rule: ID,

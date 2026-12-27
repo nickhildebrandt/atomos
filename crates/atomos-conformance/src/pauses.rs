@@ -47,7 +47,7 @@ use atomos_tsv::list::{self, Misread};
 use syn::visit::Visit;
 
 use crate::day::Day;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, roadmap, syntax};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
 /// kind of code its marks belong in.
@@ -371,7 +371,7 @@ fn read_list(
             findings.push(wrong(row.line, "no last day"));
             continue;
         }
-        if !row.ended_by.as_deref().is_some_and(roadmap::is_id) {
+        if !row.ended_by.as_deref().is_some_and(atomos_roadmap::is_id) {
             findings.push(wrong(row.line, "no roadmap row"));
             continue;
         }
