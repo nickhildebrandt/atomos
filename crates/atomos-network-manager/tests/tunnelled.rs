@@ -154,6 +154,10 @@ fn tunnelled(kernel: &mut Rtnetlink) -> (KernelRoute, KernelRule) {
 /// `destination`, arriving on `from` with its source where it is
 /// forwarded: its table, its prefix and the link it leaves by, or the
 /// kernel's refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test asks the kernel's route family which route it finds, a netlink request (ci/raw-datagram-senders.tsv)"
+)]
 fn answered(destination: &str, from: Option<(u32, &str)>) -> Result<(u32, Prefix, u32), i32> {
     let socket = atomos_syscall::net::netlink::socket(ROUTE, Waiting::Returns).expect("a socket");
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");

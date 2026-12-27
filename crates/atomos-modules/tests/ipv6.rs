@@ -1116,6 +1116,10 @@ fn header_errors() -> u64 {
     clippy::print_stdout,
     reason = "the oracle's answers, on the standard output the test hands its child in the namespace, which [`asked_in_a_namespace`] reads: a channel handed to a child (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test sends frames on a packet socket to the machine's end of a wire, the IPv6 the firewall judges (ci/raw-datagram-senders.tsv)"
+)]
 impl Wire {
     /// `frame` sent from the neighbour's end, what the machine sent before
     /// it read and passed over: an answer is what comes after.
