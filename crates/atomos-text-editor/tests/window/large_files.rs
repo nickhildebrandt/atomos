@@ -105,6 +105,10 @@ pub(super) fn large_file_tests() -> Vec<Test> {
             moved_between_frames,
         ),
         Test::new(
+            "a_read_moves_a_line_end_of_two_characters_whole_at_a_step_s_end",
+            line_end_moved_whole,
+        ),
+        Test::new(
             "a_read_shows_its_text_once_it_has_ended_and_stops_a_person_s_edits_meanwhile",
             shown_once_read,
         ),
@@ -643,12 +647,79 @@ fn moved_between_frames() {
     closed_with_fresh_preferences(&window);
 }
 
+/// Verifies: R12.6. Technique: boundary value analysis, a line end of two
+/// characters across a step's end. Oracle: specification (a step ends
+/// with no half of a line end) and the lines counted by hand.
+///
+/// A text whose `\r\n` would part at the end of a read's first step, of
+/// 256 Ki characters: its `\r` is the step's last character, its `\n` the
+/// next one's first. Each read moves the line end whole, so the document
+/// holds the lines of the file, none more -- read by GtkSourceView's
+/// loader and in an encoding named.
+fn line_end_moved_whole() {
+    const STEP: usize = 256 * 1024;
+    const LINES: usize = 4100;
+    let scratch = large_scratch();
+    let window = window();
+    // One character, then lines of 64 with their line end: the 4096th
+    // line's `\r` is the text's character STEP - 1.
+    let mut text = String::from("y");
+    for _ in 0..LINES {
+        text.push_str(&"z".repeat(62));
+        text.push_str("\r\n");
+    }
+    text.push_str("end");
+    assert_eq!(text.as_bytes()[STEP - 1..=STEP], *b"\r\n");
+    let path = scratch.path().join("crlf.txt");
+    std::fs::write(&path, &text).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let document = Document::for_file(&scratch.path().join("drafts"), &gio::File::for_path(&path));
+    let page = Page::new(&document, &session().settings());
+    window.add_page(&page, false);
+    window.raise(&page);
+    drained();
+    let halves = Rc::new(Cell::new(0_u32));
+    let handler = document.connect_insert_text({
+        let halves = Rc::clone(&halves);
+        move |_, _, step| {
+            if step.ends_with('\r') {
+                halves.set(halves.get() + 1);
+            }
+        }
+    });
+    for charset in [None, Some("UTF-8")] {
+        let done = Rc::new(Cell::new(false));
+        glib::spawn_future_local({
+            let document = document.clone();
+            let done = Rc::clone(&done);
+            async move {
+                match charset {
+                    None => document.load(None).await,
+                    Some(charset) => document.reload(Some(charset)).await,
+                }
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+                done.set(true);
+            }
+        });
+        until("the read", || done.get());
+        assert_eq!(halves.get(), 0, "a step in {charset:?} ended with a `\\r`");
+        assert_eq!(
+            usize::try_from(document.line_count()).ok(),
+            Some(LINES + 1),
+            "the lines read in {charset:?}"
+        );
+        assert_eq!(text_of(&document), text, "the text read in {charset:?}");
+    }
+    document.disconnect(handler);
+    closed_with_fresh_preferences(&window);
+}
+
 /// Verifies: R12.6. Technique: state-transition. Oracle: specification.
 ///
 /// A read shows its text once it has ended: half read, the page holds the
 /// text it held before, and a person's edit meanwhile is stopped, an undo
-/// too -- the read's end replaces the text, which would lose it; ended, the
-/// page holds the text read alone.
+/// and a redo too -- the read's end replaces the text, which would lose
+/// it; ended, the page holds the text read alone. Before the read, the
+/// redo goes in.
 fn shown_once_read() {
     let window = window();
     let document = super::page(&window).document();
@@ -656,9 +727,21 @@ fn shown_once_read() {
     document.begin_user_action();
     document.insert_at_cursor(", undoable");
     document.end_user_action();
+    let edited = text_of(&document);
+    document.undo();
+    document.redo();
+    assert_eq!(text_of(&document), edited, "a redo with nothing read");
+    document.undo();
     document.set_modified(false);
     let held = text_of(&document);
+    assert_ne!(held, edited, "the edit undone, to be redone");
     let writer = half_read(&document);
+    document.redo();
+    assert_eq!(
+        text_of(&document),
+        held,
+        "a redo went in while the text was read"
+    );
     document.undo();
     assert_eq!(
         text_of(&document),
