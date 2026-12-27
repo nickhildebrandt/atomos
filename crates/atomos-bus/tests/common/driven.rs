@@ -10,8 +10,9 @@ use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 
 use atomos_bus::broker::{
-    Broker, Credentials, Ending, Limits, Monitoring, Options, Ownership, PeerId, Usage, Violation,
+    Broker, Credentials, Ending, Limits, Monitoring, Options, PeerId, Usage, Violation,
 };
+use atomos_bus_policy::Ownership;
 use atomos_dbus::authentication::{self, GREETING};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{BUS, BUS_PATH};
