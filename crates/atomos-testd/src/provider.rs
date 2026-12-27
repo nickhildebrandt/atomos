@@ -1626,6 +1626,10 @@ mod tests {
         // no file is made in.
         let mode = |mode| {
             use std::os::unix::fs::PermissionsExt as _;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes and opens its own workspace"
+            )]
             std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).expect("a mode");
         };
         let added = changing(vec![domain_s(CLASS_IN, 60, Data::Address4(first))]);

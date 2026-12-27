@@ -108,6 +108,7 @@ mod secrets;
 mod settings;
 pub mod specification;
 mod starters;
+pub mod state;
 pub mod surfaces;
 pub mod syntax;
 pub mod target_gates;
@@ -397,7 +398,8 @@ pub struct Rule {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, every YAML file beneath a place of the YAML differential, no
+    /// program, every change of persistent state granted by its class, every
+    /// YAML file beneath a place of the YAML differential, no
     /// secret printed, the desktop's one motion, the specification of
     /// requirements, no conflict's marker, an index's id naming one row, a text
     /// format's refusal naming its place, the bench's accepted slowdowns, no
@@ -512,6 +514,7 @@ pub const RULES: &[Rule] = &[
     order::DERIVES,
     order::IMPORTS,
     owners::RULE,
+    state::RULE,
     formats::OWNERS,
     formats::FUZZ,
     starters::RULE,
@@ -836,6 +839,7 @@ mod tests {
         "C-FORM-3",
         "C-FORM-4",
         "C-OWNERS-1",
+        "C-STATE-1",
         "C-FORMATS-1",
         "C-FORMATS-2",
         "C-PROCESS-2",

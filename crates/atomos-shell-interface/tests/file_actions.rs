@@ -451,6 +451,10 @@ fn labels_of_a_menu() {
 fn file_of(folder: &Path, name: &str, mode: u32) -> gio::File {
     let path = folder.join(name);
     ok(std::fs::write(&path, "text\n"));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the file just written gets its mode"
+    )]
     ok(std::fs::set_permissions(
         &path,
         std::fs::Permissions::from_mode(mode),

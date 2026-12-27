@@ -532,9 +532,17 @@ mod tests {
         );
         let target = sysfs.made(&format!("{interface}/host2/target2:0:0"));
         // Searchable, so the disk beneath it is found, and not listed.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&target, std::os::unix::fs::PermissionsExt::from_mode(0o100))
             .expect("a mode");
         let unlisted = of(&sysfs.devices(), (8, 32));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&target, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .expect("a mode");
         assert!(

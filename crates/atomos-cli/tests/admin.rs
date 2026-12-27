@@ -547,6 +547,10 @@ fn a_renewal_that_fails_leaves_every_file_as_it_was() {
     // The project's directory read-only: the project's file and its vault
     // cannot be written beside themselves, the new key beside the old can.
     let writable = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes and opens its own project directory"
+        )]
         std::fs::set_permissions(&*at, std::os::unix::fs::PermissionsExt::from_mode(mode))
             .expect("its mode");
     };
@@ -1154,6 +1158,10 @@ fn admin_init_keeps_its_key_beside_another_program_s_state_and_refuses_its_own_d
     let shared = Workspace::new("shared-home");
     let theirs = shared.join(".local/state/atomos");
     std::fs::create_dir_all(theirs.join("ci")).expect("made by another program");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the directory it just made another program's mode"
+    )]
     std::fs::set_permissions(&theirs, std::fs::Permissions::from_mode(0o755)).expect("set");
     let (ok, said) = founded_at_home("shared-home-refused", &shared, false);
     assert!(!ok, "{said}");
@@ -1908,6 +1916,10 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
     let paper = papers.join("paper.txt");
     let paper_text = paper.display().to_string();
     let writable = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes and opens its own project directory"
+        )]
         std::fs::set_permissions(&*at, std::os::unix::fs::PermissionsExt::from_mode(mode))
             .expect("its mode");
     };

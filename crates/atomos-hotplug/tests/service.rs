@@ -662,6 +662,10 @@ fn what_the_kernel_refuses_is_passed_by_and_said() {
     machine.plug("1-3", KEYBOARD, false);
     machine.plug("1-4", KEYBOARD, false);
     std::fs::remove_file(device(&machine, "1-1").join("descriptors")).expect("removed");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the device file this test's machine made, closed to provoke"
+    )]
     std::fs::set_permissions(
         device(&machine, "1-2").join("authorized"),
         std::fs::Permissions::from_mode(0o400),
@@ -717,6 +721,10 @@ fn a_mark_that_cannot_be_removed_refuses_its_device_at_the_next_start() {
             // Asked again before the admission, with the mark written: the
             // marks' directory can no longer be written, so it stays.
             if asked.get() == 2 {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the marks' directory this test made, closed to provoke"
+                )]
                 std::fs::set_permissions(&marks, std::fs::Permissions::from_mode(0o500))
                     .expect("read-only");
             }
@@ -724,6 +732,10 @@ fn a_mark_that_cannot_be_removed_refuses_its_device_at_the_next_start() {
         },
         &mut journal,
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the marks' directory this test made, opened again"
+    )]
     std::fs::set_permissions(&marks, std::fs::Permissions::from_mode(0o700)).expect("writable");
     let said = String::from_utf8(journal).expect("text");
     assert!(

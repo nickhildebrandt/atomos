@@ -118,9 +118,7 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
             };
         }
     };
-    let mut imports = Imports::default();
-    imports.visit_file(&file);
-    imports.follow();
+    let Reading { imports, own } = Reading::of(path, &file);
     let mut paths = Paths::default();
     paths.visit_file(&file);
     let rows: Vec<(Words, &Row)> = table
@@ -129,7 +127,6 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
         .filter(|row| row.kind == Kind::Method)
         .map(|row| (row.item.split("::").map(str::to_owned).collect(), row))
         .collect();
-    let own = crate_of(path);
     let started = paths.started(&imports);
     let mut findings = Vec::new();
     let mut lines = BTreeSet::new();
@@ -196,6 +193,36 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
     Covered {
         findings,
         named: lines,
+    }
+}
+
+/// A file's imports, read as a lift's paths are read here: shared with
+/// C-STATE-1 (`crate::state`), which asks the same of what each lift
+/// stands on.
+#[derive(Debug, Default)]
+pub(crate) struct Reading {
+    /// What the file's `use` declarations, renames and aliases bring in.
+    imports: Imports,
+    /// The name the paths of the file's crate begin with.
+    own: Option<String>,
+}
+
+impl Reading {
+    /// The imports of `file`, the file at `path`.
+    pub(crate) fn of(path: &str, file: &syn::File) -> Self {
+        let mut imports = Imports::default();
+        imports.visit_file(file);
+        imports.follow();
+        Self {
+            imports,
+            own: crate_of(path),
+        }
+    }
+
+    /// Whether `words`, a path as the file writes it, names the function
+    /// whose path is `row`.
+    pub(crate) fn names(&self, words: &[String], row: &[String]) -> bool {
+        self.imports.reaches(words, row, self.own.as_deref())
     }
 }
 

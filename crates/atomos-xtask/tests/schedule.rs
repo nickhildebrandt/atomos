@@ -799,6 +799,10 @@ fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() 
     let place = home.path("home/.cargo/advisory-dbs");
     std::fs::create_dir_all(&place).expect("made");
     let mode = |bits| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test shuts and opens the place it just made"
+        )]
         std::fs::set_permissions(&place, std::os::unix::fs::PermissionsExt::from_mode(bits))
             .expect("its mode");
     };

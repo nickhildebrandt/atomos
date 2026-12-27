@@ -1663,8 +1663,16 @@ mod tests {
         std::fs::create_dir_all(runs.join("1797900000-1")).expect("made");
         // A file in a folder its owner may not write to cannot be taken
         // out of it.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the folder it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("set");
         let refused = pruned(&runs, 1, 0);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the folder it made again"
+        )]
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).expect("set");
         assert_eq!(
             refused.map_err(|error| error.kind()),

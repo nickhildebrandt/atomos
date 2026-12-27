@@ -357,6 +357,10 @@ fn extraction_failures() {
     respond(&window, "_Close");
     let locked = root.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the folder this test just made, closed to provoke"
+    )]
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!extract_answering(&window, request.clone(), &locked, &[]));
@@ -369,6 +373,10 @@ fn extraction_failures() {
         replace: Replace::Nothing,
         ..request
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the folder this test made, closed to provoke"
+    )]
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!extract_answering(&window, asking, &locked, &[]));
@@ -377,6 +385,10 @@ fn extraction_failures() {
         "An error occurred while extracting files."
     );
     respond(&window, "_Close");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the folder this test made, opened again"
+    )]
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
@@ -881,6 +893,10 @@ fn properties() {
 /// A member opened: extracted into the window's own folder, launched
 /// there; chosen an application for; and said where the folder cannot be
 /// made.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the folders this test and its program made in the scratch home"
+)]
 fn members() {
     let (window, _root, _path) = operated("project.tar.gz");
     activate_row(&window, "notes.txt");
@@ -1525,6 +1541,10 @@ fn closed_and_cancelled() {
 fn read_only() {
     let root = scratch("read-only-");
     let path = made(root.path(), "project.tar.gz");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the archive this test just made, read-only"
+    )]
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window();
@@ -1563,10 +1583,18 @@ fn read_only() {
     // not be made beside it.
     let locked = scratch("locked-");
     let inside = made(locked.path(), "project.zip");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch folder, closed to provoke"
+    )]
     std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o555))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     opened(&window, &inside);
     let modifiable = window.session().modifiable();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch folder, opened again"
+    )]
     std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o755))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(!modifiable);

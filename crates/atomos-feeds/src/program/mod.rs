@@ -1894,6 +1894,10 @@ mod tests {
         // directory closed to writing for one run.
         let state = world.state();
         let mode = |bits| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the state directory of this test's world, closed for one run"
+            )]
             std::fs::set_permissions(&state, std::os::unix::fs::PermissionsExt::from_mode(bits))
                 .expect("a mode");
         };

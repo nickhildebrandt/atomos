@@ -220,8 +220,16 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     // One that cannot be written.
     {
         use std::os::unix::fs::PermissionsExt as _;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the fixture's history to provoke a refusal"
+        )]
         std::fs::set_permissions(&phases, std::fs::Permissions::from_mode(0o444)).expect("set");
         let said = judged_by(&fixture, &asked, b"t 345 ok\n", None);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the fixture's history again"
+        )]
         std::fs::set_permissions(&phases, std::fs::Permissions::from_mode(0o644)).expect("set");
         assert_eq!(said.code, Some(1), "{said:?}");
         assert!(said.errors.contains("phases.tsv"), "{said:?}");

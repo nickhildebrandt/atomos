@@ -172,6 +172,10 @@ fn saved_over() {
     let directory = scratch("saved-over-");
     let path = directory.path().join("letter.pdf");
     saved_at(&window, &path);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the file this test saved, given a mode to be kept"
+    )]
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     act(&window, "win.rotate-right", None);

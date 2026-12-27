@@ -219,10 +219,18 @@ fn a_process_the_kernel_does_not_show_is_passed_over() {
     // Another user's directory under `hidepid=noaccess`: listed, and its
     // opening refused.
     lay_process(at, 80, "hidden", 1001);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the process directory this test laid, closed to provoke"
+    )]
     std::fs::set_permissions(at.join("proc/80"), std::fs::Permissions::from_mode(0o000))
         .expect("a directory refused");
     // A process whose file a security module refuses.
     lay_process(at, 81, "guarded", 1001);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the stat file this test laid, closed to provoke"
+    )]
     std::fs::set_permissions(
         at.join("proc/81/stat"),
         std::fs::Permissions::from_mode(0o000),
@@ -232,6 +240,10 @@ fn a_process_the_kernel_does_not_show_is_passed_over() {
         .expect("a reader")
         .sample(&listed())
         .expect("a sample");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the process directory this test laid, opened again"
+    )]
     std::fs::set_permissions(at.join("proc/80"), std::fs::Permissions::from_mode(0o755))
         .expect("removable again");
     let pids: Vec<u32> = sample
@@ -656,6 +668,10 @@ fn a_process_s_memory_maps_are_read_and_bounded() {
             reader::MEMORY_MAPS_FILE
         )
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the maps file this test laid, closed to provoke"
+    )]
     std::fs::set_permissions(
         at.join("proc/4242/smaps"),
         std::fs::Permissions::from_mode(0o000),
@@ -757,12 +773,20 @@ fn a_process_s_open_files_are_named_by_their_links_and_sockets() {
         "{}",
         said(&refused)
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the descriptors' directory this test laid, closed to provoke"
+    )]
     std::fs::set_permissions(&descriptors, std::fs::Permissions::from_mode(0o000))
         .expect("refused");
     let refused = reader
         .process_files()
         .open_files(&target(4242))
         .expect_err("refused");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the descriptors' directory this test laid, opened again"
+    )]
     std::fs::set_permissions(&descriptors, std::fs::Permissions::from_mode(0o755))
         .expect("removable again");
     assert!(

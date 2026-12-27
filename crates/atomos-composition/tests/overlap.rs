@@ -374,6 +374,10 @@ fn inet(socket: &InetSocket, leeway: Leeway, pair: Pair<'_>) -> Result<OwnedFd, 
         None => leeway.user,
     };
     // The socket's owner is the one `SO_REUSEPORT` compares (sock_i_uid).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the socket this test bound, given the user its port compares"
+    )]
     std::os::unix::fs::fchown(&made, Some(user), None).unwrap_or_else(|error| {
         panic!("{socket}: owned by {user}: {}", atomos_error::said(&error))
     });

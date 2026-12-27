@@ -1313,6 +1313,10 @@ mod tests {
         let path = if atomos_syscall::process::geteuid().is_root() {
             let path = at.path().join("given");
             std::fs::write(&path, "x").expect("written");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives the file it just wrote to another user"
+            )]
             std::os::unix::fs::chown(&path, Some(65_534), Some(65_534)).expect("given away");
             path
         } else {
@@ -1710,6 +1714,10 @@ mod tests {
             .path()
             .join(format!(".atomos-edit.{}.staged.x", user.id()));
         std::fs::write(&closed, "x").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
         // Root reads it all the same, and takes it away.
         let unreadable = std::fs::read(&closed).is_err();

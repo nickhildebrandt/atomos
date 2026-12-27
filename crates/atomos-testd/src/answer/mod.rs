@@ -2163,6 +2163,10 @@ mod tests {
     fn a_mode_that_is_not_the_one_claimed_says_the_one_it_is() {
         use std::os::unix::fs::PermissionsExt as _;
         let path = file("mode", "x");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the file it just made the mode it claims"
+        )]
         std::fs::set_permissions(&*path, std::fs::Permissions::from_mode(0o640))
             .expect("a settable mode");
 

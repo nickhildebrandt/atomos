@@ -962,6 +962,10 @@ mod tests {
         );
         let denied = root.join("a/.editorconfig");
         written(&denied, b"[*]\ntab_width = 3\n");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file this test wrote, closed to provoke"
+        )]
         std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o000))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // A process that may read any file -- root's, or one holding
@@ -982,6 +986,10 @@ mod tests {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let read = editorconfig_read(&deepest.join("notes.txt"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file this test wrote, opened again"
+        )]
         std::fs::set_permissions(&denied, std::fs::Permissions::from_mode(0o600))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(read.layer.indent_width, IndentWidth::new(5));

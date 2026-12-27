@@ -745,11 +745,19 @@ fn an_approval_that_cannot_be_written_or_put_in_place_is_said() {
     if !atomos_syscall::process::geteuid().is_root() {
         use std::os::unix::fs::PermissionsExt as _;
 
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own project's directory to provoke a refusal"
+        )]
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
         let mut arguments = vec![hex.as_str()];
         arguments.extend(recovered);
         let (ok, said) = approving(&at, &ada, &arguments);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own project's directory again for cleanup"
+        )]
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
             .expect("writable again");
         assert!(!ok && said.contains("writing "), "{said}");

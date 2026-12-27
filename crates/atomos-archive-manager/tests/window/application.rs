@@ -325,6 +325,10 @@ fn batched(batch: &Batch, paths: &[PathBuf], body: impl FnOnce(&Window)) {
 /// A new archive: its name, type and folder asked; a missing name, a
 /// folder that cannot be written and a file already there said or asked;
 /// then shown, empty, in the free window, and its type remembered.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the files and folders of this test's scratch tree"
+)]
 fn new_archive() {
     let root = scratch("new-");
     let application = registered();
@@ -524,6 +528,10 @@ fn batch_added() {
     // A folder that cannot be written: made at home.
     let locked = root.path().join("locked");
     std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the folder this test just made, closed to provoke"
+    )]
     std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o500))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let locked_batch = Batch {
@@ -536,6 +544,10 @@ fn batch_added() {
         assert_eq!(asked.path(), glib::home_dir().join("notes.txt.tar.gz"));
         dismissed(shown);
     });
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the folder this test made, opened again"
+    )]
     std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     // The program's application, from its command line.
@@ -772,6 +784,10 @@ fn sweep() {
     std::fs::write(stuck.join("member.txt"), b"")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let permitted = |folder: &Path, mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: a folder of the test's own cache, closed to provoke"
+        )]
         std::fs::set_permissions(folder, std::fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     };

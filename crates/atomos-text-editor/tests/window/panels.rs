@@ -930,6 +930,10 @@ fn keep_print_settings(directory: &Path) {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     // Readable by others as written here: the program keeps them privately.
     for name in ["print-settings", "page-setup"] {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the settings files this test just wrote"
+        )]
         std::fs::set_permissions(kept.join(name), std::fs::Permissions::from_mode(0o644))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }

@@ -2307,6 +2307,10 @@ mod tests {
         let unreadable = Planted::new("0", 0).checkout(&root.path().join("unreadable"));
         let secret = unreadable.join("examples/lobby/unreadable.yaml");
         std::fs::write(&secret, "x").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the example it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(&secret, std::os::unix::fs::PermissionsExt::from_mode(0o000))
             .expect("unreadable");
         let (status, _) = benched(&asked(

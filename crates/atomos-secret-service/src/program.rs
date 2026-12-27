@@ -120,6 +120,18 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A directory of the provider's found open to others than the person:
+    /// refused, as an open key is, and never set right.
+    #[error(
+        "{} has the mode {mode:o}: others than the person may reach it",
+        path.display()
+    )]
+    Exposed {
+        /// The directory.
+        path: PathBuf,
+        /// Its permissions.
+        mode: u32,
+    },
     /// The store's key could not be had.
     #[error("the store's key could not be had")]
     Key(#[from] unlock::Error),
@@ -404,12 +416,19 @@ fn listening(runtime: &Path) -> Result<UnixListener, Error> {
     Ok(listener)
 }
 
-/// `directory` made the person's alone.
+/// `directory` made the person's alone; one found open to others refused.
 fn made(directory: &Path) -> Result<(), Error> {
-    store::directory(directory).map_err(|source| Error::Directory {
+    let mode = store::directory(directory).map_err(|source| Error::Directory {
         path: directory.to_owned(),
         source,
-    })
+    })?;
+    if mode & 0o077 != 0 {
+        return Err(Error::Exposed {
+            path: directory.to_owned(),
+            mode,
+        });
+    }
+    Ok(())
 }
 
 impl Serving<'_> {

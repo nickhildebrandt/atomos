@@ -1460,6 +1460,10 @@ fn created(to: &Place<'_>) -> Result<File, Error> {
 
 /// Gives `target` the permission bits and times `metadata` says.
 fn kept(target: &File, metadata: &Metadata) -> Result<(), io::Error> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the copy just made takes its source's mode"
+    )]
     target.set_permissions(Permissions::from_mode(metadata.mode() & PERMISSIONS))?;
     let times = FileTimes::new()
         .set_accessed(metadata.accessed()?)
@@ -1678,6 +1682,10 @@ fn removed_below(
         let inner = folder_in(place.folder, place.name).map_err(removing(place.path))?;
         if own {
             let writable = Permissions::from_mode(0o700);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a person's command: a folder is opened to be deleted on their order"
+            )]
             File::from(atomos_syscall::io::dup(&inner).map_err(removing(place.path))?)
                 .set_permissions(writable)
                 .map_err(removing(place.path))?;

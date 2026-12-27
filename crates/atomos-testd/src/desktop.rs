@@ -443,6 +443,10 @@ mod tests {
     /// An executable program at `path` under `root`.
     fn program(root: &Path, path: &str) {
         put(root, path, "#!/bin/sh\n");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test makes the program it just wrote executable"
+        )]
         std::fs::set_permissions(
             root.join(path.trim_start_matches('/')),
             std::fs::Permissions::from_mode(0o755),

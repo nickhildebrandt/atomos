@@ -1254,6 +1254,10 @@ fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_directories
         .expect("a directory outside");
     let outside = temporary_outside.path();
     std::fs::write(outside.join("theirs"), b"outside the workspace").unwrap();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made, to see it kept so"
+    )]
     std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o500)).unwrap();
     std::os::unix::fs::symlink(outside, base.join("out")).unwrap();
 
@@ -1271,6 +1275,10 @@ fn a_workspace_an_earlier_run_left_is_emptied_of_its_files_links_and_directories
         b"outside the workspace",
         "and its file"
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens the directory it made again"
+    )]
     std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o700)).unwrap();
     // An entry already gone is nothing to remove.
     super::workspaces::emptied(&base.join("key"));
@@ -1291,6 +1299,10 @@ fn a_workspace_the_tester_cannot_take_away_is_taken_away_by_the_sandbox_or_said(
     let parent = temporary.path().join("parent");
     let path = parent.join("workspace");
     let shut = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test shuts and opens the directory it made"
+        )]
         std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(mode)).unwrap();
     };
     // Stand-ins for the sandbox's program, asked as `atomos` is: one

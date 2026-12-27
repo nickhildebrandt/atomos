@@ -688,6 +688,10 @@ mod tests {
         for place in ["blobs", "recipes"] {
             let at = directory.path().join(place);
             std::fs::create_dir_all(&at).expect("its place");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes the store folder it just made"
+            )]
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
         }
@@ -754,6 +758,10 @@ mod tests {
             )
         );
         for place in ["blobs", "recipes"] {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test opens its own store folders for cleanup"
+            )]
             std::fs::set_permissions(
                 directory.path().join(place),
                 std::fs::Permissions::from_mode(0o700),

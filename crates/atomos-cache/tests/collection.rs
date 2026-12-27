@@ -1342,6 +1342,10 @@ fn a_root_s_file_a_crash_left_half_written_goes_once_it_is_a_day_old() {
 /// `path`'s permissions set to `mode`.
 fn permitted(path: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt as _;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the tests close and open only their own cache fixtures"
+    )]
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("permitted");
 }
 

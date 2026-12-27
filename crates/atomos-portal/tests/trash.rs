@@ -76,6 +76,10 @@ fn a_confined_app_holding_a_path_trashes_what_the_kernel_lets_it_write() {
     let home = home();
     let file = home.path().join("notes.txt");
     let data = home.path().join("data");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the file of this test's home, read-only to provoke"
+    )]
     fs::set_permissions(&file, fs::Permissions::from_mode(0o400)).expect("read-only");
     let held = opened(&file, OFlags::PATH);
     assert!(matches!(
@@ -193,11 +197,19 @@ fn a_trash_that_cannot_be_made_or_opened_trashes_nothing() {
     // The trash a directory nobody may write.
     let data = home.path().join("closed");
     fs::create_dir_all(data.join("Trash")).expect("a trash");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash this test made, closed to provoke"
+    )]
     fs::set_permissions(data.join("Trash"), fs::Permissions::from_mode(0o500)).expect("closed");
     assert!(matches!(
         trashed(Some(&held), &App::Host, &data),
         Err(Error::Trash { .. })
     ));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash this test made, opened again"
+    )]
     fs::set_permissions(data.join("Trash"), fs::Permissions::from_mode(0o700)).expect("opened");
     // The trash's files a link elsewhere.
     let data = home.path().join("linked");
@@ -249,10 +261,18 @@ fn a_file_that_cannot_be_recorded_or_moved_stays_where_it_is() {
     let data = home.path().join("data");
     let info = data.join("Trash/info");
     fs::create_dir_all(&info).expect("the trash's records");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the records' directory this test made, closed to provoke"
+    )]
     fs::set_permissions(&info, fs::Permissions::from_mode(0o500)).expect("closed");
     assert!(
         matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Unmoved(path, _)) if path == file)
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the records' directory this test made, opened again"
+    )]
     fs::set_permissions(&info, fs::Permissions::from_mode(0o700)).expect("opened");
     // A directory holding the trash, moved into the trash: the kernel
     // refuses to move a directory into itself, and the record goes again.
@@ -286,12 +306,20 @@ fn a_file_whose_name_is_another_s_or_out_of_reach_is_not_trashed() {
     fs::create_dir_all(&deep).expect("directories");
     fs::write(deep.join("notes.txt"), "notes").expect("a file");
     let held = opened(&deep.join("notes.txt"), OFlags::RDWR);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directory this test made, closed to provoke"
+    )]
     fs::set_permissions(
         home.path().join("closed"),
         fs::Permissions::from_mode(0o000),
     )
     .expect("closed");
     let refused = trashed(Some(&held), &App::Host, &data);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directory this test made, opened again"
+    )]
     fs::set_permissions(
         home.path().join("closed"),
         fs::Permissions::from_mode(0o700),

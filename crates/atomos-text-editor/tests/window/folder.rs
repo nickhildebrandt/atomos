@@ -567,6 +567,10 @@ fn followed() {
     place(root.path(), ".gitignore", "b.txt\ninner.txt\n");
     until_rows(&pane, "a rule written applied below too", &["sub", "a.txt"]);
     let rules = root.path().join(".gitignore");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the rules file this test placed, its mode changed"
+    )]
     std::fs::set_permissions(&rules, std::fs::Permissions::from_mode(0o600))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
@@ -583,6 +587,10 @@ fn followed() {
     {
         let temporary = root.path().join("temporary");
         std::fs::write(&temporary, "1").unwrap_or_else(|error| panic!("{}", said(&error)));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file this test just wrote, its mode changed"
+        )]
         std::fs::set_permissions(&temporary, std::fs::Permissions::from_mode(0o600))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         std::fs::remove_file(&temporary).unwrap_or_else(|error| panic!("{}", said(&error)));

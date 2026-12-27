@@ -202,6 +202,10 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     let update = Update::of(NEWER, &machine.key);
     // Its directory there, and no file to be made in it.
     let restart_mode = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test's machine made, closed to provoke"
+        )]
         std::fs::set_permissions(
             machine.path(atomos_update::machine::RESTART),
             std::os::unix::fs::PermissionsExt::from_mode(mode),

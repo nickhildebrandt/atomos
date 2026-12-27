@@ -892,6 +892,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = machine(directory.path(), "s2idle [deep]\n");
         // The gates run as a person, whom a read-only file refuses.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the machine file it made to provoke a refusal"
+        )]
         std::fs::set_permissions(
             machine.path(MEM_SLEEP),
             std::os::unix::fs::PermissionsExt::from_mode(0o444),

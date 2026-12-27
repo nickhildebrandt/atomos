@@ -1419,6 +1419,10 @@ fn editorconfig_fifo() {
     let closed = deepest.join(".editorconfig");
     write(&closed, b"[*]\ntab_width = 3\n");
     let mode = |mode: u32| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file this test wrote, closed to provoke"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     };

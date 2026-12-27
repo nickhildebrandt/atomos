@@ -543,6 +543,10 @@ mod tests {
         // A directory already there keeps the mode it has.
         let open = home.path().join("open");
         std::fs::create_dir(&open).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the directory it just made its mode"
+        )]
         std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).expect("set");
         append(&open.join("machine/stages.tsv"), &row(1.0, "lint")).expect("kept");
         assert_eq!(mode(&open), 0o755);

@@ -945,6 +945,10 @@ fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test shuts and opens the exchange it just made"
+)]
 fn a_release_step_whose_places_cannot_be_written_or_found_fails_naming_them() {
     // Partition of the steps' own failures: no repository, a builds
     // directory that cannot be made, an exchange directory that cannot be

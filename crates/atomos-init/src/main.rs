@@ -916,6 +916,10 @@ fn lay(from: &Path, to: &Path) -> Result<usize, std::io::Error> {
             // Made with its mode, which the umask may narrow and nothing
             // widens, and then given it whole.
             match std::fs::DirBuilder::new().mode(mode).create(&target) {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the directory made just above, given the layer's mode"
+                )]
                 Ok(()) => std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))?,
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
@@ -929,6 +933,10 @@ fn lay(from: &Path, to: &Path) -> Result<usize, std::io::Error> {
         } else {
             std::fs::copy(&source, &target)?;
             let mode = entry.metadata()?.permissions().mode() & 0o7777 & !SET_ID;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the file copied just above, its mode less the set-ID bits"
+            )]
             std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))?;
             laid += 1;
         }
@@ -1188,12 +1196,20 @@ mod tests {
                 .mode(mode)
                 .create(path)
                 .expect("made");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the directory this test made, given its mode"
+            )]
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
                 .expect("its mode");
         };
         a_directory(&layer.join(fixtures), 0o700);
         a_directory(&layer.join(fixtures).join("srv"), 0o755);
         std::fs::write(layer.join(fixtures).join("srv/readings.csv"), "4,2\n").expect("a file");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file this test wrote, given its mode"
+        )]
         std::fs::set_permissions(
             layer.join(fixtures).join("srv/readings.csv"),
             std::fs::Permissions::from_mode(0o644),
@@ -1205,11 +1221,19 @@ mod tests {
         atomos_testkit::executable::write(layer.join(fixtures).join("export"), "x", 0o2750);
         // The root's own directory, wider than the layer's entry for it:
         // kept, as the image ships it.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the root's directory this test made, wider than the layer's"
+        )]
         std::fs::set_permissions(
             root.join("usr/lib/atomos"),
             std::fs::Permissions::from_mode(0o755),
         )
         .expect("its mode");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the layer's directory this test made, narrower than the root's"
+        )]
         std::fs::set_permissions(
             layer.join("usr/lib/atomos"),
             std::fs::Permissions::from_mode(0o700),

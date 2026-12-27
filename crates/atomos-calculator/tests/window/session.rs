@@ -38,6 +38,10 @@ fn written(session: &Session) {
 
 /// Sets a test directory's permissions.
 fn permitted(directory: &Path, mode: u32) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test's own scratch directory, closed and opened"
+    )]
     std::fs::set_permissions(directory, std::fs::Permissions::from_mode(mode))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }

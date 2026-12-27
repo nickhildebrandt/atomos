@@ -148,6 +148,10 @@ fn run_on_choice() {
     // A file the person may only read: the formatter, which changes it, is
     // not handed it.
     let path = file.path().unwrap_or_else(|| panic!("no path"));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the file this test wrote, read-only to provoke"
+    )]
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     action_chosen(&window, FORMATTER);

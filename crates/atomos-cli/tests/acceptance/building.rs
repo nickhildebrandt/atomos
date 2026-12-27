@@ -1119,6 +1119,10 @@ pub(crate) fn signing_keys(keys: &Path) {
                 .as_bytes(),
         )
         .expect("the policy key");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the kit gives the policy key it just wrote its private mode"
+        )]
         std::fs::set_permissions(&policy, std::fs::Permissions::from_mode(0o600)).expect("its own");
     }
     if key.exists() {
@@ -1131,8 +1135,16 @@ pub(crate) fn signing_keys(keys: &Path) {
         .mode(0o700)
         .create(keys)
         .expect("a keys directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the kit gives the test's own key directory its keys mode"
+    )]
     std::fs::set_permissions(keys, std::fs::Permissions::from_mode(0o700)).expect("its own");
     std::fs::write(&key, private.expose_secret().as_bytes()).expect("the key");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the kit gives the key it just wrote its private mode"
+    )]
     std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("its own");
     std::fs::write(keys.join("secure-boot-db.crt"), certificate).expect("the certificate");
 }

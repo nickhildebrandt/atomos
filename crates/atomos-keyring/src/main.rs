@@ -764,11 +764,19 @@ mod tests {
         let made_in = at.path().join("made");
         std::fs::create_dir(&made_in).expect("its directory");
         let (file, public) = made(&made_in);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, read-only to provoke"
+        )]
         std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
         assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(file.exists() && public.exists(), "nothing was taken away");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, its own again to be removed"
+        )]
         std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
             .expect("its own again, to be removed");
     }

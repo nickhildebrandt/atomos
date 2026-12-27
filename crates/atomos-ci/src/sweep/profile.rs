@@ -222,6 +222,11 @@ fn removed(path: &Path) -> Result<(), std::io::Error> {
     }
     // The root has none above it: itself, then.
     let above = path.parent().unwrap_or(path);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a person's command: the CI run's sweep opens the directory above a tree to \
+                  remove the tree"
+    )]
     std::fs::set_permissions(above, std::fs::Permissions::from_mode(0o700))?;
     once()
 }
@@ -232,6 +237,10 @@ fn writable(path: &Path) -> Result<(), std::io::Error> {
     if !is_directory(path) {
         return Ok(());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a person's command: the CI run's sweep opens a tree's directory to remove it"
+    )]
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
     for name in listing(path) {
         writable(&path.join(name))?;
@@ -492,6 +501,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let mode = |path: &Path, mode| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes the tree it made to provoke a refusal"
+            )]
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
         };
         // Read-only: the unit, its fingerprints, a directory no one may

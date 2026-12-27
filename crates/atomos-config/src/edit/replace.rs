@@ -609,8 +609,16 @@ mod tests {
             at.path().join("old"),
         );
         std::fs::write(&project, "name: office\n").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the file it just wrote a mode to be kept"
+        )]
         std::fs::set_permissions(&project, std::fs::Permissions::from_mode(0o640)).expect("mode");
         std::fs::write(&widened, "sealed").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test widens the file it just wrote to be narrowed again"
+        )]
         std::fs::set_permissions(&widened, std::fs::Permissions::from_mode(0o664)).expect("mode");
         std::fs::write(&gone, "x").expect("written");
         replaced(&[
@@ -1156,6 +1164,10 @@ mod tests {
         let at = directory_of_its_own();
         let closed = at.path().join("closed");
         std::fs::create_dir(&closed).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o600)).expect("closed");
         let replacement = Replacement {
             path: closed.join("a"),
@@ -1164,6 +1176,10 @@ mod tests {
             mode: 0o644,
         };
         let refused = replaced(&[replacement]);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("opened");
         // Root searches it all the same.
         let root = std::fs::metadata(at.path()).expect("there").uid() == 0;

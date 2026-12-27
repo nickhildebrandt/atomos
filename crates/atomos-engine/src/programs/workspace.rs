@@ -459,6 +459,10 @@ mod tests {
             std::fs::create_dir_all(path.parent().expect("a folder")).expect("its folder");
             std::fs::write(&path, bytes).expect("written");
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the fixture's script gets its mode right after it is written"
+        )]
         std::fs::set_permissions(
             at.join("crates/a/tests/run.sh"),
             std::fs::Permissions::from_mode(0o750),
@@ -687,8 +691,16 @@ mod tests {
         let directory = tempfile::TempDir::new().expect("a directory");
         made(directory.path());
         let closed = directory.path().join("crates/a/src");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own fixture folder to provoke a refusal"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
         let refused = of(directory.path(), None, Uncommitted::Allowed);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own fixture folder again for cleanup"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o755))
             .expect("open again, to be removed");
         let Err(Error::Workspace { path, .. }) = refused else {
@@ -696,9 +708,17 @@ mod tests {
         };
         assert_eq!(path, closed);
         let unreadable = directory.path().join("crates/a/Cargo.toml");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own fixture file to provoke a refusal"
+        )]
         std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o000))
             .expect("closed");
         let refused = of(directory.path(), None, Uncommitted::Allowed);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own fixture file again for cleanup"
+        )]
         std::fs::set_permissions(&unreadable, std::fs::Permissions::from_mode(0o644))
             .expect("open again");
         let Err(Error::Workspace { path, .. }) = refused else {

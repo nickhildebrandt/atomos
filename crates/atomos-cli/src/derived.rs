@@ -938,9 +938,17 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
 
         let (at, project, passphrase, _) = a_project();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own project directory to provoke a refusal"
+        )]
         std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
         let refused = renewed(&project, &[Key::root()], &passphrase);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own project directory again for cleanup"
+        )]
         std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o700))
             .expect("writable again");
         let said = format!("{:#}", refused.expect_err("refused"));

@@ -471,8 +471,16 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let closed = directory.path().join("closed");
         std::fs::create_dir_all(closed.join("inside")).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
         let listed = listing(&closed);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the directory it made again"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("opened");
         assert_eq!(listed, Vec::<String>::new());
         assert_eq!(listing(&closed), ["inside"]);

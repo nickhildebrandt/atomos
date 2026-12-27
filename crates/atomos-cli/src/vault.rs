@@ -1848,10 +1848,18 @@ mod tests {
         let keys = at.path().join("atomos.project.keys/gw");
         locked(&beside(&project), std::time::Duration::ZERO).expect("the lock's file made");
         let directory = std::fs::Permissions::from_mode;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own project directory to provoke a refusal"
+        )]
         std::fs::set_permissions(at.path(), directory(0o500)).expect("read-only");
         let stopped = of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]), &keys)
             .map(|_| ())
             .expect_err("the project's vault is not written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own project directory again for cleanup"
+        )]
         std::fs::set_permissions(at.path(), directory(0o700)).expect("writable again");
         let stopped = atomos_error::said(stopped.as_ref());
         assert!(stopped.contains("writing the vault at"), "{stopped}");

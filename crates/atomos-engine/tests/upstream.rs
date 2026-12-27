@@ -785,11 +785,19 @@ fn an_answer_the_cache_cannot_keep_is_said() {
     let workspace = common::directory("unkept-answer");
     let cache = common::cache(workspace.path());
     let steps = workspace.path().join("steps");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own cache folder to provoke a refusal"
+    )]
     std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
         .expect("a directory the cache cannot write into");
     let registry = registry_of(archive());
 
     let (asked, unkept) = ask(&registry, &cache, &MORNING_FILE);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own cache folder again for cleanup"
+    )]
     std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o700))
         .expect("and back, so the workspace can go");
     assert!(matches!(asked, Asked::Answered { .. }), "{asked:?}");

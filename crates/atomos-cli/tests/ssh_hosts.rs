@@ -433,6 +433,10 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
     // A directory that takes no file: said, with the directory.
     let closed = at.join("closed");
     std::fs::create_dir(&closed).expect("a directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the directory it just made to provoke a refusal"
+    )]
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("closed");
     let (ok, said) = run(&at, &["ssh", "trust", "--ssh-directory", "closed"], &[]);
     assert!(
@@ -450,9 +454,21 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
     // A project whose directory takes no file: the key is not admitted.
     let project = at.join("atomos.project.yaml");
     let before = std::fs::read_to_string(&project).expect("the project");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own project directory to provoke a refusal"
+    )]
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("closed");
     let (ok, said) = admit(&at, NEXT_KEY, &fingerprint(NEXT_KEY));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own project directory again for cleanup"
+    )]
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("opened");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory again for cleanup"
+    )]
     std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("opened");
     assert!(!ok && said.contains("writing "), "{said}");
     assert_eq!(

@@ -1754,6 +1754,10 @@ mod tests {
                 "{}",
                 file
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test opens a file its own sysusers run wrote"
+            )]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
                 .expect("opened");
             let written = std::fs::read(&path).expect(file);

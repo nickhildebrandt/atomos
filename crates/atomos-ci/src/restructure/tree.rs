@@ -284,6 +284,10 @@ fn entry_at(at: &Path, link: bool) -> Result<Entry, std::io::Error> {
 
 /// `entry` written at `at`, in place of the entry there where `replaced`,
 /// its directories made first.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the file just written new, an old one removed first, gets its mode"
+)]
 fn placed(at: &Path, entry: &Entry, replaced: bool) -> Result<(), std::io::Error> {
     use std::os::unix::ffi::OsStrExt as _;
     use std::os::unix::fs::PermissionsExt as _;

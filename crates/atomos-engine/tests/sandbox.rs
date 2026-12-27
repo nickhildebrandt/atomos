@@ -2168,6 +2168,10 @@ fn directories(work: &Path) -> Vec<PathBuf> {
 
 fn set_mode(path: &Path, mode: u32) {
     use std::os::unix::fs::PermissionsExt as _;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the tests set modes only on fixtures they just made"
+    )]
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
 }
 

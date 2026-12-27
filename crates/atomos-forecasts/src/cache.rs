@@ -832,6 +832,10 @@ mod tests {
 
     /// The mode of `path`, set.
     fn mode(path: &std::path::Path, mode: u32) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: a file or directory of the test's own temporary tree"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
     }
 

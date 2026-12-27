@@ -990,6 +990,10 @@ impl Sandbox {
         // The person building's alone, as the sandbox's own directory is: what
         // the build fetched for the programs is kept there, and nobody else's
         // to read or change (sandbox-security.md, R14).
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a person's command: the build's package directory, its builder's alone"
+        )]
         std::fs::set_permissions(
             &packages,
             std::os::unix::fs::PermissionsExt::from_mode(0o700),
@@ -1234,6 +1238,10 @@ fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
     // The person building's alone: the tree in it holds files of the
     // subordinate ids, set-user-ID ones among them, and another account of
     // the machine that could reach one could run it as that id.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the build's own directory gets its mode as it is made"
+    )]
     std::fs::set_permissions(&work, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .map_err(at)?;
     let held = Locked::try_exclusive(lock_file(&work.join(LOCK), &work)?).map_err(|error| {
@@ -2227,6 +2235,10 @@ fn parent_in_the_tree<'a>(
 ///
 /// Best effort: a file that cannot be handed back is in a directory of this
 /// build's own, which goes with it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a person's command: what the build's programs made goes back to its builder"
+)]
 fn give_back(directory: &Path) {
     let _ = std::os::unix::fs::lchown(directory, Some(0), Some(0));
     let Ok(entries) = std::fs::read_dir(directory) else {

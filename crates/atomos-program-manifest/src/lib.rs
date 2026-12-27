@@ -26,6 +26,7 @@
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
+//! | What it changes by itself | [`ProgramManifest::acts`], [`ProgramManifest::changes`] |
 //! | The baseline | [`BASELINE`] |
 //! | The compiler | [`Walls`] |
 //! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
@@ -399,6 +400,24 @@ impl ProgramManifest {
             .into_iter()
             .chain(self.start.iter().cloned())
             .collect()
+    }
+
+    /// The acts of the owner's closed list it does by itself
+    /// ([`atomos_programs::Act`]; CONTRIBUTING §11e, "What runs by
+    /// itself"), as its crate declares them with its other facts: none by
+    /// default, and none for a program that is not atomos's own, whose code
+    /// no grant of atomos's holds.
+    #[must_use]
+    pub fn acts(&self) -> &'static [atomos_programs::Act] {
+        self.own.map_or(&[], |program| program.acts)
+    }
+
+    /// The other kinds of change of persistent state its code holds beside
+    /// creation ([`atomos_programs::Change`]), as its crate declares them:
+    /// none for a program that is not atomos's own.
+    #[must_use]
+    pub fn changes(&self) -> &'static [atomos_programs::Change] {
+        self.own.map_or(&[], |program| program.changes)
     }
 
     /// What it may reach.

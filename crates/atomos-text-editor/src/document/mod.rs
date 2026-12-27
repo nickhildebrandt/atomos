@@ -1687,24 +1687,31 @@ fn administrator(file: &gio::File) -> gio::File {
     ))
 }
 
-/// Makes `directory` and its parents where missing, on GIO's pool, the new
-/// ones readable by their owner alone, and `directory` itself so where it
-/// was there already: the program's data directory, its drafts and its
-/// print settings are its owner's alone (upstream made them 0770, #44, #99).
+/// The directories of the program's own whose mode is said to depart, each
+/// said once a run.
+static EXPOSED: std::sync::Mutex<std::collections::BTreeSet<std::path::PathBuf>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// Makes `directory` and its parents where missing, on GIO's pool, each
+/// readable by its owner alone as it is made: the program's data directory,
+/// its drafts and its print settings are its owner's alone (upstream made
+/// them 0770, #44, #99). One there already keeps the mode it was given; one
+/// open to others is said to the journal once a run, never set back
+/// ([`crate::worker::made_private`]).
 ///
 /// # Errors
 ///
-/// The error of making the directory or of setting its mode, said whole.
+/// The error of making the directory, said whole.
 pub(crate) async fn private_directory(directory: &Path) -> Result<(), glib::Error> {
-    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
     let directory = directory.to_owned();
-    let made = gio::spawn_blocking(move || {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(&directory)?;
-        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
-    })
-    .await;
-    crate::worker::joined(made).map_err(crate::worker::gio_error)
+    let made = gio::spawn_blocking(move || crate::worker::made_private(&directory)).await;
+    let exposed = crate::worker::joined(made).map_err(crate::worker::gio_error)?;
+    if let Some(exposed) = exposed
+        && EXPOSED
+            .lock()
+            .is_ok_and(|mut said| said.insert(exposed.directory.clone()))
+    {
+        atomos_desktop_kit::journal::say(atomos_journal::Priority::Warning, &exposed.to_string());
+    }
+    Ok(())
 }

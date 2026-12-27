@@ -213,6 +213,10 @@ mod tests {
 
     /// The mode of what is at `at` set to `mode`.
     fn set(at: &Path, mode: u32) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: a file or directory of this test's tree, given its mode"
+        )]
         std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).expect("set");
     }
 

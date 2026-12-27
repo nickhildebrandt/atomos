@@ -662,8 +662,16 @@ mod tests {
         let store = shared.path().join("acceptance-recipes");
         let head = store.join("ab");
         std::fs::create_dir_all(&head).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&head, std::fs::Permissions::from_mode(0o000)).expect("closed");
         let unread = entries(&store).map_err(|error| atomos_error::said(&error));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the directory it made again"
+        )]
         std::fs::set_permissions(&head, std::fs::Permissions::from_mode(0o700)).expect("opened");
         assert_eq!(
             unread,

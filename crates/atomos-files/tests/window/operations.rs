@@ -660,6 +660,10 @@ fn unlisted_folder() {
     let made = folder.join("Drafts");
     assert!(made.is_dir());
     let permitted = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the folder this test had made, closed to listing"
+        )]
         std::fs::set_permissions(&made, std::os::unix::fs::PermissionsExt::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     };

@@ -803,6 +803,10 @@ fn autosave_failed() {
     let (page, _) = opened(&window, &directory, "locked.txt", b"one\n");
     let path = directory.join("locked.txt");
     let mode = |path: &Path, mode: u32| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the folder and file this test made, closed to provoke"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     };

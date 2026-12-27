@@ -778,6 +778,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/specification/pages.rs | critical | REQ-CI-69 | rule 7a.1, which holds every page's form |
 | crates/atomos-conformance/src/specification/sources.rs | critical | REQ-CI-70 | rule 7a.2, which holds the inventory of sources |
 | crates/atomos-conformance/src/starters.rs | critical | CONTRIBUTING §3; REQ-CI-61 | the ways to start a program the owner table cannot refuse; a false pass lets a program start outside the one place |
+| crates/atomos-conformance/src/state.rs | critical | CONTRIBUTING §3; CONTRIBUTING §11e; CONTRIBUTING §7a; M4.236 | the rule that every change of persistent state is granted by its class and the owner's acts are the book's; a false pass lets a repair at every start through |
 | crates/atomos-conformance/src/surfaces.rs | critical | CONTRIBUTING §5d; REQ-CI-49 | the rule of one public path an item; a false pass lets a second path through |
 | crates/atomos-conformance/src/syntax.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-349; REQ-CI-384 | reads every Rust file as the compiler does for every rule; a misread place or test is code no rule sees |
 | crates/atomos-conformance/src/target_gates.rs | critical | REQ-CI-587 | the rule that every test target and gating feature is in a suite; a check that passes open hides an unrun target |

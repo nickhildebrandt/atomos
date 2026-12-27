@@ -379,6 +379,10 @@ fn fetched(
 /// Write `tree` into `root`, as whoever runs this: every file with its
 /// permissions and none of its owners, which only root could give. Nothing
 /// is set-user-ID, and every directory stays the runner's to remove.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the image's tree: each unpacked path gets its mode as it is laid out"
+)]
 fn written(tree: &Rootfs, root: &Path) -> Result<(), Error> {
     let at = |path: &str| root.join(path);
     let mut directories = Vec::new();
@@ -772,6 +776,10 @@ pub(crate) mod tests {
             names
         };
         let set = |path: &Path, bits| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test locks and unlocks its own laid-out tree"
+            )]
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).expect("set");
         };
         let refused = |laid: Result<PathBuf, Error>| match laid {

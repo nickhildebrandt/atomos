@@ -7,7 +7,7 @@
 //! drafts, its session, its print settings -- replaced whole there.
 
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 use atomos_text_editor_model::session::DRAFT_STAGING;
@@ -82,6 +82,45 @@ pub fn regular_file(
     Ok(Some(bytes))
 }
 
+/// A directory of the program's own that others than its owner may reach,
+/// there already: a departure from the plan, said and never set back
+/// (CONTRIBUTING §3, "A state is set once"; D-20261223-0423-2).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{} has the mode {mode:o}: others than its owner may reach what the program keeps there, \
+     and it is never set back",
+    directory.display()
+)]
+pub struct Exposed {
+    /// The directory.
+    pub directory: PathBuf,
+    /// Its mode.
+    pub mode: u32,
+}
+
+/// Makes `directory` and its parents where missing, each its owner's alone
+/// as it is made (0700). One there already keeps the mode it was given --
+/// a state is set once, where it arises -- and where that mode lets others
+/// than its owner reach it, it is answered as [`Exposed`], for its caller
+/// to say; what is kept there is its owner's alone all the same, each file
+/// written 0600.
+///
+/// # Errors
+///
+/// The error of making the directory or reading its mode.
+pub fn made_private(directory: &Path) -> Result<Option<Exposed>, std::io::Error> {
+    use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)?;
+    let mode = std::fs::symlink_metadata(directory)?.permissions().mode() & 0o7777;
+    Ok((mode & 0o077 != 0).then(|| Exposed {
+        directory: directory.to_owned(),
+        mode,
+    }))
+}
+
 /// `contents` made the whole content of the file at `path`, on GIO's pool,
 /// readable and writable by its owner alone: a reader finds the old
 /// content or the new, never part of one, and the new survives a power cut
@@ -123,7 +162,7 @@ pub fn gio_error(error: std::io::Error) -> glib::Error {
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use super::{gio_error, joined, replaced_privately};
+    use super::{gio_error, joined, made_private, replaced_privately};
 
     /// The work's outcome is handed on as it is; a panic is said as an
     /// error of its own.
@@ -178,5 +217,48 @@ mod tests {
         let said = gio_error(refused);
         assert!(said.matches(gio::IOErrorEnum::Failed));
         assert_eq!(said.message(), message);
+    }
+
+    /// Requirement: the program's own directories are made their owner's
+    /// alone, and one there already open to others is answered for its
+    /// caller to say, and never set right (CONTRIBUTING §3, "A state is set
+    /// once"; D-20261223-0423-2). Technique: equivalence partitioning -- a
+    /// directory made with its parents, one there already its owner's
+    /// alone, one open to its group. Oracle: specification -- 0700 as made;
+    /// the mode found kept.
+    #[test]
+    fn a_directory_of_the_program_is_made_private_and_one_open_is_said() {
+        let scratch = tempfile::TempDir::new()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let drafts = scratch.path().join("data").join("drafts");
+        let mode = |path: &std::path::Path| {
+            std::fs::metadata(path).map_or(0, |metadata| metadata.permissions().mode() & 0o7777)
+        };
+        for _ in 0..2 {
+            let answer = made_private(&drafts)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert_eq!(answer, None);
+            assert_eq!(mode(&drafts), 0o700);
+            assert_eq!(mode(&scratch.path().join("data")), 0o700);
+        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test's own folder, given another hand's mode"
+        )]
+        std::fs::set_permissions(&drafts, std::fs::Permissions::from_mode(0o770))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let exposed = made_private(&drafts)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .unwrap_or_else(|| panic!("open to its group"));
+        assert_eq!(exposed.mode, 0o770);
+        assert_eq!(
+            exposed.to_string(),
+            format!(
+                "{} has the mode 770: others than its owner may reach what the program keeps \
+                 there, and it is never set back",
+                drafts.display()
+            )
+        );
+        assert_eq!(mode(&drafts), 0o770);
     }
 }

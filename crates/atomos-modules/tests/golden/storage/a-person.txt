@@ -1,0 +1,79 @@
+== /etc/systemd/system/dev-disk-by\x2dlabel-work.device.d/10-atomos-patience.conf  file, 0644, 0:0
+# Written by atomos: how long /dev/disk/by-label/work is waited for.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+After=systemd-udev-trigger.service
+JobRunningTimeoutSec=10s
+== /etc/systemd/system/home-ada.mount  file, 0644, 0:0
+# Written by atomos: the mount at /home/ada.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The subvolume home-ada of /dev/disk/by-label/work
+
+[Mount]
+What=/dev/disk/by-label/work
+Where=/home/ada
+Type=btrfs
+Options=nodev,nosuid,subvol=/home-ada
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/local-fs.target.wants/home-ada.mount  link to ../home-ada.mount, 0777, 0:0
+== /etc/tmpfiles.d/atomos-homes.conf  file, 0644, 0:0
+# Written by atomos: each person's home that a mount holds the person's, whoever made the filesystem (mounts).
+# Changes here are replaced on the next build; change the configuration instead.
+d /home/ada 0700 ada ada -
+== /etc/tmpfiles.d/atomos-session.conf  file, 0644, 0:0
+# Written by atomos: the places of each person's home the desktop's session sees, the person's (desktop.users).
+# Changes here are replaced on the next build; change the configuration instead.
+d /home/ada/.config :0700 :ada :ada -
+d /home/ada/.config/dconf :0700 :ada :ada -
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+enable fstrim.timer
+
+# The units the desktop module runs:
+enable atomos-desktop.service
+enable atomos-search-feed.socket
+enable atomos-session-manager.service
+enable atomos-wake.socket
+
+# The units the firewall module runs:
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-memory-errors.timer
+enable atomos-sensors.service
+enable smartmontools.service
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+enable console-setup.service
+enable keyboard-setup.service
+
+# The units the storage module runs:
+enable home-ada.mount
+
+# The units the systemd-unit module runs:
+enable getty@.service tty1
+enable remote-fs.target
+enable systemd-pstore.service
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-wait.service
+enable atomos-time.service
+
+# The units the updates module runs:
+enable systemd-boot-check-no-failures.service
+
+disable *

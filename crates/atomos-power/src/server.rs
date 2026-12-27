@@ -282,6 +282,10 @@ impl Server {
             _ => {}
         }
         let listener = UnixListener::bind(path)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the socket bound just above, open to every account"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666))?;
         Self::listening(listener)
     }

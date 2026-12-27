@@ -466,12 +466,20 @@ mod tests {
         if !atomos_syscall::process::geteuid().is_root() {
             use std::os::unix::fs::PermissionsExt as _;
 
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes the directory it made to provoke a refusal"
+            )]
             std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
             let refused = format!(
                 "{:#}",
                 run(&machine, &keys, (&[], None, false), 1).expect_err("unwritten")
             );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test opens its own directory again for cleanup"
+            )]
             std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o700))
                 .expect("writable again");
             assert!(refused.starts_with("writing "), "{refused}");

@@ -698,6 +698,10 @@ mod tests {
             "operator secret\n"
         );
         // One left with a wider mode is replaced, not reopened with it.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test widens the file it just handed to provoke a replacement"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("widened");
         let again = hand(run, "logins", "another\n").expect("handed again");
         assert_eq!(mode(&again), 0o600);

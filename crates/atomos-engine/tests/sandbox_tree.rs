@@ -211,6 +211,10 @@ fn a_directory_the_image_keeps_read_only_still_gets_what_is_in_it() {
 
     let read = read_back(&workspace.path().join("root"));
     // Writable again, so the workspace can be taken away.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens the tree it wrote out, for cleanup"
+    )]
     let _ = fs::set_permissions(
         workspace.path().join("root").join("opt/sealed"),
         fs::Permissions::from_mode(0o755),
@@ -404,12 +408,20 @@ fn a_path_that_cannot_be_written_out_is_named() {
     fs::create_dir_all(unreadable.join("shut")).expect("a directory");
     {
         use std::os::unix::fs::PermissionsExt as _;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made"
+        )]
         fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o000))
             .expect("closed");
     }
     let error = read_back(&unreadable).expect_err("shut cannot be listed");
     {
         use std::os::unix::fs::PermissionsExt as _;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         fs::set_permissions(unreadable.join("shut"), fs::Permissions::from_mode(0o755))
             .expect("open again");
     }
@@ -588,11 +600,19 @@ fn given_an_acl(path: &std::path::Path) {
         acl.extend(permissions.to_le_bytes());
         acl.extend(id.to_le_bytes());
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives an access control list to its own file"
+    )]
     atomos_syscall::fs::lsetxattr(path, "system.posix_acl_access", &acl)
         .expect("an access control list");
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the layers this test laid, marked as overlayfs marks them"
+)]
 fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_saw_it() {
     use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("fold");
@@ -702,6 +722,10 @@ fn a_set_id_file_a_program_left_is_read_back_and_folded_in_without_its_bits() {
     // set-group-ID, which hands down its group and raises nothing.
     let upper = workspace.path().join("upper");
     left(&upper.join("usr/bin/elevated"), "ELF");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives a mode to the file it just wrote"
+    )]
     fs::set_permissions(
         upper.join("usr/bin/elevated"),
         fs::Permissions::from_mode(0o4755),
@@ -714,6 +738,10 @@ fn a_set_id_file_a_program_left_is_read_back_and_folded_in_without_its_bits() {
         ("var", 0o755),
         ("var/mail", 0o2775),
     ] {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives modes to the directories it just made"
+        )]
         fs::set_permissions(upper.join(directory), fs::Permissions::from_mode(mode))
             .expect("a mode");
     }
@@ -748,6 +776,10 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
     );
     let opaque = |path: &std::path::Path| {
         fs::create_dir_all(path).expect("a directory");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test marks the directory it just made"
+        )]
         atomos_syscall::fs::lsetxattr(path, "user.overlay.opaque", b"y").expect("opaque");
     };
     // Below: a directory whose contents are files and directories, a file
@@ -775,8 +807,16 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
 
     // What cannot be read is said, by the path it was at: the lower layer's
     // directory, and the upper layer's, each in turn.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test shuts its own layer to provoke a refusal"
+    )]
     fs::set_permissions(lower.join("d"), fs::Permissions::from_mode(0o000)).expect("shut");
     let error = read_upper(&upper, &lower).expect_err("refused");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own layer again for cleanup"
+    )]
     fs::set_permissions(lower.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
     assert!(
         error.to_string().starts_with("/d:"),
@@ -784,8 +824,16 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
         atomos_error::said(&error)
     );
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test shuts its own layer to provoke a refusal"
+    )]
     fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o600)).expect("shut");
     let error = read_upper(&upper, &lower).expect_err("refused");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own layer again for cleanup"
+    )]
     fs::set_permissions(upper.join("d"), fs::Permissions::from_mode(0o755)).expect("open");
     assert!(
         error.to_string().starts_with("/d"),
@@ -795,8 +843,16 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
 
     // And a lower layer that cannot even be looked at, rather than taken for
     // one that has nothing.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test shuts its own layer to provoke a refusal"
+    )]
     fs::set_permissions(&lower, fs::Permissions::from_mode(0o600)).expect("shut");
     let error = read_upper(&upper, &lower).expect_err("refused");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own layer again for cleanup"
+    )]
     fs::set_permissions(&lower, fs::Permissions::from_mode(0o755)).expect("open");
     assert_eq!(
         error.kind(),
@@ -817,6 +873,10 @@ fn a_directory_marked_otherwise_than_opaque_hides_nothing() {
     );
     left(&lower.join("d/kept"), "below");
     fs::create_dir_all(upper.join("d")).expect("a directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test marks the directory it just made"
+    )]
     atomos_syscall::fs::lsetxattr(upper.join("d"), "user.overlay.opaque", b"x").expect("marked");
     let changes = read_upper(&upper, &lower).expect("read back");
     assert!(changes.gone.is_empty(), "{:?}", changes.gone);
@@ -836,6 +896,10 @@ fn a_link_below_an_opaque_directory_hides_nothing_it_points_at() {
     fs::create_dir_all(&lower).expect("a directory");
     std::os::unix::fs::symlink(&outside, lower.join("run")).expect("a link out");
     fs::create_dir_all(upper.join("run")).expect("a directory");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test marks the directory it just made"
+    )]
     atomos_syscall::fs::lsetxattr(upper.join("run"), "user.overlay.opaque", b"y").expect("opaque");
     let changes = read_upper(&upper, &lower).expect("read back");
     assert!(changes.gone.is_empty(), "{:?}", changes.gone);

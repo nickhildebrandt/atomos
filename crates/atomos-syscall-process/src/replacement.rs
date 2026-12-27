@@ -234,6 +234,10 @@ struct Kernel {
 }
 
 /// The kernel as it answers.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: a replacement's new file, given its owner by the writer that made it"
+)]
 const KERNEL: Kernel = Kernel {
     unnamed: unnamed_in,
     // The calling thread's own: a process whose first thread has ended
@@ -459,6 +463,10 @@ impl Replacement {
         // After the owner: a change of owner clears the set-ID bits.
         observer.before(Step::Mode, &mut self)?;
         if let Permissions::Exactly(mode) = self.attributes.permissions {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the replacement's new file, made by this writer"
+            )]
             self.file
                 .set_permissions(std::fs::Permissions::from_mode(mode))?;
         }

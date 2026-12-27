@@ -764,3 +764,94 @@ fn the_narrowings_move_down_an_order_of_networks() {
     assert!(!covers(Network::None, Network::Interfaces));
     assert!(!covers(Network::Internet, Network::Kernel));
 }
+
+/// A program of atomos's own whose code applies a changed configuration
+/// (`atomos_programs::Change::AppliedConfiguration`) and does no act of the
+/// owner's: the table's form of a crate that declares
+/// `changes = ["applied-configuration"]` alone.
+const APPLYING: atomos_programs::Program = atomos_programs::Program {
+    name: "atomos-applying",
+    package: "atomos-applier",
+    role: atomos_programs::Role::Service,
+    path: "/usr/lib/atomos/atomos-applying",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[],
+    carried: true,
+    tested_on_machines: false,
+    profile: "release",
+    acts: &[],
+    changes: &[atomos_programs::Change::AppliedConfiguration],
+};
+
+/// The same program, whose crate declares the act of the owner's the
+/// change is part of: a staged update applied.
+const UPDATING: atomos_programs::Program = atomos_programs::Program {
+    acts: &[atomos_programs::Act::StagedUpdate],
+    ..APPLYING
+};
+
+/// Requirement: a unit is laid for a program that applies a changed
+/// configuration only where its crate declares an act of the owner's
+/// closed list (CONTRIBUTING §3, "A state is set once"; §11e, "What runs
+/// by itself"; D-20261226-1701, D-20261223-0423-2): a boot, a timer and
+/// every other start of a unit is the machine's, never a person's command.
+/// Technique: state transition -- one program, without its act and with
+/// it, started by a boot and started by nothing but the bus. Oracle:
+/// CONTRIBUTING's table "What runs by itself", whose rows are
+/// `atomos_programs::Act::ALL`.
+#[test]
+fn a_program_that_applies_a_changed_configuration_is_laid_only_with_an_act_of_the_owner_s() {
+    let service = |program: &'static atomos_programs::Program, wanted: bool| {
+        let manifest =
+            ProgramManifest::new("atomos-applying", "A thing that applies").program(program, &[]);
+        let service = Service::declared(manifest);
+        if wanted {
+            service.wanted_by("multi-user.target")
+        } else {
+            service
+        }
+    };
+    for wanted in [true, false] {
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        let said = atomos_modules::systemd::install(
+            &mut rootfs,
+            atomos_modules::systemd::ID,
+            &service(&APPLYING, wanted),
+        )
+        .expect_err("no act allows the change")
+        .to_string();
+        assert!(
+            said.contains(
+                "atomos-applying (crate atomos-applier) declares `applied-configuration` in its \
+                 `changes` -- its code's calls granted `applied configuration: ` (C-STATE-1) -- \
+                 and no act of the owner's"
+            ) && atomos_programs::Act::ALL
+                .iter()
+                .all(|act| said.contains(act.word())),
+            "{said}"
+        );
+        assert!(!rootfs.exists("/etc/systemd/system/atomos-applying.service"));
+        let unit = unit_of(&service(&UPDATING, wanted));
+        assert!(
+            unit.lines()
+                .any(|line| line == "ExecStart=/usr/lib/atomos/atomos-applying"),
+            "{unit}"
+        );
+    }
+    assert_eq!(
+        service(&UPDATING, true).program.acts(),
+        &[atomos_programs::Act::StagedUpdate]
+    );
+    assert_eq!(
+        service(&APPLYING, true).program.changes(),
+        &[atomos_programs::Change::AppliedConfiguration]
+    );
+    assert_eq!(
+        ProgramManifest::new("thing", "A thing")
+            .running(&["/usr/bin/thing"])
+            .acts(),
+        &[]
+    );
+}

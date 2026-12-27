@@ -23,6 +23,11 @@ atomos-cargo = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# The owner's closed list of the acts a program may do by itself, and the
+# kinds of change a program declares beside them (CONTRIBUTING §11e, §3),
+# which the grants of every change of persistent state are held to
+# (C-STATE-1): a leaf.
+atomos-programs = { workspace = true }
 # The desktop's interface definitions, for the signals they bind on a search
 # entry (R23.4), and its schemas, whose keys the table of the desktop's
 # settings is held to (R1.8), read by atomos's one XML reader (decision

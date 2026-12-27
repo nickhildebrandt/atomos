@@ -1247,6 +1247,10 @@ fn unchecked_kept_while_save_fails() {
     until("the draft written", || draft.exists());
     refused.document().insert_at_cursor("more ");
     let mode = |path: &Path, mode: u32| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the folder and file this test made, closed to provoke"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     };
@@ -1305,6 +1309,10 @@ fn save_fails() {
     let (held, _) = opened(&window, &locked, "held.txt", b"held\n");
     held.document().insert_at_cursor("changed ");
     let mode = |path: &Path, mode: u32| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the folder and file this test made, closed to provoke"
+        )]
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     };
@@ -1370,6 +1378,10 @@ fn draft_saved_on_closing() {
     for number in 2..=100 {
         remove(&numbered(number));
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the Documents folder of the harness's scratch home, set back after"
+    )]
     let mode = |mode: u32| {
         std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -2362,6 +2374,10 @@ fn reserved_names() {
     std::fs::remove_file(numbered(2)).unwrap_or_else(|error| panic!("{}", said(&error)));
 
     // A save that fails: the reservation goes with it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the Documents folder of the harness's scratch home, set back after"
+    )]
     let mode = |path: &Path, mode: u32| {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", said(&error)));

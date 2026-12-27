@@ -202,6 +202,10 @@ fn copied_with_permissions(from: &Path, to: &Path) {
         let permissions = std::fs::metadata(&from)
             .expect("the directory")
             .permissions();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the copy it just made the original's permissions"
+        )]
         std::fs::set_permissions(&to, permissions).expect("its permissions");
     }
 }

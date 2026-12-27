@@ -78,7 +78,7 @@ use atomos_program_manifest::{
 use crate::systemfile::{self, SystemFile};
 use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
-use sayable::{left_behind, unsayable};
+use sayable::{left_behind, unacted, unsayable};
 
 pub use accepting::{Accepting, Address, Answers};
 pub use drop_ins::{
@@ -1028,11 +1028,14 @@ fn enable_own(
 /// moment that would leave something behind it -- one that reaches ZFS or
 /// may write a path beside its own directories and does not say why it
 /// leaves nothing there, or runs a command that makes a pool or a dataset;
-/// and [`Error::Tree`], naming the unit.
+/// for a program that applies a changed configuration and declares no act
+/// of the owner's (CONTRIBUTING §3 and §11e); and [`Error::Tree`], naming
+/// the unit.
 pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Result<(), Error> {
     if let Some(problem) = unsayable(service)
         .or_else(|| serving::unsayable_serving(service))
         .or_else(|| left_behind(rootfs, service))
+        .or_else(|| unacted(service))
     {
         return Err(Error::Unsupported {
             module: ID,

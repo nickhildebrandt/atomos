@@ -438,6 +438,10 @@ mod tests {
             }
         };
         // Open to its group; too short; a link to a key; a directory.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own key to its group to provoke a refusal"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).expect("mode");
         refused(
             &keyring,
@@ -447,6 +451,10 @@ mod tests {
                 wanted: 0o600,
             },
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the key it just made again"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).expect("mode");
         let key = std::fs::read(&file).expect("read");
         std::fs::write(&file, &key[..31]).expect("written");
@@ -454,6 +462,10 @@ mod tests {
         std::fs::remove_file(&file).expect("removed");
         let elsewhere = state.path().join("elsewhere");
         std::fs::write(&elsewhere, &key).expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the key it just wrote its private mode"
+        )]
         std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o600)).expect("mode");
         std::os::unix::fs::symlink(&elsewhere, &file).expect("linked");
         refused(&keyring, &file, Refusal::Linked);
@@ -462,6 +474,10 @@ mod tests {
         refused(&keyring, &file, Refusal::Irregular);
         std::fs::remove_dir(&file).expect("removed");
         // Its directory open to others, a link, or a file.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).expect("mode");
         refused(
             &keyring,
@@ -487,6 +503,10 @@ mod tests {
         let path = if running == 0 {
             let path = state.path().join("given");
             std::fs::write(&path, [0; 32]).expect("written");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives the file it just wrote to another user"
+            )]
             std::os::unix::fs::chown(&path, Some(65_534), Some(65_534)).expect("given away");
             path
         } else {
@@ -530,6 +550,10 @@ mod tests {
         // A directory nobody may write to; root writes to it all the same.
         let closed = state.path().join("closed");
         std::fs::create_dir(&closed).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("mode");
         let made = Keyring::at(closed.join("journal.key")).made();
         let root = atomos_syscall::process::geteuid().is_root();
@@ -549,6 +573,10 @@ mod tests {
             "{:?}",
             made.as_ref().err().map(|error| atomos_error::said(error))
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700)).expect("mode");
         assert_eq!(names(&closed).len(), 2 * usize::from(root));
     }

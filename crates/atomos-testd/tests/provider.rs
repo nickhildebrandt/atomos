@@ -47,6 +47,10 @@ fn workspace(name: &str) -> tempfile::TempDir {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = temporary.path();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the directory it just made its mode"
+    )]
     std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .expect("its mode");
     temporary

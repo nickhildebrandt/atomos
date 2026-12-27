@@ -309,6 +309,10 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
 
     let readable = at.join(".atomos-edit.999999-0.staged.atomos.project.vault");
     std::fs::write(&readable, "left over").expect("written");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the leftover it just wrote a mode others may read"
+    )]
     std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).expect("set");
     let (ok, said) = run(
         &at,
@@ -695,12 +699,20 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
 
     let at = gw_with_a_tunnel("unwritable");
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own project directory to provoke a refusal"
+    )]
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("read-only");
     let (ok, said) = run(
         &at,
         &common::stood_in("build", Some("gw.atomos.yaml"), &[]),
         &[PHRASE],
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own project directory again for cleanup"
+    )]
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("writable again");
     assert!(!ok, "{said}");
     assert!(

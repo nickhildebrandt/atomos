@@ -1122,6 +1122,10 @@ fn a_mode_is_claimed_as_stat_says_it() {
         .prefix("atomos-owned-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the directory it just made the mode it reads back"
+    )]
     std::fs::set_permissions(
         directory.path(),
         std::os::unix::fs::PermissionsExt::from_mode(0o2755),

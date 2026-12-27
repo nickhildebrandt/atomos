@@ -353,12 +353,20 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
     }
 
     let closed = Workspace::new("manual-closed");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes the workspace it just made to provoke a refusal"
+    )]
     std::fs::set_permissions(
         &*closed,
         std::os::unix::fs::PermissionsExt::from_mode(0o500),
     )
     .expect("closed");
     let out = ran(&["__manual", &closed.display().to_string()]);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own workspace again for cleanup"
+    )]
     std::fs::set_permissions(
         &*closed,
         std::os::unix::fs::PermissionsExt::from_mode(0o700),

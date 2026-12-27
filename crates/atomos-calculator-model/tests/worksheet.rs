@@ -352,6 +352,10 @@ fn a_new_file_that_cannot_be_made_leaves_the_file_as_it_was() {
     let before = fs::read_to_string(&path).ok();
     // A directory no new file can be made in.
     let permitted = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test's file was written in, closed to provoke"
+        )]
         fs::set_permissions(&folder, fs::Permissions::from_mode(mode))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     };
@@ -743,6 +747,10 @@ fn a_file_that_cannot_be_read_or_written_is_reported() {
     );
     let locked = directory.path().join("locked");
     fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directory this test just made, closed to provoke"
+    )]
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o500))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let error = worksheet::write_windows(&locked.join("windows"), &[]).err();

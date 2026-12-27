@@ -172,6 +172,10 @@ fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
         _ => {}
     }
     let listener = UnixListener::bind(path).map_err(failed)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the socket bound just above, open to every account"
+    )]
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666)).map_err(failed)?;
     Ok(listener)
 }

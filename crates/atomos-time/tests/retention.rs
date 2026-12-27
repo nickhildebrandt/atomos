@@ -515,9 +515,17 @@ fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
     let workspace = workspace();
     let (retained, journal) = machine(workspace.path());
     put(&journal, "system@damaged.journal", b"no journal at all");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the journal directory this test made, read-only to provoke"
+    )]
     std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o555))
         .expect("made read-only");
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the journal directory this test made, writable again"
+    )]
     std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o755))
         .expect("made writable");
     assert_eq!(exit, ExitCode::FAILURE, "{said}");
@@ -702,9 +710,17 @@ fn a_file_that_cannot_be_read_is_never_removed_by_the_moment_its_name_says() {
         }
         put(&journal, UNSEALED_NAME, b"no journal at all");
         let closed = put(&journal, OPENED_NAME, SET);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the journal file this test wrote, closed to provoke"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
             .expect("made unreadable");
         let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 400 * DAY);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the journal file this test wrote, opened again"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o644))
             .expect("made readable");
         assert_eq!(exit, ExitCode::from(HELD), "{keeper:?}: {said}");

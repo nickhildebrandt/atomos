@@ -532,9 +532,17 @@ mod tests {
             assert!(atomos_error::said(&refused).contains(why), "{refused:?}");
         }
         let closed = root.path().join("closed");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own folder to provoke a refusal"
+        )]
         std::fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o000))
             .expect("closed");
         let refused = members(root.path(), &["closed/*"], &[]);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own folder again for cleanup"
+        )]
         std::fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .expect("opened");
         let refused = refused.expect_err("refused");

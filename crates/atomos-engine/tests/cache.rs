@@ -762,6 +762,10 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
     let workspace = common::directory("blocks-unkept");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let steps = workspace.path().join("steps");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own cache folder to provoke a refusal"
+    )]
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("read-only");
 
     let counting = Counting::default();
@@ -775,6 +779,10 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
         .compress(b"a block")
         .expect("compressed all the same");
     let said = remembering.finish().expect_err("said").to_string();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own cache folder again for cleanup"
+    )]
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o700)).expect("writable again");
     assert!(said.contains("1 compressed block"), "{said}");
 }

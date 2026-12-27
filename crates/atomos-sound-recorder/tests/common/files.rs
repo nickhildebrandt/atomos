@@ -8,6 +8,10 @@ use std::path::Path;
 
 /// Sets `path`'s permission bits.
 pub(crate) fn chmod(path: &Path, mode: u32) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a file or directory of the test's own temporary tree"
+    )]
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
 }

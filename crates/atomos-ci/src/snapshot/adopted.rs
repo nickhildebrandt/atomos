@@ -473,6 +473,10 @@ fn linked(place: &Path, home: &Path) -> Result<(), Error> {
         let path = path.to_owned();
         move |source| Error::Written { path, source }
     };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the entries' home this refresh just made, opened to every reader"
+    )]
     std::fs::set_permissions(home, std::fs::Permissions::from_mode(0o755)).map_err(fail(home))?;
     let link = place.join(INDEX);
     let previous = std::fs::canonicalize(&link).ok();
@@ -1011,6 +1015,10 @@ if grep -q '"vanishing"' "$lock"; then rm -f "$lock"; fi
         .expect("written");
         {
             use std::os::unix::fs::PermissionsExt as _;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test closes the place it just made to provoke a refusal"
+            )]
             std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500))
                 .expect("closed");
         }

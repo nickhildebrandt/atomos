@@ -810,6 +810,10 @@ mod tests {
         // Readable, as a file there keeps its mode: the key laid is root's
         // alone all the same.
         std::fs::write(tls.join("server-ca.key.new"), "-----BEGIN").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the key file this test wrote, readable as a cut write leaves it"
+        )]
         std::fs::set_permissions(
             tls.join("server-ca.key.new"),
             std::fs::Permissions::from_mode(0o644),

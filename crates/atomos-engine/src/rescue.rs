@@ -508,6 +508,10 @@ mod tests {
         let root = temporary.path();
         let writable = |mode| {
             for entry in walk(root) {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "made here: the test closes and opens its own temporary store"
+                )]
                 std::fs::set_permissions(&entry, std::fs::Permissions::from_mode(mode))
                     .expect("a mode");
             }

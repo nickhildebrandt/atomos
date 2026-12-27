@@ -491,18 +491,20 @@ pub fn keep(bytes: &[u8], directory: &Path, key: &Key) -> Result<(), Error> {
     })
 }
 
-/// `directory` made where it is not, the person's alone.
+/// `directory` made where it is not, the person's alone, and the
+/// permissions it has: 0700 where it is made here; one there already keeps
+/// what it was made with, a mode being set once, where the directory is
+/// made, for the caller to refuse where others may reach it.
 ///
 /// # Errors
 ///
-/// What the kernel said where it could not be made.
-pub fn directory(directory: &Path) -> Result<(), std::io::Error> {
+/// What the kernel said where it could not be made or read.
+pub fn directory(directory: &Path) -> Result<u32, std::io::Error> {
     std::fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(directory)?;
-    // One that was there already is made the person's alone too.
-    std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))
+    Ok(std::fs::metadata(directory)?.permissions().mode() & 0o777)
 }
 
 /// Whether `name` names a collection or an alias: an element of an object
@@ -976,7 +978,7 @@ mod tests {
     }
 
     #[test]
-    fn the_directory_is_the_person_s_alone_made_or_found() {
+    fn the_directory_is_made_the_person_s_alone_and_one_found_keeps_its_mode() {
         use std::os::unix::fs::PermissionsExt as _;
         let dir = tempfile::tempdir().expect("a directory");
         let mode = |place: &std::path::Path| {
@@ -987,14 +989,18 @@ mod tests {
                 & 0o777
         };
         let deeper = dir.path().join("made/deeper");
-        directory(&deeper).expect("made");
+        assert_eq!(directory(&deeper).expect("made"), 0o700);
         assert_eq!(mode(&deeper), 0o700);
         let found = dir.path().join("found");
         std::fs::create_dir(&found).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, opened to others"
+        )]
         std::fs::set_permissions(&found, std::fs::Permissions::from_mode(0o755))
             .expect("opened to others");
-        directory(&found).expect("taken");
-        assert_eq!(mode(&found), 0o700);
+        assert_eq!(directory(&found).expect("found"), 0o755);
+        assert_eq!(mode(&found), 0o755, "a mode set right afterwards");
     }
 
     #[test]

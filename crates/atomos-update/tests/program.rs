@@ -660,6 +660,10 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     // A reason that cannot be left: the machine is not started again.
     std::fs::remove_file(machine.path(RESTART).join(Restart::Trial.file())).expect("taken away");
     let restart_mode = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test's machine made, closed to provoke"
+        )]
         std::fs::set_permissions(
             machine.path(RESTART),
             std::os::unix::fs::PermissionsExt::from_mode(mode),
@@ -696,6 +700,10 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(ran(&context, &["trial"]), 1, "no try left");
     // An ESP that does not list, and a variable that does not read.
     let mode = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test's machine made, closed to provoke"
+        )]
         std::fs::set_permissions(
             machine.path("efi/EFI/Linux"),
             std::os::unix::fs::PermissionsExt::from_mode(mode),

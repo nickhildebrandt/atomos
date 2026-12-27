@@ -192,6 +192,10 @@ pub fn materialise(image: &Rootfs, root: &Path) -> Result<Manifest, io::Error> {
     // gives it a mode: an image's root is 0755, whatever the builder's umask
     // made it. Under 077 it was 0700, and a maintainer script that dropped to
     // its own account -- mandb, as `man` -- could not reach its own library.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the image's tree: the image's root gets mode 0755 as it is written"
+    )]
     fs::set_permissions(root, fs::Permissions::from_mode(0o755))?;
     let mut manifest = Manifest::default();
     // A hard link is another name for a file that has to exist already, and
@@ -343,6 +347,10 @@ pub(super) fn at_shipped_times(root: &Path) -> Result<(), io::Error> {
 }
 
 /// One path given to whom the manifest says.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the image's tree: a path gets the owner, mode and attributes the image says"
+)]
 pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
     let target = root.join(&belongs.path);
     // Never follows a link: the link's own ownership is what a root
@@ -580,6 +588,10 @@ pub(super) fn give_modes(root: &Path, manifest: &Manifest) -> Result<(), io::Err
                 .symlink_metadata()
                 .is_ok_and(|found| found.is_dir())
         });
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the image's tree: each path gets the mode the manifest gives it"
+    )]
     let moded = |(path, mode): &Moded<'_>| {
         fs::set_permissions(root.join(path), fs::Permissions::from_mode(*mode)).map_err(at(path))
     };
@@ -857,6 +869,10 @@ mod tests {
             .expect("a directory of the test's own");
         let path = temporary.path().join("file");
         std::fs::write(&path, b"x").expect("a file");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test marks the file it just wrote"
+        )]
         let set = atomos_syscall::fs::setxattr(&path, "user.atomos", &[1u8, 2, 3]);
         let read = attributes(&path, "file");
         if set.is_err() {
@@ -894,6 +910,10 @@ mod tests {
             } else {
                 std::fs::write(&path, b"ELF").expect("a file");
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives a mode to the file it just made"
+            )]
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
                 .expect("the owner may set it");
             read_entry(&path, name).expect("read").0.mode
@@ -952,9 +972,17 @@ mod tests {
             std::fs::write(&program, b"ELF").expect("a file");
             std::fs::hard_link(&program, &again).expect("a second name");
             std::fs::create_dir(&made).expect("a directory");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives a mode to the file it just made"
+            )]
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(file))
                 .expect("the owner may set it");
             // Its owner keeps reading it, so that it can be taken away.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives a mode to the directory it just made"
+            )]
             std::fs::set_permissions(&made, std::fs::Permissions::from_mode(directory | 0o700))
                 .expect("the owner may set it");
             // What the kernel kept: it takes set-group-ID off a file of a
@@ -1072,6 +1100,10 @@ mod tests {
                 .expect("a directory of the test's own");
             let at = temporary.path();
             fs::write(at.join("file"), b"x").expect("a file");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test gives a mode to the file it just wrote"
+            )]
             fs::set_permissions(at.join("file"), fs::Permissions::from_mode(0o640))
                 .expect("a mode");
             // Given to whoever runs the test, the one owner it may give a file

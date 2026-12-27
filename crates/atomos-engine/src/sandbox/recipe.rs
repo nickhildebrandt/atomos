@@ -81,6 +81,10 @@ pub(super) fn laid(place: &Path, recipe: &Recipe<'_>) -> Result<(), std::io::Err
         if directory == "build" {
             sources_laid(&path, recipe.sources)?;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the image's tree: the recipe's writable directory gets its mode as laid"
+        )]
         std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(mode))?;
         mount_point(&root, inside.trim_start_matches('/'))?;
     }
@@ -107,6 +111,10 @@ fn sources_laid(directory: &Path, sources: &[Source<'_>]) -> Result<(), std::io:
         }
         let path = directory.join(name);
         std::fs::write(&path, source.contents)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the image's tree: a recipe's source gets mode 0644 as it is laid"
+        )]
         std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o644))?;
     }
     Ok(())

@@ -426,6 +426,10 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<Built, Error> {
     for entry in sums.entries() {
         let to = part.join(&entry.name);
         // Into the release's part directory, which this build made new.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: each file moved into the part directory this build made new"
+        )]
         moved(
             Name::path(&out.join(&entry.name)),
             Name::path(&to),

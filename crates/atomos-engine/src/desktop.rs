@@ -887,6 +887,8 @@ pub(crate) mod tests {
         carried: true,
         tested_on_machines: false,
         profile: "release",
+        acts: &[],
+        changes: &[],
     };
 
     #[test]

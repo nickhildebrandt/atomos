@@ -499,9 +499,17 @@ mod tests {
         let first = "1\tfeature\tc\t1.0\tok\t0.10\tkey\n";
         let second = "2\tfeature\tc\t1.0\tok\t0.10\tkey\n";
         assert_eq!(failed(&compacted, first), None, "one line, kept whole");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it made to provoke a refusal"
+        )]
         std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o500))
             .expect("no new file");
         let refused = failed(&compacted, second);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens the directory it made again"
+        )]
         std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700))
             .expect("new files again");
         assert_eq!(refused, Some((compacted.clone(), "written")));
@@ -513,6 +521,10 @@ mod tests {
         // A history this user may write to but not read.
         let unread = directory.path().join("unread");
         std::fs::write(&unread, "").expect("a history");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the history it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(&unread, std::fs::Permissions::from_mode(0o200))
             .expect("made unreadable");
         assert_eq!(failed(&unread, "x\n"), Some((unread.clone(), "read")));

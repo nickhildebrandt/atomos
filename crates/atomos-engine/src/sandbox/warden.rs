@@ -734,8 +734,16 @@ mod tests {
             } else {
                 std::fs::create_dir(shut.join("inside")).expect("a directory");
             }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test shuts the directory it just made"
+            )]
             std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o500)).expect("shut");
             let refused = removed(&tree);
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test opens its own directory again for cleanup"
+            )]
             std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o700)).expect("open");
             assert_eq!(
                 refused.expect_err(inside).kind(),

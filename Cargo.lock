@@ -843,6 +843,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cargo",
  "atomos-error",
+ "atomos-programs",
  "atomos-testkit",
  "atomos-xml",
  "jiff",

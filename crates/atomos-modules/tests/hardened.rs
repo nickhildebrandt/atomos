@@ -758,6 +758,10 @@ fn accounts_beside_the_machine_s(at: &std::path::Path, account: &str) {
             });
         std::fs::write(at.join("etc").join(file), format!("{machine}{added}")).expect("written");
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own scratch root to the oracle's accounts"
+    )]
     std::fs::set_permissions(
         at,
         <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),

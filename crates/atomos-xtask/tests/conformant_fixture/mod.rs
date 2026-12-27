@@ -4,6 +4,8 @@
 //! its own: each crate's sources and manifests, the lists of `ci/` and the
 //! pages the rules read, each at the least text its rule holds it to.
 
+use std::fmt::Write as _;
+
 /// The processor's level for Rust and for C, as §5's rule asks it of
 /// `.cargo/config.toml`.
 const PROCESSOR: &str = "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
@@ -129,24 +131,10 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         "crates/atomos-engine/src/deliver.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n//! The delivery.\n\nconst UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n",
     ),
-    // The owner table of no rows, and the entries it generates (\u{a7}7a rule 17).
-    (
-        "ci/owners.tsv",
-        "# The one owner table.\n# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n",
-    ),
     // The SHA-256s a build computes itself, none (\u{a7}13 digests).
     (
         "ci/digests.tsv",
         "# The digests computed outside the framing.\n# kind: data\n# columns:\tpath\tof\twhy\n",
-    ),
-    (
-        "clippy.toml",
-        concat!(
-            "# BEGIN ci/owners.tsv: written by `cargo xtask ci --fix` -- change the table, never \
-             these lines\n",
-            "disallowed-methods = []\n\ndisallowed-types = []\n\ndisallowed-macros = []\n",
-            "# END ci/owners.tsv\n",
-        ),
     ),
     (
         "crates/atomos-wayland-protocols/src/generated/mod.rs",
@@ -298,3 +286,45 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         ),
     ),
 ];
+
+/// What C-STATE-1 asks of a fixture's repository beside [`CONFORMANT`]
+/// (\u{a7}3, "A state is set once"): the owner table of the rows of each
+/// function that changes persistent state, granted nowhere, and the entries
+/// it generates (\u{a7}7a rule 17). The book's section of the owner's acts
+/// (\u{a7}11e) goes on the fixture's book, [`booked`].
+pub(crate) fn stateful() -> [(&'static str, String); 2] {
+    let mut owners = "# The one owner table.\n# kind: data\n\
+                      # columns:\tkind\titem\towners\tresolves\twhy\n"
+        .to_owned();
+    for change in atomos_conformance::state::CHANGES {
+        let resolves = if change.starts_with("std::") {
+            "everywhere"
+        } else {
+            "where-depended"
+        };
+        let _ = writeln!(
+            owners,
+            "method\t{change}\t-\t{resolves}\tchanges persistent state"
+        );
+    }
+    let (table, unread) = atomos_conformance::owners::read(&owners);
+    assert!(unread.is_empty(), "{unread:?}");
+    [
+        (
+            atomos_conformance::owners::CLIPPY,
+            atomos_conformance::owners::clippy_entries(&table),
+        ),
+        (atomos_conformance::owners::TABLE, owners),
+    ]
+}
+
+/// The book `held`, with the section of the owner's acts C-STATE-1 holds
+/// the act list to (\u{a7}11e), once.
+pub(crate) fn booked(held: &str) -> String {
+    let section = atomos_conformance::state::section();
+    if held.contains(&section) {
+        held.to_owned()
+    } else {
+        format!("{held}\n{section}")
+    }
+}

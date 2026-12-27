@@ -302,6 +302,10 @@ fn handed_over() {
         handed(&rotate, 1),
         [("rotate".to_owned(), vec![uri("photo.png")])]
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the picture this test wrote, read-only to provoke"
+    )]
     std::fs::set_permissions(
         folder.path().join("photo.png"),
         std::fs::Permissions::from_mode(0o444),

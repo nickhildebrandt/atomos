@@ -687,6 +687,10 @@ esac
         let said = atomos_error::said(&error);
         assert!(said.contains("could not be read"), "{said}");
         let planted = project(&root.path().join("c"), &[CHOICE], None);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the project it just planted to provoke a refusal"
+        )]
         std::fs::set_permissions(
             planted.1.join("gw.atomos.yaml"),
             std::os::unix::fs::PermissionsExt::from_mode(0o444),

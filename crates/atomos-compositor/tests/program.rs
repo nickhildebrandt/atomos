@@ -1634,11 +1634,16 @@ fn no_other_process_of_the_person_s_reaches_the_lock_s_record() {
             Err(std::io::ErrorKind::PermissionDenied),
             "{descriptor}"
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the compositor this test started, whose descriptor refuses it"
+        )]
+        let moded = refused(std::fs::set_permissions(
+            &descriptor,
+            std::os::unix::fs::PermissionsExt::from_mode(0o600),
+        ));
         assert_eq!(
-            refused(std::fs::set_permissions(
-                &descriptor,
-                std::os::unix::fs::PermissionsExt::from_mode(0o600)
-            )),
+            moded,
             Err(std::io::ErrorKind::PermissionDenied),
             "{descriptor}"
         );

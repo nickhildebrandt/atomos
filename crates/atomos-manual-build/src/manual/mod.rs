@@ -528,6 +528,10 @@ mod tests {
         std::fs::create_dir_all(directory.path().join("css")).expect("made");
         std::fs::write(directory.path().join("index.html"), b"page").expect("written");
         std::fs::write(directory.path().join("css/a.css"), b"style").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives a mode to the file it just wrote"
+        )]
         std::fs::set_permissions(
             directory.path().join("css/a.css"),
             std::os::unix::fs::PermissionsExt::from_mode(0o640),
@@ -584,6 +588,10 @@ mod tests {
         assert_eq!(doing, "listing");
         let unreadable = directory.path().join("unreadable");
         std::fs::write(&unreadable, "secret").expect("written");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(
             &unreadable,
             std::os::unix::fs::PermissionsExt::from_mode(0o000),

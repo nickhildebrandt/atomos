@@ -399,6 +399,10 @@ pub fn sign(exchange: &Path, credentials: &Path) -> Result<Answer, Error> {
             write(&answer.join(REFUSED), format!("{why}\n").as_bytes())?;
         }
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the answer's directory, made above, opened to the group as it moves"
+    )]
     fs::set_permissions(&answer, fs::Permissions::from_mode(0o770)).map_err(unwritten(&answer))?;
     let done = exchange.join(ANSWER);
     removed(&done)?;
@@ -576,6 +580,10 @@ pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
 /// then given the group's modes -- a directory `2770`, a file `0660` --
 /// set after it is made, so that no mask of the lane's applies: the seam,
 /// another account of the group, removes what it took.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the request's file or directory just made gets the group's mode"
+)]
 fn handed(path: &Path, bytes: Option<&[u8]>) -> Result<(), Error> {
     let mode = if let Some(bytes) = bytes {
         write(path, bytes)?;

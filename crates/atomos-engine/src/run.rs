@@ -2041,9 +2041,17 @@ mod tests {
         // A directory nothing may be written into: the file it would have
         // been is named.
         let archives = at.join("archives");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own directory to provoke a refusal"
+        )]
         std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o500))
             .expect("closed");
         let said = refused(&Keeping(at.to_path_buf()), wanted());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o700))
             .expect("open again");
         assert!(said.contains("libc6_2.41-12+deb13u4_amd64.deb: "), "{said}");

@@ -781,10 +781,18 @@ mod tests {
         // is the writer's to read.
         let handed = directory.path().join("handed");
         std::fs::create_dir(&handed).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, nobody's yet"
+        )]
         std::fs::set_permissions(&handed, std::fs::Permissions::from_mode(0o000))
             .expect("nobody's yet");
         let mut watch = Inotify::on(&handed).expect("watched from above");
         assert!(!watch.watching);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test made, handed to the writer"
+        )]
         std::fs::set_permissions(&handed, std::fs::Permissions::from_mode(0o750))
             .expect("handed over");
         watch.wait(None).expect("back");

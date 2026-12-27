@@ -282,6 +282,10 @@ pub(super) fn scripts(directory: &Path) -> Result<(), String> {
         .map_err(|error| format!("{}: {}", directory.display(), atomos_error::said(&error)))?;
     for (name, script) in [("bound", BOUND), ("handed.sh", HANDED_TO)] {
         let path = directory.join(name);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the prober's script, just written under /run, made executable"
+        )]
         std::fs::write(&path, script)
             .and_then(|()| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)))
             .map_err(|error| format!("{}: {}", path.display(), atomos_error::said(&error)))?;

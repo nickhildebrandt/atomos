@@ -1,0 +1,41 @@
+# kind: exceptions
+# The repairs a program of atomos's makes again at every start, login or
+# timer on persistent state that already exists, which ship today against
+# the rule that a state is set once, where it arises (CONTRIBUTING.md §3;
+# the owner, D-20261226-1701, D-20261226-1659, D-20261223-0423-2; study
+# stopgaps, 2026-12-26, §2; roadmap M4.236). atomos-conformance's rule
+# C-STATE-1 holds the list both ways. A call: clippy's disallowed-methods
+# refuses every call that changes persistent state but where ci/owners.tsv
+# grants it (§7a rule 17); a repair kept as a debt says so in its
+# expectation, its reason beginning "debt (ci/repairs.tsv): ", and has its
+# function's row here -- its file, the function named by its place in it
+# as ci/polls.tsv names one, and `sites:`, how many such repairs it makes
+# -- and the program whose code makes one declares `changes = ["debt"]`. A
+# text a module writes: its row is keyed by the module and the file,
+# `<module>:<file>` (a `*` for a part of the name, a unit's instance or a
+# person's service), and what repairs -- the type of a tmpfiles.d(5) line
+# on a persistent place, a unit's `StateDirectory=`, or a shell's command
+# by its words -- held to the module's golden copies: each such line and
+# directive there has its row, each row its repair there. A row is paid by
+# setting the state where it arises -- the row is taken out then -- by its
+# owner, the work that carries it, by its last day, under its roadmap row.
+# The list only shrinks. Each row's last day and roadmap row (until:,
+# row:) stand before its why, the columns every list of debts has; the
+# days are the owner's (question st-8), the ones written here proposed and
+# waiting for his answer. Study stopgaps A-5 and A-11, calls, were taken
+# out as the list was made; A-3 and A-7 have no row: they become calls with
+# the ZFS binding, laid in one pin with 04-poolsinsetup and 05-datasetsonce.
+# columns:	place	what	[sites:]	[owner:]	why
+backup:/usr/lib/atomos/delegate-the-backup	zfs allow	owner: 03-backupacts	until: 2027-01-31	row: M10.24	A-4: the backup's delegations to its accounts taken back and granted again at every start, with their holds, datasets and quota; paid by each granted once, as its dataset is made
+backup:/usr/lib/atomos/mark-a-pool	rm -rf	owner: 03-backupacts	until: 2027-01-31	row: M10.24	A-6: the directory of a pool's moment markers taken away and made again before each snapshot where its owner or mode departs; paid by the marker made once with its dataset
+backup:/usr/lib/atomos/release-a-restore	zfs destroy -r	owner: 03-backupacts	until: 2027-01-31	row: M10.24	A-9: what a fetch of a pool's backups left destroyed at every start; paid by the fetch that takes away what it staged as it ends
+kiosk:/etc/systemd/system/atomos-kiosk-program.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes the program's state directory again and gives it the unit's user at every start; paid by the place made once, by what makes its dataset
+media:/usr/lib/systemd/user/wireplumber.service.d/90-atomos-hardening.conf	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes WirePlumber's state directory in the person's home again and gives it its mode at every start of the session; paid by the place made once
+networks:/etc/systemd/system/atomos-kea@*.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes Kea's state directory again and gives it its user at every start; paid by the place made once, by what makes its dataset
+networks:/etc/systemd/system/atomos-lease-names.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes the lease names' state directory again and gives it its user at every start; paid by the place made once, by what makes its dataset
+services:/etc/systemd/system/*.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes each service's state directory again and gives it the service's user at every start; paid by the place made once, by what makes its dataset
+storage:/etc/tmpfiles.d/atomos-homes.conf	d	owner: 01-homesonmounts	until: 2027-01-15	row: M4.236	A-1: a home a mount holds given to its person and 0700 again at every start; paid by its owner set once by whoever makes it, a departure said
+storage:/etc/tmpfiles.d/atomos-session.conf	d	owner: encryptedhomes	until: 2027-01-15	row: M4.236	A-8: the places of a desktop person's home the session sees made again by root at every start where missing; paid by the person's own session making them
+storage:/etc/tmpfiles.d/atomos-state.conf	d	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: each service's state place made again and given its owner and mode at every start; paid by each place a dataset made with its owner and mode once
+telemetry:/etc/systemd/system/atomos-node-journal.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes the journal shipper's state directory again and gives it its user at every start; paid by the place made once, by what makes its dataset
+threats:/etc/systemd/system/atomos-feeds.service	StateDirectory=	owner: 05-datasetsonce	until: 2027-01-31	row: M4.236	A-2: systemd makes the threat feeds' state directory again and gives it its user at every start; paid by the place made once, by what makes its dataset

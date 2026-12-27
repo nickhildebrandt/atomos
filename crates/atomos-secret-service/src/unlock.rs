@@ -286,6 +286,10 @@ mod tests {
         let file = dir.path().join(FILE);
         for length in [0, 31, 33, 100] {
             std::fs::write(&file, vec![7; length]).expect("written");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the key file this test wrote, the person's alone"
+            )]
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
                 .expect("the person's alone");
             let said = kept(dir.path()).expect_err("refused").to_string();
@@ -303,6 +307,10 @@ mod tests {
         let file = dir.path().join(FILE);
         for mode in [0o640, 0o604, 0o620] {
             std::fs::write(&file, [7; 32]).expect("written");
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the key file this test wrote, exposed to provoke"
+            )]
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode))
                 .expect("exposed");
             let said = kept(dir.path()).expect_err("refused").to_string();
@@ -315,6 +323,10 @@ mod tests {
             assert_eq!(std::fs::read(&file).expect("read"), [7; 32]);
         }
         // The person's alone, the same key is taken (the control).
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the key file this test wrote, the person's alone again"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).expect("kept");
         assert_eq!(kept(dir.path()).expect("taken").expose_secret(), &[7; 32]);
     }

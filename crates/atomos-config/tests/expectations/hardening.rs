@@ -669,6 +669,10 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
 
     // A directory that cannot be searched is not one seen to hold nothing:
     // failed, saying so -- where the test is not root, whom no mode stops.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test closes its own temporary directory to provoke a refusal"
+    )]
     std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o000))
         .expect("locked");
     if std::fs::read_dir(&certs).is_err() {
@@ -678,6 +682,10 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
             "a directory it could not search: {said}"
         );
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test opens its own directory again for cleanup"
+    )]
     std::fs::set_permissions(&certs, std::os::unix::fs::PermissionsExt::from_mode(0o755))
         .expect("opened");
 

@@ -482,6 +482,10 @@ fn laid_out(root: &Path) -> PathBuf {
             std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
         }
         std::fs::write(&path, contents).unwrap_or_else(|error| panic!("{}", said(&error)));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the file just written gets its mode"
+        )]
         std::fs::File::options()
             .write(true)
             .open(&path)
@@ -496,6 +500,10 @@ fn laid_out(root: &Path) -> PathBuf {
     // which the mask of whoever runs the tests would choose otherwise: the
     // CI runs them under 022 (decision 0200), a person's shell often 002.
     for folder in ["docs/guide", "docs", "src", ""] {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the folder laid out above gets its mode"
+        )]
         std::fs::File::open(project.join(folder))
             .and_then(|opened| {
                 opened.set_modified(changed())?;

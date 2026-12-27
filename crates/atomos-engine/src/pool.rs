@@ -772,10 +772,18 @@ mod tests {
         // A pool nothing may be written into: the same, and nothing left in it.
         let closed = temporary.path().join("closed");
         std::fs::create_dir(&closed).expect("the pool");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the pool it just made"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("closed");
         let said = Pool::at(&closed)
             .hand_over(std::slice::from_ref(&good), &download, &archives)
             .expect_err("refused");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own pool again for cleanup"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
             .expect("open again");
         let kept = closed.join(format!("{}{ENDING}", good.sha256));
@@ -833,8 +841,16 @@ mod tests {
         // Where it cannot be looked at, it says so.
         let closed = temporary.path().join("closed");
         std::fs::create_dir(&closed).expect("a directory");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).expect("closed");
         let refused = copy(&closed.join("handed.deb"));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
             .expect("open again");
         assert!(matches!(refused, Err(Error::Io { .. })), "{refused:?}");

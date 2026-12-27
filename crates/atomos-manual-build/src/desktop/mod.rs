@@ -269,6 +269,10 @@ fn write(tree: &BTreeMap<PathBuf, Laid>, into: &Path, target: &Path) -> Result<(
             }
         }
         std::fs::write(&at, &laid.contents).map_err(writing(&at))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the image's tree: a laid file gets its mode as it is written"
+        )]
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(laid.mode))
             .map_err(writing(&at))?;
     }
@@ -277,6 +281,10 @@ fn write(tree: &BTreeMap<PathBuf, Laid>, into: &Path, target: &Path) -> Result<(
 
 /// A directory made, with those above it, as the image is to have it:
 /// `0755`, whatever the umask.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the image's tree: a laid directory gets mode 0755 as it is made"
+)]
 fn directory(path: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(path).map_err(writing(path))?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).map_err(writing(path))
@@ -923,8 +931,16 @@ pub(crate) mod tests {
         // moved aside: its directory is read-only.
         let locked = target.path().join("locked");
         std::fs::create_dir_all(locked.join("desktop/usr")).expect("made");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test locks the directory it just made"
+        )]
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o555)).expect("locked");
         let taken = write(&tree, &locked.join("desktop"), target.path());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test unlocks its own directory for cleanup"
+        )]
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755))
             .expect("unlocked");
         assert!(matches!(taken, Err(Error::Removed(_))), "{taken:?}");
@@ -1010,6 +1026,8 @@ pub(crate) mod tests {
         carried: true,
         tested_on_machines: false,
         profile: "release",
+        acts: &[],
+        changes: &[],
     };
 
     #[test]

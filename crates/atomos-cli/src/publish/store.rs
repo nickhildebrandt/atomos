@@ -132,6 +132,10 @@ impl Store {
     pub(crate) fn at(at: PathBuf, wait: std::time::Duration) -> Result<Self, Error> {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&at).with_context(|| format!("making {}", at.display()))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a person's command: the publication makes its own store its owner's alone"
+        )]
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700))
             .with_context(|| format!("making {} its owner's", at.display()))?;
         let lock = crate::material::locked(
@@ -1100,6 +1104,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the directories this test made, closed to show what cannot be made"
+    )]
     fn a_store_says_what_it_cannot_make_list_or_keep_and_passes_over_what_is_no_version() {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = tempfile::tempdir().expect("a directory");
@@ -1244,6 +1252,10 @@ mod tests {
     fn a_version_is_taken_away_whole_and_what_cannot_be_is_said_and_tried_again() {
         use std::os::unix::fs::PermissionsExt as _;
         let mode = |path: &std::path::Path, mode| {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test sets the mode of the directories it just made"
+            )]
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
         };
         let (barrier, between, newest, next) = (
@@ -1394,9 +1406,17 @@ mod tests {
         assert!(!at.join(super::BEFORE).exists());
         std::fs::write(at.join(super::MANIFEST), "published").expect("written");
         // A directory nothing is written into: said, nothing changed.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own temporary directory to provoke a refusal"
+        )]
         std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o500)).expect("locked");
         let unkept = super::kept_before(at).err();
         let unput = super::put(at, "planned", true).err();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700)).expect("unlocked");
         let said =
             |error: Option<anyhow::Error>| atomos_error::said(error.expect("refused").as_ref());

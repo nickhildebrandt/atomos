@@ -859,8 +859,16 @@ mod tests {
         assert_eq!(std::fs::read(&file).unwrap(), [0xff, 0xfe, 0x00]);
         // A file that cannot be read, and a path that cannot be looked at:
         // refused, named.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the file it just wrote to provoke a refusal"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
         let said = agents_planned(&file).unwrap_err().to_string();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own file again for cleanup"
+        )]
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert_eq!(said, format!("reading {}", file.display()));
         let below = file.join("AGENTS.md");
@@ -933,6 +941,10 @@ mod tests {
         for half in ["secure-boot-db.key", "secure-boot-db.crt"] {
             std::fs::create_dir_all(held.join(half)).unwrap();
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test gives the directory it just made its keys mode"
+        )]
         std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert_eq!(
             secure_boot_keys(&held, "office").unwrap(),
@@ -967,8 +979,16 @@ mod tests {
         // Nor where its file cannot be written.
         let unwritable = root.join("unwritable");
         std::fs::create_dir_all(&unwritable).unwrap();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes the directory it just made to provoke a refusal"
+        )]
         std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o500)).unwrap();
         let said = format!("{:#}", secure_boot_keys(&unwritable, "office").unwrap_err());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own directory again for cleanup"
+        )]
         std::fs::set_permissions(&unwritable, std::fs::Permissions::from_mode(0o700)).unwrap();
         assert!(
             said.starts_with(&format!(

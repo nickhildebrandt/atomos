@@ -131,6 +131,10 @@ impl Loaded {
                 .map_err(|error| Error::Pin(format!("the map `{}`", map.name), error))?;
         }
         let clients = directory.join(CLIENTS.name);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the clients' map pinned just above, given to its group"
+        )]
         std::fs::set_permissions(&clients, std::fs::Permissions::from_mode(0o660)).map_err(
             |error| {
                 Error::Pins(

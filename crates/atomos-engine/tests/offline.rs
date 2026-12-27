@@ -1112,11 +1112,19 @@ fn cache_unkept(work: &Path) {
     // A cache that reads and keeps nothing more: every directory of it.
     let directories: Vec<PathBuf> = walk(&work.join("cache"));
     for directory in &directories {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test closes its own cache to provoke a refusal"
+        )]
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o555))
             .expect("made read-only");
     }
     let outcome = a_whole_build(work, &cache, Building::of(served.root(), lock));
     for directory in &directories {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own cache again for cleanup"
+        )]
         std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o755))
             .expect("made writable again, for the directory to go");
     }

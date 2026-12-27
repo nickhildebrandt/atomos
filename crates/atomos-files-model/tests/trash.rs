@@ -599,6 +599,10 @@ fn emptying_the_trash_deletes_everything_and_says_how_much() {
 fn a_trash_that_cannot_be_read_says_so() {
     let (root, trash) = home(&[("a", Node::File(b"a".to_vec(), 0o644))]);
     sure(trash.put(&root.path().join("home/a"), &when()));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash in this test's scratch home, closed to provoke"
+    )]
     sure(fs::set_permissions(
         trash.files(),
         fs::Permissions::from_mode(0o300),
@@ -630,12 +634,20 @@ fn a_trash_that_cannot_be_read_says_so() {
         ),
         "{emptied:?}"
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash in this test's scratch home, opened again"
+    )]
     sure(fs::set_permissions(
         trash.files(),
         fs::Permissions::from_mode(0o700),
     ));
     // An information folder that keeps its files: the information of what
     // goes cannot go.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash in this test's scratch home, closed to provoke"
+    )]
     sure(fs::set_permissions(
         trash.info(),
         fs::Permissions::from_mode(0o500),
@@ -654,6 +666,10 @@ fn a_trash_that_cannot_be_read_says_so() {
         ),
         "{emptied:?}"
     );
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash in this test's scratch home, opened again"
+    )]
     sure(fs::set_permissions(
         trash.info(),
         fs::Permissions::from_mode(0o700),
@@ -728,6 +744,10 @@ fn a_trash_that_cannot_be_written_says_so() {
     ]);
     let a = sure(trash.put(&root.path().join("home/a"), &when()));
     // No information file can be made: nothing is put.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash in this test's scratch home, closed to provoke"
+    )]
     sure(fs::set_permissions(
         trash.info(),
         fs::Permissions::from_mode(0o500),
@@ -746,12 +766,20 @@ fn a_trash_that_cannot_be_written_says_so() {
         "{kept:?}"
     );
     assert_eq!(sure(fs::read(root.path().join("home/a"))), b"a");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash in this test's scratch home, opened again"
+    )]
     sure(fs::set_permissions(
         trash.info(),
         fs::Permissions::from_mode(0o700),
     ));
     // Its folder closed, it stays in the trash.
     let b = sure(trash.put(&root.path().join("home/closed/b"), &when()));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the folder this test laid out, closed to provoke"
+    )]
     sure(fs::set_permissions(
         root.path().join("home/closed"),
         fs::Permissions::from_mode(0o555),
@@ -768,12 +796,20 @@ fn a_trash_that_cannot_be_written_says_so() {
 fn a_file_the_trash_cannot_let_go_is_said_when_emptying() {
     let (root, trash) = home(&[("a", Node::File(b"a".to_vec(), 0o644))]);
     let a = sure(trash.put(&root.path().join("home/a"), &when()));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash in this test's scratch home, closed to provoke"
+    )]
     sure(fs::set_permissions(
         trash.files(),
         fs::Permissions::from_mode(0o500),
     ));
     let emptied = trash.empty(&AtomicBool::new(false));
     let kept = a.file.exists() && a.info.exists();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the trash in this test's scratch home, opened again"
+    )]
     sure(fs::set_permissions(
         trash.files(),
         fs::Permissions::from_mode(0o700),

@@ -599,6 +599,10 @@ mod tests {
             Err(Unkept::Written { .. })
         ));
         // A directory others may read is refused.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test opens its own capture directory to provoke a refusal"
+        )]
         std::fs::set_permissions(&captures, std::fs::Permissions::from_mode(0o755)).expect("set");
         let open = kept_in(&captures, "two.tar", b"archive").expect_err("open");
         assert_eq!(

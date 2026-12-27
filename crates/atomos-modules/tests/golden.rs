@@ -49,6 +49,19 @@ fn storage_writes_an_early_key_s_goldens() {
 }
 
 #[test]
+fn storage_writes_a_person_s_goldens() {
+    // A home a mount holds, and the places of a desktop person's home the
+    // session sees: the rules systemd-tmpfiles applies at every start, two
+    // repairs that ship today (ci/repairs.tsv, study stopgaps A-1 and A-8).
+    built(
+        "target: vm\nusers:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
+         mounts:\n  - path: /home/ada\n    label: work\n    subvolume: home-ada\n\
+         desktop:\n  users: [ada]\n",
+    )
+    .golden("storage", "storage/a-person");
+}
+
+#[test]
 fn hostname_writes_its_goldens() {
     built_assembled(common::projects::machine(NAMED, "gate", "").expect("assembled"))
         .golden("hostname", "hostname/named");

@@ -1333,14 +1333,11 @@ fn reopened_and_remembered() {
 
 /// Quitting writes every draft and then the session as ended, once
 /// however often asked; the autosave pending is cancelled and does not
-/// write over it; the session's directory, open to others before, is its
-/// owner's alone after.
+/// write over it; the session's directory, which the program makes, is its
+/// owner's alone.
 fn quit() {
     let scratch = scratch();
     let kept = scratch.path().join("kept");
-    std::fs::create_dir(&kept).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(0o755))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let windows = own(&kept, true, false);
     windows.activate();
     until("the session started", || windows.list().len() == 1);
@@ -2614,6 +2611,10 @@ fn unsaved_at_quit() {
     // A folder the session's directory cannot be made in.
     let shut = scratch.path().join("shut");
     std::fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", said(&error)));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the folder this test made, closed to provoke"
+    )]
     std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o555))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let blocked = shut.join("kept");
@@ -2646,6 +2647,10 @@ fn unsaved_at_quit() {
         banner().is_some_and(|banner| !banner.is_revealed())
     });
     assert!(!blocked.exists(), "the session's directory was made");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the folder this test made, opened again"
+    )]
     std::fs::set_permissions(&shut, std::fs::Permissions::from_mode(0o755))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     session_ended(&windows);

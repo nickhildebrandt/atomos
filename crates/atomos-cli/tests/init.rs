@@ -240,6 +240,10 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
     let (_parent, at) = named_directory("kept");
     // The keys directory made by hand, and a .gitignore that says it.
     std::fs::create_dir(at.join("atomos.project.keys")).expect("made");
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the directory it just made its keys mode"
+    )]
     std::fs::set_permissions(
         at.join("atomos.project.keys"),
         std::fs::Permissions::from_mode(0o700),

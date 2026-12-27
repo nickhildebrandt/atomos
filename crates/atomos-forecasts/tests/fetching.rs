@@ -826,6 +826,10 @@ fn a_change_of_the_state_that_could_not_be_kept_is_kept_at_the_run_s_end() {
     // A directory the state cannot be written in: the cell counted stays
     // in memory, and the call is refused.
     let permitted = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test's own temporary directory, closed to provoke"
+        )]
         std::fs::set_permissions(
             directory.path(),
             std::os::unix::fs::PermissionsExt::from_mode(mode),
@@ -1191,6 +1195,10 @@ fn a_state_that_cannot_be_kept_refuses_every_request_until_it_can() {
     let service = service(directory.path(), &published, &clock, &said);
     // A directory the state cannot be written in.
     let permitted = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the test's own temporary directory, closed to provoke"
+        )]
         std::fs::set_permissions(
             directory.path(),
             std::os::unix::fs::PermissionsExt::from_mode(mode),
@@ -1234,6 +1242,10 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
     let person = directory.path().join("1000-person1000");
     std::fs::create_dir(&person).expect("a directory");
     let permitted = |mode| {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "made here: the directory this test just made, closed to provoke"
+        )]
         std::fs::set_permissions(&person, std::os::unix::fs::PermissionsExt::from_mode(mode))
             .expect("its mode");
     };
@@ -1260,6 +1272,10 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
         .path()
         .join("1000-person1000")
         .join(oslo().file_name());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a file of the test's own temporary tree, read-only"
+    )]
     std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o400))
         .expect("its mode");
     clock.to(60);

@@ -50,6 +50,10 @@ fn listing_link(target: &str, link: &Path) {
 
 /// Gives `path` the permission bits `mode`.
 fn listing_mode(path: &Path, mode: u32) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a file or folder of the test's own temporary tree"
+    )]
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
