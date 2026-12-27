@@ -572,13 +572,15 @@ pub fn run(sanitizer: Sanitizer, setting: &Setting, mut log: File, bounds: Bound
         })?;
         let rows = judged.rows(sanitizer, &revision, day_of(Timestamp::now()));
         let file = directory.join(finds::FINDS);
-        std::fs::write(&file, finds::write(&rows)).map_err(|error| {
+        let unwritten = |error: &dyn std::error::Error| {
             Stopped::Failed(format!(
                 "{} could not be written: {}",
                 file.display(),
-                atomos_error::said(&error)
+                atomos_error::said(error)
             ))
-        })?;
+        };
+        let text = finds::write(&rows).map_err(|error| unwritten(&error))?;
+        std::fs::write(&file, text).map_err(|error| unwritten(&error))?;
         Ok((units.len(), judged))
     });
     let record = Recorded {
@@ -1732,7 +1734,7 @@ fn main() {
         let rows: Vec<String> = judged
             .rows(Sanitizer::Address, "0123456", day)
             .iter()
-            .map(Find::line)
+            .map(|find| find.line().expect("a line"))
             .collect();
         assert_eq!(
             rows,

@@ -183,6 +183,7 @@ fn actions(application: &adw::Application, sources: &Sources) {
                     shown(
                         window(application, &own, &sources)
                             .inspect(|window| window.show_panel(panel)),
+                        &mut atomos_journal::Process,
                     );
                 }
             }
@@ -198,6 +199,7 @@ fn actions(application: &adw::Application, sources: &Sources) {
                 if let Some(own) = program::settings(application) {
                     shown(
                         window(application, &own, &sources).inspect(|window| window.search(text)),
+                        &mut atomos_journal::Process,
                     );
                 }
             }
