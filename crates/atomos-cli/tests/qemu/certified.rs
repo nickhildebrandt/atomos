@@ -243,6 +243,10 @@ const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed", "ssh:host_certified"];
 /// Ed25519 host key it showed a client, and what `ssh -v` said connecting
 /// as `bounded` with `known` as its one `known_hosts`,
 /// `StrictHostKeyChecking yes`.
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn started_and_asked(
     at: &Path,
     name: &str,
