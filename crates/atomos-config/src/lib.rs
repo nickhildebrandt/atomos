@@ -21,7 +21,6 @@ pub mod caveats;
 pub mod choices;
 mod coherence;
 pub mod country;
-pub mod coverage;
 pub mod debian;
 pub mod decisions;
 pub mod diagnostic;
@@ -45,6 +44,7 @@ pub mod project;
 pub mod proprietary;
 pub mod protection;
 pub mod protocols;
+pub mod reach;
 #[cfg(any(test, feature = "recommended"))]
 pub mod recommended;
 pub mod reflection;

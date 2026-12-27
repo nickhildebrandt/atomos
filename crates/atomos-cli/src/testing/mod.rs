@@ -1614,7 +1614,7 @@ mod tests {
             let why = refused.parse::<Report>().expect_err("refused");
             assert!(
                 why.contains("<format>=<file>")
-                    && why.contains("ctrf, junit, tap, events, coverage, lcov, cobertura"),
+                    && why.contains("ctrf, junit, tap, events, reach, lcov, cobertura"),
                 "{refused}: {why}"
             );
         }

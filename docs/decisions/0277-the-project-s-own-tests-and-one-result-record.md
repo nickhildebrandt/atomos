@@ -539,6 +539,87 @@ container image, never built by atomos; see below).
 People's own tests in the project's YAML, coverage on request and before a
 publication and the one result record are unchanged.
 
+## Amended 2026-12-26: one record for every runner, and "coverage" for one measure
+
+Roadmap M3.230 (archreview-r19 R19-10, with the addenda of r20, r34, r41,
+r48 and cioneworld) changes §6, §9 and §10:
+
+- **§6: the record is one library's, for every runner.** The record's
+  type, its vocabulary and every form it is written in -- CTRF, JUnit,
+  TAP, CTRF Stream and the hardware harness's JSON line ([decision
+  0263](0263-the-hardware-test-harness.md), amended the same day) -- are
+  `atomos-test-record`'s, a leaf below the command line that the hardware
+  harness and the CI's driver link too; `atomos test` keeps only where its
+  answers become entries and which form is written to which file. An
+  entry is a **conclusion** -- the claim's id, the requirements it
+  verifies (the field called `verifies` above), its verdict, its measures
+  in named units and its evidence as sentences (the field called `reason`
+  above, one sentence a reason) -- and where and how it was asked of a
+  machine. The files kept of an answer are its **attachments**, CTRF's
+  word, so that "evidence" says one thing: why a claim came out so. Every
+  form carries the evidence sentence by sentence -- CTRF's `extra` and the
+  stream's beside CTRF's one joined `message`, TAP's block as a sequence --
+  and TAP's block the requirements and the measures too, so that a reader
+  of any form gets the conclusion back, not only its text.
+- **One vocabulary of verdicts.** The closed set above is widened by the
+  harness's words and the test daemon's `unjudged` (decision 0152), and
+  no other: `held`, `failed`, `unmet`, `not_asked`, `not_built`,
+  `held_while_broken`, `not_breakable`, `invalid`, `recorded`,
+  `unjudged` and `undecided` (decision 0343: measured and decided neither
+  way, to be run again), each one sense; `unmet` (what the claim needs is not there)
+  and `not_asked` (it was to be asked and nobody did) are two. Whether a
+  verdict lets a run pass is one function of the record, which every tool
+  that decides a run's pass or failure reads: `failed`,
+  `held_while_broken`, `unjudged` and `invalid` do not. Every format's
+  words come from it once: CTRF's status, JUnit's
+  `failure`/`error`/`skipped` and TAP's `not ok`/`# SKIP` -- `other`,
+  which JUnit and TAP lack a word for, said as skipped where it fails
+  nothing, and as JUnit's `error` and TAP's `not ok` where it lets no run
+  pass. A test daemon's answer words
+  map onto it in one function (`elsewhere` is no verdict); why a red is
+  red -- broken, flaky, quarantined, unrepeated, unnamed -- is the same
+  library's vocabulary of classes, which the CI's judging decides.
+- **§9 and §10: "coverage" is code coverage alone.** The command this
+  record called `atomos coverage show` measures how far a project's own
+  tests reach over the surface its machines declare; it is `atomos reach
+  show` (the noun `reach` in the command-line standard's closed list, in
+  place of `coverage`), the run's record of what it saw `--report
+  reach=<file>`, read by its `--record`. The owner's wish of 20:26, the
+  reach had from `atomos test`, is that report: `atomos test --report
+  reach=<file>` records it as the run happens -- the command-line
+  standard's CLI-005 lets a flag add a dependent act that must happen with
+  the command's own ([decision 0285](0285-the-command-line-standard.md)),
+  and seeing what the tests reached can only happen while they run. What
+  is shown of a kept record is a command of its own, because it reads that
+  record and runs nothing: `atomos test` with a flag would start the
+  machines again to say what the file already holds, and CLI-001 has no
+  command below a top-level verb (`atomos test reach`). The proposals stay
+  one generator, of a machine's surface; a module's declarations become
+  its second subject when 20:09's one kind of module exists, not a second
+  generator (roadmap M3.299). A coverage run's code coverage of each
+  service stays in that one report, §9's report beside the surface and
+  atomos's claims: in the `reach=` record and in `atomos reach show`, in
+  rows of their own labelled "Code coverage", two measures each by its own
+  word, and `lcov=` and `cobertura=` the code coverage's formats as before
+  (the coordinator's ruling of 2026-12-27, folding this amendment onto
+  roadmap M3.155).
+- **§5: a person's suite's report is read into the same status.** The
+  readers of JUnit, CTRF and TAP stay a crate of their own,
+  `atomos-suite-report` -- they need atomos's XML and YAML readers, which
+  the hardware harness and the CI's driver are not to link -- but what
+  became of a case is the record's `Status`, not a second enum of three:
+  CTRF's `other` is read as `other`, decided by the one type that writes
+  it, and a test daemon says it as skipped, as JUnit and TAP do.
+- **The QEMU part.** A QEMU test's evidence (roadmap M0.268) -- its
+  timeline, its programs' timelines, its consoles and what it left out --
+  is the record's QEMU part, `atomos_test_record::qemu`: its layout, the
+  names it is found by and what a test's time is spent on, one definition
+  that atomos-testkit's harness writes by and the CI's driver reads by.
+  Its entries in the record -- the kept files as attachments, each
+  machine's QEMU command line, a failed claim's guest journal -- and the
+  CI's per-test events, an entry's class and its run's conditions are
+  roadmap M3.298 and M3.300.
+
 ## Amended 2026-12-27: a person's software and suites come as finished images (§5, §7)
 
 The owner, 2026-12-26, 21:06 (Q-709, D-20261226-2106; [decision
