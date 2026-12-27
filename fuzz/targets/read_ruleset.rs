@@ -4,15 +4,17 @@
 //! the version (§7: every parser boundary; decision 0309): nftables'
 //! language, the part the `firewall` module writes, read to data or refused
 //! at a line of the text; and what reads, made ready to evaluate or refused
-//! as unmodelled, then evaluated over every packet where it has few rules --
-//! what arrives and what the machine sends.
+//! as unmodelled -- each set of interfaces it does not fix bounded, as the
+//! IPv6 boundary's is, to its elements and the links joined at run time --
+//! then evaluated over every packet where it has few rules -- what arrives
+//! and what the machine sends.
 //! Every rule read is a line of the text and its text is the text's own;
 //! every class the evaluation gives a fate holds a packet.
 //!
 //! Checksums: none.
 
-use atomos_ruleset::evaluation::{Evaluation, Included, Load};
-use atomos_ruleset::rules::{self, Error};
+use atomos_ruleset::evaluation::{Additions, Evaluation, Included, Load};
+use atomos_ruleset::rules::{self, Error, Key};
 use atomos_ruleset::space::Boundaries;
 
 /// The most rules an input is evaluated with: each test of a set filled at
@@ -55,9 +57,17 @@ fn exercise(data: &[u8]) {
             count += 1;
         }
     }
+    let bounded: Vec<(&str, Additions)> = ruleset
+        .tables
+        .iter()
+        .flat_map(|table| &table.sets)
+        .filter(|set| set.key == Key::Interface && !set.constant)
+        .map(|set| (set.name.as_str(), Additions::Joined(Vec::new())))
+        .collect();
     let Ok(evaluation) = Evaluation::new(
         &ruleset,
         &[] as &[(&str, Included<'_>)],
+        &bounded,
         &Boundaries::default(),
     ) else {
         return;

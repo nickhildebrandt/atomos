@@ -1009,13 +1009,13 @@ crates/atomos-cli/tests/acceptance/boot_phases.rs	Duration::from_secs(1)	a stamp
 crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(271_500)	a time read: the seconds a TPM's log says swtpm_setup took
 crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(9_000)	a time read: the seconds a TPM's log says a later run of swtpm_setup took
 crates/atomos-ntp/src/source.rs	Duration::from_nanos(4_999_999_999)	a moment a nanosecond inside the five seconds a source waits for an answer, at which it takes one
-crates/atomos-ntp/src/source.rs	Duration::from_secs(5)	the moment the five seconds a source waits for an answer end, at which it still takes one
-crates/atomos-ntp/src/source.rs	Duration::from_nanos(5_000_000_001)	a moment a nanosecond past the five seconds a source waits for an answer, at which it takes none
 crates/atomos-manual-build/src/rust.rs	Duration::from_hours(499_440)	a moment, 2026-12-23T00:00:00Z, after the Rust project signed the manifest of 1.100.1 the test verifies
 crates/atomos-monotonic/src/lib.rs	Duration::from_millis(5)	a pause handed to the machine's own clock, and the claim: the clock moves by at least it
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(15)	a pause handed to a moved clock, the subject: the clock moves by it exactly
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(45)	what a test says its asking took, handed to a moved clock: the subject, the clock moves by it exactly
 crates/atomos-monotonic/src/lib.rs	Duration::from_nanos(1)	the least a clock tells, a pause handed to a moved clock: the subject, the clock moves by it exactly
+crates/atomos-ntp/src/source.rs	Duration::from_secs(5)	the moment the five seconds a source waits for an answer end, at which it still takes one
+crates/atomos-ntp/src/source.rs	Duration::from_nanos(5_000_000_001)	a moment a nanosecond past the five seconds a source waits for an answer, at which it takes none
 crates/atomos-monotonic/src/lib.rs	Duration::from_secs(60)	the sum the moved clock is asserted at, the subject: its pauses and advances, exactly
 crates/atomos-pools-model/src/acts/import.rs	Duration::from_nanos(1)	the least moment before a patience ends, the boundary the import's watch is tested at
 crates/atomos-pools-model/src/creating.rs	Duration::from_millis(10)	the first wait handed to the refusal said and waited out, which the line it says names
@@ -1034,3 +1034,4 @@ crates/atomos-serving/tests/serving.rs	Duration::from_millis(50)	the deadline of
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(20)	the watchdog time the test's supervisor gives, whose half, 10 ms, falls before the stop signal's 50 ms deadline: the subject
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(70)	the least time the three pauses before the fourth failure to accept add up to, 10, 20 and 40 ms: a lower bound, which load only lengthens -- a socket asked again at every dispatch fails four times within a moment
 crates/atomos-serving/tests/serving.rs	Duration::from_millis(10)	the first pause of a failure to accept that the specification says (REQ-SERVING-2), asserted as the constant's value
+crates/atomos-modules/tests/ipv6.rs	Duration::from_secs(2)	the window the IPv6 oracle listens in for the machine's answer on a wire: its end, nothing arriving within it, is what each unanswered case expects

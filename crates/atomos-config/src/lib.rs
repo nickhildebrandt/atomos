@@ -30,6 +30,7 @@ pub mod expectations;
 pub mod filtering;
 pub mod ingress;
 pub mod inputs;
+pub mod ipv6;
 pub mod layers;
 pub mod layout;
 pub mod machine;
