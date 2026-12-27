@@ -36,6 +36,7 @@ use super::kiosk_world;
 use super::login::logged_in_as;
 use crate::common::fixtures::{
     KIOSK_CONFIGURATION, ROOT_OVER_SSH, edited, lobby_kiosk_reached_as_root,
+    office_left_to_the_settings,
 };
 
 /// What starts every line that names a part of the readout.
@@ -99,7 +100,7 @@ pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
 
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION);
     let shown = edited(
-        &std::fs::read_to_string(&example).expect("the example"),
+        &office_left_to_the_settings(&std::fs::read_to_string(&example).expect("the example")),
         &format!("url: {KIOSK_PAGE}\n"),
         &format!("url: {}\n", served.url("kiosk.html")),
     );

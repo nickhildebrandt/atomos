@@ -4,6 +4,11 @@
 
 networks:
   - network: lan
+    # A lab machine keeps nothing -- no pool -- so nobody installs it who
+    # could bind the network later: it names its socket itself (Q-119), by
+    # the PCI slot, alike on every machine of the class.
+    socket: pci-0000:00:1f.6
+    tagged: false
 
 # The person who works at them.
 users:
