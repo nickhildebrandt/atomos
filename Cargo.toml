@@ -188,6 +188,7 @@ members = [
     "crates/atomos-shell-model",
     "crates/atomos-shell-interface",
     "crates/atomos-shell",
+    "crates/atomos-clipboard-history",
     "crates/atomos-notifications",
     "crates/atomos-secret-service",
     "crates/atomos-settingsd",

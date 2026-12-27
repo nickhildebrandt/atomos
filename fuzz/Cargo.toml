@@ -1508,6 +1508,10 @@ name = "drive_data_control"
 path = "targets/drive_data_control.rs"
 
 [[bin]]
+name = "drive_clipboard_history"
+path = "targets/drive_clipboard_history.rs"
+
+[[bin]]
 name = "drive_security_context"
 path = "targets/drive_security_context.rs"
 

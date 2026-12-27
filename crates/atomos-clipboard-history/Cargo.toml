@@ -1,0 +1,55 @@
+[package]
+name = "atomos-clipboard-history"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Desktop's clipboard history: the text a program copied kept in memory and handed to the compositor as the copy's stand-in, so that it is still pasted after the program has closed"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs. A service of the Desktop's session: a system unit of its
+# own in the person's session slice (crates/atomos-modules, desktop.rs),
+# which the compositor grants the clipboard history's role by.
+[package.metadata.atomos]
+desktop = true
+role = "service"
+
+[dependencies]
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The lines it says, and their priorities (decision 0256).
+atomos-journal = { workspace = true }
+# What was copied, read in place into a buffer made once at the bound and
+# wiped when it goes, never copied out (decision 0156).
+atomos-secret = { workspace = true }
+# The process made undumpable, and the connection and the pipes waited on
+# together (poll).
+atomos-syscall = { workspace = true }
+# The error number a call fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# What --version says, as every program does (decision 0068).
+atomos-version = { workspace = true }
+# The client side of ext-data-control-v1 and of atomos_clipboard_history_v1,
+# generated from their XML and checked in (roadmap M22.74).
+atomos-wayland-protocols = { features = ["client"], workspace = true }
+thiserror = { workspace = true }
+# A Wayland client on the pure-Rust backend (decision 0112).
+wayland-client = { workspace = true }
+
+[dev-dependencies]
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The reference compositor the holder is tested against end to end: the
+# clipboard, data-control and the history's own global on the one
+# selection core the compositor serves them on.
+atomos-wayland = { features = ["harness"], workspace = true }
+# The property of the keeping over any chunking of a copy (§7a).
+proptest = { workspace = true }
+# The reference compositor's display.
+wayland-server = { workspace = true }
+
+[lints]
+workspace = true

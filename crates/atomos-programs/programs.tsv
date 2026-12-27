@@ -9,6 +9,7 @@ atomos-bus	atomos-bus	usr/libexec/atomos	release	none
 atomos-bus-launch	atomos-bus-launch	usr/lib/atomos	release	none
 atomos-calculator	atomos-calculator	usr/bin	release	desktop
 atomos-camera	atomos-camera	usr/bin	release	desktop
+atomos-clipboard-history	atomos-clipboard-history	usr/lib/atomos	release	desktop
 atomos-clocks	atomos-clocks	usr/bin	release	desktop
 atomos-clocks-alarms	atomos-clocks-alarms	usr/lib/atomos	release	desktop
 atomos-compositor	atomos-compositor	usr/lib/atomos	release-compositor	desktop
