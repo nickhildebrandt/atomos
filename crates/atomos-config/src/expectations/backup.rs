@@ -57,12 +57,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// Where a machine backed up is said to be: its entry in the project file,
 /// whose site is its hub's.
 fn sent(backup: &Backup) -> Origin {
-    Origin::in_the_project("machines.site", Some(backup.entered.line))
+    Origin::in_the_project("machines.site", Some(backup.entered))
 }
 
 /// Where a hub is said to be: its pool's `holds`.
 fn held(holding: &Holding) -> Origin {
-    Origin::declared("pools.holds", holding.at.line)
+    Origin::at("pools.holds", holding.at)
 }
 
 /// A script, as `sh -c` runs it.
@@ -117,7 +117,7 @@ fn scheduled(backup: &Backup, pool: &str) -> Expectation {
         breaker: super::stopped(timer.clone()),
         id: format!("backup:scheduled/{pool}"),
         level: Level::Three,
-        origin: Origin::in_the_project("backup.every", Some(backup.every_at.line)),
+        origin: Origin::in_the_project("backup.every", Some(backup.every_at)),
         check: script(format!(
             "systemctl is-active --quiet {timer} && systemctl show --property=TimersCalendar \
              --value {timer} | grep -qF {}",
@@ -525,7 +525,7 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         level: Level::Three,
         // How long it keeps a backup is the project's `backup.keep`, which
         // the settings the thinning reads say.
-        origin: Origin::in_the_project("backup.keep", Some(backup.keep_at.line)),
+        origin: Origin::in_the_project("backup.keep", Some(backup.keep_at)),
         check: script(format!(
             "grep -qx {keep} {SETTINGS} && {{ zfs destroy -r {probe} 2>/dev/null || true; }} && \
              zfs create -u -p {earlier} && zfs create -u {current} && zfs snapshot \
