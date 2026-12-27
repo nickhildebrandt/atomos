@@ -1688,12 +1688,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // for that process itself: so the programs run under a process of their
     // own, which is the first in it -- and when it ends, so does everything
     // a script left running.
-    let Some(sentinel) = std::env::args_os().nth(1) else {
-        return Err(unavailable(
-            FAILED,
-            &std::io::Error::other("this process was not started as the sandbox"),
-        ));
-    };
+    let sentinel = sentinel_of(std::env::args_os(), FAILED)?;
     let status = handed_on(
         |input| Start {
             program: Path::new(THIS_PROGRAM),
@@ -1923,6 +1918,22 @@ fn run_the_programs(work: &Path, commands: &[u8]) -> Result<(), Error> {
     launch(work, commands, 2)
 }
 
+/// The sentinel this binary was started again with: the first of
+/// `arguments` after the program's own, which the part it starts next is
+/// started with in turn. Where there is none, this process was not started
+/// as the sandbox, and what it was to do, `failed`, cannot be done.
+fn sentinel_of(
+    mut arguments: impl Iterator<Item = std::ffi::OsString>,
+    failed: &str,
+) -> Result<std::ffi::OsString, Error> {
+    arguments.nth(1).ok_or_else(|| {
+        unavailable(
+            failed,
+            &std::io::Error::other("this process was not started as the sandbox"),
+        )
+    })
+}
+
 /// Start this binary again as the part of the sandbox `marks` names, with the
 /// programs' `commands` on its standard input, and wait for it: the process in between, which makes
 /// the programs' PID namespace first, or the programs' own process.
@@ -1934,12 +1945,7 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
         )
         .in_step(Step::Isolated, FAILED)?;
     }
-    let Some(sentinel) = std::env::args_os().nth(1) else {
-        return Err(unavailable(
-            FAILED,
-            &std::io::Error::other("this process was not started as the sandbox"),
-        ));
-    };
+    let sentinel = sentinel_of(std::env::args_os(), FAILED)?;
     let mut environment = Environment::This {
         without: Vec::new(),
         with: Vec::new(),
