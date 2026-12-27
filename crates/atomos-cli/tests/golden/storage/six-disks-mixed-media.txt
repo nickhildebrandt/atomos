@@ -5,8 +5,8 @@ exit: 0
 │ Name          box                                                                                │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  248                                                                                │
-│ Build steps   21                                                                                 │
+│ Expectations  251                                                                                │
+│ Build steps   22                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ host name    box                             because its name in the project, line 12            │
 │ timezone     UTC                             because its site's `timezone`, line 4 of the        │
@@ -15,7 +15,7 @@ exit: 0
 │              itself                                                                              │
 │ forwarding   off                             because it is on no network of its own making       │
 │ persistence  on the pool fast                because `target: installation` has a pool, so what  │
-│                                              it keeps there -- its journal, its runtime vault,   │
+│                                              it keeps there -- its journal, its device vault,    │
 │                                              the datasets it mounts -- outlives a boot           │
 │ state        kept on the pool fast: the      because the machine has a pool, so each place its   │
 │              last time the clock was known   services keep state in is a dataset of its own on   │
@@ -37,12 +37,12 @@ exit: 0
 │              of it at most, 90 days          state, and the journal has a dataset of its own     │
 │                                              there, which atomos's standard bounds; the journal  │
 │                                              is security evidence, and the project's             │
-│                                              `retention.security_evidence` says 90 days, line 16 │
+│                                              `retention.security_evidence` says 90 days, line 19 │
 │                                              of its file                                         │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 14  │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 17  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
-│ built        uki                             because `target: installation`, line 24: an         │
+│ built        uki                             because `target: installation`, line 19: an         │
 │                                              installation boots its UKI, which the installer     │
 │                                              lays onto the machine's disks                       │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -61,4 +61,3 @@ Validate ./box.atomos.yaml · 6 steps
  ✓ [6/6] Derive build plan                                                                     [..] s
 warning[data-without-backup] acknowledged: a test of the storage design's examples, whose data nobody restores
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
-warning[unbuilt-dataset-properties] acknowledged: the profiles per workload are set once they are built (M19.20)
