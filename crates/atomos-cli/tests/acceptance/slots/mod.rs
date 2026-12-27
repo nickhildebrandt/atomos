@@ -47,9 +47,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{reported, tail};
 use super::building::{
-    Starting, around, around_in, built_as, db_certificate, enrolled_firmware, installer_written,
-    listed_on, on_what_it_needs, output, plane_written, shipped, signed_as_built, signing_keys,
-    the_keys_of,
+    Starting, around, around_in, built_as, enrolled_firmware, installer_written, listed_on,
+    on_what_it_needs, output, plane_written, shipped, signed_as_built, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::slotted::{FLIPPED, Fitted, Slotted};
@@ -58,6 +57,8 @@ use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
+
+pub(crate) mod sealed;
 
 /// What the second build adds, so that its system is another, with another
 /// root hash and other partitions.
@@ -160,17 +161,49 @@ impl Updated {
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots -- claims a TPM the test gave a state of its own breaks.
     pub(crate) fn started_failing(&self, at: &Path, failing: &[&str]) -> Started {
-        self.started_as(at, failing, None)
+        self.started_as(at, failing, (None, None))
+    }
+
+    /// [`Updated::started`], the boot loader's entry `entry` chosen for this
+    /// start, as a person chooses one at its menu: systemd-boot's variable
+    /// `LoaderEntryOneShot`, which the menu sets for a choice of one start,
+    /// and which systemd-boot takes away as it starts it.
+    pub(crate) fn started_choosing(&self, at: &Path, entry: &str) -> Started {
+        self.started_as(at, &[], (None, Some(entry)))
     }
 
     /// [`Updated::started`], its daemon told that `failing` fail where it
     /// boots, its real-time clock starting at `clock`, where one is given,
     /// and at the host's moment otherwise.
-    fn started_as(&self, at: &Path, failing: &[&str], clock: Option<&machine::Moment>) -> Started {
+    fn started_as(
+        &self,
+        at: &Path,
+        failing: &[&str],
+        (clock, chosen): (Option<&machine::Moment>, Option<&str>),
+    ) -> Started {
         let own = its_vault_s_passphrase(at, &self.slotted);
+        let firmware = enrolled_firmware(&at.join("first/keys"), at);
+        let firmware = match chosen {
+            Some(entry) => firmware.changed(at, "chosen.vars.fd", |store| {
+                let named: Vec<u8> = entry
+                    .encode_utf16()
+                    .chain([0])
+                    .flat_map(u16::to_le_bytes)
+                    .collect();
+                store
+                    .set(
+                        "LoaderEntryOneShot",
+                        LOADER_VARIABLE,
+                        atomos_qemu::variables::BOOT,
+                        &named,
+                    )
+                    .expect("room for the choice");
+            }),
+            None => firmware,
+        };
         let (machine, port) = with_the_receiver_forwarded(|network| {
             Machine::start(
-                &enrolled_firmware(&at.join("first/keys"), at),
+                &firmware,
                 at,
                 // On the floor of the version laid: a plane's, where its
                 // project is managed.
@@ -1336,15 +1369,16 @@ pub(crate) fn on_trial_below_the_minimum(at: &Path) -> Lowered {
     started_on_trial(at, &lowered, &[(&lowered, "+3")])
 }
 
-/// [`on_trial_below_the_minimum`], and beside it on the ESP, ranked below
-/// it with its one fallback boot to count, `+1`, the same UKI's copy under
-/// the name of a version of three days before -- as the writer leaves the
-/// version before, here one whose image says the same older version and so
-/// fails the check too.
+/// [`on_trial_below_the_minimum`], and beside it on the ESP, counting no
+/// boots, the same UKI's copy under the name of a version of three days
+/// before -- as the writer leaves the version before, never renamed, here
+/// one whose image says the same older version and so fails the check too.
+/// systemd-boot starts it after the three tries: of one version, the later
+/// name first, and one with no tries left last.
 fn on_trial_below_the_minimum_and_the_version_before(at: &Path) -> Lowered {
     let [_, _, today] = versions();
     let (lowered, before) = (days_before(&today, 2), days_before(&today, 3));
-    started_on_trial(at, &lowered, &[(&lowered, "+3"), (&before, "+1")])
+    started_on_trial(at, &lowered, &[(&lowered, "+3"), (&before, "")])
 }
 
 /// What the TPM of a machine of [`below_the_last_proven`] holds beside its
@@ -1775,13 +1809,13 @@ fn started_on_trial_held(
 }
 
 /// The UKI of `version` on `disk`'s ESP -- the test's, with its parts --
-/// named as one systemd-boot counts the starts of, each of `named` a
-/// version and its count, `+3` or `+1`, as `atomos-update` names a version
-/// it wrote and the one it ranked below -- or none, as built, the start
-/// counted by nothing: the first by renaming it, where its name changes,
-/// each after by a copy of it. Renamed in place, as the writer renames the
-/// running UKI: atomos's FAT writer dates every entry, as the firmware's
-/// driver asks of one systemd-boot renames to count a try. A slot keeps the
+/// named as `named` says, each a version and its count: `+3`, as
+/// `atomos-update` names a version it wrote, whose starts systemd-boot
+/// counts; or none, as it leaves the version before, and as built, the
+/// start counted by nothing. The first by renaming it, where its name
+/// changes, each after by a copy of it. Renamed in place, as the writer
+/// puts a UKI in place: atomos's FAT writer dates every entry, as the
+/// firmware's driver asks of one systemd-boot renames to count a try. A slot keeps the
 /// version's own name: a partition's carries no count.
 pub(crate) fn counted(disk: &Path, version: &str, named: &[(&str, &str)]) {
     let image = |(version, count): (&str, &str)| {
@@ -1921,36 +1955,32 @@ pub(crate) fn fell_back_below_the_minimum(started: &Lowered) -> String {
 /// before -- each below the TPM's minimum, as a fault of the machine's own
 /// fails both ([`on_trial_below_the_minimum_and_the_version_before`]) --
 /// and what it said: the image started four times, the version on trial's
-/// three tries and the version before's one, each start ended by the check;
-/// and there, no version keeping a try, the machine stays -- said by the
-/// trial's generator, which judges the boot since PID 1 no longer does, and
-/// by the unit that would start it again, at the highest priority -- and
-/// starts no more within a minute after, the version before the one that
-/// runs: a stable state a person is told of, never a loop of restarts
-/// (decision 0067).
+/// three tries, each ended by the check, and then the version before, which
+/// counts no boots -- the update never renamed it (roadmap M9.84) -- its
+/// check failing too, which `atomos-update`'s fallback says once at the
+/// highest priority, the versions named and what a person can do (decision
+/// 0067, amended 2026-12-27); and there the machine stays, its boot no trial
+/// that anything starts it again for, and starts no more within a minute
+/// after: a stable state, never a loop of restarts (decision 0067).
 pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let Lowered {
         machine,
         version,
         verified,
     } = on_trial_below_the_minimum_and_the_version_before(at);
-    // The trial's generator says it in words; the updater by its message
-    // (decision 0256).
-    let stays = "no version on the ESP has a try left";
-    let generator = "atomos-trial-generator: the version is counted";
-    let no_try_left = "trial-no-try-left";
+    let below = format!("{version} runs, and this machine's TPM holds a minimum version of");
+    // Said by the fallback the failed read of the minimum starts.
+    let who = format!(
+        "atomos-update: {version} runs, its boot counted by nothing, and a check of the boot failed"
+    );
+    let stays = format!("{version} ran out of its tries here: no version on the ESP completes");
     let said = plain(&machine.waiting_for(
-        &format!(
-            "{verified:?} four times, {generator:?}, {stays:?} and {no_try_left} after the last"
-        ),
+        &format!("{verified:?} four times, {below:?} and {stays:?} after the last"),
         Timeout::Scenario.duration(),
         |said| {
             let said = plain(said);
             let last = after_the_last(&said, &verified);
-            said.matches(&verified).count() >= 4
-                && last.contains(generator)
-                && last.contains(stays)
-                && has_entry(last, no_try_left, &[])
+            said.matches(&verified).count() >= 4 && last.contains(&below) && last.contains(&stays)
         },
     ));
     assert_eq!(said.matches(&verified).count(), 4, "{}", tail(&said));
@@ -1970,13 +2000,12 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
         );
         from = to;
     }
+    // Said on the last start alone, and once, by the fallback.
+    assert_eq!(said.matches(&stays).count(), 1, "{}", tail(&said));
     let last = after_the_last(&said, &verified);
-    assert!(
-        last.contains(generator) && last.contains(stays),
-        "{generator}:\n{}",
-        tail(last)
-    );
-    assert!(has_entry(last, no_try_left, &[]), "{}", tail(last));
+    assert!(last.contains(&who), "{who}:\n{}", tail(last));
+    // As the catalogue's message of it (decision 0256).
+    assert!(has_entry(last, "trial-stayed", &[]), "{}", tail(last));
     // Started no more.
     let after = plain(
         &machine
@@ -1985,10 +2014,12 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
             })
             .unwrap_or_else(|unheard| unheard.said),
     );
-    let restarted = after_the_last(&after, stays);
+    let restarted = after_the_last(&after, &stays);
     assert!(
-        after.matches(&verified).count() == 4 && !restarted.contains("reboot: Restarting system"),
-        "started again with no try left:\n{}",
+        after.matches(&verified).count() == 4
+            && after.matches(&stays).count() == 1
+            && !restarted.contains("reboot: Restarting system"),
+        "started again after the version before's start, or said again:\n{}",
         tail(&after)
     );
 }
@@ -2594,7 +2625,7 @@ impl Updated {
     /// [`Updated::started`], its real-time clock starting at `base`: a
     /// wall clock set forward, as root or a firmware would set it.
     pub(crate) fn started_clocked(&self, at: &Path, base: &machine::Moment) -> Started {
-        self.started_as(at, &[], Some(base))
+        self.started_as(at, &[], (Some(base), None))
     }
 
     /// `atomos publish --planned` of [`Updated::image`] to the machine
@@ -2788,136 +2819,75 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     );
 }
 
+/// The Boot Loader Interface's vendor: systemd-boot's variables,
+/// `LoaderEntryOneShot` among them.
+const LOADER_VARIABLE: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
+    0x4a67_b082,
+    0x0a4c,
+    0x41cf,
+    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
+);
+
+/// Decision 0067, stage 3, as amended 2026-12-27 (roadmap M9.84): a machine
+/// of `at` pushed the version after its own, which is written -- the
+/// machine's start after the write ends QEMU, rather than start it -- and
+/// started again with the version before chosen at the boot loader's menu
+/// for that start ([`Updated::started_choosing`]): the new version in place
+/// and never started, the version before running and counting no boots.
+/// Pushed the same version again, the writer writes nothing and starts the
+/// machine again into it, as after a write: on trial, marked good, and the
+/// publication ends on it.
+pub(crate) fn started_into_once_the_version_before_was_chosen(at: &Path) {
+    let update = updated(at, Update::AsBuilt);
+    let (before, after) = (update.verified_before(), update.verified_after());
+    let Started { mut machine, port } = update.started(at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    // The guest's start again after the write ends QEMU.
+    machine
+        .monitor()
+        .and_then(|mut monitor| {
+            monitor.execute(r#"{"execute":"set-action","arguments":{"reboot":"shutdown"}}"#)
+        })
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let publishing = update.publishing(port);
+    let written = plain(&machine.finished(Timeout::Scenario.duration()));
+    let _cut = publishing.cut_off();
+    assert_eq!(writes_said(&written), 1, "{}", tail(&written));
+    assert!(!written.contains(&after), "{}", tail(&written));
+    drop(machine);
+    // The version before chosen at the menu once: started, counting no
+    // boots, the new version beside it never started.
+    let chosen = format!("atomos_{}.efi", update.before).to_ascii_lowercase();
+    let Started { machine, port } = update.started_choosing(at, &chosen);
+    let again = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    assert!(
+        again.contains(&before) && !again.contains(&after),
+        "{}",
+        tail(&again)
+    );
+    // The pass: nothing written, the machine started again into the new
+    // version, on trial, and marked good.
+    let publishing = update.publishing(port);
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD summary after the last {after:?}"),
+        Timeout::Scenario.duration(),
+        |said| after_the_last(&plain(said), &after).contains("TESTD summary"),
+    ));
+    let pass = &said[..said.find(&after).unwrap_or(said.len())];
+    assert_eq!(writes_said(pass), 1, "{}", tail(pass));
+    assert!(pass.contains("reboot: Restarting system"), "{}", tail(pass));
+    let booted = after_the_last(&said, &after);
+    held_with_the_updater(booted, &["updates:slot", "updates:blessed"]);
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
+    assert!(
+        publication.contains(&format!("flipped runs {}, marked good", update.after)),
+        "{publication}"
+    );
+}
+
 /// What a machine says as `atomos-init` starts `version`: the version its
 /// image says (decision 0078, amended 2026-12-23), said at every start.
 pub(crate) fn starting(version: &str) -> String {
     format!("atomos-init: the version is {version}")
-}
-
-/// A machine whose vault its TPM opens (decision 0258), on a disk with its
-/// first version in slot A, and two later versions to publish: the second
-/// as built, the third spoiled past its parity. Every version is built by
-/// one project's keys -- one PCR policy key, which every version's signed
-/// policy is signed with, so that what the first start sealed opens in each
-/// -- and its test image stands in for atomos Setup at the first start
-/// ([`atomos_test_image::fitting::SETUP_CREDENTIAL`]).
-pub(crate) struct Sealed {
-    /// The disk.
-    pub(crate) disk: PathBuf,
-    /// The version on the disk.
-    pub(crate) first: String,
-    /// The second version: its build, the image published, its version.
-    pub(crate) second: Published,
-    /// The third, spoiled.
-    pub(crate) third: Published,
-}
-
-/// A version to publish: the build it is published from, the finished
-/// build `atomos publish` is handed, and its version.
-pub(crate) struct Published {
-    /// The build: its project, its machine's file and its keys.
-    pub(crate) build: PathBuf,
-    /// The finished build, its UKI the test's.
-    pub(crate) image: PathBuf,
-    /// Its version.
-    pub(crate) version: String,
-}
-
-/// [`Sealed`], built in `at`.
-pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
-    let (first, second, third) = (at.join("first"), at.join("second"), at.join("third"));
-    let [earliest, earlier, later] = versions();
-    let sealed = Fitted {
-        pushed: true,
-        breaking: false,
-        sealed: true,
-    };
-    let (fitted, before) = version_built(&first, "", sealed, &earliest);
-    one_project(&first, &second);
-    one_project(&first, &third);
-    let (pushed, after) = version_built(&second, AFTER, sealed, &earlier);
-    let (spoiled, last) = version_built(&third, AFTER_THAT, sealed, &later);
-    assert_eq!(
-        [&before, &after, &last],
-        [&earliest, &earlier, &later],
-        "the versions asked for"
-    );
-    let disk = laid(at, &first, &fitted, Size::Bytes512);
-    let image = publishable(&second, &pushed, false);
-    let broken = publishable(&third, &spoiled, false);
-    spoiled_past_its_parity(&broken);
-    Sealed {
-        disk,
-        first: before,
-        second: Published {
-            build: second,
-            image,
-            version: after,
-        },
-        third: Published {
-            build: third,
-            image: broken,
-            version: last,
-        },
-    }
-}
-
-impl Sealed {
-    /// The machine started from its disk in `at` in `firmware`, its one card
-    /// on QEMU's network with a port of the loopback forwarded to its
-    /// receiver, handed its vault's passphrase as atomos Setup's stand-in
-    /// takes it -- and nothing else: no credential the keyring opens the
-    /// vault by, and nothing typed.
-    pub(crate) fn started(&self, at: &Path, firmware: &qemu::Firmware) -> Started {
-        let own = its_vault_s_passphrase(at, &FLIPPED);
-        let (machine, port) = with_the_receiver_forwarded(|network| {
-            Machine::start(
-                firmware,
-                at,
-                &machine::Machine {
-                    disks: vec![machine::Disk {
-                        block: Size::Bytes512.block(),
-                        ..booted_from(&self.disk)
-                    }],
-                    cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
-                    credentials: vec![credential(
-                        atomos_test_image::fitting::SETUP_CREDENTIAL,
-                        &own,
-                    )],
-                    ..described(at)
-                },
-            )
-        });
-        Started { machine, port }
-    }
-
-    /// `atomos publish` of `version` to the machine behind `port`.
-    pub(crate) fn publishing(version: &Published, port: u16) -> Publishing {
-        Publishing::of(
-            &version.build.join(FLIPPED.file_name()),
-            &version.image,
-            port,
-        )
-    }
-}
-
-/// The firmware the machine of `at` starts in -- the project's db
-/// certificate in PK, KEK and db ([`enrolled_firmware`]) -- or, where
-/// `another` says so, with a db certificate of another key beside it in
-/// db: Secure Boot still starts the project's images, and PCR 7, which
-/// measures db, holds another value.
-pub(crate) fn the_firmware(at: &Path, another: bool) -> qemu::Firmware {
-    let keys = at.join("first/keys");
-    let firmware = enrolled_firmware(&keys, at);
-    if !another {
-        return firmware;
-    }
-    let other = at.join("other-keys");
-    signing_keys(&other);
-    let (own, beside) = (db_certificate(&keys), db_certificate(&other));
-    firmware.changed(at, "another-db.vars.fd", |store| {
-        store
-            .enrol(&own, &[&beside])
-            .expect("the store has room for a second certificate in db");
-    })
 }

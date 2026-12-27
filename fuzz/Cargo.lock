@@ -2886,6 +2886,7 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-http",
+ "atomos-image",
  "atomos-journal",
  "atomos-namespace",
  "atomos-netlink",
