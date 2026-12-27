@@ -960,7 +960,9 @@ mod tests {
         if !release.is_empty() {
             roots.insert(0, ("release".to_owned(), rows(release)));
         }
-        atomos_cargo::resolved::Resolved { inputs: 0, roots }.written()
+        atomos_cargo::resolved::Resolved { inputs: 0, roots }
+            .written()
+            .expect("every row a field each")
     }
 
     /// The reach's workspace at `root`: members `a` and `b`, each a
