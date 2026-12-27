@@ -2270,6 +2270,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-namespace",
+ "atomos-picture",
  "atomos-png",
  "atomos-pulseaudio",
  "serde",
