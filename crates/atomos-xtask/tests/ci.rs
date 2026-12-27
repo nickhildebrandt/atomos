@@ -706,17 +706,18 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "contract-cryptography.log",
         "contract-suites.log",
         "contract-obsolete.log",
+        "contract-canonical.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Six jobs, each started and ended: clippy's two -- the compositor's
-    // protocol code held to no reachable panic, and the shell script's
-    // checks -- and the contract stage's four -- the shell script's checks,
-    // the cryptography audit, the test targets' suites and the tests on
-    // their way out. The fixture's list is empty: no line says a test left
-    // out.
+    // Eight jobs, each started and ended: clippy's three -- the shell
+    // script's passes, the products' refusals and the compositor's protocol
+    // code held to no reachable panic -- and the contract stage's five --
+    // the shell script's checks, the cryptography audit, the test targets'
+    // suites, the tests on their way out and the configuration's canonical
+    // form. The fixture's list is empty: no line says a test left out.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 12, "{events}");
+    assert_eq!(events.lines().count(), 16, "{events}");
     assert!(!events.contains(r#""event":"left out""#), "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.

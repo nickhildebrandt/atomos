@@ -9,6 +9,8 @@
 # trunk, which the prober stands on as it stands on any other.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
 
 # Never asleep, as a machine that provides a network: the claims that say
 # so are broken and mended as every other.
@@ -41,11 +43,6 @@ networks:
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
-# Its clock's certificate is issued from the instance's CA, which the vault
-# holds (Q-263).
-vault:
-  unlock: hypervisor
-
 firewall:
   routes:
     - from: private
@@ -63,6 +60,11 @@ ssh:
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
 
+# Its clock's certificate is issued from the instance's CA, which the vault
+# holds (Q-263).
+vault:
+  unlock: hypervisor
+
 # The operator's own tests asked from outside (Q-186): by the prober, from
 # the network each names, once the machine has answered for itself.
 tests:
@@ -77,15 +79,15 @@ tests:
   # network answers at no other network's address.
   - name: no-ssh-at-private-from-dmz
     port: tcp/22
-    network: private
     from: dmz
+    network: private
     holds: false
   - name: private-goes-out
     route: uplink
     from: private
   - name: private-reaches-dmz-on-https
-    route: dmz
     port: tcp/443
+    route: dmz
     from: private
   - name: dmz-stays-out-of-private
     route: private
@@ -106,16 +108,16 @@ tests:
   # resolver refuses as a rebinding.
   - name: the-world-is-found
     resolves: wiki.example.org
-    authenticated: true
     from: private
+    authenticated: true
   - name: a-shop-at-its-address
     resolves: shop.example.net
-    address: 198.19.200.7
     from: private
+    address: 198.19.200.7
   - name: no-rebinding
     resolves: intranet.example.org
-    address: 192.168.50.5
     from: private
+    address: 192.168.50.5
     holds: false
   # The time and an address, as a client asks for them: told on the private
   # network and not from the DMZ, an address within the range on one and
@@ -153,6 +155,5 @@ acknowledge:
   - warning: state-in-memory
     digest: 51d43e018ac773eceb891e124234cb772570679b7dba58315b712078309a3ca7
     because: a test router; a client that asks it for an address after a restart is the prober's, which probes an address it uses (RFC 5227) and declines one another card holds
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-updates: { reachable_from: [private, dmz, voice] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+updates:  # the networks a pushed version may arrive on; [] for versions by stick alone
+  reachable_from: [private, dmz, voice]
