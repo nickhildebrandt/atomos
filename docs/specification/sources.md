@@ -33,7 +33,7 @@ entered by the block that adds it.
 | [0012](../decisions/0012-the-vault-format.md) | amended 2026-12-22 | in force in part; superseded in part by [0019](../decisions/0019-the-vault-sealed-whole.md), [0040](../decisions/0040-openssl-everywhere.md), [0057](../decisions/0057-the-administrators-trust-model.md), [0125](../decisions/0125-atomos-syscall.md) | REQ-VAULT-15, REQ-VAULT-16, REQ-VAULT-17, REQ-VAULT-18, REQ-VAULT-19, REQ-VAULT-20, REQ-VAULT-21, REQ-VAULT-24, REQ-VAULT-25, REQ-VAULT-29, REQ-VAULT-34, REQ-VAULT-35, REQ-VAULT-36, REQ-VAULT-41 |
 | [0013](../decisions/0013-generated-key-material.md) | amended by [0040](../decisions/0040-openssl-everywhere.md) | in force | REQ-LOGIN-100, REQ-VAULT-250, REQ-VAULT-251, REQ-VAULT-252, REQ-VAULT-253, REQ-VAULT-261, REQ-BUILD-727; owed: BUILD, IDENTITY |
 | [0014](../decisions/0014-minijinja-for-templates.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | in force in part; superseded in part by [0030](../decisions/0030-the-template-engine-is-ours.md) | owed: CONFIG |
-| [0015](../decisions/0015-coarse-driver-categories.md) | amended by [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | in force in part; superseded in part by Q-466 | owed: PERIPHERAL, IMAGE |
+| [0015](../decisions/0015-coarse-driver-categories.md) | amended by [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | in force in part; superseded in part by Q-466 | owed: PERIPHERAL, IMAGE |
 | [0016](../decisions/0016-the-resolution-phase.md) | amended by [0017](../decisions/0017-the-whole-template-language.md) | in force in part; superseded in part by [0017](../decisions/0017-the-whole-template-language.md) | owed: CONFIG |
 | [0017](../decisions/0017-the-whole-template-language.md) | amended by [0030](../decisions/0030-the-template-engine-is-ours.md) | superseded by Q-270 | owed: CONFIG |
 | [0018](../decisions/0018-what-a-template-error-says.md) | amended 2026-12-25 | in force | REQ-CONFIG-708, REQ-TEMPLATE-7; owed: CONFIG, CLI |
@@ -112,7 +112,7 @@ entered by the block that adds it.
 | [0091](../decisions/0091-the-cache-kept-by-reachability.md) | - | in force | owed: BUILD |
 | [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-FIREWALL-5, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-102, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-NETLINK-7 |
 | [0093](../decisions/0093-journal-verification-off-the-machine.md) | amended by [0095](../decisions/0095-journal-verification-in-rust.md) | in force in part; superseded in part by [0095](../decisions/0095-journal-verification-in-rust.md) | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-167; owed: OBSERVE |
-| [0094](../decisions/0094-one-state-model.md) | amended by [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md); amended 2026-12-23 | in force in part; superseded in part by Q-362 | REQ-PERM-26, REQ-PERM-27, REQ-PERM-154, REQ-PERM-155, REQ-UPDATE-67, REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-90, REQ-UPDATE-91, REQ-UPDATE-92, REQ-UPDATE-108, REQ-UPDATE-188; owed: STORAGE |
+| [0094](../decisions/0094-one-state-model.md) | amended by [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md), [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md); amended 2026-12-23 | in force in part; superseded in part by Q-362 | REQ-PERM-26, REQ-PERM-27, REQ-PERM-154, REQ-PERM-155, REQ-UPDATE-67, REQ-UPDATE-85, REQ-UPDATE-86, REQ-UPDATE-87, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-90, REQ-UPDATE-91, REQ-UPDATE-92, REQ-UPDATE-108, REQ-UPDATE-188; owed: STORAGE |
 | [0095](../decisions/0095-journal-verification-in-rust.md) | amended 2026-12-16 | in force | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-159, REQ-VAULT-160, REQ-VAULT-161, REQ-VAULT-162, REQ-VAULT-163, REQ-VAULT-164, REQ-VAULT-165, REQ-VAULT-166; owed: OBSERVE, CRYPTO |
 | [0096](../decisions/0096-the-administrators-rights.md) | amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | in force | REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-SEC-7, REQ-SIGN-88, REQ-SIGN-90, REQ-SIGN-120, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212; owed: IDENTITY |
 | [0097](../decisions/0097-the-velocity-brake.md) | amended by [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md); amended 2026-12-23 | in force | REQ-LOGIN-120, REQ-SIGN-164, REQ-SIGN-165, REQ-UPDATE-93, REQ-UPDATE-94, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97, REQ-UPDATE-98, REQ-UPDATE-99, REQ-UPDATE-100, REQ-UPDATE-101, REQ-UPDATE-102, REQ-UPDATE-103, REQ-UPDATE-104, REQ-UPDATE-105, REQ-UPDATE-106, REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109, REQ-UPDATE-110, REQ-UPDATE-111, REQ-UPDATE-112, REQ-UPDATE-113, REQ-UPDATE-114, REQ-UPDATE-226, REQ-UPDATE-237; owed: FLEET, IDENTITY |
@@ -178,7 +178,7 @@ entered by the block that adds it.
 | [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | - | in force | owed: DESKTOP |
 | [0215](../decisions/0215-the-settings-daemon-without-glib.md) | amended 2026-12-24 | in force | owed: DESKTOP |
 | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | amended 2026-12-22 | in force | REQ-LOGIN-36, REQ-LOGIN-37, REQ-PERM-68, REQ-PERM-76, REQ-PERM-77, REQ-PERM-78, REQ-PERM-79, REQ-PERM-80, REQ-PERM-81, REQ-PERM-82, REQ-PERM-83, REQ-TPM-9, REQ-VAULT-68, REQ-VAULT-70 |
-| [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended 2026-12-25 | in force | owed: DESKTOP |
+| [0217](../decisions/0217-atomos-system-settings-and-its-page-to-service-map.md) | amended by [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md); amended 2026-12-25 | in force | owed: DESKTOP |
 | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | amended by [0257](../decisions/0257-the-desktop-s-one-motion.md) | in force | REQ-NAMESPACE-7, REQ-PERM-98, REQ-DISPLAY-7; owed: DESKTOP |
 | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | amended 2026-12-22 | in force | REQ-LOGIN-59; owed: MODULE, SEC, DESKTOP |
 | [0222](../decisions/0222-input-methods.md) | amended 2026-12-22 | in force | owed: DESKTOP |
@@ -212,7 +212,7 @@ entered by the block that adds it.
 | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | amended by [0358](../decisions/0358-what-stops-a-landing.md) | in force | REQ-CI-69, REQ-CI-70, REQ-CI-71, REQ-CI-411, REQ-CI-425, REQ-CI-436, REQ-CI-437, REQ-CI-438, REQ-CI-441, REQ-CI-445, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-CI-460, REQ-CI-461, REQ-CI-468, REQ-CI-473, REQ-CI-474, REQ-CI-475, REQ-CI-476, REQ-CI-602, REQ-CI-603, REQ-CI-605, REQ-CI-616, REQ-CI-622, REQ-CI-653, REQ-CI-674, REQ-CI-796, REQ-CI-799, REQ-CI-801, REQ-SIMULATION-1, REQ-SYSCALL-103; owed: TEST
 | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md) | amended by [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-TESTIMAGE-1, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270; owed: INSTALL |
 | [0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md) | - | in force | owed: DESKTOP |
-| [0263](../decisions/0263-the-hardware-test-harness.md) | - | in force | REQ-CI-633; owed: TEST |
+| [0263](../decisions/0263-the-hardware-test-harness.md) | amended by [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | in force | REQ-CI-633; owed: TEST |
 | [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | amended 2026-12-24 | in force | REQ-CI-528, REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-5, REQ-IMAGE-6, REQ-IMAGE-7, REQ-IMAGE-8, REQ-MIGRATIONS-55, REQ-SEC-237; owed: BUILD |
 | [0267](../decisions/0267-one-overview-shape.md) | - | in force | owed: DESKTOP |
 | [0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | - | in force | REQ-LOGIN-106, REQ-LOGIN-107, REQ-LOGIN-108, REQ-LOGIN-109, REQ-LOGIN-110, REQ-LOGIN-111, REQ-LOGIN-112, REQ-LOGIN-113, REQ-LOGIN-114, REQ-LOGIN-140, REQ-VAULT-13, REQ-VAULT-14, REQ-VAULT-218, REQ-VAULT-219, REQ-VAULT-220, REQ-VAULT-221, REQ-VAULT-222, REQ-VAULT-223, REQ-VAULT-224, REQ-VAULT-225, REQ-VAULT-226, REQ-VAULT-227, REQ-VAULT-228, REQ-VAULT-230, REQ-VAULT-253; owed: IDENTITY |
@@ -232,7 +232,7 @@ entered by the block that adds it.
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
 | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | amended 2026-12-25 | in force | REQ-DIAGRAM-17, REQ-DIAGRAM-18, REQ-DIAGRAM-19, REQ-DIAGRAM-20, REQ-DIAGRAM-21, REQ-DIAGRAM-22, REQ-DIAGRAM-23, REQ-DIAGRAM-24, REQ-DIAGRAM-25, REQ-DIAGRAM-26, REQ-DIAGRAM-27, REQ-DIAGRAM-28, REQ-DIAGRAM-29, REQ-DIAGRAM-30, REQ-DIAGRAM-31, REQ-DOCUMENT-1, REQ-DOCUMENT-3, REQ-DOCUMENT-8, REQ-DOCUMENT-9, REQ-DOCUMENT-10, REQ-DOCUMENT-22, REQ-DOCUMENT-23; owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
-| [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-11, REQ-NAMESPACE-12, REQ-NAMESPACE-15, REQ-KUBERNETES-7 |
+| [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md), [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-11, REQ-NAMESPACE-12, REQ-NAMESPACE-15, REQ-KUBERNETES-7 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8; owed: BUILD |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
@@ -249,6 +249,7 @@ entered by the block that adds it.
 | [0377](../decisions/0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md) | amended 2026-12-26 | in force | owed: VM, CLUSTER, IDENTITY |
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | owed: CLUSTER, CONFIG, STORAGE |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
+| [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | - | in force | REQ-PERIPHERAL-133 |
 
 ## Settled questions
 
@@ -2195,7 +2196,7 @@ entered by the block that adds it.
 | M22.17 | amended 2026-12-21 | in force | REQ-LOGIN-65, REQ-LOGIN-66, REQ-LOGIN-67, REQ-LOGIN-68, REQ-LOGIN-69, REQ-LOGIN-70, REQ-LOGIN-71, REQ-LOGIN-72; owed: DESKTOP |
 | M22.18 | amended 2026-12-21 | in force | owed: DESKTOP |
 | M22.19 | amended 2026-12-21 | in force | owed: DESKTOP |
-| M22.20 | - | in force | owed: DESKTOP, PERIPHERAL |
+| M22.20 | amended 2026-12-27 | superseded by [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | none: left out of 1.0 before its rows were written |
 | M22.21 | amended 2026-12-22 | in force | owed: DESKTOP, IMAGE |
 | M22.22 | amended 2026-12-21 | in force | owed: DESKTOP, PERIPHERAL |
 | M22.23 | amended 2026-12-21 | in force | owed: DESKTOP |
@@ -2325,7 +2326,7 @@ entered by the block that adds it.
 | M22.163 | amended 2026-12-22 | in force | owed: PERIPHERAL, DESKTOP |
 | M22.164 | amended 2026-12-22 | in force | owed: PERIPHERAL, DESKTOP |
 | M22.94 | amended 2026-12-22 | in force | owed: DESKTOP |
-| M22.169 | amended 2026-12-22 | in force | owed: PERIPHERAL, DESKTOP |
+| M22.169 | amended 2026-12-27 | superseded by [0406](../decisions/0406-bluetooth-leaves-atomos-1-0.md) | none: left out of 1.0 before its rows were written |
 | M22.616 | - | in force | REQ-COMPOSITOR-4 |
 | M23.1 | amended 2026-12-20 | in force | owed: STORAGE, DEP |
 | M23.2 | - | in force | owed: STORAGE |
@@ -2356,6 +2357,7 @@ entered by the block that adds it.
 | M22.621 | - | in force | REQ-CI-6088, REQ-DIRECTORIES-1, REQ-DIRECTORIES-2, REQ-DIRECTORIES-3, REQ-DIRECTORIES-4, REQ-DIRECTORIES-5, REQ-DIRECTORIES-6, REQ-DIRECTORIES-7 |
 | M24.66 | - | in force | REQ-BUILD-719; owed: BUILD |
 | M24.84 | - | in force | REQ-BUILD-719 |
+| M22.665 | - | in force | REQ-PERIPHERAL-133 |
 
 ## Paragraphs of CONTRIBUTING
 

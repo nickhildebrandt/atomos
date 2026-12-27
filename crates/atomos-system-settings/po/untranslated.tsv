@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port, which GNOME Settings 52.alpha's template does not have: context, identifier, why.
 # The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
+	Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;	the Network panel's search terms without Bluetooth, which atomos 1.0 has none of (decision 0406); upstream's add Bluetooth; every catalogue keeps its translation of upstream's less its words for Bluetooth
 	Choose how to use connected monitors and projectors	the Displays panel's description without Night Light, which the owner ruled out of the desktop (the rulebook, R1.6); upstream's says "Use Night Light and choose …"; the catalogues that still hold these words from before Night Light keep their translation
 	Panel;Projector;xrandr;Screen;Resolution;Refresh;Monitor;	the Displays panel's search terms without Night Light's (the rulebook, R1.6); upstream's add Night;Light;Blue;redshift;color;sunset;sunrise;
+	Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;	the Sound panel's search terms without Bluetooth, which atomos 1.0 has none of (decision 0406); upstream's add Bluetooth; every catalogue keeps its translation of upstream's less its words for Bluetooth
 	These networks are part of the system configuration and change with a new version of it.	new in the port (decision 0217): the wired networks are declared by the system configuration and only read here, where upstream edited NetworkManager's profiles
 	No wired network is configured.	new in the port (decision 0217): the Network page where the configuration declares no wired network
 	Set by the system configuration	new in the port (decision 0217): the time zone is the system configuration's, where upstream chose it on a map
@@ -24,10 +26,6 @@
 	Rear Center	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
 	Rear Right	new in the port (roadmap M22.137): a speaker of the speaker test, libpulse's words (pa_channel_position_to_pretty_string), whose catalogues are not upstream's
 	Set by the system configuration or the organisation's identity service	new in the port (decision 0241): a person's name is the configuration's or Identity's and only read here, where upstream edited it
-	Turn on to connect devices	new in the port (decision 0226): the Bluetooth radio off; upstream's says "… and receive file transfers", which atomos does not serve
-	Searching for devices…	new in the port (decision 0226): the search while the Bluetooth page is open, gnome-bluetooth's words, whose catalogues are not upstream's
-Bluetooth device	Disconnected	new in the port (decision 0226): a paired Bluetooth device not connected, gnome-bluetooth's words, whose catalogues are not upstream's
-Bluetooth device	Not Set Up	new in the port (decision 0226): a Bluetooth device not paired, gnome-bluetooth's words, whose catalogues are not upstream's
 	This setting is not available yet.	new in the port (decision 0217): a page whose owning service is not built yet, which upstream does not have
 	The service that owns this setting does not answer.	new in the port (decision 0217): a page whose owning service does not answer, where upstream's panels went blank
 	The service that owns this setting does not let this account read it.	new in the port (decision 0217): a page whose owning service refuses the account, where upstream's panels went blank

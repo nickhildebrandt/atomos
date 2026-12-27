@@ -139,9 +139,9 @@ fn every_half_toggle_is_shown_whatever_its_owners_say_and_they_pair() {
     // row across the whole width and has no empty half beside a toggle
     // alone in its row (ports/shell.md 3b, the coordinator's ruling of
     // 2026-12-25) -- which holds only while every half toggle is shown and
-    // they pair. A toggle shown only sometimes (the power profile, M12.51;
-    // Bluetooth, M22.20) turns this red: it brings the empty half back,
-    // with a test of the odd count, in place of this one.
+    // they pair. A toggle shown only sometimes (the power profile, M12.51)
+    // turns this red: it brings the empty half back, with a test of the
+    // odd count, in place of this one.
     let model = QuickSettings::new();
     let halves: Vec<Item> = Item::ALL
         .into_iter()
