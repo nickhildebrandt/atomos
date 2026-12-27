@@ -34,6 +34,10 @@
 //!   the tracker altogether ([`untracked`]): a forged datagram is never an
 //!   entry, and `WireGuard`'s own limit of handshakes per sender guards it.
 //!
+//! - **The resolver's way out in the clear** is held to the servers its
+//!   configuration names for it ([`walled`]): what its own account sends to
+//!   port 53 by a way out to anybody else is dropped, counted and said.
+//!
 //! IPv6 is off on every machine (`disable_ipv6`, and `method=disabled` in
 //! every profile), so this filters IPv4 alone.
 
@@ -285,6 +289,76 @@ pub fn is_untracked(config: &Config, opening: &Opening) -> bool {
     opening.protocol() == Protocol::Udp
         && matches!(opening.of(), Of::WireGuard(_) | Of::Link(_))
         && config.is_exposed(opening.network())
+}
+
+/// The account the machine's own resolver, Unbound, runs as from its
+/// first instruction: its package's, which its unit names, and which the
+/// firewall's `meta skuid` names its questions by.
+pub const RESOLVER_ACCOUNT: &str = "unbound";
+
+/// The counter of what the resolver would have asked in the clear of a
+/// server its configuration does not name ([`walled`]).
+pub const ASKED_IN_THE_CLEAR: &str = "clear.unbound";
+
+/// What the kernel's log says of each such question, ten a second at most:
+/// the resolver's unit by its name.
+pub const IN_THE_CLEAR_SAID: &str = "atomos-in-the-clear unbound.service: ";
+
+/// Where the machine's own resolver may ask in the clear beyond the machine
+/// ([`walled`]).
+#[derive(Debug, Clone)]
+pub struct Walled<'c> {
+    /// The networks the internet is behind, each a way out, whose
+    /// interfaces the resolver's questions to port 53 are held on.
+    pub ways_out: Vec<&'c crate::schema::networks::Network>,
+    /// The servers it asks on port 53 there, by their addresses, each once
+    /// and in order: the project's resolvers, for the project's zones
+    /// ([`Config::project_zones`]), and the resolvers of `dns.upstream`
+    /// where `dns.tls_name: none` asks them in the clear.
+    pub named: Vec<String>,
+}
+
+/// Where `config`'s own resolver may ask in the clear beyond the machine: a
+/// second wall behind its configuration (block routerplainwall, roadmap
+/// M4.215). Its own account's questions to port 53 by a way out go to the
+/// servers its configuration names for it in the clear and to nobody else
+/// -- a name Unbound would resolve from the root's servers by itself, as it
+/// did beneath its zones of a policy's until each had its cover (rootleak,
+/// 2026-12-26), is dropped, counted ([`ASKED_IN_THE_CLEAR`]) and said
+/// ([`IN_THE_CLEAR_SAID`]) rather than leaving. Nothing inside the house
+/// and no other program's traffic is held. None where the machine runs no
+/// resolver of its own, or has no way out.
+#[must_use]
+pub fn walled(config: &Config) -> Option<Walled<'_>> {
+    if !matches!(
+        config.resolution(),
+        crate::schema::dns::Resolution::Local(_)
+    ) {
+        return None;
+    }
+    let ways_out = config.ways_out();
+    if ways_out.is_empty() {
+        return None;
+    }
+    let mut named: Vec<String> = config
+        .project_zones()
+        .into_iter()
+        .flat_map(|zone| zone.resolvers)
+        .collect();
+    if let Some(block) = config.forwards_to()
+        && block.value.proven_name().is_none()
+    {
+        named.extend(
+            block
+                .value
+                .upstream
+                .iter()
+                .map(|resolver| resolver.value.clone()),
+        );
+    }
+    named.sort_unstable();
+    named.dedup();
+    Some(Walled { ways_out, named })
 }
 
 /// The networks this machine translates connections out of, as the
