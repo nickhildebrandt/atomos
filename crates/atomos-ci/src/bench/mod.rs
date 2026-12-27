@@ -545,6 +545,10 @@ pub enum Error {
          proc(5) writes them"
     )]
     Unaccounted,
+    /// The kernel's randomness, which the run's passphrase is drawn from,
+    /// could not be drawn.
+    #[error("the kernel's randomness could not be drawn for the run's passphrase")]
+    Undrawn(#[source] atomos_syscall_process::Errno),
     /// The candidate's table of budgets does not read, or holds a shift
     /// spent.
     #[error(transparent)]
@@ -1002,15 +1006,14 @@ fn arm(word: &'static str, checkout: &Path, into: &Path) -> Result<Arm, Error> {
 }
 
 /// A passphrase drawn for the bench's run: 128 bits of the kernel's
-/// random numbers, written as a number of 39 decimal digits.
+/// randomness (`atomos_syscall_process::random::fill`), written as a number
+/// of 39 decimal digits. A throwaway of one run, which guards the run's own
+/// copies of the operated projects and nothing after it: the driver links
+/// nothing of the product (decision 0200), so not the generator decision
+/// 0074 names for what stays secret.
 fn drawn() -> Result<String, Error> {
-    let source = Path::new("/dev/urandom");
     let mut bytes = [0_u8; 16];
-    std::io::Read::read_exact(
-        &mut File::open(source).map_err(file(source, "read"))?,
-        &mut bytes,
-    )
-    .map_err(file(source, "read"))?;
+    atomos_syscall_process::random::fill(&mut bytes).map_err(Error::Undrawn)?;
     Ok(format!("{:039}", u128::from_le_bytes(bytes)))
 }
 
