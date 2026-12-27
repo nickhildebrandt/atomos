@@ -90,7 +90,9 @@ pub const SECRET_FIELDS: &[&str] = &[
     "location.key",
     "networks.pppoe.password",
     "networks.wifi.passphrase",
+    "services.metrics.bearer_token",
     "threats.key",
+    "workloads.metrics.bearer_token",
 ];
 
 /// The name a vault reference asks its deserializer for, as a newtype:
