@@ -1583,7 +1583,7 @@ output left out /usr/lib/systemd/system/systemd-nsresourced.socket
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 check: run in /build: meson test
 == util-linux-libraries 2.42.4 (v2.42.4, autotools build, check: make check)
-switch --disable-all-programs -- configure.ac:896-897@v2.42.4 -- decision D-20261223-0251 -- held: conditional BUILD_MOUNT false
+switch --disable-all-programs -- configure.ac:896-897@v2.42.4 -- decision D-20261227-1045-3 -- held: conditional BUILD_MOUNT false
 switch --enable-libuuid -- configure.ac:1297-1301@v2.42.4 -- decision 0054 -- held: conditional BUILD_LIBUUID true
 switch --enable-libblkid -- configure.ac:1357-1361@v2.42.4 -- decision D-20261223-0720 -- held: conditional BUILD_LIBBLKID true
 switch --enable-libmount -- configure.ac:1379-1383@v2.42.4 -- decision D-20261223-0720 -- held: conditional BUILD_LIBMOUNT true

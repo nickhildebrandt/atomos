@@ -5,8 +5,9 @@
 D-20261224-0010, -0014, -0016, -0025, -0027, -0130, -0200, -0205, -0207)
 and the coordinator's rulings within them (02:25, 06:15), each dated where
 it stands; amended 2026-12-25 by the owner (D-20261225-0413-5, -0414-9;
-points 7 and 12); accepted 2026-12-23 -- decided by the
-owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
+points 7 and 12); amended 2026-12-27 by the owner (D-20261227-1045-3;
+point 4: util-linux's programs come from util-linux); accepted
+2026-12-23 -- decided by the owner (voice, 2026-12-23: 02:06, 02:29, 02:37, 02:41, 02:43, 02:51, 02:54,
 03:53, 03:55, 04:01, 04:09, 04:13, 04:17, 04:22, 04:26, 04:39, 06:52; his direction of ~04:12: the
 exit starts now, second after CI in Rust); the plan's details
 drafted by the planning lane debianexit (its report of 2026-12-23), the
@@ -55,7 +56,8 @@ by:** the owner's words of 2026-12-24 (D-20261224-0010, -0014, -0016,
 -0025, -0027, -0130, -0200, -0205, -0207) and of 2026-12-25
 (D-20261225-0413-5, -0414-9), written into points 7, 12 and 13 by the
 block transitionrecords on 2026-12-26, each dated as the decisions it
-carries
+carries; the owner's words of 2026-12-27 (D-20261227-1045-3), written
+into point 4 by the block utillinuxkept
 
 
 **Open (2026-12-25, foldtrain4):** a recipe-laid image's fixed accounts are
@@ -200,6 +202,103 @@ commands (0299) are estimated in their own record.
    needs it, it is linked dynamically against the image's one glibc,
    never static (the static build carried a second glibc of about 2 MB in
    every initramfs).
+   **Amended 2026-12-27 (the owner, chat, about 10:55, D-20261227-1045-3;
+   written in by the block utillinuxkept):** "If systemd needs util-linux
+   anyway we can compile util-linux normally, optimised. Then we need not
+   rewrite things of it in Rust; that makes no sense." util-linux's
+   programs are no interim: what an image carries of util-linux comes
+   from util-linux's official release, built by atomos's recipe (M24.19),
+   and atomos writes no command of its own in its place unless a decision
+   answers the question another way (the list below names each: the one
+   pager answers to `more`, and D-20261227-1044 replaces PAM's log-in);
+   corecommands' record (0299), when it lands, plans no command for these
+   names. The rule that a command is never slower or worse than GNU's
+   binds the commands atomos writes, and none of these. The plan's clause
+   above, "util-linux's programs only where atomos's own code or claims
+   still call them", gives way to this list, by util-linux's own names
+   **(plan)**:
+   - **Built:** libblkid, libmount, libuuid and libsmartcols, and blkid,
+     findfs, mount, umount, swapon, swapoff, mkswap, findmnt, mountpoint,
+     isosize, wdctl, fallocate, hardlink, namei, rename (Debian calls it
+     `rename.ul`), exch, fadvise, fincore, flock, getopt, logger,
+     whereis, setterm, script, scriptlive, scriptreplay, cal, col,
+     colcrt, colrm, column, hexdump, look, rev, ul, choom, chrt, ionice,
+     taskset, uclampset, coresched, prlimit, renice, setsid, waitpid,
+     pipesz, ipcmk, ipcrm, ipcs, lsipc, lslocks, lsns, lsfd, lsirq, bits,
+     enosys, nsenter, unshare, setpriv, setarch with its `linux64` and
+     `x86_64` names, and nologin, every service account's shell.
+   - **Held until its question is answered:** fdisk, the one
+     partitioning tool for people's own media (D-20261223-0700-2), until
+     the owner has answered how that decision's refusal of the machine's
+     own disks holds for util-linux's fdisk, which refuses none of them
+     (the brief fdisk carries the question), and libfdisk with it, which
+     nothing else on an image links (`--disable-libfdisk` until then).
+   - **Not built, each for the decision that answers its question in
+     another way:** agetty, login and sulogin, since no console has a
+     text log-in, the serial line included, and administration is by SSH
+     (D-20261226-1715; sulogin is `emergency.service`'s log-in on the
+     console, and needs crypt(), `configure.ac:2525`); login, runuser and
+     su, which util-linux builds only with PAM (`configure.ac:2477, 2535,
+     2546` at the tag require `security/pam_appl.h`), since PAM is to be
+     replaced by atomos's own log-in (D-20261227-1044), so the claims
+     that open a log-in with `runuser -l` (atomos-config's `in_a_login`)
+     find another way there (su's install makes it set-user-ID besides,
+     which 0325, below, refuses); wipefs, blkzone (a zone's reset) and
+     blkpr (a disk's reservations), since changing the machine's disks is
+     configuration (D-20261223-0317), and a foreign disk is erased and
+     formatted by atomos's own means -- Disks and the storage commands --
+     which refuse the machine's own disks; hwclock, since changing the
+     machine's clock is configuration and `timedatectl` shows the
+     hardware clock (D-20261223-0317, one way per question); more, since
+     there is one pager, the process family's (M24.39), which answers to
+     the name `more` too (these by the coordinator's rulings of
+     2026-12-27 on the block's review); fsck and mkfs, which are atomos's
+     dispatcher (D-20261223-0353, M24.53); lsblk, lscpu and lsmem, which
+     lshardware answers (D-20261223-0335); dmesg, which `journalctl -k`
+     answers (D-20261223-0333); sfdisk, cfdisk, and partx with addpart,
+     delpart and resizepart -- one switch builds the four -- since fdisk
+     is the one partitioning tool and only for people's own media
+     (D-20261223-0317 as narrowed by D-20261223-0700-2; corecommands'
+     inventory had resizepart among the commands to write); the tools
+     that change the machine's own state, which is configuration
+     (D-20261223-0317): blkdiscard, blockdev, chcpu, chmem, fsfreeze,
+     fstrim (`zpool trim` trims the pools), losetup, pivot_root, rtcwake,
+     swaplabel and zramctl; switch_root (atomos-init switches the root
+     itself); ctrlaltdel (systemd's `ctrl-alt-del.target`); newgrp, chfn,
+     chsh, wall and write, which their install makes set-user-ID or
+     set-group-ID (no program raises a privilege,
+     [0325](0325-no-file-of-an-image-raises-a-privilege.md); becoming
+     root is run0, D-20261223-0818), and mesg, which serves wall and
+     write alone; lslogins (no user tools, D-20261223-0317); mcookie
+     (X11's), ldattach (serial line disciplines), readprofile (the
+     kernel's `profile=` profiling), the 32-bit personalities `i386` and
+     `linux32` (D-20261223-0229-3) with `uname26`; the tools of old file
+     systems (fsck.cramfs, fsck.minix, mkfs.bfs, mkfs.cramfs, mkfs.minix;
+     D-20261223-0532-2 names the file systems atomos supports); `kill`,
+     which the process family's own `kill` is (M24.39); and every other
+     program of util-linux, which no person's list and no caller of
+     atomos names (uuidd, uuidgen, eject, rfkill, last and the rest).
+   - Debian's `getty`, `hd` and `sg` are names Debian lays, as links to
+     agetty, hexdump and newgrp; util-linux installs none of them, so no
+     image has them (`hexdump -C` is `hd`).
+   - **The recipe:** one build of util-linux for its libraries and these
+     programs, before systemd, which links the libraries. Built
+     `--without-systemd` and `--without-udev`, the programs give up three
+     things alone: logger's `--journald` form and its test of whether
+     systemd runs for `--socket-errors=auto` (logger writes through
+     `/dev/log`, which journald serves), and findmnt's labels from udev's
+     database (it probes the device with libblkid, which a person without
+     root cannot read). Programs are switched on one by one after
+     `--disable-all-programs`, each by its own `--enable-`, and every
+     option whose default the build host decides is a switch. No file is
+     set-user-ID or set-group-ID (`--disable-makeinstall-setuid`,
+     `--disable-makeinstall-chown`), so mount and umount are root's
+     alone. The build form -- its switches and its `left_out` -- is
+     proven by name where the programs join the recipe (M24.19). What the
+     install lays and no switch of the release leaves out -- setarch's
+     `i386`, `linux32` and `uname26` names, the manual pages
+     (D-20261223-0309) and getopt's example scripts -- is the recipe's
+     `left_out`, laid by no image.
 5. **Nothing atomos brings is compiled at the person's place.** **(owner,
    02:37, 02:41, 02:43)** The release builds everything, OpenZFS's kernel
    module included, and ships it finished beside atomos's own kernel, as

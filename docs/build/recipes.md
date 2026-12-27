@@ -172,12 +172,19 @@ build's record it is held to.
 On the line today five of util-linux's switches are open departures:
 `--disable-nls` (D-20261220-2110: every package's translations stay on
 every image); `--enable-libfdisk` and `--enable-libsmartcols`
-(D-20261223-0556-4: only the functions needed are built; no consumer this
-pass builds is named for either -- findmnt, which needs libsmartcols, is a
-program); `--without-systemd` and `--disable-libmount-udev-support`
-(D-20261223-0720: systemd done properly -- the libraries are built before
-systemd, which links them, so libmount reads no device's properties from
-udev; whether a pass after systemd builds libmount again is open). Two of
+(D-20261223-0556-4: only the functions needed are built; the recipe
+builds no consumer of either yet: libsmartcols' are programs -- findmnt,
+swapon, lsfd and others -- which join this build by
+[decision 0300](../decisions/0300-the-exit-from-debian.md), point 4 as
+amended 2026-12-27; libfdisk's is fdisk alone, which waits for the owner's
+answer there, so M24.19 switches libfdisk off until then);
+`--without-systemd` and `--disable-libmount-udev-support` (D-20261223-0720: systemd done properly
+-- the libraries are built before systemd, which links them, so libmount
+reads no device's properties from udev; the programs are built in the
+same build, without libsystemd and libudev, which costs logger's
+`--journald` form and its test for a running systemd, and findmnt's labels
+from udev, alone (0300, point 4); so whether libmount is built again after
+systemd for its udev support stays open). Two of
 systemd's are: `-Dvmlinux-h=disabled` (D-20261223-0720: the BPF programs
 that need the kernel's types wait for a `vmlinux.h` from the line's
 kernel) and `-Dipe=false` (Q-578: IPE's policy loader waits for the
@@ -278,8 +285,9 @@ libblkid, `--enable-widechar` in libsmartcols (the build VM's host has
 `linux/btrfs.h` and the mount API's headers: left to `check` it built
 btrfs and the mount API into libmount). The others (udev, ncursesw,
 ncurses, tinfo, readline, cap-ng, plymouth, libz, libmagic, the hwclock's
-CMOS, libuser, libutil) reach programs alone, which this pass does not
-build: the programs' pass writes them. `--without-cryptsetup` is a switch
+CMOS, libuser, libutil) reach programs alone, which this recipe does not
+build yet: each becomes a switch where the programs join it.
+`--without-cryptsetup` is a switch
 although its default is `no` at the tag: libmount's dm-verity hook links or
 loads libcryptsetup where it is on, and the record proves it off.
 
