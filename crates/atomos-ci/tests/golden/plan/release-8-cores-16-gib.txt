@@ -60,8 +60,8 @@ on 8 cores and 16 GiB of memory, 4 GiB kept for the machine
                                 the lists of compromised passwords built again from their pinned sources, the driver's own program: cargo xtask job mechanism/password-lists
   29  coverage/legacy           8 cores, 16 GiB, the tests' turn, builds in target/llvm-cov-target; the release tier runs it
                                 bash ci/legacy.sh coverage
-  30  flakes/legacy             8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
-                                bash ci/legacy.sh flakes
+  30  flakes/rounds             8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
+                                the test programs of its scope run in rounds under the conditions, the driver's own program in a delegated scope: systemd-run --user --scope --quiet --collect --property=Delegate=yes -- cargo xtask job flakes/rounds
   31  effect/legacy             8 cores, 16 GiB, the tests' turn, builds in target; the release tier runs it
                                 bash ci/legacy.sh effect
   32  package/legacy            1 core, 8 GiB, the tests' turn, builds in target; the release tier runs it
