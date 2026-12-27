@@ -1,7 +1,7 @@
 atomos-proof 1
 project mbbwcf
 machine gr
-version 31350205T0800Z
+version 31350205t0800z
 requires none
 root-hash 2f46e170458c5f282b6ccff1a22fb107b9cb2a0e8f1e949cf05f9c06c1a11c08
 system 62611 9a79b95e66bdd62de93d997e0b51803508273e818326dbf1b79d9c268389e3fc

@@ -21,6 +21,26 @@ carried again in the initramfs, where no boot entry replaces it, and
 > F3 is answered: squashfs stays, and EROFS is not pursued
 > ([measurement 0092](../measurements/0092-erofs-or-squashfs.md)).
 
+> **Amended 2026-12-25** (roadmap M9.93, REQ-BOOT-207; the laptop round
+> r7's finding): **a version is written in small letters**,
+> `20261209t0130z`, in its UKI's name, `IMAGE_VERSION` and every record --
+> the moment to the minute of Q-325 unchanged, ISO 8601's basic form with
+> its designators in small letters, as RFC 3339 (5.6) allows them in its
+> profile of ISO 8601. systemd-boot
+> 257 folds what it is told to start (`LoaderEntryOneShot`,
+> `LoaderEntryDefault`, `loader.conf`'s `default`) to small letters and
+> matches it case-sensitively, while the entry of a UKI that counts its
+> tries keeps its file name's case (src/boot/boot.c:1362, :1644-1646;
+> mended upstream in systemd 263 by 1402519771a4, not in 257's stable
+> line): a version on trial written `20261209T0130Z` could never be named
+> by a one-shot or a default, only reached by the order of names. One
+> spelling, read by `atomos_init::esp::is_version` alone: a manifest, a
+> record or an `IMAGE_VERSION` in capitals is no version (decision 0082),
+> while a UKI's file name is read in any case, as FAT holds the same file
+> under every case of its name. A machine whose image is of the capital
+> form refuses a manifest of the new one and is installed again, not
+> updated (decision 0082). The rest of Part 3 stands.
+
 > **Amended 2026-12-20** (reconciliation R-38, R-39; Q-585, Q-508): **the
 > layout by role.** The owner, voice, the night of 2026-12-18, rejected the
 > boot region on every pool disk -- "it wastes space, and a disk's layout
@@ -367,7 +387,8 @@ reads the entry back there, starts again and is started by it into atomos
 Part 3, updates and boot counting, 2026-12-13:
 
 - **Versions.** A build's version is the moment its system was packed, UTC
-  to the minute, `20261209T0130Z` (Q-325): in its record (`version`), and
+  to the minute, `20261209t0130z` (Q-325; in small letters since
+  2026-12-25): in its record (`version`), and
   in its UKI's name on the ESP, `EFI/Linux/atomos_<version>.efi`, which
   systemd-boot says it started (`LoaderEntrySelected`) -- since decision
   0067 no longer in the slot's partitions' names -- never in the UKI's or

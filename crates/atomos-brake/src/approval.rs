@@ -36,7 +36,7 @@
 //! project office
 //! because the second site's administrators, added in one go
 //! statement 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 by nick
-//! act publications 1 20261216T0100Z
+//! act publications 1 20261216t0100z
 //! act administrator_grants 2 anna,ben
 //! signature ed25519
 //! -----BEGIN SSH SIGNATURE-----
@@ -696,7 +696,7 @@ mod tests {
                     digest: [1; 32],
                     actor: "nick".to_owned(),
                     acts: vec![
-                        named(Class::Publications, &["20261216T0100Z"]),
+                        named(Class::Publications, &["20261216t0100z"]),
                         named(Class::AdministratorGrants, &["anna", "ben"]),
                     ],
                 },
@@ -732,7 +732,7 @@ mod tests {
             text.starts_with(&format!(
                 "atomos-brake-approval\nproject office\nbecause the second site's \
                  administrators, added in one go\nstatement {} by nick\nact publications 1 \
-                 20261216T0100Z\nact administrator_grants 2 anna,ben\nstatement {} by nick\nact \
+                 20261216t0100z\nact administrator_grants 2 anna,ben\nstatement {} by nick\nact \
                  deletions 4 -\nsignature ed25519\n",
                 "01".repeat(32),
                 "02".repeat(32)
@@ -754,7 +754,7 @@ mod tests {
         let statement = &approval().statements[0];
         // What it names, or less of it.
         let made = [
-            act(Class::Publications, &["20261216T0100Z"], Consent::Counted),
+            act(Class::Publications, &["20261216t0100z"], Consent::Counted),
             act(Class::AdministratorGrants, &["ben"], Consent::FourEyes),
             // A response needs no naming.
             act(Class::AdministratorRemovals, &["nick"], Consent::Response),
@@ -1043,8 +1043,8 @@ mod tests {
             ("act publications 1 ", "act publication 1 ", 5),
             ("act publications 1 ", "act publications 0 ", 5),
             ("act publications 1 ", "act publications 01 ", 5),
-            ("1 20261216T0100Z", "1 a,,b", 5),
-            ("1 20261216T0100Z", "1 a b", 5),
+            ("1 20261216t0100z", "1 a,,b", 5),
+            ("1 20261216t0100z", "1 a b", 5),
             ("act administrator_grants", "act publications", 6),
             ("act deletions 4 -\n", "", 8),
         ] {

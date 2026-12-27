@@ -95,6 +95,10 @@ mod rollback;
 // (decisions 0078, 0067).
 #[path = "qemu/ranked.rs"]
 mod ranked;
+// A version on trial named to the boot loader: a counted UKI the one-shot
+// names, started by systemd-boot (decision 0061, Q-325).
+#[path = "qemu/trial_named.rs"]
+mod trial_named;
 
 // The vm target: a disk the installer writes, in each format and sector
 // size, started by a hypervisor (decision 0141).

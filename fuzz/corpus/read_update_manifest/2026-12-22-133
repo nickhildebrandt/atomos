@@ -1,7 +1,7 @@
 atomos-proof 1
 project wedzbb
 machine gg
-version 80631919T1310Z
+version 80631919t1310z
 requires none
 root-hash 8a75c051349f3d724c8ffbd0f54be019c8fe8b1f7e0f675bb13c6b18f0d00a18
 system 55200 7f53f69c42eba93fa65b483c1e80912319335d603237fea0f36e5e627638c8bd

@@ -43,18 +43,14 @@ const TOLD: &str = "atomos.ranked=";
 
 /// A moment later than any build's: the version the copy says, where it is
 /// the later.
-const LATER: &str = "20991231T2359Z";
+const LATER: &str = "20991231t2359z";
 
 /// A moment earlier than any build's: the version the copy says, where it
 /// is written to rank lower.
-const EARLIER: &str = "19700101T0000Z";
+const EARLIER: &str = "19700101t0000z";
 
 /// What stands for the build's own version in a name a case gives.
 const BUILT: &str = "{built}";
-
-/// What stands for the build's own version in lower case in a name a case
-/// gives.
-const BUILT_LOWER: &str = "{built:lower}";
 
 /// One UKI on the ESP, as a case writes it: its name below `EFI/Linux` --
 /// [`BUILT`] the build's version -- what its `.osrel` says, `IMAGE_VERSION`
@@ -92,7 +88,7 @@ fn of_two_ukis_the_later_moment_built_by_the_earlier_release_is_the_one_systemd_
             word: "built",
         },
         copy: Written {
-            name: "atomos_20991231T2359Z.efi",
+            name: "atomos_20991231t2359z.efi",
             image_version: Some(LATER),
             version_id: "1",
             word: "later",
@@ -116,7 +112,7 @@ fn a_uki_named_later_whose_osrel_says_an_earlier_moment_is_not_the_one_systemd_b
             word: "built",
         },
         copy: Written {
-            name: "atomos_20991231T2359Z.efi",
+            name: "atomos_20991231t2359z.efi",
             image_version: Some(EARLIER),
             version_id: "9",
             word: "renamed",
@@ -144,7 +140,7 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_it_counts_its_boots() 
             word: "uncounted",
         },
         copy: Written {
-            name: "atomos_20991231T2359Z+3.efi",
+            name: "atomos_20991231t2359z+3.efi",
             image_version: None,
             version_id: "1",
             word: "counted",
@@ -167,7 +163,7 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_the_other_counts_none(
             word: "counted",
         },
         copy: Written {
-            name: "atomos_20991231T2359Z.efi",
+            name: "atomos_20991231t2359z.efi",
             image_version: None,
             version_id: "1",
             word: "uncounted",
@@ -178,18 +174,20 @@ fn of_two_ukis_of_one_moment_the_later_name_starts_though_the_other_counts_none(
 }
 
 #[test]
-fn of_one_version_and_name_counted_and_uncounted_the_uncounted_starts_in_either_order() {
-    // Requirement: decision 0067 as amended 2026-12-24 -- of one name as
-    // atomos writes it, its moment's `T` and `Z` upper case, the entry that
-    // counts no boots starts before the one that does, wherever the ESP's
-    // directory lists it: systemd-boot 257 folds an entry's ID to lower
-    // case, and writes it anew from the file's name, its case kept, where
-    // it strips a boot counter (`boot_entry_parse_tries`), so the two IDs
-    // differ, and the lower-case one compares later and ranks first. The
-    // pair a machine holds where a rename of the version that runs was cut
-    // short. Technique: equivalence partition, both orders of the
-    // directory. Oracle: systemd-boot itself.
-    for copy_first in [false, true] {
+fn of_one_version_and_name_counted_and_uncounted_the_first_the_directory_lists_starts() {
+    // Requirement: decision 0067 as amended 2026-12-25 -- of one name as
+    // atomos writes it, all in digits and small letters (REQ-BOOT-207), the
+    // entry that counts no boots and the one that does have one ID:
+    // systemd-boot 257 folds an entry's ID to lower case, writes it anew
+    // from the file's name where it strips a boot counter
+    // (`boot_entry_parse_tries`), and the name has nothing to fold.
+    // `boot_entry_compare` returns nought where either counts no boots, and
+    // its stable sort leaves the two as the ESP's directory lists them: the
+    // count decides nothing. The pair a machine holds where a rename of the
+    // version that runs was cut short, and `atomos-init` makes one of it
+    // by whichever started. Technique: equivalence partition, both orders
+    // of the directory. Oracle: systemd-boot itself.
+    for (copy_first, first) in [(false, "uncounted"), (true, "counted")] {
         let started = started_of(&Pair {
             own: Written {
                 name: "atomos_{built}.efi",
@@ -199,34 +197,6 @@ fn of_one_version_and_name_counted_and_uncounted_the_uncounted_starts_in_either_
             },
             copy: Written {
                 name: "atomos_{built}+3.efi",
-                image_version: None,
-                version_id: "1",
-                word: "counted",
-            },
-            copy_first,
-        });
-        assert_eq!(started, "uncounted", "the copy listed first: {copy_first}");
-    }
-}
-
-#[test]
-fn of_one_lower_case_name_counted_and_uncounted_the_first_the_directory_lists_starts() {
-    // The breaker of the test above: the same pair under a name all lower
-    // case, whose two IDs are equal -- `boot_entry_compare` returns nought
-    // where either counts no boots, and its stable sort leaves them as the
-    // ESP's directory lists them. It tells that the case of the name, not
-    // the count, put the uncounted first above. Technique: equivalence
-    // partition, both orders of the directory. Oracle: systemd-boot itself.
-    for (copy_first, first) in [(false, "uncounted"), (true, "counted")] {
-        let started = started_of(&Pair {
-            own: Written {
-                name: "atomos_{built:lower}.efi",
-                image_version: None,
-                version_id: "1",
-                word: "uncounted",
-            },
-            copy: Written {
-                name: "atomos_{built:lower}+3.efi",
                 image_version: None,
                 version_id: "1",
                 word: "counted",
@@ -243,12 +213,11 @@ fn of_one_version_one_with_no_tries_left_starts_after_the_uncounted_though_liste
     // last, before anything else is compared: a version that failed its
     // three tries never starts before the one it falls back to. Technique:
     // boundary, no tries left; the spent one listed first and the later
-    // name, both in lower case, so that the directory, the name and the
-    // case of the IDs each rank it first, and the tries alone rank it
-    // last. Oracle: systemd-boot itself.
+    // name, so that the directory and the name each rank it first, and the
+    // tries alone rank it last. Oracle: systemd-boot itself.
     let started = started_of(&Pair {
         own: Written {
-            name: "atomos_{built:lower}.efi",
+            name: "atomos_{built}.efi",
             image_version: None,
             version_id: "1",
             word: "uncounted",
@@ -311,8 +280,7 @@ fn laid_out(at: &Path, pair: &Pair<'_>) -> PathBuf {
         format!(
             "{}/{}",
             atomos_image::disk::BOOT_IMAGES,
-            name.replace(BUILT_LOWER, &version.to_ascii_lowercase())
-                .replace(BUILT, &version)
+            name.replace(BUILT, &version)
         )
     };
     let (own, copy) = (place(pair.own.name), place(pair.copy.name));

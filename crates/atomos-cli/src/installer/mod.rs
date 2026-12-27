@@ -1190,7 +1190,7 @@ mod tests {
         let one = |machine| atomos_image::installer::Carried {
             machine,
             uki: b"MZ",
-            version: "20261220T0900Z",
+            version: "20261220t0900z",
             loader: b"MZ",
             image: 4096,
             verity: 4096,
@@ -1206,7 +1206,7 @@ mod tests {
         };
         let mut expected = atomos_output::Summary::new("Installer medium written");
         expected.row(["Project", "/office/atomos.project.yaml"]);
-        expected.row(["Machines", "gw 20261220T0900Z, desk 20261220T0900Z"]);
+        expected.row(["Machines", "gw 20261220t0900z, desk 20261220t0900z"]);
         expected.row([
             "Written to",
             "/dev/sdb (sdb: SanDisk, 28.7 GiB, serial 4C53, removable)",
@@ -1232,7 +1232,7 @@ mod tests {
         // A file is laid out for a disk of exactly its size, which is said.
         let mut expected = atomos_output::Summary::new("Installer medium written");
         expected.row(["Project", "/office/atomos.project.yaml"]);
-        expected.row(["Machines", "gw 20261220T0900Z, desk 20261220T0900Z"]);
+        expected.row(["Machines", "gw 20261220t0900z, desk 20261220t0900z"]);
         expected.row(["Written to", "medium.img"]);
         expected.row(["Laid out in", "512-byte sectors, as said of the file"]);
         expected.row(["Took", &atomos_output::duration(std::time::Duration::ZERO)]);

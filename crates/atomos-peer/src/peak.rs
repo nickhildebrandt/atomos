@@ -324,7 +324,7 @@ mod tests {
         assert_eq!(Peak::said_in(&interrupted), Some(peak));
         for line in [
             "",
-            "atomos-update: the push of tester ended: written 20261226T0421Z",
+            "atomos-update: the push of tester ended: written 20261226t0421z",
             " held at most 12 bytes",
             "x.service held at most bytes",
             "x.service held at most 12",

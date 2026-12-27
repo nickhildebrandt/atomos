@@ -37,7 +37,7 @@
 //!
 //! let now = Timestamp::from_second(1_798_293_720).expect("a moment");
 //! let read = Reading::Read {
-//!     value: vec![Fact { term: "version", value: Value::Name("20261223T0130Z".to_owned()) }],
+//!     value: vec![Fact { term: "version", value: Value::Name("20261223t0130z".to_owned()) }],
 //!     at: now,
 //!     as_of: None,
 //! };
@@ -45,7 +45,7 @@
 //! let image = Item::new(ItemId::of(&table::IMAGE).expect("one item"), judge(&read, &rule, now));
 //! let status = Status {
 //!     machine: "laptop".to_owned(),
-//!     version: "20261223T0130Z".to_owned(),
+//!     version: "20261223t0130z".to_owned(),
 //!     tier: Tier::Anyone,
 //!     at: now,
 //!     via: Via::Here,

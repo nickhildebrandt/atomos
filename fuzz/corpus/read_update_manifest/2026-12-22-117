@@ -1,7 +1,7 @@
 atomos-proof 1
 project scdrdb
 machine gp
-version 91450806T0511Z
+version 91450806t0511z
 requires none
 root-hash 8e22f140649d2c375c3bbcd1b43ef107b2ec5b0c7c1e296fe02c7f08a1c11b16
 system 85911 4e93f58c59aad53db77a344a0e41707708753b913664eab1c24f8f729358a4ec

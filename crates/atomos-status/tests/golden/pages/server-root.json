@@ -1,7 +1,7 @@
 {
   "result": {
     "machine": "store",
-    "version": "20261216T0200Z",
+    "version": "20261216t0200z",
     "via": {
       "answered": "report",
       "received_on": "workstation"
@@ -63,7 +63,7 @@
         "facts": [
           {
             "term": "version",
-            "value": "20261216T0200Z"
+            "value": "20261216t0200z"
           },
           {
             "term": "secure boot",
@@ -83,7 +83,7 @@
         "facts": [
           {
             "term": "offered",
-            "value": "20261223T0130Z"
+            "value": "20261223t0130z"
           },
           {
             "term": "taken",

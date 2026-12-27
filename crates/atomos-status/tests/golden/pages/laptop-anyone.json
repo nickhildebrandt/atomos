@@ -1,7 +1,7 @@
 {
   "result": {
     "machine": "laptop",
-    "version": "20261223T0130Z",
+    "version": "20261223t0130z",
     "via": {
       "answered": "here"
     },
@@ -57,7 +57,7 @@
         "facts": [
           {
             "term": "version",
-            "value": "20261223T0130Z"
+            "value": "20261223t0130z"
           },
           {
             "term": "secure boot",

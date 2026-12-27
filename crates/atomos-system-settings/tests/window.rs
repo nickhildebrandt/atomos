@@ -359,7 +359,7 @@ pub(crate) fn nowhere(directory: &Path) -> Sources {
 
 /// The image version About states in the tests: one of their own, as the
 /// machine's changes with every image.
-pub(crate) const BUILD: &str = "20261221T0930Z";
+pub(crate) const BUILD: &str = "20261221t0930z";
 
 /// What the tests' machine says of itself.
 fn release() -> Release {

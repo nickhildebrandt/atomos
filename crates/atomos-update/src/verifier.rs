@@ -115,7 +115,7 @@ mod tests {
         Manifest {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
-            version: "20261213T1200Z".to_owned(),
+            version: "20261213t1200z".to_owned(),
             requires: None,
             root_hash: [9; 32],
             system: held,

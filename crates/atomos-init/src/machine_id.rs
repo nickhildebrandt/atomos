@@ -1173,7 +1173,7 @@ mod tests {
         assert!(done.forgot.is_empty() && done.left.is_empty());
         let (first, second) = (vec![0xA5; 9_000], vec![0x5A; 9_100]);
         let placed = ["EFI/Linux/atomos_1+3-0.efi", "EFI/Linux/atomos_2+3-0.efi"];
-        let staged = ["EFI/Linux/1.NEW", "EFI/Linux/20261213T1200Z.new"];
+        let staged = ["EFI/Linux/1.NEW", "EFI/Linux/20261213t1200z.new"];
         {
             let mut esp = Shared::open(&file, 0, BYTES).expect("FAT32");
             esp.put(placed[0], &first).expect("put");
@@ -1208,7 +1208,7 @@ mod tests {
         let before = in_use(&file);
         Shared::open(&file, 0, BYTES)
             .expect("FAT32")
-            .put("EFI/Linux/20261214T0000Z.new", &[7; 5_000])
+            .put("EFI/Linux/20261214t0000z.new", &[7; 5_000])
             .expect("put");
         let stray = on_the_uki_s_chain(
             &file,

@@ -1,7 +1,7 @@
 atomos-proof 1
 project idbice
 machine gw
-version 91940307T1200Z
+version 91940307t1200z
 requires nwhe
 roda
 vb9

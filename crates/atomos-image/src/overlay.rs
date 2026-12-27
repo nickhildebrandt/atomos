@@ -171,13 +171,13 @@ mod tests {
                     b"MZ, systemd-boot".to_vec(),
                 ),
                 (
-                    "EFI/Linux/atomos_20261214T0900Z+3-0.efi".to_owned(),
+                    "EFI/Linux/atomos_20261214t0900z+3-0.efi".to_owned(),
                     b"MZ, the UKI that ships".to_vec(),
                 ),
                 ("EFI/ATOMOS/MEMBERS.ID".to_owned(), b"data:1 own\n".to_vec()),
                 ("loader/random-seed".to_owned(), b"seed".to_vec()),
             ],
-            started: "EFI/Linux/atomos_20261214T0900Z+3-0.efi".to_owned(),
+            started: "EFI/Linux/atomos_20261214t0900z+3-0.efi".to_owned(),
             state: crate::fat::State::CLEAN,
         }
     }
@@ -197,7 +197,7 @@ mod tests {
             [
                 ("EFI/BOOT/BOOTX64.EFI", b"MZ, systemd-boot".as_slice()),
                 (
-                    "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
+                    "EFI/Linux/atomos_20261214t0900z+3-0.efi",
                     b"MZ, the test's UKI".as_slice()
                 ),
                 ("loader/random-seed", b"seed".as_slice()),
@@ -224,7 +224,7 @@ mod tests {
             [
                 ("EFI/BOOT/BOOTX64.EFI", b"MZ, the test's UKI".as_slice()),
                 (
-                    "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
+                    "EFI/Linux/atomos_20261214t0900z+3-0.efi",
                     b"MZ, the UKI that ships".as_slice()
                 ),
                 ("loader/random-seed", b"seed".as_slice()),

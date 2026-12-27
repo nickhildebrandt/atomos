@@ -146,7 +146,7 @@ pub fn entry(machine: &str) -> String {
 }
 
 /// Where `machine`'s UKI of `version` lies on the ESP:
-/// `EFI/atomos/gw/atomos_20261209T0130Z.efi`, named as an installed
+/// `EFI/atomos/gw/atomos_20261209t0130z.efi`, named as an installed
 /// machine's is ([`disk::boot_image`]) in a directory of the machine's.
 #[must_use]
 pub fn boot_image(machine: &str, version: &str) -> String {

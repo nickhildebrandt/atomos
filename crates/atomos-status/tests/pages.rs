@@ -54,7 +54,7 @@ fn laptop(tier: Tier) -> Status {
     Status {
         via: Via::Here,
         machine: "laptop".to_owned(),
-        version: "20261223T0130Z".to_owned(),
+        version: "20261223t0130z".to_owned(),
         tier,
         at: now(),
         agent: Agent::Answered,
@@ -67,7 +67,7 @@ fn laptop(tier: Tier) -> Status {
             fine(
                 &IMAGE,
                 vec![
-                    name("version", "20261223T0130Z"),
+                    name("version", "20261223t0130z"),
                     word("secure boot", "on"),
                     Fact {
                         term: "up",
@@ -180,7 +180,7 @@ fn server(tier: Tier) -> Status {
             on: "workstation".to_owned(),
         },
         machine: "store".to_owned(),
-        version: "20261216T0200Z".to_owned(),
+        version: "20261216t0200z".to_owned(),
         tier,
         at: now(),
         agent: Agent::Answered,
@@ -189,13 +189,13 @@ fn server(tier: Tier) -> Status {
             fine(&MACHINE_PLACE, vec![name("site", "berlin")]),
             fine(
                 &IMAGE,
-                vec![name("version", "20261216T0200Z"), word("secure boot", "on")],
+                vec![name("version", "20261216t0200z"), word("secure boot", "on")],
             ),
             item(
                 &UPDATE,
                 "",
                 &Reading::Read {
-                    value: vec![name("offered", "20261223T0130Z"), word("taken", "no")],
+                    value: vec![name("offered", "20261223t0130z"), word("taken", "no")],
                     at: ago(5),
                     as_of: Some(ago(7_200)),
                 },
@@ -274,7 +274,8 @@ fn golden(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// Holds `page` to its golden, or writes it where the run blesses.
+/// Holds `page` to its golden, or writes it where the run blesses, by the
+/// one compare-or-bless (`atomos_testkit::golden::held`).
 fn approved(name: &str, page: &str) {
     atomos_testkit::golden::held(golden(name), page);
 }
@@ -442,7 +443,7 @@ fn a_header_too_wide_for_one_line_is_set_on_two() {
         lines.next(),
         Some(format!("{}, answering here", "m".repeat(60)).as_str())
     );
-    assert_eq!(lines.next(), Some("atomos 20261223T0130Z"));
+    assert_eq!(lines.next(), Some("atomos 20261223t0130z"));
 }
 
 /// Every category with an item, the first of its row, `verdict` for the

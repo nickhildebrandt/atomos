@@ -1,7 +1,7 @@
 atomos-proof 1
 project kedkec
 machine xv
-version 21920708T0310Z
+version 21920708t0310z
 requires none
 root-hash 4a59b170632a5f494d3cabc1a67de107b7fc5d0d4f1e974fc02a8f04e1a11f14
 system 92811 7e95a65c97def73dd42c765b0b91306308598c815374dbd1c24f3b477635b9dd

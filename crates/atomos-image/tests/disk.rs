@@ -395,7 +395,7 @@ fn slot_a_holds_the_system_where_the_table_says_and_each_slot_is_named_for_where
             image: &image,
             verity: &written.partition,
             held: written.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         }),
         data: two_pools(),
@@ -446,7 +446,7 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
             image: &image,
             verity: &written.partition,
             held: written.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         }),
         data: two_pools(),
@@ -508,21 +508,21 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
 fn a_version_names_its_boot_image_and_is_read_back_from_the_name() {
     // Q-325: the version names the boot image, as its UKI's `.osrel` says it.
     assert_eq!(
-        disk::version_name("20261209T0130Z"),
-        "atomos_20261209T0130Z"
+        disk::version_name("20261209t0130z"),
+        "atomos_20261209t0130z"
     );
     assert_eq!(
-        disk::boot_image("20261209T0130Z"),
-        "EFI/Linux/atomos_20261209T0130Z.efi"
+        disk::boot_image("20261209t0130z"),
+        "EFI/Linux/atomos_20261209t0130z.efi"
     );
     assert_eq!(
-        disk::version_of("atomos_20261209T0130Z"),
-        Some("20261209T0130Z")
+        disk::version_of("atomos_20261209t0130z"),
+        Some("20261209t0130z")
     );
     for none in [
         "atomos-a",
         "atomos_",
-        "atomos_20261209T0130Z_verity",
+        "atomos_20261209t0130z_verity",
         "Microsoft basic data",
     ] {
         assert_eq!(disk::version_of(none), None, "{none}");
@@ -548,7 +548,7 @@ fn a_disk_s_esp_holds_the_boot_loader_and_the_version_s_uki_alone() {
             image: &image,
             verity: &written.partition,
             held: written.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader,
         }),
         data: Vec::new(),
@@ -562,12 +562,12 @@ fn a_disk_s_esp_holds_the_boot_loader_and_the_version_s_uki_alone() {
         std::path::Path::new("disk.qcow2"),
     )
     .expect("its ESP read back");
-    assert_eq!(esp.started, disk::boot_image("20261209T0130Z"));
+    assert_eq!(esp.started, disk::boot_image("20261209t0130z"));
     let mut files: Vec<(String, Vec<u8>)> = esp.files.clone();
     files.sort();
     let mut wanted = vec![
         (disk::BOOT_FILE.to_owned(), loader.to_vec()),
-        (disk::boot_image("20261209T0130Z"), uki.clone()),
+        (disk::boot_image("20261209t0130z"), uki.clone()),
     ];
     wanted.sort();
     assert_eq!(files, wanted);
@@ -647,7 +647,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
                 image: &image,
                 verity: &verity.partition,
                 held: verity.verity,
-                version: "20261209T0130Z",
+                version: "20261209t0130z",
                 loader: b"MZ, systemd-boot",
             }),
             data: two_pools(),
@@ -734,7 +734,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
     );
     let read = ran(
         atomos_testkit::run::pinned("mtype"),
-        &["-i", &esp, "::EFI/Linux/atomos_20261209T0130Z.efi"],
+        &["-i", &esp, "::EFI/Linux/atomos_20261209t0130z.efi"],
     );
     assert_eq!(read, uki, "systemd-boot would start something else");
 }
@@ -1251,7 +1251,7 @@ fn laid_in(sector: Size, image: &[u8], verity: &verity::Written) -> Vec<(u64, Ve
             image,
             verity: &verity.partition,
             held: verity.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         }),
         data: two_pools(),
@@ -1470,7 +1470,7 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
     assert_eq!(
         run(
             "mtype",
-            &["-i", &esp, "::EFI/Linux/atomos_20261209T0130Z.efi"]
+            &["-i", &esp, "::EFI/Linux/atomos_20261209t0130z.efi"]
         ),
         b"MZ, the UKI"
     );
