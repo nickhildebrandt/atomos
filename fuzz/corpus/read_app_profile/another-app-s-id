@@ -1,0 +1,5 @@
+0# atomos-app-profile
+app: de.ts13.atomos.Calculator
+bus: {}
+confinement: {}
+network: {}
