@@ -22,6 +22,11 @@ atomos-cyclonedx-form = { workspace = true }
 # A file of the hardware's throttling that does not read, said with every
 # cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A control group's `memory.stat` read by its one reader, for what the
+# kernel gives back without pressure (`memory_stat::inactive_file`): the
+# room a group leaves; and in the tests a block device renamed in a
+# test's tree, by the one move (§5d rule 52).
+atomos-syscall-process = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }
@@ -40,8 +45,6 @@ atomos-json = { workspace = true }
 # The one definition of a quantile a reading's measured times are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }
-# A block device renamed in a test's tree, by the one move (§5d rule 52).
-atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its own case count set
 # with its reason and its failing cases kept beside the test (§5d rules 34
 # and 51), and a test's copy of a file, which refuses a program (§5d rule

@@ -1383,6 +1383,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cyclonedx-form",
  "atomos-error",
+ "atomos-syscall-process",
  "hex",
  "serde",
  "thiserror",

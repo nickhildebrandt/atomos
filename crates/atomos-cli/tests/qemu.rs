@@ -187,6 +187,9 @@ mod routed;
 // (rootleak).
 #[path = "qemu/cut_off.rs"]
 mod cut_off;
+// A project's machines tested beside each other (M0.146).
+#[path = "qemu/beside.rs"]
+mod beside;
 // A cluster's member behind somebody else's router, whose pods ask its own
 // resolver alone (roadmap M5.245).
 #[path = "qemu/pods_asking.rs"]
@@ -327,8 +330,8 @@ use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
     FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_run, atomos_test_told,
-    broken_and_mended, columns, every_report, held_through_a_degraded_link, held_when_first_told,
-    left_unbroken, not_asked, only_the_flagship_s_attacks_not_asked, release_tier, reported_alike,
+    broken_and_mended, held_when_first_told, left_unbroken, not_asked,
+    only_the_flagship_s_attacks_not_asked, release_tier,
     the_attackers_past_their_bounds_ended_their_claims, the_prober_held_its_own_claims,
 };
 use acceptance::booted::{
@@ -361,7 +364,7 @@ use acceptance::prober::{
 };
 use acceptance::projects::{
     APART, BEHIND, CLUSTER, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
-    with_a_test_of_its_own, with_its_vault, with_its_vault_one_named_again,
+    with_its_vault,
 };
 use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
@@ -371,8 +374,7 @@ use acceptance::slots::{on_the_esp, said_whole};
 use acceptance::threats::{refused_and_let_through, step_taken};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
 use acceptance::vm::{changed_in_its_project, root_logs_in};
-use common::administrator::acknowledging;
-use common::fixtures::{ON_A_POOL, edited, kept_on_a_pool};
+use common::fixtures::edited;
 use without_settings::{
     NO_DEVICE, UNBOUND, UNSET_WITHOUT_ITS_NETWORKS, answered_as_built_without_its_settings,
 };
@@ -1977,164 +1979,6 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     assert!(
         !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
         "a secret was said"
-    );
-}
-
-/// The prober's card on a project's wire, as the test world's plan draws
-/// it -- the first hardware address of the prober's kind
-/// (`atomos-cli`'s `testing::plan`) -- which its DHCP client takes its
-/// lease with.
-const PROBER_ON_THE_WIRE: &str = "52:54:00:a1:00:00";
-
-#[test]
-fn atomos_test_boots_a_project_s_machines_beside_each_other() {
-    // Each machine of the project built once, and each tested with the other
-    // booted beside it, a switch on the network they share: the router serves
-    // the desk and the prober, and the desk -- tested with the router beside
-    // it -- takes its address from the router, where the prober takes its
-    // own, and is found by the prober by its name, which the router's
-    // resolver answers. Every claim holds on both, the prober's from the
-    // network among them, and every disturbance passes.
-    //
-    // Among them the degraded link (M3.175): each machine's segment delayed
-    // by ITU-T Y.1541 class 0's bounds and then lossy at 3GPP QCI 1's, every
-    // claim of both machines and the project's own tests asked while the
-    // link is degraded and again once it is clear. The project gains one
-    // test of its own, a connection to the router's resolver within 100 ms:
-    // it holds on a clear link, and the delay alone takes 150 to 250 ms
-    // there and back, so it cannot hold meanwhile and is said so, never
-    // failed.
-    //
-    // The desk is named as long as a machine may be, a DNS label's 63
-    // bytes, and the cache lies deeper than a socket's address holds: every
-    // socket of the run -- the desk's beside the router among them, in the
-    // run's `beside` -- has a path no address holds, which `atomos test`
-    // once refused as "path must be shorter than SUN_LEN" (2026-12-17).
-    let at = workspace();
-    // The router's clock is served over NTS from the instance's CA (Q-263).
-    let desk = "desk-whose-name-is-as-long-as-a-label-of-the-dns-may-ever-be-xx";
-    assert_eq!(desk.len(), 63);
-    let project = with_its_vault_one_named_again(
-        NEIGHBOURS,
-        &[
-            "atomos.project.yaml",
-            "router.atomos.yaml",
-            "desk.atomos.yaml",
-        ],
-        &at.join("neighbours"),
-        ("desk", desk),
-    );
-    with_a_test_of_its_own(
-        &project,
-        "  - name: resolver-answers-soon\n    on: router\n    latency: tcp/53\n    within: \
-       100ms\n    from: lan\n",
-    );
-    // The router on a pool (decision 0094): its disturbing round resets and
-    // reboots it while the prober and the desk hold the leases they took of
-    // it, which a router in memory forgets and hands the next client that
-    // asks (archreview-r25 R25-2). Two tests of the project's own read
-    // Kea's file on the router in every round, and so after its reset and
-    // its reboot: each holder's card is still in it -- the prober's card on
-    // the wire, the first the plan draws ([`PROBER_ON_THE_WIRE`]), and the
-    // desk's, its socket's.
-    for (whose, card) in [
-        ("prober", PROBER_ON_THE_WIRE),
-        ("desk", "52:54:00:00:32:01"),
-    ] {
-        with_a_test_of_its_own(
-            &project,
-            &format!(
-                "  - name: the-router-keeps-the-{whose}-s-lease\n    on: router\n    file: \
-                 /var/lib/kea/kea-leases4-lan.csv\n    contains: \"{card}\"\n"
-            ),
-        );
-    }
-    let router = project.join("router.atomos.yaml");
-    let shipped = std::fs::read_to_string(&router).expect("the router's file");
-    std::fs::write(&router, kept_on_a_pool(&shipped)).expect("the router on a pool");
-    acknowledging(&project, "router.atomos.yaml", ON_A_POOL);
-    let deep = at.join("a-cache-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
-    assert!(deep.join("cache").as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
-    // Every report of the run asked for (decision 0277 §6): one record of
-    // both machines.
-    let reports = at.join("reports");
-    std::fs::create_dir_all(&reports).expect("a directory for the reports");
-    let asked = every_report(&reports);
-    let mut arguments = vec!["--yes", "--leave-out", "breaking", "--leave-out", "disk"];
-    arguments.extend(asked.iter().map(String::as_str));
-    let (said, passed) = atomos_test_told(&project, &deep, &arguments, &[PASSPHRASE]);
-    assert!(passed, "the claims did not all hold:\n{said}");
-    assert_eq!(said.matches("Test passed").count(), 2, "{said}");
-    assert_eq!(said.matches("Disturbing passed").count(), 2, "{said}");
-    reported_alike(
-        &reports,
-        &["router", desk],
-        ("tests:no-telnet-on-lan", "atomos.project.yaml"),
-    );
-    // Where the release tier breaks, a daemon restarted for claim after
-    // claim -- Kea for each network, the time service for each of its
-    // claims -- is never refused by systemd's start limit, which
-    // `systemctl` says as a start "attempted too often" (stage 3 at
-    // 758cedc9): testd has systemd forget every unit's starts before each
-    // break and each mend.
-    assert!(!said.contains("attempted too often"), "{said}");
-    // The root both trust, made by the first of the two builds into the
-    // project's vault and said in its summary; found by the second (M3.5).
-    assert_eq!(said.matches("Made by this build").count(), 1, "{said}");
-    assert!(
-        said.contains("the internal CA's root, made now: in"),
-        "{said}"
-    );
-    for (claim, times) in [
-        // Asked of each from the network, by the prober across the switch.
-        ("ssh:closed/lan", 2),
-        ("firewall:answers/lan", 2),
-        // The router's DHCP, which served the desk.
-        ("networks:served/lan", 1),
-        // And its name, which the router answers with that address, asked
-        // on the desk of the router alone.
-        ("networks:named/lan", 1),
-        // The project's own test of the router, asked from the network.
-        ("tests:no-telnet-on-lan", 1),
-        // The router's resolver under atomos's own unit, as systemd reads
-        // it, and nothing of Debian's units, their helper or the System V
-        // script on the machine built from Debian's archive (Q-091).
-        ("hardening:own_unit/unbound.service", 1),
-        // And Debian's control program of it not there: atomos's own
-        // client tells it, its reload included (decision 0313).
-        ("hardening:not_shipped/unbound_control", 1),
-        // The router's leases, each as its holder's, kept on its pool: a
-        // claim of the router alone, asked in every round of it; and the
-        // prober's and the desk's in Kea's file there.
-        ("state:outlived/var/lib/kea", 1),
-        ("tests:the-router-keeps-the-prober-s-lease", 1),
-        ("tests:the-router-keeps-the-desk-s-lease", 1),
-    ] {
-        assert_eq!(
-            held_when_first_told(&said, claim),
-            times,
-            "{claim}:\n{said}"
-        );
-    }
-    // Each machine's segment delayed, then lossy, every claim held
-    // meanwhile and again, the router's quick test said apart.
-    held_through_a_degraded_link(&said, "a connection made within 100 ms");
-    // Each machine reset and rebooted, and every claim of it held again
-    // after each ("Disturbing passed" twice, above): of the router, the
-    // prober's and the desk's cards still in Kea's file, and
-    // `state:outlived/var/lib/kea` -- every lease it held before the reset
-    // and the reboot still the same card's after, its address held by no
-    // other. So Kea offered neither address to another client, and no
-    // client of the prober's was handed one to decline (archreview-r25
-    // R25-2).
-    let summed = columns(&said);
-    for done in ["its reset button pressed", "rebooted"] {
-        assert_eq!(summed.matches(done).count(), 2, "{done}:\n{said}");
-    }
-    // And it held on the clear link, first and after.
-    assert!(
-        said.contains("\u{2713} tests:resolver-answers-soon ["),
-        "{said}"
     );
 }
 

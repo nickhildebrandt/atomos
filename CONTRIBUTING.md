@@ -3683,9 +3683,11 @@ inherited from the workspace, each by the crate it is:
   The product holds it, and the harness uses it (§5d rule 3).
 - `atomos-hardware` depends on nothing of this project but `atomos-error`,
   the leaf every crate may reach, by which a file of the hardware's
-  throttling that does not read is said whole (§5d rule 39), and
+  throttling that does not read is said whole (§5d rule 39),
   `atomos-cyclonedx-form`, CycloneDX's form on serde and atomos-json, which
-  a machine's hardware bill is written in (roadmap M4.242), and is handed the
+  a machine's hardware bill is written in (roadmap M4.242), and
+  `atomos-syscall-process`, whose one reader of a control group's
+  `memory.stat` says what a group gives back without pressure, and is handed the
   one cryptography library's SHA-256 by the program that reads a machine's
   parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line

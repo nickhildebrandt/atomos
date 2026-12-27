@@ -36,6 +36,13 @@ fn exercise(data: &[u8]) {
             "read again as written"
         );
     }
+    if let Ok(bytes) = memory_stat::inactive_file(&text) {
+        assert_eq!(
+            memory_stat::inactive_file(&format!("inactive_file {bytes}\n")),
+            Ok(bytes),
+            "read again as written"
+        );
+    }
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
