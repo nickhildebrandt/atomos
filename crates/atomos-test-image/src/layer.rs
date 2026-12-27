@@ -337,7 +337,13 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
          \n\
          [Service]\n\
          Type=oneshot\n\
-         RemainAfterExit=yes\n\
+         # Stopped by an ordered stop -- a reboot a test asks for, a power\n\
+         # off -- it ends by SIGTERM, which a oneshot counts as a failure\n\
+         # unless told: an ordered stop is no failure. And it does not remain\n\
+         # active after its end, so that systemd says every end on the\n\
+         # console -- \"Deactivated successfully\" for this one -- and the\n\
+         # harness tells a stop it ordered from a SIGTERM nobody did.\n\
+         SuccessExitStatus=SIGTERM\n\
          # Apart from every unit of the machine's, as the test's own: what a\n\
          # claim about the machine's processes passes over.\n\
          Slice={TEST_SLICE}\n\

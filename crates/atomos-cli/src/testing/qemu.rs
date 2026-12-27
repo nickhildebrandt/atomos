@@ -405,6 +405,12 @@ pub(crate) struct Running {
     /// Whether a reboot it asks for still starts it again in place: until
     /// the start after the stand-in for atomos Setup's ([`Opened::Staged`]).
     staged: bool,
+    /// Where in what it said each reboot or stop the test ordered began,
+    /// and where the order ended -- none while it stands: a reboot it asks
+    /// for that starts it again in place ([`Self::reboots_in_place`]), the
+    /// staged start's among them. Its daemon's clean end within one is that
+    /// stop's, never the daemon's death ([`daemon_ended`]).
+    ordered: std::cell::RefCell<Vec<(usize, Option<usize>)>>,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's, as it was written for it (decisions 0063, 0102).
     secure_boot: (Verdict, PathBuf),
@@ -473,6 +479,11 @@ impl Machine<'_> {
             asked,
             clock: self.clock,
             staged: matches!(self.vault, Some(Opened::Staged(_))),
+            ordered: std::cell::RefCell::new(if matches!(self.vault, Some(Opened::Staged(_))) {
+                vec![(0, None)]
+            } else {
+                Vec::new()
+            }),
             secure_boot: (self.firmware.secure_boot, readied.variables),
         })
     }
@@ -682,7 +693,18 @@ impl Running {
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn reboots_in_place(&self, in_place: bool) -> Result<(), Error> {
-        self.hypervisor(|qmp| monitor::reboots_in_place(qmp, in_place))
+        self.hypervisor(|qmp| monitor::reboots_in_place(qmp, in_place))?;
+        // Where the order begins or ends in what it said: as much as it has
+        // said, read as [`Self::said`] reads it.
+        let at = String::from_utf8_lossy(&std::fs::read(&self.serial).unwrap_or_default()).len();
+        let mut ordered = self.ordered.borrow_mut();
+        match (in_place, ordered.last_mut()) {
+            (true, Some((_, None))) => {}
+            (true, _) => ordered.push((at, None)),
+            (false, Some((_, to @ None))) => *to = Some(at),
+            (false, _) => {}
+        }
+        Ok(())
     }
 
     /// Its hypervisor asked as `asking` asks it, at its socket's address --
@@ -891,7 +913,7 @@ impl Running {
                     self.serial.display()
                 );
             }
-            if let Some(ended) = daemon_ended(&said) {
+            if let Some(ended) = daemon_ended(&said, &self.ordered.borrow()) {
                 bail!(
                     "{}'s test daemon ended before {waiting_for}: {ended}{}\nall it said is in {}",
                     self.name,
@@ -1228,28 +1250,60 @@ const HALTED: &str = "reboot: System halted";
 /// killed for memory).
 const DAEMON_FAILED: &str = "atomos-testd.service: Failed with result ";
 
+/// What Linux says first at each boot, on the console: where a boot's
+/// own lines begin in what a machine said over several.
+const BOOTED: &str = "] Linux version ";
+
 /// What the kernel says of each process it kills for memory, the whole
 /// machine's shortage (`Out of memory: Killed process`) or a group's
 /// (`Memory cgroup out of memory: Killed process`).
 const KILLED_FOR_MEMORY: &str = "of memory: Killed process ";
 
-/// Why the test's daemon ended, where it did ([`DAEMON_FAILED`]): systemd's
-/// line, and the kernel's last kill for memory before it, if any.
-fn daemon_ended(said: &str) -> Option<String> {
-    let at = said.rfind(DAEMON_FAILED)?;
+/// What systemd says when the test's daemon's unit ended cleanly: by its
+/// exit 0, or by SIGTERM, which its unit counts as no failure
+/// (`SuccessExitStatus=SIGTERM`, atomos-test-image's unit): a stop.
+const DAEMON_DEACTIVATED: &str = "atomos-testd.service: Deactivated successfully.";
+
+/// Why the test's daemon ended, where it did, in all a machine `said` over
+/// every boot: systemd's word that its unit failed, with the kernel's last
+/// kill for memory before it, if any -- before a reboot as after it; or its
+/// unit's clean end before its boot's daemon summed up its answers, outside
+/// every span of `ordered` -- the console's offsets from an order the test
+/// gave that the machine reboot or stop, to its end ([`Running::ordered`]):
+/// a SIGTERM no order sent.
+fn daemon_ended(said: &str, ordered: &[(usize, Option<usize>)]) -> Option<String> {
     let line = |at: usize| {
         let start = said[..at].rfind('\n').map_or(0, |end| end + 1);
         let end = said[at..].find('\n').map_or(said.len(), |end| at + end);
         said[start..end].trim().to_owned()
     };
-    let failed = line(at);
-    Some(match said[..at].rfind(KILLED_FOR_MEMORY) {
-        Some(killed) => format!(
-            "{failed}; the kernel's last kill for memory before it: {}",
-            line(killed)
-        ),
-        None => failed,
-    })
+    if let Some(at) = said.rfind(DAEMON_FAILED) {
+        let failed = line(at);
+        return Some(match said[..at].rfind(KILLED_FOR_MEMORY) {
+            Some(killed) => format!(
+                "{failed}; the kernel's last kill for memory before it: {}",
+                line(killed)
+            ),
+            None => failed,
+        });
+    }
+    said.match_indices(DAEMON_DEACTIVATED)
+        .map(|(at, _)| at)
+        .find(|&at| {
+            let boot = said[..at].rfind(BOOTED).unwrap_or(0);
+            let summed = super::report::summed_up(&said[boot..at], "TESTD ");
+            let stopped = ordered
+                .iter()
+                .any(|&(from, to)| from <= at && to.is_none_or(|to| at < to));
+            !summed && !stopped
+        })
+        .map(|at| {
+            format!(
+                "{}, before it summed up its answers, and no reboot or stop the test ordered \
+                 was under way",
+                line(at)
+            )
+        })
 }
 
 /// The last lines of something said, under a label, for an error; nothing if
@@ -1333,6 +1387,7 @@ pub(super) mod tests {
             asked: None,
             clock: super::Clock::Real,
             staged: false,
+            ordered: std::cell::RefCell::new(Vec::new()),
             secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
         }
     }
@@ -2077,6 +2132,7 @@ pub(super) mod tests {
             asked: None,
             clock: super::Clock::Real,
             staged: false,
+            ordered: std::cell::RefCell::new(Vec::new()),
             secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
         };
         let once = format!("booting\n{ASKED}\n");
@@ -2320,12 +2376,120 @@ pub(super) mod tests {
         // A daemon that ended with no kill for memory says its own line alone.
         assert_eq!(
             super::daemon_ended(
-                "x\nsystemd[1]: atomos-testd.service: Failed with result 'exit-code'.\n"
+                "x\nsystemd[1]: atomos-testd.service: Failed with result 'exit-code'.\n",
+                &[]
             )
             .as_deref(),
             Some("systemd[1]: atomos-testd.service: Failed with result 'exit-code'.")
         );
-        assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n"), None);
+        assert_eq!(super::daemon_ended("TESTD summary 3 2 1\n", &[]), None);
+    }
+
+    /// Requirement: an ordered stop of the daemon -- a reboot the test asked
+    /// for -- ends no wait, and every way the daemon truly ends ends one at
+    /// once, before a reboot and after it: a failure systemd says, and a
+    /// clean end by a SIGTERM no order sent, before its boot's summary
+    /// (the coordinator's ruling of 2026-12-27 on QA's nine reboot reds).
+    /// Technique: decision table over recorded console texts. Oracle:
+    /// systemd.service(5)'s results, as systemd says them on the console.
+    #[test]
+    fn an_ordered_reboot_passes_and_every_end_of_the_daemon_is_seen() {
+        let booted = "[    0.000000] Linux version 6.12.122+deb13-amd64\n";
+        let summed = "[   44.1] atomos-testd[1034]: TESTD summary 12 12 0\n";
+        let rebooting = "[  211.8] atomos-testd[1034]: TESTD rebooting\n";
+        let stopped = "[  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.\n";
+        let ended = "[  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.";
+        let failed = |result: &str| {
+            format!("[  212.0] systemd[1]: atomos-testd.service: Failed with result '{result}'.\n")
+        };
+        // An ordered reboot: its stop lies in the order's span, and the
+        // daemon of the next boot answers again.
+        let before = format!("{booted}{summed}{rebooting}");
+        let rebooted = format!("{before}{stopped}{booted}");
+        let ordered = [(before.len() - rebooting.len(), Some(rebooted.len()))];
+        assert_eq!(super::daemon_ended(&rebooted, &ordered), None);
+        assert_eq!(
+            super::daemon_ended(&format!("{rebooted}{summed}"), &ordered),
+            None
+        );
+        // A SIGTERM no order sent, before the boot's summary: seen, in the
+        // first boot and after an ordered reboot; after the summary, a
+        // daemon that had no line to serve ended as it does.
+        let stray = format!("{booted}{stopped}");
+        assert_eq!(
+            super::daemon_ended(&stray, &[]).as_deref(),
+            Some(format!(
+                "{ended}, before it summed up its answers, and no reboot or stop the test \
+                 ordered was under way"
+            ))
+            .as_deref()
+        );
+        assert!(super::daemon_ended(&format!("{rebooted}{stopped}"), &ordered).is_some());
+        assert_eq!(
+            super::daemon_ended(&format!("{booted}{summed}{stopped}"), &[]),
+            None
+        );
+        // Each failure systemd says ends the wait: in the first boot, after
+        // a reboot, and before a reboot, whose daemon's failure is seen
+        // still -- an order that came after it explains none of it.
+        for result in ["oom-kill", "signal", "core-dump", "exit-code", "timeout"] {
+            let line = failed(result);
+            let line = line.trim();
+            for (said, ordered) in [
+                (format!("{booted}{}", failed(result)), Vec::new()),
+                (format!("{rebooted}{}", failed(result)), ordered.to_vec()),
+                (
+                    format!("{booted}{}{rebooting}{booted}", failed(result)),
+                    vec![(0, None)],
+                ),
+            ] {
+                assert_eq!(
+                    super::daemon_ended(&said, &ordered).as_deref(),
+                    Some(line),
+                    "{said}"
+                );
+            }
+        }
+    }
+
+    /// Requirement: a reboot the test ordered whose machine never comes back
+    /// -- its order's span never closed -- still ends the wait at its own
+    /// bound, saying so: the span excuses the daemon's clean end, never the
+    /// wait. Technique: a stand-in machine's serial log of a stop that
+    /// started no boot after it, its bound none -- passed as soon as it is
+    /// read, so that no wall clock is waited on. Oracle: the error, which
+    /// names the bound and nothing of the daemon.
+    #[test]
+    fn a_reboot_that_never_comes_back_ends_the_wait_at_its_bound() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-unreturned-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let serial = at.join("serial.log");
+        std::fs::write(
+            &serial,
+            "[    0.000000] Secure boot enabled\n\
+             [  211.8] atomos-testd[1034]: TESTD rebooting\n\
+             [  211.9] systemd[1]: atomos-testd.service: Deactivated successfully.\n",
+        )
+        .expect("written");
+        let mut running = running_on_a_stand_in(at, serial);
+        running.ordered.borrow_mut().push((0, None));
+        let refused = running
+            .until(
+                "every claim answered again",
+                std::time::Duration::ZERO,
+                |said| said.contains("TESTD summary"),
+            )
+            .expect_err("a machine that never came back answers nothing")
+            .to_string();
+        assert!(
+            refused.starts_with("gw did not get as far as every claim answered again in "),
+            "{refused}"
+        );
+        assert!(!refused.contains("test daemon ended"), "{refused}");
+        drop(running);
     }
 
     #[test]
@@ -2825,6 +2989,7 @@ pub(super) mod tests {
             asked: Some((socket, None)),
             clock: super::Clock::Real,
             staged: false,
+            ordered: std::cell::RefCell::new(Vec::new()),
             secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
         };
         let answer = running
