@@ -3,26 +3,26 @@
 
 name: office
 
-# The most what this project's records alone reach may take of the build
-# cache; what another project uses as well is never taken for it. Without
-# it, what the project's records still use is kept, whatever it comes to.
-cache:
-  size: 80GiB
-
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
-machines:
-  - name: gw
-    instances: one
-sites:
-  - name: office
-    timezone: UTC  # the machines' clocks: the zone they stand in
-    people: 10
-
 # The organisation the project is of, its title and its language: what
 # the release document of every version says first (Q-504).
 organisation: Example Office
 title: The office's builds in a bounded cache
 language: en
+sites:
+  - name: office
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
+
+machines:
+  - name: gw
+    instances: one
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+# The most what this project's records alone reach may take of the build
+# cache; what another project uses as well is never taken for it. Without
+# it, what the project's records still use is kept, whatever it comes to.
+cache:
+  size: 80GiB
