@@ -53,6 +53,7 @@ dns:threats/request_taken
 dns:threats/retried
 dns:threats/{word}
 dns:threats/{}/version
+dns:tls_protocol
 dns:upstream/{address}
 dns:validates
 dyndns:given
@@ -364,7 +365,6 @@ system:locale/compiled
 system:locale/file
 system:locale/live
 system:locale/single
-system:openssl-policy
 system:root/no_password
 system:services/no_start_policy
 system:sleep/lid

@@ -5,7 +5,7 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, First, Service, Timer};
-use atomos_program_manifest::{Kind, ProgramManifest, Restart, Variable};
+use atomos_program_manifest::{Kind, ProgramManifest, Restart};
 
 /// The directives of a rendered unit, by name, with the last value winning —
 /// which is how systemd reads a file where one appears twice.
@@ -25,11 +25,6 @@ pub(crate) fn unit_of(service: &Service) -> String {
     let file = format!("/etc/systemd/system/{}.service", service.program.name);
     String::from_utf8(rootfs.read(&file).expect("the unit is written").to_vec())
         .expect("a unit is text")
-}
-
-/// `name`, a name a unit sets.
-pub(crate) fn variable(name: &'static str) -> Variable {
-    Variable::new(name).expect("a name a unit sets")
 }
 
 /// A program that asks for nothing.

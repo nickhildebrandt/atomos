@@ -59,13 +59,6 @@ const AWAITING_KINDS: &[(&str, &[&str])] = &[
     ("ingress:served/private", &["ip"]),
     ("networks:way_out/external", &["ip"]),
     ("networks:way_out/private", &["ip"]),
-    // OpenSSL's own server and client, asked what a program that says
-    // nothing of its TLS offers under the machine's configuration: carried
-    // once OpenSSL's recipe lays its program (`/usr/bin/openssl`,
-    // docs/build/recipes.md) on the first image, or paid by a kind the
-    // daemon answers by a TLS context of its own made through the
-    // machine's libssl.
-    ("system:openssl-policy", &["openssl"]),
     // The manual reader, which the first image's list does not name.
     ("manuals:readable", &["man"]),
     ("storage:manual", &["man"]),
