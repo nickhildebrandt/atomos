@@ -34,16 +34,25 @@ use crate::rights::{
 };
 use crate::script;
 
+/// Where the image's build lays the table ([`compile`]), on the verified
+/// root: the authority's one argument, as its unit names it.
+pub const LAID: &str = "/usr/lib/atomos-authority/table.json";
+
+/// Where an image's packages lay their actions' files (polkit(8),
+/// "DECLARING ACTIONS"), which the table is compiled from.
+pub const ACTIONS: &str = "/usr/share/polkit-1/actions";
+
+/// Where an image's packages lay their rules files, and where an
+/// administrator's would be (polkit(8), "AUTHORIZATION RULES"), which the
+/// table is compiled from.
+pub const RULES: [&str; 2] = ["/usr/share/polkit-1/rules.d", "/etc/polkit-1/rules.d"];
+
 /// The table.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Table {
     /// Every action, by its identifier.
     pub actions: BTreeMap<String, Action>,
-    /// The uids of the administrators' accounts on the machine: those
-    /// holding `full` there in the signed list (decision 0096).
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub administrators: BTreeSet<u32>,
     /// The rules decided elsewhere whose accounts the image has, in
     /// [`DECIDED`]'s order, then the packages' in their files' order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -61,8 +70,6 @@ pub struct Sources<'a> {
     pub passwd: &'a str,
     /// The image's `/etc/group`.
     pub group: &'a str,
-    /// The accounts of the administrators who hold `full` on the machine.
-    pub administrators: &'a [&'a str],
     /// The accounts of the image's persons, as the project declares them:
     /// whose session units the login daemon starts.
     pub persons: &'a [&'a str],
@@ -102,9 +109,6 @@ pub enum Error {
         /// The account named.
         owner: String,
     },
-    /// An administrator of the machine that is no account of the image's.
-    #[error("the administrator's account {0} is no account of the image's")]
-    Administrator(String),
     /// A person that is no account of the image's, or is root.
     #[error("the person {0} is no account of the image's that a person holds")]
     Person(String),
@@ -433,17 +437,6 @@ pub fn compile(sources: &Sources<'_>) -> Result<Table, Error> {
         declared: sources.groups,
     };
     let actions = declared_actions(sources, &named)?;
-    let administrators = sources
-        .administrators
-        .iter()
-        .map(|administrator| {
-            named
-                .accounts
-                .get(administrator)
-                .copied()
-                .ok_or_else(|| Error::Administrator((*administrator).to_owned()))
-        })
-        .collect::<Result<BTreeSet<u32>, Error>>()?;
     let persons = sources
         .persons
         .iter()
@@ -476,11 +469,7 @@ pub fn compile(sources: &Sources<'_>) -> Result<Table, Error> {
             rules.extend(packaged(file, rule, &named)?);
         }
     }
-    let table = Table {
-        actions,
-        administrators,
-        rules,
-    };
+    let table = Table { actions, rules };
     classified(&table, sources.ordinary)?;
     Ok(table)
 }
@@ -515,12 +504,6 @@ impl Table {
             .iter()
             .filter(move |(_, implying)| implying.implies.contains(action))
             .map(|(identifier, implying)| (identifier.as_str(), implying))
-    }
-
-    /// Whether `uid` is an administrator's account on the machine.
-    #[must_use]
-    pub fn administrator(&self, uid: u32) -> bool {
-        self.administrators.contains(&uid)
     }
 
     /// Whether `action` grants root: one of [`rights::ROOT_GRANTING`].

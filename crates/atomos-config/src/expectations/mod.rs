@@ -15,6 +15,7 @@
 //! rule tested only from the side that should succeed is not tested.
 
 mod asks;
+pub mod authority;
 mod backup;
 mod base;
 pub mod blocklist;
@@ -86,7 +87,7 @@ pub use desktop::{
 pub use engines::{ENGINE_UNIT, engines};
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
-    AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
+    AS_SHIPPED, AUTHORITY_UNIT, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
     CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
     CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
     DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
@@ -2613,6 +2614,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(health::derive());
     out.extend(power::derive());
     out.extend(bus::derive());
+    out.extend(authority::derive());
     out.extend(memory::derive(config));
     out.extend(nss::derive());
     out.extend(base::derive(config));

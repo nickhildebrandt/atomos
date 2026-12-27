@@ -8,6 +8,8 @@
 //!
 //! - [`action`]: an action's identifier, its implicit authorisations and
 //!   texts;
+//! - [`bus`]: the authority's name on the system bus and the bus's
+//!   policy of it, which the program and the build share;
 //! - [`policy`]: a package's actions' file, read at build;
 //! - [`table`]: the image's actions, the administrators' accounts and the rules,
 //!   compiled at build into the one table the authority reads at its start
@@ -34,6 +36,7 @@
 #![forbid(unsafe_code)]
 
 pub mod action;
+pub mod bus;
 pub mod decide;
 pub mod policy;
 pub mod rights;

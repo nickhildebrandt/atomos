@@ -151,6 +151,7 @@ pub(crate) fn bare() -> Sources<'static> {
         passwd: PASSWD,
         group: GROUP,
         administrators: &[],
+        unprompted: &[],
         persons: &PERSONS,
         groups: &GROUPS,
         ordinary: &ORDINARY,

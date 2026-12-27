@@ -11,6 +11,7 @@
 # Never by hand.
 # <program>	<package>	<kind: command-line, beside, release-tool, desktop>	<profile>	<schema or ->	<directory below /, - for none>
 atomos	atomos-cli	command-line	release	-	usr/lib/atomos
+atomos-authority	atomos-authority	beside	release	-	usr/lib/atomos
 atomos-connection-table	atomos-connection-table	beside	release	-	usr/lib/atomos
 atomos-dyndns	atomos-dyndns	beside	release	-	usr/lib/atomos
 atomos-feeds	atomos-feeds	beside	release	-	usr/lib/atomos

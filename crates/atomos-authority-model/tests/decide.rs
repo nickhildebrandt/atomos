@@ -76,12 +76,12 @@ fn challenged(authenticates: Authenticates, keep: bool) -> Outcome {
 /// themselves, anybody else is refused.
 fn oracle(implicit: Implicit, administrator: bool) -> Outcome {
     match implicit {
-        Implicit::No => Outcome::Refused(Refusal::Implicit),
+        Implicit::No => Outcome::Refused(Refusal::Implicit, Source::Default),
         Implicit::Yes => Outcome::Authorised(Source::Default),
         Implicit::AuthSelf => challenged(Authenticates::Itself, false),
         Implicit::AuthSelfKeep => challenged(Authenticates::Itself, true),
         Implicit::AuthAdmin | Implicit::AuthAdminKeep if !administrator => {
-            Outcome::Refused(Refusal::Administrator)
+            Outcome::Refused(Refusal::Administrator, Source::Default)
         }
         Implicit::AuthAdmin => challenged(Authenticates::Administrator, false),
         Implicit::AuthAdminKeep => challenged(Authenticates::Administrator, true),
@@ -123,10 +123,11 @@ fn every_action_answers_each_standing_as_polkit_and_the_signed_list_say() {
             let expected = match ruled {
                 Some(rule) => match (rule.implicit, rule.packaged) {
                     (Implicit::Yes, false) => Outcome::Authorised(Source::Project),
+                    (Implicit::No, false) => Outcome::Refused(Refusal::Implicit, Source::Project),
                     other => panic!("a rule of {other:?}"),
                 },
                 None if table.grants_root(identifier) && !administrator => {
-                    Outcome::Refused(Refusal::Root)
+                    Outcome::Refused(Refusal::Root, Source::Project)
                 }
                 None if identifier == "org.example.Mechanism.read"
                     && standing == Standing::Active
@@ -167,7 +168,7 @@ fn run0_s_action_is_an_administrator_s_alone_in_every_standing() {
     for standing in [Standing::Any, Standing::Inactive, Standing::Active] {
         assert_eq!(
             answered(&table, &subject(7, PERSON, standing), units),
-            Outcome::Refused(Refusal::Root)
+            Outcome::Refused(Refusal::Root, Source::Project)
         );
         assert!(matches!(
             answered(&table, &subject(7, ADMINISTRATOR, standing), units),
@@ -188,7 +189,7 @@ fn run0_s_action_is_an_administrator_s_alone_in_every_standing() {
             &subject(7, PERSON, Standing::Active),
             "org.freedesktop.systemd1.reload-daemon"
         ),
-        Outcome::Refused(Refusal::Administrator)
+        Outcome::Refused(Refusal::Administrator, Source::Default)
     );
 }
 
@@ -231,13 +232,13 @@ fn the_decided_rules_grant_what_they_name_and_nothing_beside_it() {
     ] {
         assert_eq!(
             decided(&login, &details(unit, verb)),
-            Outcome::Refused(Refusal::Root),
+            Outcome::Refused(Refusal::Root, Source::Project),
             "{unit} {verb}"
         );
     }
     assert_eq!(
         decided(&login, &Details::new()),
-        Outcome::Refused(Refusal::Root)
+        Outcome::Refused(Refusal::Root, Source::Project)
     );
     // A person's store, started before the login daemon hands it the
     // person's store key: each person's by their user id, started alone.
@@ -269,7 +270,7 @@ fn the_decided_rules_grant_what_they_name_and_nothing_beside_it() {
             &subject(7, PERSON, Standing::Active),
             &details("atomos-desktop@bob.service", "start")
         ),
-        Outcome::Refused(Refusal::Root)
+        Outcome::Refused(Refusal::Root, Source::Project)
     );
     let chvt = "org.freedesktop.login1.chvt";
     assert_eq!(
@@ -280,16 +281,223 @@ fn the_decided_rules_grant_what_they_name_and_nothing_beside_it() {
         answered(&table, &subject(7, PERSON, Standing::Active), chvt),
         Outcome::Authorised(Source::Project)
     );
-    // Not the active one: logind's own default, an inactive one yes, one in
-    // no local session an administrator's challenge.
-    assert_eq!(
-        answered(&table, &subject(7, PERSON, Standing::Inactive), chvt),
-        Outcome::Authorised(Source::Default)
+    // Everyone else refused (decision 0293, rule 2): behind the active
+    // session at its seat, where logind's own default would say yes, and in
+    // no local session -- an app, a login over SSH -- where it would ask an
+    // administrator; an administrator too, whom no question reaches.
+    for whom in [PERSON, ADMINISTRATOR] {
+        for standing in [Standing::Inactive, Standing::Any] {
+            assert_eq!(
+                answered(&table, &subject(7, whom, standing), chvt),
+                Outcome::Refused(Refusal::Implicit, Source::Project),
+                "{whom} {standing:?}"
+            );
+        }
+    }
+}
+
+/// One of logind's actions as systemd 257 ships it: its name under
+/// `org.freedesktop.login1`, its defaults (any, inactive, active) and the
+/// actions it implies.
+type Logind = (&'static str, [Implicit; 3], &'static [&'static str]);
+
+/// logind's actions the coordinator ruled ordinary on 2026-12-27: power and
+/// the session's inhibitors, with systemd 257.13's defaults and
+/// implications.
+const LOGIND_ORDINARY: [Logind; 14] = {
+    use Implicit::{AuthAdminKeep as Admin, No, Yes};
+    [
+        ("hibernate", [Admin, Admin, Yes], &[]),
+        ("suspend", [Admin, Admin, Yes], &[]),
+        ("reboot", [Admin, Admin, Yes], &["set-wall-message"]),
+        ("power-off", [Admin, Admin, Yes], &["set-wall-message"]),
+        ("inhibit-block-idle", [Yes, Yes, Yes], &[]),
+        (
+            "inhibit-block-shutdown",
+            [Admin, Yes, Yes],
+            &[
+                "inhibit-delay-shutdown",
+                "inhibit-block-sleep",
+                "inhibit-delay-sleep",
+                "inhibit-block-idle",
+            ],
+        ),
+        (
+            "inhibit-block-sleep",
+            [Admin, Yes, Yes],
+            &["inhibit-delay-sleep", "inhibit-block-idle"],
+        ),
+        (
+            "inhibit-delay-shutdown",
+            [Yes, Yes, Yes],
+            &["inhibit-delay-sleep"],
+        ),
+        ("inhibit-delay-sleep", [Yes, Yes, Yes], &[]),
+        ("inhibit-handle-hibernate-key", [No, Yes, Yes], &[]),
+        ("inhibit-handle-lid-switch", [No, Yes, Yes], &[]),
+        (
+            "inhibit-handle-power-key",
+            [No, Yes, Yes],
+            &[
+                "inhibit-handle-suspend-key",
+                "inhibit-handle-hibernate-key",
+                "inhibit-handle-lid-switch",
+            ],
+        ),
+        (
+            "inhibit-handle-reboot-key",
+            [No, Yes, Yes],
+            &[
+                "inhibit-handle-suspend-key",
+                "inhibit-handle-hibernate-key",
+                "inhibit-handle-lid-switch",
+            ],
+        ),
+        (
+            "inhibit-handle-suspend-key",
+            [No, Yes, Yes],
+            &["inhibit-handle-hibernate-key", "inhibit-handle-lid-switch"],
+        ),
+    ]
+};
+
+/// logind's actions the coordinator ruled no person's on 2026-12-27, an
+/// administrator's by proof: other people's sessions and the next boot.
+const LOGIND_REFUSED: [Logind; 9] = {
+    use Implicit::{AuthAdminKeep as Admin, Yes};
+    [
+        (
+            "hibernate-multiple-sessions",
+            [Admin, Admin, Yes],
+            &["hibernate"],
+        ),
+        (
+            "suspend-multiple-sessions",
+            [Admin, Admin, Yes],
+            &["suspend"],
+        ),
+        ("reboot-multiple-sessions", [Admin, Admin, Yes], &["reboot"]),
+        (
+            "power-off-multiple-sessions",
+            [Admin, Admin, Yes],
+            &["power-off"],
+        ),
+        ("set-reboot-parameter", [Admin, Admin, Yes], &["reboot"]),
+        (
+            "set-reboot-to-boot-loader-entry",
+            [Admin, Admin, Yes],
+            &["reboot"],
+        ),
+        (
+            "set-reboot-to-boot-loader-menu",
+            [Admin, Admin, Yes],
+            &["reboot"],
+        ),
+        (
+            "set-reboot-to-firmware-setup",
+            [Admin, Admin, Yes],
+            &["reboot"],
+        ),
+        ("set-self-linger", [Yes, Yes, Yes], &[]),
+    ]
+};
+
+/// logind's file of [`LOGIND_ORDINARY`], [`LOGIND_REFUSED`] and the wall
+/// message they imply, compiled for the administrator `ada`.
+fn logind_table() -> Table {
+    let login = "org.freedesktop.login1";
+    let wall: Logind = (
+        "set-wall-message",
+        [
+            Implicit::AuthAdminKeep,
+            Implicit::AuthAdminKeep,
+            Implicit::Yes,
+        ],
+        &[],
     );
-    assert_eq!(
-        answered(&table, &subject(7, PERSON, Standing::Any), chvt),
-        Outcome::Refused(Refusal::Administrator)
+    let every: Vec<(String, [Implicit; 3], Vec<String>)> = LOGIND_ORDINARY
+        .iter()
+        .chain(&LOGIND_REFUSED)
+        .chain(std::iter::once(&wall))
+        .map(|(action, defaults, implies)| {
+            (
+                format!("{login}.{action}"),
+                *defaults,
+                implies
+                    .iter()
+                    .map(|implied| format!("{login}.{implied}"))
+                    .collect(),
+            )
+        })
+        .collect();
+    let implied: Vec<Vec<&str>> = every
+        .iter()
+        .map(|(_, _, implies)| implies.iter().map(String::as_str).collect())
+        .collect();
+    let file = declared(
+        &every
+            .iter()
+            .zip(&implied)
+            .map(|((action, defaults, _), implies)| {
+                (action.as_str(), *defaults, implies.as_slice())
+            })
+            .collect::<Vec<_>>(),
     );
+    compile(&Sources {
+        policies: &[("org.freedesktop.login1.policy", file.as_bytes())],
+        administrators: &["ada"],
+        ..bare()
+    })
+    .expect("every action a person is granted classified")
+}
+
+/// Verifies: REQ-SEC-241. logind's actions as systemd 257 ships them --
+/// every one a person is granted by its defaults, with what each implies
+/// -- compile, each classified (the coordinator, 2026-12-27): the person at
+/// the active local session has the ordinary ones, power and the session's
+/// inhibitors, as the session manager's are; no session behind it and none
+/// remote has any; the actions that reach other people's sessions or the
+/// machine's configuration are no person's, and an administrator's by proof
+/// alone. Technique: decision table, every action in every standing.
+/// Oracle: the ruling's lists, and logind's defaults read from systemd
+/// 257.13's file on a build VM.
+#[test]
+fn logind_s_actions_are_the_active_session_s_or_an_administrator_s_by_proof() {
+    let login = "org.freedesktop.login1";
+    let table = logind_table();
+    let authorised = |whom: u32, standing: Standing, action: &str| {
+        matches!(
+            answered(
+                &table,
+                &subject(7, whom, standing),
+                &format!("{login}.{action}")
+            ),
+            Outcome::Authorised(_)
+        )
+    };
+    for (action, _, _) in &LOGIND_ORDINARY {
+        assert!(authorised(PERSON, Standing::Active, action), "{action}");
+        for standing in [Standing::Inactive, Standing::Any] {
+            assert!(
+                !authorised(PERSON, standing, action),
+                "{action} {standing:?}"
+            );
+        }
+    }
+    for (action, _, _) in &LOGIND_REFUSED {
+        for standing in [Standing::Active, Standing::Inactive, Standing::Any] {
+            assert!(
+                !authorised(PERSON, standing, action),
+                "{action} {standing:?}"
+            );
+            // An administrator is asked to prove it, whom no question
+            // reaches yet: never authorised outright.
+            assert!(
+                !authorised(ADMINISTRATOR, standing, action),
+                "{action} {standing:?}"
+            );
+        }
+    }
 }
 
 /// A subject of root is authorised for every action the image has, run0's
@@ -319,7 +527,10 @@ fn an_action_the_image_does_not_have_is_refused() {
             &subject(7, 0, Standing::Active),
             "org.example.Unknown.do"
         ),
-        Outcome::Refused(Refusal::Unregistered("org.example.Unknown.do".to_owned()))
+        Outcome::Refused(
+            Refusal::Unregistered("org.example.Unknown.do".to_owned()),
+            Source::Default,
+        )
     );
 }
 
@@ -543,7 +754,7 @@ fn a_temporary_authorisation_answers_its_own_process_action_and_details_alone() 
             &shown,
             1
         ),
-        Outcome::Refused(Refusal::Root)
+        Outcome::Refused(Refusal::Root, Source::Project)
     );
 }
 
@@ -651,7 +862,10 @@ fn a_challenge_is_asked_of_a_person_present_and_refused_where_nobody_is() {
     let allowed = verdict(Outcome::Authorised(Source::Project), Err(Absence::Locked));
     assert_eq!(allowed.grade(), Grade::Allow);
     assert_eq!(allowed.reason(), "authorised (project)");
-    let root = verdict(Outcome::Refused(Refusal::Root), presence(&facts(false)));
+    let root = verdict(
+        Outcome::Refused(Refusal::Root, Source::Project),
+        presence(&facts(false)),
+    );
     assert_eq!(root.grade(), Grade::Refuse);
     assert_eq!(
         root.reason(),
@@ -703,7 +917,7 @@ fn a_package_s_rules_answer_their_account_and_their_group_s_members_alone() {
     // Not at the active seat: the action's own `no`.
     assert_eq!(
         answered(&table, &member(Standing::Inactive), administer),
-        Outcome::Refused(Refusal::Implicit)
+        Outcome::Refused(Refusal::Implicit, Source::Default)
     );
     // Not of the group: the action's own `yes` for the active.
     assert_eq!(
@@ -726,7 +940,7 @@ fn a_package_s_rules_answer_their_account_and_their_group_s_members_alone() {
             &subject(7, 991, Standing::Any),
             "com.bitwarden.Bitwarden.unlock"
         ),
-        Outcome::Refused(Refusal::Implicit)
+        Outcome::Refused(Refusal::Implicit, Source::Default)
     );
 }
 
@@ -791,12 +1005,15 @@ proptest! {
                     rule.applies(action, &subject, table.administrator(subject.uid), &details)
                 });
             if subject.uid != 0 && !table.administrator(subject.uid) && !ruled {
-                prop_assert_eq!(outcome, Outcome::Refused(Refusal::Root));
+                prop_assert_eq!(outcome, Outcome::Refused(Refusal::Root, Source::Project));
             }
         }
         prop_assert_eq!(
             decide(&table, &temporary, &subject, "org.example.Absent.do", &details, 1),
-            Outcome::Refused(Refusal::Unregistered("org.example.Absent.do".to_owned()))
+            Outcome::Refused(
+            Refusal::Unregistered("org.example.Absent.do".to_owned()),
+            Source::Default,
+        )
         );
     }
 
@@ -1275,4 +1492,157 @@ proptest! {
             }
         }
     }
+}
+
+/// The tests' table, `ada` its administrator, the signed list declaring
+/// the prompt's absence for her.
+fn unprompted_table() -> Table {
+    let files = files();
+    compile(&Sources {
+        policies: &borrowed(&files),
+        administrators: &["ada"],
+        unprompted: &["ada"],
+        ..bare()
+    })
+    .expect("the tests' table")
+}
+
+/// Verifies: REQ-SEC-241. Q-364's optional absence of the prompt: an
+/// administrator the signed list declares it for is authorised for her own
+/// `auth_admin*` challenge without a question, standing anywhere -- run0's
+/// over SSH among them -- from the project; her `auth_self*` challenge is
+/// still one; the same administrator without the declaration is
+/// challenged, and a person who is no administrator is refused as before
+/// (breaker: the declaration grants nobody the list does not name).
+/// Technique: decision table, the declaration x the subject x the
+/// challenge. Oracle: Q-364 as the owner gave it (2026-12-12), read with
+/// D-20261223-0818.
+#[test]
+fn an_administrator_the_list_declares_unprompted_is_authorised_without_a_question() {
+    let unprompted = unprompted_table();
+    let prompted = table();
+    let units = "org.freedesktop.systemd1.manage-units";
+    for standing in [Standing::Any, Standing::Inactive, Standing::Active] {
+        let administrator = subject(7, ADMINISTRATOR, standing);
+        assert_eq!(
+            answered(&unprompted, &administrator, units),
+            Outcome::Authorised(Source::Project),
+            "{standing:?}"
+        );
+        assert!(matches!(
+            answered(&prompted, &administrator, units),
+            Outcome::Challenged(
+                Challenge {
+                    authenticates: Authenticates::Administrator,
+                    ..
+                },
+                Source::Default
+            )
+        ));
+        assert_eq!(
+            answered(&unprompted, &subject(7, PERSON, standing), units),
+            Outcome::Refused(Refusal::Root, Source::Project)
+        );
+    }
+    // Her own person's challenge stays one: the prompt's absence is an
+    // administrator's authentication alone.
+    assert_eq!(
+        answered(
+            &unprompted,
+            &subject(7, ADMINISTRATOR, Standing::Inactive),
+            "org.example.Mechanism.read"
+        ),
+        challenged(Authenticates::Itself, false)
+    );
+    // A rule's refusal comes before the prompt's absence: her app, in no
+    // session, does not switch the console (decision 0293, rule 2).
+    assert_eq!(
+        answered(
+            &unprompted,
+            &subject(7, ADMINISTRATOR, Standing::Any),
+            "org.freedesktop.login1.chvt"
+        ),
+        Outcome::Refused(Refusal::Implicit, Source::Project)
+    );
+}
+
+/// Verifies: REQ-SEC-4, REQ-SEC-242. A check says where its verdict came
+/// from -- the project, a default, a failure -- and a caller's check of its
+/// own process for an action the image lacks is a presence check: a
+/// question to its own person, kept never, refused where nobody is
+/// present; root's is refused as not registered. Technique: each source,
+/// and the unknown action asked by each kind of caller. Oracle: decision
+/// 0297 point 4 (the presence check) and polkit(8) ("not registered").
+#[test]
+fn a_check_says_its_source_and_an_unknown_action_of_one_s_own_is_a_presence_check() {
+    let table = unprompted_table();
+    let temporary = Temporary::default();
+    let shown = carried(&[]);
+    let asking = |caller: &Caller<u64>, subject: Subject<u64>, action: &'static str| {
+        check(
+            &table,
+            &temporary,
+            Asked::<u64, Ended> {
+                caller,
+                subject: Ok(subject),
+                action,
+                details: &shown,
+                presence: Err(Absence::NoDialog),
+                now: 0,
+            },
+        )
+    };
+    let run0 = asking(
+        &ROOT,
+        subject(7, ADMINISTRATOR, Standing::Any),
+        "org.freedesktop.systemd1.manage-units",
+    );
+    assert_eq!(
+        (run0.verdict.grade(), run0.source),
+        (Grade::Allow, Source::Project)
+    );
+    let own = Caller {
+        process: 7,
+        uid: PERSON,
+    };
+    let presence_check = asking(
+        &own,
+        subject(7, PERSON, Standing::Active),
+        "org.example.Absent.do",
+    );
+    assert_eq!(
+        (
+            presence_check.verdict.grade(),
+            presence_check.verdict.reason(),
+            presence_check.source
+        ),
+        (
+            Grade::Refuse,
+            "nobody is present to authenticate: the protected dialog is not there",
+            Source::Default
+        )
+    );
+    assert!(presence_check.mechanism.is_none());
+    let unregistered = asking(
+        &ROOT,
+        subject(8, PERSON, Standing::Active),
+        "org.example.Absent.do",
+    );
+    assert_eq!(
+        unregistered.verdict.reason(),
+        "the action org.example.Absent.do is not registered"
+    );
+    let failed = check(
+        &table,
+        &temporary,
+        Asked::<u64, Ended> {
+            caller: &ROOT,
+            subject: Err(Ended),
+            action: "org.example.Absent.do",
+            details: &shown,
+            presence: Err(Absence::NoDialog),
+            now: 0,
+        },
+    );
+    assert_eq!(failed.source, Source::Failure);
 }
