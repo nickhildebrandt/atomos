@@ -255,7 +255,7 @@ fn the_networks_are_a_line_each_as_the_document_shows() {
         .skip_while(|line| !line.starts_with("uplink\t"))
         .take_while(|line| !line.starts_with("```"))
         .collect();
-    assert_eq!(super::networks(&config), documented.join("\n") + "\n");
+    assert_eq!(super::networks(&config), Ok(documented.join("\n") + "\n"));
 }
 
 #[test]
@@ -268,7 +268,7 @@ fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
     .expect("parses");
     assert_eq!(
         super::networks(&config),
-        "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n"
+        Ok("uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n".to_owned())
     );
     // Behind somebody else's router, with the range it hands out of.
     let behind = on(
@@ -278,7 +278,7 @@ fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
     .expect("parses");
     assert_eq!(
         super::networks(&behind),
-        "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\t-\n"
+        Ok("home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\t-\n".to_owned())
     );
     // Each of several ways out with its place (Q-272).
     let ordered = on(
@@ -289,8 +289,9 @@ fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
     .expect("parses");
     assert_eq!(
         super::networks(&ordered),
-        "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t1\n\
-         lte\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t2\n"
+        Ok("home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t1\n\
+            lte\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t2\n"
+            .to_owned())
     );
 }
 
@@ -332,7 +333,14 @@ fn the_bindings_are_read_back_out_of_the_lines_the_document_shows() {
 fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
     assert_eq!(
         super::bindings("uplink\tconsumer\n").map_err(|error| error.to_string()),
-        Err("line 1: 2 fields, and a network is ten".to_owned())
+        Err("line 1 has no column `address`: write it, a tab before it".to_owned())
+    );
+    // A column more than the file's ten, which no reader passes over: read,
+    // its networks would all be none.
+    assert_eq!(
+        super::bindings("a\tb\tc\td\te\tf\tg\t-\t-\t-\televenth\n")
+            .map_err(|error| error.to_string()),
+        Err("line 1 has more columns than its 10, from `eleventh` on".to_owned())
     );
     assert_eq!(
         super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\t-\n")

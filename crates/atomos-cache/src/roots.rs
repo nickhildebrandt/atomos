@@ -687,20 +687,17 @@ fn recorded(path: &Path, root: &Root) -> Result<(), Error> {
 }
 
 /// The name of the file `root` is kept in: FNV-1a's 128 bits over its
-/// anchor's line and the digest of what its file holds, in hexadecimal.
-/// Not a secret and not a defence -- the file says its anchor whole --
-/// only a name a path of any length fits in.
+/// anchor's line and the digest of what its file holds, in hexadecimal,
+/// by the workspace's one FNV-1a (atomos-crc's). Not a secret and not a
+/// defence -- the file says its anchor whole -- only a name a path of any
+/// length fits in.
 fn file_name(root: &Root) -> String {
-    const OFFSET: u128 = 0x6c62_272e_07bb_0142_62b8_2175_6295_c58d;
-    const PRIME: u128 = 0x0000_0000_0100_0000_0000_0000_0000_013b;
     let mut said = anchor_line(&root.anchor);
     if let Some(identity) = &root.identity {
         said.push(' ');
         said.push_str(&hex::encode(identity.digest));
     }
-    let hash = said.bytes().fold(OFFSET, |hash, byte| {
-        (hash ^ u128::from(byte)).wrapping_mul(PRIME)
-    });
+    let hash = atomos_crc::fnv::hash128(said.as_bytes(), atomos_crc::fnv::START128);
     format!("{hash:032x}")
 }
 
@@ -935,6 +932,10 @@ mod tests {
         };
         assert_ne!(file_name(&one), file_name(&named));
         assert_eq!(file_name(&one).len(), 32);
+        // Verifies: REQ-CI-6091. Technique: known answer. Oracle: FNV-1a
+        // of 128 bits as the IETF draft draft-eastlake-fnv specifies it,
+        // computed apart from the workspace over `named srv`.
+        assert_eq!(file_name(&named), "6e631ce44405df79e1466408fe2deaff");
         assert_eq!(one.anchor.to_string(), "/srv/gw.manifest.json");
         assert_eq!(named.anchor.to_string(), "srv (named)");
         assert_eq!(

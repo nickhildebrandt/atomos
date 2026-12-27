@@ -47,17 +47,26 @@ pub struct Campaign {
     pub ended: Ended,
 }
 
+/// The columns of a line of the record.
+const CAMPAIGNS_FORM: atomos_tsv::Form<4> =
+    atomos_tsv::Form::new(["when", "revision", "target", "ended"]);
+
 impl Campaign {
     /// The campaign as a line of the record, its end included.
-    #[must_use]
-    pub fn line(&self) -> String {
-        format!(
-            "{}\t{}\t{}\t{}\n",
-            self.ended_at,
-            self.revision,
-            self.target,
-            self.ended.word()
-        )
+    ///
+    /// # Errors
+    ///
+    /// [`atomos_tsv::Unwritable`]: a revision or a target no line may
+    /// hold -- empty, or with a tab or a line's end in it.
+    pub fn line(&self) -> Result<String, atomos_tsv::Unwritable> {
+        let mut line = CAMPAIGNS_FORM.write([
+            &self.ended_at.to_string(),
+            &self.revision,
+            &self.target,
+            self.ended.word(),
+        ])?;
+        line.push('\n');
+        Ok(line)
     }
 }
 
@@ -68,10 +77,10 @@ pub struct Misread {
     /// The line, from one.
     pub line: usize,
     /// What is wrong with it.
-    pub why: &'static str,
+    pub why: String,
 }
 
-/// The campaigns the record `text` holds, in its order; an empty line is
+/// The campaigns the record `text` holds, in its order; a blank line is
 /// none.
 ///
 /// # Errors
@@ -79,18 +88,16 @@ pub struct Misread {
 /// The first line out of the form.
 pub fn read(text: &str) -> Result<Vec<Campaign>, Misread> {
     let mut campaigns = Vec::new();
-    for (index, line) in text.lines().enumerate() {
-        if line.is_empty() {
-            continue;
-        }
-        let wrong = |why| Misread {
-            line: index + 1,
-            why,
+    for row in CAMPAIGNS_FORM.rows(text) {
+        let row = row.map_err(|refused| Misread {
+            line: refused.line,
+            why: atomos_error::said(&refused.misfit),
+        })?;
+        let wrong = |why: &str| Misread {
+            line: row.line,
+            why: why.to_owned(),
         };
-        let fields: Vec<&str> = line.split('\t').collect();
-        let [when, revision, target, ended] = fields.as_slice() else {
-            return Err(wrong("not four fields"));
-        };
+        let [when, revision, target, ended] = &row.values;
         let ended_at = Second::read(when).ok_or_else(|| {
             wrong("a time not written YYYY-MM-DDTHH:MM:SSZ, a whole second of UTC")
         })?;
@@ -134,7 +141,32 @@ mod tests {
         assert_eq!(campaigns[1].ended_at.to_string(), "2026-12-22T11:33:49Z");
         assert_eq!(
             campaigns[0].line(),
-            text.lines().next().expect("a line").to_owned() + "\n"
+            Ok(text.lines().next().expect("a line").to_owned() + "\n")
+        );
+    }
+
+    /// Verifies: REQ-CI-6087. Technique: partition (a target written, one
+    /// with a tab, an empty one). Oracle: invariant (a line is written only
+    /// where it reads back as its campaign).
+    #[test]
+    fn a_campaign_no_line_may_hold_is_refused_never_written() {
+        let campaign = |target: &str| Campaign {
+            ended_at: Second::containing(jiff::Timestamp::UNIX_EPOCH),
+            revision: "73472ece".to_owned(),
+            target: target.to_owned(),
+            ended: Ended::Completed,
+        };
+        assert_eq!(
+            campaign("x").line(),
+            Ok("1970-01-01T00:00:00Z\t73472ece\tx\tcompleted\n".to_owned())
+        );
+        assert_eq!(
+            campaign("a\tb").line(),
+            Err(atomos_tsv::Unwritable::Separator("target"))
+        );
+        assert_eq!(
+            campaign("").line(),
+            Err(atomos_tsv::Unwritable::Empty("target"))
         );
     }
 
@@ -142,7 +174,10 @@ mod tests {
     #[test]
     fn a_line_out_of_form_is_named_by_its_line_and_why() {
         let why = |text: &str| read(text).expect_err(text).why;
-        assert_eq!(why("a\tb"), "not four fields");
+        assert_eq!(
+            why("a\tb"),
+            "has no column `target`: write it, a tab before it"
+        );
         assert_eq!(
             why("2026-12-22 11:03:59\t73472ece\tx\tcompleted"),
             "a time not written YYYY-MM-DDTHH:MM:SSZ, a whole second of UTC"
@@ -177,7 +212,7 @@ mod tests {
         );
         assert_eq!(
             why("2026-12-22T11:03:59Z\t73472ece\t\tcompleted"),
-            "a target that is no file's name"
+            "has the column `target` empty: every row writes every column"
         );
         assert_eq!(
             why("2026-12-22T11:03:59Z\t73472ece\t../x\tcompleted"),
@@ -208,7 +243,7 @@ mod tests {
                 target,
                 ended: if completed { Ended::Completed } else { Ended::Failed },
             };
-            prop_assert_eq!(read(&campaign.line()), Ok(vec![campaign]));
+            prop_assert_eq!(read(&campaign.line().expect("a line")), Ok(vec![campaign]));
         }
     }
 }

@@ -42,9 +42,11 @@ mod trace;
 
 use std::collections::BTreeSet;
 
+use atomos_tsv::declaration::{Column, Kind, declared};
+use atomos_tsv::list::{Row, rows};
+
 use crate::lists::debt::{Debt, Unstated};
 use crate::lists::identity::{TargetKind, TestIdentity};
-use crate::lists::{Column, Kind, Row, declared, rows};
 use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree};
 
 /// The quarantine of flaky tests: a list of exceptions, each row a debt.
@@ -705,10 +707,11 @@ fn noted<T>(wrong: &mut Vec<String>, result: Result<T, Unread>) -> Option<T> {
 /// The entry `row` is, or every field of it that does not read.
 fn entry(row: &Row) -> Result<Entry, Vec<String>> {
     let mut wrong = Vec::new();
-    let (named, signature) = row
-        .subject
-        .split_once('\t')
-        .unwrap_or((row.subject.as_str(), ""));
+    let mut columns = row.named();
+    let (named, signature) = (
+        columns.next().unwrap_or_default(),
+        columns.next().unwrap_or_default(),
+    );
     let test = noted(
         &mut wrong,
         TestIdentity::of(named).ok_or_else(|| Unread::NoTest(named.to_owned())),
@@ -904,7 +907,7 @@ fn cause(test: &str, signature: &str) -> String {
 /// The cause a row of the ledger is of: its subject without its day, its
 /// signature without its line.
 fn ledger_cause(row: &Row) -> String {
-    let mut fields = row.subject.split('\t');
+    let mut fields = row.named();
     let mut next = || fields.next().unwrap_or_default();
     let (test, signature) = (next(), next());
     cause(test, signature)
@@ -1113,11 +1116,8 @@ fn kept(change: &Change<'_>) -> Vec<Finding> {
                         "the row of {} entered {} that the ledger before holds is gone or \
                          changed: the ledger only grows, so that no cause enters twice -- put \
                          the row back as it was",
-                        was.subject
-                            .split('\t')
-                            .next()
-                            .unwrap_or(was.subject.as_str()),
-                        was.subject.rsplit('\t').next().unwrap_or_default()
+                        was.first,
+                        was.named().next_back().unwrap_or_default()
                     ),
                 )),
             }

@@ -49,3 +49,4 @@ License's section 4(b) asks.
 - own -> `src/raw/thread.rs` -- `unshare` as `rustix:src/backend/libc/thread/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/thread.rs`
 - own -> `src/replacement.rs` -- a file's content replaced whole and a name moved, the one way (§5d rule 52)
 - own -> `src/temporary.rs` -- the one temporary directory of atomos's programs, removed when dropped
+- own -> `src/xdg.rs` -- the XDG base directories of a user's cache and state, read from values handed in

@@ -671,6 +671,37 @@ fn a_remembered_answer_comes_back_with_its_moment() {
         .expect("nowhere to keep it");
 }
 
+/// Verifies: REQ-CI-6087. Technique: partition over an index's path -- a
+/// row's column, and one holding a tab, which parts a row's columns.
+/// Oracle: specification (IANA's `text/tab-separated-values`: a field holds
+/// no tab; what is remembered reads back as it was, or is not kept).
+#[test]
+fn an_index_no_row_can_hold_is_never_remembered() {
+    let workspace = common::directory("unwritable");
+    let cache = common::cache(workspace.path());
+    let index = atomos_engine::index::Index {
+        path: "main/binary-amd64\tPackages".to_owned(),
+        ..remembered_index()
+    };
+    let refused = cache
+        .remember(
+            "the test archive",
+            &Remembered {
+                state: MORNING,
+                releases: trixie_verified(),
+                since: UNIX_EPOCH,
+                indexes: vec![remembered_index(), index],
+            },
+        )
+        .expect_err("a tab in a column");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "the index main/binary-amd64\tPackages is no row of a remembered answer: the column \
+         `path` holds a tab or a line's end, which part columns and rows"
+    );
+    assert_eq!(cache.remembered("the test archive"), None);
+}
+
 #[test]
 fn the_moment_in_a_warning_is_a_date_a_person_reads() {
     let workspace = common::directory("date");

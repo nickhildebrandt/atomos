@@ -15,9 +15,12 @@ domain = "build"
 kind = "own"
 
 [dependencies]
-# The workspace's manifests and lock, the features cargo resolves, and
-# FNV-1a: the readings an epoch stands on, in their leaf (R9-4).
+# The workspace's manifests and lock and the features cargo resolves: the
+# readings an epoch stands on, in their leaf (R9-4).
 atomos-cargo = { workspace = true }
+# FNV-1a, which an epoch is made of: the workspace's one (roadmap M0.296),
+# a leaf on nothing.
+atomos-crc = { workspace = true }
 # An epoch that cannot be worked out, said with every cause under it as the
 # build is stopped (§5d rule 39).
 atomos-error = { workspace = true }

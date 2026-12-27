@@ -174,7 +174,11 @@ pub(crate) fn handed_to_the_prober(
     );
     let files = [
         handed(at, "claims", &(wire::write(&claims) + &untrue.concat())),
-        handed(at, "networks", &wire::networks(&config)),
+        handed(
+            at,
+            "networks",
+            &wire::networks(&config).expect("the networks written"),
+        ),
         world,
         handed(at, "wires", &wires.concat()),
         zone,
@@ -278,7 +282,11 @@ pub(crate) fn the_world(
         ("claims", handed(world_at, "claims", "")),
         (
             "networks",
-            handed(world_at, "networks", &wire::networks(&config)),
+            handed(
+                world_at,
+                "networks",
+                &wire::networks(&config).expect("the networks written"),
+            ),
         ),
         ("world", world),
         (

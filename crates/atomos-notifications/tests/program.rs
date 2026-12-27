@@ -583,8 +583,8 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
     assert!(!no_state.status.success(), "{no_state:?}");
     assert_eq!(
         String::from_utf8_lossy(&no_state.stderr),
-        "<3>neither an absolute XDG_STATE_HOME nor HOME is set: there is no place to keep the \
-         notifications\n"
+        "<3>there is no place to keep the notifications: neither XDG_STATE_HOME nor HOME names \
+         an absolute path\n"
     );
     // A bus that is not there: the client's failure, said whole.
     let home = tempfile::tempdir().expect("a home");
