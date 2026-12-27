@@ -11,7 +11,7 @@ use std::process::ExitCode;
 
 use atomos_hardware_harness::command::{self, Asked, WRONG};
 use atomos_hardware_harness::machine::Machine;
-use atomos_hardware_harness::{capture, claims};
+use atomos_hardware_harness::{capture, claims, launch};
 
 /// `record` said to `machine`'s journal and written out: the status the
 /// program ends with.
@@ -26,6 +26,15 @@ fn answer(record: &atomos_hardware_harness::record::Record, machine: &Machine) -
         &machine.path(atomos_journal::SOCKET),
         &mut std::io::stderr(),
     ))
+}
+
+/// The person's side: the app `identifier` asked on her session bus, as
+/// the program's environment names it, `Activate` without `uris` and
+/// `Open` with them; what went wrong said to `errors`. Its status.
+fn opened(identifier: &str, uris: &[String], errors: &mut impl std::io::Write) -> u8 {
+    let outcome = launch::session_bus(|name| std::env::var(name).ok())
+        .and_then(|address| launch::asked(&address, identifier, uris));
+    launch::answered(outcome, errors)
 }
 
 #[expect(
@@ -63,6 +72,19 @@ fn main() -> ExitCode {
         }) => {
             let machine = root.map_or_else(Machine::this, Machine::under);
             answer(&capture::run(topic, &machine, &settings), &machine)
+        }
+        Ok(Asked::Activate { identifier }) => {
+            ExitCode::from(opened(&identifier, &[], &mut std::io::stderr()))
+        }
+        Ok(Asked::Open { identifier, uris }) => {
+            ExitCode::from(opened(&identifier, &uris, &mut std::io::stderr()))
+        }
+        Ok(Asked::Launch { identifier, uris }) => {
+            let outcome = launch::launched(&Machine::this(), &identifier, &uris);
+            ExitCode::from(match outcome {
+                Ok(status) => status,
+                Err(error) => launch::answered(Err(error), &mut std::io::stderr()),
+            })
         }
         Err(error) => {
             eprintln!("atomos-hardware-harness: {}", atomos_error::said(&error));

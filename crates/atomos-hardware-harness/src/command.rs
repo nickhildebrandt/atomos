@@ -19,6 +19,12 @@
 //! claim a run; a person may start it the same way. `script [--seconds
 //! <n>]` writes the script `capture gestures` records the person following
 //! ([`crate::capture::gestures::script`]), for whoever shows it them.
+//!
+//! An app opened as a launcher opens it ([`crate::launch`]): `launch <id>
+//! [<uri>...]`, asked as root, has the person whose session the compositor
+//! draws run the program's own side as herself -- `activate <id>`, or
+//! `open <id> <uri>...` with the URIs the app is to open -- which asks her
+//! session bus and ends with the app's answer.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -253,6 +259,28 @@ pub enum Asked {
         /// Its numbers: the seconds the recording takes.
         settings: Settings,
     },
+    /// The person's side: the app `identifier` asked `Activate` on her
+    /// session bus.
+    Activate {
+        /// The app's identifier: its desktop file ID without `.desktop`.
+        identifier: String,
+    },
+    /// The person's side: the app `identifier` asked `Open` of `uris` on
+    /// her session bus.
+    Open {
+        /// The app's identifier.
+        identifier: String,
+        /// The URIs it is to open, one at least.
+        uris: Vec<String>,
+    },
+    /// Root's side: the app `identifier` opened, with `uris` where there
+    /// are any, as the person whose session the compositor draws.
+    Launch {
+        /// The app's identifier.
+        identifier: String,
+        /// The URIs it is to open; none to activate it.
+        uris: Vec<String>,
+    },
 }
 
 /// Why a command line does not read.
@@ -306,6 +334,15 @@ pub enum Error {
     /// A second claim was named: a run asks one.
     #[error("a run asks one claim, and {0} is a second")]
     Second(String),
+    /// `activate`, `open` or `launch` was given no app's identifier.
+    #[error("{0} names no app's identifier: its desktop file ID without .desktop")]
+    NoIdentifier(&'static str),
+    /// `open` was given no URI.
+    #[error("open names no URI to open (activate opens the app with none)")]
+    NoUri,
+    /// `activate` was given more than the app's identifier.
+    #[error("activate opens the app alone, and {0:?} is more (open opens URIs)")]
+    Extra(String),
     /// A sleep shorter than its alarm can be trusted to wake.
     #[error(
         "{claim} takes --seconds of at least {least}, and was given {given}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
@@ -326,6 +363,11 @@ pub enum Error {
 ///
 /// [`Error`] where it does not read.
 pub fn read(words: &[String]) -> Result<Asked, Error> {
+    if let Some((first, rest)) = words.split_first()
+        && let Some(asked) = app(first, rest)
+    {
+        return asked;
+    }
     let mut claim: Option<Claim> = None;
     let mut topic: Option<Topic> = None;
     let mut settings = Settings::default();
@@ -422,6 +464,33 @@ pub fn read(words: &[String]) -> Result<Asked, Error> {
             root,
         }),
     }
+}
+
+/// What `word` and the words after it, `rest`, ask of an app: `activate
+/// <id>`, `open <id> <uri>...` or `launch <id> [<uri>...]`; none where
+/// `word` is none of the three.
+fn app(word: &str, rest: &[String]) -> Option<Result<Asked, Error>> {
+    let named = |word: &'static str| match rest.split_first() {
+        Some((identifier, uris)) if !identifier.starts_with('-') => {
+            Ok((identifier.clone(), uris.to_vec()))
+        }
+        _ => Err(Error::NoIdentifier(word)),
+    };
+    Some(match word {
+        "activate" => named("activate").and_then(|(identifier, uris)| match uris.first() {
+            Some(extra) => Err(Error::Extra(extra.clone())),
+            None => Ok(Asked::Activate { identifier }),
+        }),
+        "open" => named("open").and_then(|(identifier, uris)| {
+            if uris.is_empty() {
+                Err(Error::NoUri)
+            } else {
+                Ok(Asked::Open { identifier, uris })
+            }
+        }),
+        "launch" => named("launch").map(|(identifier, uris)| Asked::Launch { identifier, uris }),
+        _ => return None,
+    })
 }
 
 /// Whether the capture of `topic` takes `option`: `frames` the numbers
@@ -548,6 +617,63 @@ mod tests {
             );
         }
         assert_eq!(read(&words("list")), Ok(Asked::List));
+    }
+
+    /// Verifies: an app is asked to be opened by its identifier, and with
+    /// the URIs it is to open, each side by its own word, and a command
+    /// line that does not read is said. Technique: equivalence classes of
+    /// each word's arguments (none, an option for the identifier, the
+    /// identifier alone, with URIs). Oracle: the grammar in the module's
+    /// documentation.
+    #[test]
+    fn an_app_is_opened_by_its_identifier_and_its_uris() {
+        let id = "de.ts13.atomos.Files";
+        assert_eq!(
+            read(&words(&format!("activate {id}"))),
+            Ok(Asked::Activate {
+                identifier: id.to_owned()
+            })
+        );
+        assert_eq!(
+            read(&words(&format!("open {id} file:///a file:///b"))),
+            Ok(Asked::Open {
+                identifier: id.to_owned(),
+                uris: vec!["file:///a".to_owned(), "file:///b".to_owned()]
+            })
+        );
+        for (line, uris) in [
+            (format!("launch {id}"), Vec::new()),
+            (
+                format!("launch {id} file:///a"),
+                vec!["file:///a".to_owned()],
+            ),
+        ] {
+            assert_eq!(
+                read(&words(&line)),
+                Ok(Asked::Launch {
+                    identifier: id.to_owned(),
+                    uris
+                }),
+                "{line}"
+            );
+        }
+        for (line, refused) in [
+            ("activate".to_owned(), Error::NoIdentifier("activate")),
+            ("open --root /mnt".to_owned(), Error::NoIdentifier("open")),
+            ("launch".to_owned(), Error::NoIdentifier("launch")),
+            (format!("open {id}"), Error::NoUri),
+            (
+                format!("activate {id} file:///a"),
+                Error::Extra("file:///a".to_owned()),
+            ),
+        ] {
+            assert_eq!(read(&words(&line)), Err(refused), "{line}");
+        }
+        // A claim's line is read as before: the words name apps only first.
+        assert_eq!(
+            read(&words("camera open")),
+            Err(Error::Second("open".to_owned()))
+        );
     }
 
     #[test]

@@ -32,7 +32,9 @@
 //! atomos and on GNOME for their comparison ([`accounting`]); and each app's
 //! memory alone on the GPU against its budget -- the apps started by the
 //! person's own service manager, asked on its private socket ([`manager`]),
-//! and their memory read from the kernel's files ([`memory`]). Each reads
+//! and their memory read from the kernel's files ([`memory`]). An app is
+//! opened as a launcher opens it, on the person's session bus, as her
+//! ([`launch`]). Each reads
 //! the kernel's files -- and the journal's -- through [`machine`], under a
 //! root a test lays out, and acts on the machine through a seam its tests
 //! replace. The claims that sleep the machine split each resume into its
@@ -64,6 +66,7 @@ pub mod injection;
 pub mod input;
 pub mod interrupts;
 pub mod journal;
+pub mod launch;
 pub mod machine;
 pub mod manager;
 pub mod memory;
