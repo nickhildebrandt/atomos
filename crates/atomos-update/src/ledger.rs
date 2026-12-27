@@ -669,7 +669,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261201T0000Z", 1, Outcome::Executed)],
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
         );
         for file in [SEED, VERIFIER] {
             assert!(esp.join(file).is_file(), "{file}");
@@ -695,7 +695,7 @@ mod tests {
         appended(
             esp,
             at(1),
-            vec![published("20261202T0000Z", 2, Outcome::Executed)],
+            vec![published("20261202t0000z", 2, Outcome::Executed)],
         );
         assert_eq!(read(esp).expect("read").expect("it reads").length(), 2);
         assert!(!left.exists());
@@ -714,7 +714,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261201T0000Z", 1, Outcome::Executed)],
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
         );
         let checkpoint = esp.join(LOG).join("checkpoint");
         std::fs::write(&checkpoint, b"not a checkpoint\n").expect("spoilt");
@@ -745,7 +745,7 @@ mod tests {
         appended(
             esp,
             at(2),
-            vec![published("20261202T0000Z", 2, Outcome::Executed)],
+            vec![published("20261202t0000z", 2, Outcome::Executed)],
         );
         let seed = std::fs::read(esp.join(SEED)).expect("a seed");
         let (signed, held_to) = (
@@ -816,7 +816,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261201T0000Z", 1, Outcome::Executed)],
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
         );
         std::fs::write(esp.join(LOG).join("checkpoint"), b"spoilt\n").expect("spoilt");
         // Put aside and begun anew, then the cut state rebuilt by hand:
@@ -946,7 +946,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261201T0000Z", 1, Outcome::Executed)],
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
         );
         std::fs::remove_dir_all(esp.join(LOG)).expect("taken away");
         std::fs::create_dir_all(esp.join(LOG)).expect("made");
@@ -978,7 +978,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261201T0000Z", 1, Outcome::Executed)],
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
         );
         let forms = esp.join(LOG).join("tile/entries/000.p");
         let form = std::fs::read_dir(&forms)
@@ -1003,7 +1003,7 @@ mod tests {
         let (mut ledger, unread, mut held) = written(esp, at(0)).expect("begun");
         assert!(unread.is_none(), "{unread:?}");
         ledger
-            .append(at(0), published("20261201T0000Z", 1, Outcome::Executed))
+            .append(at(0), published("20261201t0000z", 1, Outcome::Executed))
             .expect("appended");
         let tiles = esp.join(LOG).join("tile");
         assert!(!tiles.exists(), "a log with nothing in it has no tiles");
@@ -1047,8 +1047,8 @@ mod tests {
             esp,
             at(0),
             vec![
-                published("20261201T0000Z", 1, Outcome::Executed),
-                published("20261202T0000Z", 2, Outcome::Blocked(Block::Consent)),
+                published("20261201t0000z", 1, Outcome::Executed),
+                published("20261202t0000z", 2, Outcome::Blocked(Block::Consent)),
             ],
         );
         // A clock NTS never set: nothing taken away, however old the
@@ -1106,7 +1106,7 @@ mod tests {
         ledger
             .append(
                 at(31 * DAY),
-                published("20261203T0000Z", 3, Outcome::Executed),
+                published("20261203t0000z", 3, Outcome::Executed),
             )
             .expect("appended");
         held.keep(&ledger, Some(anchor::Reading::Undefined))
@@ -1134,7 +1134,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261201T0000Z", 1, Outcome::Executed)],
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
         );
         std::fs::write(esp.join(LOG).join("checkpoint"), b"spoilt\n").expect("spoilt");
         let (_, unread, held) = written(esp, at(0)).expect("begun anew");
@@ -1143,7 +1143,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261202T0000Z", 2, Outcome::Executed)],
+            vec![published("20261202t0000z", 2, Outcome::Executed)],
         );
         let aside = esp.join(super::aside(b"spoilt\n"));
         let round = kept(esp, at(DAY), 3 * DAY)
@@ -1164,7 +1164,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261201T0000Z", 1, Outcome::Executed)],
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
         );
         std::fs::remove_file(esp.join(SEED)).expect("taken away");
         std::fs::remove_file(esp.join(VERIFIER)).expect("taken away");
@@ -1263,8 +1263,8 @@ mod tests {
             esp,
             at(0),
             vec![
-                published("20261201T0000Z", 1, Outcome::Executed),
-                published("20261202T0000Z", 2, Outcome::Blocked(Block::Consent)),
+                published("20261201t0000z", 1, Outcome::Executed),
+                published("20261202t0000z", 2, Outcome::Blocked(Block::Consent)),
             ],
         );
         // The round's carrying kept, its prune never made.
@@ -1298,7 +1298,7 @@ mod tests {
         appended(
             esp,
             at(0),
-            vec![published("20261201T0000Z", 1, Outcome::Executed)],
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
         );
         std::fs::write(esp.join(LOG).join("checkpoint"), b"spoilt\n").expect("spoilt");
         assert!(matches!(

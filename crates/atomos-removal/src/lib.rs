@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn a_directory_is_taken_away_whole_what_an_earlier_removal_left_first() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let at = directory.path().join("20240601T0000Z");
+        let at = directory.path().join("20240601t0000z");
         std::fs::create_dir_all(at.join("inner")).expect("made");
         std::fs::write(at.join("record.json"), "{}").expect("written");
         // What an earlier removal left -- a file, here -- goes first.
@@ -243,14 +243,14 @@ mod tests {
     #[test]
     fn a_removal_that_stops_part_of_the_way_leaves_the_directory_out_of_its_name() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let at = directory.path().join("20240601T0000Z");
+        let at = directory.path().join("20240601t0000z");
         let gone = aside(&at);
         held(&at);
         let Err(Error::Removed { path, .. }) = taken_away(&at) else {
             panic!("refused");
         };
         assert_eq!(path, gone);
-        assert_eq!(listed(directory.path()), ["20240601T0000Z.gone"]);
+        assert_eq!(listed(directory.path()), ["20240601t0000z.gone"]);
         // Made again under its name while what was left cannot go either:
         // said, and never renamed over it -- it stays as it is.
         std::fs::create_dir(&at).expect("made");
@@ -263,7 +263,7 @@ mod tests {
         );
         assert_eq!(
             listed(directory.path()),
-            ["20240601T0000Z", "20240601T0000Z.gone"]
+            ["20240601t0000z", "20240601t0000z.gone"]
         );
         // Once it can go, both go.
         set(&gone.join("locked"), 0o700);
@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn a_directory_another_takes_away_at_the_same_moment_is_as_good_as_taken_away() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let at = directory.path().join("20240601T0000Z");
+        let at = directory.path().join("20240601t0000z");
         // Renamed aside by another already, and half removed: what is left
         // goes, and there is nothing to rename.
         std::fs::create_dir_all(aside(&at).join("inner")).expect("made");
@@ -358,9 +358,9 @@ mod tests {
 
     #[test]
     fn a_name_is_one_taken_away_under_where_it_ends_so() {
-        assert!(is_aside("20240601T0000Z.gone".as_ref()));
+        assert!(is_aside("20240601t0000z.gone".as_ref()));
         assert!(is_aside(".gone".as_ref()));
-        assert!(!is_aside("20240601T0000Z".as_ref()));
+        assert!(!is_aside("20240601t0000z".as_ref()));
         assert!(!is_aside("gone".as_ref()));
         assert_eq!(
             aside(Path::new("a/4242")),

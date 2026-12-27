@@ -58,10 +58,10 @@
 //!
 //! let manifest = "0".repeat(64);
 //! let lines = [
-//!     format!("100 written 20270101T0000Z {manifest}"),
-//!     "130 isolated 20270101T0000Z".to_owned(),
-//!     "190 trial 20270101T0000Z".to_owned(),
-//!     "250 blessed 20270101T0000Z".to_owned(),
+//!     format!("100 written 20270101t0000z {manifest}"),
+//!     "130 isolated 20270101t0000z".to_owned(),
+//!     "190 trial 20270101t0000z".to_owned(),
+//!     "250 blessed 20270101t0000z".to_owned(),
 //! ];
 //! let entries = lines
 //!     .iter()
@@ -69,7 +69,7 @@
 //!     .collect::<Result<Vec<_>, _>>()?;
 //! let hops = path(&entries)?;
 //! assert_eq!(hops.len(), 1);
-//! assert_eq!(hops[0].version.as_str(), "20270101T0000Z");
+//! assert_eq!(hops[0].version.as_str(), "20270101t0000z");
 //! assert_eq!(entries[0].text(), lines[0]);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```

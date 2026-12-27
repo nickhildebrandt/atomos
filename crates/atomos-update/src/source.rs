@@ -81,9 +81,7 @@ impl Request {
         }
         asked
             .split_once('.')
-            .filter(|(version, _)| {
-                version.len() == 14 && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
-            })
+            .filter(|(version, _)| atomos_init::esp::is_version(version))
             .and_then(|(version, _)| {
                 Part::ALL
                     .into_iter()
@@ -269,12 +267,12 @@ mod tests {
         assert_eq!(Request::read("quorum\n").expect("read"), Request::Quorum);
         assert_eq!(Request::Quorum.file(), "quorum");
         for part in Part::ALL {
-            let file = part.file("20261213T1200Z");
+            let file = part.file("20261213t1200z");
             let request = Request::read(&format!("{file}\n")).expect("read");
             assert_eq!(
                 request,
                 Request::Part {
-                    version: "20261213T1200Z".to_owned(),
+                    version: "20261213t1200z".to_owned(),
                     part
                 }
             );
@@ -300,10 +298,10 @@ mod tests {
             &format!("approval.{}", "ab".repeat(31)),
             &format!("approval.{}/../x", "ab".repeat(32)),
             "../../etc/shadow",
-            "20261213T1200Z.root.raw/../x",
-            "2026121/T1200Z.efi",
-            "20261213T1200.efi",
-            "20261213T1200Z.tar",
+            "20261213t1200z.root.raw/../x",
+            "2026121/t1200z.efi",
+            "20261213t1200.efi",
+            "20261213t1200z.tar",
             "manifest.sig",
             "quorum.risked",
             "",

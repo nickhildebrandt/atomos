@@ -67,45 +67,45 @@ fn of_every_kind() -> WavePlan {
 
 /// The text of [`of_every_kind`], line by line.
 const TEXT: &str = "atomos wave plan
-version 20261225T0600Z
+version 20261225t0600z
 change patch
 profile emergency
 deadline restart_within_exploited
 arrival 3600
 halts fell-back claim-fails unseen missed-arrival late-restart unplanned-version
 wave 1 canary window 3600
-machine gw-a runs 20261201T0000Z image gateways site berlin cluster gateway roles files,router presence in-use plane no
+machine gw-a runs 20261201t0000z image gateways site berlin cluster gateway roles files,router presence in-use plane no
 vendor LENOVO
 product HP-800-G9
 wave 2 site berlin window 3600
-machine gw-b runs 20261201T0000Z image gateways site berlin cluster gateway roles - presence idle plane no
+machine gw-b runs 20261201t0000z image gateways site berlin cluster gateway roles - presence idle plane no
 vendor LENOVO
 product HP-800-G9
 wave 3 plane window 3600
-machine plane runs 20261201T0000Z image plane site berlin cluster - roles - presence in-use plane yes
+machine plane runs 20261201t0000z image plane site berlin cluster - roles - presence in-use plane yes
 vendor LENOVO
 product HP-800-G9
 already
-machine desk-1 runs 20261225T0600Z image desks site berlin cluster - roles - presence in-use plane no
+machine desk-1 runs 20261225t0600z image desks site berlin cluster - roles - presence in-use plane no
 vendor LENOVO
 product 21HM0042GE
 left newer
-machine desk-0 runs 20261226T0000Z image desks site berlin cluster - roles - presence in-use plane no
+machine desk-0 runs 20261226t0000z image desks site berlin cluster - roles - presence in-use plane no
 vendor LENOVO
 product 21HM0042GE
 left absent
-machine db-2 runs 20261201T0000Z image databases site berlin cluster postgres roles - presence absent plane no
+machine db-2 runs 20261201t0000z image databases site berlin cluster postgres roles - presence absent plane no
 vendor LENOVO
 product HP-800-G9
-machine laptop-1 runs 20261201T0000Z image laptops site berlin cluster - roles - presence absent plane no
+machine laptop-1 runs 20261201t0000z image laptops site berlin cluster - roles - presence absent plane no
 vendor LENOVO
 product 20XW0001GE
 left uncovered
-machine laptop-2 runs 20261201T0000Z image laptops site berlin cluster - roles - presence idle plane no
+machine laptop-2 runs 20261201t0000z image laptops site berlin cluster - roles - presence idle plane no
 vendor LENOVO
 product 20XW0001GE
 left quorum
-machine db-1 runs 20261201T0000Z image databases site berlin cluster postgres roles - presence in-use plane no
+machine db-1 runs 20261201t0000z image databases site berlin cluster postgres roles - presence in-use plane no
 vendor LENOVO
 product HP-800-G9
 ";
@@ -130,12 +130,12 @@ fn a_plan_with_no_machine_on_the_version_or_left_writes_neither_heading() {
         Profile::Normal,
     )
     .expect("a plan");
-    let text = "atomos wave plan\nversion 20261225T0600Z\nchange patch\nprofile normal\n\
+    let text = "atomos wave plan\nversion 20261225t0600z\nchange patch\nprofile normal\n\
                 deadline restart_within\narrival 3600\n\
                 halts fell-back claim-fails unseen missed-arrival late-restart \
                 unplanned-version\n\
                 wave 1 canary window 86400\n\
-                machine desk-1 runs 20261201T0000Z image desks site berlin cluster - roles - \
+                machine desk-1 runs 20261201t0000z image desks site berlin cluster - roles - \
                 presence in-use plane no\nvendor LENOVO\nproduct 21HM0042GE\n";
     assert_eq!(planned.text(), text);
     assert_eq!(read(text.as_bytes()), Ok(planned));
@@ -229,7 +229,7 @@ fn a_machine_s_line_that_is_not_its_own_is_refused_by_its_number() {
     let cases = [
         (changed(9, Some("machine gw-a")), 9),
         (machine("gw-a", "GW-A"), 9),
-        (machine("runs 20261201T0000Z", "runs then"), 9),
+        (machine("runs 20261201t0000z", "runs then"), 9),
         (machine("image gateways", "image -"), 9),
         (machine("site berlin", "site -"), 9),
         (machine("cluster gateway", "cluster Gateway"), 9),

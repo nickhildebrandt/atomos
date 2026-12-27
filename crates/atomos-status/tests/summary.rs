@@ -220,7 +220,7 @@ fn holds(chosen: &[(&'static Spec, Kind)], answered: bool, who: &Answerer) {
     for tier in [Tier::Anyone, Tier::Root] {
         let status = Status {
             machine: who.machine.clone(),
-            version: "20261226T0000Z".to_owned(),
+            version: "20261226t0000z".to_owned(),
             via: who.via.clone(),
             tier,
             at: now(),

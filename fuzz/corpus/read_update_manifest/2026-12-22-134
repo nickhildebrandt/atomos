@@ -1,7 +1,7 @@
 atomos-proof 1
 project jbevec
 machine gm
-version 21780507T0800Z
+version 21780507t0800z
 requires none
 root-hash 7e32a140886d9c683b2bade1e77ab103b3eb7d0e9d1a799dc08b9f07c1b11c08
 system 96911 3a86a77e69bfc79eb96d847e0f51809508294f318563ecc1d27d2a238469a3fa

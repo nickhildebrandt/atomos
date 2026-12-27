@@ -29,7 +29,7 @@ use super::{
 };
 
 /// The newer version, of [`VERSION`]'s day, whose system is on no disk.
-const NEWER: &str = "20261213T1200Z";
+const NEWER: &str = "20261213t1200z";
 
 /// The machine started from `disk` in `at`, the probe asked to do `act`,
 /// systemd-boot's default entry `default`, and the entry it starts the next

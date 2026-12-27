@@ -1980,7 +1980,7 @@ mod tests {
             judgements: vec![judgement(Stage::Passed, 2)],
             ..Passed::default()
         };
-        assert_eq!(passed_said("20261216T0100Z", &quiet), []);
+        assert_eq!(passed_said("20261216t0100z", &quiet), []);
         let alerted = Passed {
             judgements: vec![judgement(Stage::Passed, 2), judgement(Stage::Alerted, 3)],
             kept: Kept {
@@ -1990,7 +1990,7 @@ mod tests {
             },
             ..Passed::default()
         };
-        let said = passed_said("20261216T0100Z", &alerted);
+        let said = passed_said("20261216t0100z", &alerted);
         assert_eq!(
             said.iter()
                 .map(|(priority, _)| *priority)
@@ -1999,7 +1999,7 @@ mod tests {
         );
         assert!(said[1].1.starts_with("no anchor: "), "{said:?}");
         assert!(
-            said[2].1.starts_with("20261216T0100Z reaches half a limit"),
+            said[2].1.starts_with("20261216t0100z reaches half a limit"),
             "{said:?}"
         );
         // Approved by the recovery key: said at the highest priority.
@@ -2011,7 +2011,7 @@ mod tests {
             }),
             ..Passed::default()
         };
-        let said = passed_said("20261216T0100Z", &recovered);
+        let said = passed_said("20261216t0100z", &recovered);
         assert_eq!(said[0].0, Priority::Warning);
         assert!(
             said[0].1.contains("approved by the recovery key:"),
@@ -2027,7 +2027,7 @@ mod tests {
             }),
             ..Passed::default()
         };
-        let said = passed_said("20261216T0100Z", &approved);
+        let said = passed_said("20261216t0100z", &approved);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].1.contains("approved by nick and anna:"), "{said:?}");
     }
@@ -2042,7 +2042,7 @@ mod tests {
             unapproved: None,
             kept: Kept::default(),
         };
-        let said = blocked_said("20261216T0100Z", "nick", &blocked);
+        let said = blocked_said("20261216t0100z", "nick", &blocked);
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(said[0].0, Priority::Critical);
         assert!(
@@ -2064,7 +2064,7 @@ mod tests {
             },
             ..blocked
         };
-        let said = blocked_said("20261216T0100Z", "nick", &again);
+        let said = blocked_said("20261216t0100z", "nick", &again);
         assert!(said[0].1.contains("did not read"), "{said:?}");
         assert!(
             said[1].1.starts_with("the velocity brake begins an epoch"),
@@ -2082,7 +2082,7 @@ mod tests {
             said[3],
             (
                 Priority::Warning,
-                "the approval offered for 20261216T0100Z does not release it: signed by a \
+                "the approval offered for 20261216t0100z does not release it: signed by a \
                  stranger"
                     .to_owned()
             )
@@ -2199,7 +2199,7 @@ mod tests {
         let raised = atomos_image::floor::Floor {
             count: atomos_image::floor::count(today.number()),
         };
-        let running = "20261226T0800Z";
+        let running = "20261226t0800z";
         let held = |floor| move || Some((floor, running.to_owned()));
         let floor: atomos_vault::administrator::Day = "2026-01-01".parse().expect("a day");
         // No clock, marked good, the minimum below the version: said --

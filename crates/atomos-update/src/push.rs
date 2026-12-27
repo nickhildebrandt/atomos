@@ -459,7 +459,7 @@ mod tests {
 
     impl Files for Version {
         fn version(&self) -> &'static str {
-            "20261213T1200Z"
+            "20261213t1200z"
         }
 
         fn manifest(&self) -> &[u8] {
@@ -500,7 +500,7 @@ mod tests {
     fn a_verdict_is_one_line_and_reads_back() {
         for verdict in [
             Verdict::Written {
-                version: "20261213T1200Z".to_owned(),
+                version: "20261213t1200z".to_owned(),
             },
             Verdict::Refused {
                 said: "on trial".to_owned(),
@@ -638,7 +638,7 @@ mod tests {
             let mut read = Vec::new();
             pushed
                 .open(&Request::Part {
-                    version: "20261213T1200Z".to_owned(),
+                    version: "20261213t1200z".to_owned(),
                     part,
                 })
                 .and_then(|mut reader| reader.read_to_end(&mut read))
@@ -676,7 +676,7 @@ mod tests {
             b""
         );
         let written = Verdict::Written {
-            version: "20261213T1200Z".to_owned(),
+            version: "20261213t1200z".to_owned(),
         };
         pushed.told(&written).expect("told");
         assert_eq!(
@@ -696,20 +696,20 @@ mod tests {
 
     #[test]
     fn what_is_no_question_of_this_version_s_files_ends_the_answers() {
-        let other = answering(b"20261214T1200Z.efi\n");
+        let other = answering(b"20261214t1200z.efi\n");
         assert!(matches!(other, Error::Unasked { .. }), "{other:?}");
         assert_eq!(
             other.to_string(),
-            "the machine's writer asked for \"20261214T1200Z.efi\", which is not a file of \
-             20261213T1200Z: nothing more is handed over"
+            "the machine's writer asked for \"20261214t1200z.efi\", which is not a file of \
+             20261213t1200z: nothing more is handed over"
         );
         assert!(matches!(answering(b"../keys\n"), Error::Unasked { .. }));
         // A file that cannot be read, a connection that ended, one that
         // fails.
-        let unread = answering(b"20261213T1200Z.efi\n");
+        let unread = answering(b"20261213t1200z.efi\n");
         assert_eq!(
             unread.to_string(),
-            "handing 20261213T1200Z.efi over to the machine's writer"
+            "handing 20261213t1200z.efi over to the machine's writer"
         );
         assert!(matches!(answering(b"manifest\n"), Error::Ended));
         assert!(answering(b"").to_string().contains("ended before"));
@@ -723,7 +723,7 @@ mod tests {
         .expect_err("failed");
         assert!(matches!(failing, Error::Asked(_)), "{failing:?}");
         // A writer that takes nothing more.
-        for asked in [&b"manifest\n"[..], b"20261213T1200Z.root.raw\n"] {
+        for asked in [&b"manifest\n"[..], b"20261213t1200z.root.raw\n"] {
             let gone = answered(
                 &mut Conversation::new(Talk {
                     said: asked,
@@ -805,7 +805,7 @@ mod tests {
             let mut system = Vec::new();
             pushed
                 .open(&Request::Part {
-                    version: "20261213T1200Z".to_owned(),
+                    version: "20261213t1200z".to_owned(),
                     part: Part::System,
                 })
                 .and_then(|mut reader| reader.read_to_end(&mut system))

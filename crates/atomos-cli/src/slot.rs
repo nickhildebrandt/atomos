@@ -345,7 +345,7 @@ pub(crate) mod tests {
             (&a_uki_of(Section::Cmdline, &line), &written.verity),
         );
         let slot = Slot::beside(&path, &line).expect("read");
-        assert_eq!(slot.in_its_slot().version, "20261209T0130Z");
+        assert_eq!(slot.in_its_slot().version, "20261209t0130z");
         assert_eq!(slot.in_its_slot().loader, b"MZ, systemd-boot");
         assert_eq!(slot.in_its_slot().held, written.verity);
         assert_eq!(slot.in_its_slot().image, image.as_slice());
@@ -355,7 +355,7 @@ pub(crate) mod tests {
 
     /// The version a test's finished build is of, and the version of
     /// `base-files` its root carries, which atomos's release is read from.
-    pub(crate) const RECORDED: (&str, &str) = ("20261209T0130Z", "13.8");
+    pub(crate) const RECORDED: (&str, &str) = ("20261209t0130z", "13.8");
 
     /// The record of a finished build of the machine `of` -- a machine
     /// alone in its project -- of `version`, its root carrying
@@ -485,7 +485,7 @@ pub(crate) mod tests {
         std::fs::write(path.with_extension("manifest.json"), b"{}").expect("written");
         let described_ = described(&path, built(uki.clone(), &record)).expect("described");
         assert_eq!(described_.uki, uki);
-        assert_eq!(described_.version, "20261209T0130Z");
+        assert_eq!(described_.version, "20261209t0130z");
         assert_eq!(described_.loader, b"MZ, systemd-boot");
         assert_eq!(
             (described_.image.path, described_.image.bytes),

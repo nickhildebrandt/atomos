@@ -328,6 +328,15 @@ pub enum Error {
     )]
     Unversioned,
 
+    /// A version asked for that is not written as a version is
+    /// (`atomos_init::esp::is_version`, REQ-BOOT-207): no image is stamped
+    /// with it, as no machine would read it.
+    #[error(
+        "the version asked for, {0:?}, is no version: a version is its moment to the minute in \
+         digits and small letters, 20261209t0130z"
+    )]
+    Misversioned(String),
+
     /// The image's `os-release` could not be stated in.
     #[error("stating the version in the image's os-release")]
     Stated(#[source] Box<rootfs::Error>),
@@ -446,7 +455,7 @@ pub struct Delivery<'a> {
     /// where it does not know it (decision 0068); and its compiler, where
     /// it was stated (Q-328).
     pub builder: &'a manifest::Builder,
-    /// The version asked for, written as one is, `20261209T0130Z`
+    /// The version asked for, written as one is, `20261209t0130z`
     /// ([`crate::moment::of_version`]): the moment of the build's inputs
     /// where none is (Q-325, amended 2026-12-23) -- two builds of one input
     /// would be one version, which a test of an update cannot have.
@@ -682,10 +691,13 @@ pub fn build(
 ///
 /// # Errors
 ///
-/// [`Error::Unversioned`] where neither is there.
+/// [`Error::Unversioned`] where neither is there, and
+/// [`Error::Misversioned`] where the one asked for is no version.
 fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
     if let Some(version) = asked {
-        return Ok(version.to_owned());
+        return atomos_init::esp::is_version(version)
+            .then(|| version.to_owned())
+            .ok_or_else(|| Error::Misversioned(version.to_owned()));
     }
     upstream
         .newest()
@@ -705,7 +717,7 @@ fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Unversioned`], or what the root refused.
+/// [`Error::Unversioned`], [`Error::Misversioned`], or what the root refused.
 fn stamped(
     config: &Config,
     (asked, upstream): (Option<&str>, &Asked),

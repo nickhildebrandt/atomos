@@ -12,10 +12,10 @@
 //! plan 1f0c…
 //! begun 0
 //! deadline 172800
-//! observed 10 desk-1 runs 20261201T0000Z settled yes failing - fell-back-from -
+//! observed 10 desk-1 runs 20261201t0000z settled yes failing - fell-back-from -
 //! pushed 20
 //! observed 60 desk-1 unreached
-//! observed 70 desk-1 written 20261225T0600Z restarts-by 900
+//! observed 70 desk-1 written 20261225t0600z restarts-by 900
 //! elapsed 3620
 //! resumed 3700
 //! acknowledged desk-3 since 3620 missed-arrival

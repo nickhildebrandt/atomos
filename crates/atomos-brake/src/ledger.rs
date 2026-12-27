@@ -17,7 +17,7 @@
 //! a consent ([`Block`]). An entry is a leaf, its clocks first:
 //!
 //! ```text
-//! 1734300000000 nts 5e9a...2e3f:912000 13673142 act publications nick 1 20261216T0100Z 9f86...0a08 executed
+//! 1734300000000 nts 5e9a...2e3f:912000 13673142 act publications nick 1 20261216t0100z 9f86...0a08 executed
 //! 1734300000000 nts 5e9a...2e3f:912000 13673142 act administrator_grants nick 2 anna,ben 9f86...0a08 blocked consent
 //! 1734300900000 nts 5e9a...2e3f:1812000 14573142 act administrator_grants nick 2 anna,ben 9f86...0a08 released cleo,nick
 //! ```
