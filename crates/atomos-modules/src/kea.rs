@@ -271,6 +271,20 @@ pub fn hand_out(
     systemd::install(build.image, ID, &naming())
 }
 
+/// Where Kea keeps its process's file: its own runtime directory.
+const PIDFILE_DIRECTORY: atomos_program_manifest::Variable =
+    match atomos_program_manifest::Variable::new("KEA_PIDFILE_DIR") {
+        Ok(variable) => variable,
+        Err(_) => panic!("KEA_PIDFILE_DIR is a variable a unit sets"),
+    };
+
+/// Where Kea keeps its lock file: `none`, which takes none.
+const LOCKFILE_DIRECTORY: atomos_program_manifest::Variable =
+    match atomos_program_manifest::Variable::new("KEA_LOCKFILE_DIR") {
+        Ok(variable) => variable,
+        Err(_) => panic!("KEA_LOCKFILE_DIR is a variable a unit sets"),
+    };
+
 /// The unit of the Kea that serves `network`, atomos's own (decision 0086):
 /// as Kea's account, as Debian's unit runs it, with port 67 and the raw
 /// socket a client with no address is answered on; packet sockets and IPv4
@@ -327,8 +341,8 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
         netlink: true,
         restart: atomos_program_manifest::Restart::Recovering(RECOVERY),
         environment: [
-            ("KEA_PIDFILE_DIR".to_owned(), format!("/run/{runtime}")),
-            ("KEA_LOCKFILE_DIR".to_owned(), "none".to_owned()),
+            (PIDFILE_DIRECTORY, format!("/run/{runtime}")),
+            (LOCKFILE_DIRECTORY, "none".to_owned()),
         ]
         .into_iter()
         .collect(),

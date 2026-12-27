@@ -893,7 +893,7 @@ pub const ROWS: &[Row] = &[
             claims: &[
                 Claim("ssh:policy"),
                 Claim("ssh:audited/"),
-                Claim("dns:tls_protocol"),
+                Claim("system:openssl-policy"),
                 Claim("time:nts_audited/"),
             ],
         }),
@@ -1079,7 +1079,7 @@ pub const ROWS: &[Row] = &[
                 decisions: &[],
                 claims: &[
                     Claim("dns:over_tls"),
-                    Claim("dns:tls_protocol"),
+                    Claim("system:openssl-policy"),
                     Claim("traffic:encrypted"),
                 ],
             },

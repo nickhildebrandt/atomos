@@ -12,6 +12,8 @@
 use atomos_programs::HomePlace;
 use atomos_unit_file::written::Line;
 
+use crate::Variable;
+
 /// A login session on one of the machine's consoles, which is what a program
 /// that draws on the screen runs in (Q-109).
 ///
@@ -55,7 +57,21 @@ pub struct PersonBus {
 /// socket in it -- which a session's unit takes out of its program's
 /// environment once PAM has set them (`UnsetEnvironment=`). That takes a
 /// value of the unit's own with it, so no session's service sets one.
-pub const SESSION_UNSET: [&str; 2] = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
+pub const SESSION_UNSET: [Variable; 2] = [RUNTIME_DIRECTORY, SESSION_BUS];
+
+/// Where a program finds its runtime directory: the person's under
+/// `/run/user` as PAM sets it, or one a unit names of its own -- where a
+/// client of a compositor finds its socket.
+pub const RUNTIME_DIRECTORY: Variable = match Variable::new("XDG_RUNTIME_DIR") {
+    Ok(variable) => variable,
+    Err(_) => panic!("XDG_RUNTIME_DIR is a variable a unit sets"),
+};
+
+/// Where a program finds the person's session bus (`sd_bus_open_user(3)`).
+pub const SESSION_BUS: Variable = match Variable::new("DBUS_SESSION_BUS_ADDRESS") {
+    Ok(variable) => variable,
+    Err(_) => panic!("DBUS_SESSION_BUS_ADDRESS is a variable a unit sets"),
+};
 
 /// What draws on a session's screen.
 ///
@@ -107,6 +123,48 @@ fn drawing_nodes() -> impl Iterator<Item = String> {
         .chain(RENDER_NODES.map(|number| format!("/dev/dri/renderD{number}")))
 }
 
+/// The class of the login session logind makes for a unit's session
+/// (`pam_systemd(8)`): `user` for one that can hold the screen.
+pub const SESSION_CLASS: Variable = match Variable::new("XDG_SESSION_CLASS") {
+    Ok(variable) => variable,
+    Err(_) => panic!("XDG_SESSION_CLASS is a variable a unit sets"),
+};
+
+/// The type of the login session logind makes for a unit's session
+/// (`pam_systemd(8)`): `wayland` or `tty`.
+pub const SESSION_TYPE: Variable = match Variable::new("XDG_SESSION_TYPE") {
+    Ok(variable) => variable,
+    Err(_) => panic!("XDG_SESSION_TYPE is a variable a unit sets"),
+};
+
+/// The desktop of the login session logind makes for a unit's session
+/// (`pam_systemd(8)`): `atomos` for the desktop's and the greeter's.
+pub const SESSION_DESKTOP: Variable = match Variable::new("XDG_SESSION_DESKTOP") {
+    Ok(variable) => variable,
+    Err(_) => panic!("XDG_SESSION_DESKTOP is a variable a unit sets"),
+};
+
+/// glibc's tunables (`ld.so(8)`), by which a person's session's units hold
+/// its allocator's first threshold for serving by mmap(2).
+pub const GLIBC_TUNABLES: Variable = match Variable::new("GLIBC_TUNABLES") {
+    Ok(variable) => variable,
+    Err(_) => panic!("GLIBC_TUNABLES is a variable a unit sets"),
+};
+
+/// Where a program finds the compiled settings schemas
+/// (`g_settings_schema_source_get_default`): the kit's beside Debian's.
+pub const SCHEMA_DIRECTORY: Variable = match Variable::new("GSETTINGS_SCHEMA_DIR") {
+    Ok(variable) => variable,
+    Err(_) => panic!("GSETTINGS_SCHEMA_DIR is a variable a unit sets"),
+};
+
+/// The compositor's socket a Wayland client connects to, by its name in
+/// the runtime directory (`wl_display_connect(3)`).
+pub const WAYLAND_DISPLAY: Variable = match Variable::new("WAYLAND_DISPLAY") {
+    Ok(variable) => variable,
+    Err(_) => panic!("WAYLAND_DISPLAY is a variable a unit sets"),
+};
+
 /// The software rasteriser Mesa draws with where a program draws in
 /// software under `MemoryDenyWriteExecute`: softpipe, which interprets,
 /// never llvmpipe, which compiles each shader into machine code as it runs
@@ -119,7 +177,13 @@ fn drawing_nodes() -> impl Iterator<Item = String> {
 /// compositor draws with iris while it is set (measurement 0237). Said by
 /// a compositor's confinement ([`MESA_ENVIRONMENT`]) and by the kiosk's
 /// application, which runs under the same directive.
-pub const SOFTWARE_RASTERISER: (&str, &str) = ("GALLIUM_DRIVER", "softpipe");
+pub const SOFTWARE_RASTERISER: (Variable, &str) = (
+    match Variable::new("GALLIUM_DRIVER") {
+        Ok(variable) => variable,
+        Err(_) => panic!("GALLIUM_DRIVER is a variable a unit sets"),
+    },
+    "softpipe",
+);
 
 /// How Mesa draws in the confinement of a compositor that takes its devices
 /// from logind ([`Screen::NodesFromLogind`]) -- the desktop's and the
@@ -139,7 +203,13 @@ pub const SOFTWARE_RASTERISER: (&str, &str) = ("GALLIUM_DRIVER", "softpipe");
 ///   could write, and a shader binary planted there would be run by the
 ///   compositor's driver. (A kiosk's compositor has an account of its own,
 ///   so there the first two reasons alone stand.)
-pub const MESA_ENVIRONMENT: [(&str, &str); 1] = [("MESA_SHADER_CACHE_DISABLE", "true")];
+pub const MESA_ENVIRONMENT: [(Variable, &str); 1] = [(
+    match Variable::new("MESA_SHADER_CACHE_DISABLE") {
+        Ok(variable) => variable,
+        Err(_) => panic!("MESA_SHADER_CACHE_DISABLE is a variable a unit sets"),
+    },
+    "true",
+)];
 
 impl Session {
     /// What its confinement holds of the machine, as its unit says it: its
@@ -269,9 +339,9 @@ impl PersonsOwn {
         let mut variables = Vec::new();
         if self.runtime {
             variables.extend([
-                ("XDG_RUNTIME_DIR".to_owned(), format!("{at}/runtime")),
+                (RUNTIME_DIRECTORY.word().to_owned(), format!("{at}/runtime")),
                 (
-                    "DBUS_SESSION_BUS_ADDRESS".to_owned(),
+                    SESSION_BUS.word().to_owned(),
                     format!("unix:path={at}/runtime/bus"),
                 ),
             ]);
