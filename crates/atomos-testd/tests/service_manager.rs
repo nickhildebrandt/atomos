@@ -18,7 +18,7 @@ fn words_that_ask_no_question_are_refused_with_the_questions_it_asks() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "service-manager: usage: service-manager unit|start|freeze|thaw <name> | list <state> \
-         <pattern> | unit-of <pid>\n"
+        "service-manager: usage: service-manager unit|start|freeze|thaw <name> | run <name> \
+         <seconds> | list <state> <pattern> | unit-of <pid>\n"
     );
 }

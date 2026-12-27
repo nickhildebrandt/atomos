@@ -92,17 +92,46 @@ const COLLECTED_YET: &str = "n=0; until [ -s /var/lib/atomos-feeds/collection.rp
 const FETCHED: &str = "n=0; until [ -s /var/lib/atomos-feeds/feodo.rpz ]; do n=$((n + 1)); \
                        [ $n -lt 60 ] || exit 1; sleep 1; done";
 
-/// The fetcher started, and waited for until its run ended. Its count of
-/// starts forgotten first: the tests start it one after another, faster
-/// than systemd's start limit of five in ten seconds allows, which a
-/// machine's timer never does (as testd forgets it before each break).
-const FETCH: &str = "{ systemctl reset-failed atomos-feeds.service; systemctl start --wait \
-                     atomos-feeds.service; }";
+/// The fetcher started for a run of its own, begun after what the test
+/// changed, and waited for until that run ended (`service-manager run`,
+/// [`atomos_config::expectations::fresh_run`]): a run its timer or its
+/// retry began is waited out first, never joined -- a start queued as the
+/// test before's run ended began one on 2026-12-27, and a start joined it.
+/// Its count of starts forgotten first: the tests start it one after
+/// another, faster than systemd's start limit of five in ten seconds
+/// allows, which a machine's timer never does (as testd forgets it before
+/// each break). Within a minute: a run under way and the test's own each
+/// end in under a second against the test's world, and a loaded host's
+/// minute is what the tests' other waits allow ([`FETCHED`]).
+fn fetch() -> String {
+    format!(
+        "{{ systemctl reset-failed atomos-feeds.service; {}; }}",
+        written(&atomos_config::expectations::fresh_run::started(
+            "atomos-feeds.service",
+            60
+        ))
+    )
+}
 
-/// The firewall's sets filled again, its count of starts forgotten first,
-/// as [`FETCH`]'s.
-const FILL: &str = "{ systemctl reset-failed atomos-feeds-sets.service; systemctl start \
-                    atomos-feeds-sets.service; }";
+/// The firewall's sets filled again by a run of their own, begun after the
+/// fetch -- never one the fetch's loader began before -- their count of
+/// starts forgotten first, as [`fetch`]'s.
+fn fill() -> String {
+    format!(
+        "{{ systemctl reset-failed atomos-feeds-sets.service; {}; }}",
+        written(&atomos_config::expectations::fresh_run::started(
+            "atomos-feeds-sets.service",
+            60
+        ))
+    )
+}
+
+/// Shell words as a test's command in the configuration writes them: the
+/// shell's `${` as `$${`, the configuration's own spelling of those
+/// characters, where `${` begins a variable of its (docs/schema/rules.md).
+fn written(words: &str) -> String {
+    words.replace("${", "$${")
+}
 
 /// What the fetcher knows of Spamhaus DROP's kept version.
 const DROP_KEPT: &str = "/var/lib/atomos-feeds/drop.kept";
@@ -140,6 +169,7 @@ pub(crate) fn tests() -> String {
 fn feodo_tests() -> String {
     let (listed, address) = atomos_config::expectations::world::LISTED;
     let address = std::net::Ipv4Addr::from(address);
+    let fetch = fetch();
     format!(
         "  # The world's listed name, answered at an address Feodo Tracker lists:\n\
          \x20 # refused, NXDOMAIN, and the refusal logged under the feed's word.\n\
@@ -163,7 +193,7 @@ fn feodo_tests() -> String {
          \x20     - timeout: 120s\n\
          \x20       command: [/usr/bin/sh, -c, \"{FETCHED}; a=$(getent ahostsv4 feodotracker.abuse.ch | \
          head -n 1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && \
-         {FETCH}; ip rule del to $a unreachable priority 1; \
+         {fetch}; f=$?; ip rule del to $a unreachable priority 1; [ $f = 0 ] && \
          dig +time=3 +tries=1 {listed} | grep -q 'status: NXDOMAIN'\"]\n\
          \x20     - journal: atomos-feeds.service\n\
          \x20       contains: \"feodo: fetching https://feodotracker.abuse.ch/downloads/ipblocklist_recommended.txt: \"\n\
@@ -174,8 +204,8 @@ fn feodo_tests() -> String {
          \x20   steps:\n\
          \x20     - timeout: 120s\n\
          \x20       command: [/usr/bin/sh, -c, \"{FETCHED}; sed -i -e 's/^entries .*/entries 4000/' -e \
-         '/^tag /d' -e '/^modified /d' {KEPT} && {FETCH}; sed -i \
-         's/^entries 4000$/entries 1/' {KEPT}; dig +time=3 +tries=1 {listed} | \
+         '/^tag /d' -e '/^modified /d' {KEPT} && {fetch}; f=$?; sed -i \
+         's/^entries 4000$/entries 1/' {KEPT}; [ $f = 0 ] && dig +time=3 +tries=1 {listed} | \
          grep -q 'status: NXDOMAIN'\"]\n\
          \x20     - journal: atomos-feeds.service\n\
          \x20       contains: \"feodo: what was fetched is refused: 1 entries where the version kept has \
@@ -189,11 +219,12 @@ fn feodo_tests() -> String {
          \x20     - timeout: 180s\n\
          \x20       command: [/usr/bin/sh, -c, \"{FETCHED}; cp /etc/hosts /run/hosts.passed && echo '{address} \
          ptbtime1.ptb.de' >> /run/hosts.passed && mount --bind /run/hosts.passed /etc/hosts && \
-         sed -i -e '/^tag /d' -e '/^modified /d' {KEPT} && {FETCH}; umount /etc/hosts; rm -f \
-         /run/hosts.passed; dig +time=3 +tries=1 ptbtime1.ptb.de | grep -q 'status: NOERROR' \
+         sed -i -e '/^tag /d' -e '/^modified /d' {KEPT} && {fetch}; f=$?; umount /etc/hosts; \
+         rm -f /run/hosts.passed; [ $f = 0 ] && dig +time=3 +tries=1 ptbtime1.ptb.de | \
+         grep -q 'status: NOERROR' \
          && n=0 && while nft get element inet atomos blocked.feodo '{{ {address} }}' >/dev/null \
          2>&1; do n=$((n + 1)); [ $n -lt 60 ] || break; sleep 1; done && [ $n -lt 60 ]; r=$?; sed \
-         -i -e '/^tag /d' -e '/^modified /d' {KEPT}; {FETCH}; n=0; \
+         -i -e '/^tag /d' -e '/^modified /d' {KEPT}; {fetch} || r=1; n=0; \
          until nft get element inet atomos blocked.feodo '{{ {address} }}' >/dev/null 2>&1; do \
          n=$((n + 1)); [ $n -lt 60 ] || break; sleep 1; done; exit $r\"]\n\
          \x20     - journal: atomos-feeds.service\n\
@@ -206,6 +237,7 @@ fn feodo_tests() -> String {
 /// fetch of DROP keeping it, and the ruleset loading the floor in time.
 fn firewall_tests() -> String {
     let address = std::net::Ipv4Addr::from(atomos_config::expectations::world::LISTED.1);
+    let (fetch, fill) = (fetch(), fill());
     format!(
         "\x20 # The world's DROP list, the listed address a network of its: in the\n\
          \x20 # firewall's set, beside the canary, and Feodo Tracker's too.\n\
@@ -221,8 +253,8 @@ fn firewall_tests() -> String {
          \x20     - timeout: 120s\n\
          \x20       command: [/usr/bin/sh, -c, \"{LOADED}; a=$(getent ahostsv4 www.spamhaus.org | head -n \
          1 | cut -d ' ' -f 1) && sed -i \\\"s/^fetched .*/fetched $(($(date +%s) - 86500))/\\\" \
-         {DROP_KEPT} && ip rule add to $a unreachable priority 1 && {FETCH}; ip rule del to $a \
-         unreachable priority 1; {FILL}; nft get element inet atomos \
+         {DROP_KEPT} && ip rule add to $a unreachable priority 1 && {fetch}; f=$?; ip rule del \
+         to $a unreachable priority 1; {fill} && [ $f = 0 ] && nft get element inet atomos \
          blocked.drop '{{ {address} }}'\"]\n\
          \x20     - journal: atomos-feeds.service\n\
          \x20       contains: \"drop: fetching https://www.spamhaus.org/drop/drop.txt: \"\n\
@@ -251,6 +283,7 @@ fn collection_tests() -> String {
         .strip_prefix("https://")
         .and_then(|rest| rest.split('/').next())
         .unwrap_or_default();
+    let fetch = fetch();
     format!(
         "\x20 # The name the organisation's TAXII 2.1 collection lists: refused,\n\
          \x20 # NXDOMAIN, and the refusal logged under the collection's word.\n\
@@ -267,9 +300,9 @@ fn collection_tests() -> String {
          \x20   steps:\n\
          \x20     - timeout: 120s\n\
          \x20       command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; a=$(getent ahostsv4 {host} | head -n \
-         1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && {FETCH}; ip rule \
-         del to $a unreachable priority 1; dig +time=3 +tries=1 {collected} | grep -q 'status: \
-         NXDOMAIN'\"]\n\
+         1 | cut -d ' ' -f 1) && ip rule add to $a unreachable priority 1 && {fetch}; f=$?; ip \
+         rule del to $a unreachable priority 1; [ $f = 0 ] && dig +time=3 +tries=1 {collected} | \
+         grep -q 'status: NXDOMAIN'\"]\n\
          \x20     - journal: atomos-feeds.service\n\
          \x20       contains: \"collection: fetching {COLLECTION_URL}: \"\n\
          \x20 # The collection's kept version said to be large: the world's two\n\
@@ -279,8 +312,9 @@ fn collection_tests() -> String {
          \x20   steps:\n\
          \x20     - timeout: 120s\n\
          \x20       command: [/usr/bin/sh, -c, \"{COLLECTED_YET}; sed -i 's/^entries .*/entries 4000/' \
-         {COLLECTION_KEPT} && {FETCH}; sed -i 's/^entries 4000$/entries 2/' {COLLECTION_KEPT}; \
-         dig +time=3 +tries=1 {collected} | grep -q 'status: NXDOMAIN'\"]\n\
+         {COLLECTION_KEPT} && {fetch}; f=$?; sed -i 's/^entries 4000$/entries 2/' \
+         {COLLECTION_KEPT}; [ $f = 0 ] && dig +time=3 +tries=1 {collected} | grep -q 'status: \
+         NXDOMAIN'\"]\n\
          \x20     - journal: atomos-feeds.service\n\
          \x20       contains: \"collection: what was fetched is refused: 2 entries where the version \
          kept has 4000: half or more vanished at once\"\n"
