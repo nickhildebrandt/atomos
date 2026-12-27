@@ -15,7 +15,7 @@
 use std::cell::{Cell, RefCell};
 use std::io::Read as _;
 use std::path::Path;
-use std::process::{Child, ChildStderr, Command, Stdio};
+use std::process::{Child, ChildStderr, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -238,7 +238,7 @@ impl Service {
     pub fn started(
         program: &Path,
         identifier: &str,
-        prepared: impl FnOnce(&mut Command),
+        prepared: impl FnOnce(&mut atomos_testkit::run::Command),
     ) -> Result<Self, Unserved> {
         Self::started_with(program, &[APP_SERVICE_OPTION], identifier, prepared)
     }
@@ -254,7 +254,7 @@ impl Service {
         program: &Path,
         arguments: &[&str],
         identifier: &str,
-        prepared: impl FnOnce(&mut Command),
+        prepared: impl FnOnce(&mut atomos_testkit::run::Command),
     ) -> Result<Self, Unserved> {
         let bus = Bus::start("search-service");
         let mut command = atomos_testkit::run::command(program);
@@ -385,9 +385,11 @@ impl Service {
         self.exit()
     }
 
-    /// How it ended, once its standard error closed.
+    /// How it ended, once its standard error closed: reaped within an
+    /// answer's time, as a program whose stream closed is ending.
     fn exit(&mut self) -> Result<Ended, Unserved> {
-        let status = self.running.wait().map_err(Unserved::Waited)?;
+        let status = atomos_testkit::run::reaped(&mut self.running, Timeout::Answer)
+            .map_err(Unserved::Waited)?;
         Ok(Ended {
             exit: status.code(),
             said: self.said.text(),
@@ -454,10 +456,10 @@ impl Service {
 
 impl Drop for Service {
     fn drop(&mut self) {
-        // Ended and waited for already where the test passed, which the
-        // kill and the wait change nothing of; killed where it failed first.
-        let _ = self.running.kill();
-        let _ = self.running.wait();
+        // Ended and reaped already where the test passed, which stopping
+        // changes nothing of; killed with its group and reaped where it
+        // failed first.
+        atomos_testkit::run::stopped(&mut self.running);
     }
 }
 

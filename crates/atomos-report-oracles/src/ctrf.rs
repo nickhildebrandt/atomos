@@ -9,7 +9,7 @@
 //! The schema is JSON Schema, and the one checker of JSON Schema atomos has,
 //! `atomos-cyclonedx`'s, takes the keywords CycloneDX uses and refuses every
 //! other (decision 0119): so the schema is written out here as `Shape`s,
-//! and held to CTRF's own examples (`tests/fixtures/ctrf/`).
+//! and held to CTRF's own examples (`data/ctrf/`).
 
 use serde_json::Value;
 
@@ -400,7 +400,7 @@ mod tests {
 
     /// The fixtures' directory: CTRF 0.4.0's own examples.
     fn fixtures() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ctrf")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("data/ctrf")
     }
 
     /// A fixture, read as JSON.
