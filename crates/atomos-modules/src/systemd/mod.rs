@@ -96,6 +96,7 @@ pub use profile::TRACE_FORM;
 pub(crate) use profile::{beside as profile_beside, loader_beside as profile_loader_beside};
 pub use sealing::{
     EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TPM_TOOLS_DEVICE, TpmRole, hold_the_pcr_barrier,
+    tpm_stack, using_the_tpm,
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
