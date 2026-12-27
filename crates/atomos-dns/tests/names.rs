@@ -286,3 +286,178 @@ fn a_host_name_s_label_ends_at_63_characters_and_the_name_at_253() {
         Err(Error::new(name::LONGEST_HOST, Fault::NameTooLong))
     );
 }
+
+/// A host name as a configuration gives it, in lower case: [`name::host`]'s
+/// refusals first, wherever an upper-case letter stands, then
+/// [`Fault::UpperCase`] at the first upper-case letter's byte. The table
+/// where cases from other crates' copies of the rule are added. Technique:
+/// equivalence classes -- lower case, an upper-case letter first, last and
+/// in a later label, and each of `host()`'s refusals beside an upper-case
+/// letter before it. Oracle: RFC 1123 section 2.1 for the host name, and
+/// the crate's own rule that a configuration's name has one spelling.
+#[test]
+fn a_lower_case_host_name_is_refused_at_its_first_upper_case_letter() {
+    for taken in ["printer", "printer-2.lan", "9printer.example", "a.b"] {
+        let read = name::lower_case_host(taken).expect(taken);
+        assert_eq!(read.to_string(), taken);
+    }
+    let label = "A".repeat(LONGEST_LABEL);
+    let longer = format!("{label}.{label}.{label}.{}", "b".repeat(62));
+    for (refused, at, fault) in [
+        ("Printer.lan", 0, Fault::UpperCase),
+        ("printer.LAN", 8, Fault::UpperCase),
+        ("printer-2.laN", 12, Fault::UpperCase),
+        ("", 0, Fault::EmptyLabel),
+        ("Printer..lan", 8, Fault::EmptyLabel),
+        ("Printer_2", 7, Fault::HostCharacter),
+        ("Printer-", 7, Fault::HyphenAtLabelEdge),
+        (longer.as_str(), name::LONGEST_HOST, Fault::NameTooLong),
+    ] {
+        assert_eq!(
+            name::lower_case_host(refused),
+            Err(Error::new(at, fault)),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(
+        Error::new(8, Fault::UpperCase).to_string(),
+        "an upper-case letter in a name written in lower case at byte 8"
+    );
+}
+
+/// A lower-case host label: a host label ([`name::is_host_label`]) with no
+/// upper-case letter. The table where cases from other crates' copies of
+/// the rule are added. Technique: equivalence classes and boundary values
+/// -- 63 bytes and 64, an upper-case letter first and last, each of a host
+/// label's refusals. Oracle: RFC 1123 section 2.1's label, RFC 1035
+/// section 2.3.4's 63 octets.
+#[test]
+fn a_lower_case_host_label_is_a_host_label_with_no_upper_case_letter() {
+    let longest = vec![b'a'; LONGEST_LABEL];
+    for taken in [
+        &b"printer"[..],
+        b"printer-2",
+        b"9",
+        b"a",
+        longest.as_slice(),
+    ] {
+        assert!(
+            name::is_lower_case_host_label(taken),
+            "{:?}",
+            String::from_utf8_lossy(taken)
+        );
+    }
+    let longer = vec![b'a'; LONGEST_LABEL + 1];
+    for refused in [
+        &b"Printer"[..],
+        b"printeR",
+        b"",
+        b"-a",
+        b"a-",
+        b"a_b",
+        b"a.b",
+        "\u{e4}".as_bytes(),
+        longer.as_slice(),
+    ] {
+        assert!(
+            !name::is_lower_case_host_label(refused),
+            "{:?}",
+            String::from_utf8_lossy(refused)
+        );
+    }
+}
+
+/// A name of the project's ([`name::is_name`]): one lower-case host label
+/// whose first character is a letter, at most `longest` characters and
+/// never more than 63. The table where cases from other crates' copies of
+/// the rule are added. Technique: boundary values -- `longest` characters
+/// taken and one more refused, for several `longest`; 63 and 64 under a
+/// `longest` above 63 -- and equivalence classes of the first and the last
+/// character: a letter, a digit, a hyphen. Oracle: RFC 1123 section 2.1's
+/// label (a hyphen never at its edge), RFC 1035 section 2.3.4's 63 octets,
+/// and the rule's own text: a letter first.
+#[test]
+fn a_project_name_is_one_lower_case_host_label_that_begins_with_a_letter() {
+    for longest in [1, 8, 32, LONGEST_LABEL] {
+        let at = "a".repeat(longest);
+        assert!(name::is_name(&at, longest), "{longest}");
+        assert!(!name::is_name(&format!("{at}a"), longest), "{longest}");
+    }
+    for longest in [LONGEST_LABEL + 1, 100, usize::MAX] {
+        assert!(name::is_name(&"a".repeat(LONGEST_LABEL), longest));
+        assert!(!name::is_name(&"a".repeat(LONGEST_LABEL + 1), longest));
+    }
+    assert!(!name::is_name("a", 0));
+    let longest = "a".repeat(LONGEST_LABEL);
+    for taken in [
+        "a",
+        "ab",
+        "a1",
+        "a-b",
+        "a-1",
+        "printer-2",
+        "z9",
+        "lan",
+        "gw-berlin",
+        "app2",
+        "x-1-y",
+        "wan",
+        "wan-1",
+        "nick-2",
+        longest.as_str(),
+    ] {
+        assert!(name::is_name(taken, LONGEST_LABEL), "{taken:?}");
+    }
+    let longer = "a".repeat(LONGEST_LABEL + 1);
+    for refused in [
+        "",
+        "1a",
+        "-a",
+        "a-",
+        "Aa",
+        "aB",
+        "a_b",
+        "a.b",
+        "a b",
+        "\u{e4}b",
+        "Lan",
+        "Wan",
+        "Nick",
+        "1lan",
+        "1wan",
+        "-lan",
+        "_wan",
+        "lan-",
+        "wan-",
+        "lan_2",
+        "guest_2",
+        "l.an",
+        "wan.1",
+        "l\u{e4}den",
+        "w\u{e4}n",
+        "wan 1",
+        "anna,ben",
+        longer.as_str(),
+    ] {
+        assert!(!name::is_name(refused, LONGEST_LABEL), "{refused:?}");
+    }
+    assert!(!name::is_name("sixteen-letters1", 15));
+}
+
+/// A name normalised is its text in lower case without a final dot, one
+/// spelling for every case it is written in; the root `.`. Technique:
+/// equivalence classes -- mixed case with and without a final dot, a host
+/// name's text, an escaped dot, the root. Oracle: RFC 4343 section 3 (ASCII
+/// letters alone fold) and RFC 1035 section 5.1's text, which the crate's
+/// `Display` writes.
+#[test]
+fn a_name_normalised_is_its_text_in_lower_case_without_a_final_dot() {
+    assert_eq!(name("Printer.LAN.").normalised(), "printer.lan");
+    assert_eq!(name("Printer.LAN").normalised(), "printer.lan");
+    assert_eq!(
+        name::host("Printer.LAN").expect("a host name").normalised(),
+        "printer.lan"
+    );
+    assert_eq!(Name::root().normalised(), ".");
+    assert_eq!(name(r"A\.B.Example").normalised(), r"a\.b.example");
+}
