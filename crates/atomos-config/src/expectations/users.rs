@@ -23,7 +23,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
 
     for user in users {
         let name = &user.name.value;
-        let origin = Origin::declared("users.name", user.name.defined.line());
+        let origin = Origin::placed("users.name", &user.name);
 
         out.push(Expectation {
             breaker: accounts(&removed(name)),
@@ -55,9 +55,9 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
             id: format!("users:shell/{name}"),
             level: Level::Two,
             origin: if user.is_a_service() {
-                Origin::declared("users.service", user.service.defined.line())
+                Origin::placed("users.service", &user.service)
             } else {
-                Origin::written("users.shell", user.shell.as_ref().map(|s| s.defined.line()))
+                Origin::written("users.shell", user.shell.as_ref().map(crate::schema::at))
             },
             check: Check::CommandOutputContains {
                 argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
@@ -70,7 +70,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // things the marker decides are worth nothing if one of them was quietly
         // not applied.
         if user.is_a_service() {
-            let origin = Origin::declared("users.service", user.service.defined.line());
+            let origin = Origin::placed("users.service", &user.service);
             out.push(Expectation {
                 breaker: accounts(&with_field(name, 3, "4242")),
                 id: format!("users:service_id/{name}"),
@@ -141,7 +141,7 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
             breaker: accounts(&without_member(name, &group.value)),
             id: format!("users:group/{name}/{}", group.value),
             level: Level::Three,
-            origin: Origin::declared("users.groups", group.defined.line()),
+            origin: Origin::placed("users.groups", group),
             check: Check::CommandSucceeds {
                 argv: shell(&format!(
                     "groups=$(runuser -u {name} -- id -nG) && printf '%s\\n' $groups \\
