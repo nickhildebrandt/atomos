@@ -153,6 +153,14 @@ pub enum Error {
         /// The message, as a person finds it.
         message: String,
     },
+    /// A list of messages names one twice.
+    #[error("{origin}: {message} is listed twice; list each message once")]
+    Repeated {
+        /// The source.
+        origin: String,
+        /// The message, as a person finds it.
+        message: String,
+    },
     /// A row of the list of untranslated messages has not three columns.
     #[error("{path} line {line}: a row has three columns, context, identifier and why")]
     Columns {
