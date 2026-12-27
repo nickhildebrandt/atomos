@@ -914,21 +914,6 @@ fn offered(print: Print) -> Option<&'static str> {
     }
 }
 
-/// The keys of the recovery key's block, in the order the reference writes
-/// them.
-const BLOCK: [&str; 6] = ["key", "created", "scope", "made", "used", "rotated"];
-
-/// The keys of a use of the recovery key, in the order the reference writes
-/// them.
-const USE: [&str; 6] = [
-    "on",
-    "admitted",
-    "fingerprint",
-    "admission",
-    "signature",
-    "confirmed",
-];
-
 /// The recovery key's block, said where `document` has none.
 fn block(document: &atomos_config::edit::Document) -> Result<At, Error> {
     let block = At::root().key("recovery");
@@ -947,24 +932,29 @@ fn vouching(by: &str, signature: &str) -> Value {
     ])
 }
 
-/// `source` with a `recovery:` block at its end, for `record`, vouched for
-/// by `by` with `signature`.
+/// `source` with a `recovery:` block at its canonical place, for `record`,
+/// vouched for by `by` with `signature`.
 ///
 /// # Errors
 ///
 /// A file the editor does not edit, or one with a recovery key.
 fn with_block(source: &str, record: &Recovery, by: &str, signature: &str) -> Result<String, Error> {
     let mut document = document(source)?;
-    document.apply(&Operation::Insert {
-        path: At::root(),
-        key: "recovery".to_owned(),
-        value: Value::mapping(vec![
+    let (placement, value) = super::canonical(
+        &At::root(),
+        "recovery",
+        Value::mapping(vec![
             ("key", Value::text(&record.key.to_string())),
             ("created", Value::plain(&record.created.to_string())),
             ("scope", Value::text(&record.scope)),
             ("made", vouching(by, signature)),
         ]),
-        placement: atomos_config::edit::Placement::Last,
+    );
+    document.apply(&Operation::Insert {
+        path: At::root(),
+        key: "recovery".to_owned(),
+        value,
+        placement,
     })?;
     Ok(document.into_text())
 }
@@ -1058,7 +1048,6 @@ fn confirmed_in(
                 ("signature", armoured(signature)),
             ]),
         ),
-        &USE,
     )?;
     Ok(document.into_text())
 }
@@ -1182,7 +1171,7 @@ fn vouched_in(
     signature: &str,
 ) -> Result<(), Error> {
     let block = block(document)?;
-    put(document, &block, ("made", vouching(by, signature)), &BLOCK)
+    put(document, &block, ("made", vouching(by, signature)))
 }
 
 /// `source` with `used`, signed by the recovery key with `signature`, at the
@@ -1201,7 +1190,7 @@ fn used_in(source: &str, used: &RecoveryUse, signature: &str) -> Result<String, 
         ("admission", Value::text(&used.admission)),
         ("signature", armoured(signature)),
     ]);
-    appended(&mut document, &block, ("used", item), &BLOCK)?;
+    appended(&mut document, &block, ("used", item))?;
     Ok(document.into_text())
 }
 
@@ -1249,7 +1238,7 @@ fn rotated_in(
         ("by", Value::text(by)),
         ("signature", armoured(linked)),
     ]);
-    appended(&mut document, &block, ("rotated", item), &BLOCK)?;
+    appended(&mut document, &block, ("rotated", item))?;
     vouched_in(&mut document, by, signature)?;
     Ok(document.into_text())
 }
