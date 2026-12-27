@@ -19,6 +19,7 @@
 //! plane, who administers it -- each in a module of its own.
 
 pub mod administration;
+mod allowances;
 mod assemble;
 mod backups;
 mod check;
@@ -38,7 +39,7 @@ use crate::error::{Error, Location};
 
 pub(crate) use assemble::scale;
 pub use assemble::{
-    FromTheProject, alone, alone_s, alone_with, assemble_every, lone, written_in_the_project,
+    FromTheProject, alone, alone_s, alone_with, assemble_every, lone,
 };
 pub use check::one_provider_each;
 pub(crate) use cluster::unwritten as cluster_network_unwritten;
