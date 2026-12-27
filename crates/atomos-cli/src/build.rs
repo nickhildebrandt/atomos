@@ -1516,10 +1516,20 @@ mod tests {
         route.plan();
         let leg = super::Leg::from(&route, first);
         leg.began(0);
-        leg.ended(0, Ended::Ran);
+        leg.ended(
+            0,
+            Ended::Ran {
+                key: "a step".to_owned(),
+            },
+        );
         leg.began(1);
         leg.began(2);
-        leg.ended(1, Ended::FromTheCache);
+        leg.ended(
+            1,
+            Ended::FromTheCache {
+                key: "a step".to_owned(),
+            },
+        );
         assert_eq!(*leg.running(), [2]);
         leg.failed();
         assert!(leg.running().is_empty());
