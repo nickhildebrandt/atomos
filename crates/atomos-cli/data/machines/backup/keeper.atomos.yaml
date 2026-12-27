@@ -6,6 +6,9 @@
 # test, beside `files` as when tested itself.
 
 target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share
 
 networks:
   - network: lab
@@ -13,20 +16,14 @@ networks:
     socket: pci-0000:00:10.0
     tagged: false
 
-pools:
-  - name: backups
-    capacity: 2GiB
-    disks: 1
-    holds: [backups]
-
 vault:
   unlock: passphrase
 
-# Versions an administrator pushes reach it from the network it is
-# administered on: nobody's network here is the project's own, so none
-# is derived (decision 0098).
-updates:
-  reachable_from: [lab]
+pools:
+  - name: backups
+    disks: 1
+    capacity: 2GiB
+    holds: [backups]
 
 acknowledge:
   - warning: pool-without-integrity
@@ -36,6 +33,9 @@ acknowledge:
   - warning: backups-held-once
     digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0
     because: a test's hub, whose backups are thrown away with it
-keyboard: us  # the console's layout, for a passphrase typed at boot
-locale: C.UTF-8  # messages and formats; a person's language where people use it
-file_cache: 50%  # of the memory left once what the machine runs has its share
+
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [lab]

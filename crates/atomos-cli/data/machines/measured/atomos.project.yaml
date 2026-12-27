@@ -3,6 +3,10 @@
 
 name: measured
 
+organisation: Example Bench
+title: The machine a coverage run measures
+language: en
+
 sites:
   - name: lab
     timezone: UTC  # the machines' clocks: the zone they stand in
@@ -12,14 +16,10 @@ networks:
   - name: lan
     internet: none
 
-retention:
-  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
-
 machines:
   - name: measured
     instances: one
-plane: measured  # where the atomos Management Plane runs, whole
 
-organisation: Example Bench
-title: The machine a coverage run measures
-language: en
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+plane: measured  # where the atomos Management Plane runs, whole

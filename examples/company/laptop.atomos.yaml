@@ -7,6 +7,10 @@
 
 description: An engineer's laptop at the head office
 
+# No browser of Debian's: the one atomos offers is Chromium, which an image
+# with the atomos Desktop carries and whose recipe roadmap M24.24 writes.
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+
 keyboard: de  # the console's layout, until the installer offers the project's
 locale: de_DE.UTF-8  # messages and formats, until the installer offers the project's
 sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
@@ -21,7 +25,3 @@ networks:
     tagged: false
 
 hardware: [intel_graphics, audio]
-
-# No browser of Debian's: the one atomos offers is Chromium, which an image
-# with the atomos Desktop carries and whose recipe roadmap M24.24 writes.
-target: installation  # installed on the machine's own disks; vm for a virtual machine

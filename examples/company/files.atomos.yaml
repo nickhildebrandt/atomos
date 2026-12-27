@@ -2,15 +2,13 @@
 # address on the head office's network is written, so the gateway answers
 # its name as that address.
 
-acknowledge:
-  - warning: data-without-backup
-    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
-    because: the company has no machine that holds backups yet; the shares are mirrored on two disks
-
 description: File server of Meridian Instruments
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
 
 keyboard: de  # the console's layout, until the installer offers the project's
 locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share
 
 networks:
   - network: berlin-office
@@ -24,5 +22,7 @@ pools:
       - name: srv
         path: /srv
 
-target: installation  # installed on the machine's own disks; vm for a virtual machine
-file_cache: 50%  # of the memory left once what the machine runs has its share
+acknowledge:
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the company has no machine that holds backups yet; the shares are mirrored on two disks

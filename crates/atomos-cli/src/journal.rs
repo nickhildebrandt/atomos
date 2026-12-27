@@ -41,10 +41,11 @@ use crate::command_line::arguments::Journals;
 use crate::reading::{self, Place};
 use crate::scan::INCOMPLETE;
 
-/// What `atomos journal verify` exits with where what it verified does not
-/// hold: the exit table's code of a signature or seal that does not verify
-/// (`docs/cli/standard.md`, CLI-050), apart from a fault of atomos's (1).
-pub(crate) const DOES_NOT_HOLD: u8 = 4;
+// What `atomos journal verify` exits with where what it verified does not
+// hold: the exit table's code of a signature or seal that does not verify
+// (`docs/cli/standard.md`, CLI-050), apart from a fault of atomos's (1) --
+// the one exit 4, declared once in atomos-output.
+pub(crate) use atomos_output::DOES_NOT_HOLD;
 
 /// What `atomos journal verify` says of one thing it was asked to verify:
 /// the command's one verdict, its exit the worst of its parts' -- the

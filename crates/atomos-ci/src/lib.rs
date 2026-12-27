@@ -141,6 +141,7 @@ pub mod binding;
 pub mod bless;
 pub mod budgets;
 pub mod candidate;
+pub mod canonical;
 pub mod commits;
 pub mod conservation;
 pub mod continuous;
