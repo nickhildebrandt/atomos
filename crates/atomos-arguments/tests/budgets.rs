@@ -77,6 +77,10 @@ fn per_reading(line: &[std::ffi::OsString], times: u32) -> (Duration, &'static s
 /// with its argument attached, a long name's prefix, `=`, a choice, a
 /// number, an optional operand and a required one). Oracle: the budget.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn a_command_line_is_read_within_its_budget() {
     let line = words(&[
         "-v",
