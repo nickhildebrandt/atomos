@@ -15,6 +15,7 @@ use atomos_config::expectations::{Breaker, Check, Stopped, derive};
 use atomos_config::threats::{Allowed, Layer, Rule, of};
 use atomos_feeds::feed::Feed;
 
+use common::places::written;
 use common::projects::{alone, machine, named, on};
 use common::refusals::expect_invalid_on;
 
@@ -260,19 +261,19 @@ fn a_name_a_test_asks_is_no_need_of_the_machine_s_and_not_passed() {
 #[test]
 fn abuse_ch_s_key_is_a_reference_to_the_vault_and_never_the_key() {
     // A secret is a reference, refused written as itself (the rulebook,
-    // "Secrets"), and the refusal does not quote it.
-    let Err(Error::Invalid(written)) = of_the_club(
-        "threats:\n  - feed: urlhaus\n    key: the-key-itself-written-here\n",
-        "passphrase",
-        "",
-    ) else {
-        panic!("a key written as itself, taken");
-    };
-    assert_eq!(written.field, "threats.key");
-    assert!(
-        !written.found.contains("the-key-itself"),
-        "{}",
-        written.found
+    // "Secrets") as the project's file is read, and the refusal does not
+    // quote it.
+    let (path, at) = common::refusals::expect_secret_refused(
+        of_the_club(
+            "threats:\n  - feed: urlhaus\n    key: the-key-itself-written-here\n",
+            "passphrase",
+            "",
+        ),
+        "the-key-itself-written-here",
+    );
+    assert_eq!(
+        (path.as_str(), at.column),
+        (atomos_config::project::FILE, 10)
     );
 }
 
@@ -343,6 +344,16 @@ fn an_allowance_is_read_with_its_reason_and_its_clients() {
     assert!(allowed[1].everywhere());
     // Its line in the project's file: after OFFICE's seven, and `allowances`.
     assert_eq!(allowed[0].at.line, 9);
+    // Each value where it is written, for the claim of it to be said there.
+    assert_eq!(
+        (allowed[0].because_at.line, allowed[0].because_at.column),
+        (10, 14)
+    );
+    assert_eq!(
+        allowed[0].networks_at.map(|at| (at.line, at.column)),
+        Some((11, 16))
+    );
+    assert_eq!(allowed[1].networks_at, None);
 }
 
 /// The protection of a club's router that takes every feed and lets
@@ -552,14 +563,13 @@ fn a_project_s_allowance_holds_on_its_machines_for_the_networks_they_serve() {
     // One for the clients of each network, one naming none, and one for
     // `ap` alone -- its own lookups, as a machine's own allowance was
     // before the allowances had their one home in the project.
-    let machines = routers_allowing(
-        "  - name: lan.example.net\n    because: the printers' vendor\n    networks: [lan]\n  \
-         - name: guests.example.net\n    because: the guests' portal\n    networks: \
-         [guests]\n  - name: every.example.net\n    because: the office's calendar\n  - \
-         name: own.example.net\n    because: the access point's firmware\n    machines: \
-         [ap]\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let entries = "  - name: lan.example.net\n    because: the printers' vendor\n    networks: \
+                   [lan]\n  - name: guests.example.net\n    because: the guests' portal\n    \
+                   networks: [guests]\n  - name: every.example.net\n    because: the \
+                   office's calendar\n  - name: own.example.net\n    because: the access \
+                   point's firmware\n    machines: [ap]\n";
+    let machines =
+        routers_allowing(entries).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let pair = |name: &str, networks: &[&str]| {
         (
             name.to_owned(),
@@ -590,14 +600,25 @@ fn a_project_s_allowance_holds_on_its_machines_for_the_networks_they_serve() {
         derive(named(&machines, machine))
             .into_iter()
             .filter(|claim| claim.id.starts_with("dns:threats/allows/own.example.net"))
-            .map(|claim| (claim.id, claim.origin.field))
+            .map(|claim| (claim.id, claim.origin.to_string()))
             .collect()
     };
+    // Said at the machine the list names first, in the project's file.
+    let project = two_routers(entries);
+    let (line, written) = project
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.ends_with("machines: [ap]"))
+        .expect("the narrowing");
+    let column = written.find("ap]").expect("its machine") + 1;
     assert_eq!(
         claimed("gw"),
         [(
             "dns:threats/allows/own.example.net/not-here".to_owned(),
-            "allowances.machines".to_owned()
+            format!(
+                "atomos.project.yaml: allowances.machines:{}:{column}",
+                line + 1
+            )
         )]
     );
     assert!(
@@ -883,7 +904,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
             Stopped::units(["atomos-feeds-load.path"]).then(": > '/run/atomos-feeds/changed'")
         )
     );
-    assert_eq!(taken.origin.field, "dns");
+    assert_eq!(taken.origin.field(), "dns");
     // The fetcher's backoff, as systemd loaded its unit, and broken by a
     // drop-in that takes its status away.
     let retried = claims
@@ -921,7 +942,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
     ] {
         assert!(argv[2].contains(said), "{said} in {}", argv[2]);
     }
-    assert_eq!(canary.origin.field, "threats");
+    assert_eq!(canary.origin.field(), "threats");
     let allowed = claims
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net")
@@ -944,9 +965,9 @@ fn each_allowance_is_claimed_written_with_its_reason_and_for_its_clients() {
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net/because")
         .expect("claimed");
-    assert_eq!(because.origin.field, "allowances.because");
+    assert_eq!(because.origin.field(), "allowances.because");
     // Said at its line of the project's file, the allowances' one home.
-    assert!(because.origin.in_project, "{because:?}");
+    assert!(because.origin.in_project(), "{because:?}");
     // Scoped: the zone held to its clients' tags.
     let scoped = derive(&router_allowing(
         "  - name: files.example.net\n    because: the   firmware\n    networks: [lan]\n",
@@ -955,7 +976,7 @@ fn each_allowance_is_claimed_written_with_its_reason_and_for_its_clients() {
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net/for")
         .expect("claimed");
-    assert_eq!(held.origin.field, "allowances.networks");
+    assert_eq!(held.origin.field(), "allowances.networks");
     assert_eq!(
         held.check,
         Check::FileContains {
@@ -975,7 +996,7 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
         .find(|claim| claim.id == "dns:threats/urlhaus")
         .expect("claimed");
     assert_eq!(
-        (keyed.origin.field.as_str(), keyed.origin.line),
+        (keyed.origin.field(), keyed.origin.line()),
         ("threats", Some(4))
     );
     // Told the fetcher from its entry in the project's `threats`: a keyed
@@ -985,7 +1006,7 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
         .find(|claim| claim.id == "dns:threats/fetched/threatfox")
         .expect("claimed");
     assert_eq!(
-        (told.origin.field.as_str(), told.origin.line),
+        (told.origin.field(), told.origin.line()),
         ("threats.key", Some(9))
     );
     let free = club
@@ -993,7 +1014,7 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
         .find(|claim| claim.id == "dns:threats/fetched/feodo")
         .expect("claimed");
     assert_eq!(
-        (free.origin.field.as_str(), free.origin.line),
+        (free.origin.field(), free.origin.line()),
         ("threats.feed", Some(4))
     );
     assert_eq!(
@@ -1191,8 +1212,8 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
             .collect::<Vec<_>>(),
         ["dns:threats/off"]
     );
-    assert_eq!(claims[0].origin.field, "threats");
-    assert_eq!(claims[0].origin.line, Some(4));
+    assert_eq!(claims[0].origin.field(), "threats");
+    assert_eq!(claims[0].origin.line(), Some(4));
     let Check::CommandSucceeds { argv } = &claims[0].check else {
         panic!("{:?}", claims[0].check);
     };
@@ -1534,15 +1555,22 @@ fn the_organisation_s_collection_is_taken_where_the_project_declares_it() {
         .iter()
         .find(|claim| claim.id == "dns:threats/fetched/collection")
         .expect("claimed");
-    // At the line of the project that names the collection's URL.
-    let located = club_project(COLLECTING)
-        .lines()
-        .position(|line| line.starts_with("  - collection: "))
-        .and_then(|index| u64::try_from(index + 1).ok());
-    assert!(located.is_some());
+    // At the collection's URL, where the project names it.
     assert_eq!(
-        (told.origin.field.as_str(), told.origin.line),
-        ("threats.collection", located)
+        (
+            told.origin.field(),
+            told.origin.place(),
+            told.origin.in_project()
+        ),
+        (
+            "threats.collection",
+            Some(written(
+                &club_project(COLLECTING),
+                "collection:",
+                "https://"
+            )),
+            true
+        )
     );
 }
 

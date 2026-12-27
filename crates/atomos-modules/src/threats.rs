@@ -993,6 +993,9 @@ mod tests {
                         .collect(),
                     machines: Vec::new(),
                     at: Location { line: 1, column: 1 },
+                    because_at: Location { line: 2, column: 1 },
+                    networks_at: (!networks.is_empty()).then_some(Location { line: 3, column: 1 }),
+                    machines_at: None,
                 })
                 .collect(),
             feeds: FEEDS
