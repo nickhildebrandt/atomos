@@ -372,6 +372,7 @@ space of the identifiers here.
 | [`own-administrator-key-expiring`](own-administrator-key-expiring.md) | security | Your own administrator key expires within a month, or has expired | operational | -- |
 | [`recovery-key-used`](recovery-key-used.md) | security | The recovery key was used, and no other administrator has confirmed it | operational | -- |
 | [`ssh-host-certificate-ending`](ssh-host-certificate-ending.md) | security | A machine's SSH host certificate ends within two months, or it ships none | operational | -- |
+| [`vault-not-opened`](vault-not-opened.md) | security | The machine's vault did not open: it runs without its secrets | operational | -- |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | held until acknowledged | -- |
 | [`updates-by-stick-alone`](updates-by-stick-alone.md) | security | Versions reach the machine by an installer stick alone | held until acknowledged | -- |
 | [`brake-evidence-without-end`](brake-evidence-without-end.md) | security | The velocity brake's evidence is kept without end, as nothing sets the clock | held until acknowledged | -- |
