@@ -159,7 +159,8 @@ atomos-backup-moment = { path = "../crates/atomos-backup-moment" }
 # The backup's lines, besides: a request to its endpoint, the list it
 # answers, the scope a key forces, a resume token and a restore order
 # (`read_backup_request`, `read_backup_list`, `read_backup_scope`,
-# `read_resume_token`, `read_restore_order`).
+# `read_resume_token`, `read_restore_order`); and a claim's origin
+# (`read_origin`).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 # A helper's list of the system calls it may make (`read_system_calls`).
 atomos-confinement = { path = "../crates/atomos-confinement" }
@@ -1884,6 +1885,10 @@ path = "targets/read_answer_line.rs"
 [[bin]]
 name = "read_transcript"
 path = "targets/read_transcript.rs"
+
+[[bin]]
+name = "read_origin"
+path = "targets/read_origin.rs"
 
 [[bin]]
 name = "read_coverage_answer"

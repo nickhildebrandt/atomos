@@ -46,12 +46,7 @@ impl Written {
         field: &str,
         location: &atomos_config::error::Location,
     ) -> Self {
-        let there = atomos_config::project::written_in_the_project(
-            config,
-            field,
-            location.line,
-            Some(location.column),
-        );
+        let there = config.written_in_the_project(field, *location);
         Self {
             in_project: there.is_some(),
             field: there.unwrap_or_else(|| field.to_owned()),
@@ -62,9 +57,9 @@ impl Written {
     /// Where a claim comes from.
     pub(crate) fn of(origin: &Origin) -> Self {
         Self {
-            field: origin.field.clone(),
-            line: origin.line,
-            in_project: origin.in_project,
+            field: origin.field().to_owned(),
+            line: origin.line(),
+            in_project: origin.in_project(),
         }
     }
 }
