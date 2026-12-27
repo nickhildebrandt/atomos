@@ -500,12 +500,11 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixStream;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex, PoisonError};
+    use std::sync::{Arc, mpsc};
     use std::time::{Duration, Instant};
 
-    use atomos_journal::entry::Entry;
     use atomos_journal::message::forecasts::FORECASTS_CONNECTION_TURNED_AWAY;
-    use atomos_journal::{Priority, Recording};
+    use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::connection::{Connection, Descriptors};
 
@@ -517,27 +516,6 @@ mod tests {
 
     /// How long a test lets a quiet caller or a slow reader be.
     const SHORT: Duration = Duration::from_millis(50);
-
-    /// A journal a test reads back, by the messages' identities.
-    #[derive(Clone, Default)]
-    struct Said(Arc<Mutex<Recording>>);
-
-    impl atomos_journal::Journal for Said {
-        fn record(&mut self, entry: &Entry<'_>) {
-            let mut recording = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-            atomos_journal::Journal::record(&mut *recording, entry);
-        }
-    }
-
-    impl Said {
-        /// What was said.
-        fn recording(&self) -> Recording {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
-        }
-    }
 
     /// A service of the cache in `directory` that reaches nothing, and how
     /// often it read its clock -- once for each call it answered.
@@ -674,17 +652,19 @@ mod tests {
     fn a_caller_whose_thread_cannot_be_started_is_answered_too_many_and_said() {
         let directory = tempfile::tempdir().expect("a directory");
         let (ours, theirs) = UnixStream::pair().expect("a pair");
-        let said = Said::default();
+        let (sender, heard) = mpsc::channel::<Recorded>();
         let open = Arc::new(Opened::new());
         admit(
             connection(ours),
             &Arc::new(service(directory.path()).0),
             &open,
-            &Journal::new(said.clone()),
+            &Journal::new(Sending(sender)),
             |_| Err(std::io::Error::from_raw_os_error(11)),
         );
         assert!(answer_of(theirs).contains("de.ts13.atomos.Forecasts.TooMany"));
-        let said = said.recording();
+        let said = Recording {
+            entries: heard.try_iter().collect(),
+        };
         assert_eq!(said.said(), [FORECASTS_CONNECTION_TURNED_AWAY.name]);
         let turned = &said.of(&FORECASTS_CONNECTION_TURNED_AWAY)[0];
         assert_eq!(turned.priority, Priority::Warning);
@@ -734,23 +714,26 @@ mod tests {
             at.path(),
         );
         let (taken, _) = listener.accept().expect("its connection");
-        let said = Said::default();
+        let (sender, heard) = mpsc::channel::<Recorded>();
         let open = Arc::new(Opened::new());
         let mut started = false;
         admit(
             connection(taken),
             &Arc::new(service(directory.path()).0),
             &open,
-            &Journal::new(said.clone()),
+            &Journal::new(Sending(sender)),
             |_| {
                 started = true;
                 Ok(())
             },
         );
-        assert!(started, "{:?}", said.recording());
+        let said = Recording {
+            entries: heard.try_iter().collect(),
+        };
+        assert!(started, "{said:?}");
         let own = atomos_syscall::process::getuid().as_raw();
         assert_eq!(open.lock().users.get(&own), Some(&1));
-        assert_eq!(said.recording(), Recording::default());
+        assert_eq!(said, Recording::default());
     }
 
     #[test]
@@ -759,16 +742,18 @@ mod tests {
         // A file where a socket would be: it has no peer.
         let file = std::fs::File::create(directory.path().join("file")).expect("a file");
         let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
-        let said = Said::default();
+        let (sender, heard) = mpsc::channel::<Recorded>();
         let open = Arc::new(Opened::new());
         admit(
             connection(stream),
             &Arc::new(service(directory.path()).0),
             &open,
-            &Journal::new(said.clone()),
+            &Journal::new(Sending(sender)),
             |_| panic!("no thread for a caller not named"),
         );
-        let said = said.recording();
+        let said = Recording {
+            entries: heard.try_iter().collect(),
+        };
         assert_eq!(said.said(), [FORECASTS_CONNECTION_TURNED_AWAY.name]);
         assert_eq!(
             said.of(&FORECASTS_CONNECTION_TURNED_AWAY)[0].priority,

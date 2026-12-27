@@ -19,6 +19,7 @@ use std::time::Duration;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{self, BUS};
 use atomos_dbus::value::Value;
+use atomos_journal::Recording;
 use atomos_journal::message::session_manager::SESSION_MANAGER_SERVING;
 use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
@@ -88,7 +89,7 @@ fn a_second_service_finds_the_name_held_and_ends() {
         asked_at_most: ASKED_AT_MOST,
         processes: "/proc".into(),
     };
-    let mut journal = Journal::default();
+    let mut journal = Recording::default();
     assert!(matches!(
         Service::start(&places, &mut journal),
         Err(Error::Taken { name }) if name == NAME.word()
@@ -107,7 +108,7 @@ fn a_bus_that_cannot_be_reached_ends_the_start() {
         processes: "/proc".into(),
     };
     assert!(matches!(
-        Service::start(&places, &mut Journal::default()),
+        Service::start(&places, &mut Recording::default()),
         Err(Error::Bus { bus: "session", .. })
     ));
 }
@@ -314,7 +315,7 @@ fn served(system: &Scripted, session: &Scripted) -> mpsc::Receiver<Error> {
     let (ended, end) = mpsc::channel();
     std::thread::spawn(move || {
         let changed = Changed::new();
-        let mut journal = Journal::telling(&changed);
+        let (mut journal, _) = Journal::telling(&changed);
         let mut watching = Watching {
             told: Arc::default(),
             changed,

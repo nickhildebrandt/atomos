@@ -521,7 +521,7 @@ fn the_service_starts_with_its_spool_emptied() {
             budget: 4096,
         },
         QUICK,
-        Box::new(journal.clone()),
+        Box::new(journal.sending()),
     );
     assert!(!spool.join("3").exists());
     // The directory left is said, as a warning naming it.
@@ -545,7 +545,7 @@ fn the_service_starts_with_its_spool_emptied() {
             budget: 4096,
         },
         QUICK,
-        Box::new(journal.clone()),
+        Box::new(journal.sending()),
     );
     let said_after = journal.said();
     assert_eq!(said_after, said);
