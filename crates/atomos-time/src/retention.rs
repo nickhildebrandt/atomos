@@ -96,11 +96,15 @@ pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
 /// the service accounts (atomos-config's `accounts::derived`, which the
 /// time module's tests hold equal to this), kept by every image and every
 /// update (decision 0295, amended 2026-12-26). A record of an older boot was
-/// taken by the number of its day; a machine whose accounts give the
-/// steerer another judges nothing ([`Steerer::in_passwd`]), as an old
-/// record would then count for no one and the files it dates would go by
-/// the moment their names say.
+/// taken by the number of its day, so the number is part of the image, not
+/// asked of the machine: the build makes the account at it or refuses the
+/// image, and gives it no other account (atomos-modules' account module),
+/// and the claim `time:steerer_numbered` asks the running machine's user
+/// database that it is the steerer's and no other's.
 pub const STEERER_NUMBER: u32 = 469;
+
+/// The steerer every machine has: its account at [`STEERER_NUMBER`].
+pub const STEERER: Steerer = Steerer::numbered(STEERER_NUMBER);
 
 /// The way a record comes: by the stream systemd hands the steerer as its
 /// standard error (`_TRANSPORT=stdout`), the only way it says a line.
@@ -129,28 +133,6 @@ impl Steerer {
         Self { uid }
     }
 
-    /// The steerer as `passwd`, the machine's `/etc/passwd`, numbers its
-    /// account ([`STEERER_ACCOUNT`]), read by the one reader of the
-    /// database (decision 0290).
-    ///
-    /// # Errors
-    ///
-    /// [`Unnumbered::Absent`] where it has no such account, and
-    /// [`Unnumbered::Renumbered`] where it gives it a number other than
-    /// [`STEERER_NUMBER`].
-    pub fn in_passwd(passwd: &str) -> Result<Self, Unnumbered> {
-        let id = atomos_accounts::Database::Passwd
-            .identities(passwd)
-            .find(|identity| identity.name == STEERER_ACCOUNT)
-            .ok_or(Unnumbered::Absent)?
-            .id;
-        if id == STEERER_NUMBER {
-            Ok(Self::numbered(id))
-        } else {
-            Err(Unnumbered::Renumbered(id))
-        }
-    }
-
     /// Whether the entry at `entry` of `reader`, one of [`STEERER_UNIT`],
     /// came by its stream from the steerer's account.
     fn wrote<S: Source>(
@@ -163,15 +145,6 @@ impl Steerer {
                 && reader.field(entry, "_UID")?.as_deref() == Some(self.uid.to_string().as_bytes()),
         )
     }
-}
-
-/// Why a machine's accounts give no steerer to take records by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unnumbered {
-    /// No account is named [`STEERER_ACCOUNT`].
-    Absent,
-    /// The account has this number, not [`STEERER_NUMBER`].
-    Renumbered(u32),
 }
 
 /// The field a record is read from.

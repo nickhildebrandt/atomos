@@ -111,6 +111,7 @@ group:adm:r-x
 hardening:apparmor/every_process_profiled
 hardening:apparmor/nothing_denied
 hardening:blocked/not_squashfs
+hardening:confined/{ENGINE_UNIT}@.service
 hardening:confined/{unit}
 hardening:confined_helpers/{layer}
 hardening:confinement/{layer}
@@ -257,6 +258,8 @@ networks:lease_name_never_given/{on}
 networks:lease_name_reserved/{on}/{}
 networks:linkdown_ignored/{name}
 networks:named/{on}
+networks:neighbour_apart/{link}
+networks:neighbour_heard/{link}
 networks:on_port/{own}
 networks:peers_counted/{name}
 networks:pppoe_authentication/{name}
@@ -358,6 +361,10 @@ storage:zed_runtime
 storage:zed_said
 storage:{every}/{name}
 storage:{runs}/{name}
+system:caches/accounts_made
+system:caches/catalogue
+system:caches/linker
+system:caches/not_remade_at_start
 system:fqdn
 system:hostname/file
 system:hostname/live
@@ -396,6 +403,7 @@ time:router/{}
 time:router_reached/{}
 time:server_unprivileged
 time:steerer_alone
+time:steerer_numbered
 time:sync_target
 time:synchronised
 time:synchronised_target

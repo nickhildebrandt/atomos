@@ -25,18 +25,9 @@ use atomos_testkit::stepped::{
     EARLY, MIXED, MIXED_NEWEST, RAISED, SET, SET_AT, STEP, STEPPED, STEPPED_AT,
 };
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
-use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Steerer, Unnumbered, Unreadable};
+use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, STEERER, Steerer, Unreadable};
 
 use common::directory::workspace;
-
-/// The steerer the fixtures' records were written by: its account's
-/// number, the one its name leads to (decision 0295).
-const STEERER: Steerer = Steerer::numbered(retention::STEERER_NUMBER);
-
-/// The machine's accounts, the steerer's among them, as `/etc/passwd`
-/// holds them.
-const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                      atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin\n";
 
 /// The machine ID the fixtures were written under.
 const MACHINE: &str = "0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5";
@@ -217,7 +208,6 @@ fn machine(root: &Path) -> (Retained, PathBuf) {
             },
         ],
         machine: root.join("machine-id"),
-        accounts: put(root, "passwd", PASSWD.as_bytes()),
     };
     (retained, journal)
 }
@@ -575,59 +565,6 @@ fn a_machine_without_its_id_judges_nothing() {
 }
 
 #[test]
-fn a_machine_whose_accounts_do_not_name_the_steerer_judges_nothing() {
-    // Decision 0295: a record is the steerer's by its account's number
-    // alone. Accounts that cannot be read, that name no steerer, or that
-    // give it another number than older boots' records were taken by,
-    // judge nothing and remove nothing.
-    let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
-    retained.accounts = workspace.path().join("no-passwd");
-    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::FAILURE);
-    assert!(
-        said.starts_with(&format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} could not be read: ",
-            retained.accounts.display()
-        )) && said.ends_with("; nothing is judged\n"),
-        "{said}"
-    );
-    retained.accounts = put(
-        workspace.path(),
-        "others",
-        b"root:x:0:0:root:/root:/bin/bash\n",
-    );
-    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::FAILURE);
-    assert_eq!(
-        said,
-        format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} has no account \
-             atomos-time-steer, whose number the time service's records are taken by; nothing \
-             is judged\n",
-            retained.accounts.display()
-        )
-    );
-    retained.accounts = put(
-        workspace.path(),
-        "renumbered",
-        b"atomos-time-steer:x:470:470::/:/usr/sbin/nologin\n",
-    );
-    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::FAILURE);
-    assert_eq!(
-        said,
-        format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} gives the account \
-             atomos-time-steer the number 470, not 469, the number its name leads to and older \
-             boots' records were taken by; nothing is judged\n",
-            retained.accounts.display()
-        )
-    );
-    assert_eq!(left(&journal).len(), 4);
-}
-
-#[test]
 fn a_record_is_the_steerer_s_by_its_unit_its_stream_and_its_account_s_number() {
     // Decision 0295 as amended 2026-12-26: the steerer's unit alone is no
     // proof -- a stream's header names any unit, from a writer of root's
@@ -662,21 +599,6 @@ fn a_record_is_the_steerer_s_by_its_unit_its_stream_and_its_account_s_number() {
             realtime: STEPPED_AT,
             stepped: Some(STEP),
         })
-    );
-    assert_eq!(Steerer::in_passwd(PASSWD), Ok(STEERER));
-    assert_eq!(
-        Steerer::in_passwd("a line that is no entry\natomos-time-steer:x:469:469::/:/bin/sh\n"),
-        Ok(STEERER),
-        "a line that is no entry is passed"
-    );
-    assert_eq!(
-        Steerer::in_passwd("atomos-time:x:823:823::/:/bin/sh\n"),
-        Err(Unnumbered::Absent)
-    );
-    // Boundary of the kept number: one beside it is another's.
-    assert_eq!(
-        Steerer::in_passwd("atomos-time-steer:x:470:470::/:/bin/sh\n"),
-        Err(Unnumbered::Renumbered(470))
     );
 }
 
