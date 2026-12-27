@@ -77,9 +77,10 @@
 use std::fmt::{self, Write as _};
 use std::path::Path;
 
+use atomos_test_record::{Measure, Unit};
+
 use crate::machine::Machine;
 use crate::pace::microseconds;
-use crate::record::{Measure, Unit};
 use crate::resume::milliseconds;
 use crate::resume::recorder::SLEEP_PROGRAM;
 use crate::resume::trace::{self, Event, Kind, Trace};

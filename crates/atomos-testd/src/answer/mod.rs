@@ -20,7 +20,7 @@ use crate::claim::Claim;
 use ownership::{acl_holds, in_group, owned_by};
 use running::{date_of, output_of};
 
-pub(crate) use atomos_test_world::answer::Said;
+pub(crate) use atomos_test_record::Said;
 pub(crate) use atomos_test_world::patience::PATIENCE;
 pub(crate) use ownership::ACL;
 pub(crate) use running::{
@@ -214,7 +214,7 @@ impl Answer {
                 // What was asked, a page claim's request content by its
                 // digest alone, as `atomos test` says it of a claim it
                 // answers itself: the one function of both.
-                asked: Some(Said::asked(
+                asked: Some(atomos_test_world::answer::asked(
                     &claim.kind,
                     &claim.fields,
                     atomos_cryptography::digest::content,
