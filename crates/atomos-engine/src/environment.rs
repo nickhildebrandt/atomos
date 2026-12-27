@@ -86,10 +86,22 @@ use crate::store::Cache;
 const FETCHED_AT_MOST: u64 = 256 << 20;
 
 /// The stages of laying an environment, in order, each with its limit
-/// (decision 0051): what a caller shows as part of its route.
+/// (decision 0051): what a caller shows as part of its route. The release
+/// files' and the indexes' may wait for snapshot.debian.org's import of the
+/// state the environment's lock list names, and each holds the whole wait
+/// besides its own work ([`crate::snapshot::Patience::MOST`]), as an
+/// image's do ([`crate::progress`]) -- always, as the list is one constant
+/// every caller shows before a lock list is read, and only the first build
+/// of a lock list names no state.
 pub const STAGES: [(&str, Limit); 3] = [
-    ("Verify signed Debian archive release", Limit::minutes(5)),
-    ("Read package indexes", Limit::minutes(10)),
+    (
+        "Verify signed Debian archive release",
+        Limit::seconds(5 * 60 + crate::snapshot::Patience::MOST.as_secs()),
+    ),
+    (
+        "Read package indexes",
+        Limit::seconds(10 * 60 + crate::snapshot::Patience::MOST.as_secs()),
+    ),
     (
         "Lay the Debian environment, or take it from the store",
         Limit::minutes(40),
@@ -528,6 +540,14 @@ mod tests {
             architecture: "amd64".to_owned(),
             sha256: sha256.to_owned(),
         }
+    }
+
+    #[test]
+    fn each_stage_that_may_wait_for_snapshot_debian_org_holds_the_whole_wait() {
+        let most = crate::snapshot::Patience::MOST;
+        // Its own work besides: more than the wait.
+        let [release, indexes, _] = super::STAGES.map(|(_, limit)| limit.duration());
+        assert!(release > most && indexes > most, "{release:?}, {indexes:?}");
     }
 
     /// The laying modules of one archive module, `apt`, at the epoch of sevens.
