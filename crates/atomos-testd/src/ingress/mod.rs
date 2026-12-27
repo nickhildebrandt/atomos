@@ -39,11 +39,14 @@ mod units;
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
+use std::path::Path;
 use std::time::Duration;
 
+use atomos_error::said;
 use atomos_ingress::xdp::loader::source;
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_ingress_definition::layout::{OBJECT, OBJECT_SHA256};
+use atomos_ingress_definition::protected::{REFUSED, read_refusal};
 
 use crate::answer::Answer;
 use frames::{
@@ -700,6 +703,41 @@ fn attached(interface: &str, asked: &mut dyn Kernel) -> Answer {
 /// before the kernel's reason: the card unjudged, and why.
 pub(crate) const REFUSAL_NAMED: &str = "its unit's run was refused by the kernel: ";
 
+/// Why the kernel refused the run of the card's unit whose card has the
+/// index `card`, as the unit states it in its directory beneath `cards`
+/// ([`REFUSED`]) -- what [`Kernel::refused`] reads in the booted machine's
+/// [`atomos_ingress_definition::protected::CARDS`]; none where `cards` is
+/// not there, or no unit states a refusal of it.
+///
+/// # Errors
+///
+/// Why `cards`, or a statement beneath it, is not read.
+pub(crate) fn refusal_in(cards: &Path, card: u32) -> Result<Option<String>, String> {
+    let unread =
+        |path: &Path, error: &dyn std::error::Error| format!("{}: {}", path.display(), said(error));
+    let entries = match std::fs::read_dir(cards) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(unread(cards, &error)),
+    };
+    for entry in entries {
+        let path = entry
+            .map_err(|error| unread(cards, &error))?
+            .path()
+            .join(REFUSED);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(unread(&path, &error)),
+        };
+        let (index, reason) = read_refusal(&text).map_err(|error| unread(&path, &error))?;
+        if index == card {
+            return Ok(Some(reason));
+        }
+    }
+    Ok(None)
+}
+
 /// That the program on every interface the network of `interface` is
 /// judged on -- its port, or each card of the bond its port is -- is the
 /// image's, and the image's object the one its sources pin.
@@ -769,10 +807,11 @@ mod tests {
     use atomos_ingress::xdp::loader::source;
     use atomos_ingress_definition::budgets::Class;
     use atomos_ingress_definition::layout::OBJECT_SHA256;
+    use atomos_ingress_definition::protected::{REFUSED, refusal};
 
     use super::{
         CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
-        hex, most_records, passing, program_shown, scenarios,
+        hex, most_records, passing, program_shown, refusal_in, scenarios,
     };
     use crate::answer::Answer;
     use crate::ingress::stopped::{STOPPED, Stopped};
@@ -1139,6 +1178,84 @@ mod tests {
             about_with("xdp-attached", &["voice"], &mut kernel),
             Some(Answer::Failed("not asked: unstated".to_owned()))
         );
+    }
+
+    /// A directory of the cards' directories `held`, each by its socket's
+    /// name and with the refusal it states, if any, as the cards' units
+    /// keep them.
+    fn cards(held: &[(&str, Option<&str>)]) -> tempfile::TempDir {
+        let cards = tempfile::Builder::new()
+            .prefix("atomos-testd-cards-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        for (socket, stated) in held {
+            let card = cards.path().join(socket);
+            std::fs::create_dir(&card).expect("a card's directory");
+            if let Some(stated) = stated {
+                std::fs::write(card.join(REFUSED), stated).expect("its refusal");
+            }
+        }
+        cards
+    }
+
+    /// Verifies: REQ-FIREWALL-221. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_card_s_refusal_is_read_beside_a_card_that_states_none_in_either_order() {
+        let stated = refusal(5, "Permission denied");
+        for held in [
+            [
+                ("pci-0000:00:10.0", None),
+                ("pci-0000:00:11.0", Some(stated.as_str())),
+            ],
+            [
+                ("pci-0000:00:10.0", Some(stated.as_str())),
+                ("pci-0000:00:11.0", None),
+            ],
+        ] {
+            let cards = cards(&held);
+            assert_eq!(
+                refusal_in(cards.path(), 5),
+                Ok(Some("Permission denied".to_owned())),
+                "{held:?}"
+            );
+            // A card no unit states a refusal of, every directory looked
+            // through.
+            assert_eq!(refusal_in(cards.path(), 7), Ok(None), "{held:?}");
+        }
+    }
+
+    /// Verifies: REQ-FIREWALL-221. Technique: partition. Oracle: specification.
+    #[test]
+    fn no_refusal_is_read_where_no_card_states_one_or_the_cards_directory_is_gone() {
+        let cards = cards(&[("pci-0000:00:10.0", None)]);
+        assert_eq!(refusal_in(cards.path(), 5), Ok(None));
+        assert_eq!(refusal_in(&cards.path().join("gone"), 5), Ok(None));
+    }
+
+    /// Verifies: REQ-FIREWALL-221. Technique: fault-injection. Oracle:
+    /// specification.
+    #[test]
+    fn a_cards_directory_or_a_refusal_that_cannot_be_read_says_which_and_why() {
+        let plain = cards(&[("pci-0000:00:10.0", None)]);
+        let file = plain.path().join("pci-0000:00:10.0").join("plain");
+        std::fs::write(&file, "x").expect("a file");
+        let why = refusal_in(&file, 5).expect_err("a file is no directory");
+        assert!(
+            why.starts_with(&format!("{}: ", file.display())) && why.ends_with("(os error 20)"),
+            "{why}"
+        );
+        let held = cards(&[("pci-0000:00:10.0", None)]);
+        let refused = held.path().join("pci-0000:00:10.0").join(REFUSED);
+        std::fs::create_dir(&refused).expect("a directory where the refusal is");
+        let why = refusal_in(held.path(), 5).expect_err("a directory is no refusal");
+        assert!(
+            why.starts_with(&format!("{}: ", refused.display())) && why.ends_with("(os error 21)"),
+            "{why}"
+        );
+        let unreasoned = cards(&[("pci-0000:00:10.0", Some("5\n"))]);
+        let why = refusal_in(unreasoned.path(), 5).expect_err("a refusal without its reason");
+        let stated = unreasoned.path().join("pci-0000:00:10.0").join(REFUSED);
+        assert!(why.starts_with(&format!("{}: ", stated.display())), "{why}");
     }
 
     #[test]

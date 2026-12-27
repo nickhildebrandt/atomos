@@ -38,7 +38,7 @@ use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
 use atomos_ingress_definition::attachment::Protection;
 use atomos_ingress_definition::budgets::Class;
 use atomos_ingress_definition::layout::{LINKS, OBJECT, PINS};
-use atomos_ingress_definition::protected::{CARDS, DIRECTORY, FILE, REFUSED, read_refusal};
+use atomos_ingress_definition::protected::{CARDS, DIRECTORY, FILE};
 
 use super::stopped::asking::{self, Child, Signal};
 use super::stopped::serving::{self, Runs};
@@ -268,28 +268,7 @@ impl Kernel for Machine {
     }
 
     fn refused(&mut self, card: u32) -> Result<Option<String>, String> {
-        let entries = match std::fs::read_dir(CARDS) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(format!("{CARDS}: {}", said(&error))),
-        };
-        for entry in entries {
-            let path = entry
-                .map_err(|error| format!("{CARDS}: {}", said(&error)))?
-                .path()
-                .join(REFUSED);
-            let text = match std::fs::read_to_string(&path) {
-                Ok(text) => text,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(format!("{}: {}", path.display(), said(&error))),
-            };
-            let (index, reason) = read_refusal(&text)
-                .map_err(|error| format!("{}: {}", path.display(), said(&error)))?;
-            if index == card {
-                return Ok(Some(reason));
-            }
-        }
-        Ok(None)
+        super::refusal_in(Path::new(CARDS), card)
     }
 
     fn verdicts(
