@@ -1494,7 +1494,7 @@ pub(crate) fn as_ada(port: u16, key: &Path, script: &str, what: &str) -> String 
 
 /// `names` -- units' names -- as words of a shell's command line, each in
 /// single quotes: an app's unit's name holds `\x2d` for each `-` of its ID
-/// (`atomos_peer::unit::app_unit`), which the shell, unquoted, reads as
+/// (`atomos_app_id::app_unit`), which the shell, unquoted, reads as
 /// `x2d`, and never a single quote.
 pub(crate) fn quoted(names: &[String]) -> String {
     names
@@ -1660,11 +1660,11 @@ pub(crate) fn app_identifiers() -> Vec<&'static str> {
 
 /// The unit of every app of the kit, in the order of the table of programs:
 /// the unit the session bus starts it as when it is opened, named by the
-/// one writer of an app's unit's name (`atomos_peer::unit::app_unit`).
+/// one writer of an app's unit's name (`atomos_app_id::app_unit`).
 pub(crate) fn app_units() -> Vec<String> {
     app_identifiers()
         .into_iter()
-        .map(atomos_peer::unit::app_unit)
+        .map(atomos_app_id::app_unit)
         .collect()
 }
 
@@ -1784,7 +1784,7 @@ pub(crate) fn every_app_draws(
             .identifier
             .unwrap_or_else(|| panic!("{} has no app ID", app.name))
             .word();
-        let unit = atomos_peer::unit::app_unit(identifier);
+        let unit = atomos_app_id::app_unit(identifier);
         let started = Instant::now();
         let since = machine.said().lines().count();
         opened(port, key, &[identifier]);
@@ -1933,7 +1933,7 @@ const ENDED_APP: &str = "de.ts13.atomos.Calculator";
 /// end.
 pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: &Path) {
     let empty = every_app_stopped(machine, port, key);
-    let unit = atomos_peer::unit::app_unit(ENDED_APP);
+    let unit = atomos_app_id::app_unit(ENDED_APP);
     // Opened as a launcher opens it, by its name on the session bus: its
     // unit started alone shows no window (rulebook R22.63).
     opened(port, key, &[ENDED_APP]);
@@ -2020,7 +2020,7 @@ pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: 
 /// Clocks for their name by their unit, and their window -- the ringing
 /// page -- is on the screen; then the alarm is stopped and taken away.
 pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path) {
-    let clocks = atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS.word());
+    let clocks = atomos_app_id::app_unit(atomos_config::schema::desktop::CLOCKS.word());
     let state = |what: &str| {
         as_ada(
             port,
@@ -2128,8 +2128,8 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
 pub(crate) fn a_file_opened_in_files_opens_in_its_app(machine: &Machine, port: u16, key: &Path) {
     const EDITOR: &str = "de.ts13.atomos.TextEditor";
     const FILES: &str = "de.ts13.atomos.Files";
-    let editor = atomos_peer::unit::app_unit(EDITOR);
-    let files = atomos_peer::unit::app_unit(FILES);
+    let editor = atomos_app_id::app_unit(EDITOR);
+    let files = atomos_app_id::app_unit(FILES);
     let uri = "file:///home/ada/Opened/note.txt";
     // Every app stopped, so that the screen shows Files and the Text
     // Editor alone. A library no unit of an app may be made to load: the
@@ -2351,7 +2351,7 @@ fn told_by_its_unit(port: u16, key: &Path, name: &str, unit: &str) {
         .unwrap_or_else(|error| panic!("{uid}: {}", atomos_error::said(&error)));
     let placement = atomos_peer::unit::read(text, uid);
     assert!(
-        matches!(&placement, Ok(Some(placed)) if placed.app() == name.parse().map(Some)),
+        matches!(&placement, Ok(Some(placed)) if name.parse::<atomos_app_id::AppId>().is_ok_and(|id| placed.app() == Ok(Some(id)))),
         "{placement:?} of {text}"
     );
 }
@@ -2864,8 +2864,8 @@ fn the_compositor_s_cost_names_the_cold_start_or_the_warm_one_started_again() {
 #[test]
 fn a_unit_s_name_reaches_a_command_as_written() {
     let names = [
-        atomos_peer::unit::app_unit("org.example.Sound-Recorder"),
-        atomos_peer::unit::app_unit("org.gnome.Maps"),
+        atomos_app_id::app_unit("org.example.Sound-Recorder"),
+        atomos_app_id::app_unit("org.gnome.Maps"),
     ];
     let said = atomos_testkit::run::command("sh")
         .args(["-c", &format!("printf '%s\\n' {}", quoted(&names))])
