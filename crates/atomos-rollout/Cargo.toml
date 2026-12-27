@@ -17,8 +17,11 @@ kind = "own"
 [dependencies]
 # The plan's digest: the policy's SHA-256 (§4, decision 0074).
 atomos-cryptography = { workspace = true }
-# A machine's name, a version and a digest as the updater's manifest writes
-# them, read by its one grammar (decisions 0067 and 0098).
+# A machine's name, held to the project's one name rule, DNS's, as the
+# updater holds it (decision 0271).
+atomos-dns = { workspace = true }
+# A version and a digest as the updater's manifest writes them, read by its
+# one grammar (decisions 0067 and 0098).
 atomos-update-interface = { workspace = true }
 # The plan's digest in the rollout's record, written as hexadecimal
 # (decision 0053).

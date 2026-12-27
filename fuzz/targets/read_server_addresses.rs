@@ -4,8 +4,8 @@
 //!
 //! A resolver's answer to the time service's query for a server's
 //! addresses, asked with checking disabled (decision 0207): whatever came
-//! back over UDP or TCP, read against the query asked by `atomos-dns`'s
-//! reader of a message (decision 0271).
+//! back over UDP or TCP, read as a message by `atomos-dns`'s one reader
+//! (decision 0271) and then against the query asked.
 //!
 //! Checksums: none.
 
@@ -16,7 +16,10 @@ fn exercise(data: &[u8]) {
     let Ok(asked) = query("nts.example", Family::Ipv4, 0x1234) else {
         return;
     };
-    match read(data, &asked) {
+    let Ok(answer) = atomos_dns::message::read(data) else {
+        return;
+    };
+    match read(&answer, &asked) {
         Ok(addresses) => {
             let _ = addresses.len();
         }
