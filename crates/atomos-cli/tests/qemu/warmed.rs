@@ -374,8 +374,8 @@ fn a_warm_build_of_which_one_step_ran_fails_the_gate() {
     // section 4).
     let at = tempfile::tempdir().expect("a directory");
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a machine");
-    let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
-        .expect("held");
+    let held =
+        atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
     let version = "20261224T1200Z";
     let moment = atomos_engine::moment::of_version(version).expect("a version");
     let record = atomos_engine::manifest::Manifest {
