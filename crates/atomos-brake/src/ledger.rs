@@ -59,6 +59,8 @@
 
 use std::fmt::Write as _;
 
+use atomos_dns::name::{LONGEST_LABEL, is_name};
+
 use crate::class::Class;
 use crate::clock::{Reading, authenticated, elapsed};
 use crate::limits::Window;
@@ -736,7 +738,7 @@ fn acted(fields: &[&str]) -> Option<Acted> {
     };
     Some(Acted {
         class: class.parse().ok()?,
-        actor: names::is_token(actor).then(|| actor.to_owned())?,
+        actor: is_name(actor, LONGEST_LABEL).then(|| actor.to_owned())?,
         weight: count(weight)?,
         objects,
         statement: names::digest(statement)?,
@@ -1117,6 +1119,15 @@ mod tests {
             },
             Acted {
                 actor: String::new(),
+                ..acted(Class::Publications, 4, Outcome::Executed)
+            },
+            // No name of the project's: a digit first, a hyphen last.
+            Acted {
+                actor: "2nick".to_owned(),
+                ..acted(Class::Publications, 4, Outcome::Executed)
+            },
+            Acted {
+                actor: "nick-".to_owned(),
                 ..acted(Class::Publications, 4, Outcome::Executed)
             },
             Acted {
@@ -1682,7 +1693,7 @@ mod tests {
         #[test]
         fn any_ledger_reads_back_as_written(
             weights in proptest::collection::vec(1u64..1_000_000, 0..20),
-            actor in "[a-z][a-z0-9-]{0,20}",
+            actor in "[a-z]([a-z0-9-]{0,19}[a-z0-9])?",
             object in "[A-Za-z0-9:+.-]{2,20}",
         ) {
             let mut ledger = Ledger::default();
@@ -1769,10 +1780,10 @@ mod tests {
 
         #[test]
         fn every_record_of_names_and_signers_is_appended_and_reads_back(
-            actor in "[a-z0-9-]{1,12}",
+            actor in "[a-z]([a-z0-9-]{0,10}[a-z0-9])?",
             weight in 1u64..u64::MAX,
             objects in proptest::collection::vec("[!-+--~]{2,12}", 0..4),
-            by in proptest::collection::btree_set("[a-z0-9-]{1,8}", 1..4),
+            by in proptest::collection::btree_set("[a-z]([a-z0-9-]{0,6}[a-z0-9])?", 1..4),
             recovery: bool,
             released: bool,
         ) {
