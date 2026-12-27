@@ -2605,6 +2605,10 @@ mod tests {
     /// [`HOST_SPAWN_EXPOSURE`].
     #[test]
     #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+    )]
     fn systemd_analyze_scores_the_console_s_host_under_its_ceiling() {
         let unit = super::console_host_unit();
         let score = crate::systemd::tests::scored(
