@@ -144,6 +144,11 @@ pub enum Kind {
     Object,
     /// Data: every file of a directory of atomos's.
     Tree,
+    /// The devices' firmware and the microcode the kernel's step laid from
+    /// one of their projects' releases (roadmap M24.15): every file of it
+    /// the image holds, as the release's licence table names them -- the
+    /// image's own, never the release's every one.
+    Firmware,
 }
 
 impl Kind {
@@ -154,6 +159,7 @@ impl Kind {
             Self::Program => "program",
             Self::Object => "object",
             Self::Tree => "tree",
+            Self::Firmware => "firmware",
         }
     }
 }
@@ -184,7 +190,8 @@ pub enum Identity {
         signed: Option<ProjectKey>,
     },
     /// What atomos laid itself -- a program of its workspace, an object a
-    /// step compiled from its source, or a file of a tree of its data -- by
+    /// step compiled from its source, a file of a tree of its data, or a
+    /// file of the firmware of a release its base line pins -- by
     /// the thing it is or belongs to, at the version and commit of the atomos
     /// that laid it (decision 0068): what the workspace was at that commit.
     Laid {
@@ -192,8 +199,8 @@ pub enum Identity {
         thing: String,
         /// What that thing is.
         kind: Kind,
-        /// For a file of a tree, its place, from the root of the part of the
-        /// image it is in. None for a program or an object: one file, the
+        /// For a file of a tree or of the firmware, its place, from the root
+        /// of the part of the image it is in. None for a program or an object: one file, the
         /// one build of it wherever it is laid.
         path: Option<String>,
         /// The version of the atomos that laid it.
