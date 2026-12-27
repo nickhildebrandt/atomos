@@ -91,7 +91,7 @@ fn main() -> ExitCode {
     systemd.tell("READY=1");
     let ended = serving::serve(
         &listener,
-        serving::SOCKET,
+        atomos_printd_interface::SOCKET,
         &service,
         Path::new(atomos_peer::accounts::PASSWD),
         serving::IDLE,

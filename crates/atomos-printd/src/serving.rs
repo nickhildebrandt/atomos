@@ -40,6 +40,7 @@ use atomos_journal::notify::Supervisor;
 use atomos_peer::Refusal;
 use atomos_peer::User;
 use atomos_peer::accounts::Accounts;
+use atomos_printd_interface::CONNECTIONS;
 use atomos_serving::accepting::Failures;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -48,23 +49,9 @@ use atomos_syscall_process::Errno;
 use crate::http::{self, Framing};
 use crate::service::{Caller, LONGEST_DOCUMENT, Service};
 
-/// The socket unit: systemd listens at [`SOCKET`], every person's programs
-/// may connect.
-pub const SOCKET_UNIT: &str = include_str!("../data/atomos-printd.socket");
-
-/// The service unit it starts: a user of the moment, its state directory,
-/// the hardening baseline of every atomos unit and the local network.
-pub const SERVICE_UNIT: &str = include_str!("../data/atomos-printd.service");
-
-/// The socket systemd listens on for the service (`atomos-printd.socket`).
-pub const SOCKET: &str = "/run/atomos-printd/ipp";
-
 /// How long the program waits for a connection, with no job left, before
 /// it ends.
 pub const IDLE: Duration = Duration::from_secs(60);
-
-/// The most connections answered at once.
-pub const CONNECTIONS: usize = 32;
 
 /// The most connections of one account's answered at once, and of all
 /// users no account names together.
@@ -438,10 +425,11 @@ mod tests {
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
     use atomos_journal::notify::Supervisor;
     use atomos_peer::accounts::Accounts;
+    use atomos_printd_interface::CONNECTIONS;
 
     use super::{
-        Answered, CONNECTIONS, CONNECTIONS_A_USER, Crowded, Ended, Open, admission, admitted,
-        encoded, ended, left,
+        Answered, CONNECTIONS_A_USER, Crowded, Ended, Open, admission, admitted, encoded, ended,
+        left,
     };
     use crate::jobs::PATIENCE;
     use crate::printers::Network;

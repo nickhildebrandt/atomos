@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The printers the service serves and who may print to each: runtime data
-//! (Q-366, Q-487), handed to the machine as two files the service reads and
-//! never writes.
+//! The printers the service serves and who may print to each: two files
+//! the service reads and never writes, in a directory of root's own
+//! ([`DIRECTORY`](atomos_printd_interface::DIRECTORY)) that the service's
+//! unit reads and cannot change -- never its own state directory, where a
+//! service that owns the directory could put a link in the place of an
+//! absent file for root to write through.
 //!
 //! - **The printers** ([`PRINTERS`]) are the device directory's (Q-487):
 //!   one line a printer, its name on this machine -- the queue a caller
@@ -25,15 +28,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::str::FromStr as _;
 
 use atomos_cryptography::tls::Fingerprint;
+use atomos_ipp::client::{self, Uri};
+use atomos_printd_interface::MOST_PRINTERS;
 
-/// Where the device directory's printers are handed to the machine.
-pub const PRINTERS: &str = "/var/lib/atomos-printd/printers";
+/// Where the printers are handed to the machine.
+pub const PRINTERS: &str = "/etc/atomos-printd/printers";
 
 /// Where the print rights are handed to the machine.
 pub const RIGHTS: &str = "/var/lib/atomos-printd/rights";
-
-/// The most printers the service serves.
-pub const MOST_PRINTERS: usize = 256;
 
 /// The most rights the service reads.
 pub const MOST_RIGHTS: usize = 16_384;
@@ -227,10 +229,12 @@ pub fn is_uuid(uuid: &str) -> bool {
 mod tests {
     use std::fmt::Write as _;
 
+    use atomos_printd_interface::{DIRECTORY, MOST_PRINTERS};
     use proptest::prelude::*;
 
     use super::{
-        LONGEST_NAME, MOST_PRINTERS, MOST_RIGHTS, Malformed, Printers, Rights, is_name, is_uuid,
+        LONGEST_NAME, MOST_RIGHTS, Malformed, PRINTERS, Printers, RIGHTS, Rights, Transport,
+        is_name,
     };
 
     /// A key's fingerprint as the directory writes one.
