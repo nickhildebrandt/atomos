@@ -48,17 +48,8 @@ msgstr "Netwerk"
 msgid "Control how you connect to the Internet"
 msgstr "Regelen hoe u verbinding maakt met het internet"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Network;Netwerk;IP;LAN;Proxy;WAN;Broadband;Breedband;Modem;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Bluetooth aan- en uitzetten en uw apparaten aansluiten"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "share;sharing;bluetooth;obex;delen;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Network;Netwerk;IP;LAN;Proxy;WAN;Broadband;Breedband;Modem;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Schermen"
@@ -75,8 +66,8 @@ msgstr "Geluid"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Geluidsvolume, invoer, uitvoer en gebeurtenisgeluiden wijzigen"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Card;Kaart;Microphone;Microfoon;Volume;Fade;Balance;Balans;Bluetooth;Headset;Audio;Output;Uitvoer;Input;Invoer;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Card;Kaart;Microphone;Microfoon;Volume;Fade;Balance;Balans;Headset;Audio;Output;Uitvoer;Input;Invoer;"
 
 msgid "Power"
 msgstr "Energie"
@@ -417,32 +408,6 @@ msgid "_Name"
 msgstr "_Naam"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Bluetooth niet aangetroffen"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Sluit een dongle aan om Bluetooth te gebruiken"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth uitgeschakeld"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Apparaten"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

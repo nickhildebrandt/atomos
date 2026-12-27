@@ -41,17 +41,8 @@ msgstr "ᱱᱮᱴᱣᱟᱨᱠ"
 msgid "Control how you connect to the Internet"
 msgstr "ᱟᱢ ᱤᱱᱴᱟᱨᱱᱮᱴ ᱥᱟᱶ ᱪᱮᱫ ᱞᱮᱠᱟᱢ ᱡᱚᱯᱲᱟᱣ ᱟᱠᱟᱱᱟ ᱚᱱᱟ ᱠᱚᱱᱴᱨᱚᱞ ᱢᱮ"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "ᱱᱮᱴᱣᱟᱨᱠ; ᱟᱭᱤ ᱯᱤ; ᱞᱮᱱ; ᱯᱨᱚᱠᱥᱤ; ᱣᱟ ᱮᱱ; ᱵᱨᱚᱰᱵᱮᱱᱰ; ᱢᱚᱰᱮᱢ; ᱵᱞᱩᱴᱩᱛᱷ; ᱵᱤ ᱯᱤ ᱮᱱ; ᱰᱤ ᱮᱱ ᱮᱥ;"
-
-msgid "Bluetooth"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱪᱟᱹᱞᱩ ᱟᱨ ᱵᱚᱱᱫᱚ ᱢᱮ ᱟᱨ ᱟᱢᱟᱜ ᱰᱤᱵᱷᱟᱭᱤᱥ ᱡᱚᱯᱲᱟᱣ ᱢᱮ"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "ᱦᱟᱹᱴᱤᱧ;ᱦᱟᱹᱴᱤᱧ;ᱵᱞᱩᱴᱩᱛᱷ;ᱚᱵᱮᱠᱥ;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "ᱱᱮᱴᱣᱟᱨᱠ; ᱟᱭᱤ ᱯᱤ; ᱞᱮᱱ; ᱯᱨᱚᱠᱥᱤ; ᱣᱟ ᱮᱱ; ᱵᱨᱚᱰᱵᱮᱱᱰ; ᱢᱚᱰᱮᱢ; ᱵᱤ ᱯᱤ ᱮᱱ; ᱰᱤ ᱮᱱ ᱮᱥ;"
 
 msgid "Displays"
 msgstr "ᱩᱫᱩᱜ"
@@ -68,8 +59,8 @@ msgstr "ᱟᱚᱭᱟᱡ"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "ᱥᱟᱰᱮ ᱞᱮᱵᱮᱞ, ᱤᱱᱯᱩᱴ, ᱟᱩᱴᱯᱩᱴ ᱟᱨ ᱮᱞᱟᱨᱴ ᱥᱟᱰᱮ ᱵᱚᱫᱚᱞ ᱢᱮ"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "ᱠᱟᱨᱰ; ᱢᱟᱭᱠᱨᱚᱯᱷᱚᱱ; ᱵᱷᱚᱞᱭᱩᱢ; ᱯᱷᱮᱰ; ᱵᱮᱞᱮᱱᱥ; ᱵᱞᱩᱴᱩᱛᱷ; ᱦᱮᱰᱥᱮᱴ; ᱚᱰᱤᱭᱳ; ᱟᱩᱴᱯᱩᱴ; ᱤᱱᱯᱩᱴ;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "ᱠᱟᱨᱰ; ᱢᱟᱭᱠᱨᱚᱯᱷᱚᱱ; ᱵᱷᱚᱞᱭᱩᱢ; ᱯᱷᱮᱰ; ᱵᱮᱞᱮᱱᱥ; ᱦᱮᱰᱥᱮᱴ; ᱚᱰᱤᱭᱳ; ᱟᱩᱴᱯᱩᱴ; ᱤᱱᱯᱩᱴ;"
 
 msgid "Power"
 msgstr "ᱫᱟᱲᱮ"
@@ -410,32 +401,6 @@ msgid "_Name"
 msgstr "_ᱧᱩᱛᱩᱢ"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱟᱝ ᱧᱟᱢ ᱟᱠᱟᱱᱟ"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱮᱵᱷᱟᱨ ᱞᱟᱹᱜᱤᱫ ᱰᱚᱝᱜᱚᱞ ᱯᱞᱟᱜᱽ ᱢᱮ"
-
-msgid "Bluetooth Turned Off"
-msgstr "ᱵᱞᱩᱴᱩᱛᱷ ᱵᱚᱱᱫᱚ ᱮᱱᱟ"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "ᱥᱟᱫᱷᱚᱱ ᱠᱚ"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."

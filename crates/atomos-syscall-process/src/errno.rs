@@ -19,6 +19,8 @@ pub struct Errno(i32);
 impl Errno {
     /// `EACCES`: permission denied.
     pub const ACCESS: Self = Self(libc::EACCES);
+    /// `EAFNOSUPPORT`: an address family the kernel has no protocol for.
+    pub const AFNOSUPPORT: Self = Self(libc::EAFNOSUPPORT);
     /// `EAGAIN`: nothing now; try again.
     pub const AGAIN: Self = Self(libc::EAGAIN);
     /// `EBADF`: not an open descriptor, or not open for this.
@@ -185,6 +187,7 @@ mod tests {
         use linux_raw_sys::errno as kernel;
         for (ours, theirs) in [
             (Errno::ACCESS, kernel::EACCES),
+            (Errno::AFNOSUPPORT, kernel::EAFNOSUPPORT),
             (Errno::AGAIN, kernel::EAGAIN),
             (Errno::BADF, kernel::EBADF),
             (Errno::BUSY, kernel::EBUSY),

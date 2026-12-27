@@ -43,17 +43,8 @@ msgstr "Tinklas"
 msgid "Control how you connect to the Internet"
 msgstr "Valdykite, kaip jungiatės prie interneto"
 
-msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;"
-msgstr "Tinklas;IP;LAN;Proxy;WAN;Plačiajuostis;Modemas;Bluetooth;vpn;DNS;"
-
-msgid "Bluetooth"
-msgstr "Bluetooth"
-
-msgid "Turn Bluetooth on and off and connect your devices"
-msgstr "Įjunkite arba išjunkite Bluetooth ir junkitės prie savo įrenginių"
-
-msgid "share;sharing;bluetooth;obex;"
-msgstr "dalinimasis;dalytis;bendrinti;bluetooth;obex;"
+msgid "Network;IP;LAN;Proxy;WAN;Broadband;Modem;vpn;DNS;"
+msgstr "Tinklas;IP;LAN;Proxy;WAN;Plačiajuostis;Modemas;vpn;DNS;"
 
 msgid "Displays"
 msgstr "Ekranai"
@@ -70,8 +61,8 @@ msgstr "Garsas"
 msgid "Change sound levels, inputs, outputs, and alert sounds"
 msgstr "Keisti garso garsumą, įvedimą ir įvykių garsus"
 
-msgid "Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;"
-msgstr "Kortelė;Mikrofonas;Garsumas;Silpnėjimas;Balansas;Bluetooth;Ausinės;Garsas;Išvestis;Įvestis;"
+msgid "Card;Microphone;Volume;Fade;Balance;Headset;Audio;Output;Input;"
+msgstr "Kortelė;Mikrofonas;Garsumas;Silpnėjimas;Balansas;Ausinės;Garsas;Išvestis;Įvestis;"
 
 msgid "Power"
 msgstr "Energija"
@@ -412,32 +403,6 @@ msgid "_Name"
 msgstr "_Pavadinimas"
 
 msgid "Set by the system configuration or the organisation's identity service"
-msgstr ""
-
-msgid "No Bluetooth Found"
-msgstr "Nėra Bluetooth adapterių"
-
-msgid "Plug in a dongle to use Bluetooth"
-msgstr "Įkiškite Bluetooth prietaisą"
-
-msgid "Bluetooth Turned Off"
-msgstr "Bluetooth išjungtas"
-
-msgid "Turn on to connect devices"
-msgstr ""
-
-msgid "Devices"
-msgstr "Įrenginiai"
-
-msgid "Searching for devices…"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Disconnected"
-msgstr ""
-
-msgctxt "Bluetooth device"
-msgid "Not Set Up"
 msgstr ""
 
 msgid "This setting is not available yet."
