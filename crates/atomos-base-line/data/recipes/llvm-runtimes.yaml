@@ -32,6 +32,7 @@
 # passes configure there, the headers' pass at the top (its own
 # directory).
 name: llvm-runtimes
+project: llvm-project
 version: 23.1.8
 tag: llvmorg-23.1.8
 # The signature's own time (llvm-project-23.1.8.src.tar.xz.sig).
