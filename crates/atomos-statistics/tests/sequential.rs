@@ -509,6 +509,10 @@ fn said(counts: &[usize]) -> String {
 /// those would take.
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0482's figures are measured again"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_runs_a_median_held_to_its_bound_needs() {
     eprintln!(
         "p | sign test: decided within, above; by median within, above; mean runs | sequence: \
