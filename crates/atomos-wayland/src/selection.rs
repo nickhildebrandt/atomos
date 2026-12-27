@@ -62,6 +62,21 @@
 //!   which the client with the focus is offered as any other, except while
 //!   the compositor grants it nothing
 //!   ([`SelectionHandler::grants_control`]: the session locked).
+//! - **What was copied stays after its program closes**
+//!   (D-20261224-1413-13), without the compositor holding it -- the
+//!   clipboard alone, never the primary selection, and only where the
+//!   compositor lets the program's copies outlive it
+//!   ([`SelectionHandler::stands_in_for`]): the history
+//!   hands a data-control source of its own that offers what it read of
+//!   the selection as the selection's stand-in
+//!   ([`crate::clipboard_history`]), and where the selection's source goes
+//!   while it is the selection, the stand-in is made the selection in the
+//!   same step, at the selection's serial -- it is the same copy --, so no
+//!   client is ever told the selection is gone and no copy made meanwhile
+//!   can be replaced by it. Every other change of the selection -- set
+//!   anew, cleared, unset at the lock, marked sensitive -- tells the
+//!   stand-in `cancelled` before the change is told, so that the history
+//!   lets go of what it read first.
 //!
 //! What is offered moves with the client, not with its surfaces: a focus
 //! moved between two surfaces of one client offers nothing anew, as Mutter
@@ -72,6 +87,7 @@ use std::os::fd::BorrowedFd;
 use std::sync::{Mutex, Weak};
 
 use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard_history_v1::AtomosClipboardHistoryV1;
 use atomos_wayland_protocols::ext_data_control::server::ext_data_control_device_v1::ExtDataControlDeviceV1;
 use atomos_wayland_protocols::ext_data_control::server::ext_data_control_offer_v1::ExtDataControlOfferV1;
 use atomos_wayland_protocols::ext_data_control::server::ext_data_control_source_v1::ExtDataControlSourceV1;
@@ -117,6 +133,14 @@ pub trait SelectionHandler {
     /// data-control, which names no input of the person's: never while the
     /// session is locked (decision 0303, item 3).
     fn grants_control(&self) -> bool;
+
+    /// Whether what `client` copies to the clipboard may outlive it: the
+    /// clipboard history's stand-in kept for its copy
+    /// ([`crate::clipboard_history`], D-20261224-1413-13). Asked of the
+    /// program as the compositor itself tells it, never by a name the
+    /// client gives: a program that marks no secret it copies is
+    /// answered no, and its copy goes with it.
+    fn stands_in_for(&self, client: &Client) -> bool;
 }
 
 /// What offers a selection's data: a source of the selection's own
@@ -131,6 +155,14 @@ pub(crate) enum Source<S> {
 }
 
 impl<S: Resource> Source<S> {
+    /// The client whose object the source is, while it is connected.
+    pub(crate) fn client(&self) -> Option<Client> {
+        match self {
+            Self::Own(source) => source.client(),
+            Self::Control(source) => source.client(),
+        }
+    }
+
     /// Whether the source's object is alive.
     pub(crate) fn is_alive(&self) -> bool {
         match self {
@@ -228,9 +260,21 @@ fn refused<P: Protocol>(source: &Source<P::Source>) {
     }
 }
 
+/// A data-control source the clipboard history gave as the stand-in of a
+/// selection (`atomos_clipboard_history_v1.keep`), and the object it gave it
+/// through, which is told `kept` once the source is made the selection.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct StandIn {
+    /// The history's source, offering what it read of the selection.
+    pub(crate) source: ExtDataControlSourceV1,
+    /// The history's object it was given through.
+    pub(crate) history: AtomosClipboardHistoryV1,
+}
+
 /// One selection of the seat: its source, the serial it was set with,
 /// whether it was set from a sensitive field, every device it is offered
-/// on, and the clipboard history's data-control devices.
+/// on, the clipboard history's data-control devices, and the stand-in the
+/// history gave for it.
 #[derive(Debug)]
 pub(crate) struct Selection<P: Protocol> {
     devices: Vec<P::Device>,
@@ -238,6 +282,7 @@ pub(crate) struct Selection<P: Protocol> {
     source: Option<Source<P::Source>>,
     serial: Option<Serial>,
     from_sensitive_field: bool,
+    stand_in: Option<StandIn>,
 }
 
 impl<P: Protocol> Default for Selection<P> {
@@ -248,6 +293,7 @@ impl<P: Protocol> Default for Selection<P> {
             source: None,
             serial: None,
             from_sensitive_field: false,
+            stand_in: None,
         }
     }
 }
@@ -392,10 +438,12 @@ impl<P: Protocol> Selection<P> {
     }
 
     /// `source`, or none, made the selection: the one it replaces told
-    /// `cancelled`, and the change told to the client with the focus,
-    /// `offered`, and to the clipboard history. A source set again keeps
-    /// the mark it was set with: a copy from a sensitive field stays
-    /// sensitive, whatever field it is set again from.
+    /// `cancelled`, as is the stand-in of the one replaced, and the change
+    /// told to the client with the focus, `offered`, and to the clipboard
+    /// history. A source set again keeps the mark it was set with: a copy
+    /// from a sensitive field stays sensitive, whatever field it is set
+    /// again from -- and a stand-in of a selection set again from a
+    /// sensitive field ends, as the history may keep nothing of it.
     fn set(
         &mut self,
         source: Option<Source<P::Source>>,
@@ -403,6 +451,9 @@ impl<P: Protocol> Selection<P> {
         offered: Option<&ClientId>,
     ) {
         let again = self.source.is_some() && self.source == source;
+        if !again || from_sensitive_field {
+            self.end_stand_in();
+        }
         if let Some(old) = &self.source
             && !again
         {
@@ -414,13 +465,60 @@ impl<P: Protocol> Selection<P> {
     }
 
     /// `source` offered [`SECRET_MARK`] once it was made the selection:
-    /// where it is still the selection, the clipboard history is told it
-    /// anew -- none now -- so that it lets go of what it was told.
-    fn marked(&self, source: &Source<P::Source>) {
+    /// where it is still the selection, its stand-in ends and the clipboard
+    /// history is told it anew -- none now -- so that it lets go of what it
+    /// was told and of what it read.
+    fn marked(&mut self, source: &Source<P::Source>) {
         if self.is(source) {
+            self.end_stand_in();
             for device in &self.controls {
                 self.announce_on(device);
             }
+        }
+    }
+
+    /// `stand_in` given by the clipboard history for the selection whose
+    /// source is `kept`, the source of the offer it read: kept where `kept`
+    /// is still the selection and the selection is not marked sensitive --
+    /// any stand-in given before told `cancelled` --, else told `cancelled`
+    /// at once.
+    fn keep(&mut self, kept: &Source<P::Source>, stand_in: StandIn) {
+        if self.is(kept) && !self.is_sensitive() {
+            self.end_stand_in();
+            self.stand_in = Some(stand_in);
+        } else {
+            stand_in.source.cancelled();
+        }
+    }
+
+    /// The stand-in, where there is one, told `cancelled` and let go.
+    fn end_stand_in(&mut self) {
+        if let Some(stand_in) = self.stand_in.take() {
+            stand_in.source.cancelled();
+        }
+    }
+
+    /// The stand-in let go where it is `source`, which went.
+    fn forget_stand_in(&mut self, source: &ExtDataControlSourceV1) {
+        if self
+            .stand_in
+            .as_ref()
+            .is_some_and(|stand_in| stand_in.source == *source)
+        {
+            self.stand_in = None;
+        }
+    }
+
+    /// The stand-in ended where it was given through `history`, which is
+    /// destroyed: no stand-in is made the selection with nothing to tell
+    /// `kept` on.
+    fn end_stand_in_of(&mut self, history: &AtomosClipboardHistoryV1) {
+        if self
+            .stand_in
+            .as_ref()
+            .is_some_and(|stand_in| stand_in.history == *history)
+        {
+            self.end_stand_in();
         }
     }
 
@@ -431,18 +529,27 @@ impl<P: Protocol> Selection<P> {
     /// where there is no selection. The serial it was set with is kept: a
     /// request older than it is still never applied after it.
     fn unset(&mut self, offered: Option<&ClientId>) {
+        self.end_stand_in();
         if let Some(source) = self.source.take() {
             self::cancelled::<P>(&source);
             self.changed(offered);
         }
     }
 
-    /// `source` went: where it was the selection, there is none, and the
-    /// client with the focus, `offered`, and the clipboard history are told
-    /// so.
+    /// `source` went: where it was the selection, its stand-in is made the
+    /// selection, at the selection's serial -- told `kept` first --, or
+    /// where there is none, there is no selection; the client with the
+    /// focus, `offered`, and the clipboard history are told which.
     pub(crate) fn source_gone(&mut self, source: &Source<P::Source>, offered: Option<&ClientId>) {
         if self.is(source) {
-            self.source = None;
+            self.source = self
+                .stand_in
+                .take()
+                .filter(|stand_in| stand_in.source.is_alive())
+                .map(|stand_in| {
+                    stand_in.history.kept(&stand_in.source);
+                    Source::Control(stand_in.source)
+                });
             self.changed(offered);
         }
     }
@@ -506,6 +613,7 @@ impl<P: Protocol> Selection<P> {
         self.devices.clear();
         self.controls.clear();
         self.source = None;
+        self.stand_in = None;
     }
 }
 
@@ -656,6 +764,29 @@ impl Selections {
     /// [`Selection::marked`] tells it.
     pub(crate) fn marked<P: Protocol>(&mut self, source: &Source<P::Source>) {
         P::of(self).marked(source);
+    }
+
+    /// `stand_in` given for the clipboard whose source is `kept`: kept as
+    /// [`Selection::keep`] keeps it. The primary selection has none
+    /// (D-20261224-1413-13 keeps what was copied, never what was
+    /// selected).
+    pub(crate) fn keep(
+        &mut self,
+        kept: &Source<<Clipboard as Protocol>::Source>,
+        stand_in: StandIn,
+    ) {
+        self.clipboard.keep(kept, stand_in);
+    }
+
+    /// The data-control `source`, which went, let go where it stood in for
+    /// the clipboard.
+    pub(crate) fn forget_stand_in(&mut self, source: &ExtDataControlSourceV1) {
+        self.clipboard.forget_stand_in(source);
+    }
+
+    /// The stand-in given through `history`, which is destroyed, ended.
+    pub(crate) fn end_stand_ins_of(&mut self, history: &AtomosClipboardHistoryV1) {
+        self.clipboard.end_stand_in_of(history);
     }
 
     /// Whether a data-control offer of `source` is still answered, as

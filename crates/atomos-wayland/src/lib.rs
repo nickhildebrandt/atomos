@@ -21,6 +21,7 @@
 //! by the one implementation of a selection in [`selection`] -- offered to
 //! the client with the keyboard's focus alone, never held by the
 //! compositor --, [`data_control`] the clipboard history's view of both,
+//! [`clipboard_history`] the history's keeping of a copy past its program,
 //! [`text_input`] a
 //! client's text field and [`input_method`] the input method that writes
 //! into it, with the [`virtual_keyboard`] it types keys it did not take
@@ -62,6 +63,7 @@
 pub mod access;
 pub mod activation;
 pub mod clients;
+pub mod clipboard_history;
 pub mod compositor;
 pub mod data_control;
 pub mod data_device;

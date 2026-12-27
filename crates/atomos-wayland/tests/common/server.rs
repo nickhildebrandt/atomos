@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use atomos_display_scale::Scale;
 use atomos_wayland::access::{self, Privilege};
 use atomos_wayland::activation::{ActivationHandler, ActivationState, TokenData};
+use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
 use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
@@ -201,14 +202,20 @@ pub(crate) struct Server {
     pub(crate) acting: fn(&WindowRequest) -> bool,
     /// `zwp_primary_selection_device_manager_v1`.
     pub(crate) primary_selection: PrimarySelectionState,
-    /// `ext_data_control_manager_v1`, made last.
+    /// `ext_data_control_manager_v1`, made after every other but the
+    /// history's own.
     pub(crate) data_control: Option<DataControlState>,
+    /// `atomos_clipboard_history_v1`, made last.
+    pub(crate) clipboard_history: Option<ClipboardHistoryState>,
     /// The field the client setting a selection does so from: the
     /// compositor's answer, set by a test.
     pub(crate) field: Field,
     /// Whether the clipboard history may set a selection: refused
     /// ([`Grants::Nothing`]) as while the session is locked.
     pub(crate) grants_control: Grants,
+    /// The client the compositor tells as a program whose copies go with
+    /// it, as it tells Chromium: set by a test.
+    pub(crate) unkept: Option<ClientId>,
     /// Whether a selection or a drag asked for is granted: the
     /// compositor's answer to whether the serial names the client's input.
     pub(crate) grants: Grants,
@@ -351,18 +358,22 @@ impl Served for Server {
             importing: true,
             shell: ShellState::new::<Self>(handle),
             data_control: None,
+            clipboard_history: None,
             field: Field::Plain,
             grants_control: Grants::Input,
+            unkept: None,
         }
         .with_data_control(handle)
     }
 }
 
 impl Server {
-    /// Data-control's global made, after every other, so that the names of
-    /// those before it stay where they were.
+    /// Data-control's global made, and the clipboard history's own after
+    /// it, after every other, so that the names of those before them stay
+    /// where they were.
     fn with_data_control(mut self, handle: &DisplayHandle) -> Self {
         self.data_control = Some(DataControlState::new::<Self>(handle));
+        self.clipboard_history = Some(ClipboardHistoryState::new::<Self>(handle));
         self
     }
 }
@@ -444,6 +455,10 @@ impl SelectionHandler for Server {
 
     fn grants_control(&self) -> bool {
         self.grants_control == Grants::Input
+    }
+
+    fn stands_in_for(&self, client: &Client) -> bool {
+        self.unkept.as_ref() != Some(&client.id())
     }
 }
 
@@ -567,6 +582,10 @@ impl SelectionHandler for Quiet {
     fn grants_control(&self) -> bool {
         false
     }
+
+    fn stands_in_for(&self, _client: &Client) -> bool {
+        false
+    }
 }
 
 impl DataDeviceHandler for Quiet {
@@ -631,6 +650,7 @@ served!(Server);
 served!(Quiet);
 atomos_wayland::delegate_input_method!(Server);
 atomos_wayland::delegate_data_control!(Server);
+atomos_wayland::delegate_clipboard_history!(Server);
 atomos_wayland::delegate_virtual_keyboard!(Server);
 
 // The input method's globals are only shown and bound here: nothing is
