@@ -22,6 +22,7 @@
 # Its record is unread (`unread` below): its configure writes a config.log
 # for each of its directories and target libraries.
 name: gcc
+project: gcc
 version: 16.2.0
 tag: releases/gcc-16.2.0
 released: 2026-08-07T08:29:12Z

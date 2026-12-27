@@ -9,7 +9,7 @@
 //!   interpreter, hard; and the libraries its dlopen notes name at their
 //!   priority, `required` hard and the others soft -- through the feature
 //!   the note names where the feature is that one note's, so that a module
-//!   can ask for the feature (`systemd:tpm2`), and by its soname where a
+//!   can ask for the feature (`systemd:tpm`), and by its soname where a
 //!   feature is several notes, each of which is wanted (systemd's `tpm` is
 //!   three); every file read by the one reader, `atomos_elf`;
 //! - a script needs the interpreter its `#!` names, as the kernel reads the
@@ -405,9 +405,9 @@ pub enum Undrawn {
         /// The feature, as the notes name it.
         feature: String,
     },
-    /// A file with dlopen notes that belongs to no component, whose name a
-    /// feature is owned by.
-    #[error("{path} has dlopen notes and belongs to no component, which owns its features")]
+    /// A file with dlopen notes that belongs to no component, whose
+    /// project a feature is owned by.
+    #[error("{path} has dlopen notes and belongs to no component, whose project owns its features")]
     Unowned {
         /// The file.
         path: String,
@@ -417,8 +417,10 @@ pub enum Undrawn {
 /// Draws the edges of every file of `rootfs`, as the tree `tree` of the
 /// composition, into `builder`: each ELF file's, each script's and each
 /// unit's, each edge with the nodes it joins and its evidence. `owner`
-/// gives the component a file belongs to, whose name owns the features its
-/// dlopen notes name.
+/// gives the upstream project whose release a file is, which owns the
+/// features its dlopen notes name -- never a component's name, so that a
+/// recipe split from one release, or renamed, keeps meeting a need on the
+/// feature (roadmap M15.65).
 ///
 /// What a file does not say is no edge: every such file is in the answer,
 /// in the tree's order, for the caller to report.
@@ -554,15 +556,16 @@ impl Drawing<'_> {
             Ok(notes) => notes,
             Err(why) => return self.undrawn.push(unreadable(why)),
         };
-        let Some(owner) = owner(self.path) else {
+        let Some(project) = owner(self.path) else {
             return self.undrawn.push(Undrawn::Unowned {
                 path: self.path.to_owned(),
             });
         };
-        self.notes(&owner, &notes);
+        self.notes(&project, &notes);
     }
 
-    /// The edges of a file's dlopen notes, its features owned by `owner`.
+    /// The edges of a file's dlopen notes, its features owned by `owner`,
+    /// the file's project.
     fn notes(&mut self, owner: &str, notes: &[Dlopen]) {
         let mut by_feature: BTreeMap<Option<&str>, Vec<&Dlopen>> = BTreeMap::new();
         for note in notes {

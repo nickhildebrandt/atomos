@@ -146,7 +146,7 @@ impl Legacy for Keyring {
         // Where the TPM opens it, decision 0065's barrier, one file of one
         // writer: laid by the SSH step where the host key is sealed too.
         if way == Unlock::Tpm && !config.seals_its_host_key() {
-            libraries = libraries.with(BARRIER_INPUT, "laid here");
+            libraries = systemd::using_the_tpm(libraries).with(BARRIER_INPUT, "laid here");
         }
         let mut steps = vec![libraries];
         // Its units, for the way the vault opens at boot.

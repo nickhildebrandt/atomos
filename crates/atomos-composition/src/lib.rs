@@ -39,6 +39,9 @@
 //!   [`Footprint`] -- the owned objects it claims, what it [`Read`]s, the
 //!   interfaces it needs -- its [`Place`] and [`Grants`] derived, never
 //!   written; the locked core marked ([`atomos_objects::Core`]).
+//! - [`Need`] and [`Provision`]: what a module's work uses, as typed
+//!   needs on interfaces, and what in a composition meets each
+//!   ([`Composition::resolve`]; roadmap M15.65).
 //! - [`Catalogue`]: a machine's declarations with their [`Provenance`] in
 //!   one canonical text and its SHA-256; [`Effect`]: what publication does
 //!   outside the image. Each value's canonical term is written and read
@@ -91,6 +94,7 @@ mod realiser_sysctl;
 pub mod realisers;
 mod reason;
 mod record;
+mod resolution;
 pub mod resource;
 mod term;
 
@@ -109,4 +113,5 @@ pub use node::{
 };
 pub use reason::{Derivation, Field, NoReason, Priority, Reason};
 pub use record::{Attributes, Builder, Composition, Error, FileKind, Malformed};
+pub use resolution::Provision;
 pub use term::NoTerm;
