@@ -259,6 +259,11 @@ Nothing is written without `ATOMOS_TIMINGS`, and what the terminal shows is
 the same with and without it. A file that cannot be made stops the command
 before its first step, since whoever asked for it is measuring.
 
+A build keeps its steps' times in its record all the same, as `durations`:
+the times its lines said, so that a step grown slower is seen by name in
+any two records, whether a timeline was asked for or not. [What a build
+delivers](what-a-build-delivers.md) explains the record.
+
 ## Which atomos it is
 
 `atomos --version`, or `-V`, says exactly which atomos it is, in one line:
@@ -282,7 +287,7 @@ of every image names the commit of the atomos that built it as well.
 
 ## Shell completion and manual pages
 
-`atomos completions <shell>` prints the script a shell needs to complete
+`atomos completion <shell>` prints the script a shell needs to complete
 every command, option and value, for bash, zsh, fish, Elvish and
 PowerShell. It is made from the same grammar the program parses with, so
 it never offers what the program would refuse.
@@ -294,11 +299,11 @@ Where atomos is installed otherwise, put the script where your shell looks:
 
 | Shell | Where the script goes |
 | --- | --- |
-| bash | `atomos completions bash > ~/.local/share/bash-completion/completions/atomos` |
-| zsh | `atomos completions zsh > ~/.zfunc/_atomos`, with `fpath+=~/.zfunc` before `compinit` in your `.zshrc` |
-| fish | `atomos completions fish > ~/.config/fish/completions/atomos.fish` |
-| Elvish | `atomos completions elvish >> ~/.config/elvish/rc.elv` |
-| PowerShell | `atomos completions powershell >> $PROFILE` |
+| bash | `atomos completion bash > ~/.local/share/bash-completion/completions/atomos` |
+| zsh | `atomos completion zsh > ~/.zfunc/_atomos`, with `fpath+=~/.zfunc` before `compinit` in your `.zshrc` |
+| fish | `atomos completion fish > ~/.config/fish/completions/atomos.fish` |
+| Elvish | `atomos completion elvish >> ~/.config/elvish/rc.elv` |
+| PowerShell | `atomos completion powershell >> $PROFILE` |
 
 ## Related
 
