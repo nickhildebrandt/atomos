@@ -90,7 +90,8 @@ fn an_acknowledgement_of_proprietary_left_out_is_refused_as_raised_no_more() {
 }
 
 /// Requirement: every real machine carries both vendors' microcode and the
-/// general firmware, claimed as the image's own. Technique: one case per
+/// firmware its drivers ask for, claimed as the image's own: the firmware
+/// by the record the kernel step lays (roadmap M24.15). Technique: one case per
 /// target. Oracle: decision 0118 as amended.
 #[test]
 fn a_real_machine_carries_its_microcode_and_firmware_and_a_virtual_one_neither() {
@@ -113,10 +114,11 @@ fn a_real_machine_carries_its_microcode_and_firmware_and_a_virtual_one_neither()
         claims,
         [
             "base:microcode/revision base None false",
+            "base:firmware target Some(1) false",
             "base:microcode/intel base None false",
             "base:microcode/amd base None false",
-            "base:firmware base None false",
-        ]
+        ],
+        "the firmware said at the machine's target, which every real machine lays some of"
     );
     let virtual_machine = on("", "target: vm\n");
     assert!(!atomos_config::proprietary::microcode_and_firmware(
@@ -140,6 +142,29 @@ fn a_real_machine_carries_its_microcode_and_firmware_and_a_virtual_one_neither()
     );
 }
 
+/// Requirement: a `vm` target carries no firmware, whatever hardware
+/// category it names (Q-466: "a `vm` target carries none"). Technique:
+/// equivalence partitioning -- a category of each kind. Oracle: Q-466's
+/// words: no firmware laid and no record claimed.
+#[test]
+fn a_virtual_machine_lays_and_claims_no_firmware_whatever_category_it_names() {
+    // A site whose zone settles its country, which a radio needs.
+    let blocks = "sites:\n  - name: here\n    timezone: Europe/Vienna\n";
+    let config = on(
+        blocks,
+        "target: vm\nhardware: [amd_graphics, wifi, bluetooth, audio]\n",
+    );
+    assert!(!atomos_config::expectations::firmware_laid(&config));
+    assert!(!atomos_config::proprietary::microcode_and_firmware(&config));
+    assert!(
+        atomos_config::expectations::derive(&config)
+            .iter()
+            .all(|claim| claim.id != "base:firmware")
+    );
+    let real = on(blocks, "hardware: [wifi]\n");
+    assert!(atomos_config::expectations::firmware_laid(&real));
+}
+
 /// Requirement: `atomos validate` says what each machine carries of what is
 /// proprietary, part by part, and why. Technique: decision table over the
 /// target, the hardware categories and a desktop session. Oracle: the
@@ -158,12 +183,12 @@ fn what_a_machine_carries_is_decided_part_by_part() {
         "both vendors' processor microcode, loaded early; the general firmware; the firmware of \
          intel_graphics, audio; hardware video decoding through VA-API, H.264 and HEVC among it"
     );
-    // A virtual machine with a graphics card passed through carries that
-    // card's firmware and decoding, and no microcode.
+    // A virtual machine that names a graphics category carries its
+    // decoding, and no firmware and no microcode: a `vm` target carries
+    // none (Q-466).
     assert_eq!(
         proprietary_decided("target: vm\nhardware: [amd_graphics]\n").0,
-        "the firmware of amd_graphics; hardware video decoding through VA-API, H.264 and HEVC \
-         among it"
+        "hardware video decoding through VA-API, H.264 and HEVC among it"
     );
     // A desktop session's apps play through GStreamer's sets of codecs
     // under patent pools, and its pages open in Chromium with its own --

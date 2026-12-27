@@ -663,7 +663,7 @@ fn proprietary(config: &Config) -> Decision {
         taken.push("both vendors' processor microcode, loaded early".to_owned());
         taken.push("the general firmware".to_owned());
     }
-    if !categories.is_empty() {
+    if crate::proprietary::microcode_and_firmware(config) && !categories.is_empty() {
         let words: Vec<&str> = categories.iter().map(|category| category.word()).collect();
         taken.push(format!("the firmware of {}", words.join(", ")));
     }
