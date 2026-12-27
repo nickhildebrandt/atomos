@@ -2461,3 +2461,4 @@ at the rates that measurement assumes.
 | crates/atomos-yaml/src/resolution.rs | major | [0126](../decisions/0126-atomos-yaml.md) | what a plain scalar is; a fault reads a word as another kind, refused at the build |
 | crates/atomos-yaml/src/spanned.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a value with its place; a fault names another place |
 | crates/atomos-yaml/src/tree.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a text's nodes with their places; a fault refuses or misreads a text, visibly |
+| crates/atomos-yaml/src/write.rs | major | [0126](../decisions/0126-atomos-yaml.md) | the one writer of a double-quoted scalar and a literal block, every character a person cannot see as it is written escaped; a fault writes a value that reads back as another, or shows a person another text than a program reads |

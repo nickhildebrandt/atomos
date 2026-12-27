@@ -1,12 +1,11 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
 firewall	Configure firewall (nftables): deny everything
-hardening	Harden kernel settings
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
 memory	Swap to compressed memory (zRAM, zstd), and bound every login
-nss	Find the accounts systemd makes up by name (libnss-systemd)
+nss	Find every account by asking systemd (libnss-systemd, systemd-userdbd)
 setup	Install the libraries atomos Setup's install program links
 time	Configure time synchronisation over NTS (atomos-time)
 updates	Count a new version's boots
@@ -21,5 +20,6 @@ identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
 storage	Create and import the pools data and mount /srv, /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Berlin
+hardening	Harden kernel settings
 layers	Place the base and the workload in slices of their own
 sleep	Never sleep: lid, keys and idling ignored

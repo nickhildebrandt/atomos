@@ -89,7 +89,6 @@ firewall:connection_table
 firewall:countries/{name}/narrowed
 firewall:countries/{service}/floor
 firewall:countries/{}
-firewall:hairpin/{name}/{}/{}/{}{}
 firewall:handshake_thresholds
 firewall:limit/{}/{}/{}
 firewall:network_rate
@@ -190,6 +189,7 @@ journal:read_by_whom
 journal:read_whole
 journal:readable_by_adm
 k3s:below_the_base
+k3s:controllers
 k3s:memory
 k3s:node
 k3s:pod_security_labels

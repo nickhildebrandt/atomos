@@ -56,6 +56,10 @@ impl Armed {
     /// # Errors
     ///
     /// A variable that cannot be made.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one-shot start variable is made new, 0644 as efivarfs gives one, and kept open to be spent"
+    )]
     pub(crate) fn of(efivars: &Path, entry: &str) -> Result<Option<Self>, Error> {
         use std::os::unix::fs::OpenOptionsExt as _;
         let path = efivars.join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);

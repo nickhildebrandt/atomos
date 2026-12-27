@@ -977,7 +977,7 @@ fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
         for file in std::fs::read_dir(&office).expect("the office") {
             let file = file.expect("a file of the office").path();
             let name = file.file_name().expect("a name");
-            std::fs::copy(&file, at.path().join(name)).expect("copied");
+            atomos_testkit::mode::copied(&file, at.path().join(name)).expect("copied");
         }
         for (file, line, broken) in *changes {
             let path = at.path().join(file);

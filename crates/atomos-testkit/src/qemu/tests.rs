@@ -879,7 +879,7 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
                  Firmware Interface                ";
     let machine = running_having_said(menu.path(), drawn);
     assert_eq!(
-        machine.until_asked("Reboot Into Firmware Interface", &[], Duration::ZERO),
+        machine.until_asked_by("Reboot Into Firmware Interface", &[], Duration::ZERO),
         drawn,
         "a menu is asked by its last entry"
     );

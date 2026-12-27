@@ -1384,6 +1384,7 @@ mod tests {
                     config: Some(at.join(config)),
                     images: None,
                     keys: None,
+                    settings: Vec::new(),
                     cache: None,
                     sector_size: None,
                 },
