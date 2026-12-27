@@ -9,11 +9,11 @@
 //! another at stage 1, offline, where a mismatch otherwise fails a tier's
 //! mechanism stage forty minutes in:
 //!
-//! - [`PINS`] (C-ORACLES-1): every package the list names is pinned in the
-//!   lock ([`pins`]);
-//! - [`ASKED`] (C-ORACLES-2): an oracle test that asks the environment is
+//! - `PINS` (C-ORACLES-1): every package the list names is pinned in the
+//!   lock (`pins`);
+//! - `ASKED` (C-ORACLES-2): an oracle test that asks the environment is
 //!   run by `pinned` groups alone, and a `pinned` group runs one
-//!   ([`asked`]), read from the crates' call graph ([`calls`]).
+//!   (`asked`), read from the crates' call graph (`calls`).
 //!
 //! The list of the groups is read once, for these, for C-TESTCODE-4 and for
 //! the CI driver's preflight, which traces every program a group needs to
