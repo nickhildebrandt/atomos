@@ -439,12 +439,16 @@ pub trait Module: Sync {
         false
     }
 
-    /// Whether this module's steps build from source in the build facility
-    /// ([`crate::facility::Facility`], decision 0056): every module that
-    /// signs a kernel module it built, and one that compiles a program of
-    /// its own -- the XDP program's (decision 0086). A build gives the
-    /// facility only where a step of its plan asks for it.
-    fn builds_from_source(&self) -> bool {
+    /// Whether `step`, one of this module's, builds from source in the
+    /// build facility ([`crate::facility::Facility`], decision 0056): every
+    /// step of a module that signs a kernel module it built, and one that
+    /// compiles a program of its own -- the XDP program's (decision 0086) --
+    /// or asks for a recipe's result, as the kernel's step does where it
+    /// lays firmware. A build gives the facility only where a step of its
+    /// plan asks for it, and a build of the recipes alone runs its plan
+    /// through the last such step.
+    fn builds_from_source(&self, step: &Step) -> bool {
+        let _ = step;
         self.signs_kernel_modules()
     }
 
