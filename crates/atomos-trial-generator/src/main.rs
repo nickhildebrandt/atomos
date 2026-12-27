@@ -85,6 +85,7 @@ fn say(priority: Priority, message: &str) {
 /// [`say`] into the log at `log`: whether it went there, and not onto the
 /// standard error.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a generator answers systemd, which reads its standard error where the kernel's log cannot be written, never a person (CONTRIBUTING.md §6b)"
 )]

@@ -41,6 +41,10 @@ const TEST: &str = "what_real_terminals_send_is_as_recorded";
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when a peer or Debian 13's package of it changes, with KVM and the network: it records the real terminals again in a Debian machine of its own"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn what_real_terminals_send_is_as_recorded() {
     if terminal_peers::played() {
         return;

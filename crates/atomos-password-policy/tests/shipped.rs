@@ -237,6 +237,10 @@ fn passwords_nobody_chose_are_found_no_more_often_than_the_rate_says() {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when the lists data/sources.tsv names are downloaded into the directory ATOMOS_PASSWORD_LISTS names"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn the_shipped_lists_are_built_from_their_sources() {
     let directory = std::env::var_os("ATOMOS_PASSWORD_LISTS")
         .map(std::path::PathBuf::from)
