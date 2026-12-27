@@ -29,6 +29,7 @@
 
 use std::net::{Ipv4Addr, UdpSocket};
 
+use atomos_journal::identity::{self, Read};
 use atomos_journal::message::node::ISOLATION_LEAK;
 
 use crate::answer::{Answer, PATIENCE, output_within, shorten};
@@ -161,25 +162,50 @@ fn resolved(provider: &str) -> Result<(), String> {
 }
 
 /// The entries of the catalogue's `isolation-leak` naming `network` that
-/// the observer's run `invocation` said, their messages.
+/// the observer's run `invocation` said, their texts: each entry's message
+/// found by the journal's one function ([`atomos_journal::identity`]), by
+/// its `MESSAGE_ID` or by the name at the head of its text.
 fn leaks_said(invocation: &str, network: &str) -> Result<Vec<String>, String> {
-    Ok(journal(invocation, network, &["--output=cat"])?
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .map(str::to_owned)
-        .collect())
+    journal(
+        invocation,
+        network,
+        &[
+            "--output=json",
+            "--output-fields=MESSAGE,MESSAGE_ID,SYSLOG_IDENTIFIER",
+        ],
+    )?
+    .lines()
+    .filter(|line| !line.trim().is_empty())
+    .map(|line| {
+        serde_json::from_str::<serde_json::Value>(line)
+            .map_err(|error| format!("journalctl wrote no JSON: {error}: {}", shorten(line)))
+    })
+    .filter_map(|entry| entry.map(|entry| leak(&entry)).transpose())
+    .collect()
 }
 
-/// What `journalctl`, with `shown` saying how, prints of the entries of
-/// the catalogue's `isolation-leak` naming `network` that the observer's
-/// run `invocation` said.
+/// The text of `entry`, a line of `journalctl --output=json`, where it is
+/// an instance of `isolation-leak` ([`atomos_journal::identity`]).
+fn leak(entry: &serde_json::Value) -> Option<String> {
+    let field = |name: &str| entry.get(name).and_then(serde_json::Value::as_str);
+    let found = identity::identity(&Read {
+        id: field("MESSAGE_ID"),
+        identifier: field("SYSLOG_IDENTIFIER"),
+        text: field("MESSAGE").unwrap_or_default(),
+    })?;
+    (found.message.id == ISOLATION_LEAK.id).then(|| found.text.to_owned())
+}
+
+/// What `journalctl`, with `shown` saying how, prints of the entries naming
+/// `network` that the observer's run `invocation` said: which are the
+/// catalogue's `isolation-leak` its reader judges ([`leak`]), the field
+/// they name the network by being the entry's own.
 fn journal(invocation: &str, network: &str, shown: &[&str]) -> Result<String, String> {
-    let message = format!("MESSAGE_ID={}", ISOLATION_LEAK.id());
     let named = format!("ATOMOS_NETWORK={network}");
     let run = format!("_SYSTEMD_INVOCATION_ID={invocation}");
     let mut argv = vec!["journalctl", "--quiet"];
     argv.extend_from_slice(shown);
-    argv.extend([message.as_str(), named.as_str(), run.as_str()]);
+    argv.extend([named.as_str(), run.as_str()]);
     let ran = output_within(&argv, PATIENCE)?;
     if !ran.worked || !ran.whole {
         return Err(format!(
@@ -230,7 +256,9 @@ fn run(argv: &[&str]) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{PEER, PEER_HARDWARE, UNIT, about, explains, invocation_of};
+    use atomos_journal::message::node::ISOLATION_LEAK;
+
+    use super::{PEER, PEER_HARDWARE, UNIT, about, explains, invocation_of, leak};
     use crate::answer::Answer;
 
     /// Verifies: the observer's run is the invocation of an active unit,
@@ -302,6 +330,39 @@ mod tests {
             format!("{entry} {subject}\n"),
         ] {
             assert!(!explains(&printed), "{printed}");
+        }
+    }
+
+    /// Requirement (decision 0256 as amended 2026-12-27): an entry is the
+    /// leak's where the journal's one function finds it an instance of
+    /// `isolation-leak` -- by its `MESSAGE_ID`, or by the name the observer
+    /// wrote at the head of its text -- and its text is the leak's without
+    /// that name; another message's entry, and a foreign program's
+    /// bracketed text, are not. Technique: partition of the form by the
+    /// sayer. Oracle: the catalogue, through `atomos_journal::identity`.
+    #[test]
+    fn a_leak_is_found_by_its_field_or_by_the_observer_s_text() {
+        let id = ISOLATION_LEAK.id();
+        let entry =
+            |fields: &str| -> serde_json::Value { serde_json::from_str(fields).expect("JSON") };
+        assert_eq!(
+            leak(&entry(&format!(
+                r#"{{"MESSAGE":"lan: 02:00:5e:00:53:4a reaches it","MESSAGE_ID":"{id}","SYSLOG_IDENTIFIER":"atomos-node"}}"#
+            ))),
+            Some("lan: 02:00:5e:00:53:4a reaches it".to_owned())
+        );
+        assert_eq!(
+            leak(&entry(
+                r#"{"MESSAGE":"[isolation-leak] lan: 02:00:5e:00:53:4a reaches it","SYSLOG_IDENTIFIER":"atomos-node"}"#
+            )),
+            Some("lan: 02:00:5e:00:53:4a reaches it".to_owned())
+        );
+        for other in [
+            r#"{"MESSAGE":"[isolation-leak] lan","SYSLOG_IDENTIFIER":"dnsmasq"}"#,
+            r#"{"MESSAGE":"[entries-left-out] 3 left out","SYSLOG_IDENTIFIER":"atomos-node"}"#,
+            r#"{"MESSAGE":"isolation leak on lan","SYSLOG_IDENTIFIER":"atomos-node"}"#,
+        ] {
+            assert_eq!(leak(&entry(other)), None, "{other}");
         }
     }
 }
