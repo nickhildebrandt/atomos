@@ -307,7 +307,12 @@ activation; `--help` is written from the tree, in English as every atomos
 command line's help (CLI-074), and a word the tree does not take is
 refused in GNU's words with status 2. What the tree changes, and why: the
 version is GNU's `--version` alone, as in every program of atomos, and the
-app's `-v` is refused; none of GApplication's own options is taken.
+app's `-v` is refused; none of GApplication's own options is taken but
+`--gapplication-service`, the switch every app's unit starts it with,
+which every app's tree takes from its one declaration beside the help and
+the version (`atomos_arguments::APP_SERVICE`, decision 0239): its name is
+GLib's as long as GLib reads the words, and the own application library
+changes that one declaration (uiapplication1).
 
 The application is unique, and a second start presents the first window.
 GStreamer is started first in `main`, before the application (R12.4 as

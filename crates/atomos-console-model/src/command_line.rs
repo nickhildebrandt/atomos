@@ -59,7 +59,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_arguments::{
+use atomos_arguments::{APP_SERVICE, 
     Argument, Arity, Command, Error, Example, Exit, FAILURE, Flag, Invocation, Kind, Operand,
     Order, Program, SUCCESS, USAGE,
 };
@@ -111,7 +111,7 @@ static ROOT: Command = Command {
                   command line LINE through /bin/sh. The first operand ends the options, as \
                   env and nohup read theirs: every word after COMMAND is its own, and -- ends \
                   the options as well. A second start opens in the window of the first.",
-    flags: &[&TAB, &WORKING_DIRECTORY, &TITLE, &LINE],
+    flags: &[&TAB, &WORKING_DIRECTORY, &TITLE, &LINE, &APP_SERVICE],
     operands: &[
         Operand::new(
             Argument::new("COMMAND", Kind::Text).read_as::<String>(),

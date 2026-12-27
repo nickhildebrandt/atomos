@@ -19,7 +19,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use atomos_arguments::{
+use atomos_arguments::{APP_SERVICE, 
     Argument, Arity, Command, FAILURE, Flag, Invocation, Kind, Operand, Program, SUCCESS, USAGE,
 };
 
@@ -95,6 +95,7 @@ static ROOT: Command = Command {
         &DEFAULT_DIR,
         &FORCE,
         &NOTIFY,
+        &APP_SERVICE,
     ],
     operands: &[Operand::new(
         Argument::new("FILE", Kind::Path),
