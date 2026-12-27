@@ -504,7 +504,7 @@ mod tests {
         broken_from_a_network, broken_summary, each_from_a_network, horizons, none_refused,
         to_break, told_while_broken, unless_unbroken, while_broken,
     };
-    use crate::testing::qemu::tests::Scripted;
+    use crate::testing::qemu::Scripted;
     use crate::testing::reloading::RELOADING;
     use crate::testing::report::{self, Broken, BrokenClaim};
     use crate::testing::telling::Counting;

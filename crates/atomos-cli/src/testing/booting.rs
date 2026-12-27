@@ -1159,7 +1159,7 @@ mod tests {
     use super::super::tests::{wire, wired};
     use super::AfterTheRound;
     use crate::testing::flooding::{COUNTING, FLOODING};
-    use crate::testing::qemu::tests::Scripted;
+    use crate::testing::qemu::Scripted;
     use crate::testing::reloading::RELOADING;
 
     /// A claims file of a flood and of a name kept through a reload.

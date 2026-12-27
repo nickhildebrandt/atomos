@@ -1225,7 +1225,7 @@ mod tests {
 
     use super::super::impairment::Impairment;
     use super::{Disturbance, Disturbed, Held, LeftOut, Meanwhile, World, summary};
-    use crate::testing::qemu::tests::Scripted;
+    use crate::testing::qemu::Scripted;
 
     #[test]
     fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
@@ -1535,7 +1535,7 @@ mod tests {
         // A member beside it whose hypervisor cannot be asked: neither
         // stopped nor brought back, and said so by its name.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let mut member = crate::testing::qemu::tests::unaskable(temporary.path());
+        let mut member = crate::testing::qemu::unaskable(temporary.path());
         for refused in [
             super::member_stopped(Some(&member), &mut Scripted::saying(&[])),
             super::member_back(Disturbance::Member, Some(&member), &mut image),

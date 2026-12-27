@@ -206,7 +206,7 @@ mod tests {
         unplugged,
     };
     use crate::testing::plan::Failover;
-    use crate::testing::qemu::tests::Scripted;
+    use crate::testing::qemu::Scripted;
 
     /// A machine that answers `answers` in turn, each line told it waited
     /// for within an answer's patience, each answer taking a second of its

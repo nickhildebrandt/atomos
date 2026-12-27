@@ -115,7 +115,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{RELOADING, asked, checked, names_reloaded};
-    use crate::testing::qemu::tests::Scripted;
+    use crate::testing::qemu::Scripted;
 
     const NAME: &str = "atomos-reloaded.lan.office.example.com";
 
