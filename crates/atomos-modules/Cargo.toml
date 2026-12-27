@@ -156,6 +156,12 @@ atomos-image-names = { workspace = true }
 # names its units and its program share (decision 0086): its definition,
 # which links none of the loader.
 atomos-ingress-definition = { workspace = true }
+# Which of an image's slices keep a share of the memory beside the base
+# and the workload, the one rule PID 1 reads them by (decision 0152): a size
+# kept there is refused at the build, as PID 1 would refuse it at every
+# start; and in the tests, the arithmetic and the places of the layers' and
+# the sealed secrets' (§5d rule 4).
+atomos-init-interface = { workspace = true }
 # What an image declares its installation lays out, which the setup module
 # writes into every image for atomos Setup (roadmap M8.29).
 atomos-installer = { workspace = true }

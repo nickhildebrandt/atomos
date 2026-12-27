@@ -1565,7 +1565,7 @@ fn unbounded(bounded: &Bounded<'_>, protected: Option<(&str, Amount)>) -> Option
             Some((setting, Amount::Share(share))) => none_of_it(setting, share),
             Some((setting, Amount::Mebibytes(0))) => Some(format!("{setting}=0M keeps nothing")),
             Some((setting, Amount::Mebibytes(size)))
-                if atomos_config::layers::kept_beside(bounded.unit) =>
+                if atomos_init_interface::layers::kept_beside(bounded.unit) =>
             {
                 Some(format!(
                     "{setting}={size}M is a size kept by a top-level slice beside the base and \
