@@ -7,6 +7,14 @@
 > `hypervisor` way goes, and the passphrase stays only as the recovery path
 > (the recovery key, M18.28), never as the regular way a machine starts
 > (roadmap M20.4).
+>
+> **Changed 2026-12-23** ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+> as amended, D-20261223-0242): piece 3 is built, not as below: atomos Setup
+> seals the vault's passphrase once, at installation, as a sealed data object
+> of the TPM's on every ESP, and the keyring opens it itself before
+> `sysinit.target` -- no `LoadCredentialEncrypted=`, no credential handed to
+> it, nothing sealed again on the machine. Setup's own sealing waits for Setup
+> (M8.24, M8.30); `atomos test` stands in for it.
 
 The owner has decided how a machine opens its vault (Q-115), how the keyring
 speaks to NetworkManager and how a virtual machine opens unattended
@@ -58,8 +66,7 @@ it, and with the harness typing at the prompt on the serial line.
   password agent.
 - The keyring: the passphrase from the password agents, or — with `hypervisor` —
   the credential `atomos.vault` systemd imports from the hypervisor (SMBIOS
-  type 11, Q-123); then `Vault::open`, then ready. `tpm` waits for the
-  installer (piece 3).
+  type 11, Q-123); then `Vault::open`, then ready. `tpm`: piece 3.
 - **Proven on a booted machine**: the QEMU harness gains a hypervisor
   credential, and a VM built with `vault: { unlock: hypervisor }` opens its
   vault — and refuses to come up with a wrong one. The passphrase way is proven
@@ -90,6 +97,12 @@ session comes up with it.
 (Q-115). Built with the installer, which is what writes the credential, and
 proven with a software TPM in the harness.
 
+**Built otherwise** (2026-12-22, amended 2026-12-23;
+[decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)):
+the keyring opens the seal atomos Setup made itself, through the TPM, with
+no credential between them; proven on booted machines whose software TPM
+`atomos test`'s stand-in for Setup sealed to.
+
 ### 4. A service reaches its own entry, through the socket
 
 **Built** ([decision 0033](../decisions/0033-the-runtime-vault.md)). The table
@@ -115,7 +128,7 @@ machine's pool waits for the installer.
 
 ## What is blocked on what
 
-Pieces 1, 2, 4 and 5 are built. Piece 3 needs the installer, and so does an
-installed machine's pool. An encrypted first pool, which holds the runtime
+Pieces 1 to 5 are built. Setup's own sealing of piece 3 needs atomos Setup
+(M8.24, M8.30), and so does an installed machine's pool. An encrypted first pool, which holds the runtime
 vault, opens with a key derived from the vault's master key and stored nowhere
 — decided, not built ([Q-131](decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key)).

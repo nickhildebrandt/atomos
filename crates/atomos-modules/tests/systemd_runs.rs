@@ -699,17 +699,18 @@ fn a_case_of_root_s_with_a_local_socket_sees_a_run_of_its_own_whatever_its_calle
 }
 
 /// Requirement: decision 0327 -- of systemd's directory a caller shows the
-/// password agents' and, to read, logind's records -- each directory
+/// password agents' and, to read, the image's signed PCR policy (decision
+/// 0258 as amended 2026-12-23) and logind's records -- each directory
 /// itself, nothing above or below it -- alone, and nothing of the bus's or
 /// the users': the notify socket and the bus are the unit module's to
 /// show, by kind and case, and the manager's own sockets, and each user
 /// manager's, nobody's. Technique: equivalence partitioning -- the
 /// directories themselves, a socket in each, a name that only begins like
 /// one, the paths a caller may show, a record below logind's directories,
-/// and logind's records shown to write. Oracle: the decision's table, and
-/// systemd 257's sockets under /run/systemd.
+/// and the policy's files and logind's records shown to write. Oracle: the
+/// decision's table, and systemd 257's sockets under /run/systemd.
 #[test]
-fn a_caller_shows_of_systemd_s_directory_the_agents_and_logind_s_records() {
+fn a_caller_shows_of_systemd_s_directory_the_agents_the_pcr_policy_and_logind_s_records() {
     for shown in [
         "/run/systemd",
         "/run/systemd/private",
@@ -728,13 +729,14 @@ fn a_caller_shows_of_systemd_s_directory_the_agents_and_logind_s_records() {
     .into_iter()
     .map(Shown::read)
     .chain(
-        atomos_program_manifest::SESSION_RECORDS
+        atomos_program_manifest::PCR_POLICY
             .into_iter()
+            .chain(atomos_program_manifest::SESSION_RECORDS)
             .map(Shown::written),
     ) {
         let path = shown.path.clone();
         let said = refused(&Service::declared(ProgramManifest {
-            own_run: Some(vec![Shown::read(path)]),
+            own_run: Some(vec![shown]),
             ..plain()
         }));
         assert!(
@@ -746,6 +748,8 @@ fn a_caller_shows_of_systemd_s_directory_the_agents_and_logind_s_records() {
     }
     for path in [
         atomos_program_manifest::PASSWORD_QUESTIONS,
+        atomos_program_manifest::PCR_POLICY[0],
+        atomos_program_manifest::PCR_POLICY[1],
         atomos_program_manifest::SESSION_RECORDS[0],
         atomos_program_manifest::SESSION_RECORDS[1],
         "/run/systemdx",

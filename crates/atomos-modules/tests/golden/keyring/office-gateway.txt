@@ -3,8 +3,11 @@
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Open this machine's vault and hold it
+DefaultDependencies=no
+Conflicts=shutdown.target
 Wants=var-lib-atomos\x2dkeyring-vault.mount
-After=atomos-vault-open.service dbus.service var-lib-atomos\x2dkeyring-vault.mount
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service var-lib-atomos\x2dkeyring-vault.mount
+Before=sysinit.target shutdown.target
 
 [Service]
 Type=notify
@@ -12,20 +15,21 @@ Slice=base-trust.slice
 StandardError=journal+console
 ExecStart=/usr/lib/atomos/atomos-keyring tpm /var/lib/atomos-keyring/vault
 Restart=no
-TimeoutStartSec=infinity
+TimeoutStartSec=1min
 # As root (§12b): this unit opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root.
 User=root
 Group=root
 X-AtomosManagerByBus=it restarts a unit whose credential it renewed (TryRestartUnit), and answers NetworkManager, over the system bus
 PrivateUsers=yes
 X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
+SupplementaryGroups=tss
 RuntimeDirectory=atomos-keyring
 RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=-/run/dbus
-BindPaths=-/run/atomos-vault
-BindReadOnlyPaths=-/run/atomos-init/vault-staged
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
+BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
 ReadWritePaths=-/var/lib/atomos-keyring/vault
 MemorySwapMax=0
 MemoryZSwapMax=0
@@ -36,7 +40,7 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
-PrivateDevices=yes
+DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -310,9 +314,6 @@ DevicePolicy=closed
 WantedBy=multi-user.target
 X-AtomosStartedBecause=a passphrase the keyring left to seal is sealed at the start it was made
 == /etc/systemd/system/multi-user.target.wants/atomos-keyring.service  link to ../atomos-keyring.service, 0777, 0:0
-== /etc/systemd/system/multi-user.target.wants/atomos-vault-mark.service  link to ../atomos-vault-mark.service, 0777, 0:0
-== /etc/systemd/system/multi-user.target.wants/atomos-vault-seal.service  link to ../atomos-vault-seal.service, 0777, 0:0
-== /etc/systemd/system/sysinit.target.wants/atomos-vault-open.service  link to ../atomos-vault-open.service, 0777, 0:0
 == /etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf  file, 0644, 0:0
 # Written by atomos: decision 0065's barrier, before any network.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -365,9 +366,6 @@ enable keyboard-setup.service
 
 # The units the keyring module runs:
 enable atomos-keyring.service
-enable atomos-vault-mark.service
-enable atomos-vault-open.service
-enable atomos-vault-seal.service
 
 # The units the networks module runs:
 # NetworkManager-wait-online.service starts because what waits for the network to be online waits for NetworkManager to say it is

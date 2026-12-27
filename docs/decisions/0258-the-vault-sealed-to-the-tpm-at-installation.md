@@ -1,20 +1,135 @@
 # 0258 -- The vault sealed to the TPM at installation
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22, by the builder, as
-the implementation of roadmap M8.4 under Q-405 and Q-484, in the scope the
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, by the builder,
+as the implementation of roadmap M8.4 under Q-405 and Q-484, in the scope the
 coordinator confirmed the same day (the owner, by voice, ~10:20: "you always
 need that, take care of it"); the staged credential's producer is atomos
 Setup (M8.24); amended 2026-12-22 by the coordinator's decisions on its
 review -- the staged form refused once the TPM keeps the mark of the full
 one and replaced on every ESP of the boot set, the build held and `atomos
 install` refusing the machine until Setup is built, M8.2 and M8.4 amended
-for the early key; **superseded in part 2026-12-23** (Nick, voice, 02:42,
-D-20261223-0242): the installer seals the vault once and finally, so the
-two steps below are interim until setupseals (roadmap M8.30), see "Why
-Setup cannot close it" · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
+for the early key; **amended 2026-12-23 (D-20261223-0242)**: the vault
+sealed once, in its final form, by atomos Setup on every ESP, and opened
+by the keyring itself -- the staged form, the re-seal at the first start,
+the mark and PID 1's hand-off are gone ([below](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring))
+· **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
 without a Management Server), [0057](0057-the-administrators-trust-model.md)
+· **Amended by:** the owner's answer D-20261223-0242 (by voice, 2026-12-23),
+which Q-115 records
+
+## Amended 2026-12-23 (D-20261223-0242): sealed once, opened by the keyring
+
+The owner, by voice, 2026-12-23, on the block that carried it out:
+"The installer seals the vault once and finally on every ESP; nothing is
+sealed again or copied at the first start." This amendment supersedes, of
+the record below: the two forms and the table of them; the staged
+credential's interface; steps 1 to 7 of "At every start" and why the unit
+that opens refuses; the threat comparison of the staged form against the
+full one, with the mark and its window; the conclusion of "Why Setup cannot
+close it"; the stand-in's description; and the consequences on the
+passphrase read from `/run/atomos-vault` and left for the re-seal. What
+the record says of the one secret sealed, the passphrase never asked for on
+the machine, the stop until the degraded mode, the conflict between Q-405
+and Q-484 and the warning `unbuilt-tpm-staging` holds as it stands.
+
+**Gone.** The staged form, sealed by `systemd-creds` to the signed PCR 11
+and PCR 7 alone, and the full form the first start sealed again to PCR 7
+and PCR 12 (`atomos-vault-seal.service`, with the passphrase left in
+`/run/atomos-keyring/seal`, and `atomos-vault-directory.service`); the
+mark, the NV counter `0x01A70005`, and `atomos-vault-mark.service` (taken
+out of decision 0094's table of indices the same day); the opening unit
+`atomos-vault-open.service` and its `/run/atomos-vault/opened`; PID 1's
+part -- `atomos-init` holding the credential's headers, handing a copy to
+`/run/atomos-init/vault.tpm`, marking it `vault-staged`, and putting the
+full form on the boot set's other ESPs; `tpm2-tools` installed for the
+vault; and the claim `vault:sealed_in_full/tpm`. No secret crosses `/run`,
+and no unit hands one to another.
+
+**One seal, made once.** atomos Setup seals the vault's passphrase at
+installation, in its final form, through one function,
+`atomos_tpm::vault::seal`, in the one binding to the TPM (decision 0074:
+`atomos-cryptography`'s `tpm` over `tss-esapi`, used through `atomos-tpm`).
+The seal is a TPM sealed data object -- `keyedHash`; `fixedTPM`,
+`fixedParent`, `noDA` and `adminWithPolicy`; `userWithAuth` clear --
+under the storage key at `0x81000001`, its `authPolicy` the moment of
+decision 0065 as the **next** start will be in it: `PolicyAuthorize` by
+the image's `.pcrpkey` (PCR 11 through the signed policy, under a policy
+reference that is empty today), then `PolicyPCR` over PCR 7, at the value
+the next start will hold, and PCR 12 at noughts. `TPM2_Create` evaluates
+no PCR: it binds the digest it is given. So Setup, whose own start leaves
+PCR 12 non-zero, seals to PCR 12 at noughts, which its own start never
+holds -- the measurement of M8.24's work stands, and the storage design's
+section 9.4 holds for the one form: the seal never opens in Setup. "Why
+Setup cannot
+close it" below assumed a sealing that reads the PCRs as they are, as
+`systemd-creds` does; with the policy worked out in software that does not
+hold, and the staged form was not needed. Before it seals, the function
+holds the digest it worked out to the TPM's own (`TPM2_PolicyGetDigest`
+of a trial session walked through the same steps) and refuses where they
+differ: such a seal would never open. It writes the object's two halves
+(`TPM2B_PUBLIC`, `TPM2B_PRIVATE`) on every ESP of the boot set, at
+`EFI/atomos/vault/vault.tpm`, each as `vault.new`, synced, renamed, its
+directory synced, before the next is begun. Nothing on the machine seals
+the vault again, and the first start writes nothing.
+
+**Opened by the keyring itself.** The keyring's unit,
+`atomos-keyring.service`, and the early unit, `atomos-early-unlock.service`
+where the first pool is encrypted, each open the seal in their own
+process: read it from the ESP, load it under the storage key, hold its
+kind, attributes and policy to the vault's seal's -- a seal planted on an
+ESP, which nothing signs, is refused and named -- and unseal it in a
+policy session walked through the moment's steps with the image's
+signature of PCR 11 (`/run/systemd/tpm2-pcr-signature.json`) and its
+public key (`/run/systemd/tpm2-pcr-public-key.pem`). Each refusal is a
+type of its own and is said. A start says, as a warning, each place of
+the boot set that keeps no seal which reads. The passphrase lives in the
+memory of the process that opened it. Since PCR 11's signed value holds
+only until `systemd-pcrphase-sysinit` measures `sysinit`, both units run,
+for the TPM's way, without default dependencies, after `tpm2.target` and
+systemd's early TPM and PCR units (`systemd-tpm2-setup-early`,
+`systemd-tpm2-setup`, `systemd-pcrmachine`, `systemd-pcrfs-root`), before
+`sysinit.target`, with `/dev/tpmrm0` and the group `tss` through the TPM
+role `VaultOpener`, and with decision 0065's barrier. `atomos-keyring`
+links the TPM Software Stack (decision 0074 as amended 2026-12-23), which
+the keyring module installs for every way a vault opens, one build for all
+images. `atomos-init` reads no sealed secret of the vault any more;
+`atomos_init::sealed_key` keeps the SSH host key's alone. The plan of the
+TPM's way has the same two keyring steps as every way -- the libraries,
+which lay the barrier for the TPM's way, and the units.
+
+**The claim** `vault:sealed/tpm` -- the seal is there and not empty (`test
+-s /efi/EFI/atomos/vault/vault.tpm`) -- replaces `vault:sealed_in_full/tpm`;
+`vault:sealed_moment_closed` stays.
+
+**The stand-in.** `atomos test` stands in for Setup with a program of the
+test layer, `atomos-test-setup`, shipped in the Debian package beside
+`atomos-testd` and laid in a test image's layer alone, never in an image
+that ships. Its unit runs at the first start, where the ESP keeps no seal
+(`ConditionPathExists=!` the seal), seals the test's passphrase -- handed
+as the SMBIOS credential `atomos.test.setup` -- once through the same seal
+function, under the moment of the next start, and starts the machine again
+(`SuccessAction=reboot`), as Setup's installation ends. At every start
+after it, the keyring opens the seal as it opens what Setup seals.
+
+**The threat comparison** below is moot: there is one form, bound to PCR 7
+and PCR 12 by the TPM from its first opening; no window of a start, and no
+copy of a weaker form left to put back.
+
+**`Unlock::Tpm`** says: "opened by the TPM, sealed to this machine's boot
+measurements once, by atomos Setup at installation".
+
+**Left open by this amendment**, beside the record's own list at its end:
+the PCR 7 value Setup seals to where its installation changes the Secure
+Boot configuration (a test machine enrols nothing, so its value now is the
+next start's); what is sealed -- the passphrase today, the key K of the
+interim paragraph below (M20.4); the degraded mode (M7.34, Q-499); the
+secret from M8.14's bundle; Setup's own proof of its boot, PCR 4 and 5,
+and the policy reference of the minimum version (`atomos-floor`, M9.19);
+the stand-in's removal once Setup seals (M8.24, M8.30). On several ESPs:
+the image mounts `/efi` alone, so the running keyring reads the one place
+the machine started from until the boot set is mounted (M19.31).
 
 ## Context
 
@@ -65,9 +180,14 @@ secret buys nothing and costs the boot path its time. Roadmap row M20.4
 replaces it before any release: what is sealed changes from the passphrase
 to K, so every machine sealed before it is sealed again (no compatibility
 before 1.0); the places, the two forms, the units and the mark below stay as
-they are.
+they are. (Since the [amendment of 2026-12-23](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring) there is one form and
+no mark, and no unit but the keyring's opens the seal.)
 
 ### Two forms on the ESP, one place
+
+*Superseded 2026-12-23 by the [amendment](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring): one form,
+sealed once by Setup, a TPM sealed data object rather than a credential of
+`systemd-creds`'s; the place stays.*
 
 The ESP keeps the sealed passphrase at `EFI/atomos/vault/vault.tpm`
 (running machine: `/efi/EFI/atomos/vault/vault.tpm`), a `systemd-creds`
@@ -79,6 +199,10 @@ credential named `atomos-vault`, in one of two forms:
 | **full** | the machine itself, at its first start | the image's signed policy for PCR 11, and PCR 7 and PCR 12 by value (decision 0065) | from then on; never sealed again at an update |
 
 ### The staged credential: an interface of its own
+
+*Superseded 2026-12-23 by the [amendment](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring): Setup seals
+through `atomos_tpm::vault::seal`, and `atomos-init` holds nothing of the
+vault's.*
 
 What atomos Setup writes, and what `atomos-init` holds it to. Agreed with the
 work on atomos Setup (M8.24) on 2026-12-22; a change on either side changes
@@ -107,6 +231,10 @@ this section.
   again.
 
 ### At every start
+
+*Superseded 2026-12-23 by the [amendment](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring): the keyring's
+units open the seal themselves, and nothing seals, marks or copies it on
+the machine. Step 7, decision 0065's barrier, holds.*
 
 1. `atomos-init` (PID 1 of the initramfs) reads the ESP's `vault.tpm`, holds
    its headers as above, and hands a copy on -- or says why not
@@ -179,12 +307,18 @@ the stop.
 
 The claims `vault:sealed_in_full/tpm` (the ESP keeps the full form, opened by
 it or sealed so at this boot; broken by setting it aside) and
-`vault:sealed_moment_closed` hold it on every image the TPM opens.
+`vault:sealed_moment_closed` hold it on every image the TPM opens. (Since
+2026-12-23 `vault:sealed/tpm`, the seal there and not empty, in place of
+the first.)
 
 `tpm` is allowed on every target, a virtual machine's through its virtual
 TPM (Q-405).
 
 ### `atomos test` stands in for Setup
+
+*Superseded 2026-12-23 by the [amendment](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring): the stand-in,
+`atomos-test-setup`, seals once through Setup's seal function, and the
+keyring opens the seal at every start after.*
 
 A test image of a machine the TPM opens carries `atomos-test-setup.service`:
 at the first start, where the ESP keeps no seal, it seals the run's own
@@ -198,6 +332,9 @@ open, the full re-seal and the mark, and every later start the full form,
 with no typing.
 
 ## The threat comparison: staged against full
+
+*Moot since 2026-12-23 ([the amendment](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring)): there is one
+form, bound to PCR 7 and PCR 12 from its first opening, and no mark.*
 
 The staged form is weaker than the full one by PCR 12.
 
@@ -254,9 +391,10 @@ The staged form is weaker than the full one by PCR 12.
   of `systemd-creds`, which seals to the values of the boot it runs in; a
   TPM policy's digest can be computed from expected values instead, and
   that Setup's seal so made opens in the system's first start and nowhere
-  else is the first thing the block setupseals (roadmap M8.30) proves. The
-  staged form, the re-seal at the first start and the TPM mark are
-  interim until setupseals seals once from Setup and removes them.
+  else is proven by the amendment above
+  (`a_seal_made_in_setup_s_boot_for_the_next_start_opens_there_alone`),
+  which removed the staged form, the re-seal at the first start and the
+  TPM mark.
 
 **The same measurement for M8.24.** storage-design §9.4 keeps Setup from the
 vault by PCR 12 -- "systemd-stub measures a non-zero profile into PCR 12" --
@@ -293,8 +431,9 @@ conflict -- it is reported to the owner through the coordinator. The `passphrase
   test's stand-in.** A machine installed any other way would find no seal
   and stop at every start. So `validate` and `build` hold every machine the
   TPM opens with one warning, `unbuilt-tpm-staging`, saying that only
-  Setup stages the seal, and `atomos install`, `atomos install --beside`
-  and `atomos installer write` of a medium refuse it before they build or
+  Setup seals the vault (stages it, before 2026-12-23), and `atomos
+  install`, `atomos install --beside` and `atomos installer write` of a
+  medium refuse it before they build or
   write anything: a machine that stops at every start is never installed
   on a computer, by construction. A virtual machine's disk is held by the
   warning alone -- the acceptance tests write each with `atomos installer
@@ -306,12 +445,15 @@ conflict -- it is reported to the owner through the coordinator. The `passphrase
 - A firmware update that changes the Secure Boot state (PCR 7) leaves the
   full form shut: the machine stops until M7.34's degraded mode (Q-499)
   keeps it running without secrets, and is recovered through Setup.
-- The passphrase the TPM opened is read once: the keyring takes it away from
+- *(Superseded 2026-12-23 by the [amendment](#amended-2026-12-23-d-20261223-0242-sealed-once-opened-by-the-keyring): the
+  passphrase crosses no file, and the keyring opens it from the seal.)*
+  The passphrase the TPM opened is read once: the keyring takes it away from
   `/run/atomos-vault` as it opens the vault, so the keyring started again by
   hand finds nothing and the machine stops, where a passphrase way asks
   again. The keyring holds the vault for the machine's whole run; a restart
   is a reboot.
-- The passphrase left for the re-seal is removed by the sealing unit however
+- *(Superseded 2026-12-23: there is no re-seal.)* The passphrase left for
+  the re-seal is removed by the sealing unit however
   it ends, the unit wanting rather than requiring its directory and every
   path of its sandbox optional, so that nothing before its start skips the
   removal; on a start that never reaches `multi-user.target` it stays in
@@ -320,7 +462,7 @@ conflict -- it is reported to the owner through the coordinator. The `passphrase
 ## Open
 
 - The full form held to `atomos-init`'s header check before it replaces the
-  staged one.
+  staged one. (Gone with the staged form, 2026-12-23.)
 - The PIN where `physical_access` is `open` (Q-585, M8.21): the vault sealed
   by a sealing object of atomos's own with PolicyAuthValue, which
   `systemd-creds` cannot do.
