@@ -346,7 +346,7 @@ pub(crate) mod tests {
                 .unwrap_or(begun.hardware_warnings.clone()),
             ..begun
         };
-        let mut record: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+        let mut record: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
         for (field, said) in [
             ("requirements", requirements.is_some()),
             ("hardware_warnings", acknowledged.is_some()),
@@ -504,7 +504,7 @@ pub(crate) mod tests {
             atomos_catalogue::Kind::Held
         );
         let text = answered(&examined).expect("written");
-        let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let answer: atomos_json::Value = atomos_json::from_str(&text).expect("json");
         assert!(answer.get("version").is_none(), "no version before 1.0");
         assert_eq!(answer["result"]["machine"]["cores"], 1);
         assert_eq!(answer["result"]["machine"]["secure_boot"], "on");
@@ -530,7 +530,7 @@ pub(crate) mod tests {
             examined.said[0]
                 .warning
                 .severity
-                .map_or(serde_json::Value::Null, |severity| severity.word().into())
+                .map_or(atomos_json::Value::Null, |severity| severity.word().into())
         );
         assert!(text.ends_with("}\n"));
         // Unacknowledged: no reason carried.
@@ -541,7 +541,7 @@ pub(crate) mod tests {
         );
         let examined = found(&told(Some(uki), true), (&root, processor())).expect("found");
         let text = answered(&examined).expect("written");
-        let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+        let answer: atomos_json::Value = atomos_json::from_str(&text).expect("json");
         assert_eq!(
             answer["findings"][0]["id"], "below-recommended-processors",
             "{text}"

@@ -30,10 +30,10 @@ use atomos_compositor::time::Monotonic;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::until_telling;
 use atomos_event_loop::{Generic, PostAction, Received, Sender, Signals};
+use atomos_json::json;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
 use gtk::gdk;
-use serde_json::json;
 
 use crate::fakes::{Rig, password, people};
 use crate::until;

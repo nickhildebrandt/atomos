@@ -598,7 +598,7 @@ fn people(machine: &Machine, gathered: &mut Gathered) {
             let Some(record) = gathered.text(machine, Kind::UserName, &path) else {
                 continue;
             };
-            match serde_json::from_str::<serde_json::Value>(&record) {
+            match atomos_json::from_str::<atomos_json::Value>(&record) {
                 Ok(record) => {
                     let person = record["uid"]
                         .as_u64()

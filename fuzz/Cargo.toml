@@ -50,6 +50,14 @@ atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features =
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`, `read_brake_kept`).
 atomos-brake = { path = "../crates/atomos-brake" }
+# Any YAML read into one value, and JSON written back as YAML's flow: the
+# judge `read_yaml` holds atomos-yaml's readers to, and the editor's
+# (`edit`); and atomos's one JSON, read and written, its canonical form
+# among it (`read_json`, `read_canonical_json`).
+atomos-json = { path = "../crates/atomos-json" }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { path = "../crates/atomos-text-location" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
@@ -651,11 +659,6 @@ jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 # A typed reading of atomos's YAML, the shapes serde derives -- a table of
 # fields, a choice, a value with its place (`read_yaml`).
 serde = { version = "1.0.228", features = ["derive"] }
-# Any YAML read into one value, and JSON written back as YAML's flow: the
-# judge `read_yaml` holds atomos-yaml's readers to, and the editor's
-# (`edit`). The workspace's floor: 1.0.157 fixed the three advisories of
-# 2026-12-06.
-serde_json = "1.0.157"
 # The requests whose answers the netlink targets read: the route family's
 # and the sockets' diagnostics', at the workspace's versions.
 netlink-packet-route = { version = "0.34.0", default-features = false }
@@ -2239,6 +2242,14 @@ path = "targets/read_jsonpath.rs"
 [[bin]]
 name = "read_iregexp"
 path = "targets/read_iregexp.rs"
+
+[[bin]]
+name = "read_json"
+path = "targets/read_json.rs"
+
+[[bin]]
+name = "read_canonical_json"
+path = "targets/read_canonical_json.rs"
 
 [[bin]]
 name = "decode_certificate"

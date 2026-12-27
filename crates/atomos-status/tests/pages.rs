@@ -387,7 +387,7 @@ fn an_item_s_page_says_its_details_its_age_and_what_to_do() {
 fn the_json_is_the_one_envelope_and_says_what_a_tier_lacks() {
     for tier in [Tier::Anyone, Tier::Root] {
         let written = json(&server(tier)).expect("the JSON");
-        let answer: serde_json::Value = serde_json::from_str(&written).expect("JSON");
+        let answer: atomos_json::Value = atomos_json::from_str(&written).expect("JSON");
         assert!(answer.get("version").is_none());
         assert!(answer["result"].get("version").is_some());
         approved(&format!("server-{}.json", tier.word()), &written);
@@ -640,8 +640,8 @@ fn a_build_finding_s_kind_is_said_in_its_own_words() {
     )];
     let page = first_page(&status, 80);
     assert!(page.contains("finding held until acknowledged"), "{page}");
-    let answer: serde_json::Value =
-        serde_json::from_str(&json(&status).expect("the JSON")).expect("JSON");
+    let answer: atomos_json::Value =
+        atomos_json::from_str(&json(&status).expect("the JSON")).expect("JSON");
     let fact = &answer["result"]["items"][0]["facts"][0];
     assert_eq!(fact["value"], "held until acknowledged");
     assert_eq!(fact["unit"], "finding");

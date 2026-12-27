@@ -13,8 +13,9 @@
 
 use std::fmt;
 
+use atomos_text_location::Location;
+
 use crate::elsewhere::{Elsewhere, Other, Versions};
-use crate::location::Location;
 
 /// The most bytes a text may hold: as much as the template engine renders a
 /// configuration to (decision 0021), and far past any file atomos reads.
@@ -665,10 +666,10 @@ impl fmt::Display for Trap {
 
 #[cfg(test)]
 mod tests {
+    use atomos_text_location::Location;
     use serde::de::Error as _;
 
     use super::{Construct, Error, Expected, Found, Kind, Shape, Trap};
-    use crate::location::Location;
 
     #[test]
     fn an_error_says_its_place_before_its_reason() {

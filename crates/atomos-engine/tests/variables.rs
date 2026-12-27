@@ -565,7 +565,7 @@ fn what_a_command_or_a_file_gives_is_data_never_substituted_again() {
     std::fs::write(directory.join("given.txt"), given).expect("written");
     std::fs::write(
         directory.join("given.yaml"),
-        format!("{}\n", serde_json::to_string(given).expect("text")),
+        format!("{}\n", atomos_json::to_string(given).expect("text")),
     )
     .expect("written");
     for (way, declaration) in [

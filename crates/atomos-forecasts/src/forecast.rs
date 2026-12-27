@@ -16,7 +16,7 @@
 //! interface's; one it does not have is refused, so that what reads is
 //! what the writer wrote.
 
-use serde_json::{Map, Value};
+use atomos_json::{Map, Value};
 
 use crate::symbol;
 
@@ -115,7 +115,7 @@ pub enum Error {
     TooLarge,
     /// It is no JSON.
     #[error("it is no JSON")]
-    Json(#[source] serde_json::Error),
+    Json(#[source] atomos_json::Error),
     /// A value is not as it must be.
     #[error("{at} {why}")]
     Invalid {
@@ -509,15 +509,15 @@ pub fn read(input: &[u8]) -> Result<Forecast, Error> {
     if input.len() > LARGEST {
         return Err(Error::TooLarge);
     }
-    let value: Value = serde_json::from_slice(input).map_err(Error::Json)?;
+    let value: Value = atomos_json::from_slice(input).map_err(Error::Json)?;
     from_value(&value, "forecast")
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use atomos_json::{Value, json};
     use atomos_testkit::floats;
     use proptest::prelude::*;
-    use serde_json::{Value, json};
 
     use super::{Error, Forecast, LARGEST, Period, STEPS, Step, read};
 

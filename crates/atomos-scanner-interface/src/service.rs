@@ -32,10 +32,10 @@ use std::time::Duration;
 
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::scanner::{Capabilities, Progress, Refusal, Request, Scanner};
+use atomos_json::{Map, Value};
 use atomos_varlink::client::{Answer, Client};
 use atomos_varlink::connection;
 use atomos_varlink::message::Call;
-use serde_json::{Map, Value};
 
 use crate::reply;
 

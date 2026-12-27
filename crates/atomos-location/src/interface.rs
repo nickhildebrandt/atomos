@@ -19,9 +19,9 @@
 
 use std::str::FromStr;
 
+use atomos_json::{Map, Value, json};
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::{Failure, Interface};
-use serde_json::{Map, Value, json};
 
 use crate::accuracy::{Accuracy, Grant};
 use crate::position::Position;
@@ -227,9 +227,9 @@ pub fn uses(using: &[(String, Grant, Accuracy)]) -> Map<String, Value> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Value, json};
     use atomos_varlink::message::Call;
     use atomos_varlink::service::Failure;
-    use serde_json::{Value, json};
 
     use super::{
         APPLICATION, DESCRIPTION, Error, INTERFACE, Request, Watch, called, fix, read, uses,

@@ -6,17 +6,17 @@
 //! stand-in for the service's, which this crate may not depend on -- and
 //! steps made to order.
 
+use atomos_json::{Map, Value, json};
 use atomos_weather_model::condition::Symbol;
 use atomos_weather_model::forecast::{Forecast, Length, Period, Step, read};
 use atomos_weather_model::{TimeZone, Timestamp};
-use serde_json::{Map, Value, json};
 
 /// The service's answer for Oslo, fetched on 2026-12-21 at 01:31:04 UTC.
 pub(crate) const OSLO: &str = include_str!("../fixtures/forecast/oslo.json");
 
 /// The Oslo forecast read.
 pub(crate) fn oslo() -> Forecast {
-    let value: Value = serde_json::from_str(OSLO).expect("the fixture is JSON");
+    let value: Value = atomos_json::from_str(OSLO).expect("the fixture is JSON");
     read(&value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 

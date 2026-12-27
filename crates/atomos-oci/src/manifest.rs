@@ -154,12 +154,12 @@ pub fn read(media_type: &str, body: &[u8]) -> Result<Document, Error> {
     let malformed = |source| malformed(media_type, &source);
 
     if INDEX_TYPES.contains(&media_type) {
-        return serde_json::from_slice(body)
+        return atomos_json::from_slice(body)
             .map(Document::Index)
             .map_err(malformed);
     }
     if MANIFEST_TYPES.contains(&media_type) {
-        return serde_json::from_slice(body)
+        return atomos_json::from_slice(body)
             .map(Document::Manifest)
             .map_err(malformed);
     }
@@ -184,7 +184,7 @@ pub fn read_kept(body: &[u8]) -> Result<Document, Error> {
         manifests: Option<Vec<serde::de::IgnoredAny>>,
     }
     let said: Said =
-        serde_json::from_slice(body).map_err(|source| malformed("a kept document", &source))?;
+        atomos_json::from_slice(body).map_err(|source| malformed("a kept document", &source))?;
     let media_type = said.media_type.unwrap_or_else(|| {
         if said.manifests.is_some() {
             INDEX_TYPES[0].to_owned()
@@ -198,16 +198,10 @@ pub fn read_kept(body: &[u8]) -> Result<Document, Error> {
 /// A document that does not parse, said by where and by what kind of fault:
 /// the parser's own words quote what it read, and what a registry answers is
 /// no text for a message.
-fn malformed(media_type: &str, source: &serde_json::Error) -> Error {
-    use serde_json::error::Category;
+fn malformed(media_type: &str, source: &atomos_json::Error) -> Error {
     Error::Malformed {
         media_type: media_type.to_owned(),
-        why: match source.classify() {
-            Category::Data => "a value is not what the document holds there",
-            Category::Eof => "it ends before it is whole",
-            // Reading from memory fails at no input and output.
-            Category::Syntax | Category::Io => "it is no JSON",
-        },
+        why: source.fault(),
         line: source.line(),
         column: source.column(),
     }

@@ -13,11 +13,11 @@
 
 use std::sync::LazyLock;
 
+use atomos_json::{Map, Value};
 use atomos_secret::SecretString;
 use atomos_varlink::message::{self, Message};
 use atomos_varlink::service::{Failure, Info, Interface};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
 
 /// The interface: its name, atomos's own (decision 0319), and its
 /// description, which declares it.
@@ -301,7 +301,7 @@ impl Error {
             ),
             Self::AuthenticationFailed { notes } => (
                 "AuthenticationFailed",
-                one("notes", serde_json::json!(notes)),
+                one("notes", atomos_json::json!(notes)),
             ),
             Self::LockedOut { seconds } => ("LockedOut", one("seconds", Value::from(*seconds))),
             Self::Unavailable => ("Unavailable", Map::new()),
@@ -331,8 +331,8 @@ pub enum Reply {
 #[must_use]
 pub fn write(reply: &Reply) -> Vec<u8> {
     let message = match reply {
-        Reply::People(people) => message::Reply::new(one("people", serde_json::json!(people))),
-        Reply::Step(step) => message::Reply::new(one("step", serde_json::json!(step))),
+        Reply::People(people) => message::Reply::new(one("people", atomos_json::json!(people))),
+        Reply::Step(step) => message::Reply::new(one("step", atomos_json::json!(step))),
         Reply::Done => message::Reply::new(Map::new()),
         Reply::Error(error) => {
             let (name, parameters) = error.wire();
@@ -347,10 +347,10 @@ pub fn write(reply: &Reply) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Map, Value, json};
     use atomos_secret::SecretString;
     use atomos_varlink::message::{self, Message};
     use atomos_varlink::service::Failure;
-    use serde_json::{Map, Value, json};
 
     use super::{
         Call, DESCRIPTION, Error, Method, Note, NoteKind, Person, Prompt, PromptStyle, Reply, Step,
@@ -376,7 +376,7 @@ mod tests {
     fn written(reply: &Reply) -> Value {
         let frame = write(reply);
         assert_eq!(frame.last(), Some(&0), "ended by a NUL");
-        serde_json::from_slice(&frame[..frame.len() - 1]).expect("JSON")
+        atomos_json::from_slice(&frame[..frame.len() - 1]).expect("JSON")
     }
 
     /// The call a client writes: `method` of the interface, with

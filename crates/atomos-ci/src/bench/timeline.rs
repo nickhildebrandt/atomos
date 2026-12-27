@@ -93,7 +93,7 @@ pub fn read(text: &str) -> Result<Vec<Timed>, Unread> {
     } else {
         format!("{text}\n]")
     };
-    let events: Vec<Event> = serde_json::from_str(&closed)
+    let events: Vec<Event> = atomos_json::from_str(&closed)
         .map_err(|source| Unread::Json(crate::json::Unparsed::of(&source)))?;
     if let Some(event) = events
         .iter()

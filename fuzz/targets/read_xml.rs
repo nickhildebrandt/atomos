@@ -12,7 +12,7 @@
 //! Checksums: none.
 
 use atomos_xml::{Bounds, Element, Spaces};
-use atomos_yaml::Location;
+use atomos_text_location::Location;
 
 /// The namespaces the target tells apart: one it knows, any other and
 /// none, as every reader of the crate does.

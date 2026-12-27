@@ -85,7 +85,7 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
 
 /// A report naming `feeds`, as `atomos scan --json` writes one, at `path`.
 fn write_report(path: &Path, feeds: &[Kept]) {
-    let report = serde_json::json!({"result": {"feeds": feeds, "images": []}, "findings": []});
+    let report = atomos_json::json!({"result": {"feeds": feeds, "images": []}, "findings": []});
     std::fs::write(path, report.to_string()).expect("the report");
 }
 
@@ -113,7 +113,7 @@ const DATED_INSIDE: [&str; 4] = ["osv-debian-13", "osv-crates.io", "cisa-kev", "
 /// date, the publisher's port, and the digest and size of a document dated
 /// inside -- written as words.
 fn steady(report: &str) -> String {
-    let value: serde_json::Value = serde_json::from_str(report).expect("JSON");
+    let value: atomos_json::Value = atomos_json::from_str(report).expect("JSON");
     let mut steady = report.to_owned();
     for feed in value["result"]["feeds"].as_array().expect("its feeds") {
         for (key, said) in [
@@ -205,7 +205,7 @@ fn an_image_with_a_finding_that_holds_it_back_is_reported_and_exits_four() {
     );
     assert_eq!(code, Some(4), "{said}");
     let result = |text: &str| {
-        serde_json::from_str::<serde_json::Value>(text).expect("JSON")["result"].clone()
+        atomos_json::from_str::<atomos_json::Value>(text).expect("JSON")["result"].clone()
     };
     assert_eq!(result(&again), result(&answered), "exactly the same report");
 
@@ -289,7 +289,7 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
     // A bill of zlib alone: its one issue never in trixie.
     let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
-    let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    let mut bill: atomos_json::Value = atomos_json::from_str(&gw).expect("JSON");
     let components = bill["components"].as_array_mut().expect("components");
     components.retain(|component| component["name"] == "zlib1g");
     std::fs::write(at.join("zlib.cdx.json"), bill.to_string()).expect("a bill");
@@ -345,7 +345,7 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
     assert!(!said.contains("warning["), "{said}");
 
     // A bill that names no source package: no verdict either.
-    let mut old: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    let mut old: atomos_json::Value = atomos_json::from_str(&gw).expect("JSON");
     for component in old["components"].as_array_mut().expect("components") {
         if let Some(object) = component.as_object_mut() {
             object.remove("pedigree");
@@ -366,7 +366,8 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
         ],
     );
     assert_eq!(code, Some(3), "{said}");
-    let findings = &serde_json::from_str::<serde_json::Value>(&answered).expect("JSON")["findings"];
+    let findings =
+        &atomos_json::from_str::<atomos_json::Value>(&answered).expect("JSON")["findings"];
     assert_eq!(findings[0]["id"], "not-assessed", "{findings}");
     assert_eq!(findings[0]["kind"], "operational", "{findings}");
     assert!(
@@ -462,7 +463,7 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
     let at = Workspace::new("scan-unconfirmed");
     kept_feeds_in(&at.join("cache"), true, &at.join("feeds.json"));
     let gw = std::fs::read_to_string(fixtures().join("gw.cdx.json")).expect("the bill");
-    let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+    let mut bill: atomos_json::Value = atomos_json::from_str(&gw).expect("JSON");
     bill["components"]
         .as_array_mut()
         .expect("components")
@@ -503,11 +504,11 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
         .expect("the store")
         .put(&sha256, &document)
         .expect("copied");
-    let report: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(at.join("feeds.json")).expect("the report"))
+    let report: atomos_json::Value =
+        atomos_json::from_str(&std::fs::read_to_string(at.join("feeds.json")).expect("the report"))
             .expect("JSON");
     let mut feeds: Vec<Kept> =
-        serde_json::from_value(report["result"]["feeds"].clone()).expect("its feeds");
+        atomos_json::from_value(report["result"]["feeds"].clone()).expect("its feeds");
     let kev = feeds
         .iter_mut()
         .find(|kept| kept.feed == "cisa-kev")
@@ -546,7 +547,7 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
     // from none the bill names: not assessed, and no verdict -- as any
     // package not assessed.
     let with_zfs = |name: &str, release: Option<&str>| {
-        let mut bill: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
+        let mut bill: atomos_json::Value = atomos_json::from_str(&gw).expect("JSON");
         let components = bill["components"].as_array_mut().expect("components");
         components.retain(|component| {
             component["name"] == "zlib1g" || component["name"] == "atomos-openzfs"
@@ -554,7 +555,7 @@ fn a_package_atomos_built_is_assessed_as_its_upstream_release_or_leaves_no_verdi
         let zfs = components
             .iter_mut()
             .find(|component| component["name"] == "atomos-openzfs")
-            .and_then(serde_json::Value::as_object_mut)
+            .and_then(atomos_json::Value::as_object_mut)
             .expect("atomos-openzfs");
         match release {
             Some(url) => {

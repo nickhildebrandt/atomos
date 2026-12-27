@@ -80,6 +80,7 @@ atomos-desktop-testkit = { workspace = true }
 atomos-event-loop = { workspace = true }
 # The size of that session's screen.
 atomos-graphics = { workspace = true }
+atomos-json = { workspace = true }
 # The login daemon itself, served on a socket of the test's own with a PAM
 # stack of the test's own: the greeter's reader held to its replies.
 atomos-login = { workspace = true }
@@ -97,7 +98,6 @@ atomos-testkit = { workspace = true }
 atomos-varlink = { workspace = true }
 # The scale of that session's screen, one.
 atomos-wayland = { workspace = true }
-serde_json = { workspace = true }
 # The directories the tests write into (§5d rule 31).
 tempfile = { workspace = true }
 

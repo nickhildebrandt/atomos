@@ -136,13 +136,13 @@ dependencies = [
  "atomos-cbor",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-secret",
  "atomos-testkit",
- "atomos-yaml",
+ "atomos-text-location",
  "jiff",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -309,11 +309,11 @@ dependencies = [
  "atomos-accounts",
  "atomos-dbus",
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "atomos-xml",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -324,13 +324,13 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -534,6 +534,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-intake",
+ "atomos-json",
  "atomos-output",
  "atomos-secret-patterns",
  "atomos-syscall-process",
@@ -543,7 +544,6 @@ dependencies = [
  "jobserver",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
  "toml",
@@ -575,6 +575,7 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-json",
  "atomos-ledger",
  "atomos-login",
  "atomos-metrics",
@@ -608,6 +609,7 @@ dependencies = [
  "atomos-test-image",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-tui",
  "atomos-update",
  "atomos-vault",
@@ -624,7 +626,6 @@ dependencies = [
  "pulldown-cmark",
  "roff",
  "serde",
- "serde_json",
  "tempfile",
  "toml",
 ]
@@ -723,12 +724,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "atomos-xml",
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -772,6 +773,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-graphics",
  "atomos-journal",
+ "atomos-json",
  "atomos-kiosk-options",
  "atomos-motion",
  "atomos-namespace",
@@ -790,7 +792,6 @@ dependencies = [
  "input",
  "libadwaita",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
  "wayland-client",
@@ -821,6 +822,7 @@ dependencies = [
  "atomos-image",
  "atomos-ingress-definition",
  "atomos-journal",
+ "atomos-json",
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
@@ -837,6 +839,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-vault",
  "atomos-yaml",
  "hex",
@@ -845,7 +848,6 @@ dependencies = [
  "proc-macro2",
  "proptest",
  "serde",
- "serde_json",
  "syn 3.0.10",
  "tempfile",
  "thiserror",
@@ -994,11 +996,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "hex",
  "jiff",
  "proptest",
- "serde_json",
  "thiserror",
 ]
 
@@ -1153,10 +1155,10 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
- "hex",
  "proptest",
- "serde_json",
+ "serde",
  "thiserror",
 ]
 
@@ -1170,6 +1172,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-json",
  "atomos-scanner-interface",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1180,7 +1183,6 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "png",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -1229,11 +1231,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -1276,6 +1278,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-init",
  "atomos-journal",
+ "atomos-json",
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-modulekit",
@@ -1297,7 +1300,6 @@ dependencies = [
  "liblzma",
  "proptest",
  "serde",
- "serde_json",
  "syn 3.0.10",
  "tempfile",
  "thiserror",
@@ -1334,8 +1336,8 @@ dependencies = [
  "atomos-escl-simulator",
  "atomos-https",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-xml",
- "atomos-yaml",
  "proptest",
  "thiserror",
 ]
@@ -1369,17 +1371,17 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-varlink",
  "atomos-version",
  "atomos-xml",
- "atomos-yaml",
  "jiff",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -1394,6 +1396,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-json",
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
@@ -1408,7 +1411,6 @@ dependencies = [
  "jiff",
  "netlink-packet-core",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -1493,6 +1495,7 @@ dependencies = [
  "atomos-http",
  "atomos-https",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
@@ -1504,7 +1507,6 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -1514,11 +1516,11 @@ name = "atomos-frametrace"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-output",
  "atomos-testkit",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -1549,12 +1551,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-jsonpath",
  "atomos-testkit",
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -1593,6 +1595,7 @@ dependencies = [
  "atomos-graphics",
  "atomos-greeter-model",
  "atomos-journal",
+ "atomos-json",
  "atomos-login",
  "atomos-login-client",
  "atomos-password-policy",
@@ -1609,7 +1612,6 @@ dependencies = [
  "glib-unix",
  "gtk4",
  "libadwaita",
- "serde_json",
  "tempfile",
 ]
 
@@ -1618,11 +1620,11 @@ name = "atomos-greeter-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-json",
  "atomos-namespace",
  "atomos-testkit",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -1645,12 +1647,12 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-error",
+ "atomos-json",
  "atomos-syscall-process",
  "atomos-testkit",
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -1666,6 +1668,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-journal",
+ "atomos-json",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-node",
@@ -1681,7 +1684,6 @@ dependencies = [
  "memchr",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -1745,12 +1747,12 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-init",
+ "atomos-json",
  "atomos-pools",
  "atomos-syscall",
  "atomos-testkit",
  "hex",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
  "zstd",
@@ -1854,9 +1856,9 @@ name = "atomos-jinja"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "proptest",
- "serde_json",
 ]
 
 [[package]]
@@ -1873,16 +1875,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-json"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-text-location",
+ "hex",
+ "itoa",
+ "memchr",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "zmij",
+]
+
+[[package]]
 name = "atomos-jsonpath"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-matching",
  "atomos-testkit",
  "hex",
  "proptest",
- "serde_json",
  "thiserror",
 ]
 
@@ -1965,6 +1985,7 @@ dependencies = [
  "atomos-http",
  "atomos-https",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-peer",
  "atomos-secret",
@@ -1975,7 +1996,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -1989,6 +2009,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-pam",
  "atomos-password-policy",
@@ -2002,7 +2023,6 @@ dependencies = [
  "atomos-version",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -2015,6 +2035,7 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-greeter-model",
+ "atomos-json",
  "atomos-secret",
  "atomos-syscall",
  "atomos-varlink",
@@ -2022,7 +2043,6 @@ dependencies = [
  "glib-unix",
  "gtk4",
  "libadwaita",
- "serde_json",
  "thiserror",
 ]
 
@@ -2040,6 +2060,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-jinja",
+ "atomos-json",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-namespace",
@@ -2066,7 +2087,6 @@ dependencies = [
  "mdbook-preprocessor",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -2110,11 +2130,11 @@ name = "atomos-metrics"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-namespace",
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -2201,6 +2221,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-init",
  "atomos-journal",
+ "atomos-json",
  "atomos-kernel-modules",
  "atomos-keyring",
  "atomos-mdns",
@@ -2222,6 +2243,7 @@ dependencies = [
  "atomos-signer",
  "atomos-template",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-time",
  "atomos-time-record",
  "atomos-unbound-control",
@@ -2232,7 +2254,6 @@ dependencies = [
  "hex",
  "liblzma",
  "proptest",
- "serde_json",
  "syn 3.0.10",
  "tempfile",
  "thiserror",
@@ -2303,6 +2324,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-netlink",
  "atomos-network-plan",
@@ -2319,7 +2341,6 @@ dependencies = [
  "netlink-packet-route",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -2330,10 +2351,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-graph",
+ "atomos-json",
  "atomos-testkit",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -2427,6 +2448,7 @@ dependencies = [
  "atomos-error",
  "atomos-http",
  "atomos-https",
+ "atomos-json",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2435,7 +2457,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
  "tracing",
@@ -2478,12 +2499,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
  "atomos-error",
+ "atomos-json",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
  "tracing",
@@ -2564,6 +2585,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-oci",
  "atomos-picture",
  "atomos-picture-loader",
@@ -2573,7 +2595,6 @@ dependencies = [
  "hex",
  "png",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
  "unicode-normalization",
@@ -2675,12 +2696,12 @@ name = "atomos-pipewire"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "bitflags",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -2806,6 +2827,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-peer",
  "atomos-syscall",
@@ -2815,7 +2837,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -2972,6 +2993,7 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-image",
+ "atomos-json",
  "atomos-release-index",
  "atomos-testkit",
  "atomos-yaml",
@@ -2979,7 +3001,6 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3004,6 +3025,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-json",
  "atomos-mdns",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -3012,7 +3034,6 @@ dependencies = [
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3076,9 +3097,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-yaml",
  "hex",
- "serde_json",
  "thiserror",
 ]
 
@@ -3132,6 +3153,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "atomos-yaml",
  "hex",
@@ -3139,7 +3161,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "serde",
- "serde_json",
  "syn 3.0.10",
  "tempfile",
  "thiserror",
@@ -3162,6 +3183,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-intake",
+ "atomos-json",
  "atomos-output",
  "atomos-security-documents",
  "atomos-testkit",
@@ -3170,7 +3192,6 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3187,6 +3208,7 @@ dependencies = [
  "atomos-escl-simulator",
  "atomos-https",
  "atomos-journal",
+ "atomos-json",
  "atomos-mdns",
  "atomos-namespace",
  "atomos-peer",
@@ -3200,7 +3222,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3214,6 +3235,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-gettext",
+ "atomos-json",
  "atomos-mdns",
  "atomos-namespace",
  "atomos-peer",
@@ -3221,7 +3243,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3255,6 +3276,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-journal",
+ "atomos-json",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-peer",
@@ -3264,7 +3286,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3317,12 +3338,12 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
  "hex",
  "jiff",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -3366,6 +3387,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-power",
  "atomos-syscall",
@@ -3376,7 +3398,6 @@ dependencies = [
  "atomos-version",
  "atomos-wayland-protocols",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
  "wayland-client",
@@ -3507,13 +3528,13 @@ name = "atomos-status"
 version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
+ "atomos-json",
  "atomos-output",
  "atomos-terminal-text",
  "atomos-testkit",
  "jiff",
  "proptest",
  "serde",
- "serde_json",
 ]
 
 [[package]]
@@ -3609,6 +3630,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-picture",
  "atomos-picture-loader",
@@ -3625,7 +3647,6 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3636,6 +3657,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-json",
  "atomos-matching",
  "atomos-namespace",
  "atomos-png",
@@ -3643,7 +3665,6 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 
@@ -3741,6 +3762,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-journal",
+ "atomos-json",
  "atomos-jsonpath",
  "atomos-mdns",
  "atomos-modules",
@@ -3765,7 +3787,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3793,6 +3814,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-init",
  "atomos-journal",
+ "atomos-json",
  "atomos-kernel-modules",
  "atomos-modules",
  "atomos-namespace",
@@ -3817,7 +3839,6 @@ dependencies = [
  "netlink-packet-route",
  "netlink-packet-sock-diag",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
  "tracing",
@@ -3855,14 +3876,18 @@ name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-matching",
  "atomos-testkit",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-text-location"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-textdomain"
@@ -3934,11 +3959,11 @@ dependencies = [
  "atomos-cryptography",
  "atomos-image",
  "atomos-init",
+ "atomos-json",
  "atomos-testkit",
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -3988,6 +4013,7 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-json",
  "atomos-ledger",
  "atomos-metrics",
  "atomos-peer",
@@ -4001,7 +4027,6 @@ dependencies = [
  "atomos-version",
  "hex",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -4024,13 +4049,13 @@ name = "atomos-varlink"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-json",
  "atomos-namespace",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -4116,6 +4141,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-testkit",
+ "atomos-text-location",
  "atomos-xml",
  "atomos-yaml",
  "hex",
@@ -4139,6 +4165,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-json",
  "atomos-namespace",
  "atomos-places",
  "atomos-shell-interface",
@@ -4152,7 +4179,6 @@ dependencies = [
  "gtk4",
  "jiff",
  "libadwaita",
- "serde_json",
  "tempfile",
  "thiserror",
 ]
@@ -4163,13 +4189,13 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-json",
  "atomos-matching",
  "atomos-namespace",
  "atomos-places",
  "atomos-testkit",
  "jiff",
  "proptest",
- "serde_json",
  "thiserror",
 ]
 
@@ -4179,7 +4205,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-testkit",
- "atomos-yaml",
+ "atomos-text-location",
  "proptest",
  "quick-xml",
  "thiserror",
@@ -4193,9 +4219,9 @@ dependencies = [
  "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-json",
  "atomos-syscall-process",
  "atomos-testkit",
- "serde_json",
  "tempfile",
 ]
 
@@ -4205,11 +4231,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-json",
  "atomos-testkit",
+ "atomos-text-location",
  "hex",
  "proptest",
  "serde",
- "serde_json",
  "thiserror",
 ]
 

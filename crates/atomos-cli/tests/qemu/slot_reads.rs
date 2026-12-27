@@ -388,8 +388,8 @@ fn route_whole(timeline: &Path) -> std::time::Duration {
     } else {
         format!("{text}]")
     };
-    let events: Vec<serde_json::Value> =
-        serde_json::from_str(&closed).expect("the timeline in the Trace Event Format");
+    let events: Vec<atomos_json::Value> =
+        atomos_json::from_str(&closed).expect("the timeline in the Trace Event Format");
     let routes: Vec<u64> = events
         .iter()
         .filter(|event| {

@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_error::said;
+use atomos_json::{Value, json};
 use atomos_network_manager::control::{
     CAUSE, Called, DESCRIPTION, ElementRequest, Error, Fact, INTERFACE, KEY, LONGEST, MOST,
     REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_set_name, read,
@@ -24,7 +25,6 @@ use atomos_network_manager::model::Kind;
 use atomos_network_manager::snapshot;
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::Failure;
-use serde_json::{Value, json};
 
 use common::{fields, name, ours, prefix};
 
@@ -162,12 +162,12 @@ fn an_upgrade_an_interface_or_a_method_not_there_is_refused() {
         called(&upgrade),
         Err(Failure::InvalidParameter("upgrade".to_owned()))
     );
-    let nameless = Call::new("nothing", serde_json::Map::new());
+    let nameless = Call::new("nothing", atomos_json::Map::new());
     assert_eq!(
         called(&nameless),
         Err(Failure::MethodNotFound("nothing".to_owned()))
     );
-    let other = Call::new("org.example.Other.Method", serde_json::Map::new());
+    let other = Call::new("org.example.Other.Method", atomos_json::Map::new());
     assert_eq!(
         called(&other),
         Err(Failure::InterfaceNotFound("org.example.Other".to_owned()))
@@ -182,7 +182,7 @@ fn an_upgrade_an_interface_or_a_method_not_there_is_refused() {
 
 #[test]
 fn the_service_interface_s_calls_are_handed_on_whole() {
-    let info = Call::new("org.varlink.service.GetInfo", serde_json::Map::new());
+    let info = Call::new("org.varlink.service.GetInfo", atomos_json::Map::new());
     assert_eq!(
         called(&info).expect("a call").request,
         Request::Service(info)

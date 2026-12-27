@@ -16,9 +16,9 @@
 //! interface's, with `InterfaceNotFound` -- the service interface every
 //! Varlink service answers is the program's, before this.
 
+use atomos_json::{Map, Value};
 use atomos_varlink::message::{self, Call, Message, Reply};
 use atomos_varlink::service::{Failure, Interface};
-use serde_json::{Map, Value};
 
 use crate::cell::{Cell, Outside};
 use crate::forecast::Forecast;
@@ -197,9 +197,9 @@ pub fn too_many() -> Reply {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Value, json};
     use atomos_varlink::message::{Call, Message};
     use atomos_varlink::service::Failure;
-    use serde_json::{Value, json};
 
     use super::{
         Cause, DESCRIPTION, Error, INTERFACE, LONGEST, Request, called, forecast, not_held, read,

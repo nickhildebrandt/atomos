@@ -580,9 +580,9 @@ pub fn all(platform: &Platform<'_>) -> Result<Vec<Object>, Error> {
 pub fn file(objects: &[Object]) -> String {
     let mut text = String::new();
     for object in objects {
-        // An object of strings, numbers and booleans alone: serde_json
+        // An object of strings, numbers and booleans alone: atomos-json
         // writes every one of them.
-        let json = serde_json::to_string_pretty(object).unwrap_or_default();
+        let json = atomos_json::to_string_pretty(object).unwrap_or_default();
         let _ = writeln!(text, "---\n{json}");
     }
     text

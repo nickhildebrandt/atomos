@@ -29,12 +29,12 @@ atomos-accounts = { workspace = true }
 atomos-dbus = { workspace = true }
 # A refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+atomos-json = { workspace = true }
 # The actions' files, read at build by the one XML reader.
 atomos-xml = { workspace = true }
 # The compiled table, written by the build and read by the authority as
 # JSON: one format between the two.
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

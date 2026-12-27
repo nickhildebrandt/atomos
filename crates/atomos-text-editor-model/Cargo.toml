@@ -22,6 +22,7 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-text-editor"
 version = "51.0"
 
 [dependencies]
+atomos-json = { workspace = true }
 # The desktop's one matching, which the open popover's search matches and
 # ranks recent documents by (decision 0205).
 atomos-matching = { workspace = true }
@@ -29,7 +30,6 @@ atomos-matching = { workspace = true }
 # written and read as JSON (the session module says why not upstream's
 # GVariant).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -26,8 +26,8 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_conformance::lists::identity::{Target, TestIdentity};
+use atomos_json::Value;
 use serde::{Deserialize, Deserializer};
-use serde_json::Value;
 
 /// The variable cargo names the package a program is built of in.
 const PACKAGE: &str = "CARGO_PKG_NAME";
@@ -275,16 +275,10 @@ pub fn read(path: &Path) -> Result<Vec<Recorded>, Error> {
     text.lines()
         .enumerate()
         .map(|(index, line)| {
-            serde_json::from_str(line).map_err(|error| Error::Line {
+            atomos_json::from_str(line).map_err(|error| Error::Line {
                 path: path.to_owned(),
                 line: index + 1,
-                why: match error.classify() {
-                    serde_json::error::Category::Syntax => "not JSON",
-                    serde_json::error::Category::Data => "not a program's fields",
-                    serde_json::error::Category::Eof | serde_json::error::Category::Io => {
-                        "ended early"
-                    }
-                },
+                why: error.fault(),
                 column: error.column(),
             })
         })
@@ -535,7 +529,7 @@ mod tests {
             read(&path),
             Err(Error::Line {
                 line: 1,
-                why: "not a program's fields",
+                why: "a value is not what the document holds there",
                 ..
             })
         ));
@@ -544,11 +538,14 @@ mod tests {
         assert_eq!(
             error,
             Some(format!(
-                "line 1 of {} is no recorded program: not a program's fields at its column 13",
+                "line 1 of {} is no recorded program: a value is not what the document holds there at its column 13",
                 path.display()
             ))
         );
-        for (line, why) in [("{\"program\"", "ended early"), ("program", "not JSON")] {
+        for (line, why) in [
+            ("{\"program\"", "it ends before it is whole"),
+            ("program", "it is no JSON"),
+        ] {
             std::fs::write(&path, format!("{line}\n")).expect("the test's own files");
             assert!(
                 matches!(read(&path), Err(Error::Line { line: 1, why: said, .. }) if said == why),

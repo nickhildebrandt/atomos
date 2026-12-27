@@ -8,12 +8,12 @@
 
 mod common;
 
+use atomos_json::Value;
 use atomos_testkit::floats;
 use atomos_weather_model::Timestamp;
 use atomos_weather_model::condition::{Condition, Icon, Symbol, Variant, well_formed};
 use atomos_weather_model::forecast::{Error, Forecast, Length, Period, STEPS, Step, read};
 use proptest::prelude::*;
-use serde_json::Value;
 
 use common::forecasts::{OSLO, instant, oslo, utc, written};
 
@@ -258,7 +258,7 @@ proptest! {
 
     #[test]
     fn any_json_reads_without_a_fault(value in json()) {
-        let wrapped = serde_json::json!({ "forecast": value.clone() });
+        let wrapped = atomos_json::json!({ "forecast": value.clone() });
         for input in [&value, &wrapped] {
             match read(input) {
                 Ok(forecast) => prop_assert!(bounded(&forecast)),
@@ -276,7 +276,7 @@ proptest! {
         field in 0..16_usize,
         replacement in json(),
     ) {
-        let mut value: Value = serde_json::from_str(OSLO).expect("JSON");
+        let mut value: Value = atomos_json::from_str(OSLO).expect("JSON");
         let entry = &mut value["forecast"]["steps"][step];
         let Value::Object(object) = entry else {
             return Err(TestCaseError::fail("a step is an object"));

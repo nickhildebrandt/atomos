@@ -141,8 +141,8 @@ mod tests {
 
     use atomos_archive::zip::{Header, Writer};
     use atomos_archive_read::zip;
+    use atomos_json::{Value, json};
     use proptest::prelude::{any, proptest};
-    use serde_json::{Value, json};
 
     use super::{Error, read};
 

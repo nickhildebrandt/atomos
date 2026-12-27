@@ -18,13 +18,13 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_escl_simulator::{Device, Log, Scanner};
+use atomos_json::{Value, json};
 use atomos_mdns::browse::{MULTICAST, PORT as MDNS};
 use atomos_syscall::net::netdevice::name_to_index;
 use atomos_syscall::net::sockopt::{
     set_ip_multicast_if, set_ip_multicast_ttl, set_socket_reuseaddr,
 };
 use atomos_syscall::net::{AddressFamily, SocketType, bind, socket};
-use serde_json::{Value, json};
 
 use super::responder::{self, Advertised, Due};
 use super::{

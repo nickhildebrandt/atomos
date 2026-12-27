@@ -111,7 +111,7 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     let mut client = Client::connect(&path, 64 * 1024).expect("connected");
     let answer = client
         .call(
-            &Call::new("org.varlink.service.GetInfo", serde_json::Map::new()),
+            &Call::new("org.varlink.service.GetInfo", atomos_json::Map::new()),
             Vec::new(),
             Timeout::Answer.duration(),
         )
@@ -144,7 +144,7 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // The connection that waited is answered.
     let answer = waiting
         .call(
-            &Call::new("org.varlink.service.GetInfo", serde_json::Map::new()),
+            &Call::new("org.varlink.service.GetInfo", atomos_json::Map::new()),
             Vec::new(),
             Timeout::Answer.duration(),
         )

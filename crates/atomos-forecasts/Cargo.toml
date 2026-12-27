@@ -31,6 +31,10 @@ atomos-error = { workspace = true }
 atomos-https = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
+# MET's answer, a Varlink message's parameters and what the cache keeps are
+# JSON, a number read to the double nearest it, as atomos-json always reads
+# one, so that a forecast kept reads back as the one written.
+atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
@@ -55,10 +59,6 @@ jiff = { workspace = true }
 # MET's answer read through serde's visitor of the fields it reads, so that
 # what the reader passes over is never held.
 serde = { workspace = true }
-# MET's answer, a Varlink message's parameters and what the cache keeps are
-# JSON; a number read to the double nearest it, so that a forecast kept
-# reads back as the one written.
-serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

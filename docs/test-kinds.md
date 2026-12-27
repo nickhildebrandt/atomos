@@ -75,6 +75,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-compositor | yes | yes | yes | yes |
 | atomos-text-editor | yes | yes | no -- what a person or a file hands it is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-text-editor-model |
 | atomos-text-editor-model | yes | yes | yes | yes |
+| atomos-text-location | yes | no -- a type and the index of a text's lines, held by its unit tests and by every reader's refusal tests that assert the place | no -- it reads nothing of its own: its places are counted over texts its unit tests write by hand, and over every input of the readers' property tests | yes |
 | atomos-system-monitor | yes | yes | no -- what the kernel hands it is the model's to read, held by the model's property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-system-monitor-model |
 | atomos-system-monitor-model | yes | yes | yes | yes |
 | atomos-system-settings | yes | yes | no -- what the services and the machine's files hand it is the model's to read, held by the model's property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-system-settings-model |
@@ -117,6 +118,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
 | atomos-crc | yes | yes | yes | yes |
 | atomos-png | yes | yes | yes | yes |
+| atomos-json | yes | yes | yes | yes |
 | atomos-jsonpath | yes | yes | yes | yes |
 | atomos-graph | yes | yes | yes | yes |
 | atomos-grafana | yes | yes | yes | yes |

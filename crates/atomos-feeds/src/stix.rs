@@ -187,12 +187,12 @@ pub const LONGEST_NEXT: usize = 512;
 /// [`Error`] where it is no TAXII 2.1 envelope, or names a `next` that is
 /// no printable text of at most [`LONGEST_NEXT`] characters.
 pub fn read(text: &str, now: u64) -> Result<Page, Error> {
-    use serde_json::Value;
+    use atomos_json::Value;
     let refused = |why: &str| Error {
         why: why.to_owned(),
     };
-    let envelope: serde_json::Map<String, Value> =
-        serde_json::from_str(text).map_err(|error| Error {
+    let envelope: atomos_json::Map<String, Value> =
+        atomos_json::from_str(text).map_err(|error| Error {
             why: atomos_error::said(&error),
         })?;
     let more = match envelope.get("more") {
@@ -231,7 +231,7 @@ pub fn read(text: &str, now: u64) -> Result<Page, Error> {
             Err(why) => page.passed_over.push(PassedOver {
                 id: object
                     .get("id")
-                    .and_then(serde_json::Value::as_str)
+                    .and_then(atomos_json::Value::as_str)
                     .filter(|id| id.len() <= 128 && id.bytes().all(|byte| byte.is_ascii_graphic()))
                     .unwrap_or_default()
                     .to_owned(),
@@ -243,8 +243,8 @@ pub fn read(text: &str, now: u64) -> Result<Page, Error> {
 }
 
 /// `object` as an indicator taken at `now`, or why it is not.
-fn indicator(object: &serde_json::Value, now: u64) -> Result<Indicator, Why> {
-    let text = |name: &str| object.get(name).and_then(serde_json::Value::as_str);
+fn indicator(object: &atomos_json::Value, now: u64) -> Result<Indicator, Why> {
+    let text = |name: &str| object.get(name).and_then(atomos_json::Value::as_str);
     match text("type") {
         Some("indicator") => {}
         Some(_) => return Err(Why::NoIndicator),

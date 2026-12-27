@@ -2321,8 +2321,8 @@ mod tests {
         }
         // Its record placed with the steps that ended before it, and not
         // its own.
-        let record: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(named.record()).expect("its record"))
+        let record: atomos_json::Value =
+            atomos_json::from_str(&std::fs::read_to_string(named.record()).expect("its record"))
                 .expect("JSON");
         assert_eq!(
             record["durations"]

@@ -289,7 +289,7 @@ fn kconfig(
 #[derive(serde::Deserialize)]
 struct MesonOption {
     name: String,
-    value: serde_json::Value,
+    value: atomos_json::Value,
 }
 
 /// Meson's `intro-buildoptions.json`: an array of options, each value as
@@ -303,7 +303,7 @@ fn meson(
     text: &str,
     refused: impl Fn(usize, &str) -> Unread,
 ) -> Result<BTreeMap<String, String>, Unread> {
-    let options: Vec<MesonOption> = serde_json::from_str(text).map_err(|error| {
+    let options: Vec<MesonOption> = atomos_json::from_str(text).map_err(|error| {
         refused(
             error.line().max(1),
             "not an array of options, each with its name and value",
@@ -320,14 +320,14 @@ fn meson(
         }
         let named = |what: &str| refused(1, &format!("option {:?}: {what}", option.name));
         let value = match option.value {
-            serde_json::Value::Bool(value) => value.to_string(),
-            serde_json::Value::Number(value) => value.to_string(),
-            serde_json::Value::String(value) => value,
-            serde_json::Value::Array(values) => {
+            atomos_json::Value::Bool(value) => value.to_string(),
+            atomos_json::Value::Number(value) => value.to_string(),
+            atomos_json::Value::String(value) => value,
+            atomos_json::Value::Array(values) => {
                 let strings: Option<Vec<String>> = values
                     .into_iter()
                     .map(|value| match value {
-                        serde_json::Value::String(value) => Some(value),
+                        atomos_json::Value::String(value) => Some(value),
                         _ => None,
                     })
                     .collect();
@@ -335,7 +335,7 @@ fn meson(
                     .ok_or_else(|| named("an array holds a value that is no string"))?
                     .join(",")
             }
-            serde_json::Value::Null | serde_json::Value::Object(_) => {
+            atomos_json::Value::Null | atomos_json::Value::Object(_) => {
                 return Err(named(
                     "its value is none of a boolean, a number, a string or an array",
                 ));

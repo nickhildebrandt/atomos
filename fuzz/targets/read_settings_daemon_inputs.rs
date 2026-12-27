@@ -99,7 +99,8 @@ fn files(rest: &[u8]) {
 
 /// The rest as the power service's reply.
 fn power(rest: &[u8]) {
-    let Ok(parameters) = serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(rest)
+    let Ok(parameters) =
+        atomos_json::from_slice::<atomos_json::Map<String, atomos_json::Value>>(rest)
     else {
         return;
     };

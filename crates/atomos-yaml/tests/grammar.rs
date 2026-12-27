@@ -679,7 +679,7 @@ fn every_refusal_says_its_place_and_its_reason_in_the_file_s_words() {
             "{text:?}"
         );
         // The typed reader stands on the same grammar, and says the same.
-        let typed = atomos_yaml::read::<serde_json::Value>(text).expect_err(text);
+        let typed = atomos_yaml::read::<atomos_json::Value>(text).expect_err(text);
         assert_eq!(typed, error, "{text:?}");
     }
 }

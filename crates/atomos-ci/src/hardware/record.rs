@@ -187,7 +187,7 @@ pub fn read(said: &str) -> Result<Record, Error> {
         .rev()
         .find(|line| !line.trim().is_empty())
         .ok_or(Error::Silent)?;
-    serde_json::from_str(line).map_err(|source| Error::Malformed {
+    atomos_json::from_str(line).map_err(|source| Error::Malformed {
         line: line.to_owned(),
         source: Unparsed::of(&source),
     })
@@ -224,8 +224,8 @@ impl Row {
     /// The row's JSON line, with its line end.
     #[must_use]
     pub fn line(&self) -> String {
-        // Strings, integers and words: serde_json writes every such value.
-        let mut line = serde_json::to_string(self).unwrap_or_default();
+        // Strings, integers and words: atomos-json writes every such value.
+        let mut line = atomos_json::to_string(self).unwrap_or_default();
         line.push('\n');
         line
     }
@@ -419,7 +419,7 @@ mod tests {
         for line in WRITTEN.lines() {
             let record =
                 read(line).unwrap_or_else(|error| panic!("{line}: {}", atomos_error::said(&error)));
-            assert_eq!(serde_json::to_string(&record).expect("written"), line);
+            assert_eq!(atomos_json::to_string(&record).expect("written"), line);
             verdicts.push(record.verdict);
         }
         assert_eq!(
@@ -464,7 +464,7 @@ mod tests {
             (Verdict::Recorded, 0),
         ] {
             assert_eq!(
-                serde_json::to_string(&verdict).expect("a word"),
+                atomos_json::to_string(&verdict).expect("a word"),
                 format!("\"{}\"", verdict.word())
             );
             assert_eq!(verdict.status(), status, "{verdict:?}");
@@ -489,7 +489,7 @@ mod tests {
             Unit::Bytes,
         ] {
             assert_eq!(
-                serde_json::to_string(&unit).expect("a word"),
+                atomos_json::to_string(&unit).expect("a word"),
                 format!("\"{}\"", unit.word())
             );
         }
@@ -654,7 +654,7 @@ mod tests {
         let kept = std::fs::read_to_string(&path).expect("read");
         let rows: Vec<Row> = kept
             .lines()
-            .map(|line| serde_json::from_str(line).expect("a row"))
+            .map(|line| atomos_json::from_str(line).expect("a row"))
             .collect();
         assert_eq!(rows, [row(), row()]);
         assert!(kept.contains("\"harness\":null"), "{kept}");
@@ -725,7 +725,7 @@ mod tests {
         };
         assert_eq!(record.measured(), "");
         assert_eq!(
-            read(&serde_json::to_string(&record).expect("written")).expect("read"),
+            read(&atomos_json::to_string(&record).expect("written")).expect("read"),
             record
         );
     }

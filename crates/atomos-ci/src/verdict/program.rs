@@ -220,7 +220,7 @@ pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
 ///
 /// [`Unjudged::Unwritten`]: it could not be.
 fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
-    serde_json::to_vec(&Judgement {
+    atomos_json::to_vec(&Judgement {
         found: verdict.found,
         quarantined: verdict.quarantined.clone(),
         failed: verdict.failed(),
@@ -406,7 +406,7 @@ echo 'test closes ... ok'
     fn written(run: &Path) -> Option<Judgement> {
         std::fs::read_to_string(run.join(format!("affected-legacy.{VERDICT}")))
             .ok()
-            .map(|text| serde_json::from_str(&text).expect("a judgement"))
+            .map(|text| atomos_json::from_str(&text).expect("a judgement"))
     }
 
     /// `cargo xtask verdict` of the job `affected/legacy` of `run`, in the

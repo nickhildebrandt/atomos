@@ -304,17 +304,17 @@ fn a_case_a_failing_property_kept_is_named_in_the_run_s_record() {
     assert_eq!(outcomes(&done.done), ["failed"]);
     assert_eq!(done.unread, [] as [String; 0]);
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
-    let kept: Vec<serde_json::Value> = events
+    let kept: Vec<atomos_json::Value> = events
         .lines()
-        .map(|line| serde_json::from_str(line).expect("a line of JSON"))
-        .filter(|event: &serde_json::Value| event["event"] == "kept")
+        .map(|line| atomos_json::from_str(line).expect("a line of JSON"))
+        .filter(|event: &atomos_json::Value| event["event"] == "kept")
         .collect();
     assert_eq!(kept.len(), 1, "{events}");
     assert_eq!(
         kept[0]["file"], "crates/a/tests/search.proptest-regressions",
         "{events}"
     );
-    assert_eq!(kept[0]["cases"], serde_json::json!([added]), "{events}");
+    assert_eq!(kept[0]["cases"], atomos_json::json!([added]), "{events}");
     assert!(
         kept[0]["at"].as_f64().is_some_and(|at| at > 0.0),
         "{events}"
@@ -339,10 +339,10 @@ fn a_place_the_run_cannot_read_for_kept_cases_is_named_beside_the_outcomes() {
         [format!("crates: {}", atomos_error::said(&answer))]
     );
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
-    let unread: Vec<serde_json::Value> = events
+    let unread: Vec<atomos_json::Value> = events
         .lines()
-        .map(|line| serde_json::from_str(line).expect("a line of JSON"))
-        .filter(|event: &serde_json::Value| event["event"] == "unread")
+        .map(|line| atomos_json::from_str(line).expect("a line of JSON"))
+        .filter(|event: &atomos_json::Value| event["event"] == "unread")
         .collect();
     assert_eq!(unread.len(), 1, "{events}");
     assert_eq!(
@@ -640,7 +640,7 @@ fn a_test_job_comes_out_as_its_judging_says() {
     };
     let within = Timeout::Start.duration();
     let (_directory, run, done) = affected_judged(
-        &serde_json::to_string(&judgement).expect("said"),
+        &atomos_json::to_string(&judgement).expect("said"),
         true,
         within,
         false,
@@ -654,7 +654,7 @@ fn a_test_job_comes_out_as_its_judging_says() {
     let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
     assert!(
         events.lines().all(|line| {
-            let event: serde_json::Value = serde_json::from_str(line).expect("a line of JSON");
+            let event: atomos_json::Value = atomos_json::from_str(line).expect("a line of JSON");
             event["event"] == "started" || event["event"] == "ended"
         }),
         "{events}"
@@ -691,6 +691,15 @@ fn a_judging_that_fails_fails_its_job_held_to_its_deadline() {
         done[0].outcome,
         failed(&format!(
             "its judgement, {}, does not read: No such file or directory (os error 2)",
+            run.join("affected-legacy.verdict.json").display()
+        ))
+    );
+    // A judgement written that is no JSON: refused as its reader says.
+    let (_directory, run, done) = affected_judged("[", true, within, false);
+    assert_eq!(
+        done[0].outcome,
+        failed(&format!(
+            "its judgement, {}, does not read: EOF while parsing a list at line 1 column 1",
             run.join("affected-legacy.verdict.json").display()
         ))
     );

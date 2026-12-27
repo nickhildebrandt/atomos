@@ -692,8 +692,8 @@ fn members_by(cargo: &str, repository: &Path) -> Result<BTreeSet<String>, Unname
 
 /// The names of the packages `cargo metadata` said.
 fn package_names(metadata: &[u8]) -> Result<Vec<String>, Unnamed> {
-    let metadata: serde_json::Value =
-        serde_json::from_slice(metadata).map_err(|error| crate::json::Unparsed::of(&error))?;
+    let metadata: atomos_json::Value =
+        atomos_json::from_slice(metadata).map_err(|error| crate::json::Unparsed::of(&error))?;
     let packages = metadata["packages"]
         .as_array()
         .ok_or(Unnamed::Packageless)?;

@@ -37,8 +37,8 @@ mod called {
 /// out.
 fn phases_in(record: &Path, test: &str) -> Vec<String> {
     let written = std::fs::read_to_string(record.join("timeline.json")).expect("the timeline");
-    let read: serde_json::Value =
-        serde_json::from_str(&format!("{written}\n]")).expect("a JSON array once closed");
+    let read: atomos_json::Value =
+        atomos_json::from_str(&format!("{written}\n]")).expect("a JSON array once closed");
     let events = read.as_array().expect("an array");
     let track = events
         .iter()

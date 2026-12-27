@@ -210,7 +210,7 @@ pub(super) struct Alias {
 #[derive(Debug, Deserialize)]
 pub(super) struct Rating {
     pub(super) source: Option<Source>,
-    pub(super) score: Option<serde_json::Number>,
+    pub(super) score: Option<atomos_json::Number>,
     pub(super) severity: Option<String>,
     pub(super) method: Option<String>,
     pub(super) vector: Option<String>,

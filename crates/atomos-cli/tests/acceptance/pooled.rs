@@ -423,7 +423,7 @@ fn the_testkit_s_tests(at: &Path, target: &str) -> Vec<u8> {
     );
     let built = String::from_utf8_lossy(&out.stdout)
         .lines()
-        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter_map(|line| atomos_json::from_str::<atomos_json::Value>(line).ok())
         .find(|message| {
             message["reason"] == "compiler-artifact"
                 && message["target"]["name"] == target

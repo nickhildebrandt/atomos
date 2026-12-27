@@ -70,14 +70,14 @@ hex = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A Varlink call's parameters.
+atomos-json = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
 # A reader's calls of `brake metrics`, as atomos-node makes them.
 atomos-varlink = { workspace = true }
 # Its readers held to any input (§7).
 proptest = { workspace = true }
-# A Varlink call's parameters.
-serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

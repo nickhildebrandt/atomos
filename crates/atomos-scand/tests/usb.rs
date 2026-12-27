@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use atomos_device_simulator::usb::{Bus, Interface, UsbFaults};
 use atomos_escl_simulator::{Device, Faults, Scanner};
 use atomos_https::Link;
+use atomos_json::{Value, json};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::keys;
 use atomos_scand::service::{Discovery, Service};
@@ -32,7 +33,6 @@ use atomos_usb::attached;
 use atomos_usb::descriptor::{self, Configuration, Endpoint, Setting, Transfer};
 use atomos_usb::ippusb::channel::Pipe;
 use atomos_varlink::client::Client;
-use serde_json::{Value, json};
 
 use common::{Journal, Kept, Served, ask, failed, next, service_with};
 

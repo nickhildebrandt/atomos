@@ -6,7 +6,7 @@
 //! `ci/text-readers.tsv` lists the readers of text formats: each row a
 //! Rust file, the refusal type defined in it, its state and why. A reader
 //! `located` refuses with a struct that carries the one place type,
-//! `Location` (atomos-yaml's, which every reader names there): the rule reads
+//! `Location` (atomos-text-location's, which every reader names there): the rule reads
 //! the file as the compiler does and holds that the type is a struct with
 //! a field of a type named `Location`, so that a refusal without its place
 //! cannot be written. A reader still naming a byte is a `debt`, which says
@@ -43,7 +43,7 @@ const LISTED: (&str, &str) = (
 /// A located reader's refusal, carrying its place.
 const PLACED: (&str, &str) = (
     "crates/atomos-a/src/lib.rs",
-    "use atomos_yaml::Location;\n\n/// Why.\npub struct Refused {\n    pub at: Location,\n    pub why: Invalid,\n}\n",
+    "use atomos_text_location::Location;\n\n/// Why.\npub struct Refused {\n    pub at: Location,\n    pub why: Invalid,\n}\n",
 );
 
 /// A debt's refusal, naming a byte.
@@ -200,7 +200,7 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     "crates/atomos-a/src/lib.rs",
-                    "mod refusal {\n    /// Why.\n    pub struct Refused {\n        location: atomos_yaml::Location,\n    }\n}\n",
+                    "mod refusal {\n    /// Why.\n    pub struct Refused {\n        location: atomos_text_location::Location,\n    }\n}\n",
                 ),
             ],
             links: &[],

@@ -667,16 +667,16 @@ impl Logged {
     /// identifier, its `MESSAGE` holding the text -- a message journald kept
     /// as bytes that are no UTF-8, written as an array of numbers, read as
     /// the text they make.
-    fn is(&self, entry: &serde_json::Value) -> bool {
+    fn is(&self, entry: &atomos_json::Value) -> bool {
         let field = |name: &str| entry.get(name);
         let at = self.severity.is_none_or(|severity| {
             field("PRIORITY")
-                .and_then(serde_json::Value::as_str)
+                .and_then(atomos_json::Value::as_str)
                 .and_then(|level| level.parse::<u8>().ok())
                 .is_some_and(|level| level <= severity.level())
         });
         let identified = self.message_id.as_ref().is_none_or(|identifier| {
-            field("MESSAGE_ID").and_then(serde_json::Value::as_str) == Some(identifier.as_str())
+            field("MESSAGE_ID").and_then(atomos_json::Value::as_str) == Some(identifier.as_str())
         });
         let holding = self.contains.as_ref().is_none_or(|text| {
             field("MESSAGE")
@@ -713,10 +713,10 @@ impl std::fmt::Display for Logged {
 /// A message as `journalctl --output=json` writes it: text; the bytes of
 /// one that is no UTF-8, as an array of numbers; or, where an entry holds
 /// the field more than once, an array of those, said a line each.
-fn message(value: &serde_json::Value) -> String {
+fn message(value: &atomos_json::Value) -> String {
     match value {
-        serde_json::Value::String(text) => text.clone(),
-        serde_json::Value::Array(items) if items.iter().all(serde_json::Value::is_number) => {
+        atomos_json::Value::String(text) => text.clone(),
+        atomos_json::Value::Array(items) if items.iter().all(atomos_json::Value::is_number) => {
             String::from_utf8_lossy(
                 &items
                     .iter()
@@ -725,7 +725,7 @@ fn message(value: &serde_json::Value) -> String {
             )
             .into_owned()
         }
-        serde_json::Value::Array(values) => {
+        atomos_json::Value::Array(values) => {
             values.iter().map(message).collect::<Vec<_>>().join("\n")
         }
         _ => String::new(),
@@ -929,7 +929,7 @@ fn synced(journalctl: &str, patience: Duration) -> Result<(), String> {
 /// What `journalctl` at `argv[0]` printed with `argv`, an entry of its
 /// `--output=json` a line, each read given `patience`: read whole, or why
 /// it says nothing.
-fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<serde_json::Value>, String> {
+fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<atomos_json::Value>, String> {
     let ran = read_whole(argv, patience, PAUSE)?;
     let read = argv.join(" ");
     if grepped_nothing(argv, &ran) {
@@ -953,7 +953,7 @@ fn json_entries(argv: &[&str], patience: Duration) -> Result<Vec<serde_json::Val
         .lines()
         .filter(|line| !line.trim().is_empty())
         .map(|line| {
-            serde_json::from_str::<serde_json::Value>(line).map_err(|_| {
+            atomos_json::from_str::<atomos_json::Value>(line).map_err(|_| {
                 format!(
                     "{read} wrote a line that is no JSON: {}",
                     crate::answer::shorten(line)
@@ -1012,10 +1012,10 @@ impl Whose {
     /// What makes a line `unit`'s, its own lines `entries`, as
     /// `journalctl --output=json` writes them, and the number of its
     /// `User=`, `user`, where it names one other than root.
-    fn of(unit: &str, entries: &[serde_json::Value], user: Option<u32>) -> Self {
+    fn of(unit: &str, entries: &[atomos_json::Value], user: Option<u32>) -> Self {
         let named = unit.rsplit_once('.').map_or(unit, |(name, _)| name);
         let program = named.split_once('@').map_or(named, |(program, _)| program);
-        let own = |entry: &&serde_json::Value| {
+        let own = |entry: &&atomos_json::Value| {
             entry
                 .get("_SYSTEMD_UNIT")
                 .map(message)
@@ -1042,7 +1042,7 @@ impl Whose {
     }
 
     /// Whether `entry`, a line of no unit, may be the unit's.
-    fn may_be(&self, entry: &serde_json::Value) -> bool {
+    fn may_be(&self, entry: &atomos_json::Value) -> bool {
         let among = |name: &str, set: &std::collections::BTreeSet<String>| {
             entry
                 .get(name)
@@ -1181,7 +1181,7 @@ impl Unattributed {
 fn unattributed(
     journalctl: &str,
     (after, narrowing): (Option<&str>, Narrowing<'_>),
-    wanted: impl Fn(&serde_json::Value) -> bool,
+    wanted: impl Fn(&atomos_json::Value) -> bool,
     patience: Duration,
 ) -> Result<Vec<Unattributed>, String> {
     let after = after.map(|cursor| format!("--after-cursor={cursor}"));
@@ -1195,7 +1195,7 @@ fn unattributed(
         "--output-fields=MESSAGE,MESSAGE_ID,PRIORITY,SYSLOG_IDENTIFIER,_PID,_UID,_SYSTEMD_UNIT",
     ]);
     argv.extend(narrowed.iter().map(String::as_str));
-    let text = |entry: &serde_json::Value, name: &str| {
+    let text = |entry: &atomos_json::Value, name: &str| {
         entry.get(name).map_or_else(|| "-".to_owned(), message)
     };
     Ok(json_entries(&argv, patience)?
@@ -2094,9 +2094,9 @@ pub(crate) mod tests {
             }),
             format!("--priority=3 {transports} MESSAGE_ID=39f53479d3a045ac8e11786248231fbf")
         );
-        let entries: Vec<serde_json::Value> = WITH_SYSTEMD_S
+        let entries: Vec<atomos_json::Value> = WITH_SYSTEMD_S
             .lines()
-            .map(|line| serde_json::from_str(line).expect("JSON"))
+            .map(|line| atomos_json::from_str(line).expect("JSON"))
             .collect();
         let whose = super::Whose::of("readings.service", &entries, Some(1001));
         assert_eq!(
@@ -2274,7 +2274,7 @@ pub(crate) mod tests {
     /// either -- each value a line of what the claim reads.
     #[test]
     fn a_message_is_read_in_each_form_journalctl_writes_it() {
-        use serde_json::json;
+        use atomos_json::json;
 
         assert_eq!(super::message(&json!("started")), "started");
         assert_eq!(super::message(&json!([104, 105, 255])), "hi\u{fffd}");
@@ -2332,7 +2332,7 @@ pub(crate) mod tests {
                 entry.get("MESSAGE").map(super::message).as_deref() == Some("still there")
             })
             .and_then(|entry| entry.get("_SYSTEMD_UNIT"))
-            .and_then(serde_json::Value::as_str)
+            .and_then(atomos_json::Value::as_str)
             .unwrap_or_else(|| panic!("the living line's unit: {controls:?}"))
             .to_owned();
         let units_own = super::json_entries(

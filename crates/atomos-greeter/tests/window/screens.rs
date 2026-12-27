@@ -17,7 +17,7 @@ use atomos_greeter::window::{self, BACK_KEY, GROUP, Window};
 use atomos_greeter_model::conversation::{Entry, Line, Page, Screen, Shown};
 use atomos_greeter_model::people::Person;
 use atomos_greeter_model::text;
-use serde_json::json;
+use atomos_json::json;
 
 use crate::fakes::{Rig, fixed_clock, password, styled};
 use crate::{accessible, pictured, settled, until};

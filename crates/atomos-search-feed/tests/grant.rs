@@ -17,13 +17,13 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
+use atomos_json::{Map, json};
 use atomos_mounts::Mount;
 use atomos_search_feed::INTERFACE;
 use atomos_search_feed::grant::Refusal;
 use atomos_search_feed::grant::granted;
 use atomos_syscall_process::Errno;
 use atomos_varlink::message::Reply;
-use serde_json::{Map, json};
 
 use common::{me, opened};
 
@@ -319,7 +319,7 @@ fn each_refusal_is_its_reply_and_back_and_is_said() {
     // A name of the interface whose parameters are not as it declares
     // them, and a reply that names no error, are another error.
     let object = |value| match value {
-        serde_json::Value::Object(map) => map,
+        atomos_json::Value::Object(map) => map,
         _ => Map::new(),
     };
     for (member, parameters) in [

@@ -476,7 +476,7 @@ an untyped bag. `atomos-db` gives one type, `Document<T>`, for every
 
 | ID | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
-| DAS-700 | MUST | Every `jsonb` column is read and written as `atomos_db::Document<T>`: writing serialises `T` and checks it against `T`'s rules and the column's size bound before the statement is sent; reading parses into `T` with unknown members refused, and a document that does not parse is an error naming the table, the column and the row, never a default. No service's row type holds `serde_json::Value`. | M5.29; DDS-323, DDS-324; Rulebook "The files" (a field not known is refused); CONTRIBUTING §6a | test, review |
+| DAS-700 | MUST | Every `jsonb` column is read and written as `atomos_db::Document<T>`: writing serialises `T` and checks it against `T`'s rules and the column's size bound before the statement is sent; reading parses into `T` with unknown members refused, and a document that does not parse is an error naming the table, the column and the row, never a default. No service's row type holds `atomos_json::Value`. | M5.29; DDS-323, DDS-324; Rulebook "The files" (a field not known is refused); CONTRIBUTING §6a | test, review |
 | DAS-701 | MUST | Each `T` has a fuzz target and a property test that every value it can hold round-trips through the column unchanged. | CONTRIBUTING §7 (a fuzz target for every parser) | test |
 | DAS-702 | MUST NOT | A document's content is never logged, quoted in an error or put into a metric; it may hold personal data, and its column is marked as such where it can. | API-504, API-1201; DDS-901 | review |
 

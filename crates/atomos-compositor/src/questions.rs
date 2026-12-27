@@ -66,10 +66,10 @@ use std::collections::VecDeque;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 
+use atomos_json::{Map, Value};
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 use atomos_wayland_protocols::role::ShellRole;
-use serde_json::{Map, Value};
 use wayland_server::backend::ClientId;
 
 /// The interface, by its name.
@@ -583,9 +583,9 @@ mod tests {
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixStream;
 
+    use atomos_json::{Map, Value, json};
     use atomos_varlink::connection::{Connection, Descriptors, Filled};
     use atomos_varlink::message::{Call, Message, Reply};
-    use serde_json::{Map, Value, json};
 
     use super::{Book, Cookie, Event, Kind, Malformed, Refusal, is_word, read_event};
 

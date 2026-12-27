@@ -60,5 +60,3 @@ pub use jiff::civil::{Date, Time};
 pub use jiff::tz::TimeZone;
 // Instants: a forecast's times, and the program's `now`.
 pub use jiff::{Timestamp, ZonedDateTime};
-// The service's answer, as atomos-varlink hands its parameters on.
-pub use serde_json::Value;

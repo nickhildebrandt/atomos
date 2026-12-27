@@ -191,7 +191,10 @@ mod tests {
     }
 
     fn written(value: &str) -> Spanned<String> {
-        Spanned::new(value.to_owned(), atomos_yaml::Location::new(1, 1, 0))
+        Spanned::new(
+            value.to_owned(),
+            atomos_text_location::Location::new(1, 1, 0),
+        )
     }
 
     fn acknowledgement() -> Acknowledgement {

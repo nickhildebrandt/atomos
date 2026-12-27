@@ -621,7 +621,7 @@ mod tests {
         assert_eq!(taking(None).expect("live"), Taking::Live);
         let directory = tempfile::tempdir().expect("a directory");
         let report = directory.path().join("report.json");
-        let written = serde_json::json!({"result": {"feeds": []}, "findings": []});
+        let written = atomos_json::json!({"result": {"feeds": []}, "findings": []});
         std::fs::write(&report, written.to_string()).expect("written");
         assert_eq!(
             taking(Some(&report)).expect("pinned"),

@@ -1713,8 +1713,8 @@ mod tests {
             let said = super::recorded(Some(&recording), (tested, &places))
                 .err()
                 .map(|error| atomos_error::said(error.as_ref()));
-            let document: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(&file).expect("written"))
+            let document: atomos_json::Value =
+                atomos_json::from_str(&std::fs::read_to_string(&file).expect("written"))
                     .expect("JSON");
             let errors: Vec<String> = document["results"]["errors"]
                 .as_array()
@@ -2436,8 +2436,8 @@ mod tests {
         assert_eq!(needing.processors.get(), 2);
         assert_eq!(needing.memory.get(), 2048);
         // One that does not say: refused, never taken for none.
-        let mut silent: serde_json::Value =
-            serde_json::from_str(&recorded.json()).expect("a record");
+        let mut silent: atomos_json::Value =
+            atomos_json::from_str(&recorded.json()).expect("a record");
         silent
             .as_object_mut()
             .expect("an object")

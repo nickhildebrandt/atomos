@@ -36,6 +36,18 @@ crates/atomos-jinja/src/macros.rs	2	until: 2027-02-28	row: M0.166	debt: ok and s
 crates/atomos-jinja/src/value/argtypes.rs	5	repetition: the argument and value conversions for each tuple arity and primitive type
 crates/atomos-jinja/src/value/object.rs	1	repetition: the object helpers for each object type
 crates/atomos-jinja/src/vm/mod.rs	7	until: 2027-02-28	row: M0.166	debt: recurse_loop, bail, ctx_ok and assert_valid are control flow in the machine's logic, adopted from minijinja, to be functions; the three binop macros are repetition
+crates/atomos-json/src/de.rs	2	repetition: serde's number methods of the deserializer, each forwarding to the one number reader, and of an object's key, each reading a number in quotes, one body for every numeric type
+crates/atomos-json/src/lexical/num/mod.rs	2	repetition: the float parser's casts between machine scalars, one method for each of the six types it computes in and one constructor from each
+crates/atomos-json/src/macros.rs	4	repetition: json! writes a Value in JSON's own syntax, which only a macro can take; json_internal is its muncher of tokens, json_unexpected and json_expect_expr_comma point its errors at the token that caused them
+crates/atomos-json/src/map.rs	1	repetition: Iterator, DoubleEndedIterator, ExactSizeIterator and FusedIterator delegated to the inner map's for each of the map's seven iterators
+crates/atomos-json/src/value/de.rs	2	repetition: serde's number methods of a Value, owned and borrowed, and of an object's key, one body for every numeric type
+crates/atomos-json/src/value/from.rs	1	repetition: From of each of the ten integer types for a Value
+crates/atomos-json/src/value/partial_eq.rs	1	repetition: a Value compared with each numeric type and bool, in its four forms each
+crates/atomos-json/tests/common/mod.rs	4	repetition: upstream's test macros, ported: a BTreeMap of the pairs given, and the compact and the indented text of a JSON value written as Rust tokens, which only a macro takes -- the texts the writer's tests compare with
+crates/atomos-json/tests/data_model.rs	1	repetition: the extreme value of each primitive field of the test struct, one body for every numeric type
+crates/atomos-json/tests/number.rs	1	repetition: a number read as each primitive type by atomos-json and serde_json, one body for every numeric type
+crates/atomos-json/tests/value.rs	1	repetition: a value compared with a number of each primitive type both ways round, one body for every numeric type
+crates/atomos-json/tests/value_model.rs	2	repetition: a value and a map key read as each primitive type, owned and borrowed, by atomos-json and serde_json, one body for every numeric type
 crates/atomos-keyring/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-metrics/src/name.rs	2	repetition: a family's and a field's name checked as the program is compiled, the same const block for every constant name, which concat! joins with its interface as a macro alone can

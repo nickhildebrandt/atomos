@@ -176,7 +176,7 @@ pub enum Error {
     Json {
         /// What JSON's reader found.
         #[from]
-        source: serde_json::Error,
+        source: atomos_json::Error,
     },
     /// The session holds more windows than a session can.
     #[error("the session holds {count} windows, more than the {MOST_WINDOWS} it can")]
@@ -339,7 +339,7 @@ pub fn read(bytes: &[u8]) -> Result<State, Error> {
             length: bytes.len(),
         });
     }
-    let written: Written = serde_json::from_slice(bytes)?;
+    let written: Written = atomos_json::from_slice(bytes)?;
     check_windows(&written.windows)?;
     Ok(State {
         windows: written.windows,
@@ -443,11 +443,11 @@ impl State {
             drafts: self.drafts.as_slice(),
             history: self.history.as_slice(),
         };
-        // serde_json fails to write only a map whose keys are not strings
+        // atomos-json fails to write only a map whose keys are not strings
         // and a value whose own serialiser fails; the session holds
         // neither, so this answers its bytes, and the conversion is the
         // reader's.
-        serde_json::to_vec_pretty(&writing).map_err(Error::from)
+        atomos_json::to_vec_pretty(&writing).map_err(Error::from)
     }
 
     /// The session without its history, for a person whose privacy setting

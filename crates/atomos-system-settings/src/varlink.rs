@@ -162,7 +162,7 @@ async fn sent(path: &Path, call: &Call) -> Result<Connection, Error> {
 pub async fn call(
     path: &Path,
     method: &str,
-    parameters: serde_json::Map<String, serde_json::Value>,
+    parameters: atomos_json::Map<String, atomos_json::Value>,
     deadline: std::time::Duration,
 ) -> Result<Reply, Error> {
     let answered = async {
@@ -290,7 +290,7 @@ mod tests {
         let reply = glib::MainContext::new().block_on(call(
             &path,
             "de.ts13.atomos.Test.Ask",
-            serde_json::Map::new(),
+            atomos_json::Map::new(),
             Timeout::Answer.duration(),
         ));
         service
@@ -317,7 +317,7 @@ mod tests {
             connection
                 .send(&Call::new(
                     "de.ts13.atomos.Test.Ask",
-                    serde_json::Map::new(),
+                    atomos_json::Map::new(),
                 ))
                 .await
         });

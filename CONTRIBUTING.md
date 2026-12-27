@@ -1593,6 +1593,7 @@ can test.
 | `atomos-template` | Rendering a file template with a set of values: the pure half, with no process and no filesystem. The configuration is never rendered; its variables are substituted by `atomos-config` |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
 | `atomos-yaml` | atomos's own YAML reader: the subset every configuration and settings file is written in, read by one grammar into events with their places for the editor and the substitution of variables, and through serde into typed values, every refusal at its line and column in the file's terms |
+| `atomos-json` | JSON read and written through serde, adopted from serde_json (roadmap M3.104): a value and its map, the macro that builds one, every reader and writer the workspace calls -- a float read to the double nearest it -- and RFC 8785's canonical form, of strings and integers within I-JSON's exact range, read back exactly; atomos's one JSON |
 | `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-grafana` | Grafana's formats as atomos writes and reads them (roadmap M5.167): the uids atomos gives, file provisioning of data sources and dashboards, the settings people's dashboards rely on, dashboards of schema v2 written as Grafana 13's resource files, and a person's dashboard file of the classic model or of schema v2 read as hostile input, checked against what it may name and rewritten -- the one generator of Grafana's formats, which the plane's pages (M7.23) extend |
@@ -1608,6 +1609,7 @@ can test.
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 | `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6): the leaf every program's last word and the CI's driver share, which each names here |
+| `atomos-text-location` | Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
@@ -1841,7 +1843,7 @@ inherited from the workspace, each by the crate it is:
   chains the ledger and names a statement, on `atomos-error`, and on
   `atomos-metrics`, by whose family type and checked names it says its
   counts as the brake's provider answers them (decision 0324) -- and so,
-  through it, on `atomos-varlink` and `serde_json`: `atomos-cli` and
+  through it, on `atomos-varlink` and `atomos-json`: `atomos-cli` and
   `atomos-config`, which read the brake, link Varlink's messages, server
   and client with it, though neither serves nor reads a provider. It is
   pure -- no process, no file, no clock read -- so that every executor, on
@@ -1974,7 +1976,7 @@ inherited from the workspace, each by the crate it is:
   through its interface alone.
 - `atomos-exchange-rates` depends on `atomos-https`, over which its
   fetcher asks the ECB, on `atomos-xml`, the one reader of the ECB's
-  document, and `atomos-yaml`, whose place a refusal names, on
+  document, and `atomos-text-location`, whose place a refusal names, on
   `atomos-varlink`, over which its answerer answers the rates, on
   `atomos-namespace`, whose names its interface and socket are, on
   `atomos-syscall`, whose poll(2) an answerer waits on its connection
@@ -2087,7 +2089,7 @@ inherited from the workspace, each by the crate it is:
   it speaks `io.systemd.Metrics` with; on `atomos-namespace`, from which
   `metric_name!` builds the interface of every family atomos names and by
   whose standard `io.systemd` systemd's interface is named (decision
-  0319); and on `serde_json`. Every program
+  0319); and on `atomos-json`. Every program
   that is a provider -- `atomos-update` for the brake (`atomos-brake` writes
   the brake's families with it), `atomos-feeds` for the firewall's sets --
   and `atomos-node`, the one reader, depend on it; `atomos-modules` reads
@@ -2522,15 +2524,26 @@ inherited from the workspace, each by the crate it is:
   (§14b).
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
-- `atomos-yaml` depends on nothing of this project, and of the libraries on
+- `atomos-yaml` depends of this project on `atomos-text-location` alone,
+  the place its events and refusals name, and of the libraries on
   `serde` and `thiserror` alone. It is a language too, read on both sides of
   the workspace -- the build's configuration and the target's settings file
   -- so it carries nothing either side could not, and no process, file or
   clock (decision 0126).
-- `atomos-jsonpath` depends of this project on `atomos-matching` alone,
-  for atomos's one Unicode version (`UNICODE_VERSION`), which its General
-  Category table is generated for and asserts as it is built, and of the
-  libraries on `serde_json`, whose value it queries, and `thiserror`.
+- `atomos-json` depends of this project on `atomos-error`, by which
+  `json!` says a value that is no JSON whole, and `atomos-text-location`,
+  the place its refusals name, and of the libraries on
+  `serde`, `itoa`, `memchr`, `zmij` and `thiserror`: serde_json 1.0.157
+  adopted (roadmap M3.104), what the original linked and no more.
+  It is the one reader and writer of JSON on every side of the workspace
+  -- a Varlink message, a registry's answer, a bill of materials, the
+  release document's canonical model -- so it carries no process, file
+  or clock (decision 0007 as amended 2026-12-27).
+- `atomos-jsonpath` depends of this project on `atomos-matching`, for
+  atomos's one Unicode version (`UNICODE_VERSION`), which its General
+  Category table is generated for and asserts as it is built, and on
+  `atomos-json`, whose value it queries, and of the libraries on
+  `thiserror` alone.
   A language as well, read on both sides: the configuration refuses at its
   line a query the prober could not ask, and the prober asks it of a page's
   answer, by one reader (decision 0288).
@@ -2541,15 +2554,15 @@ inherited from the workspace, each by the crate it is:
   of the libraries on `hex`, `serde`, `serde_json` and `thiserror`. It does no input or
   output: the configuration hands it a workload's declaration and a file's
   bytes, and writes what it answers (roadmap M5.167).
-- `atomos-xml` depends on `atomos-yaml` alone of this project, for the one
-  place type of every text format, `Location`, and the lines a place is
-  counted over. It is a language as YAML is, read by `atomos-escl`,
+- `atomos-xml` depends on `atomos-text-location` alone of this project, for
+  the one place type of every text format, `Location`, and the lines a
+  place is counted over. It is a language as YAML is, read by `atomos-escl`,
   `atomos-openraster`, `atomos-wayland-scanner` and `atomos-exchange-rates`, so it carries no
   process, file or socket either (decision 0248).
 - `atomos-code-coverage` depends of this project on `atomos-xml`, whose
-  escaping Cobertura's XML is written with, and `atomos-error`, by which a
-  refusal of V8's JSON is said whole, and of the libraries on
-  `serde` and `serde_json`, V8's coverage being JSON, and `thiserror`. It
+  escaping Cobertura's XML is written with, `atomos-error`, by which a
+  refusal of V8's JSON is said whole, and `atomos-json`, V8's coverage
+  being JSON, and of the libraries on `serde` and `thiserror`. It
   holds no process, file or clock: a format and its model, read wherever a
   person's coverage is read (decision 0277 §9).
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
@@ -5570,8 +5583,8 @@ screenshots. The person has the file open; file, line and column are enough
 whose tests assert it, set the standard the YAML already met). A refusal of
 a text input names the file, the line and the column -- the column in
 characters, as an editor counts them -- computed once per format by that
-format's one reader, in the one place type, `Location` (atomos-yaml's, which
-every reader names there): the reader carries it in its refusal, and a
+format's one reader, in the one place type, `Location` (atomos-text-location's,
+which every reader names there): the reader carries it in its refusal, and a
 caller that knows the file names the file beside it. A byte offset is the
 place only in a binary format. Every refusal test asserts the rendered
 place. `ci/text-readers.tsv` lists the readers of text formats, each

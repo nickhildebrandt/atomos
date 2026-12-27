@@ -217,7 +217,7 @@ fn a_kept_model_is_the_model_and_the_profiles_alone_and_read_back_whole() {
     assert_eq!(kept.model, kept_model);
     // The model and what of the persons' profiles is kept, no version of
     // the program or of the form (Q-535).
-    let document: serde_json::Value = serde_json::from_slice(&kept.json()).expect("JSON");
+    let document: atomos_json::Value = atomos_json::from_slice(&kept.json()).expect("JSON");
     assert_eq!(
         document
             .as_object()

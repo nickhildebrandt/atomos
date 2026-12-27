@@ -423,37 +423,37 @@ fn the_record_says_what_of_the_tooling_went_and_what_stayed_and_why() {
             because: "git depends on perl".to_owned(),
         }],
     };
-    let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+    let written: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
     assert_eq!(
         written["tooling"],
-        serde_json::json!({
+        atomos_json::json!({
             "removed": ["apt", "dpkg"],
             "kept": [{"package": "perl-base", "because": "git depends on perl"}]
         })
     );
     // Nothing taken out and nothing kept is said as such, not left out.
-    let written: serde_json::Value = serde_json::from_str(&self::record().json()).expect("JSON");
+    let written: atomos_json::Value = atomos_json::from_str(&self::record().json()).expect("JSON");
     assert_eq!(
         written["tooling"],
-        serde_json::json!({"removed": [], "kept": []})
+        atomos_json::json!({"removed": [], "kept": []})
     );
 }
 
 #[test]
 fn the_record_names_the_commit_of_the_atomos_that_built_it_or_none() {
-    let written: serde_json::Value = serde_json::from_str(&record().json()).expect("JSON");
+    let written: atomos_json::Value = atomos_json::from_str(&record().json()).expect("JSON");
     assert_eq!(written["atomos"], "0.1.0");
     assert_eq!(written["commit"], format!("{}-dirty", "01".repeat(20)));
     let mut unknown = record();
     unknown.commit = None;
-    let written: serde_json::Value = serde_json::from_str(&unknown.json()).expect("JSON");
+    let written: atomos_json::Value = atomos_json::from_str(&unknown.json()).expect("JSON");
     assert_eq!(
         written["commit"],
-        serde_json::Value::Null,
+        atomos_json::Value::Null,
         "said as unknown, not left out"
     );
-    let sbom: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&unknown)).expect("JSON");
+    let sbom: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&unknown)).expect("JSON");
     assert!(
         sbom["metadata"]["tools"]["components"][0]
             .get("properties")
@@ -464,8 +464,8 @@ fn the_record_names_the_commit_of_the_atomos_that_built_it_or_none() {
 
 #[test]
 fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
-    let sbom: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
+    let sbom: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
     assert_eq!(sbom["bomFormat"], "CycloneDX");
     assert_eq!(sbom["specVersion"], atomos_engine::sbom::SPEC_VERSION);
     assert_eq!(sbom["metadata"]["timestamp"], "2026-10-07T12:00:00Z");
@@ -482,7 +482,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     assert_eq!(tool["version"], "0.1.0");
     assert_eq!(
         tool["properties"],
-        serde_json::json!([{"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))}]),
+        atomos_json::json!([{"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))}]),
         "the commit the atomos that built it was built from"
     );
     let components = sbom["components"].as_array().expect("components");
@@ -540,7 +540,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     );
     assert_eq!(
         zfs["externalReferences"],
-        serde_json::json!([{"type": "source-distribution", "url": BUILT_FROM}])
+        atomos_json::json!([{"type": "source-distribution", "url": BUILT_FROM}])
     );
     // The image holds each package; the system goes with the image. Every
     // reference named is one the document has.
@@ -555,8 +555,8 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
         4
     );
     assert_eq!(dependencies[1]["ref"], "output-root");
-    assert_eq!(dependencies[1]["dependsOn"], serde_json::json!(["image"]));
-    let known: Vec<&serde_json::Value> = components
+    assert_eq!(dependencies[1]["dependsOn"], atomos_json::json!(["image"]));
+    let known: Vec<&atomos_json::Value> = components
         .iter()
         .map(|component| &component["bom-ref"])
         .chain([&image["bom-ref"]])
@@ -589,9 +589,9 @@ fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
             .filter(|(at, _)| chosen >> at & 1 == 1)
             .map(|(_, name)| (*name).to_owned())
             .collect();
-        let sbom: serde_json::Value =
-            serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
-        let packaged = |components: &serde_json::Value| -> Vec<String> {
+        let sbom: atomos_json::Value =
+            atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+        let packaged = |components: &atomos_json::Value| -> Vec<String> {
             components
                 .as_array()
                 .expect("components")
@@ -619,7 +619,7 @@ fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
             assert_eq!(formula["bom-ref"], "package-tooling");
             assert_eq!(
                 formula["properties"],
-                serde_json::json!([{"name": "atomos:formula", "value": "package-tooling"}])
+                atomos_json::json!([{"name": "atomos:formula", "value": "package-tooling"}])
             );
             assert_eq!(
                 packaged(&formula["components"]),
@@ -627,7 +627,7 @@ fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
                 "{chosen:04b}"
             );
         }
-        let contained: Vec<&serde_json::Value> = sbom["components"]
+        let contained: Vec<&atomos_json::Value> = sbom["components"]
             .as_array()
             .expect("components")
             .iter()
@@ -653,10 +653,9 @@ fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_it
     // Oracle: the record.
     let mut record = record();
     record.laid = laid_by_atomos();
-    let sbom: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
-    let commit =
-        serde_json::json!({"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))});
+    let sbom: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let commit = atomos_json::json!({"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))});
 
     let init = component(&sbom, "atomos-init");
     assert_eq!(init["type"], "application");
@@ -665,7 +664,7 @@ fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_it
     assert_eq!(init["version"], "0.1.0");
     assert_eq!(
         init["hashes"],
-        serde_json::json!([{"alg": "SHA-256", "content": "a1".repeat(32)}])
+        atomos_json::json!([{"alg": "SHA-256", "content": "a1".repeat(32)}])
     );
     assert!(
         init.get("purl").is_none(),
@@ -673,7 +672,7 @@ fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_it
     );
     assert_eq!(
         init["properties"],
-        serde_json::json!([
+        atomos_json::json!([
             commit,
             {"name": "atomos:path", "value": "/init"},
             {"name": "atomos:part", "value": "initramfs"}
@@ -735,7 +734,7 @@ fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_it
     // crates are not known -- in the system, where no part is named.
     assert_eq!(
         keyring["properties"],
-        serde_json::json!([
+        atomos_json::json!([
             commit,
             {"name": "atomos:path", "value": "/usr/lib/atomos/atomos-keyring"},
             {"name": "atomos:crates", "value": "unknown"}
@@ -759,10 +758,9 @@ fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
     // Technique: an example of each kind. Oracle: the record.
     let mut record = record();
     record.laid = laid_by_atomos();
-    let sbom: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
-    let commit =
-        serde_json::json!({"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))});
+    let sbom: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let commit = atomos_json::json!({"name": "atomos:commit", "value": format!("{}-dirty", "01".repeat(20))});
 
     let object = component(&sbom, "atomos_ingress");
     assert_eq!(object["type"], "application");
@@ -775,10 +773,10 @@ fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
     let manual = component(&sbom, "atomos-manual");
     assert_eq!(manual["type"], "data");
     assert!(manual.get("hashes").is_none(), "a tree has none of its own");
-    assert_eq!(manual["properties"], serde_json::json!([commit]));
+    assert_eq!(manual["properties"], atomos_json::json!([commit]));
     assert_eq!(
         manual["components"],
-        serde_json::json!([
+        atomos_json::json!([
             {"type": "file", "name": "/usr/share/atomos/manual/index.html",
              "hashes": [{"alg": "SHA-256", "content": "a3".repeat(32)}]},
             {"type": "file", "name": "/usr/share/atomos/manual/css/general.css",
@@ -791,7 +789,7 @@ fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
     let held = sbom["dependencies"][0]["dependsOn"]
         .as_array()
         .expect("a list");
-    let written: serde_json::Value = serde_json::from_str(&record.json()).expect("JSON");
+    let written: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
     for laid in written["laid"].as_array().expect("what atomos laid") {
         let (kind, name) = (
             laid["kind"].as_str().expect("a kind"),
@@ -806,21 +804,21 @@ fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
     }
     assert_eq!(
         written["laid"][0],
-        serde_json::json!({
+        atomos_json::json!({
             "name": "atomos-init", "kind": "program", "part": "initramfs",
             "files": [{"path": "/init", "sha256": "a1".repeat(32)}],
-            "crates": INIT_CRATES.map(|[name, version, sha256, scope]| serde_json::json!({
+            "crates": INIT_CRATES.map(|[name, version, sha256, scope]| atomos_json::json!({
                 "name": name, "version": version, "sha256": sha256.repeat(32), "scope": scope
             }))
         })
     );
     // A program whose crates are not known names none in the record.
     assert!(written["laid"][1].get("crates").is_none());
-    assert_eq!(written["laid"][3]["crates"], serde_json::json!([]));
+    assert_eq!(written["laid"][3]["crates"], atomos_json::json!([]));
     // Without a commit, none is said.
     record.commit = None;
-    let sbom: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let sbom: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
     assert!(
         component(&sbom, "atomos-manual")
             .get("properties")
@@ -829,7 +827,7 @@ fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
 }
 
 /// The component of the bill of materials `sbom` named `name`.
-fn component<'a>(sbom: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
+fn component<'a>(sbom: &'a atomos_json::Value, name: &str) -> &'a atomos_json::Value {
     sbom["components"]
         .as_array()
         .expect("components")
@@ -840,8 +838,8 @@ fn component<'a>(sbom: &'a serde_json::Value, name: &str) -> &'a serde_json::Val
 
 #[test]
 fn every_package_names_its_source_and_what_it_was_built_using_as_its_ancestors() {
-    let sbom: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
+    let sbom: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
     let (zlib, other, busybox) = (
         component(&sbom, "zlib1g"),
         component(&sbom, "libstdc++6"),
@@ -853,7 +851,7 @@ fn every_package_names_its_source_and_what_it_was_built_using_as_its_ancestors()
     // type names a source package by `arch=source`).
     assert_eq!(
         zlib["pedigree"]["ancestors"],
-        serde_json::json!([{
+        atomos_json::json!([{
             "type": "library",
             "supplier": {"name": "Debian"},
             "name": "zlib1g",
@@ -912,7 +910,7 @@ fn the_sbom_is_valid_cyclonedx() {
         atomos_engine::sbom::SPEC_VERSION,
         "the writer and the schema name one version"
     );
-    let violations = |document: &serde_json::Value| -> Vec<String> {
+    let violations = |document: &atomos_json::Value| -> Vec<String> {
         schema
             .violations(document)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -922,8 +920,8 @@ fn the_sbom_is_valid_cyclonedx() {
     };
     let mut record = record();
     // As built, and with nothing known of a package or a disk but its name.
-    let document: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let document: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
     let found = violations(&document);
     assert!(found.is_empty(), "{found:#?}");
     record.outputs.clear();
@@ -931,8 +929,8 @@ fn the_sbom_is_valid_cyclonedx() {
         package.sha256 = None;
         package.url = None;
     }
-    let bare: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let bare: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
     let found = violations(&bare);
     assert!(found.is_empty(), "{found:#?}");
     // With what atomos laid, each program's crates within it, and the
@@ -940,8 +938,8 @@ fn the_sbom_is_valid_cyclonedx() {
     record.laid = laid_by_atomos();
     record.packages.push(tooling("dpkg"));
     record.tooling.removed = vec!["dpkg".to_owned()];
-    let whole: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let whole: atomos_json::Value =
+        atomos_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
     let found = violations(&whole);
     assert!(found.is_empty(), "{found:#?}");
     let at = whole["components"]

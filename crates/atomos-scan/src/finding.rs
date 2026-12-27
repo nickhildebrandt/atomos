@@ -869,7 +869,7 @@ mod tests {
 
     /// GitHub's record `id` of the vectors `vectors`.
     fn github(id: &str, vectors: &[&str]) -> atomos_security_documents::osv::Record {
-        let severity: Vec<serde_json::Value> = vectors
+        let severity: Vec<atomos_json::Value> = vectors
             .iter()
             .map(|vector| {
                 let kind = if vector.starts_with("CVSS:4.0/") {
@@ -877,11 +877,11 @@ mod tests {
                 } else {
                     "CVSS_V3"
                 };
-                serde_json::json!({"type": kind, "score": vector})
+                atomos_json::json!({"type": kind, "score": vector})
             })
             .collect();
         atomos_security_documents::osv::read(
-            serde_json::json!({"id": id, "modified": "2026-12-22T00:00:00Z", "severity": severity})
+            atomos_json::json!({"id": id, "modified": "2026-12-22T00:00:00Z", "severity": severity})
                 .to_string()
                 .as_bytes(),
         )
@@ -916,7 +916,7 @@ mod tests {
         );
         assert_eq!(Cvss::of_github(&github("GHSA-4", &["CVSS:3.1/AV:N"])), None);
         let ubuntu = atomos_security_documents::osv::read(
-            serde_json::json!({"id": "GHSA-6", "severity": [{"type": "Ubuntu", "score": critical}]})
+            atomos_json::json!({"id": "GHSA-6", "severity": [{"type": "Ubuntu", "score": critical}]})
                 .to_string()
                 .as_bytes(),
         )
@@ -1046,8 +1046,8 @@ mod tests {
         });
         let said = Maintenance::of(found.clone(), "unmaintained".to_owned());
         assert_eq!(
-            serde_json::to_value(&said).expect("JSON"),
-            serde_json::json!({
+            atomos_json::to_value(&said).expect("JSON"),
+            atomos_json::json!({
                 "id": "CVE-2024-6387",
                 "aliases": ["GHSA-hc92-9h3m-c39j"],
                 "package": {"ecosystem": "Debian:13", "name": "openssh", "version": "1:9.2p1-2",
@@ -1063,7 +1063,7 @@ mod tests {
         found.advisory = None;
         found.fixed = None;
         let written =
-            serde_json::to_value(Maintenance::of(found, "notice".to_owned())).expect("JSON");
+            atomos_json::to_value(Maintenance::of(found, "notice".to_owned())).expect("JSON");
         assert!(written.get("rating").is_none() && written.get("fixed").is_none());
     }
 
@@ -1241,7 +1241,7 @@ mod tests {
         );
         // Shown: written with the listing and Debian's word beside it, and
         // counted, but not as blocking.
-        let written = serde_json::to_value(&found).expect("JSON");
+        let written = atomos_json::to_value(&found).expect("JSON");
         assert_eq!(written["exploited"]["added"], "2024-07-01");
         assert_eq!(written["debian"]["urgency"], "unimportant");
         let counts = crate::report::Counts::of(std::slice::from_ref(&found));
@@ -1423,10 +1423,10 @@ mod tests {
             scope: Some(Scope::Remote),
             no_advisory: Some("postponed".to_owned()),
         });
-        let written = serde_json::to_value(&found).expect("JSON");
+        let written = atomos_json::to_value(&found).expect("JSON");
         assert_eq!(
             written,
-            serde_json::json!({
+            atomos_json::json!({
                 "id": "CVE-2024-6387",
                 "aliases": [],
                 "package": {"ecosystem": "Debian:13", "name": "openssh", "version": "1:9.2p1-2",
@@ -1451,10 +1451,10 @@ mod tests {
         });
         found.exploited = None;
         found.epss = None;
-        let written = serde_json::to_value(&found).expect("JSON");
+        let written = atomos_json::to_value(&found).expect("JSON");
         assert_eq!(
             written["debian"],
-            serde_json::json!({"urgency": "end_of_life"})
+            atomos_json::json!({"urgency": "end_of_life"})
         );
         assert!(written.get("exploited").is_none() && written.get("epss").is_none());
         for (rating, word) in [
@@ -1466,7 +1466,7 @@ mod tests {
             (Rating::Unknown, "unknown"),
         ] {
             assert_eq!(rating.word(), word);
-            assert_eq!(serde_json::to_value(rating).expect("JSON"), word);
+            assert_eq!(atomos_json::to_value(rating).expect("JSON"), word);
         }
         for (status, word) in [
             (Status::Fixable, "fixable"),
@@ -1474,7 +1474,7 @@ mod tests {
             (Status::Undetermined, "undetermined"),
         ] {
             assert_eq!(status.word(), word);
-            assert_eq!(serde_json::to_value(status).expect("JSON"), word);
+            assert_eq!(atomos_json::to_value(status).expect("JSON"), word);
         }
     }
 }

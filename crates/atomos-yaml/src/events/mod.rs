@@ -23,8 +23,9 @@ mod scalar;
 
 use std::borrow::Cow;
 
+use atomos_text_location::Span;
+
 use crate::error::Error;
-use crate::location::Span;
 
 /// One event of a text.
 #[derive(Debug, Clone, PartialEq, Eq)]

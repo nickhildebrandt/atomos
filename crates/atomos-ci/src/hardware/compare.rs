@@ -540,7 +540,7 @@ pub fn rows(path: &Path) -> Result<Vec<Row>, Unread> {
         .enumerate()
         .filter(|(_, line)| !line.trim().is_empty())
         .map(|(index, line)| {
-            serde_json::from_str(line).map_err(|source| Unread::Row {
+            atomos_json::from_str(line).map_err(|source| Unread::Row {
                 path: path.to_owned(),
                 line: index + 1,
                 source: crate::json::Unparsed::of(&source),

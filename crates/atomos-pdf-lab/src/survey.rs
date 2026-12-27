@@ -399,22 +399,22 @@ fn hayro(
         why,
     };
     let written = fetched(source, &url, fetcher, MOST_FILE_BYTES)?;
-    let items: Vec<serde_json::Value> =
-        serde_json::from_slice(&written).map_err(|error| unread(atomos_error::said(&error)))?;
+    let items: Vec<atomos_json::Value> =
+        atomos_json::from_slice(&written).map_err(|error| unread(atomos_error::said(&error)))?;
     let mut named = Vec::new();
     for item in items {
         // An item is its name, or an object naming it with what hayro's
         // runner reads: `link` where a custom file is on the asset host,
         // `file` where it lies elsewhere in the repository.
         let (id, link, file) = match &item {
-            serde_json::Value::String(id) => (id.as_str(), false, None),
-            serde_json::Value::Object(fields) => (
+            atomos_json::Value::String(id) => (id.as_str(), false, None),
+            atomos_json::Value::Object(fields) => (
                 fields
                     .get("id")
-                    .and_then(serde_json::Value::as_str)
+                    .and_then(atomos_json::Value::as_str)
                     .ok_or_else(|| unread(format!("an item without an id: {item}")))?,
-                fields.get("link").and_then(serde_json::Value::as_bool) == Some(true),
-                fields.get("file").and_then(serde_json::Value::as_str),
+                fields.get("link").and_then(atomos_json::Value::as_bool) == Some(true),
+                fields.get("file").and_then(atomos_json::Value::as_str),
             ),
             other => return Err(unread(format!("an item that is no name: {other}"))),
         };

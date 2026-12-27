@@ -27,7 +27,7 @@
 //!   with its producer named, so that a panel whose source died says so
 //!   and is never hidden (grafana-dashboards §4.3).
 
-use serde_json::{Map, Value, json};
+use atomos_json::{Map, Value, json};
 
 use crate::provisioning::Plugin;
 use crate::uid::Uid;
@@ -208,7 +208,7 @@ impl Dashboard {
     /// The resource as Grafana's file provisioning reads it.
     #[must_use]
     pub fn resource(&self) -> Value {
-        let elements: serde_json::Map<String, Value> = self
+        let elements: atomos_json::Map<String, Value> = self
             .panels()
             .enumerate()
             .map(|(index, (name, panel))| (name, element(index + 1, panel)))
@@ -308,8 +308,8 @@ impl Dashboard {
     /// provider reads `.json`, its members in a settled order.
     #[must_use]
     pub fn written(&self) -> Vec<u8> {
-        // A value of serde_json's own is written without fail.
-        let mut written = serde_json::to_vec_pretty(&self.resource()).unwrap_or_default();
+        // A value of atomos-json's own is written without fail.
+        let mut written = atomos_json::to_vec_pretty(&self.resource()).unwrap_or_default();
         written.push(b'\n');
         written
     }

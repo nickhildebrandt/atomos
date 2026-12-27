@@ -322,3 +322,29 @@ text, with the escape hatches it had.
 reads with. `printing` and `proc-macro` are for writing macros.
 
 **C:** none.
+
+## Amended 2026-12-27: `serde_json` adopted as `atomos-json`
+
+(jsonadopt, roadmap M3.104; the owner, 2026-12-20 ~07:05 and ~07:20, and
+D-20261223-0309.) The JSON reader and writer every crate shared, the
+`serde_json` crate as published, is atomos's own code since this date:
+`atomos-json`, serde_json 1.0.157 taken in under rule 47 (CONTRIBUTING
+§5d), kind `adopted`, trimmed to what the workspace calls and held to
+every rule, its `unsafe` code replaced by safe code. `serde` stays the
+interface the typed shapes are read and written through, a dependency as
+published. No member names `serde_json`; it stays only as the oracle of
+`atomos-json`'s tests -- the unchanged original its reading, writing and
+speed are held to (D-20261226-1648) -- and in the lock beneath mdBook,
+which the manual is built with. What the original links stays what the
+adopted code links, each a direct dependency of `atomos-json`: `itoa`
+writes an integer's decimal text, `zmij` a float's shortest text that
+reads back to it, and `memchr` finds a string's end in a stream.
+
+The canonical form of JSON (RFC 8785, the JSON Canonicalization Scheme)
+is `atomos-json`'s too, `atomos_json::canonical`, for values of strings
+and integers within I-JSON's exact range (RFC 7493 §2.2): a number with
+a fraction or an exponent has no canonical text there, read or written,
+so that the form needs no ECMAScript number formatting (decision 0314
+§4). Its reader is the crate's one reader, held to the form's values and
+then to the bytes the writer gives; the release document's model was its
+first user and kept no reader of its own.

@@ -89,7 +89,7 @@ pub fn read<'a, T: Deserialize<'a>>(
     }
     let mut substituting = Substituting {
         path,
-        lines: atomos_yaml::Lines::of(source),
+        lines: atomos_text_location::Lines::of(source),
         own: &own,
         scope,
         used: BTreeSet::new(),
@@ -152,7 +152,7 @@ pub(crate) fn declarations(
 /// variable refers to no other (T3). The rest of the document is left as it
 /// is.
 fn declarations_only(path: &str, source: &str, document: &mut Document<'_>) -> Result<(), Error> {
-    let lines = atomos_yaml::Lines::of(source);
+    let lines = atomos_text_location::Lines::of(source);
     document.replace(|scalar| {
         if !under_variables(scalar.path) {
             return Ok(None);
@@ -237,7 +237,7 @@ struct Tally {
 /// One file's substitution, as it walks the file.
 struct Substituting<'r, 's> {
     path: &'r str,
-    lines: atomos_yaml::Lines<'r>,
+    lines: atomos_text_location::Lines<'r>,
     own: &'r [Spanned<Variable>],
     scope: &'r Scope<'s>,
     /// The variables used, by name.
@@ -684,7 +684,7 @@ fn opening(scalar: &Scalar<'_>, places: &[usize], index: usize) -> usize {
 
 /// The `index`th `${` of `scalar`, as a refusal names it.
 fn place(
-    lines: &atomos_yaml::Lines<'_>,
+    lines: &atomos_text_location::Lines<'_>,
     scalar: &Scalar<'_>,
     places: &[usize],
     index: usize,
@@ -699,7 +699,7 @@ fn place(
 /// The refusal of a `${` that begins no variable.
 fn malformed_at(
     path: &str,
-    lines: &atomos_yaml::Lines<'_>,
+    lines: &atomos_text_location::Lines<'_>,
     scalar: &Scalar<'_>,
     places: &[usize],
     malformed: &Malformed,

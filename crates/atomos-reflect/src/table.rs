@@ -124,7 +124,7 @@ pub struct Port {
 pub enum Error {
     /// The bytes are no table.
     #[error("the reflector's table is not one: it is no JSON of a table's form")]
-    Malformed(#[source] serde_json::Error),
+    Malformed(#[source] atomos_json::Error),
     /// A search port the reflector cannot take.
     #[error(
         "the reflector's table names the search port {0}: it is neither 0 nor SSDP's or mDNS's own"
@@ -179,7 +179,7 @@ impl Table {
     pub fn json(&self) -> String {
         // Every value of a table is written by serde's derived or string
         // forms, and JSON takes each; there is no failure to say.
-        let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
+        let mut text = atomos_json::to_string_pretty(self).unwrap_or_default();
         text.push('\n');
         text
     }
@@ -397,7 +397,7 @@ impl From<Ports> for PortsWritten {
 /// [`Error`], naming the first thing that is not as the reflector needs
 /// it.
 pub fn read(input: &[u8]) -> Result<Table, Error> {
-    let table: Table = serde_json::from_slice(input).map_err(Error::Malformed)?;
+    let table: Table = atomos_json::from_slice(input).map_err(Error::Malformed)?;
     held_together(&table)?;
     Ok(table)
 }

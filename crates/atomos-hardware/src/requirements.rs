@@ -843,13 +843,13 @@ mod tests {
     #[test]
     fn a_record_carries_the_requirements_as_json() {
         let requirements = router();
-        let json = serde_json::to_string(&requirements).expect("json");
+        let json = atomos_json::to_string(&requirements).expect("json");
         assert!(
             json.contains("\"capabilities\":[\"x86-64-v3\",\"aes\""),
             "{json}"
         );
         assert_eq!(
-            serde_json::from_str::<Requirements>(&json).expect("read back"),
+            atomos_json::from_str::<Requirements>(&json).expect("read back"),
             requirements
         );
     }

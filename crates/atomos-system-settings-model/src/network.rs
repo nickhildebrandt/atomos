@@ -67,7 +67,7 @@ pub mod messages {
 pub enum Error {
     /// The reply's parameters are not `Subscribe`'s.
     #[error("the network manager's answer is not its model's")]
-    Malformed(#[source] serde_json::Error),
+    Malformed(#[source] atomos_json::Error),
 }
 
 /// A network of the plan.
@@ -129,7 +129,7 @@ pub struct Answer {
 ///
 /// [`Error::Malformed`] where they are no answer of `Subscribe`'s form.
 pub fn read(input: &[u8]) -> Result<Answer, Error> {
-    serde_json::from_slice(input).map_err(Error::Malformed)
+    atomos_json::from_slice(input).map_err(Error::Malformed)
 }
 
 /// What became of an answer.

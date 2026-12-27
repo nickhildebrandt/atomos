@@ -374,6 +374,13 @@ crate	termion	-	-	one terminal interface: a terminal library is atomos-tui's and
 # cannot name it (in place of the contract stage's scan of the manifests and
 # the sources, decision 0259 §14).
 crate	anyhow	atomos-cli,mdbook-core,mdbook-driver,mdbook-html,mdbook-preprocessor,mdbook-renderer,mdbook-summary	-	the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product
+# serde_json, adopted as atomos-json (decision 0007 as amended 2026-12-27,
+# roadmap M3.104): atomos's JSON is atomos-json's alone, so a crate that
+# takes serde_json again does not build, whatever it names, and a branch
+# begun before the move is told so by name. atomos-json's tests take the
+# unchanged original as their oracle and baseline, and the manual's
+# toolchain, which atomos-manual-build alone reaches, builds on it.
+crate	serde_json	atomos-json,elasticlunr-rs,handlebars,mdbook-core,mdbook-driver,mdbook-html,mdbook-preprocessor,mdbook-renderer	-	one JSON: atomos-json, serde_json adopted, reads and writes it for every crate (decision 0007 as amended 2026-12-26, roadmap M3.104); its tests alone take serde_json as their oracle and baseline, and the manual's toolchain brings it to atomos-manual-build, which links no product
 # §14: atomos is synchronous, with threads; the atomos Desktop's futures run
 # on GLib's own main loop, the one a GTK program is (decision 0103), and
 # atomos speaks D-Bus through its own client, synchronous (decision 0150).

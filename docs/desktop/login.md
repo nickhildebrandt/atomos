@@ -204,10 +204,11 @@ answer handed to PAM, and the answer PAM holds. So are the copies made for
 PAM when a later one of the same round could not be made. Three copies
 it does not control are not wiped:
 
-- When the JSON string holds an escape sequence, serde_json builds the
-  decoded string in a scratch buffer of its own.
+- When the JSON string holds an escape sequence, atomos-json's reader
+  builds the decoded string in a scratch buffer of its own, which it does
+  not wipe.
 - A call the protocol refuses -- a method it does not have, a parameter
-  it does not take -- is dropped as serde_json parsed it. A password sent
+  it does not take -- is dropped as atomos-json's reader parsed it. A password sent
   under a wrong name stays in freed memory.
 - Each PAM module keeps whatever copies it makes itself.
 

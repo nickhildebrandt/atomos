@@ -223,7 +223,7 @@ fn metadata(before: &Path, after: &Path, restructured: &Restructured) -> Compare
 ///
 /// An answer that is no JSON.
 pub fn projected(said: &str, root: &str) -> Result<BTreeMap<String, String>, Unanswered> {
-    let read = serde_json::from_str::<serde_json::Value>(said);
+    let read = atomos_json::from_str::<atomos_json::Value>(said);
     let value = read.map_err(|error| Unanswered::Json(error.line(), error.column()))?;
     let mut packages = BTreeMap::new();
     for package in value["packages"].as_array().into_iter().flatten() {

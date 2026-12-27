@@ -280,7 +280,7 @@ mod tests {
                 .join(file),
         )
         .expect("an example of OASIS's");
-        let bundle: serde_json::Value = serde_json::from_str(&text).expect("a bundle");
+        let bundle: atomos_json::Value = atomos_json::from_str(&text).expect("a bundle");
         bundle["objects"]
             .as_array()
             .expect("its objects")

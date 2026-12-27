@@ -117,7 +117,7 @@ mod tests {
         let mut past = whole.clone();
         past.extend(&whole);
         let mut called =
-            atomos_varlink::message::Call::new("io.a.B", serde_json::Map::new()).json();
+            atomos_varlink::message::Call::new("io.a.B", atomos_json::Map::new()).json();
         called.push(0);
         // `Describe`'s replies whole, and none of `List`'s.
         let none = written(&[]);

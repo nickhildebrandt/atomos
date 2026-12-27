@@ -624,8 +624,8 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     }
     // Every option left `auto` is a feature -- its choices meson's three --
     // which the plan's `auto_features` disables: none is the host's.
-    let options: Vec<serde_json::Value> = serde_json::from_str(&text).expect("the record");
-    let feature = serde_json::json!(["enabled", "disabled", "auto"]);
+    let options: Vec<atomos_json::Value> = atomos_json::from_str(&text).expect("the record");
+    let feature = atomos_json::json!(["enabled", "disabled", "auto"]);
     let left: Vec<&str> = options
         .iter()
         .filter(|option| option["value"] == "auto")

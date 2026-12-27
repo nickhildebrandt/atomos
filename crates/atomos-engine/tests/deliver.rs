@@ -542,15 +542,15 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
         carried(&shipped, Section::PcrPublicKey).expect("a public half"),
         key.public_pem().expect("public").as_slice()
     );
-    let signed: serde_json::Value =
-        serde_json::from_slice(carried(&shipped, Section::PcrSignature).expect("a signature"))
+    let signed: atomos_json::Value =
+        atomos_json::from_slice(carried(&shipped, Section::PcrSignature).expect("a signature"))
             .expect("JSON");
     assert_eq!(signed.as_object().expect("an object").len(), 1, "{signed}");
     let entries = signed["sha256"].as_array().expect("the SHA-256 bank alone");
     assert_eq!(entries.len(), 1, "one moment: {signed}");
     let entry = &entries[0];
     let policy = atomos_image::pcr::policy_of(&shipped).expect("measured");
-    assert_eq!(entry["pcrs"], serde_json::json!([11]), "{entry}");
+    assert_eq!(entry["pcrs"], atomos_json::json!([11]), "{entry}");
     assert_eq!(
         entry["pkfp"],
         hex::encode(key.fingerprint().expect("a print")),
@@ -959,7 +959,7 @@ impl SoftwareTpm {
             tpm.extend(11, format!("{word}\0").as_bytes());
             tpm.extend(11, &bytes);
         }
-        let calculated: serde_json::Value = serde_json::from_str(&systemd_measure(
+        let calculated: atomos_json::Value = atomos_json::from_str(&systemd_measure(
             "calculate",
             (image, profile),
             directory,
@@ -1196,7 +1196,7 @@ fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {
     let directory = common::directory("systemd-measure-profiles");
     let shipped = shipped_on_debian_s_stub();
     let calculated = |profile: usize| {
-        let said: serde_json::Value = serde_json::from_str(&systemd_measure(
+        let said: atomos_json::Value = atomos_json::from_str(&systemd_measure(
             "calculate",
             (&shipped, profile),
             directory.path(),

@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_greeter_model::conversation::{ALLOWED_FAILURES, Finish, SHORTEST_READING};
-use serde_json::json;
+use atomos_json::json;
 
 use crate::fakes::{Rig, password, step};
 use crate::{for_a_while, settled, until};

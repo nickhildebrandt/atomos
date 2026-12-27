@@ -15,12 +15,12 @@ domain = "test"
 kind = "own"
 
 [dependencies]
+atomos-json = { workspace = true }
 # How the harness shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
 # The compositor's frame records: a JSON object each, as its debug Varlink
 # interface serves them (desktop-quality FL-15, decision 0225).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

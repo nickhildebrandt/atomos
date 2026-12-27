@@ -85,6 +85,11 @@ atomos-ingress-definition = { workspace = true }
 # level the test daemon reads it at: one definition both sides reach (§5d
 # rule 28).
 atomos-journal = { workspace = true }
+# The record of what a run of `atomos test` saw of the surface, read and
+# written as JSON (`coverage::record`, decision 0277 §9) -- and, in the
+# tests, any YAML read into one type by the configuration's reader: the
+# editor's second judge, beside its own reading (tests/edit.rs).
+atomos-json = { workspace = true }
 # A test's JSONPath query (RFC 9535) read as the prober reads it, so that a
 # query it could not ask is refused at its line (decision 0288).
 atomos-jsonpath = { workspace = true }
@@ -136,6 +141,9 @@ atomos-syscall-process = { workspace = true }
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
 atomos-test-world = { workspace = true }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.
@@ -152,11 +160,6 @@ hex = { workspace = true }
 # counted as days and seconds since 1970.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-# The record of what a run of `atomos test` saw of the surface, read and
-# written as JSON (`coverage::record`, decision 0277 §9) -- and, in the
-# tests, any YAML read into one type by the configuration's reader: the
-# editor's second judge, beside its own reading (tests/edit.rs).
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

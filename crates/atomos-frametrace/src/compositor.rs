@@ -118,7 +118,7 @@ pub enum Error {
         line: usize,
         /// What is wrong with it.
         #[source]
-        source: serde_json::Error,
+        source: atomos_json::Error,
     },
 }
 
@@ -198,7 +198,7 @@ pub fn read(text: &str) -> Result<Vec<Record>, Error> {
         .enumerate()
         .filter(|(_, line)| !line.trim().is_empty())
         .map(|(index, line)| {
-            serde_json::from_str(line).map_err(|source| Error::Malformed {
+            atomos_json::from_str(line).map_err(|source| Error::Malformed {
                 line: index + 1,
                 source,
             })
@@ -211,7 +211,7 @@ impl Record {
     #[must_use]
     pub fn json(&self) -> String {
         // A record of integers, booleans and nulls always writes.
-        serde_json::to_string(self).unwrap_or_default()
+        atomos_json::to_string(self).unwrap_or_default()
     }
 }
 

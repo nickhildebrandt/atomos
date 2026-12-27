@@ -32,6 +32,8 @@ atomos-error = { workspace = true }
 # What it says, as every program in an image says it, and systemd told it
 # is ready.
 atomos-journal = { workspace = true }
+# A call's parameters and the state the interface carries.
+atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
@@ -53,8 +55,6 @@ atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068), and what its service interface says it is.
 atomos-version = { workspace = true }
-# A call's parameters and the state the interface carries.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

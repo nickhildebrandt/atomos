@@ -191,7 +191,7 @@ const DEFECTS: [(&str, &str, &str); 29] = [
 ];
 
 /// Every example, by its name, pinned and read.
-fn examples() -> Vec<(String, serde_json::Value)> {
+fn examples() -> Vec<(String, atomos_json::Value)> {
     let pinned = sums(include_str!("../data/examples/SHA256SUMS"));
     let mut names: Vec<String> = std::fs::read_dir(EXAMPLES)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -231,7 +231,7 @@ fn examples() -> Vec<(String, serde_json::Value)> {
                 hash,
                 "{name} is not the example CycloneDX published"
             );
-            let document = serde_json::from_slice(&bytes)
+            let document = atomos_json::from_slice(&bytes)
                 .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
             (name, document)
         })

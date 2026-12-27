@@ -769,7 +769,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     // The newest run's events: runs are named `<seconds>-<process>`,
     // ordered as numbers -- by their names' text, a run of process 100000
     // sorts before one of 99999 of the same second.
-    let events = |said: &common::Said| -> Vec<serde_json::Value> {
+    let events = |said: &common::Said| -> Vec<atomos_json::Value> {
         assert_eq!(said.code, Some(0), "{said:?}");
         let newest = std::fs::read_dir(fixture.directory.path().join("target/ci"))
             .expect("the runs' directory")
@@ -788,7 +788,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
         std::fs::read_to_string(newest.join("events.jsonl"))
             .expect("read")
             .lines()
-            .map(|line| serde_json::from_str(line).expect("JSON"))
+            .map(|line| atomos_json::from_str(line).expect("JSON"))
             .collect()
     };
     let opening = |said: &common::Said| events(said).swap_remove(0);
@@ -797,7 +797,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     assert!(said.all().contains("part=2/3 division="), "{said:?}");
     assert_eq!(
         opening(&said),
-        serde_json::json!({
+        atomos_json::json!({
             "event": "part",
             "part": 2,
             "of": 3,
@@ -812,7 +812,7 @@ fn a_part_of_the_effect_stage_opens_its_events_with_its_part_and_its_tree() {
     // Closed with its tree read again: the same index, still staged.
     assert_eq!(
         closing(&said),
-        serde_json::json!({"event": "closed", "index": index, "staged": true})
+        atomos_json::json!({"event": "closed", "index": index, "staged": true})
     );
     // A stage that stages anew beneath the part: the run's close names the
     // new index, which the verdict holds to the opening's.

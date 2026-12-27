@@ -1292,7 +1292,7 @@ pub(crate) fn say_what_was_built(at: &Path) {
     for (name, size) in &written {
         println!("built {name}: {size} bytes");
     }
-    let record: serde_json::Value = serde_json::from_str(
+    let record: atomos_json::Value = atomos_json::from_str(
         &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
     )
     .expect("the record is JSON");

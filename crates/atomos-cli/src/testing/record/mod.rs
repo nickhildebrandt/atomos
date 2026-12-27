@@ -1909,8 +1909,8 @@ mod tests {
                 assert_eq!(outcome.word(), word);
                 assert_eq!(outcome.status(), status, "{word}");
                 assert_eq!(
-                    serde_json::to_value(outcome).expect("serialised"),
-                    serde_json::Value::from(word)
+                    atomos_json::to_value(outcome).expect("serialised"),
+                    atomos_json::Value::from(word)
                 );
             }
             for (phase, word) in [
@@ -1920,8 +1920,8 @@ mod tests {
             ] {
                 assert_eq!(phase.word(), word);
                 assert_eq!(
-                    serde_json::to_value(phase).expect("serialised"),
-                    serde_json::Value::from(word)
+                    atomos_json::to_value(phase).expect("serialised"),
+                    atomos_json::Value::from(word)
                 );
             }
         }
@@ -1995,8 +1995,8 @@ mod tests {
         use std::path::{Path, PathBuf};
         use std::time::SystemTime;
 
+        use atomos_json::Value;
         use atomos_syscall_process::replacement::STAGING_PREFIX;
-        use serde_json::Value;
 
         use super::super::{
             Listening, Outcome, Phase, Recording, entry_of, kinds, report_written, run_id,
@@ -2065,14 +2065,14 @@ mod tests {
             std::fs::read_to_string(file(reports, ReportFormat::Events))
                 .expect("written")
                 .lines()
-                .map(|line| serde_json::from_str(line).expect("a record a line"))
+                .map(|line| atomos_json::from_str(line).expect("a record a line"))
                 .collect()
         }
 
         /// The CTRF document's tests' ids and statuses.
         fn ctrf(reports: &[Report]) -> Value {
             let text = std::fs::read_to_string(file(reports, ReportFormat::Ctrf)).expect("written");
-            serde_json::from_str(&text).expect("JSON")
+            atomos_json::from_str(&text).expect("JSON")
         }
 
         #[test]
@@ -2593,9 +2593,9 @@ mod tests {
     mod formats {
         use std::collections::BTreeMap;
 
+        use atomos_json::Value;
         use proptest::prelude::proptest;
         use proptest::test_runner::TestCaseError;
-        use serde_json::Value;
 
         use super::super::{Record, ctrf, junit, tap};
         use super::{records, streamed};
@@ -2649,7 +2649,7 @@ mod tests {
 
         /// What the CTRF document says, read as JSON.
         fn from_ctrf(document: &str) -> BTreeMap<String, Said> {
-            let document: Value = serde_json::from_str(document).expect("JSON");
+            let document: Value = atomos_json::from_str(document).expect("JSON");
             document["results"]["tests"]
                 .as_array()
                 .expect("tests")
@@ -2682,7 +2682,7 @@ mod tests {
         fn from_events(stream: &str) -> BTreeMap<String, Said> {
             let mut said: BTreeMap<String, Said> = BTreeMap::new();
             for line in stream.lines() {
-                let event: Value = serde_json::from_str(line).expect("a record a line");
+                let event: Value = atomos_json::from_str(line).expect("a record a line");
                 let Some(test_id) = text(&event, "testId") else {
                     continue;
                 };
@@ -2751,7 +2751,7 @@ mod tests {
         fn agreed(record: &Record) -> Result<(), TestCaseError> {
             let recorded = recorded(record);
             let document = ctrf::document(record);
-            let read: Value = serde_json::from_str(&document).expect("JSON");
+            let read: Value = atomos_json::from_str(&document).expect("JSON");
             proptest::prop_assert_eq!(atomos_report_oracles::ctrf::report(&read), Ok(()));
             proptest::prop_assert_eq!(&from_ctrf(&document), &recorded);
             // TAP's block names no evidence: a file is the CI's to keep.
@@ -2802,7 +2802,7 @@ mod tests {
             // value, nothing expected and no message.
             assert_eq!(
                 ctrf::assertion_failure(found),
-                Some(serde_json::json!({ "actual": "1" }))
+                Some(atomos_json::json!({ "actual": "1" }))
             );
             assert!(tap::document(&record).contains("ok 2 - gw/base:skipped # SKIP not built\n"));
             // JUnit's case of a claim with no place has neither file nor

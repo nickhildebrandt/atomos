@@ -47,9 +47,9 @@ pub struct Members {
 
 /// A number of etcd's in its JSON: a string of digits, as the protocol's
 /// mapping writes a 64-bit one, or a number.
-fn number(value: Option<&serde_json::Value>) -> Option<u64> {
+fn number(value: Option<&atomos_json::Value>) -> Option<u64> {
     match value? {
-        serde_json::Value::String(text) => text.parse().ok(),
+        atomos_json::Value::String(text) => text.parse().ok(),
         other => other.as_u64(),
     }
 }
@@ -84,14 +84,15 @@ pub enum Error {
 ///
 /// Where it is no such answer, saying what it lacks.
 pub fn read(body: &str) -> Result<Members, Error> {
-    let answer: serde_json::Value = serde_json::from_str(body).map_err(|error| Error::NotJson {
-        line: error.line(),
-        column: error.column(),
-    })?;
+    let answer: atomos_json::Value =
+        atomos_json::from_str(body).map_err(|error| Error::NotJson {
+            line: error.line(),
+            column: error.column(),
+        })?;
     let answering = number(answer.pointer("/header/member_id")).ok_or(Error::NoneAnswered)?;
     answer
         .get("members")
-        .and_then(serde_json::Value::as_array)
+        .and_then(atomos_json::Value::as_array)
         .ok_or(Error::NoMembers)?
         .iter()
         .map(|member| {
@@ -101,7 +102,7 @@ pub fn read(body: &str) -> Result<Members, Error> {
                 // field at its default.
                 learner: member
                     .get("isLearner")
-                    .and_then(serde_json::Value::as_bool)
+                    .and_then(atomos_json::Value::as_bool)
                     .unwrap_or(false),
             })
         })

@@ -23,8 +23,8 @@
 
 mod common;
 
+use atomos_json::Value;
 use atomos_jsonpath::Query;
-use serde_json::Value;
 
 use common::{pinned, sha256};
 
@@ -153,7 +153,7 @@ fn fault(case: &Case<'_>) -> Option<String> {
 /// exactly the values and the Normalized Paths the suite names.
 #[test]
 fn every_case_of_the_compliance_test_suite_holds() {
-    let suite: Value = serde_json::from_str(SUITE)
+    let suite: Value = atomos_json::from_str(SUITE)
         .unwrap_or_else(|error| panic!("the suite: {}", atomos_error::said(&error)));
     let cases = cases(&suite);
     assert_eq!(cases.len(), CASES);

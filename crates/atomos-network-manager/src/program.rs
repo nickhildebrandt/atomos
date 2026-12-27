@@ -66,10 +66,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
+use atomos_json::{Map, Value};
 use atomos_network_plan::{OrderedPlan, Plan};
 use atomos_syscall::event::PollFd;
 use atomos_varlink::message::Reply;
-use serde_json::{Map, Value};
 
 use crate::control::REFUSED;
 use crate::intended::awaited;

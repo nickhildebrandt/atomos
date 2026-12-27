@@ -243,7 +243,8 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
 
 /// `cargo metadata --no-deps`'s answer `said`, read.
 fn metadata(said: &str) -> Result<Metadata, Error> {
-    serde_json::from_str(said).map_err(|source| Error::Metadata(crate::json::Unparsed::of(&source)))
+    atomos_json::from_str(said)
+        .map_err(|source| Error::Metadata(crate::json::Unparsed::of(&source)))
 }
 
 /// The directories of the members `metadata` says, each from the

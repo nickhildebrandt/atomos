@@ -309,7 +309,7 @@ pub(crate) fn on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said
 /// None of what the kiosk installed is an X server, by the build's own record
 /// of every package in the image.
 pub(crate) fn nothing_of_it_is_an_x_server(at: &Path) {
-    let record: serde_json::Value = serde_json::from_str(
+    let record: atomos_json::Value = atomos_json::from_str(
         &std::fs::read_to_string(at.join("image.manifest.json")).expect("the record"),
     )
     .expect("the record is JSON");

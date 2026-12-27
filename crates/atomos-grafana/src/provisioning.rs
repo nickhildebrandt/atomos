@@ -7,7 +7,7 @@
 //! Grafana reads both as YAML from its `provisioning/datasources` and
 //! `provisioning/dashboards` directories, by the extensions `.yaml` and
 //! `.yml`. atomos writes them as JSON, which is YAML too, by one writer,
-//! `serde_json`, so that the same plan gives the same bytes.
+//! `atomos-json`, so that the same plan gives the same bytes.
 //!
 //! - **Data sources** are written with `prune: true`: one whose entry
 //!   goes is deleted. Each forwards the person's own token from Identity
@@ -162,8 +162,8 @@ struct ProviderOptions<'a> {
 /// at its end.
 fn bytes(value: &impl Serialize) -> Vec<u8> {
     // A value of these types holds strings, numbers and booleans alone,
-    // which serde_json writes without fail.
-    let mut written = serde_json::to_vec_pretty(value).unwrap_or_default();
+    // which atomos-json writes without fail.
+    let mut written = atomos_json::to_vec_pretty(value).unwrap_or_default();
     written.push(b'\n');
     written
 }
@@ -230,8 +230,8 @@ mod tests {
     use super::{DataSource, DataSources, Plugin, Provider, Providers};
     use crate::uid::{Kind, Uid};
 
-    fn read(bytes: &[u8]) -> serde_json::Value {
-        serde_json::from_slice(bytes)
+    fn read(bytes: &[u8]) -> atomos_json::Value {
+        atomos_json::from_slice(bytes)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 

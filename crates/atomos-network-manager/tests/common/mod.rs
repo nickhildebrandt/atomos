@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_journal::notify::Supervisor;
+use atomos_json::{Map, Value};
 use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
 };
@@ -49,7 +50,6 @@ use atomos_network_plan::{
 };
 use atomos_syscall::event::PollFd;
 use atomos_varlink::message::Call;
-use serde_json::{Map, Value};
 
 /// The protocol number the kernel's own routes carry (`RTPROT_KERNEL`).
 pub(crate) const KERNEL: u8 = 2;
@@ -112,7 +112,7 @@ pub(crate) fn ip(arguments: &[&str]) -> String {
 pub(crate) fn shown(arguments: &[&str]) -> Vec<Value> {
     let mut asked = vec!["-json", "-details"];
     asked.extend(arguments);
-    serde_json::from_str(&ip(&asked)).expect("ip's JSON")
+    atomos_json::from_str(&ip(&asked)).expect("ip's JSON")
 }
 
 /// A message of `nfnetlink`'s, as the batch the firewall's ruleset is loaded
@@ -735,7 +735,7 @@ pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
 
 /// The fields of `value`, an object.
 pub(crate) fn fields(value: Value) -> Map<String, Value> {
-    serde_json::from_value(value).expect("an object")
+    atomos_json::from_value(value).expect("an object")
 }
 
 /// The call of `method` with `parameters`.

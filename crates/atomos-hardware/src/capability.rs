@@ -135,10 +135,10 @@ mod tests {
     fn every_capability_reads_back_from_its_word() {
         for capability in Capability::ALL {
             assert_eq!(capability.word().parse(), Ok(capability));
-            let json = serde_json::to_string(&capability).expect("a word");
+            let json = atomos_json::to_string(&capability).expect("a word");
             assert_eq!(json, format!("{:?}", capability.word()));
             assert_eq!(
-                serde_json::from_str::<Capability>(&json).expect("read back"),
+                atomos_json::from_str::<Capability>(&json).expect("read back"),
                 capability
             );
         }
@@ -152,7 +152,7 @@ mod tests {
             "x86-64-v2".parse::<Capability>(),
             Err(Unknown("x86-64-v2".to_owned()))
         );
-        assert!(serde_json::from_str::<Capability>("\"x86-64-v2\"").is_err());
+        assert!(atomos_json::from_str::<Capability>("\"x86-64-v2\"").is_err());
         assert!(
             Unknown("x86-64-v2".to_owned())
                 .to_string()

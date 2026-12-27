@@ -34,11 +34,11 @@ use std::path::Path;
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_json::Map;
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
 use atomos_varlink::service::{Failure, Info};
-use serde_json::Map;
 
 use crate::interface::{self, Called, DEFINITION, LONGEST, Request, State, refusal};
 use crate::policy::{Hold, Policy};

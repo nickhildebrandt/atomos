@@ -243,7 +243,7 @@ impl Profile {
         // Every value of a profile is written by serde's derived or string
         // forms, and JSON takes each, into memory; there is no failure to
         // say.
-        serde_json::to_writer_pretty(json.expose_secret_mut(), self).unwrap_or_default();
+        atomos_json::to_writer_pretty(json.expose_secret_mut(), self).unwrap_or_default();
         json.expose_secret_mut().push(b'\n');
         json
     }
@@ -277,7 +277,7 @@ pub fn read(input: &[u8]) -> Result<Profile, Error> {
     if u64::try_from(input.len()).map_or(true, |length| length > LONGEST_FILE) {
         return Err(Error::TooLong);
     }
-    let profile: Profile = serde_json::from_slice(input).map_err(|error| Error::Malformed {
+    let profile: Profile = atomos_json::from_slice(input).map_err(|error| Error::Malformed {
         line: error.line(),
         column: error.column(),
     })?;

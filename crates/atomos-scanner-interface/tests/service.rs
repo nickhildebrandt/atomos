@@ -25,6 +25,7 @@ use atomos_document_scanner_model::page;
 use atomos_document_scanner_model::pixels::Colour;
 use atomos_document_scanner_model::scanner::{self, Condition, Input, Mode, Refusal, Request};
 use atomos_escl_simulator::{Device, Faults, Scanner};
+use atomos_json::{Value, json};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::keys;
 use atomos_scand::service::Discovery;
@@ -34,7 +35,6 @@ use atomos_scanner_interface::service::{Error, MAXIMUM_PAGE_BYTES, Scan, Scanned
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors};
 use atomos_varlink::message::{Call, Message, Reply};
-use serde_json::{Value, json};
 
 /// A page as a scanner sends it: 16 by 8 pixels of three samples, as the
 /// model's tests decode it (`atomos-document-scanner-model`'s
@@ -806,7 +806,7 @@ fn a_reply_that_breaks_the_interface_or_refuses_is_said_so() {
         peer.send(
             &Reply::failed(
                 "de.ts13.atomos.Scanner.ReaderStalled",
-                serde_json::Map::new(),
+                atomos_json::Map::new(),
             ),
             Vec::new(),
         );

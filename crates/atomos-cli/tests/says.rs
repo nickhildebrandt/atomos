@@ -470,8 +470,8 @@ fn a_timeline_asked_for_holds_every_step_and_one_that_cannot_be_made_stops_the_c
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(out.status.success(), "{}", stderr(&out));
     let text = std::fs::read_to_string(&timeline).expect("the timeline");
-    let events: Vec<serde_json::Value> =
-        serde_json::from_str(&format!("{text}\n]")).expect("a JSON array, once closed");
+    let events: Vec<atomos_json::Value> =
+        atomos_json::from_str(&format!("{text}\n]")).expect("a JSON array, once closed");
     let route = format!("Validate {EXAMPLE}");
     let steps: Vec<&str> = events
         .iter()

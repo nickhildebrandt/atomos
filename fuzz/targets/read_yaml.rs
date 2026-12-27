@@ -18,7 +18,7 @@
 //!   are counted again here -- the first character no YAML file holds as it
 //!   is where there is one, and otherwise the character that begins what is
 //!   refused.
-//! - **Any value** (`atomos_yaml::read::<serde_json::Value>`): read exactly
+//! - **Any value** (`atomos_yaml::read::<atomos_json::Value>`): read exactly
 //!   where the events are and none of its values is one JSON has no room for
 //!   -- a whole number past `u64` and `i64`, a null as a key -- and then the
 //!   value the events make; refused at that value, or with the events'
@@ -41,13 +41,14 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
+use atomos_json::Value as Json;
+use atomos_text_location::{Location, Span};
 use atomos_yaml::events::{self, Event, Notation, Style};
 use atomos_yaml::{
-    Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, Location, MOST_BYTES,
-    MOST_DEPTH, MOST_VALUES, Resolution, Shape, Span, Spanned, elsewhere, resolution,
+    Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES, MOST_DEPTH,
+    MOST_VALUES, Resolution, Shape, Spanned, elsewhere, resolution,
 };
 use serde::Deserialize;
-use serde_json::Value as Json;
 
 /// A table of fields of every kind serde reads, each with its place: what a
 /// configuration's types derive.
@@ -371,7 +372,7 @@ fn hold_refusal(text: &str, error: &Error) {
     );
 }
 
-/// The value `read` makes, as `serde_json`'s own reading of any value takes
+/// The value `read` makes, as `atomos-json`'s own reading of any value takes
 /// it; or where its reading must refuse: a whole number past both `u64`
 /// and `i64`, which JSON's numbers hold no more of, or a key that is a
 /// null, which JSON's keys, all text, have no room for.
@@ -406,7 +407,7 @@ fn node<'e, 'a: 'e>(
             Ok(Json::Array(items))
         }
         Event::MappingStart(_) => {
-            let mut entries = serde_json::Map::new();
+            let mut entries = atomos_json::Map::new();
             while !matches!(nodes.peek(), Some((Event::MappingEnd, _))) {
                 let Some((Event::Scalar { text, style }, at)) = nodes.next() else {
                     unreachable!("a key is a scalar, as the events are held to")
@@ -425,7 +426,7 @@ fn node<'e, 'a: 'e>(
     }
 }
 
-/// What `serde_json`'s number says of a whole number of 128 bits, which it
+/// What `atomos-json`'s number says of a whole number of 128 bits, which it
 /// holds no more of: its own words, at the version `fuzz/Cargo.lock` pins.
 const OUT_OF_JSON: &str = "JSON number out of range";
 
@@ -440,7 +441,7 @@ fn scalar_value(text: &str, at: usize) -> Result<Json, (usize, Kind)> {
             } else if let Ok(number) = text.parse::<i64>() {
                 Json::from(number)
             } else if text.parse::<u128>().is_ok() || text.parse::<i128>().is_ok() {
-                // Handed on as 128 bits, which serde_json's number refuses.
+                // Handed on as 128 bits, which atomos-json's number refuses.
                 return Err((at, Kind::Custom(OUT_OF_JSON.to_owned())));
             } else {
                 // Past 128 bits too: past every type's bounds, which the
@@ -562,7 +563,7 @@ fn longest_key(value: &Json) -> usize {
         Json::Object(entries) => entries
             .iter()
             .map(|(key, value)| {
-                let written = serde_json::to_string(key).expect("a key writes");
+                let written = atomos_json::to_string(key).expect("a key writes");
                 held(&written).chars().count().max(longest_key(value))
             })
             .max()
@@ -685,8 +686,8 @@ fn hold_written(value: &Json) {
         return;
     }
     for json in [
-        serde_json::to_string(value),
-        serde_json::to_string_pretty(value),
+        atomos_json::to_string(value),
+        atomos_json::to_string_pretty(value),
     ] {
         let json = json.expect("a value read writes");
         let written = held(&json);

@@ -18,6 +18,11 @@ kind = "own"
 # On whose side a connection's failure lies, the peer's or the program's
 # own (`Sided`), by which an instance started for one connection ends.
 atomos-error = { workspace = true }
+# A Varlink message is a JSON object (decision 0136). A number is read to the
+# double nearest it, as atomos-json always reads one, so that what is relayed
+# is what was sent (a reading a step of the last digit off was found by
+# `read_varlink_message`).
+atomos-json = { workspace = true }
 # An interface a service serves is named within atomos's namespace or by a
 # standard's, by construction (decision 0319).
 atomos-namespace = { workspace = true }
@@ -28,11 +33,6 @@ atomos-secret = { workspace = true }
 # code of its own (§3, decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-# A Varlink message is a JSON object (decision 0136). A number is read to the
-# double nearest it, so that what is relayed is what was sent: serde_json's
-# faster reading may be a step of the last digit off, and the message
-# written again then says another number (found by `read_varlink_message`).
-serde_json = { features = ["float_roundtrip"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

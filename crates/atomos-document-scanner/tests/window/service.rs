@@ -29,11 +29,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_json::{Map, Value, json};
 use atomos_scanner_interface::reply::INTERFACE;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
-use serde_json::{Map, Value, json};
 
 use super::said;
 

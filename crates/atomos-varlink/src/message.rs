@@ -12,8 +12,8 @@
 //! `continues` and `error`. A message with a `method` is a call; one
 //! without, a reply.
 
+use atomos_json::{Map, Value};
 use atomos_secret::SecretBox;
-use serde_json::{Map, Value};
 
 /// A call: the method called, its parameters, and how it is to be
 /// answered.
@@ -173,7 +173,7 @@ fn unknown(object: &Map<String, Value>, known: &[&str], kind: &'static str) -> R
 /// [`Error`], naming what the protocol does not define.
 pub fn read(input: &[u8]) -> Result<Message, Error> {
     let Value::Object(mut object) =
-        serde_json::from_slice(input).map_err(|error| Error::Malformed {
+        atomos_json::from_slice(input).map_err(|error| Error::Malformed {
             line: error.line(),
             column: error.column(),
         })?
@@ -249,7 +249,7 @@ impl Call {
 /// is large enough from the start never to move (a vector that grows
 /// leaves its old bytes behind, unwiped): JSON writes a byte of a string as
 /// six at most (`\u001f`). [`Call::json`] would hold the secret in a
-/// `serde_json` value and in a string of its own, neither ever wiped.
+/// `atomos-json` value and in a string of its own, neither ever wiped.
 #[must_use]
 pub fn secret_call(method: &str, name: &str, secret: &str) -> SecretBox<Vec<u8>> {
     let longest = [method, name, secret]
@@ -260,13 +260,13 @@ pub fn secret_call(method: &str, name: &str, secret: &str) -> SecretBox<Vec<u8>>
     let mut kept = SecretBox::new(Box::new(Vec::with_capacity(longest)));
     let frame = kept.expose_secret_mut();
     frame.extend_from_slice(b"{\"method\":");
-    // A string is always written: serde_json fails only for a map key that
+    // A string is always written: atomos-json fails only for a map key that
     // is no string, and a vector takes every write.
-    drop(serde_json::to_writer(&mut *frame, method));
+    drop(atomos_json::to_writer(&mut *frame, method));
     frame.extend_from_slice(b",\"parameters\":{");
-    drop(serde_json::to_writer(&mut *frame, name));
+    drop(atomos_json::to_writer(&mut *frame, name));
     frame.push(b':');
-    drop(serde_json::to_writer(&mut *frame, secret));
+    drop(atomos_json::to_writer(&mut *frame, secret));
     frame.extend_from_slice(b"}}");
     kept
 }
@@ -319,12 +319,12 @@ impl Reply {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Map, Value, json};
+    use atomos_json::{Map, Value, json};
 
     use super::{Call, Error, Message, Reply, is_interface, is_member, read, secret_call, split};
 
     fn object(value: Value) -> Map<String, Value> {
-        serde_json::from_value(value).expect("an object")
+        atomos_json::from_value(value).expect("an object")
     }
 
     #[test]

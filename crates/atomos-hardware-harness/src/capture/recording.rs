@@ -234,7 +234,7 @@ fn time(microseconds: i64) -> String {
 /// `text` as a YAML double-quoted scalar: JSON's string, which YAML reads
 /// as the same text.
 fn quoted(text: &str) -> String {
-    serde_json::Value::from(text).to_string()
+    atomos_json::Value::from(text).to_string()
 }
 
 /// The recording of the device `description` and its `entries`, on the

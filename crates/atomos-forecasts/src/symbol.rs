@@ -39,8 +39,8 @@ mod tests {
             "/tests/fixtures/symbols/legends.json"
         );
         let text = std::fs::read_to_string(path).expect("MET's legend");
-        let legend: serde_json::Map<String, serde_json::Value> =
-            serde_json::from_str(&text).expect("an object");
+        let legend: atomos_json::Map<String, atomos_json::Value> =
+            atomos_json::from_str(&text).expect("an object");
         let mut checked = 0;
         for (code, entry) in legend.iter().filter(|(code, _)| *code != "_source") {
             assert!(well_formed(code), "{code}");

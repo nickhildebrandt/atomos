@@ -13,6 +13,7 @@ use adw::prelude::*;
 use atomos_desktop_kit::{shortcuts, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::typing;
+use atomos_json::json;
 use atomos_places::Coordinates;
 use atomos_weather::application::Sources;
 use atomos_weather::clock::Clock;
@@ -25,7 +26,6 @@ use atomos_weather::place_row::PlaceRow;
 use atomos_weather::settings::keys as setting;
 use atomos_weather::window::{Location, REFRESH_LIMIT, RETRY_FIRST, RETRY_LIMIT, Shown, Window};
 use atomos_weather_model::kept::LIMIT;
-use serde_json::json;
 
 use crate::service::{self, Answer, fake};
 use crate::{

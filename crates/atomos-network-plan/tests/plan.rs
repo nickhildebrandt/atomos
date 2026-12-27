@@ -274,10 +274,10 @@ fn a_session_s_methods_are_chap_or_chap_and_pap_and_every_other_word_is_refused(
         assert_eq!(set.word(), word);
         assert_eq!(set.to_string(), word);
         assert_eq!(set.admits_pap(), pap, "{word}");
-        let json = serde_json::to_string(&set).expect("a word");
+        let json = atomos_json::to_string(&set).expect("a word");
         assert_eq!(json, format!("\"{word}\""));
         assert_eq!(
-            serde_json::from_str::<Authentication>(&json).expect("a set"),
+            atomos_json::from_str::<Authentication>(&json).expect("a set"),
             set
         );
     }
@@ -315,7 +315,7 @@ fn a_session_s_methods_are_chap_or_chap_and_pap_and_every_other_word_is_refused(
         assert!(said.contains(decision), "{said}");
         assert!(said.contains(PAP_ACKNOWLEDGEMENT), "{said}");
         let read = atomos_error::said(
-            &serde_json::from_str::<Authentication>(&format!("\"{word}\"")).expect_err("refused"),
+            &atomos_json::from_str::<Authentication>(&format!("\"{word}\"")).expect_err("refused"),
         );
         assert!(read.contains(&said), "{read}");
     }
@@ -328,7 +328,7 @@ fn a_session_s_methods_are_chap_or_chap_and_pap_and_every_other_word_is_refused(
     assert!(said.contains("names no method"), "{said}");
     assert!(said.contains(PAP_ACKNOWLEDGEMENT), "{said}");
     let read = atomos_error::said(
-        &serde_json::from_str::<Authentication>("\"chap_md5\"").expect_err("refused"),
+        &atomos_json::from_str::<Authentication>("\"chap_md5\"").expect_err("refused"),
     );
     assert!(read.contains(&said), "{read}");
     assert!(!read.contains("chap_md5"), "{read}");

@@ -72,7 +72,7 @@ pub struct Shape {
     pub output: Option<Target>,
     /// Its traits, by their absolute names.
     #[serde(default)]
-    pub traits: BTreeMap<String, serde_json::Value>,
+    pub traits: BTreeMap<String, atomos_json::Value>,
 }
 
 /// A member of a shape.
@@ -82,7 +82,7 @@ pub struct Member {
     pub target: String,
     /// Its traits, by their absolute names.
     #[serde(default)]
-    pub traits: BTreeMap<String, serde_json::Value>,
+    pub traits: BTreeMap<String, atomos_json::Value>,
 }
 
 /// A reference to a shape.
@@ -130,7 +130,7 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Ordered<T> {
 /// The model is no Smithy JSON the generator reads.
 #[derive(Debug, thiserror::Error)]
 #[error("the model is no Smithy model in JSON")]
-pub struct Malformed(#[source] pub serde_json::Error);
+pub struct Malformed(#[source] pub atomos_json::Error);
 
 /// The model in `bytes`.
 ///
@@ -138,7 +138,7 @@ pub struct Malformed(#[source] pub serde_json::Error);
 ///
 /// [`Malformed`] for bytes that are no JSON of a Smithy model's shape.
 pub fn read(bytes: &[u8]) -> Result<Model, Malformed> {
-    serde_json::from_slice(bytes).map_err(Malformed)
+    atomos_json::from_slice(bytes).map_err(Malformed)
 }
 
 impl Shape {
@@ -146,7 +146,7 @@ impl Shape {
     /// no string.
     #[must_use]
     pub fn text(&self, name: &str) -> Option<&str> {
-        self.traits.get(name).and_then(serde_json::Value::as_str)
+        self.traits.get(name).and_then(atomos_json::Value::as_str)
     }
 }
 
@@ -161,7 +161,7 @@ impl Member {
     /// no string.
     #[must_use]
     pub fn text(&self, name: &str) -> Option<&str> {
-        self.traits.get(name).and_then(serde_json::Value::as_str)
+        self.traits.get(name).and_then(atomos_json::Value::as_str)
     }
 }
 

@@ -28,6 +28,7 @@ atomos-event-loop = { workspace = true }
 # What a program of the image says to the journal and to systemd: its
 # priorities, READY=1 and the watchdog.
 atomos-journal = { workspace = true }
+atomos-json = { workspace = true }
 # A multicast DNS message held to RFC 6762's rules for what is read
 # (decision 0224), over atomos-dns.
 atomos-mdns = { workspace = true }
@@ -40,7 +41,6 @@ atomos-version = { workspace = true }
 # The table, the build's JSON (as the network plan is between its module
 # and its program).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

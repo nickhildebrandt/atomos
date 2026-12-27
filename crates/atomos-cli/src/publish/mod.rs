@@ -999,8 +999,8 @@ mod tests {
             // Its record declares what the build digested into the image,
             // as a build of a machine that takes updates writes it.
             let record = image.with_extension("manifest.json");
-            let mut recorded: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(&record).expect("a record"))
+            let mut recorded: atomos_json::Value =
+                atomos_json::from_str(&std::fs::read_to_string(&record).expect("a record"))
                     .expect("json");
             recorded["declaration"] = declared.lines().into();
             std::fs::write(&record, recorded.to_string()).expect("written");

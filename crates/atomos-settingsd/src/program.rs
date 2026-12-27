@@ -860,7 +860,7 @@ impl Daemon {
             }
         };
         let mut connection = varlink::Connection::new(stream, POWER_LIMIT, Descriptors::Refused);
-        let mut call = Call::new(power::SUBSCRIBE, serde_json::Map::new());
+        let mut call = Call::new(power::SUBSCRIBE, atomos_json::Map::new());
         call.more = true;
         connection.send(&call.json(), Vec::new());
         // A call of a few dozen bytes fits a socket's buffer at once.

@@ -13,7 +13,7 @@ use crate::common::summary::report_line;
 /// hash, and the report names it: the UKI, the system for a slot and its
 /// verity partition (decision 0061), and the boot loader.
 pub(crate) fn every_file_is_the_one_the_record_names(record: &str, at: &Path, said: &str) {
-    let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
+    let manifest: atomos_json::Value = atomos_json::from_str(record).expect("the record is JSON");
     let outputs = manifest["outputs"].as_array().expect("a list of files");
     assert!(!outputs.is_empty(), "a build writes something");
     for written in outputs {
@@ -112,8 +112,8 @@ pub(crate) fn the_rescue_shell_runs(image: &[u8], at: &Path) {
 /// image lacks; the tooling as what formed the image; and every program and
 /// tree atomos laid ([`what_atomos_laid_is_in_the_bill_as_the_image_holds_it`]).
 pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str, at: &Path) {
-    let sbom: serde_json::Value = serde_json::from_str(sbom).expect("the SBOM is JSON");
-    let record: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
+    let sbom: atomos_json::Value = atomos_json::from_str(sbom).expect("the SBOM is JSON");
+    let record: atomos_json::Value = atomos_json::from_str(record).expect("the record is JSON");
     assert_eq!(sbom["bomFormat"], "CycloneDX");
     assert_eq!(sbom["specVersion"], atomos_engine::sbom::SPEC_VERSION);
     let schema = atomos_cyclonedx::published()
@@ -209,7 +209,7 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
     let report = at.join("scan-feeds.json");
     std::fs::write(
         &report,
-        serde_json::json!({"result": {"feeds": named, "images": []}, "findings": []}).to_string(),
+        atomos_json::json!({"result": {"feeds": named, "images": []}, "findings": []}).to_string(),
     )
     .expect("the report of the feeds");
     let out = crate::common::atomos()
@@ -228,10 +228,10 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
         "a verdict, not {:?}:\n{said}",
         out.status.code()
     );
-    let answered: serde_json::Value =
-        serde_json::from_slice(&out.stdout).expect("the report is JSON");
+    let answered: atomos_json::Value =
+        atomos_json::from_slice(&out.stdout).expect("the report is JSON");
     let image = &answered["result"]["images"][0];
-    assert_eq!(image["unassessed"], serde_json::json!([]), "{said}");
+    assert_eq!(image["unassessed"], atomos_json::json!([]), "{said}");
     assert!(
         image["assessed"]["source_packages"].as_u64() > Some(0)
             && image["assessed"]["crates"].as_u64() == Some(scanned.subjects.crates.len() as u64),
@@ -254,12 +254,12 @@ fn the_bill_scans_to_a_verdict(at: &Path) {
 /// its packages names, and none whose program `system` lacks -- and the
 /// tooling taken out is what formed the image.
 fn the_bill_s_packages_are_the_image_s(
-    components: &[serde_json::Value],
-    sbom: &serde_json::Value,
-    record: &serde_json::Value,
+    components: &[atomos_json::Value],
+    sbom: &atomos_json::Value,
+    record: &atomos_json::Value,
     system: &Path,
 ) {
-    let packages_of = |listed: &[serde_json::Value]| -> Vec<serde_json::Value> {
+    let packages_of = |listed: &[atomos_json::Value]| -> Vec<atomos_json::Value> {
         listed
             .iter()
             .filter(|listed| {
@@ -270,7 +270,7 @@ fn the_bill_s_packages_are_the_image_s(
             .cloned()
             .collect()
     };
-    let named = |listed: &[serde_json::Value]| -> BTreeSet<String> {
+    let named = |listed: &[atomos_json::Value]| -> BTreeSet<String> {
         listed
             .iter()
             .map(|listed| listed["name"].as_str().expect("a name").to_owned())
@@ -282,7 +282,7 @@ fn the_bill_s_packages_are_the_image_s(
         .iter()
         .map(|name| name.as_str().expect("a name").to_owned())
         .collect();
-    let held: Vec<&serde_json::Value> = record["packages"]
+    let held: Vec<&atomos_json::Value> = record["packages"]
         .as_array()
         .expect("packages")
         .iter()
@@ -330,7 +330,7 @@ fn the_bill_s_packages_are_the_image_s(
         .filter_map(|line| line.strip_prefix("Package: "))
         .map(str::to_owned)
         .collect();
-    let in_the_system: Vec<serde_json::Value> = packaged
+    let in_the_system: Vec<atomos_json::Value> = packaged
         .into_iter()
         .filter(|listed| listed["properties"][0]["value"] != "initramfs")
         .collect();
@@ -373,7 +373,7 @@ const PROGRAMS: &str = "usr/lib/atomos";
 /// the build, as a release lays it (ci/release-flags.sh's
 /// `release_lay`), each a crate of crates.io at its version, with its
 /// SHA-256 and scope -- and says nothing of crates not known.
-fn built_from_the_list_beside_it(component: &serde_json::Value, name: &str) {
+fn built_from_the_list_beside_it(component: &atomos_json::Value, name: &str) {
     let list = atomos_engine::sbom::crates::list(&atomos_testkit::measured::programs(), name);
     let text = std::fs::read_to_string(&list).unwrap_or_else(|error| {
         panic!(
@@ -429,8 +429,8 @@ fn built_from_the_list_beside_it(component: &serde_json::Value, name: &str) {
 }
 
 fn what_atomos_laid_is_in_the_bill_as_the_image_holds_it(
-    components: &[serde_json::Value],
-    record: &serde_json::Value,
+    components: &[atomos_json::Value],
+    record: &atomos_json::Value,
     (at, system): (&Path, &Path),
 ) {
     let laid = record["laid"].as_array().expect("what atomos laid");
@@ -599,9 +599,9 @@ pub(crate) fn the_build_said_what_it_built(
     // carries (measurement 0240), a member's k3s among them -- in quarters
     // of a gibibyte, raised to the floor its world carries, where it is held
     // to one (Q-513).
-    let recorded: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
+    let recorded: atomos_json::Value = atomos_json::from_str(record).expect("the record is JSON");
     let needs: atomos_hardware::requirements::Requirements =
-        serde_json::from_value(recorded["requirements"].clone())
+        atomos_json::from_value(recorded["requirements"].clone())
             .expect("the record says what the image needs");
     let system = atomos_config::requirements::memory(image.len() as u64) >> 20;
     // A member of a site's cluster runs k3s beside the system: two
@@ -648,7 +648,7 @@ pub(crate) fn the_build_said_what_it_built(
 /// recorded with the SHA-256 the index names and its address in the archive
 /// -- or, for one atomos built, the SHA-256 of its file and the source it
 /// was built from (Q-084) -- as many as the report says.
-fn the_root_was_laid_first(manifest: &serde_json::Value, said: &str) {
+fn the_root_was_laid_first(manifest: &atomos_json::Value, said: &str) {
     let packages = manifest["packages"].as_array().expect("a list of packages");
     let steps = manifest["steps"].as_array().expect("a list of steps");
     assert_eq!(
@@ -656,8 +656,10 @@ fn the_root_was_laid_first(manifest: &serde_json::Value, said: &str) {
             .first()
             .map(|step| (&step["module"], &step["summary"])),
         Some((
-            &serde_json::json!("apt"),
-            &serde_json::json!("Lay the root filesystem: Debian's essential and required packages")
+            &atomos_json::json!("apt"),
+            &atomos_json::json!(
+                "Lay the root filesystem: Debian's essential and required packages"
+            )
         )),
         "the root comes first: {steps:?}"
     );
@@ -680,7 +682,7 @@ fn the_root_was_laid_first(manifest: &serde_json::Value, said: &str) {
 /// index names it, or as the step that built it noted it (Q-084) -- every
 /// one, or the build said which not: a package the archive no longer has at
 /// all, which no upgrade brings up to it.
-fn every_package_checksummed_or_said(packages: &[serde_json::Value], said: &str) {
+fn every_package_checksummed_or_said(packages: &[atomos_json::Value], said: &str) {
     let mut unnamed = Vec::new();
     for package in packages {
         let sha256 = package["sha256"].as_str().unwrap_or_default();
@@ -725,8 +727,8 @@ fn every_package_checksummed_or_said(packages: &[serde_json::Value], said: &str)
 /// the time its line said -- the plan's `steps` among them by their module,
 /// each run.
 fn each_step_took_what_its_line_said(
-    manifest: &serde_json::Value,
-    steps: &[serde_json::Value],
+    manifest: &atomos_json::Value,
+    steps: &[atomos_json::Value],
     said: &str,
 ) {
     let durations = manifest["durations"].as_array().expect("a list of times");
@@ -777,7 +779,7 @@ fn each_step_took_what_its_line_said(
         .filter(|timing| timing["phase"] == "step")
         .map(|timing| (&timing["step"], &timing["module"], &timing["outcome"]))
         .collect();
-    let ran = serde_json::json!("ran");
+    let ran = atomos_json::json!("ran");
     assert_eq!(
         planned,
         steps
@@ -791,7 +793,7 @@ fn each_step_took_what_its_line_said(
 /// The record a build writes beside the image (§13) is about that image and
 /// what is in it, rather than about some build.
 pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
-    let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
+    let manifest: atomos_json::Value = atomos_json::from_str(record).expect("the record is JSON");
     assert!(
         manifest.get("manifest").is_none(),
         "a record carries no version (§13a)"

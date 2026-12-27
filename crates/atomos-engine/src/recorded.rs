@@ -157,13 +157,13 @@ impl Recorded {
     /// atomos that built it or of this one is not known, or the archive's
     /// state it names is no state, or not the one its release files make.
     pub fn read(text: &str, commit: Option<&str>) -> Result<Self, Refusal> {
-        let unread = |error: serde_json::Error| {
+        let unread = |error: atomos_json::Error| {
             Refusal(format!(
                 "it is not the record of a build: {}",
                 atomos_error::said(&error)
             ))
         };
-        let recorded = Self::from(serde_json::from_str::<Whole>(text).map_err(unread)?);
+        let recorded = Self::from(atomos_json::from_str::<Whole>(text).map_err(unread)?);
         if recorded.atomos != ATOMOS {
             return Err(Refusal(format!(
                 "the record was built by atomos {}, and this is atomos {ATOMOS}: the atomos that \
@@ -181,7 +181,7 @@ impl Recorded {
     /// no record that this atomos can read at all.
     #[must_use]
     pub fn earlier(text: &str) -> Option<Self> {
-        serde_json::from_str::<Whole>(text).ok().map(Self::from)
+        atomos_json::from_str::<Whole>(text).ok().map(Self::from)
     }
 
     /// The archive's state the record names, with the release files it is
@@ -729,7 +729,7 @@ mod tests {
             (
                 "record.json",
                 written(|value| {
-                    value["outputs"] = serde_json::json!([
+                    value["outputs"] = atomos_json::json!([
                         {"format": "uki", "bytes": 1, "sha256": "ab".repeat(32)},
                         {"format": "root", "bytes": 2, "sha256": "ef".repeat(32)},
                     ]);
@@ -738,7 +738,7 @@ mod tests {
             (
                 "laid.json",
                 written(|value| {
-                    value["laid"] = serde_json::json!([
+                    value["laid"] = atomos_json::json!([
                         {"name": "atomos-init", "kind": "program", "part": "initramfs",
                          "files": [{"path": "/init", "sha256": "01".repeat(32)}]},
                         {"name": "atomos-pools", "kind": "program", "part": null,
@@ -756,9 +756,9 @@ mod tests {
             (
                 "nothing-installed.json",
                 written(|value| {
-                    value["archive"] = serde_json::Value::Null;
+                    value["archive"] = atomos_json::Value::Null;
                     for none in ["packages", "steps", "initramfs"] {
-                        value[none] = serde_json::json!([]);
+                        value[none] = atomos_json::json!([]);
                     }
                 }),
             ),
@@ -850,7 +850,7 @@ mod tests {
 
     /// The record of [`recorded`]'s build as the build writes it, as JSON,
     /// after `change` changed it.
-    fn written(change: impl FnOnce(&mut serde_json::Value)) -> String {
+    fn written(change: impl FnOnce(&mut atomos_json::Value)) -> String {
         let record = recorded();
         let key = record.steps[0].key.clone();
         let written = crate::manifest::Manifest {
@@ -877,7 +877,7 @@ mod tests {
             initramfs: record.initramfs,
             ..crate::manifest::tests::a_record()
         };
-        let mut value: serde_json::Value = serde_json::from_str(&written.json()).expect("JSON");
+        let mut value: atomos_json::Value = atomos_json::from_str(&written.json()).expect("JSON");
         change(&mut value);
         value.to_string()
     }
@@ -886,8 +886,10 @@ mod tests {
     fn a_record_is_read_as_the_inputs_it_names() {
         assert_eq!(read(&written(|_| {})), Ok(recorded()));
         // A build that installed nothing names no archive, and is one too.
-        let nothing =
-            read(&written(|value| value["archive"] = serde_json::Value::Null)).expect("read");
+        let nothing = read(&written(|value| {
+            value["archive"] = atomos_json::Value::Null;
+        }))
+        .expect("read");
         assert_eq!(nothing.state(), Ok(None));
     }
 
@@ -955,7 +957,7 @@ mod tests {
         let without = written(|value| {
             value.as_object_mut().expect("an object").remove("commit");
         });
-        let null = written(|value| value["commit"] = serde_json::Value::Null);
+        let null = written(|value| value["commit"] = atomos_json::Value::Null);
         for (text, reads) in [
             (&null, Some(BUILDER)),
             (&without, Some(BUILDER)),
@@ -1022,7 +1024,7 @@ mod tests {
     #[test]
     fn a_record_whose_archive_state_is_none_or_not_its_own_is_refused() {
         let unknown = read(&written(|value| {
-            value["archive"]["state"] = serde_json::Value::Null;
+            value["archive"]["state"] = atomos_json::Value::Null;
         }));
         assert_eq!(
             unknown,
@@ -1040,7 +1042,7 @@ mod tests {
             ))
         );
         let bare = read(&written(|value| {
-            value["archive"]["releases"] = serde_json::json!([]);
+            value["archive"]["releases"] = atomos_json::json!([]);
         }));
         assert!(bare.is_err_and(|refused| refused.0.contains("none of the release files")),);
         let changed = read(&written(|value| {

@@ -35,6 +35,9 @@ atomos-error = { workspace = true }
 # given, written as the kernel writes them, and the compositor's records
 # (decision 0225).
 atomos-frametrace = { workspace = true }
+# The trend's rows `cargo xtask hardware` keeps, read as JSON (decision
+# 0263).
+atomos-json = { workspace = true }
 # A lock a test holds on the history of the test programs' times, and a
 # signal it sends the runner (decision 0144).
 atomos-syscall-process = { workspace = true }
@@ -42,9 +45,6 @@ atomos-syscall-process = { workspace = true }
 # programs written by a process of their own (§5d rule 36), each run to a
 # deadline.
 atomos-testkit = { workspace = true }
-# The trend's rows `cargo xtask hardware` keeps, read as JSON (decision
-# 0263).
-serde_json = { workspace = true }
 # A test's repository, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

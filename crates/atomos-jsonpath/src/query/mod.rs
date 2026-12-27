@@ -8,7 +8,7 @@ mod tree;
 
 use std::fmt;
 
-use serde_json::Value;
+use atomos_json::Value;
 
 use self::tree::Segment;
 use crate::MOST_WORK;

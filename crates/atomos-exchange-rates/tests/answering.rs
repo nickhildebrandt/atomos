@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 use atomos_exchange_rates::answering::{Error, PATIENCE, answer};
 use atomos_exchange_rates::cache::Cache;
 use atomos_exchange_rates::program;
+use atomos_json::{Map, Value, json};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
-use serde_json::{Map, Value, json};
 
 use common::{Said, at, directory, fetched, unsaid};
 
@@ -202,7 +202,7 @@ fn a_caller_that_breaks_the_protocol_or_says_nothing_is_ended() {
     let replies: Vec<&[u8]> = rest.split(|byte| *byte == 0).collect();
     assert_eq!(replies.len(), 2, "{}", String::from_utf8_lossy(&rest));
     assert_eq!(replies[1], b"");
-    let reply: Value = serde_json::from_slice(replies[0]).expect("a reply");
+    let reply: Value = atomos_json::from_slice(replies[0]).expect("a reply");
     assert_eq!(reply["parameters"]["date"], json!("2026-12-24"));
     assert_eq!(PATIENCE, Duration::from_secs(10));
     let (outcome, _) = ended(b"{\"parameters\":{}}\0", PATIENCE);
@@ -434,7 +434,7 @@ fn systemd_s_varlinkctl_speaks_with_the_answerer() {
     let (answered, rates) =
         varlinkctl(&["call", &address, "de.ts13.atomos.ExchangeRates.Rates", "{}"]);
     assert!(answered, "{rates}");
-    let rates: Value = serde_json::from_str(&rates).expect("JSON");
+    let rates: Value = atomos_json::from_str(&rates).expect("JSON");
     assert_eq!(
         (&rates["date"], &rates["newest"], &rates["rates"]["USD"]),
         (&json!("2026-12-24"), &json!(true), &json!("1.0695"))

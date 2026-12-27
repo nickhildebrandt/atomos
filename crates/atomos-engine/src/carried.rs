@@ -192,7 +192,7 @@ impl Carried {
     ///
     /// [`Unread`] for text that is no record of a build.
     pub fn read(text: &str) -> Result<Self, Unread> {
-        let record: Record = serde_json::from_str(text).map_err(|error| Unread {
+        let record: Record = atomos_json::from_str(text).map_err(|error| Unread {
             why: atomos_error::said(&error),
         })?;
         let mut things = Vec::new();

@@ -115,7 +115,7 @@ fn assembled_in(
 
 /// A value written at no line of a file: line 0.
 fn nowhere<T>(value: T) -> Spanned<T> {
-    Spanned::new(value, atomos_yaml::Location::UNKNOWN)
+    Spanned::new(value, atomos_text_location::Location::UNKNOWN)
 }
 
 /// The refusal of a machine the project has no entry for.

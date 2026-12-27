@@ -27,13 +27,13 @@ version = "48.7"
 # (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of
 # GTK.
 atomos-gettext = { workspace = true }
+atomos-json = { workspace = true }
 # The login daemon's interface's name, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
 # The login daemon's replies, read from the parameters Varlink's reader
 # hands over (decision 0136): a JSON object each.
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

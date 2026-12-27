@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
+use atomos_json::Value;
 
 use crate::Breach;
 use crate::ctrf::Shape::{
@@ -205,7 +205,7 @@ pub fn read(stream: &str) -> Result<Ended, Breach> {
     let mut ended = false;
     for (index, line) in records.iter().enumerate() {
         let at = format!("record {}", index + 1);
-        let record: Value = serde_json::from_str(line)
+        let record: Value = atomos_json::from_str(line)
             .map_err(|error| Breach(format!("{at}: {}", atomos_error::said(&error))))?;
         let event = record["event"].as_str().unwrap_or_default();
         let shape = shape(event).ok_or_else(|| Breach(format!("{at}: no event {event:?}")))?;

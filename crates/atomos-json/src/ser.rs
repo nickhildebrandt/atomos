@@ -1,0 +1,1852 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From serde_json 1.0.157's `src/ser.rs` by Erick Tryzelaar and David
+// Tolnay, under the MIT or Apache-2.0 licence; adopted and changed for
+// atomos as roadmap M3.104 records.
+
+//! JSON written from any Rust type that implements serde's `Serialize`:
+//! compact or pretty, into a writer, a byte vector or a string.
+
+use std::fmt::{self, Display};
+use std::io;
+use std::num::FpCategory;
+use std::str;
+
+use atomos_text_location::Location;
+use serde::ser::{self, Impossible, Serialize};
+
+use crate::error::{Error, ErrorCode};
+
+/// A structure for serializing Rust values into JSON.
+pub(crate) struct Serializer<W, F = CompactFormatter> {
+    writer: W,
+    formatter: F,
+}
+
+impl<W> Serializer<W>
+where
+    W: Output,
+{
+    /// Creates a new JSON serializer.
+    #[inline]
+    pub(crate) fn new(writer: W) -> Self {
+        Serializer::with_formatter(writer, CompactFormatter)
+    }
+}
+
+impl<W> Serializer<W, PrettyFormatter<'_>>
+where
+    W: Output,
+{
+    /// Creates a new JSON pretty print serializer.
+    #[inline]
+    pub(crate) fn pretty(writer: W) -> Self {
+        Serializer::with_formatter(writer, PrettyFormatter::new())
+    }
+}
+
+impl<W, F> Serializer<W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    /// Creates a new JSON visitor whose output will be written to the writer
+    /// specified.
+    #[inline]
+    pub(crate) fn with_formatter(writer: W, formatter: F) -> Self {
+        Serializer { writer, formatter }
+    }
+}
+
+impl<'a, W, F> ser::Serializer for &'a mut Serializer<W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    type SerializeSeq = Compound<'a, W, F>;
+    type SerializeTuple = Compound<'a, W, F>;
+    type SerializeTupleStruct = Compound<'a, W, F>;
+    type SerializeTupleVariant = Compound<'a, W, F>;
+    type SerializeMap = Compound<'a, W, F>;
+    type SerializeStruct = Compound<'a, W, F>;
+    type SerializeStructVariant = Compound<'a, W, F>;
+
+    #[inline]
+    fn serialize_bool(self, value: bool) -> Result<(), Error> {
+        self.formatter
+            .write_bool(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_i8(self, value: i8) -> Result<(), Error> {
+        self.formatter
+            .write_i8(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_i16(self, value: i16) -> Result<(), Error> {
+        self.formatter
+            .write_i16(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_i32(self, value: i32) -> Result<(), Error> {
+        self.formatter
+            .write_i32(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_i64(self, value: i64) -> Result<(), Error> {
+        self.formatter
+            .write_i64(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    fn serialize_i128(self, value: i128) -> Result<(), Error> {
+        self.formatter
+            .write_i128(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_u8(self, value: u8) -> Result<(), Error> {
+        self.formatter
+            .write_u8(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_u16(self, value: u16) -> Result<(), Error> {
+        self.formatter
+            .write_u16(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_u32(self, value: u32) -> Result<(), Error> {
+        self.formatter
+            .write_u32(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_u64(self, value: u64) -> Result<(), Error> {
+        self.formatter
+            .write_u64(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    fn serialize_u128(self, value: u128) -> Result<(), Error> {
+        self.formatter
+            .write_u128(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_f32(self, value: f32) -> Result<(), Error> {
+        match value.classify() {
+            FpCategory::Nan | FpCategory::Infinite => self
+                .formatter
+                .write_null(&mut self.writer)
+                .map_err(Error::io),
+            _ => self
+                .formatter
+                .write_f32(&mut self.writer, value)
+                .map_err(Error::io),
+        }
+    }
+
+    #[inline]
+    fn serialize_f64(self, value: f64) -> Result<(), Error> {
+        match value.classify() {
+            FpCategory::Nan | FpCategory::Infinite => self
+                .formatter
+                .write_null(&mut self.writer)
+                .map_err(Error::io),
+            _ => self
+                .formatter
+                .write_f64(&mut self.writer, value)
+                .map_err(Error::io),
+        }
+    }
+
+    #[inline]
+    fn serialize_char(self, value: char) -> Result<(), Error> {
+        // A char encoded as UTF-8 takes 4 bytes at most.
+        let mut utf8 = [0; 4];
+        self.serialize_str(value.encode_utf8(&mut utf8))
+    }
+
+    #[inline]
+    fn serialize_str(self, value: &str) -> Result<(), Error> {
+        format_escaped_str(&mut self.writer, &mut self.formatter, value).map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_bytes(self, value: &[u8]) -> Result<(), Error> {
+        self.formatter
+            .write_byte_array(&mut self.writer, value)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_unit(self) -> Result<(), Error> {
+        self.formatter
+            .write_null(&mut self.writer)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_unit_struct(self, _name: &'static str) -> Result<(), Error> {
+        self.serialize_unit()
+    }
+
+    #[inline]
+    fn serialize_unit_variant(
+        self,
+        _name: &'static str,
+        _variant_index: u32,
+        variant: &'static str,
+    ) -> Result<(), Error> {
+        self.serialize_str(variant)
+    }
+
+    /// Serialize newtypes without an object wrapper.
+    #[inline]
+    fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        value.serialize(self)
+    }
+
+    #[inline]
+    fn serialize_newtype_variant<T>(
+        self,
+        _name: &'static str,
+        _variant_index: u32,
+        variant: &'static str,
+        value: &T,
+    ) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        (self
+            .formatter
+            .begin_object(&mut self.writer)
+            .map_err(Error::io))?;
+        (self
+            .formatter
+            .begin_object_key(&mut self.writer, true)
+            .map_err(Error::io))?;
+        self.serialize_str(variant)?;
+        (self
+            .formatter
+            .end_object_key(&mut self.writer)
+            .map_err(Error::io))?;
+        (self
+            .formatter
+            .begin_object_value(&mut self.writer)
+            .map_err(Error::io))?;
+        value.serialize(&mut *self)?;
+        (self
+            .formatter
+            .end_object_value(&mut self.writer)
+            .map_err(Error::io))?;
+        self.formatter
+            .end_object(&mut self.writer)
+            .map_err(Error::io)
+    }
+
+    #[inline]
+    fn serialize_none(self) -> Result<(), Error> {
+        self.serialize_unit()
+    }
+
+    #[inline]
+    fn serialize_some<T>(self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        value.serialize(self)
+    }
+
+    #[inline]
+    fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Error> {
+        (self
+            .formatter
+            .begin_array(&mut self.writer)
+            .map_err(Error::io))?;
+        if len == Some(0) {
+            (self
+                .formatter
+                .end_array(&mut self.writer)
+                .map_err(Error::io))?;
+            Ok(Compound::Map {
+                ser: self,
+                state: State::Empty,
+            })
+        } else {
+            Ok(Compound::Map {
+                ser: self,
+                state: State::First,
+            })
+        }
+    }
+
+    #[inline]
+    fn serialize_tuple(self, len: usize) -> Result<Self::SerializeTuple, Error> {
+        self.serialize_seq(Some(len))
+    }
+
+    #[inline]
+    fn serialize_tuple_struct(
+        self,
+        _name: &'static str,
+        len: usize,
+    ) -> Result<Self::SerializeTupleStruct, Error> {
+        self.serialize_seq(Some(len))
+    }
+
+    #[inline]
+    fn serialize_tuple_variant(
+        self,
+        _name: &'static str,
+        _variant_index: u32,
+        variant: &'static str,
+        len: usize,
+    ) -> Result<Self::SerializeTupleVariant, Error> {
+        (self
+            .formatter
+            .begin_object(&mut self.writer)
+            .map_err(Error::io))?;
+        (self
+            .formatter
+            .begin_object_key(&mut self.writer, true)
+            .map_err(Error::io))?;
+        self.serialize_str(variant)?;
+        (self
+            .formatter
+            .end_object_key(&mut self.writer)
+            .map_err(Error::io))?;
+        (self
+            .formatter
+            .begin_object_value(&mut self.writer)
+            .map_err(Error::io))?;
+        self.serialize_seq(Some(len))
+    }
+
+    #[inline]
+    fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap, Error> {
+        (self
+            .formatter
+            .begin_object(&mut self.writer)
+            .map_err(Error::io))?;
+        if len == Some(0) {
+            (self
+                .formatter
+                .end_object(&mut self.writer)
+                .map_err(Error::io))?;
+            Ok(Compound::Map {
+                ser: self,
+                state: State::Empty,
+            })
+        } else {
+            Ok(Compound::Map {
+                ser: self,
+                state: State::First,
+            })
+        }
+    }
+
+    #[inline]
+    fn serialize_struct(
+        self,
+        _name: &'static str,
+        len: usize,
+    ) -> Result<Self::SerializeStruct, Error> {
+        self.serialize_map(Some(len))
+    }
+
+    #[inline]
+    fn serialize_struct_variant(
+        self,
+        _name: &'static str,
+        _variant_index: u32,
+        variant: &'static str,
+        len: usize,
+    ) -> Result<Self::SerializeStructVariant, Error> {
+        (self
+            .formatter
+            .begin_object(&mut self.writer)
+            .map_err(Error::io))?;
+        (self
+            .formatter
+            .begin_object_key(&mut self.writer, true)
+            .map_err(Error::io))?;
+        self.serialize_str(variant)?;
+        (self
+            .formatter
+            .end_object_key(&mut self.writer)
+            .map_err(Error::io))?;
+        (self
+            .formatter
+            .begin_object_value(&mut self.writer)
+            .map_err(Error::io))?;
+        self.serialize_map(Some(len))
+    }
+
+    fn collect_str<T>(self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Display,
+    {
+        use self::fmt::Write;
+
+        struct Adapter<'ser, W: 'ser, F: 'ser> {
+            writer: &'ser mut W,
+            formatter: &'ser mut F,
+            error: Option<io::Error>,
+        }
+
+        impl<W, F> Write for Adapter<'_, W, F>
+        where
+            W: Output,
+            F: Formatter,
+        {
+            fn write_str(&mut self, s: &str) -> fmt::Result {
+                debug_assert!(self.error.is_none());
+                match format_escaped_str_contents(self.writer, self.formatter, s) {
+                    Ok(()) => Ok(()),
+                    Err(error) => {
+                        self.error = Some(error);
+                        Err(fmt::Error)
+                    }
+                }
+            }
+        }
+
+        (self
+            .formatter
+            .begin_string(&mut self.writer)
+            .map_err(Error::io))?;
+        let mut adapter = Adapter {
+            writer: &mut self.writer,
+            formatter: &mut self.formatter,
+            error: None,
+        };
+        match write!(adapter, "{value}") {
+            Ok(()) => debug_assert!(adapter.error.is_none()),
+            Err(fmt::Error) => {
+                // A writer's failure is kept by the adapter; a value whose
+                // `Display` fails of itself has none.
+                return Err(match adapter.error {
+                    Some(error) => Error::io(error),
+                    None => ser::Error::custom("the value's Display failed"),
+                });
+            }
+        }
+        self.formatter
+            .end_string(&mut self.writer)
+            .map_err(Error::io)
+    }
+}
+
+/// Not public API. Should be pub(crate).
+#[doc(hidden)]
+#[derive(PartialEq, Eq)]
+pub(crate) enum State {
+    Empty,
+    First,
+    Rest,
+}
+
+/// Not public API. Should be pub(crate).
+#[doc(hidden)]
+pub(crate) enum Compound<'a, W: 'a, F: 'a> {
+    Map {
+        ser: &'a mut Serializer<W, F>,
+        state: State,
+    },
+}
+
+impl<W, F> ser::SerializeSeq for Compound<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_element<T>(&mut self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        match self {
+            Compound::Map { ser, state } => {
+                (ser.formatter
+                    .begin_array_value(&mut ser.writer, *state == State::First)
+                    .map_err(Error::io))?;
+                *state = State::Rest;
+                value.serialize(&mut **ser)?;
+                ser.formatter
+                    .end_array_value(&mut ser.writer)
+                    .map_err(Error::io)
+            }
+        }
+    }
+
+    #[inline]
+    fn end(self) -> Result<(), Error> {
+        match self {
+            Compound::Map { ser, state } => match state {
+                State::Empty => Ok(()),
+                _ => ser.formatter.end_array(&mut ser.writer).map_err(Error::io),
+            },
+        }
+    }
+}
+
+impl<W, F> ser::SerializeTuple for Compound<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_element<T>(&mut self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        ser::SerializeSeq::serialize_element(self, value)
+    }
+
+    #[inline]
+    fn end(self) -> Result<(), Error> {
+        ser::SerializeSeq::end(self)
+    }
+}
+
+impl<W, F> ser::SerializeTupleStruct for Compound<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_field<T>(&mut self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        ser::SerializeSeq::serialize_element(self, value)
+    }
+
+    #[inline]
+    fn end(self) -> Result<(), Error> {
+        ser::SerializeSeq::end(self)
+    }
+}
+
+impl<W, F> ser::SerializeTupleVariant for Compound<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_field<T>(&mut self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        ser::SerializeSeq::serialize_element(self, value)
+    }
+
+    #[inline]
+    fn end(self) -> Result<(), Error> {
+        match self {
+            Compound::Map { ser, state } => {
+                match state {
+                    State::Empty => {}
+                    _ => ser
+                        .formatter
+                        .end_array(&mut ser.writer)
+                        .map_err(Error::io)?,
+                }
+                (ser.formatter
+                    .end_object_value(&mut ser.writer)
+                    .map_err(Error::io))?;
+                ser.formatter.end_object(&mut ser.writer).map_err(Error::io)
+            }
+        }
+    }
+}
+
+impl<W, F> ser::SerializeMap for Compound<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_key<T>(&mut self, key: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        match self {
+            Compound::Map { ser, state } => {
+                (ser.formatter
+                    .begin_object_key(&mut ser.writer, *state == State::First)
+                    .map_err(Error::io))?;
+                *state = State::Rest;
+
+                key.serialize(MapKeySerializer { ser: *ser })?;
+
+                ser.formatter
+                    .end_object_key(&mut ser.writer)
+                    .map_err(Error::io)
+            }
+        }
+    }
+
+    #[inline]
+    fn serialize_value<T>(&mut self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        match self {
+            Compound::Map { ser, .. } => {
+                (ser.formatter
+                    .begin_object_value(&mut ser.writer)
+                    .map_err(Error::io))?;
+                value.serialize(&mut **ser)?;
+                ser.formatter
+                    .end_object_value(&mut ser.writer)
+                    .map_err(Error::io)
+            }
+        }
+    }
+
+    #[inline]
+    fn end(self) -> Result<(), Error> {
+        match self {
+            Compound::Map { ser, state } => match state {
+                State::Empty => Ok(()),
+                _ => ser.formatter.end_object(&mut ser.writer).map_err(Error::io),
+            },
+        }
+    }
+}
+
+impl<W, F> ser::SerializeStruct for Compound<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_field<T>(&mut self, key: &'static str, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        match self {
+            Compound::Map { .. } => ser::SerializeMap::serialize_entry(self, key, value),
+        }
+    }
+
+    #[inline]
+    fn end(self) -> Result<(), Error> {
+        match self {
+            Compound::Map { .. } => ser::SerializeMap::end(self),
+        }
+    }
+}
+
+impl<W, F> ser::SerializeStructVariant for Compound<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_field<T>(&mut self, key: &'static str, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        match *self {
+            Compound::Map { .. } => ser::SerializeStruct::serialize_field(self, key, value),
+        }
+    }
+
+    #[inline]
+    fn end(self) -> Result<(), Error> {
+        match self {
+            Compound::Map { ser, state } => {
+                match state {
+                    State::Empty => {}
+                    _ => ser
+                        .formatter
+                        .end_object(&mut ser.writer)
+                        .map_err(Error::io)?,
+                }
+                (ser.formatter
+                    .end_object_value(&mut ser.writer)
+                    .map_err(Error::io))?;
+                ser.formatter.end_object(&mut ser.writer).map_err(Error::io)
+            }
+        }
+    }
+}
+
+struct MapKeySerializer<'a, W: 'a, F: 'a> {
+    ser: &'a mut Serializer<W, F>,
+}
+
+fn key_must_be_a_string() -> Error {
+    Error::syntax(ErrorCode::KeyMustBeAString, Location::UNKNOWN)
+}
+
+fn float_key_must_be_finite() -> Error {
+    Error::syntax(ErrorCode::FloatKeyMustBeFinite, Location::UNKNOWN)
+}
+
+impl<W, F> ser::Serializer for MapKeySerializer<'_, W, F>
+where
+    W: Output,
+    F: Formatter,
+{
+    type Ok = ();
+    type Error = Error;
+
+    #[inline]
+    fn serialize_str(self, value: &str) -> Result<(), Error> {
+        self.ser.serialize_str(value)
+    }
+
+    #[inline]
+    fn serialize_unit_variant(
+        self,
+        _name: &'static str,
+        _variant_index: u32,
+        variant: &'static str,
+    ) -> Result<(), Error> {
+        self.ser.serialize_str(variant)
+    }
+
+    #[inline]
+    fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        value.serialize(self)
+    }
+
+    type SerializeSeq = Impossible<(), Error>;
+    type SerializeTuple = Impossible<(), Error>;
+    type SerializeTupleStruct = Impossible<(), Error>;
+    type SerializeTupleVariant = Impossible<(), Error>;
+    type SerializeMap = Impossible<(), Error>;
+    type SerializeStruct = Impossible<(), Error>;
+    type SerializeStructVariant = Impossible<(), Error>;
+
+    fn serialize_bool(self, value: bool) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_bool(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_i8(self, value: i8) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_i8(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_i16(self, value: i16) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_i16(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_i32(self, value: i32) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_i32(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_i64(self, value: i64) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_i64(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_i128(self, value: i128) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_i128(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_u8(self, value: u8) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_u8(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_u16(self, value: u16) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_u16(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_u32(self, value: u32) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_u32(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_u64(self, value: u64) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_u64(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_u128(self, value: u128) -> Result<(), Error> {
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_u128(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_f32(self, value: f32) -> Result<(), Error> {
+        if !value.is_finite() {
+            return Err(float_key_must_be_finite());
+        }
+
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_f32(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_f64(self, value: f64) -> Result<(), Error> {
+        if !value.is_finite() {
+            return Err(float_key_must_be_finite());
+        }
+
+        (self
+            .ser
+            .formatter
+            .begin_string(&mut self.ser.writer)
+            .map_err(Error::io))?;
+        (self
+            .ser
+            .formatter
+            .write_f64(&mut self.ser.writer, value)
+            .map_err(Error::io))?;
+        self.ser
+            .formatter
+            .end_string(&mut self.ser.writer)
+            .map_err(Error::io)
+    }
+
+    fn serialize_char(self, value: char) -> Result<(), Error> {
+        self.ser.serialize_str(value.encode_utf8(&mut [0u8; 4]))
+    }
+
+    fn serialize_bytes(self, _value: &[u8]) -> Result<(), Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_unit(self) -> Result<(), Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_unit_struct(self, _name: &'static str) -> Result<(), Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_newtype_variant<T>(
+        self,
+        _name: &'static str,
+        _variant_index: u32,
+        _variant: &'static str,
+        _value: &T,
+    ) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_none(self) -> Result<(), Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_some<T>(self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Serialize,
+    {
+        value.serialize(self)
+    }
+
+    fn serialize_seq(self, _len: Option<usize>) -> Result<Self::SerializeSeq, Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_tuple(self, _len: usize) -> Result<Self::SerializeTuple, Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_tuple_struct(
+        self,
+        _name: &'static str,
+        _len: usize,
+    ) -> Result<Self::SerializeTupleStruct, Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_tuple_variant(
+        self,
+        _name: &'static str,
+        _variant_index: u32,
+        _variant: &'static str,
+        _len: usize,
+    ) -> Result<Self::SerializeTupleVariant, Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_map(self, _len: Option<usize>) -> Result<Self::SerializeMap, Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_struct(
+        self,
+        _name: &'static str,
+        _len: usize,
+    ) -> Result<Self::SerializeStruct, Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn serialize_struct_variant(
+        self,
+        _name: &'static str,
+        _variant_index: u32,
+        _variant: &'static str,
+        _len: usize,
+    ) -> Result<Self::SerializeStructVariant, Error> {
+        Err(key_must_be_a_string())
+    }
+
+    fn collect_str<T>(self, value: &T) -> Result<(), Error>
+    where
+        T: ?Sized + Display,
+    {
+        self.ser.collect_str(value)
+    }
+}
+
+/// This trait abstracts away serializing the JSON control characters, which allows the user to
+/// optionally pretty print the JSON output.
+pub(crate) trait Formatter {
+    /// Writes a `null` value to the specified writer.
+    #[inline]
+    fn write_null<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str("null")
+    }
+
+    /// Writes a `true` or `false` value to the specified writer.
+    #[inline]
+    fn write_bool<W>(&mut self, writer: &mut W, value: bool) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str(if value { "true" } else { "false" })
+    }
+
+    /// Writes an integer value like `-123` to the specified writer.
+    #[inline]
+    fn write_i8<W>(&mut self, writer: &mut W, value: i8) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `-123` to the specified writer.
+    #[inline]
+    fn write_i16<W>(&mut self, writer: &mut W, value: i16) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `-123` to the specified writer.
+    #[inline]
+    fn write_i32<W>(&mut self, writer: &mut W, value: i32) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `-123` to the specified writer.
+    #[inline]
+    fn write_i64<W>(&mut self, writer: &mut W, value: i64) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `-123` to the specified writer.
+    #[inline]
+    fn write_i128<W>(&mut self, writer: &mut W, value: i128) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `123` to the specified writer.
+    #[inline]
+    fn write_u8<W>(&mut self, writer: &mut W, value: u8) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `123` to the specified writer.
+    #[inline]
+    fn write_u16<W>(&mut self, writer: &mut W, value: u16) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `123` to the specified writer.
+    #[inline]
+    fn write_u32<W>(&mut self, writer: &mut W, value: u32) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `123` to the specified writer.
+    #[inline]
+    fn write_u64<W>(&mut self, writer: &mut W, value: u64) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes an integer value like `123` to the specified writer.
+    #[inline]
+    fn write_u128<W>(&mut self, writer: &mut W, value: u128) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = itoa::Buffer::new();
+        let s = buffer.format(value);
+        writer.write_str(s)
+    }
+
+    /// Writes a floating point value like `-31.26e+12` to the specified writer.
+    ///
+    /// # Special cases
+    ///
+    /// This function **does not** check for NaN or infinity. If the input
+    /// number is not a finite float, the printed representation will be some
+    /// correctly formatted but unspecified numerical value.
+    ///
+    /// Please check [`is_finite`] yourself before calling this function, or
+    /// check [`is_nan`] and [`is_infinite`] and handle those cases yourself
+    /// with a different `Formatter` method.
+    ///
+    /// [`is_finite`]: f32::is_finite
+    /// [`is_nan`]: f32::is_nan
+    /// [`is_infinite`]: f32::is_infinite
+    #[inline]
+    fn write_f32<W>(&mut self, writer: &mut W, value: f32) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = zmij::Buffer::new();
+        let s = buffer.format_finite(value);
+        writer.write_str(s)
+    }
+
+    /// Writes a floating point value like `-31.26e+12` to the specified writer.
+    ///
+    /// # Special cases
+    ///
+    /// This function **does not** check for NaN or infinity. If the input
+    /// number is not a finite float, the printed representation will be some
+    /// correctly formatted but unspecified numerical value.
+    ///
+    /// Please check [`is_finite`] yourself before calling this function, or
+    /// check [`is_nan`] and [`is_infinite`] and handle those cases yourself
+    /// with a different `Formatter` method.
+    ///
+    /// [`is_finite`]: f64::is_finite
+    /// [`is_nan`]: f64::is_nan
+    /// [`is_infinite`]: f64::is_infinite
+    #[inline]
+    fn write_f64<W>(&mut self, writer: &mut W, value: f64) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        let mut buffer = zmij::Buffer::new();
+        let s = buffer.format_finite(value);
+        writer.write_str(s)
+    }
+
+    /// Called before each series of `write_string_fragment` and
+    /// `write_char_escape`.  Writes a `"` to the specified writer.
+    #[inline]
+    fn begin_string<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str("\"")
+    }
+
+    /// Called after each series of `write_string_fragment` and
+    /// `write_char_escape`.  Writes a `"` to the specified writer.
+    #[inline]
+    fn end_string<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str("\"")
+    }
+
+    /// Writes a string fragment that doesn't need any escaping to the
+    /// specified writer.
+    #[inline]
+    fn write_string_fragment<W>(&mut self, writer: &mut W, fragment: &str) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str(fragment)
+    }
+
+    /// Writes a character's escape, as the escape table gives its text.
+    #[inline]
+    fn write_char_escape<W>(&mut self, writer: &mut W, escape: &str) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str(escape)
+    }
+
+    /// Writes the representation of a byte array. Formatters can choose whether
+    /// to represent bytes as a JSON array of integers (the default), or some
+    /// JSON string encoding like hex or base64.
+    fn write_byte_array<W>(&mut self, writer: &mut W, value: &[u8]) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        self.begin_array(writer)?;
+        let mut first = true;
+        for byte in value {
+            self.begin_array_value(writer, first)?;
+            self.write_u8(writer, *byte)?;
+            self.end_array_value(writer)?;
+            first = false;
+        }
+        self.end_array(writer)
+    }
+
+    /// Called before every array.  Writes a `[` to the specified
+    /// writer.
+    #[inline]
+    fn begin_array<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str("[")
+    }
+
+    /// Called after every array.  Writes a `]` to the specified
+    /// writer.
+    #[inline]
+    fn end_array<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str("]")
+    }
+
+    /// Called before every array value.  Writes a `,` if needed to
+    /// the specified writer.
+    #[inline]
+    fn begin_array_value<W>(&mut self, writer: &mut W, first: bool) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        if first { Ok(()) } else { writer.write_str(",") }
+    }
+
+    /// Called after every array value.
+    #[inline]
+    fn end_array_value<W>(&mut self, _writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        Ok(())
+    }
+
+    /// Called before every object.  Writes a `{` to the specified
+    /// writer.
+    #[inline]
+    fn begin_object<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str("{")
+    }
+
+    /// Called after every object.  Writes a `}` to the specified
+    /// writer.
+    #[inline]
+    fn end_object<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str("}")
+    }
+
+    /// Called before every object key.
+    #[inline]
+    fn begin_object_key<W>(&mut self, writer: &mut W, first: bool) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        if first { Ok(()) } else { writer.write_str(",") }
+    }
+
+    /// Called after every object key.  A `:` should be written to the
+    /// specified writer by either this method or
+    /// `begin_object_value`.
+    #[inline]
+    fn end_object_key<W>(&mut self, _writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        Ok(())
+    }
+
+    /// Called before every object value.  A `:` should be written to
+    /// the specified writer by either this method or
+    /// `end_object_key`.
+    #[inline]
+    fn begin_object_value<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str(":")
+    }
+
+    /// Called after every object value.
+    #[inline]
+    fn end_object_value<W>(&mut self, _writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        Ok(())
+    }
+}
+
+/// This structure compacts a JSON value with no extra whitespace.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct CompactFormatter;
+
+impl Formatter for CompactFormatter {}
+
+/// This structure pretty prints a JSON value to make it human readable.
+#[derive(Debug, Clone)]
+pub(crate) struct PrettyFormatter<'a> {
+    current_indent: usize,
+    has_value: bool,
+    indent: &'a str,
+}
+
+impl<'a> PrettyFormatter<'a> {
+    /// Construct a pretty printer formatter that defaults to using two spaces for indentation.
+    pub(crate) fn new() -> Self {
+        PrettyFormatter::with_indent("  ")
+    }
+
+    /// Construct a pretty printer formatter that uses the `indent` string for indentation.
+    pub(crate) fn with_indent(indent: &'a str) -> Self {
+        PrettyFormatter {
+            current_indent: 0,
+            has_value: false,
+            indent,
+        }
+    }
+}
+
+impl Formatter for PrettyFormatter<'_> {
+    #[inline]
+    fn begin_array<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        self.current_indent += 1;
+        self.has_value = false;
+        writer.write_str("[")
+    }
+
+    #[inline]
+    fn end_array<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        self.current_indent -= 1;
+
+        if self.has_value {
+            writer.write_str("\n")?;
+            indent(writer, self.current_indent, self.indent)?;
+        }
+
+        writer.write_str("]")
+    }
+
+    #[inline]
+    fn begin_array_value<W>(&mut self, writer: &mut W, first: bool) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str(if first { "\n" } else { ",\n" })?;
+        indent(writer, self.current_indent, self.indent)
+    }
+
+    #[inline]
+    fn end_array_value<W>(&mut self, _writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        self.has_value = true;
+        Ok(())
+    }
+
+    #[inline]
+    fn begin_object<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        self.current_indent += 1;
+        self.has_value = false;
+        writer.write_str("{")
+    }
+
+    #[inline]
+    fn end_object<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        self.current_indent -= 1;
+
+        if self.has_value {
+            writer.write_str("\n")?;
+            indent(writer, self.current_indent, self.indent)?;
+        }
+
+        writer.write_str("}")
+    }
+
+    #[inline]
+    fn begin_object_key<W>(&mut self, writer: &mut W, first: bool) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str(if first { "\n" } else { ",\n" })?;
+        indent(writer, self.current_indent, self.indent)
+    }
+
+    #[inline]
+    fn begin_object_value<W>(&mut self, writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        writer.write_str(": ")
+    }
+
+    #[inline]
+    fn end_object_value<W>(&mut self, _writer: &mut W) -> Result<(), io::Error>
+    where
+        W: ?Sized + Output,
+    {
+        self.has_value = true;
+        Ok(())
+    }
+}
+
+/// Appends `value` to `text` as a JSON string: quoted, the quotation mark
+/// and the reverse solidus escaped, the five control characters that have a
+/// short escape by it, every other one as `\u` and four lower-case
+/// hexadecimal digits -- which is how ECMAScript's `JSON.stringify` writes a
+/// string, and so RFC 8785's form too (its section 3.2.2.2).
+pub(crate) fn quoted(text: &mut String, value: &str) {
+    // A string never refuses text: only an I/O stream fails.
+    let _ = format_escaped_str(text, &mut CompactFormatter, value);
+}
+
+fn format_escaped_str<W, F>(writer: &mut W, formatter: &mut F, value: &str) -> Result<(), io::Error>
+where
+    W: ?Sized + Output,
+    F: ?Sized + Formatter,
+{
+    formatter.begin_string(writer)?;
+    format_escaped_str_contents(writer, formatter, value)?;
+    formatter.end_string(writer)
+}
+
+fn format_escaped_str_contents<W, F>(
+    writer: &mut W,
+    formatter: &mut F,
+    value: &str,
+) -> Result<(), io::Error>
+where
+    W: ?Sized + Output,
+    F: ?Sized + Formatter,
+{
+    let bytes = value.as_bytes();
+    let mut start = 0;
+    while let Some(index) = next_escaped(bytes, start) {
+        // Each byte escaped is ASCII, so `index` and `start` lie between
+        // characters.
+        if start < index {
+            formatter.write_string_fragment(writer, &value[start..index])?;
+        }
+        let byte = bytes[index];
+        formatter.write_char_escape(writer, escaped(ESCAPE[usize::from(byte)], byte))?;
+        start = index + 1;
+    }
+    if start < value.len() {
+        formatter.write_string_fragment(writer, &value[start..])?;
+    }
+    Ok(())
+}
+
+/// The index of the first byte at or after `from` that a string escapes --
+/// a quotation mark, a reverse solidus or a control character -- found
+/// eight bytes at a time, as the slice reader's `skip_to_escape` finds the
+/// end of a string (measurement 0444: a loop over every byte made writing a
+/// string a quarter slower than `serde_json`'s).
+#[inline]
+fn next_escaped(bytes: &[u8], from: usize) -> Option<usize> {
+    type Chunk = u64;
+
+    const STEP: usize = size_of::<Chunk>();
+    const ONE_BYTES: Chunk = Chunk::MAX / 255; // 0x0101...01
+
+    let rest = bytes.get(from..)?;
+    let (chunks, tail) = rest.as_chunks::<STEP>();
+    for (number, chunk) in chunks.iter().enumerate() {
+        // Mycroft's test for a zero byte, applied to the byte less 0x20 and
+        // to the byte's difference from each of the two marks: a borrow
+        // runs to the more significant bytes only, so the least significant
+        // byte it marks is the first one escaped.
+        let chars = Chunk::from_le_bytes(*chunk);
+        let contains_control = chars.wrapping_sub(ONE_BYTES * 0x20) & !chars;
+        let chars_quote = chars ^ (ONE_BYTES * Chunk::from(b'"'));
+        let contains_quote = chars_quote.wrapping_sub(ONE_BYTES) & !chars_quote;
+        let chars_solidus = chars ^ (ONE_BYTES * Chunk::from(b'\\'));
+        let contains_solidus = chars_solidus.wrapping_sub(ONE_BYTES) & !chars_solidus;
+        let masked = (contains_control | contains_quote | contains_solidus) & (ONE_BYTES << 7);
+        if masked != 0 {
+            return Some(from + number * STEP + masked.trailing_zeros() as usize / 8);
+        }
+    }
+    let tail_start = from + chunks.len() * STEP;
+    tail.iter()
+        .position(|&byte| ESCAPE[usize::from(byte)] != __)
+        .map(|at| tail_start + at)
+}
+
+/// The text of the escape the table gives `byte` as `escape`.
+fn escaped(escape: u8, byte: u8) -> &'static str {
+    match escape {
+        BB => "\\b",
+        TT => "\\t",
+        NN => "\\n",
+        FF => "\\f",
+        RR => "\\r",
+        QU => "\\\"",
+        BS => "\\\\",
+        _ => CONTROL[usize::from(byte & 0x1F)],
+    }
+}
+
+/// The escape of each control character, `\u` and four hexadecimal digits.
+const CONTROL: [&str; 32] = [
+    "\\u0000", "\\u0001", "\\u0002", "\\u0003", "\\u0004", "\\u0005", "\\u0006", "\\u0007",
+    "\\u0008", "\\u0009", "\\u000a", "\\u000b", "\\u000c", "\\u000d", "\\u000e", "\\u000f",
+    "\\u0010", "\\u0011", "\\u0012", "\\u0013", "\\u0014", "\\u0015", "\\u0016", "\\u0017",
+    "\\u0018", "\\u0019", "\\u001a", "\\u001b", "\\u001c", "\\u001d", "\\u001e", "\\u001f",
+];
+
+const BB: u8 = b'b'; // \x08
+const TT: u8 = b't'; // \x09
+const NN: u8 = b'n'; // \x0A
+const FF: u8 = b'f'; // \x0C
+const RR: u8 = b'r'; // \x0D
+const QU: u8 = b'"'; // \x22
+const BS: u8 = b'\\'; // \x5C
+const UU: u8 = b'u'; // \x00...\x1F except the ones above
+const __: u8 = 0;
+
+// Lookup table of escape sequences. A value of b'x' at index i means that byte
+// i is escaped as "\x" in JSON. A value of 0 means that byte i is not escaped.
+static ESCAPE: [u8; 256] = [
+    //   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
+    UU, UU, UU, UU, UU, UU, UU, UU, BB, TT, NN, UU, FF, RR, UU, UU, // 0
+    UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, // 1
+    __, __, QU, __, __, __, __, __, __, __, __, __, __, __, __, __, // 2
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 3
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 4
+    __, __, __, __, __, __, __, __, __, __, __, __, BS, __, __, __, // 5
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 6
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 7
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 8
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 9
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // A
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // B
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // C
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // D
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // E
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // F
+];
+
+/// Where the serializer's text goes, a fragment at a time: every fragment is
+/// text, so that what is written to a string needs no check that it is.
+pub(crate) trait Output {
+    /// Appends `text`.
+    fn write_str(&mut self, text: &str) -> Result<(), io::Error>;
+}
+
+impl Output for String {
+    #[inline]
+    fn write_str(&mut self, text: &str) -> Result<(), io::Error> {
+        self.push_str(text);
+        Ok(())
+    }
+}
+
+impl<O> Output for &mut O
+where
+    O: ?Sized + Output,
+{
+    #[inline]
+    fn write_str(&mut self, text: &str) -> Result<(), io::Error> {
+        (**self).write_str(text)
+    }
+}
+
+/// An I/O stream as the serializer's output: each fragment's bytes.
+pub(crate) struct Bytes<W>(pub(crate) W);
+
+impl<W> Output for Bytes<W>
+where
+    W: io::Write,
+{
+    #[inline]
+    fn write_str(&mut self, text: &str) -> Result<(), io::Error> {
+        self.0.write_all(text.as_bytes())
+    }
+}
+
+/// Serialize the given data structure as JSON into the I/O stream.
+///
+/// # Errors
+///
+/// Serialization can fail if `T`'s implementation of `Serialize` decides to
+/// fail, if `T` contains a map with non-string keys, or if the stream fails.
+#[inline]
+pub fn to_writer<W, T>(writer: W, value: &T) -> Result<(), Error>
+where
+    W: io::Write,
+    T: ?Sized + Serialize,
+{
+    write(Bytes(writer), value)
+}
+
+/// Serialize the given data structure as pretty-printed JSON into the I/O
+/// stream.
+///
+/// # Errors
+///
+/// Serialization can fail if `T`'s implementation of `Serialize` decides to
+/// fail, if `T` contains a map with non-string keys, or if the stream fails.
+#[inline]
+pub fn to_writer_pretty<W, T>(writer: W, value: &T) -> Result<(), Error>
+where
+    W: io::Write,
+    T: ?Sized + Serialize,
+{
+    write_pretty(Bytes(writer), value)
+}
+
+/// Writes `value` as compact JSON to `output`.
+pub(crate) fn write<O, T>(output: O, value: &T) -> Result<(), Error>
+where
+    O: Output,
+    T: ?Sized + Serialize,
+{
+    value.serialize(&mut Serializer::new(output))
+}
+
+/// Writes `value` as pretty-printed JSON to `output`.
+pub(crate) fn write_pretty<O, T>(output: O, value: &T) -> Result<(), Error>
+where
+    O: Output,
+    T: ?Sized + Serialize,
+{
+    value.serialize(&mut Serializer::pretty(output))
+}
+
+/// Serialize the given data structure as a JSON byte vector.
+///
+/// # Errors
+///
+/// Serialization can fail if `T`'s implementation of `Serialize` decides to
+/// fail, or if `T` contains a map with non-string keys.
+#[inline]
+pub fn to_vec<T>(value: &T) -> Result<Vec<u8>, Error>
+where
+    T: ?Sized + Serialize,
+{
+    to_string(value).map(String::into_bytes)
+}
+
+/// Serialize the given data structure as a pretty-printed JSON byte vector.
+///
+/// # Errors
+///
+/// Serialization can fail if `T`'s implementation of `Serialize` decides to
+/// fail, or if `T` contains a map with non-string keys.
+#[inline]
+pub fn to_vec_pretty<T>(value: &T) -> Result<Vec<u8>, Error>
+where
+    T: ?Sized + Serialize,
+{
+    to_string_pretty(value).map(String::into_bytes)
+}
+
+/// Serialize the given data structure as a String of JSON.
+///
+/// # Errors
+///
+/// Serialization can fail if `T`'s implementation of `Serialize` decides to
+/// fail, or if `T` contains a map with non-string keys.
+#[inline]
+pub fn to_string<T>(value: &T) -> Result<String, Error>
+where
+    T: ?Sized + Serialize,
+{
+    let mut text = String::with_capacity(128);
+    write(&mut text, value)?;
+    Ok(text)
+}
+
+/// Serialize the given data structure as a pretty-printed String of JSON.
+///
+/// # Errors
+///
+/// Serialization can fail if `T`'s implementation of `Serialize` decides to
+/// fail, or if `T` contains a map with non-string keys.
+#[inline]
+pub fn to_string_pretty<T>(value: &T) -> Result<String, Error>
+where
+    T: ?Sized + Serialize,
+{
+    let mut text = String::with_capacity(128);
+    write_pretty(&mut text, value)?;
+    Ok(text)
+}
+
+fn indent<W>(wr: &mut W, n: usize, s: &str) -> Result<(), io::Error>
+where
+    W: ?Sized + Output,
+{
+    for _ in 0..n {
+        wr.write_str(s)?;
+    }
+
+    Ok(())
+}

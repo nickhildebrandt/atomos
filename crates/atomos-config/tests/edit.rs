@@ -27,10 +27,10 @@ use atomos_config::edit::{
     self, Document, Error, Kind, Operation, Path, Placement, Scalar, Segment, Splice, Substitution,
     Value,
 };
+use atomos_json::Value as Json;
 use atomos_yaml::Resolution;
 use atomos_yaml::events::{self, Event, Notation, Style};
 use proptest::prelude::*;
-use serde_json::Value as Json;
 
 /// The places the corpus is read from, each with its name from the
 /// repository's root: the examples, the documentation and its listings, the
@@ -176,7 +176,7 @@ fn documents() -> Vec<(String, String, Document)> {
 /// file may hold all the same where a field of text takes it.
 fn reading(text: &str) -> Json {
     if text.lines().all(holds_no_node) {
-        return Json::Object(serde_json::Map::new());
+        return Json::Object(atomos_json::Map::new());
     }
     let read = events::read(text)
         .unwrap_or_else(|error| panic!("unread: {}\n{text}", atomos_error::said(&error)));
@@ -200,7 +200,7 @@ fn json_from(nodes: &[Event<'_>], at: &mut usize) -> Json {
             Resolution::Null => Json::Null,
             Resolution::Boolean(truth) => Json::Bool(truth),
             Resolution::Integer | Resolution::Float => {
-                serde_json::from_str(text).unwrap_or_else(|_| Json::String(text.to_string()))
+                atomos_json::from_str(text).unwrap_or_else(|_| Json::String(text.to_string()))
             }
             Resolution::Text => Json::String(text.to_string()),
         },
@@ -214,7 +214,7 @@ fn json_from(nodes: &[Event<'_>], at: &mut usize) -> Json {
             Json::Array(items)
         }
         Event::MappingStart(_) => {
-            let mut entries = serde_json::Map::new();
+            let mut entries = atomos_json::Map::new();
             while !matches!(nodes[*at], Event::MappingEnd) {
                 let key = match json_from(nodes, at) {
                     Json::String(key) => key,
@@ -292,7 +292,7 @@ fn expected(before: &Json, operation: &Operation) -> Json {
         Operation::Insert { key, value, .. } => {
             let here = json_at(&mut json, segments);
             if !here.is_object() {
-                *here = Json::Object(serde_json::Map::new());
+                *here = Json::Object(atomos_json::Map::new());
             }
             here[key.as_str()] = json_of(value);
         }
@@ -1982,7 +1982,7 @@ fn jinja_s_forms_and_a_dollar_brace_are_written_as_text_and_read_back_as_that_te
         let escaped = form.replace("${", "$${");
         assert_eq!(
             yaml,
-            serde_json::json!({ "a": escaped, "b": format!("{escaped}\nline\n") }),
+            atomos_json::json!({ "a": escaped, "b": format!("{escaped}\nline\n") }),
             "{written}"
         );
         let (read, used): (Json, _) = atomos_config::substitution::read(
@@ -1993,7 +1993,7 @@ fn jinja_s_forms_and_a_dollar_brace_are_written_as_text_and_read_back_as_that_te
         .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
         assert_eq!(
             read,
-            serde_json::json!({ "a": form, "b": format!("{form}\nline\n") }),
+            atomos_json::json!({ "a": form, "b": format!("{form}\nline\n") }),
             "{written}"
         );
         assert!(used.is_empty(), "{written}");

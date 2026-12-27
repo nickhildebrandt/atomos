@@ -25,7 +25,7 @@ struct Outcomes {
 /// An outcome, as far as it is read.
 #[derive(Deserialize)]
 struct Outcome {
-    scenario: serde_json::Value,
+    scenario: atomos_json::Value,
     summary: String,
 }
 
@@ -52,7 +52,7 @@ pub struct Summary {
 pub enum Misread {
     /// No JSON of outcomes, from where its reader stopped: its line and
     /// column, never the text, which a value of the results could hold
-    /// (§6) -- `serde_json`'s message quotes what it was handed.
+    /// (§6) -- `atomos-json`'s message quotes what it was handed.
     #[error(
         "the text is no outcomes of cargo-mutants: out of form at line {line}, column {column}"
     )]
@@ -74,7 +74,7 @@ pub enum Misread {
 ///
 /// A text that is no outcomes, or outcomes without the baseline's.
 pub fn read(text: &str) -> Result<Summary, Misread> {
-    let outcomes: Outcomes = serde_json::from_str(text).map_err(|error| Misread::Form {
+    let outcomes: Outcomes = atomos_json::from_str(text).map_err(|error| Misread::Form {
         line: error.line(),
         column: error.column(),
     })?;
@@ -154,7 +154,7 @@ mod tests {
     }
 
     /// Error guessing (§6): a value out of place is said by where it
-    /// stands, never quoted -- `serde_json`'s own message would say it.
+    /// stands, never quoted -- `atomos-json`'s own message would say it.
     #[test]
     fn a_text_out_of_form_is_said_without_its_values() {
         let said = read(r#"{"outcomes":"a-secret-value"}"#)

@@ -106,7 +106,7 @@ pub fn targeted(recorded: &[Recorded], messages: &str) -> Result<Vec<Recorded>, 
             reason,
             target: Some(target),
             executable: Some(executable),
-        }) = serde_json::from_str::<Artifact>(line)
+        }) = atomos_json::from_str::<Artifact>(line)
             && reason == "compiler-artifact"
         {
             built.insert(executable, target);
@@ -160,7 +160,7 @@ mod tests {
     /// The artifact message of a unit of the kinds `kinds` and the name
     /// `name` that linked `executable`, as cargo writes it.
     fn artifact(kinds: &[&str], name: &str, executable: &str) -> String {
-        serde_json::json!({
+        atomos_json::json!({
             "reason": "compiler-artifact",
             "package_id": "path+file:///planted#atomos-wake@0.1.0",
             "target": {"kind": kinds, "crate_types": kinds, "name": name, "src_path": "/planted/src/lib.rs", "test": true},
@@ -187,12 +187,12 @@ mod tests {
             artifact(&["lib"], "atomos_wake", library),
             artifact(&["bin"], "atomos-wake", binary),
             "not a message".to_owned(),
-            serde_json::json!({"reason": "build-finished", "success": true}).to_string(),
-            serde_json::json!({"reason": "compiler-message", "target": {"kind": ["lib"], "name": "x"}, "executable": test}).to_string(),
+            atomos_json::json!({"reason": "build-finished", "success": true}).to_string(),
+            atomos_json::json!({"reason": "compiler-message", "target": {"kind": ["lib"], "name": "x"}, "executable": test}).to_string(),
             artifact(&["test"], "linked", test),
             artifact(&["proc-macro"], "atomos_macros", macros),
             // A unit that linked no program: the library itself.
-            serde_json::json!({"reason": "compiler-artifact", "target": {"kind": ["lib"], "name": "atomos_wake"}, "executable": null}).to_string(),
+            atomos_json::json!({"reason": "compiler-artifact", "target": {"kind": ["lib"], "name": "atomos_wake"}, "executable": null}).to_string(),
         ]
         .join("\n");
         let taken = targeted(

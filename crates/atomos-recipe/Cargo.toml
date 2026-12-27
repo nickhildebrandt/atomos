@@ -33,6 +33,9 @@ atomos-hardware = { workspace = true }
 # interface digest, which keys the recipes that link against it; and what
 # the recipes' plans made, read back (roadmap M24.2).
 atomos-image = { workspace = true }
+# Meson's record of the options a build took, intro-buildoptions.json: the
+# workspace's JSON reader.
+atomos-json = { workspace = true }
 # A recipe read by the reader the image's configuration is read with, so
 # that every YAML file of the project is one dialect (decision 0282).
 atomos-yaml = { workspace = true }
@@ -42,9 +45,6 @@ hex = { workspace = true }
 # one reader of time.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-# Meson's record of the options a build took, intro-buildoptions.json: the
-# workspace's JSON reader.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

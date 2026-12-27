@@ -153,9 +153,9 @@ impl Record {
     /// The record's JSON line, without its line end.
     #[must_use]
     pub fn line(&self) -> String {
-        // A record is strings, integers and words: serde_json writes every
+        // A record is strings, integers and words: atomos-json writes every
         // such value, so there is no error to carry.
-        serde_json::to_string(self).unwrap_or_default()
+        atomos_json::to_string(self).unwrap_or_default()
     }
 }
 
@@ -192,7 +192,7 @@ mod tests {
     fn a_record_is_one_json_line_that_reads_back_as_itself() {
         let written = record(Verdict::Held).line();
         assert!(!written.contains('\n'), "{written}");
-        let read: Record = serde_json::from_str(&written).expect("the line reads back");
+        let read: Record = atomos_json::from_str(&written).expect("the line reads back");
         assert_eq!(read, record(Verdict::Held));
         assert!(written.contains("\"verdict\":\"held\""), "{written}");
         assert!(written.contains("\"unit\":\"microseconds\""), "{written}");
@@ -207,7 +207,7 @@ mod tests {
             Verdict::Invalid,
             Verdict::Recorded,
         ] {
-            let written = serde_json::to_string(&verdict).expect("a word");
+            let written = atomos_json::to_string(&verdict).expect("a word");
             assert_eq!(written, format!("\"{}\"", verdict.word()));
         }
         for unit in [
@@ -220,7 +220,7 @@ mod tests {
             Unit::Count,
             Unit::Bytes,
         ] {
-            let written = serde_json::to_string(&unit).expect("a word");
+            let written = atomos_json::to_string(&unit).expect("a word");
             assert_eq!(written, format!("\"{}\"", unit.word()));
         }
     }
@@ -280,7 +280,7 @@ mod tests {
         let written = include_str!("../data/records.jsonl");
         let mut verdicts = Vec::new();
         for line in written.lines() {
-            let record: Record = serde_json::from_str(line).expect("a record");
+            let record: Record = atomos_json::from_str(line).expect("a record");
             assert_eq!(record.line(), line);
             assert!(
                 record.claim.parse::<crate::command::Claim>().is_ok(),
@@ -306,6 +306,6 @@ mod tests {
         let written = record(Verdict::Held)
             .line()
             .replacen('{', "{\"extra\":1,", 1);
-        assert!(serde_json::from_str::<Record>(&written).is_err());
+        assert!(atomos_json::from_str::<Record>(&written).is_err());
     }
 }

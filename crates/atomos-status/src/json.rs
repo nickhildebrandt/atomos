@@ -136,7 +136,7 @@ struct AbsentView<'a> {
 #[derive(Serialize)]
 struct FactView {
     term: &'static str,
-    value: serde_json::Value,
+    value: atomos_json::Value,
     #[serde(skip_serializing_if = "Option::is_none")]
     unit: Option<&'static str>,
 }
@@ -144,20 +144,23 @@ struct FactView {
 impl FactView {
     fn of(fact: &Fact) -> Self {
         let (value, unit) = match &fact.value {
-            Value::Count(count) => (serde_json::Value::from(*count), None),
-            Value::Bytes(bytes) => (serde_json::Value::from(*bytes), Some("bytes")),
+            Value::Count(count) => (atomos_json::Value::from(*count), None),
+            Value::Bytes(bytes) => (atomos_json::Value::from(*bytes), Some("bytes")),
             Value::BytesPerSecond(rate) => {
-                (serde_json::Value::from(*rate), Some("bytes_per_second"))
+                (atomos_json::Value::from(*rate), Some("bytes_per_second"))
             }
             Value::Ratio { part, whole } => (
-                serde_json::json!({"part": part, "whole": whole}),
+                atomos_json::json!({"part": part, "whole": whole}),
                 Some("ratio"),
             ),
-            Value::Duration(span) => (serde_json::Value::from(span.as_secs_f64()), Some("seconds")),
-            Value::Moment(moment) => (serde_json::Value::from(moment.to_string()), None),
-            Value::Word(word) => (serde_json::Value::from(*word), None),
-            Value::Name(name) => (serde_json::Value::from(name.as_str()), None),
-            Value::Finding(kind) => (serde_json::Value::from(kind.word()), Some("finding")),
+            Value::Duration(span) => (
+                atomos_json::Value::from(span.as_secs_f64()),
+                Some("seconds"),
+            ),
+            Value::Moment(moment) => (atomos_json::Value::from(moment.to_string()), None),
+            Value::Word(word) => (atomos_json::Value::from(*word), None),
+            Value::Name(name) => (atomos_json::Value::from(name.as_str()), None),
+            Value::Finding(kind) => (atomos_json::Value::from(kind.word()), Some("finding")),
         };
         Self {
             term: fact.term,
@@ -257,9 +260,9 @@ impl UnknownView {
 ///
 /// # Errors
 ///
-/// [`serde_json::Error`] where the answer cannot be written: said, never an
+/// [`atomos_json::Error`] where the answer cannot be written: said, never an
 /// empty document (§6a).
-pub fn json(status: &Status) -> Result<String, serde_json::Error> {
+pub fn json(status: &Status) -> Result<String, atomos_json::Error> {
     let summary = Summary::of(status);
     let answer = Answer {
         machine: &status.machine,

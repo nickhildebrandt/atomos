@@ -156,11 +156,11 @@ impl Case {
     }
 
     /// The trend's rows, as JSON.
-    fn rows(&self) -> Vec<serde_json::Value> {
+    fn rows(&self) -> Vec<atomos_json::Value> {
         std::fs::read_to_string(self.path("state/atomos/hardware/192.0.2.7/trend.jsonl"))
             .unwrap_or_default()
             .lines()
-            .map(|line| serde_json::from_str(line).expect("a row"))
+            .map(|line| atomos_json::from_str(line).expect("a row"))
             .collect()
     }
 
@@ -421,7 +421,7 @@ fn a_machine_that_cannot_be_asked_ends_the_run_said_why_and_keeps_nothing() {
         let (status, _, errors) = case.camera();
         assert_eq!(status, Some(expected), "{boots} {step}: {errors}");
         assert!(errors.contains(said), "{boots} {step}: {errors}");
-        assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+        assert_eq!(case.rows(), Vec::<atomos_json::Value>::new());
     }
 }
 
@@ -588,7 +588,7 @@ fn a_claim_whose_unit_does_not_end_as_it_should_fails_or_is_run_again() {
         "{}",
         case.log()
     );
-    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    assert_eq!(case.rows(), Vec::<atomos_json::Value>::new());
     // A program that ended otherwise than its record says: kept, and failed.
     let case = Case::new("old");
     case.set("record", &record("held"));
@@ -775,11 +775,11 @@ fn a_reboot_comes_back_with_its_key_and_image_and_its_runtime_files_written_back
     assert_eq!(row["record"]["verdict"], "held");
     assert_eq!(
         row["record"]["requirements"],
-        serde_json::json!(["0033", "0065", "M22.33", "0263"])
+        atomos_json::json!(["0033", "0065", "M22.33", "0263"])
     );
     assert_eq!(row["record"]["measures"][0]["name"], "reboot-to-ssh");
     assert_eq!(row["boot"], NEW);
-    assert_eq!(row["harness"], serde_json::Value::Null);
+    assert_eq!(row["harness"], atomos_json::Value::Null);
     let evidence = row["record"]["evidence"].to_string();
     assert!(
         evidence.contains("atomos-desktop.service restarted"),
@@ -886,7 +886,7 @@ fn a_reboot_is_not_asked_of_a_machine_that_cannot_be_asked_first() {
     let (status, _, errors) = reboot(&case, &["--restore", "/run/atomos-note"]);
     assert_eq!(status, Some(1), "{errors}");
     assert!(!case.log().contains("systemctl reboot"), "{}", case.log());
-    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    assert_eq!(case.rows(), Vec::<atomos_json::Value>::new());
 }
 
 /// A record the harness writes of a rollback's half `claim`, of `verdict`.
@@ -957,7 +957,7 @@ fn a_rollback_arms_its_trial_restarts_and_holds_where_the_harness_judged_it_held
     assert_eq!(record["verdict"], "held");
     assert_eq!(
         record["requirements"],
-        serde_json::json!(["Q-320", "M9.19", "0102", "M22.33", "0263"])
+        atomos_json::json!(["Q-320", "M9.19", "0102", "M22.33", "0263"])
     );
     assert_eq!(record["measures"][0]["name"], "reboot-to-ssh");
     assert_eq!(record["measures"][1]["name"], "tries-done");
@@ -1118,7 +1118,7 @@ fn a_rollback_stopped_before_its_restart_takes_its_trial_away_and_is_invalid() {
     assert_ne!(status, Some(0));
     assert!(errors.contains("socket /dev/log"), "{errors}");
     assert!(!case.log().contains("systemctl reboot"), "{}", case.log());
-    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    assert_eq!(case.rows(), Vec::<atomos_json::Value>::new());
 }
 
 /// A capture's record of `verdict`, saying its archive is `bytes` long.
@@ -1377,5 +1377,5 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
         errors.contains("could not be reached: ssh: connect to host"),
         "{errors}"
     );
-    assert_eq!(case.rows(), Vec::<serde_json::Value>::new());
+    assert_eq!(case.rows(), Vec::<atomos_json::Value>::new());
 }

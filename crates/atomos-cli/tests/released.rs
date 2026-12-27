@@ -90,7 +90,7 @@ fn macros(checkout: &Path) -> BTreeSet<String> {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let metadata: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    let metadata: atomos_json::Value = atomos_json::from_slice(&out.stdout).expect("JSON");
     metadata["packages"]
         .as_array()
         .expect("packages")
@@ -100,7 +100,7 @@ fn macros(checkout: &Path) -> BTreeSet<String> {
                 .as_array()
                 .expect("targets")
                 .iter()
-                .any(|target| target["kind"] == serde_json::json!(["proc-macro"]))
+                .any(|target| target["kind"] == atomos_json::json!(["proc-macro"]))
         })
         .map(|package| package["name"].as_str().expect("a name").to_owned())
         .collect()
@@ -313,7 +313,7 @@ fn release_lists_names_every_list_the_package_and_the_bill_take_beside_the_progr
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let metadata: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    let metadata: atomos_json::Value = atomos_json::from_slice(&out.stdout).expect("JSON");
     let cli = metadata["packages"]
         .as_array()
         .expect("packages")

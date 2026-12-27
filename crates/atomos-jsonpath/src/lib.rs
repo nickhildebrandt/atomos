@@ -15,7 +15,7 @@
 //!   there and what was found ([`Refusal`]).
 //! - **A select** ([`Query::select`]) gives the nodes a query selects in
 //!   the RFC's order: an array's elements in their order, an object's
-//!   members in the order `serde_json`'s map holds them -- by name, in the
+//!   members in the order `atomos-json`'s map holds them -- by name, in the
 //!   order of their Unicode scalar values, where the RFC leaves the order
 //!   open --, a node as often as it is selected. Each [`Node`] carries its
 //!   [`NormalizedPath`] (section 2.7), which, read as a query, selects that

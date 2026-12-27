@@ -173,10 +173,10 @@ pub enum Error {
     Twice(String),
     /// A table that could not be written as JSON.
     #[error("the authority's table could not be written as JSON")]
-    Written(#[source] serde_json::Error),
+    Written(#[source] atomos_json::Error),
     /// A table that is no JSON of the table's form.
     #[error("the authority's table is no JSON of its form")]
-    Json(#[source] serde_json::Error),
+    Json(#[source] atomos_json::Error),
     /// A table naming an action by no action's identifier.
     #[error("the authority's table names the action {0:?}, which is no identifier")]
     Identifier(String),
@@ -479,7 +479,7 @@ impl Table {
     ///
     /// [`Error::Written`] where serde's writer fails.
     pub fn json(&self) -> Result<String, Error> {
-        serde_json::to_string_pretty(self)
+        atomos_json::to_string_pretty(self)
             .map(|written| written + "\n")
             .map_err(Error::Written)
     }
@@ -523,7 +523,7 @@ impl Table {
 /// [`Error::Json`] for no JSON of the table's form, [`Error::Identifier`]
 /// for an action, implied action or rule's action that is no identifier.
 pub fn read(bytes: &[u8]) -> Result<Table, Error> {
-    let table: Table = serde_json::from_slice(bytes).map_err(Error::Json)?;
+    let table: Table = atomos_json::from_slice(bytes).map_err(Error::Json)?;
     let named = table
         .actions
         .iter()

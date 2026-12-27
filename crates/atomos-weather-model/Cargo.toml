@@ -33,6 +33,9 @@ version = "4.4.4"
 # the program fills translations with too: Apache-licensed and GTK-free, so
 # the engine stays free of GTK.
 atomos-gettext = { workspace = true }
+# The forecast service's answer, the parameters of a Varlink reply, as
+# atomos-varlink hands them on.
+atomos-json = { workspace = true }
 # The desktop's one matching: the search provider matches a person's terms
 # in a place's names as the places' own search does, and ranks them by one
 # score (decision 0205).
@@ -46,9 +49,6 @@ atomos-places = { workspace = true }
 # Instants, civil times and a place's zone: a forecast's days are split in
 # the place's own zone (decision 0107).
 jiff = { workspace = true }
-# The forecast service's answer, the parameters of a Varlink reply, as
-# atomos-varlink hands them on.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -137,8 +137,8 @@ impl Report {
     ///
     /// # Errors
     ///
-    /// [`serde_json::Error`], where the report does not serialise.
-    pub fn json(&self, warnings: &[Warning]) -> Result<String, serde_json::Error> {
+    /// [`atomos_json::Error`], where the report does not serialise.
+    pub fn json(&self, warnings: &[Warning]) -> Result<String, atomos_json::Error> {
         let findings: Vec<Finding<'_>> = warnings
             .iter()
             .map(|warning| Finding {
@@ -185,7 +185,7 @@ struct WrittenResult {
 ///
 /// [`Error`], for a document that is no report of this form.
 pub fn read(input: &[u8]) -> Result<Vec<Kept>, Error> {
-    let written: Written = serde_json::from_slice(input).map_err(|error| Error {
+    let written: Written = atomos_json::from_slice(input).map_err(|error| Error {
         why: atomos_error::said(&error),
     })?;
     Ok(written.result.feeds)
@@ -346,7 +346,7 @@ mod tests {
             ])
             .expect("written");
         assert!(text.ends_with("}\n"));
-        let written: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        let written: atomos_json::Value = atomos_json::from_str(&text).expect("JSON");
         let members: std::collections::BTreeSet<&str> = written
             .as_object()
             .into_iter()
@@ -359,7 +359,7 @@ mod tests {
         );
         assert_eq!(
             written["findings"],
-            serde_json::json!([
+            atomos_json::json!([
                 {"id": "not-assessed", "kind": "operational",
                  "text": "gw: 1 component of `cargo`"},
                 {"id": "feeds-reproduced", "kind": "information", "severity": "low",
@@ -369,7 +369,7 @@ mod tests {
         let result = &written["result"];
         assert_eq!(
             result["feeds"][0],
-            serde_json::json!({
+            atomos_json::json!({
                 "feed": "cisa-kev", "url": "https://www.cisa.gov/kev.json",
                 "sha256": "ab".repeat(32), "size": 3, "fetched": "2026-12-13T21:00:00Z",
                 "entity_tag": "\"1\"", "dated": "2026-12-11T20:18:40Z"
@@ -381,11 +381,11 @@ mod tests {
         assert_eq!(result["images"][0]["unassessed"][0]["reason"], "no_feed");
         assert_eq!(
             result["images"][0]["assessed"],
-            serde_json::json!({"source_packages": 1, "crates": 2})
+            atomos_json::json!({"source_packages": 1, "crates": 2})
         );
         assert_eq!(
             result["images"][1],
-            serde_json::json!({
+            atomos_json::json!({
                 "bill_of_materials": "empty.cdx.json",
                 "assessed": {"source_packages": 0, "crates": 0},
                 "counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "negligible": 0,

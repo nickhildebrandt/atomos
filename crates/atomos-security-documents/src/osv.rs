@@ -109,11 +109,11 @@ pub struct Specific {
 
 impl<'de> Deserialize<'de> for Specific {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let value = serde_json::Value::deserialize(deserializer)?;
+        let value = atomos_json::Value::deserialize(deserializer)?;
         let text = |key: &str| {
             value
                 .get(key)
-                .and_then(serde_json::Value::as_str)
+                .and_then(atomos_json::Value::as_str)
                 .map(str::to_owned)
         };
         Ok(Self {
@@ -121,10 +121,10 @@ impl<'de> Deserialize<'de> for Specific {
             informational: text("informational"),
             categories: value
                 .get("categories")
-                .and_then(serde_json::Value::as_array)
+                .and_then(atomos_json::Value::as_array)
                 .into_iter()
                 .flatten()
-                .filter_map(serde_json::Value::as_str)
+                .filter_map(atomos_json::Value::as_str)
                 .map(str::to_owned)
                 .collect(),
         })
@@ -206,7 +206,7 @@ pub fn read(input: &[u8]) -> Result<Record, Error> {
             why: format!("it is {bytes} bytes, more than the {BYTES} a record is read to"),
         });
     }
-    serde_json::from_slice(input).map_err(|error| Error {
+    atomos_json::from_slice(input).map_err(|error| Error {
         why: atomos_error::said(&error),
     })
 }
@@ -372,7 +372,7 @@ mod tests {
             .map(|(field, version)| format!("{{\"{field}\": \"{version}\"}}"))
             .collect::<Vec<_>>()
             .join(", ");
-        serde_json::from_str(&format!(
+        atomos_json::from_str(&format!(
             "{{\"package\": {{\"name\": \"p\", \"ecosystem\": \"Debian:13\"}}, \
              \"ranges\": [{{\"type\": \"{kind}\", \"events\": [{events}]}}]}}"
         ))

@@ -898,7 +898,7 @@ pub(crate) fn reported_alike(directory: &Path, machines: &[&str], place: (&str, 
             .unwrap_or_else(|error| panic!("the {format} report: {}", atomos_error::said(&error)))
     };
     // CTRF 0.4: its schema, and the testId of each test.
-    let ctrf: serde_json::Value = serde_json::from_str(&read("ctrf")).expect("CTRF's JSON");
+    let ctrf: atomos_json::Value = atomos_json::from_str(&read("ctrf")).expect("CTRF's JSON");
     assert_eq!(atomos_report_oracles::ctrf::report(&ctrf), Ok(()));
     let tests = ctrf["results"]["tests"].as_array().expect("its tests");
     let summary = &ctrf["results"]["summary"];
@@ -942,9 +942,9 @@ pub(crate) fn reported_alike(directory: &Path, machines: &[&str], place: (&str, 
         atomos_report_oracles::stream::read(&stream),
         Ok(atomos_report_oracles::stream::Ended::Complete)
     );
-    let events: Vec<serde_json::Value> = stream
+    let events: Vec<atomos_json::Value> = stream
         .lines()
-        .map(|line| serde_json::from_str(line).expect("a record a line"))
+        .map(|line| atomos_json::from_str(line).expect("a record a line"))
         .collect();
     let streamed: Vec<String> = events
         .iter()
@@ -1009,7 +1009,7 @@ fn junit_read_alike(directory: &Path, machines: &[&str], tests: usize, (own, fil
 /// run's `summary`, the event stream's `events`, `tap` and `junit` -- read
 /// back into the test's output: what a reader of the run looks at first.
 fn told(
-    (own, test, summary): (&str, &serde_json::Value, &serde_json::Value),
+    (own, test, summary): (&str, &atomos_json::Value, &atomos_json::Value),
     (events, tap, junit): (&str, &str, &str),
 ) {
     let named = format!("/{own}");
@@ -1026,7 +1026,7 @@ fn told(
     };
     eprintln!(
         "CTRF summary: {summary}\nCTRF test:\n{}\nevents:\n{}\nTAP:\n{}\n  ...\nJUnit:\n{}",
-        serde_json::to_string_pretty(test).expect("JSON"),
+        atomos_json::to_string_pretty(test).expect("JSON"),
         of(events, &format!("{named}\"")),
         point.join("\n"),
         of(junit, &format!("name=\"{own}\"")),

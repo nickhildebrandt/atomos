@@ -264,7 +264,7 @@ pub fn cyclonedx(record: &Manifest) -> String {
         formulation,
     };
     // Strings, numbers and lists of them: nothing here can fail to serialise.
-    let mut text = serde_json::to_string_pretty(&bom).unwrap_or_default();
+    let mut text = atomos_json::to_string_pretty(&bom).unwrap_or_default();
     text.push('\n');
     text
 }

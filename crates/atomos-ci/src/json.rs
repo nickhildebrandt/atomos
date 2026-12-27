@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A JSON document that does not parse, said by where and by what kind of
-//! fault, never by what it held (CONTRIBUTING §6): `serde_json`'s own words
+//! fault, never by what it held (CONTRIBUTING §6): `atomos-json`'s own words
 //! quote the value they stopped at, and a crate that reads the signer's
 //! credentials keeps no error that could carry what it read into a log.
 //! The form atomos-oci says a registry's document with.
-
-use serde_json::error::Category;
 
 /// Why a document is no JSON of the form asked, and where.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -23,14 +21,9 @@ pub struct Unparsed {
 impl Unparsed {
     /// What `source` says, without its words.
     #[must_use]
-    pub fn of(source: &serde_json::Error) -> Self {
+    pub fn of(source: &atomos_json::Error) -> Self {
         Self {
-            why: match source.classify() {
-                Category::Data => "a value is not what the document holds there",
-                Category::Eof => "it ends before it is whole",
-                // Reading from memory fails at no input and output.
-                Category::Syntax | Category::Io => "it is no JSON",
-            },
+            why: source.fault(),
             line: source.line(),
             column: source.column(),
         }
@@ -43,12 +36,12 @@ mod tests {
 
     /// The fault parsing `text` as `T` gives.
     fn unparsed<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) -> Unparsed {
-        Unparsed::of(&serde_json::from_str::<T>(text).expect_err("no such document"))
+        Unparsed::of(&atomos_json::from_str::<T>(text).expect_err("no such document"))
     }
 
     #[test]
     fn each_kind_of_fault_is_said_by_its_kind_and_place_and_never_by_what_was_read() {
-        // Partition of serde_json's categories, each with a secret-like
+        // Partition of atomos-json's categories, each with a secret-like
         // value the message must not repeat.
         let data = unparsed::<u8>("\"hunter2\"");
         assert_eq!(

@@ -58,6 +58,8 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # The journal's priorities, and systemd told the daemon is ready.
 atomos-journal = { workspace = true }
+# The power service's state as the Varlink reply carries it.
+atomos-json = { workspace = true }
 # The power service's interface and socket, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
@@ -76,8 +78,6 @@ atomos-version = { workspace = true }
 # The compositor's count of the person's absence: ext-idle-notify-v1's
 # client side, generated and checked in (roadmap M22.74).
 atomos-wayland-protocols = { features = ["client"], workspace = true }
-# The power service's state as the Varlink reply carries it.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 # The core protocol's client, on the pure-Rust backend (decision 0215).
 wayland-client = { workspace = true }

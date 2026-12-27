@@ -12,12 +12,12 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use atomos_json::{Value, json};
 use atomos_settingsd::bluetooth::SOCKET;
 use atomos_syscall::process::geteuid;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Value, json};
 
 use common::logind::session_changed;
 use common::machine::{BLUETOOTH, Machine, PROCESSES, Setup};

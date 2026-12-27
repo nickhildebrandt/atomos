@@ -7,7 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_cryptography::tls::GROUPS;
-use serde_json::Value;
+use atomos_json::Value;
 
 use super::{Prober, RUN};
 use crate::answer::{Answer, output_within, shorten};
@@ -105,7 +105,7 @@ fn page_said(printed: &str) -> Option<(&str, u16)> {
 pub(super) fn is_value(node: &Value, value: &str) -> bool {
     match node {
         Value::String(text) => text == value,
-        Value::Number(_) => serde_json::from_str::<Value>(value)
+        Value::Number(_) => atomos_json::from_str::<Value>(value)
             .ok()
             .filter(Value::is_number)
             .is_some_and(|written| atomos_jsonpath::equal(node, &written)),
@@ -171,7 +171,7 @@ fn judged(printed: &str, (status, held): (u16, &Held<'_>), should: bool, asked: 
     if code != status {
         return Answer::Failed(format!("{asked} is answered with {code}, not {status}"));
     }
-    let document = match serde_json::from_str::<Value>(body) {
+    let document = match atomos_json::from_str::<Value>(body) {
         Ok(document) => document,
         Err(error) => {
             return Answer::Failed(format!(
@@ -286,9 +286,9 @@ pub(super) fn body_file() -> std::path::PathBuf {
 mod tests {
     use std::path::Path;
 
+    use atomos_json::json;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
-    use serde_json::json;
 
     use super::{Held, Requested, curl_asking, is_value, judged, page_said};
     use crate::answer::Answer;

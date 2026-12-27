@@ -48,13 +48,13 @@ use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_json::{Map, Value, json};
 use atomos_mounts::Mount;
 use atomos_syscall::fs::{
     AtFlags, FileType, Mode, OFlags, ResolveFlags, StatxAttributes, StatxFlags,
 };
 use atomos_syscall_process::Errno;
 use atomos_varlink::message::Reply;
-use serde_json::{Map, Value, json};
 
 use crate::INTERFACE;
 
@@ -436,9 +436,9 @@ fn dataset(peer: u32, home: &OwnedFd, homes: &Mount, mount: &Mount) -> Option<Da
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Map, Value};
     use atomos_varlink::message::Reply;
     use proptest::prelude::{any, proptest};
-    use serde_json::{Map, Value};
 
     use super::Refusal;
     use crate::INTERFACE;

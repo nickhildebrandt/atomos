@@ -9,8 +9,8 @@
 
 mod common;
 
+use atomos_json::{Value, json};
 use atomos_jsonpath::{Exceeded, LONGEST_QUERY, MOST_DEPTH, MOST_WORK, Query, equal};
-use serde_json::{Value, json};
 
 use common::{paths, query, refusal, selected};
 
@@ -194,7 +194,7 @@ fn a_slice_selects_forwards_backwards_or_nothing_by_its_step() {
 /// (RFC 9535, section 2.5.2.2): a node before its descendants, an array's
 /// elements in their order, an object's members in the order of their
 /// names' Unicode scalar values -- the order RFC 9535 leaves open, which
-/// `serde_json`'s map gives.
+/// `atomos-json`'s map gives.
 #[test]
 fn a_descendant_segment_visits_a_node_before_its_descendants_in_document_order() {
     let document = json!({"b": [{"a": 1}, {"a": 2}], "a": {"a": 3}, "\u{e9}": {"a": 4}});

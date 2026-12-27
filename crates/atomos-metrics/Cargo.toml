@@ -15,6 +15,8 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A Varlink message is a JSON object.
+atomos-json = { workspace = true }
 # An interface of atomos's own a family is named under, built from the one
 # namespace (decision 0319) by `metric_name!`, and systemd's own,
 # `io.systemd.Metrics`, named as its standard's.
@@ -22,8 +24,6 @@ atomos-namespace = { workspace = true }
 # The protocol io.systemd.Metrics is spoken in (decision 0136): its
 # messages, the client that waits by its deadline, the service interface.
 atomos-varlink = { workspace = true }
-# A Varlink message is a JSON object.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

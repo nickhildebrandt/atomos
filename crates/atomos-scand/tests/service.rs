@@ -19,13 +19,13 @@ use std::sync::{Arc, Mutex};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_dns::name::Name;
 use atomos_escl_simulator::{Device, Faults, Scanner};
+use atomos_json::{Value, json};
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::service::{Discovery, Network};
 use atomos_scand::serving::{self, Ended};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
-use serde_json::{Value, json};
 
 use common::{Served, ask, failed, next, service_with};
 
@@ -680,7 +680,7 @@ fn one_user_s_apps_hold_a_bounded_number_of_connections() {
         let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
         let call = Call::new(
             "de.ts13.atomos.Scanner.ListScanners",
-            serde_json::Map::new(),
+            atomos_json::Map::new(),
         );
         if let Ok(answer) = client.call(&call, Vec::new(), Timeout::Answer.duration()) {
             assert_eq!(answer.reply.error, None);
@@ -1006,7 +1006,7 @@ fn a_device_that_answers_as_no_escl_scanner_does_is_said_to_have_failed() {
 fn the_service_says_what_it_is_and_refuses_what_is_no_call() {
     let served = service_of(Vec::new());
     let mut client = served.connect();
-    let call = Call::new("org.varlink.service.GetInfo", serde_json::Map::new());
+    let call = Call::new("org.varlink.service.GetInfo", atomos_json::Map::new());
     client
         .send(&call, Vec::new(), Timeout::Answer.duration())
         .expect("sent");
@@ -1023,7 +1023,7 @@ fn the_service_says_what_it_is_and_refuses_what_is_no_call() {
     // A call that wants no reply gets none; the next one is answered.
     let mut oneway = Call::new(
         "de.ts13.atomos.Scanner.ListScanners",
-        serde_json::Map::new(),
+        atomos_json::Map::new(),
     );
     oneway.oneway = true;
     client

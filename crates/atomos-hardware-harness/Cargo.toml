@@ -45,6 +45,7 @@ atomos-frametrace = { workspace = true }
 # standard (decision 0256): its catalogue's message, its fields, journald's
 # native protocol written by its one writer.
 atomos-journal = { workspace = true }
+atomos-json = { workspace = true }
 # The kernel's mount table, read by its one reader (§5d rule 28): where
 # the ESP the boot loader started from is mounted, for the rollback.
 atomos-mounts = { workspace = true }
@@ -78,7 +79,6 @@ hex = { workspace = true }
 memchr = { workspace = true }
 # A record, one JSON object a line (decision 0263).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

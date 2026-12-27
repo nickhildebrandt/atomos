@@ -68,8 +68,8 @@ pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path) {
 const AGAIN_WITHIN: Duration = Duration::from_mins(1);
 
 /// What the build at `at` recorded, read as JSON.
-pub(crate) fn record_of(at: &Path) -> serde_json::Value {
-    serde_json::from_str(
+pub(crate) fn record_of(at: &Path) -> atomos_json::Value {
+    atomos_json::from_str(
         &std::fs::read_to_string(at.join("image.manifest.json")).expect("a record"),
     )
     .expect("the record is JSON")
@@ -95,14 +95,14 @@ const HOW_LONG: &str = "durations";
 
 /// The record of the build at `at`, without [`WHEN_IT_RAN`] and [`HOW_LONG`]:
 /// what two builds of one configuration must record alike.
-pub(crate) fn what_was_built(at: &Path) -> serde_json::Value {
+pub(crate) fn what_was_built(at: &Path) -> atomos_json::Value {
     let mut record = record_of(at);
     for field in WHEN_IT_RAN {
         assert!(
             record[field].is_string(),
             "the record names its {field}: {record}"
         );
-        record[field] = serde_json::Value::Null;
+        record[field] = atomos_json::Value::Null;
     }
     assert!(
         record[HOW_LONG].as_array().is_some_and(|steps| {
@@ -110,26 +110,27 @@ pub(crate) fn what_was_built(at: &Path) -> serde_json::Value {
         }),
         "the record says how long each step took: {record}"
     );
-    record[HOW_LONG] = serde_json::Value::Null;
+    record[HOW_LONG] = atomos_json::Value::Null;
     record
 }
 
 /// The bill of materials of the build at `at`, without the moment it was
 /// written, `metadata.timestamp` -- the record's `built`, said again.
-pub(crate) fn what_was_listed(at: &Path) -> serde_json::Value {
-    let mut sbom: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(at.join("image.cdx.json")).expect("an SBOM"))
-            .expect("the SBOM is JSON");
+pub(crate) fn what_was_listed(at: &Path) -> atomos_json::Value {
+    let mut sbom: atomos_json::Value = atomos_json::from_str(
+        &std::fs::read_to_string(at.join("image.cdx.json")).expect("an SBOM"),
+    )
+    .expect("the SBOM is JSON");
     assert!(
         sbom["metadata"]["timestamp"].is_string(),
         "the SBOM names when it was written"
     );
-    sbom["metadata"]["timestamp"] = serde_json::Value::Null;
+    sbom["metadata"]["timestamp"] = atomos_json::Value::Null;
     sbom
 }
 
 /// The state of the archive a record says its build installed from.
-pub(crate) fn archive_state(record: &serde_json::Value) -> &serde_json::Value {
+pub(crate) fn archive_state(record: &atomos_json::Value) -> &atomos_json::Value {
     &record["archive"]["state"]
 }
 

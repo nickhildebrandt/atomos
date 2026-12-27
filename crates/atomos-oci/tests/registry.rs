@@ -101,7 +101,7 @@ fn a_workload_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
         .expect("the blob verifies");
     assert_eq!(bytes.len() as u64, image.config.size);
     assert!(
-        serde_json::from_slice::<serde_json::Value>(&bytes).is_ok(),
+        atomos_json::from_slice::<atomos_json::Value>(&bytes).is_ok(),
         "an image configuration is JSON"
     );
 }

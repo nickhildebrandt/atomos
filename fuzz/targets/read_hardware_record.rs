@@ -16,7 +16,7 @@ use atomos_ci::hardware::{record, remote};
 fn exercise(data: &[u8]) {
     let text = String::from_utf8_lossy(data);
     if let Ok(read) = record::read(&text) {
-        let written = serde_json::to_string(&read).expect("a record writes");
+        let written = atomos_json::to_string(&read).expect("a record writes");
         assert_eq!(
             record::read(&written).ok().as_ref(),
             Some(&read),

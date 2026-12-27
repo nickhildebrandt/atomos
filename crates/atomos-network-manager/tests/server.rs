@@ -25,6 +25,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_json::{Value, json};
 use atomos_network_manager::control::{
     DESCRIPTION, ElementRequest, Fact, LONGEST, MOST, REFUSED, RESYNC_REQUIRED, TOO_MANY,
 };
@@ -47,7 +48,6 @@ use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error as ConnectionError;
 use atomos_varlink::framer::AHEAD;
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Value, json};
 
 use common::{EVERYTHING, WALL, call, fields, gateway, lineage, name, ours, server};
 
@@ -1710,7 +1710,7 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
         "{introspected}"
     );
     assert!(introspected.contains("method Subscribe"), "{introspected}");
-    let called: Value = serde_json::from_str(&called).expect("JSON");
+    let called: Value = atomos_json::from_str(&called).expect("JSON");
     assert_eq!(
         called,
         json!({

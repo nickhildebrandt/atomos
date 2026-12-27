@@ -7,7 +7,7 @@
 
 use std::cmp::Ordering;
 
-use serde_json::Value;
+use atomos_json::Value;
 
 use crate::work::{Exceeded, Work};
 
@@ -25,7 +25,7 @@ pub(crate) enum Number {
 
 impl Number {
     /// The number a JSON value holds.
-    pub(crate) fn of(number: &serde_json::Number) -> Self {
+    pub(crate) fn of(number: &atomos_json::Number) -> Self {
         if let Some(integer) = number.as_i64() {
             Self::Integer(i128::from(integer))
         } else if let Some(integer) = number.as_u64() {

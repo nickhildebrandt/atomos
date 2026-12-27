@@ -16,9 +16,9 @@ use std::str::FromStr as _;
 use atomos_cryptography::tls::Fingerprint;
 use atomos_escl::capabilities::{Input, Mode};
 use atomos_escl::settings::Region;
+use atomos_json::{Map, Value};
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::{Failure, Interface};
-use serde_json::{Map, Value};
 
 /// The interface: its name, atomos's own (decision 0319), and its
 /// description, which declares it.
@@ -327,10 +327,10 @@ pub fn mode_word(mode: Mode) -> &'static str {
 mod tests {
     use atomos_escl::capabilities::{Input, Mode};
     use atomos_escl::settings::Region;
+    use atomos_json::{Value, json};
     use atomos_varlink::message::Call;
     use atomos_varlink::service::Failure;
     use proptest::prelude::{any, proptest};
-    use serde_json::{Value, json};
 
     use super::{Asked, Error, MODES, Request, called, mode_word, read};
 

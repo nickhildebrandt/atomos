@@ -48,6 +48,8 @@ atomos-https = { workspace = true }
 # Its journal lines' priorities, an error said whole, and systemd told it
 # is ready (§5d rules 27, 39).
 atomos-journal = { workspace = true }
+# The interface's parameters and replies.
+atomos-json = { workspace = true }
 # The scanners of the local network, asked by DNS-SD over multicast DNS.
 atomos-mdns = { workspace = true }
 # Its interface's name and its socket's, built from atomos's namespace
@@ -79,8 +81,6 @@ atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
 # An id made of a hash, written in hexadecimal (§5d rule 28).
 hex = { workspace = true }
-# The interface's parameters and replies.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

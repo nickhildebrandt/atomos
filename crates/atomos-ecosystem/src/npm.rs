@@ -69,7 +69,7 @@ pub enum Error {
     },
     /// Not JSON, or not shaped as npm writes its lock.
     #[error("package-lock.json is not npm's lock as npm 7 and later write it")]
-    Unreadable(#[source] serde_json::Error),
+    Unreadable(#[source] atomos_json::Error),
     /// A version of the format atomos does not read.
     #[error(
         "package-lock.json is of lockfileVersion {0}, and atomos reads versions 2 and 3, whose \
@@ -231,7 +231,7 @@ impl Lock {
                 length: bytes.len(),
             });
         }
-        let file: File = serde_json::from_slice(bytes).map_err(Error::Unreadable)?;
+        let file: File = atomos_json::from_slice(bytes).map_err(Error::Unreadable)?;
         if !matches!(file.lockfile_version, 2 | 3) {
             return Err(Error::Version(file.lockfile_version));
         }

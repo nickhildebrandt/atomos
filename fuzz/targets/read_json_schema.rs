@@ -29,7 +29,7 @@ fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
-    let Ok(document) = serde_json::from_str::<serde_json::Value>(text) else {
+    let Ok(document) = atomos_json::from_str::<atomos_json::Value>(text) else {
         return;
     };
     if let Ok(schema) = atomos_cyclonedx::read(text, &[]) {

@@ -11,11 +11,11 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Instant;
 
+use atomos_json::{Map, Value};
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::io::retry_on_intr;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Map, Value};
 
 use crate::grant::Refusal;
 use crate::service::ready;

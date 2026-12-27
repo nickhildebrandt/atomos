@@ -135,10 +135,10 @@ struct WrittenAssessment {
 /// [`Error`], for a document that is not the export's shape, or that could
 /// not be read.
 pub fn read(input: impl Read, wanted: &BTreeSet<String>) -> Result<Tracker, Error> {
-    let refused = |error: serde_json::Error| Error {
+    let refused = |error: atomos_json::Error| Error {
         why: error.to_string(),
     };
-    let mut document = serde_json::Deserializer::from_reader(BufReader::new(input));
+    let mut document = atomos_json::Deserializer::from_reader(BufReader::new(input));
     let written = Wanted(wanted).deserialize(&mut document).map_err(refused)?;
     document.end().map_err(refused)?;
     let packages = written

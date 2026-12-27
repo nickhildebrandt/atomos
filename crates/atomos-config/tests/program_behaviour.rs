@@ -1151,7 +1151,7 @@ fn plan(
     versions: &[(&str, &str)],
     only: Option<&[&str]>,
 ) -> Result<(Vec<String>, Vec<String>), String> {
-    let given = serde_json::json!({
+    let given = atomos_json::json!({
         "table": table,
         "versions": versions.iter().copied().collect::<BTreeMap<&str, &str>>(),
         "only": only,
@@ -1160,7 +1160,7 @@ fn plan(
     if !said.success {
         return Err(said.error);
     }
-    let answer: serde_json::Value = serde_json::from_str(&said.table).expect("the plan's JSON");
+    let answer: atomos_json::Value = atomos_json::from_str(&said.table).expect("the plan's JSON");
     let names = |key: &str| -> Vec<String> {
         answer[key]
             .as_array()
@@ -1237,10 +1237,10 @@ fn the_catalogue_reads_which_packages_to_measure_again() {
 fn resumed(work: &Path, run: [&str; 6]) -> Vec<String> {
     let said = answered(
         &[OsStr::new("resume"), OsStr::new("--work"), work.as_os_str()],
-        &serde_json::json!(run).to_string(),
+        &atomos_json::json!(run).to_string(),
     );
     assert!(said.success, "the generator failed: {}", said.error);
-    serde_json::from_str(&said.table).expect("the run's JSON")
+    atomos_json::from_str(&said.table).expect("the run's JSON")
 }
 
 // Requirement (roadmap M3.165 point 5: a generation measures each package
@@ -1333,7 +1333,7 @@ fn the_catalogue_reads_the_settle_a_load_asks_for() {
 
 /// The table's format as the generator's `roundtrip` holds it: what it read
 /// back from the table it wrote of `given`.
-fn round_tripped(given: &serde_json::Value) -> serde_json::Value {
+fn round_tripped(given: &atomos_json::Value) -> atomos_json::Value {
     let output = Run::new("python3")
         .args([
             OsStr::new("-I"),
@@ -1349,7 +1349,7 @@ fn round_tripped(given: &serde_json::Value) -> serde_json::Value {
         "the generator failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    serde_json::from_slice(&output.stdout).expect("the generator's JSON")
+    atomos_json::from_slice(&output.stdout).expect("the generator's JSON")
 }
 
 /// The kinds of fact a row may say, as the generator's `FACTS`.
@@ -1443,7 +1443,7 @@ proptest! {
                 ]
             })
             .collect();
-        let given = serde_json::json!({ "runs": written_runs, "rows": written_rows });
+        let given = atomos_json::json!({ "runs": written_runs, "rows": written_rows });
         let read = round_tripped(&given);
         prop_assert_eq!(&read["runs"], &given["runs"]);
         prop_assert_eq!(&read["rows"], &given["rows"]);

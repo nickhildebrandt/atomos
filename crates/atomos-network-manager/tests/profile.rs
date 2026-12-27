@@ -29,7 +29,7 @@ fn named(name: &str) -> InterfaceName {
 }
 
 fn prefix(text: &str) -> Prefix {
-    serde_json::from_value(serde_json::Value::String(text.to_owned())).expect("a prefix")
+    atomos_json::from_value(atomos_json::Value::String(text.to_owned())).expect("a prefix")
 }
 
 fn wlan() -> Profile {
@@ -671,7 +671,7 @@ fn renderings(secret: &str) -> Vec<String> {
             "\"hidden\": false",
             &format!(
                 "\"hidden\": {}",
-                serde_json::to_string(secret).expect("JSON")
+                atomos_json::to_string(secret).expect("JSON")
             ),
             1,
         );

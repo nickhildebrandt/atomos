@@ -18,6 +18,6 @@ pub(crate) fn rows(table: &'static str) -> Vec<(usize, Vec<&'static str>)> {
 
 /// The text a field holds as a JSON string, on the line given.
 pub(crate) fn text_of(field: &str, line: usize) -> String {
-    serde_json::from_str(field)
+    atomos_json::from_str(field)
         .unwrap_or_else(|error| panic!("line {line}: {}", atomos_error::said(&error)))
 }

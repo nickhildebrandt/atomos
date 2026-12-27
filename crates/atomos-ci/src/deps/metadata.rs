@@ -259,8 +259,8 @@ pub enum Error {
 /// # Errors
 ///
 /// The bytes are not that answer's form.
-pub fn read(bytes: &[u8]) -> Result<Metadata, serde_json::Error> {
-    serde_json::from_slice(bytes)
+pub fn read(bytes: &[u8]) -> Result<Metadata, atomos_json::Error> {
+    atomos_json::from_slice(bytes)
 }
 
 /// The graph of the project in `directory` -- the workspace, or the fuzz
@@ -297,8 +297,8 @@ pub fn asked(directory: &Path, project: &str, cargo: &Program) -> Result<Metadat
     read(&said.output).map_err(|unread| Error::Malformed {
         project: project.to_owned(),
         fault: format!(
-            "{:?} error at line {}, column {}",
-            unread.classify(),
+            "{} at line {}, column {}",
+            unread.fault(),
             unread.line(),
             unread.column()
         ),

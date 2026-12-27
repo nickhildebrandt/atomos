@@ -38,6 +38,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use tracing::span::{Attributes, Id};
 use tracing::{Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
@@ -163,11 +164,16 @@ impl Timeline {
     /// whether the name could be written.
     pub fn track(&self, title: &str) -> (u64, Result<(), Error>) {
         let track = self.routes.fetch_add(1, Ordering::Relaxed);
-        let named = self.write(&format!(
-            "{{\"args\":{{\"name\":{}}},\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":{},\"tid\":{track}}}",
-            quoted(title),
-            self.process
-        ));
+        let named = self.write(&Event {
+            args: Some(Args::Name { name: title }),
+            cat: None,
+            dur: None,
+            name: "thread_name",
+            ph: "M",
+            pid: self.process,
+            tid: track,
+            ts: None,
+        });
         (track, named)
     }
 
@@ -185,19 +191,20 @@ impl Timeline {
         (since, took): (Instant, Duration),
         outcome: Outcome,
     ) -> Result<(), Error> {
-        let module = timed.module.map_or_else(String::new, |module| {
-            format!("\"module\":{},", quoted(module))
-        });
-        self.write(&format!(
-            "{{\"args\":{{{module}\"outcome\":\"{}\",\"route\":{}}},\"cat\":{},\"dur\":{},\"name\":{},\"ph\":\"X\",\"pid\":{},\"tid\":{track},\"ts\":{}}}",
-            outcome.word(),
-            quoted(route),
-            quoted(timed.phase),
-            micros(took),
-            quoted(name),
-            self.process,
-            self.micros(since)
-        ))
+        self.write(&Event {
+            args: Some(Args::Step {
+                module: timed.module,
+                outcome: outcome.word(),
+                route,
+            }),
+            cat: Some(timed.phase),
+            dur: Some(micros(took)),
+            name,
+            ph: "X",
+            pid: self.process,
+            tid: track,
+            ts: Some(self.micros(since)),
+        })
     }
 
     /// A whole route, `title` on `track`, from `since` until now.
@@ -206,27 +213,31 @@ impl Timeline {
     ///
     /// As [`Self::step`].
     pub fn route(&self, (title, track): (&str, u64), since: Instant) -> Result<(), Error> {
-        self.write(&format!(
-            "{{\"cat\":\"route\",\"dur\":{},\"name\":{},\"ph\":\"X\",\"pid\":{},\"tid\":{track},\"ts\":{}}}",
-            micros(since.elapsed()),
-            quoted(title),
-            self.process,
-            self.micros(since)
-        ))
+        self.write(&Event {
+            args: None,
+            cat: Some("route"),
+            dur: Some(micros(since.elapsed())),
+            name: title,
+            ph: "X",
+            pid: self.process,
+            tid: track,
+            ts: Some(self.micros(since)),
+        })
     }
 
     /// A span that closed: `name`, of `target`, opened at `since`, on this
     /// thread's track.
     fn span(&self, (name, target): (&str, &str), since: Instant) -> Result<(), Error> {
-        self.write(&format!(
-            "{{\"args\":{{\"target\":{}}},\"cat\":\"span\",\"dur\":{},\"name\":{},\"ph\":\"X\",\"pid\":{},\"tid\":{},\"ts\":{}}}",
-            quoted(target),
-            micros(since.elapsed()),
-            quoted(name),
-            self.process,
-            THREAD.with(|track| *track),
-            self.micros(since)
-        ))
+        self.write(&Event {
+            args: Some(Args::Span { target }),
+            cat: Some("span"),
+            dur: Some(micros(since.elapsed())),
+            name,
+            ph: "X",
+            pid: self.process,
+            tid: THREAD.with(|track| *track),
+            ts: Some(self.micros(since)),
+        })
     }
 
     /// `moment` as microseconds since the command began.
@@ -235,14 +246,20 @@ impl Timeline {
     }
 
     /// One event, after a comma where one is before it: what failed, said
-    /// once, the first time.
-    fn write(&self, event: &str) -> Result<(), Error> {
+    /// once, the first time. Nothing is written, and the event not even
+    /// made text, once a write has failed.
+    fn write<E: Serialize>(&self, event: &E) -> Result<(), Error> {
         let mut written = self.file.lock().unwrap_or_else(PoisonError::into_inner);
         if written.broken {
             return Ok(());
         }
-        let line = format!("{}{event}", if written.any { ",\n" } else { "[\n" });
-        match written.file.write_all(line.as_bytes()) {
+        let mut line = Vec::with_capacity(160);
+        line.extend_from_slice(if written.any { b",\n" } else { b"[\n" });
+        // An event of strings and integers alone, which JSON writes always.
+        if let Err(error) = atomos_json::to_writer(&mut line, event) {
+            return Err(Error::Unwritten(std::io::Error::from(error)));
+        }
+        match written.file.write_all(&line) {
             Ok(()) => {
                 written.any = true;
                 Ok(())
@@ -255,33 +272,59 @@ impl Timeline {
     }
 }
 
-/// `text` as a JSON string (RFC 8259, section 7): quoted, the quotation
-/// mark, the reverse solidus and every control character escaped -- by
-/// its short escape where it has one, else as `\u00XX` -- and everything
-/// else as it is, UTF-8. The events' keys are written in their order, so
-/// that a timeline reads byte for byte as one `serde_json` wrote, which
-/// this module's property test holds it to.
-fn quoted(text: &str) -> String {
-    use std::fmt::Write as _;
-    let mut quoted = String::with_capacity(text.len() + 2);
-    quoted.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            '\u{8}' => quoted.push_str("\\b"),
-            '\u{c}' => quoted.push_str("\\f"),
-            '\0'..='\u{1f}' => {
-                let _ = write!(quoted, "\\u{:04x}", u32::from(character));
-            }
-            other => quoted.push(other),
-        }
-    }
-    quoted.push('"');
-    quoted
+/// One event of the Trace Event Format: a complete event (`"ph": "X"`) or
+/// a track's name (`"ph": "M"`). Its members are declared in their names'
+/// order, the order a JSON object's members were written in when an event
+/// was a map, so that the bytes are the same; a member an event has none
+/// of is left out.
+#[derive(Serialize)]
+struct Event<'a> {
+    /// What the event says beside its name and times.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    args: Option<Args<'a>>,
+    /// The phase of the work, what a reader sums by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cat: Option<&'a str>,
+    /// How long it took, in microseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dur: Option<u64>,
+    /// Its name.
+    name: &'a str,
+    /// Its kind: `X` complete, `M` a track's name.
+    ph: &'static str,
+    /// The command's process.
+    pid: u32,
+    /// Its track.
+    tid: u64,
+    /// When it began, in microseconds since the command began.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ts: Option<u64>,
+}
+
+/// An event's `args`, each kind's members in their names' order.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Args<'a> {
+    /// A track's name.
+    Name {
+        /// The route's title.
+        name: &'a str,
+    },
+    /// A step's route and outcome, and the module that does it.
+    Step {
+        /// The module, where one does it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        module: Option<&'a str>,
+        /// `ran`, `cached` or `failed`.
+        outcome: &'a str,
+        /// The route it is a step of.
+        route: &'a str,
+    },
+    /// A span's target, the module that opened it.
+    Span {
+        /// The target.
+        target: &'a str,
+    },
 }
 
 /// `took` in whole microseconds, the format's unit.
@@ -359,25 +402,27 @@ mod tests {
 
     use std::path::Path;
     use std::sync::PoisonError;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Instant;
 
     use proptest::prelude::{any, prop, proptest};
     use tracing_subscriber::layer::SubscriberExt as _;
 
-    use super::Timed;
+    use super::{Outcome, Timed, Timeline};
     use crate::{Ended, Output};
 
     /// The file's events, read as the format's readers read a file whose
     /// closing bracket was left off: with it added.
-    fn events(path: &Path) -> Vec<serde_json::Value> {
+    fn events(path: &Path) -> Vec<atomos_json::Value> {
         let text = std::fs::read_to_string(path).expect("the timeline");
         assert!(text.starts_with("[\n"), "the JSON Array Format: {text:?}");
-        let read: serde_json::Value =
-            serde_json::from_str(&format!("{text}\n]")).expect("a JSON array once closed");
+        let read: atomos_json::Value =
+            atomos_json::from_str(&format!("{text}\n]")).expect("a JSON array once closed");
         read.as_array().expect("an array").clone()
     }
 
     /// The complete events of `events`, by name.
-    fn complete<'a>(events: &'a [serde_json::Value], name: &str) -> Vec<&'a serde_json::Value> {
+    fn complete<'a>(events: &'a [atomos_json::Value], name: &str) -> Vec<&'a atomos_json::Value> {
         events
             .iter()
             .filter(|event| event["ph"] == "X" && event["name"] == name)
@@ -449,7 +494,7 @@ mod tests {
             "the route itself, when it is done: {read:?}"
         );
         assert_eq!(whole[0]["cat"], "route");
-        let end = |event: &serde_json::Value| {
+        let end = |event: &atomos_json::Value| {
             event["ts"].as_u64().expect("ts") + event["dur"].as_u64().expect("dur")
         };
         for step in fetched.iter().chain(&installed).chain(&collected) {
@@ -553,6 +598,100 @@ mod tests {
     }
 
     #[test]
+    fn each_event_is_written_byte_for_byte_its_members_in_their_names_order() {
+        // Technique: example. Oracle: the bytes the map-built events wrote
+        // before an event was a struct (review jsonadopt, finding 8): the
+        // members in their names' order, an absent one left out.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("timeline.json");
+        let began = Instant::now();
+        let timeline = Timeline::create(&path, began).expect("made");
+        let (track, named) = timeline.track("Build \"gw01\"");
+        named.expect("written");
+        // Whatever the step took, written in whole microseconds.
+        let took = began.elapsed();
+        let dur = super::micros(took);
+        for (module, outcome) in [
+            (Some("atomos_cache"), Outcome::Cached),
+            (None, Outcome::Ran),
+        ] {
+            let timed = Timed {
+                phase: "build",
+                module,
+            };
+            timeline
+                .step(
+                    ("Build gw01", track),
+                    ("Pack", timed),
+                    (began, took),
+                    outcome,
+                )
+                .expect("written");
+        }
+        let pid = std::process::id();
+        let text = std::fs::read_to_string(&path).expect("the timeline");
+        assert_eq!(
+            text,
+            format!(
+                "[\n{{\"args\":{{\"name\":\"Build \\\"gw01\\\"\"}},\"name\":\"thread_name\",\"ph\":\"M\",\"pid\":{pid},\"tid\":{track}}}\
+                 ,\n{{\"args\":{{\"module\":\"atomos_cache\",\"outcome\":\"cached\",\"route\":\"Build gw01\"}},\"cat\":\"build\",\"dur\":{dur},\"name\":\"Pack\",\"ph\":\"X\",\"pid\":{pid},\"tid\":{track},\"ts\":0}}\
+                 ,\n{{\"args\":{{\"outcome\":\"ran\",\"route\":\"Build gw01\"}},\"cat\":\"build\",\"dur\":{dur},\"name\":\"Pack\",\"ph\":\"X\",\"pid\":{pid},\"tid\":{track},\"ts\":0}}"
+            )
+        );
+    }
+
+    #[test]
+    fn an_event_that_cannot_be_made_text_is_said_and_nothing_written() {
+        // Technique: fault injection, with an event whose own Serialize
+        // fails. Oracle: §6a, nothing silent -- the event is said as
+        // unwritten, and no half of it reaches the file.
+        struct Refused;
+        impl serde::Serialize for Refused {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("no event"))
+            }
+        }
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("timeline.json");
+        let timeline = Timeline::create(&path, Instant::now()).expect("made");
+        assert!(matches!(
+            timeline.write(&Refused),
+            Err(super::Error::Unwritten(_))
+        ));
+        assert_eq!(std::fs::read(&path).expect("the timeline"), b"");
+    }
+
+    #[test]
+    fn a_broken_timeline_does_not_make_an_event_text() {
+        // Technique: fault injection, with a counting event. Oracle: the
+        // review's finding 8 -- once a write failed, nothing more is tried,
+        // and an event is not even written into text to be thrown away.
+        struct Counted<'a>(&'a AtomicUsize);
+        impl serde::Serialize for Counted<'_> {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                serializer.serialize_unit()
+            }
+        }
+        let timeline = Timeline::create(Path::new("/dev/full"), Instant::now())
+            .expect("the full device opens");
+        let made = AtomicUsize::new(0);
+        assert!(
+            timeline.write(&Counted(&made)).is_err(),
+            "the full device refuses the first event"
+        );
+        assert_eq!(made.load(Ordering::Relaxed), 1);
+        for _ in 0..3 {
+            timeline.write(&Counted(&made)).expect("nothing tried");
+        }
+        assert_eq!(
+            made.load(Ordering::Relaxed),
+            1,
+            "an event after the failure is never made text"
+        );
+    }
+
+    #[test]
     fn a_span_of_atomos_s_own_is_timed_and_another_s_is_not() {
         // Technique: example, with equivalence classes of a span's target
         // and level. Oracle: the timeline's rule -- atomos's own spans at
@@ -575,33 +714,8 @@ mod tests {
         assert!(complete(&read, "quiet").is_empty() && complete(&read, "foreign").is_empty());
     }
 
-    #[test]
-    fn every_character_json_escapes_is_escaped_and_the_rest_kept() {
-        // Technique: partition of characters by how RFC 8259 section 7
-        // writes them -- the two that must be escaped, each control
-        // character with a short escape, one without, and the rest.
-        // Oracle: the RFC's escapes, and serde_json's bytes for the same.
-        let text = "\"\\\n\r\t\u{8}\u{c}\u{1}\u{1f}/\u{7f}\u{e9}";
-        let quoted = super::quoted(text);
-        assert_eq!(
-            quoted,
-            "\"\\\"\\\\\\n\\r\\t\\b\\f\\u0001\\u001f/\u{7f}\u{e9}\""
-        );
-        assert_eq!(quoted, serde_json::to_string(text).expect("a string"));
-    }
-
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Technique: property-based, over any text. Oracle: `serde_json`,
-        /// which wrote the timeline's strings before: the same bytes.
-        #[test]
-        fn any_text_is_quoted_as_serde_json_quotes_it(text in any::<String>()) {
-            assert_eq!(
-                super::quoted(&text),
-                serde_json::to_string(&text).expect("a string")
-            );
-        }
-
         /// Technique: property-based, over steps of any name -- quotes,
         /// backslashes, control characters, any script -- and any way they
         /// end. Oracle: JSON's grammar (the file parses, closed), every
@@ -629,7 +743,7 @@ mod tests {
             }
             drop(route);
             let read = events(&path);
-            let ran: Vec<&serde_json::Value> = read
+            let ran: Vec<&atomos_json::Value> = read
                 .iter()
                 .filter(|event| event["ph"] == "X" && event["cat"] != "route")
                 .collect();
@@ -637,7 +751,7 @@ mod tests {
             let whole: Vec<_> = read.iter().filter(|event| event["cat"] == "route").collect();
             assert_eq!(whole.len(), 1);
             assert_eq!(&whole[0]["name"], "Build \"quoted\"\\route");
-            let end = |event: &serde_json::Value| {
+            let end = |event: &atomos_json::Value| {
                 event["ts"].as_u64().expect("ts") + event["dur"].as_u64().expect("dur")
             };
             let mut before = 0;

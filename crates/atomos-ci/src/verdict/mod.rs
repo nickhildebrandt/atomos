@@ -169,7 +169,7 @@ pub fn starts(run: &Path) -> BTreeMap<String, Recorded> {
             continue;
         };
         for line in text.lines() {
-            if let Ok(start) = serde_json::from_str::<Recorded>(line) {
+            if let Ok(start) = atomos_json::from_str::<Recorded>(line) {
                 starts.insert(start.program.clone(), start);
             }
         }

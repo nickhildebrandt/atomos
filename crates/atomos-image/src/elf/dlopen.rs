@@ -119,26 +119,26 @@ fn entries(description: &[u8]) -> Result<Vec<Dlopen>, Malformed> {
         return Err(Malformed::NotText);
     }
     let text = std::str::from_utf8(&description[..end]).map_err(|_| Malformed::NotText)?;
-    let value: serde_json::Value = serde_json::from_str(text).map_err(|_| Malformed::NotJson)?;
-    let serde_json::Value::Array(entries) = value else {
+    let value: atomos_json::Value = atomos_json::from_str(text).map_err(|_| Malformed::NotJson)?;
+    let atomos_json::Value::Array(entries) = value else {
         return Err(Malformed::NotArray);
     };
     entries.iter().map(entry).collect()
 }
 
 /// One entry of the array.
-fn entry(value: &serde_json::Value) -> Result<Dlopen, Malformed> {
-    let serde_json::Value::Object(fields) = value else {
+fn entry(value: &atomos_json::Value) -> Result<Dlopen, Malformed> {
+    let atomos_json::Value::Object(fields) = value else {
         return Err(Malformed::NotObject);
     };
     let text = |key: &str| match fields.get(key) {
         None => Ok(None),
-        Some(serde_json::Value::String(text)) => Ok(Some(text.clone())),
+        Some(atomos_json::Value::String(text)) => Ok(Some(text.clone())),
         Some(_) => Err(Malformed::NotString),
     };
     let priority = match fields.get("priority") {
         None => Priority::Recommended,
-        Some(serde_json::Value::String(word)) => [
+        Some(atomos_json::Value::String(word)) => [
             Priority::Required,
             Priority::Recommended,
             Priority::Suggested,
@@ -148,7 +148,7 @@ fn entry(value: &serde_json::Value) -> Result<Dlopen, Malformed> {
         .ok_or(Malformed::PriorityUnknown)?,
         Some(_) => return Err(Malformed::PriorityUnknown),
     };
-    let Some(serde_json::Value::Array(listed)) = fields.get("soname") else {
+    let Some(atomos_json::Value::Array(listed)) = fields.get("soname") else {
         return Err(Malformed::NoSoname);
     };
     if listed.is_empty() {
@@ -157,7 +157,7 @@ fn entry(value: &serde_json::Value) -> Result<Dlopen, Malformed> {
     let sonames = listed
         .iter()
         .map(|soname| match soname {
-            serde_json::Value::String(name) if super::a_file_name(name) => Ok(name.clone()),
+            atomos_json::Value::String(name) if super::a_file_name(name) => Ok(name.clone()),
             _ => Err(Malformed::SonameUnnamed),
         })
         .collect::<Result<Vec<String>, Malformed>>()?;

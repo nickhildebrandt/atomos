@@ -415,7 +415,7 @@ mod tests {
                 Dimension::Capabilities
             ]
         );
-        let json = serde_json::to_string(&judgement).expect("json");
+        let json = atomos_json::to_string(&judgement).expect("json");
         assert!(
             json.contains("{\"dimension\":\"memory\",\"bound\":\"recommended\""),
             "{json}"

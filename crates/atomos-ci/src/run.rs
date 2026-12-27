@@ -681,7 +681,8 @@ fn judged(unjudged: Outcome, exit: Exit, asked: bool, slot: &Slot) -> Outcome {
         Exit::Code(0) => std::fs::read_to_string(&slot.verdict)
             .map_err(|error| atomos_error::said(&error))
             .and_then(|text| {
-                serde_json::from_str::<Judgement>(&text).map_err(|error| atomos_error::said(&error))
+                atomos_json::from_str::<Judgement>(&text)
+                    .map_err(|error| atomos_error::said(&error))
             })
             .map_err(|why| {
                 format!(
@@ -945,7 +946,7 @@ fn now() -> f64 {
 
 /// `event` written to the run's `events`, a line of JSON.
 fn written_line(events: &mut File, event: &impl serde::Serialize) -> Result<(), std::io::Error> {
-    let line = serde_json::to_string(event).map_err(std::io::Error::other)?;
+    let line = atomos_json::to_string(event).map_err(std::io::Error::other)?;
     writeln!(events, "{line}")
 }
 
@@ -980,7 +981,7 @@ fn opened(events: &mut File, opening: &crate::partition::Opening) -> Result<(), 
         #[serde(flatten)]
         opening: &'a crate::partition::Opening,
     }
-    let line = serde_json::to_string(&Opened {
+    let line = atomos_json::to_string(&Opened {
         event: "part",
         opening,
     })
@@ -1006,7 +1007,7 @@ fn closed(events: &mut File, root: &Path) -> Result<(), std::io::Error> {
         why: Option<String>,
     }
     let read = crate::partition::index_of(root);
-    let line = serde_json::to_string(&Closed {
+    let line = atomos_json::to_string(&Closed {
         event: "closed",
         index: read.as_ref().ok().map(|(index, _)| index.clone()),
         staged: read.as_ref().ok().map(|(_, staged)| *staged),
@@ -1034,8 +1035,8 @@ fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io:
         ),
     };
     for text in written.lines().filter(|text| !text.is_empty()) {
-        let mut line = match serde_json::from_str(text) {
-            Ok(serde_json::Value::Object(fields))
+        let mut line = match atomos_json::from_str(text) {
+            Ok(atomos_json::Value::Object(fields))
                 if fields
                     .get("event")
                     .is_some_and(|event| event == "divided" || event == "ran") =>
@@ -1043,14 +1044,14 @@ fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io:
                 fields
             }
             _ => {
-                let mut fields = serde_json::Map::new();
+                let mut fields = atomos_json::Map::new();
                 fields.insert("event".to_owned(), "divided".into());
                 fields.insert("text".to_owned(), text.into());
                 fields
             }
         };
         line.insert("job".to_owned(), job.id().into());
-        writeln!(events, "{}", serde_json::Value::Object(line))?;
+        writeln!(events, "{}", atomos_json::Value::Object(line))?;
     }
     Ok(())
 }
@@ -1387,12 +1388,12 @@ mod tests {
         event(&mut events, &job, "ended", Some(&skipped), None).expect("written");
         event(&mut events, &job, "ended", Some(&passed), None).expect("written");
         let written = std::fs::read_to_string(&path).expect("read");
-        let lines: Vec<serde_json::Value> = written
+        let lines: Vec<atomos_json::Value> = written
             .lines()
-            .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+            .map(|line| atomos_json::from_str(line).expect("a line of JSON"))
             .collect();
         assert_eq!(lines[0]["outcome"], "skipped");
-        assert_eq!(lines[0]["skips"], serde_json::json!(["no vale", "no dot"]));
+        assert_eq!(lines[0]["skips"], atomos_json::json!(["no vale", "no dot"]));
         assert_eq!(lines[1]["outcome"], "passed");
         assert!(lines[1].get("skips").is_none(), "{written}");
     }
@@ -1410,9 +1411,9 @@ mod tests {
         std::fs::create_dir(&division).expect("made");
         divided(&mut events, &job, &division).expect("said");
         let written = std::fs::read_to_string(&path).expect("read");
-        let lines: Vec<serde_json::Value> = written
+        let lines: Vec<atomos_json::Value> = written
             .lines()
-            .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+            .map(|line| atomos_json::from_str(line).expect("a line of JSON"))
             .collect();
         assert_eq!(lines.len(), 1, "{written}");
         assert_eq!(lines[0]["event"], "divided");
@@ -1445,9 +1446,9 @@ mod tests {
         .expect("written");
         divided(&mut events, &effect_job(), &division).expect("said");
         let written = std::fs::read_to_string(&path).expect("read");
-        let lines: Vec<serde_json::Value> = written
+        let lines: Vec<atomos_json::Value> = written
             .lines()
-            .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+            .map(|line| atomos_json::from_str(line).expect("a line of JSON"))
             .collect();
         assert_eq!(
             lines
@@ -1462,8 +1463,8 @@ mod tests {
             ]
             .map(|event| (event, Some("effect/legacy")))
         );
-        assert_eq!(lines[0]["parts"], serde_json::json!([["a"]]));
-        assert_eq!(lines[1]["ran"], serde_json::json!(["a"]));
+        assert_eq!(lines[0]["parts"], atomos_json::json!([["a"]]));
+        assert_eq!(lines[1]["ran"], atomos_json::json!(["a"]));
         assert_eq!(lines[2]["text"], "{\"target\":\"t/q\"}");
         assert_eq!(lines[3]["text"], "garbled");
     }
@@ -1480,7 +1481,7 @@ mod tests {
         // directory lies.
         closed(&mut events, &directory.path().join("gone")).expect("said");
         let written = std::fs::read_to_string(&path).expect("read");
-        let line: serde_json::Value = serde_json::from_str(written.trim()).expect("JSON");
+        let line: atomos_json::Value = atomos_json::from_str(written.trim()).expect("JSON");
         assert_eq!(line["event"], "closed");
         assert!(line.get("index").is_none(), "{written}");
         assert!(line.get("staged").is_none(), "{written}");

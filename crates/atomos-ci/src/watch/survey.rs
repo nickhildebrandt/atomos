@@ -589,7 +589,7 @@ fn packaged_from(files: &Files) -> Option<(String, String)> {
     struct Git {
         sha1: String,
     }
-    let info: Info = serde_json::from_slice(&files.get(".cargo_vcs_info.json")?.bytes).ok()?;
+    let info: Info = atomos_json::from_slice(&files.get(".cargo_vcs_info.json")?.bytes).ok()?;
     is_commit(&info.git.sha1).then_some((info.git.sha1, info.path_in_vcs))
 }
 

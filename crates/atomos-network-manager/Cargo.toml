@@ -47,6 +47,7 @@ atomos-dbus = { workspace = true }
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
+atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
@@ -83,7 +84,6 @@ netlink-packet-route = { workspace = true }
 # The model's objects, as the interface carries them and the
 # file-descriptor store keeps them (decision 0136).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

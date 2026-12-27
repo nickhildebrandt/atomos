@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The JSON every object of the protocol travels in (RFC 8555 section 7,
-//! RFC 8259), read by `serde_json` as atomos reads JSON everywhere, and a
+//! RFC 8259), read by `atomos-json` as atomos reads JSON everywhere, and a
 //! refusal that names its place: the line and the column, in characters
 //! (C-REFUSALS-1).
 
-use atomos_yaml::{Lines, Location};
+use atomos_text_location::{Lines, Location};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -17,7 +17,7 @@ pub struct Malformed {
     pub what: &'static str,
     /// Where the reader stood when it refused.
     pub at: Location,
-    /// What `serde_json` found there, in its words without its place.
+    /// What `atomos-json` found there, in its words without its place.
     pub why: String,
 }
 
@@ -27,7 +27,7 @@ pub struct Malformed {
 ///
 /// [`Malformed`], where it is no JSON or not that object's.
 pub fn read<T: DeserializeOwned>(what: &'static str, text: &str) -> Result<T, Malformed> {
-    serde_json::from_str(text).map_err(|error| refusal(what, text, &error))
+    atomos_json::from_str(text).map_err(|error| refusal(what, &error))
 }
 
 /// `bytes`, which must be UTF-8 (RFC 8259 section 8.1), read as [`read`]
@@ -56,15 +56,15 @@ pub fn read_bytes<T: DeserializeOwned>(what: &'static str, bytes: &[u8]) -> Resu
 /// declares them.
 #[must_use]
 pub fn write<T: Serialize>(value: &T) -> Vec<u8> {
-    // serde_json refuses to write only a map whose keys are no strings and a
+    // atomos-json refuses to write only a map whose keys are no strings and a
     // value whose own `Serialize` fails: every type written here is a struct
     // of strings, numbers, booleans, lists and maps keyed by strings, with
     // serde's derived `Serialize` alone, so nothing is ever refused.
-    serde_json::to_vec(value).unwrap_or_default()
+    atomos_json::to_vec(value).unwrap_or_default()
 }
 
-/// The refusal of `text` that `serde_json`'s `error` says, at its place.
-fn refusal(what: &'static str, text: &str, error: &serde_json::Error) -> Malformed {
+/// The refusal of `text` that `atomos-json`'s `error` says, at its place.
+fn refusal(what: &'static str, error: &atomos_json::Error) -> Malformed {
     let said = error.to_string();
     let why = match said.rfind(" at line ") {
         Some(end) => said.get(..end).unwrap_or(&said).to_owned(),
@@ -72,20 +72,9 @@ fn refusal(what: &'static str, text: &str, error: &serde_json::Error) -> Malform
     };
     Malformed {
         what,
-        at: place(text, error.line(), error.column()),
+        at: error.location(),
         why,
     }
-}
-
-/// The place of `serde_json`'s `line` and `column`, both counted from one,
-/// the column in bytes, as a [`Location`] counts it: in characters.
-fn place(text: &str, line: usize, column: usize) -> Location {
-    let start: usize = text
-        .split_inclusive('\n')
-        .take(line.saturating_sub(1))
-        .map(str::len)
-        .sum();
-    Lines::of(text).location(start + column.saturating_sub(1))
 }
 
 #[cfg(test)]
@@ -106,7 +95,7 @@ mod tests {
             "a map, at line 2, column 12: invalid value: integer `300`, expected u8"
         );
         let ended = read::<BTreeMap<String, u8>>("a map", "{").expect_err("unended");
-        // serde_json stands at the last character it read.
+        // atomos-json stands at the last character it read.
         assert_eq!((ended.at.line(), ended.at.column()), (1, 1));
         assert_eq!(ended.why, "EOF while parsing an object");
         // A carriage return alone ends a line, as an editor shows it.
@@ -121,7 +110,7 @@ mod tests {
             read_bytes::<String>("a text", b"\"ab\xff\""),
             Err(Malformed {
                 what: "a text",
-                at: atomos_yaml::Location::new(1, 4, 3),
+                at: atomos_text_location::Location::new(1, 4, 3),
                 why: "a byte that is not UTF-8".to_owned(),
             })
         );

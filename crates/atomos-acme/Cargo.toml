@@ -24,15 +24,15 @@ atomos-cryptography = { workspace = true }
 # A refusal said with every cause under it, as a problem's detail (§5d
 # rule 39).
 atomos-error = { workspace = true }
-# The place a refusal of a JSON body names, in the one place type every
-# reader of a text format names (C-REFUSALS-1).
-atomos-yaml = { workspace = true }
+atomos-json = { workspace = true }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # The instants an order, an authorization and a renewal window are bounded
 # by, written as RFC 3339 writes them.
 jiff = { workspace = true }
 # The JSON objects of RFC 8555, as atomos reads JSON everywhere.
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 # A refusal, an error of the crate's own.
 thiserror = { workspace = true }
 

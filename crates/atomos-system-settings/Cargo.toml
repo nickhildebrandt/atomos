@@ -49,6 +49,8 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# A Varlink call's parameters, a JSON object.
+atomos-json = { workspace = true }
 # The services' interfaces and sockets, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
@@ -79,8 +81,6 @@ gio = { workspace = true }
 gio-unix = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
-# A Varlink call's parameters, a JSON object.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

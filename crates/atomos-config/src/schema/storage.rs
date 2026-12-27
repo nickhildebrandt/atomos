@@ -111,7 +111,7 @@ pub struct HoldsWritten {
 /// writes it ([`HoldsWritten`]).
 pub(crate) fn lay_out_holds(source: &str, pools: &mut [Pool]) {
     let events = atomos_yaml::events::read(source).unwrap_or_default();
-    let lines = atomos_yaml::Lines::of(source);
+    let lines = atomos_text_location::Lines::of(source);
     for pool in pools {
         pool.holds_written = pool
             .holds
@@ -125,8 +125,8 @@ pub(crate) fn lay_out_holds(source: &str, pools: &mut [Pool]) {
 fn holds_written(
     source: &str,
     (lines, events): (
-        &atomos_yaml::Lines<'_>,
-        &[(atomos_yaml::events::Event<'_>, atomos_yaml::Span)],
+        &atomos_text_location::Lines<'_>,
+        &[(atomos_yaml::events::Event<'_>, atomos_text_location::Span)],
     ),
     offset: usize,
 ) -> Option<HoldsWritten> {
@@ -1087,7 +1087,7 @@ impl super::Config {
 /// tells a default apart from something the file actually says — and why a
 /// failure derived from a default says so instead of pointing at a line.
 fn default_mirrored() -> Spanned<bool> {
-    Spanned::new(true, atomos_yaml::Location::UNKNOWN)
+    Spanned::new(true, atomos_text_location::Location::UNKNOWN)
 }
 
 /// Paths the image owns, with everything inside them. The root filesystem is

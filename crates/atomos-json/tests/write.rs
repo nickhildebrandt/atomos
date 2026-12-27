@@ -1,0 +1,935 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the writer writes: every kind of value serde hands a serializer,
+//! written compactly and indented, directly and by way of a `Value`, as
+//! exactly the text JSON's grammar (RFC 8259) and `serde_json` 1.0.157 give
+//! it; a map's keys written as strings or refused; floats written as the
+//! shortest text that reads back as the same float; and a `Value` shown by
+//! `Display` as the writer writes it.
+//!
+//! Ported from `serde_json` 1.0.157's `tests/test.rs`, each upstream test one
+//! test here named for what it holds; `ATTRIBUTION.md` lists which. Tests
+//! upstream wrote with `serde_bytes` write their bytes through serde's own
+//! `serialize_bytes` instead. Technique: example-based tests at each kind's
+//! boundaries -- the extreme integers, the floats nearest the limits, every
+//! escaped character, empty and nested collections. Oracle: the texts
+//! upstream's tests assert, which RFC 8259 and the shortest round-trip
+//! float text define.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use atomos_json::{Value, json, to_string, to_string_pretty, to_value, to_vec};
+use serde::ser::{SerializeMap, SerializeSeq};
+use serde::{Deserialize, Serialize, Serializer};
+
+use common::{
+    Animal, encodes_as, json_str, pretty_encodes_as, pretty_str, pretty_str_impl, reads_as,
+    refuses_with, treemap,
+};
+
+/// Writing the unit gives `null`, compact and indented.
+#[test]
+fn the_unit_is_written_as_null() {
+    let cases = &[((), "null")];
+    encodes_as(cases);
+    pretty_encodes_as(cases);
+}
+
+/// Writing an unsigned integer gives its decimal digits, up to `u64::MAX`.
+#[test]
+fn an_unsigned_integer_is_written_as_its_digits() {
+    let largest = u64::MAX.to_string();
+    let cases = &[(3_u64, "3"), (u64::MAX, largest.as_str())];
+    encodes_as(cases);
+    pretty_encodes_as(cases);
+}
+
+/// Writing a signed integer gives its sign and digits, down to `i64::MIN`.
+#[test]
+fn a_signed_integer_is_written_with_its_sign() {
+    let least = i64::MIN.to_string();
+    let cases = &[
+        (3_i64, "3"),
+        (-2_i64, "-2"),
+        (-1234_i64, "-1234"),
+        (i64::MIN, least.as_str()),
+    ];
+    encodes_as(cases);
+    pretty_encodes_as(cases);
+}
+
+/// Writing a float gives the shortest text that reads back as it, with a
+/// fraction or an exponent so that it reads as a float again.
+#[test]
+fn a_float_is_written_as_its_shortest_round_trip_text() {
+    let cases = &[
+        (3.0, "3.0"),
+        (3.1, "3.1"),
+        (-1.5, "-1.5"),
+        (0.5, "0.5"),
+        (f64::MIN, "-1.7976931348623157e+308"),
+        (f64::MAX, "1.7976931348623157e+308"),
+        (f64::EPSILON, "2.220446049250313e-16"),
+    ];
+    encodes_as(cases);
+    pretty_encodes_as(cases);
+}
+
+/// Converting a NaN or an infinity of either width and sign to a `Value`
+/// gives `null`, which JSON has in their place.
+#[test]
+fn a_float_that_is_not_finite_converts_to_null() {
+    for value in [
+        to_value(f64::NAN.copysign(1.0)),
+        to_value(f64::NAN.copysign(-1.0)),
+        to_value(f64::INFINITY),
+        to_value(f64::NEG_INFINITY),
+        to_value(f32::NAN.copysign(1.0)),
+        to_value(f32::NAN.copysign(-1.0)),
+        to_value(f32::INFINITY),
+        to_value(f32::NEG_INFINITY),
+    ] {
+        assert!(value.unwrap().is_null());
+    }
+}
+
+/// Writing a string gives it between quotation marks.
+#[test]
+fn a_string_is_written_between_quotation_marks() {
+    let cases = &[("", "\"\""), ("foo", "\"foo\"")];
+    encodes_as(cases);
+    pretty_encodes_as(cases);
+}
+
+/// Writing a boolean gives `true` or `false`.
+#[test]
+fn a_boolean_is_written_as_its_literal() {
+    let cases = &[(true, "true"), (false, "false")];
+    encodes_as(cases);
+    pretty_encodes_as(cases);
+}
+
+/// Writing a character gives a string of it, each character JSON escapes
+/// written by its short escape or its `\u` escape in lower case, and the
+/// solidus and a letter beyond ASCII as themselves.
+#[test]
+fn a_character_is_written_as_a_string_escaped_where_json_asks() {
+    let cases = &[
+        ('n', "\"n\""),
+        ('"', "\"\\\"\""),
+        ('\\', "\"\\\\\""),
+        ('/', "\"/\""),
+        ('\x08', "\"\\b\""),
+        ('\x0C', "\"\\f\""),
+        ('\n', "\"\\n\""),
+        ('\r', "\"\\r\""),
+        ('\t', "\"\\t\""),
+        ('\x0B', "\"\\u000b\""),
+        ('\u{3A3}', "\"\u{3A3}\""),
+    ];
+    encodes_as(cases);
+    pretty_encodes_as(cases);
+}
+
+/// Writing a sequence gives its elements in brackets, compactly without
+/// spaces, indented one element a line two spaces deeper a level, an empty
+/// one as `[]` either way.
+#[test]
+fn a_sequence_is_written_in_brackets_compact_and_indented() {
+    encodes_as(&[
+        (vec![], "[]"),
+        (vec![true], "[true]"),
+        (vec![true, false], "[true,false]"),
+    ]);
+    encodes_as(&[
+        (vec![vec![], vec![], vec![]], "[[],[],[]]"),
+        (vec![vec![1, 2, 3], vec![], vec![]], "[[1,2,3],[],[]]"),
+        (vec![vec![], vec![1, 2, 3], vec![]], "[[],[1,2,3],[]]"),
+        (vec![vec![], vec![], vec![1, 2, 3]], "[[],[],[1,2,3]]"),
+    ]);
+    pretty_encodes_as(&[
+        (vec![vec![], vec![], vec![]], pretty_str!([[], [], []])),
+        (
+            vec![vec![1, 2, 3], vec![], vec![]],
+            pretty_str!([[1, 2, 3], [], []]),
+        ),
+        (
+            vec![vec![], vec![1, 2, 3], vec![]],
+            pretty_str!([[], [1, 2, 3], []]),
+        ),
+        (
+            vec![vec![], vec![], vec![1, 2, 3]],
+            pretty_str!([[], [], [1, 2, 3]]),
+        ),
+    ]);
+    pretty_encodes_as(&[
+        (vec![], "[]"),
+        (vec![true], pretty_str!([true])),
+        (vec![true, false], pretty_str!([true, false])),
+    ]);
+
+    let mixed = json!([false, null, ["foo\nbar", 3.5]]);
+    encodes_as(&[(mixed.clone(), json_str!([false, null, ["foo\nbar", 3.5]]))]);
+    pretty_encodes_as(&[(mixed, pretty_str!([false, null, ["foo\nbar", 3.5]]))]);
+}
+
+/// Writing a map gives its members in braces in the map's order, a key and
+/// its value parted by a colon, compactly without spaces and indented a
+/// member a line; an empty map as `{}` either way.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "upstream's one test of maps, its texts written out in full"
+)]
+fn a_map_is_written_in_braces_compact_and_indented() {
+    encodes_as(&[
+        (treemap!(), "{}"),
+        (treemap!("a".to_owned() => true), "{\"a\":true}"),
+        (
+            treemap!(
+                "a".to_owned() => true,
+                "b".to_owned() => false,
+            ),
+            "{\"a\":true,\"b\":false}",
+        ),
+    ]);
+
+    encodes_as(&[
+        (
+            treemap![
+                "a".to_owned() => treemap![],
+                "b".to_owned() => treemap![],
+                "c".to_owned() => treemap![],
+            ],
+            "{\"a\":{},\"b\":{},\"c\":{}}",
+        ),
+        (
+            treemap![
+                "a".to_owned() => treemap![
+                    "a".to_owned() => treemap!["a" => vec![1,2,3]],
+                    "b".to_owned() => treemap![],
+                    "c".to_owned() => treemap![],
+                ],
+                "b".to_owned() => treemap![],
+                "c".to_owned() => treemap![],
+            ],
+            "{\"a\":{\"a\":{\"a\":[1,2,3]},\"b\":{},\"c\":{}},\"b\":{},\"c\":{}}",
+        ),
+        (
+            treemap![
+                "a".to_owned() => treemap![],
+                "b".to_owned() => treemap![
+                    "a".to_owned() => treemap!["a" => vec![1,2,3]],
+                    "b".to_owned() => treemap![],
+                    "c".to_owned() => treemap![],
+                ],
+                "c".to_owned() => treemap![],
+            ],
+            "{\"a\":{},\"b\":{\"a\":{\"a\":[1,2,3]},\"b\":{},\"c\":{}},\"c\":{}}",
+        ),
+        (
+            treemap![
+                "a".to_owned() => treemap![],
+                "b".to_owned() => treemap![],
+                "c".to_owned() => treemap![
+                    "a".to_owned() => treemap!["a" => vec![1,2,3]],
+                    "b".to_owned() => treemap![],
+                    "c".to_owned() => treemap![],
+                ],
+            ],
+            "{\"a\":{},\"b\":{},\"c\":{\"a\":{\"a\":[1,2,3]},\"b\":{},\"c\":{}}}",
+        ),
+    ]);
+
+    encodes_as(&[(treemap!['c' => ()], "{\"c\":null}")]);
+
+    pretty_encodes_as(&[
+        (
+            treemap![
+                "a".to_owned() => treemap![],
+                "b".to_owned() => treemap![],
+                "c".to_owned() => treemap![],
+            ],
+            pretty_str!({
+                "a": {},
+                "b": {},
+                "c": {}
+            }),
+        ),
+        (
+            treemap![
+                "a".to_owned() => treemap![
+                    "a".to_owned() => treemap!["a" => vec![1,2,3]],
+                    "b".to_owned() => treemap![],
+                    "c".to_owned() => treemap![],
+                ],
+                "b".to_owned() => treemap![],
+                "c".to_owned() => treemap![],
+            ],
+            pretty_str!({
+                "a": {
+                    "a": {
+                        "a": [
+                            1,
+                            2,
+                            3
+                        ]
+                    },
+                    "b": {},
+                    "c": {}
+                },
+                "b": {},
+                "c": {}
+            }),
+        ),
+        (
+            treemap![
+                "a".to_owned() => treemap![],
+                "b".to_owned() => treemap![
+                    "a".to_owned() => treemap!["a" => vec![1,2,3]],
+                    "b".to_owned() => treemap![],
+                    "c".to_owned() => treemap![],
+                ],
+                "c".to_owned() => treemap![],
+            ],
+            pretty_str!({
+                "a": {},
+                "b": {
+                    "a": {
+                        "a": [
+                            1,
+                            2,
+                            3
+                        ]
+                    },
+                    "b": {},
+                    "c": {}
+                },
+                "c": {}
+            }),
+        ),
+        (
+            treemap![
+                "a".to_owned() => treemap![],
+                "b".to_owned() => treemap![],
+                "c".to_owned() => treemap![
+                    "a".to_owned() => treemap!["a" => vec![1,2,3]],
+                    "b".to_owned() => treemap![],
+                    "c".to_owned() => treemap![],
+                ],
+            ],
+            pretty_str!({
+                "a": {},
+                "b": {},
+                "c": {
+                    "a": {
+                        "a": [
+                            1,
+                            2,
+                            3
+                        ]
+                    },
+                    "b": {},
+                    "c": {}
+                }
+            }),
+        ),
+    ]);
+
+    pretty_encodes_as(&[
+        (treemap!(), "{}"),
+        (
+            treemap!("a".to_owned() => true),
+            pretty_str!({
+                "a": true
+            }),
+        ),
+        (
+            treemap!(
+                "a".to_owned() => true,
+                "b".to_owned() => false,
+            ),
+            pretty_str!( {
+                "a": true,
+                "b": false
+            }),
+        ),
+    ]);
+
+    let complex = json!({
+        "b": [
+            {"c": "\x0c\x1f\r"},
+            {"d": ""}
+        ]
+    });
+    encodes_as(&[(
+        complex.clone(),
+        json_str!({
+            "b": [
+                {
+                    "c": (r#""\f\u001f\r""#)
+                },
+                {
+                    "d": ""
+                }
+            ]
+        }),
+    )]);
+    pretty_encodes_as(&[(
+        complex,
+        pretty_str!({
+            "b": [
+                {
+                    "c": (r#""\f\u001f\r""#)
+                },
+                {
+                    "d": ""
+                }
+            ]
+        }),
+    )]);
+}
+
+/// Writing a tuple gives an array of its elements, nested tuples nested
+/// arrays.
+#[test]
+fn a_tuple_is_written_as_an_array() {
+    encodes_as(&[((5,), "[5]")]);
+    pretty_encodes_as(&[((5,), pretty_str!([5]))]);
+    encodes_as(&[((5, (6, "abc")), "[5,[6,\"abc\"]]")]);
+    pretty_encodes_as(&[((5, (6, "abc")), pretty_str!([5, [6, "abc"]]))]);
+}
+
+/// Writing an enum gives a unit variant as its name and any other as an
+/// object of one member, its name, whose value is the variant's contents.
+#[test]
+fn an_enum_variant_is_written_as_its_name_or_a_member_named_so() {
+    encodes_as(&[
+        (Animal::Dog, "\"Dog\""),
+        (
+            Animal::Frog("Henry".to_owned(), vec![]),
+            "{\"Frog\":[\"Henry\",[]]}",
+        ),
+        (
+            Animal::Frog("Henry".to_owned(), vec![349]),
+            "{\"Frog\":[\"Henry\",[349]]}",
+        ),
+        (
+            Animal::Frog("Henry".to_owned(), vec![349, 102]),
+            "{\"Frog\":[\"Henry\",[349,102]]}",
+        ),
+        (
+            Animal::Cat {
+                age: 5,
+                name: "Kate".to_owned(),
+            },
+            "{\"Cat\":{\"age\":5,\"name\":\"Kate\"}}",
+        ),
+        (
+            Animal::AntHive(vec!["Bob".to_owned(), "Stuart".to_owned()]),
+            "{\"AntHive\":[\"Bob\",\"Stuart\"]}",
+        ),
+    ]);
+
+    pretty_encodes_as(&[
+        (Animal::Dog, "\"Dog\""),
+        (
+            Animal::Frog("Henry".to_owned(), vec![]),
+            pretty_str!({
+                "Frog": [
+                    "Henry",
+                    []
+                ]
+            }),
+        ),
+        (
+            Animal::Frog("Henry".to_owned(), vec![349]),
+            pretty_str!({
+                "Frog": [
+                    "Henry",
+                    [
+                        349
+                    ]
+                ]
+            }),
+        ),
+        (
+            Animal::Frog("Henry".to_owned(), vec![349, 102]),
+            pretty_str!({
+                "Frog": [
+                    "Henry",
+                    [
+                      349,
+                      102
+                    ]
+                ]
+            }),
+        ),
+    ]);
+}
+
+/// Writing an option gives `null` for none and its contents for some.
+#[test]
+fn an_option_is_written_as_null_or_its_contents() {
+    encodes_as(&[(None, "null"), (Some("jodhpurs"), "\"jodhpurs\"")]);
+    encodes_as(&[
+        (None, "null"),
+        (Some(vec!["foo", "bar"]), "[\"foo\",\"bar\"]"),
+    ]);
+    pretty_encodes_as(&[(None, "null"), (Some("jodhpurs"), "\"jodhpurs\"")]);
+    pretty_encodes_as(&[
+        (None, "null"),
+        (Some(vec!["foo", "bar"]), pretty_str!(["foo", "bar"])),
+    ]);
+}
+
+/// Writing a newtype struct gives its one field, also where the field's
+/// `Value` is inside another map.
+#[test]
+fn a_newtype_struct_is_written_as_its_field() {
+    /// A newtype around a map.
+    #[derive(Debug, PartialEq, Serialize)]
+    struct Newtype(BTreeMap<String, i32>);
+
+    let inner = Newtype(treemap!(String::from("inner") => 123));
+    let outer = treemap!(String::from("outer") => to_value(&inner).unwrap());
+    encodes_as(&[(inner, r#"{"inner":123}"#)]);
+    encodes_as(&[(outer, r#"{"outer":{"inner":123}}"#)]);
+}
+
+/// A sequence whose length is not said beforehand.
+#[derive(Debug, Clone, PartialEq)]
+struct Unsized<T>(Vec<T>);
+
+impl<T: Serialize> Serialize for Unsized<T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut sequence = serializer.serialize_seq(None)?;
+        for element in &self.0 {
+            sequence.serialize_element(element)?;
+        }
+        sequence.end()
+    }
+}
+
+/// A map whose length is not said beforehand.
+#[derive(Debug, Clone, PartialEq)]
+struct UnsizedMap<K, V>(BTreeMap<K, V>);
+
+impl<K: Serialize + Ord, V: Serialize> Serialize for UnsizedMap<K, V> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        for (key, value) in &self.0 {
+            map.serialize_entry(key, value)?;
+        }
+        map.end()
+    }
+}
+
+/// Writing a sequence that does not say its length gives the same text as
+/// one that does, empty ones nested.
+#[test]
+fn a_sequence_without_its_length_is_written_alike() {
+    let nested: Unsized<Unsized<u32>> = Unsized(vec![Unsized(Vec::new()), Unsized(Vec::new())]);
+    encodes_as(&[(nested.clone(), "[[],[]]")]);
+    assert_eq!(to_string_pretty(&nested).unwrap(), pretty_str!([[], []]));
+}
+
+/// Writing a map that does not say its length gives the same text as one
+/// that does, empty ones nested.
+#[test]
+fn a_map_without_its_length_is_written_alike() {
+    let nested: UnsizedMap<_, UnsizedMap<u32, u32>> = UnsizedMap(treemap!(
+        "a" => UnsizedMap(BTreeMap::new()),
+        "b" => UnsizedMap(BTreeMap::new()),
+    ));
+    encodes_as(&[(nested.clone(), "{\"a\":{},\"b\":{}}")]);
+    assert_eq!(
+        to_string_pretty(&nested).unwrap(),
+        pretty_str!({
+            "a": {},
+            "b": {}
+        })
+    );
+}
+
+/// Writing a map whose keys are options is refused: a key must be a
+/// string.
+#[test]
+fn a_map_keyed_by_an_option_is_refused() {
+    let map = treemap!(
+        Some("a") => 2,
+        Some("b") => 4,
+        None => 6,
+    );
+    assert_eq!(
+        to_vec(&map).unwrap_err().to_string(),
+        "key must be a string"
+    );
+}
+
+/// Bytes, as serde's `serialize_bytes` hands them (what upstream wrote
+/// with `serde_bytes`).
+struct Bytes<'a>(&'a [u8]);
+
+impl Serialize for Bytes<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_bytes(self.0)
+    }
+}
+
+/// Writing bytes gives an array of their numbers, empty or not.
+#[test]
+fn bytes_are_written_as_an_array_of_numbers() {
+    assert_eq!(to_string(&Bytes(&[])).unwrap(), "[]");
+    assert_eq!(to_string(&Bytes(&[1, 2, 3])).unwrap(), "[1,2,3]");
+    assert_eq!(
+        to_string_pretty(&Bytes(&[1, 2])).unwrap(),
+        pretty_str!([1, 2])
+    );
+    assert_eq!(to_value(Bytes(&[7])).unwrap(), json!([7]));
+}
+
+/// A map keyed by integers is written with each key a string of its
+/// digits, and read back; a key that is no number in quotes is refused, a
+/// space inside the quotes too.
+#[test]
+#[expect(
+    clippy::zero_sized_map_values,
+    reason = "upstream's maps of unit values: the key is what is read and written"
+)]
+fn an_integer_key_is_written_and_read_as_a_string_of_its_digits() {
+    let map = treemap!(
+        1 => 2,
+        -1 => 6,
+    );
+    let text = r#"{"-1":6,"1":2}"#;
+    encodes_as(&[(&map, text)]);
+    reads_as(vec![(text, map)]);
+
+    refuses_with::<BTreeMap<i32, ()>>(&[
+        (
+            r#"{"x":null}"#,
+            "invalid value: expected key to be a number in quotes at line 1 column 2",
+        ),
+        (
+            r#"{" 123":null}"#,
+            "invalid value: expected key to be a number in quotes at line 1 column 2",
+        ),
+        (r#"{"123 ":null}"#, "expected `\"` at line 1 column 6"),
+    ]);
+
+    for key in [" 123", "123 "] {
+        let refused = atomos_json::from_value::<BTreeMap<i32, ()>>(json!({ key: null }));
+        assert_eq!(
+            refused.unwrap_err().to_string(),
+            "invalid value: expected key to be a number in quotes",
+        );
+    }
+}
+
+/// A map keyed by a 128-bit integer beyond 64 bits is written with the key
+/// its digits, and read back.
+#[test]
+#[expect(
+    clippy::zero_sized_map_values,
+    reason = "upstream's maps of unit values: the key is what is read and written"
+)]
+fn a_128_bit_integer_key_is_written_and_read_whole() {
+    let map = treemap! {
+        100_000_000_000_000_000_000_000_000_000_000_000_000_u128 => (),
+    };
+    let text = r#"{"100000000000000000000000000000000000000":null}"#;
+    assert_eq!(to_string(&map).unwrap(), text);
+    assert_eq!(
+        atomos_json::from_str::<BTreeMap<u128, ()>>(text).unwrap(),
+        map
+    );
+}
+
+/// A key that writes itself as an `f32`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Float;
+
+impl Serialize for Float {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f32(1.23)
+    }
+}
+
+impl<'de> Deserialize<'de> for Float {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        f32::deserialize(deserializer).map(|_| Float)
+    }
+}
+
+/// A map keyed by a float is written with the key a string of its shortest
+/// text, and read back; a key that is no number is refused.
+#[test]
+#[expect(
+    clippy::zero_sized_map_values,
+    reason = "upstream's maps of unit values: the key is what is read and written"
+)]
+fn a_float_key_is_written_and_read_as_a_string_of_its_text() {
+    let map = treemap!(Float => "x".to_owned());
+    let text = r#"{"1.23":"x"}"#;
+    encodes_as(&[(&map, text)]);
+    reads_as(vec![(text, map)]);
+    refuses_with::<BTreeMap<Float, ()>>(&[(
+        r#"{"x": null}"#,
+        "invalid value: expected key to be a number in quotes at line 1 column 2",
+    )]);
+}
+
+/// A key that writes itself as the `f32` of its bits.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct F32Bits(u32);
+
+impl Serialize for F32Bits {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f32(f32::from_bits(self.0))
+    }
+}
+
+/// A key that writes itself as the `f64` of its bits.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct F64Bits(u64);
+
+impl Serialize for F64Bits {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_f64(f64::from_bits(self.0))
+    }
+}
+
+/// A map keyed by an `f32` that is not finite is refused, written and
+/// converted.
+#[test]
+fn an_f32_key_that_is_not_finite_is_refused() {
+    for float in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+        let map = treemap!(F32Bits(float.to_bits()) => "x".to_owned());
+        assert_eq!(
+            to_string(&map).unwrap_err().to_string(),
+            "float key must be finite (got NaN or +/-inf)"
+        );
+        assert!(to_value(map).is_err());
+    }
+}
+
+/// A map keyed by an `f64` that is not finite is refused, written and
+/// converted.
+#[test]
+fn an_f64_key_that_is_not_finite_is_refused() {
+    for float in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        let map = treemap!(F64Bits(float.to_bits()) => "x".to_owned());
+        assert_eq!(
+            to_string(&map).unwrap_err().to_string(),
+            "float key must be finite (got NaN or +/-inf)"
+        );
+        assert!(to_value(map).is_err());
+    }
+}
+
+/// A map keyed by booleans is written with each key `"true"` or `"false"`,
+/// and read back.
+#[test]
+fn a_boolean_key_is_written_and_read_as_a_string() {
+    let map = treemap!(false => 0, true => 1);
+    let text = r#"{"false":0,"true":1}"#;
+    encodes_as(&[(&map, text)]);
+    reads_as(vec![(text, map)]);
+}
+
+/// A map keyed by unit variants or by newtypes of strings is written with
+/// each key the string it stands for, and read back.
+#[test]
+#[expect(
+    clippy::items_after_statements,
+    reason = "each type is declared beside the cases that use it, as upstream does"
+)]
+fn a_key_that_is_a_string_in_effect_is_written_as_one() {
+    /// Unit variants.
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+    enum Enum {
+        /// The first.
+        One,
+        /// The second.
+        Two,
+    }
+    let map = treemap! {
+        Enum::One => 1,
+        Enum::Two => 2,
+    };
+    let text = r#"{"One":1,"Two":2}"#;
+    encodes_as(&[(&map, text)]);
+    reads_as(vec![(text, map)]);
+
+    /// A newtype of a string.
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+    struct Wrapper(String);
+    let map = treemap! {
+        Wrapper("zero".to_owned()) => 0,
+        Wrapper("one".to_owned()) => 1,
+    };
+    let text = r#"{"one":1,"zero":0}"#;
+    encodes_as(&[(&map, text)]);
+    reads_as(vec![(text, map)]);
+}
+
+/// A 128-bit integer is written as its digits and read back at both of its
+/// extremes; one beyond either is refused as out of range.
+#[test]
+fn a_128_bit_integer_is_written_and_read_to_its_extremes() {
+    for integer in [i128::MIN, -1, 0, 1, i128::MAX] {
+        let text = integer.to_string();
+        assert_eq!(to_string(&integer).unwrap(), text);
+        assert_eq!(atomos_json::from_str::<i128>(&text).unwrap(), integer);
+    }
+    for integer in [0, 1, u128::MAX] {
+        let text = integer.to_string();
+        assert_eq!(to_string(&integer).unwrap(), text);
+        assert_eq!(atomos_json::from_str::<u128>(&text).unwrap(), integer);
+    }
+    refuses_with::<i128>(&[
+        (
+            "-170141183460469231731687303715884105729",
+            "number out of range at line 1 column 40",
+        ),
+        (
+            "170141183460469231731687303715884105728",
+            "number out of range at line 1 column 39",
+        ),
+    ]);
+    refuses_with::<u128>(&[
+        ("-1", "number out of range at line 1 column 1"),
+        (
+            "340282366920938463463374607431768211456",
+            "number out of range at line 1 column 39",
+        ),
+    ]);
+}
+
+/// A 128-bit integer within 64 bits converts to a `Value` of its digits;
+/// one beyond is refused, a `Number` holding 64 bits.
+#[test]
+fn a_128_bit_integer_converts_to_a_value_within_64_bits() {
+    for integer in [i128::from(i64::MIN), i128::from(u64::MAX)] {
+        assert_eq!(to_value(integer).unwrap().to_string(), integer.to_string());
+    }
+    for integer in [0, u128::from(u64::MAX)] {
+        assert_eq!(to_value(integer).unwrap().to_string(), integer.to_string());
+    }
+    let refused = to_value(u128::from(u64::MAX) + 1).unwrap_err();
+    assert_eq!(refused.to_string(), "number out of range");
+    let refused = to_value(i128::from(i64::MIN) - 1).unwrap_err();
+    assert_eq!(refused.to_string(), "number out of range");
+}
+
+/// Floats an older reader did not read back exactly are written and read
+/// back as the same float.
+#[test]
+#[expect(
+    clippy::unreadable_literal,
+    clippy::large_digit_groups,
+    reason = "the floats are upstream's samples, digit for digit"
+)]
+fn a_float_written_reads_back_as_the_same_float() {
+    for float in [
+        51.24817837550540_4_f64,
+        -93.3113703768803_3,
+        -36.5739948427534_36,
+        52.31400820410624_4,
+        97.4536532003468_5,
+        2.0030397744267762e-253,
+        7.101215824554616e260,
+        1.769268377902049e74,
+        -1.6727517818542075e58,
+        3.9287532173373315e299,
+    ] {
+        let text = to_string(&float).unwrap();
+        let read: f64 = atomos_json::from_str(&text).unwrap();
+        assert_eq!(read.to_bits(), float.to_bits(), "{text}");
+    }
+}
+
+/// An `f32` that reads one unit in the last place off by way of an `f64`
+/// is written and read back as itself.
+#[test]
+fn an_f32_written_reads_back_as_the_same_f32() {
+    let float = 7.038_531e-26_f32;
+    let text = to_string(&float).unwrap();
+    let read: f32 = atomos_json::from_str(&text).unwrap();
+    assert_eq!(read.to_bits(), float.to_bits());
+}
+
+/// A map keyed by a character converts to an object keyed by the string of
+/// it.
+#[test]
+fn a_character_key_converts_to_a_string_key() {
+    let value = json!(treemap!('c' => ()));
+    assert_eq!(value.get("c"), Some(&Value::Null));
+}
+
+/// A writer of text that refuses every write.
+struct Refusing;
+
+impl fmt::Write for Refusing {
+    fn write_str(&mut self, _: &str) -> fmt::Result {
+        Err(fmt::Error)
+    }
+}
+
+/// `Display` shows a value as `to_string` writes it and `{:#}` as
+/// `to_string_pretty` does, for strings around the size of its buffer; a
+/// refused write is a failure of the format.
+#[test]
+fn display_shows_a_value_as_the_writer_writes_it() {
+    for length in [0, 1, 63, 64, 127, 128, 129, 255, 256, 1000] {
+        let value = json!({ "a": "x".repeat(length), "b": [1, "y".repeat(length), null] });
+        assert_eq!(value.to_string(), to_string(&value).unwrap());
+        assert_eq!(format!("{value:#}"), to_string_pretty(&value).unwrap());
+    }
+    for value in [json!(1), json!("x".repeat(1000))] {
+        assert!(fmt::Write::write_fmt(&mut Refusing, format_args!("{value}")).is_err());
+        assert!(fmt::Write::write_fmt(&mut Refusing, format_args!("{value:#}")).is_err());
+    }
+}
+
+/// `to_writer` and `to_writer_pretty` write into any writer the bytes
+/// `to_vec` and `to_vec_pretty` give, which are `to_string`'s and
+/// `to_string_pretty`'s.
+#[test]
+fn every_writer_writes_the_same_bytes() {
+    let value = json!({ "a": [1, 2.5, "x\u{1F}"], "b": { "c": null } });
+    let mut written = Vec::new();
+    atomos_json::to_writer(&mut written, &value).unwrap();
+    assert_eq!(written, to_vec(&value).unwrap());
+    assert_eq!(written, to_string(&value).unwrap().into_bytes());
+    let mut written = Vec::new();
+    atomos_json::to_writer_pretty(&mut written, &value).unwrap();
+    assert_eq!(written, atomos_json::to_vec_pretty(&value).unwrap());
+    assert_eq!(written, to_string_pretty(&value).unwrap().into_bytes());
+}
+
+/// Writing a NaN or an infinity of either width and sign gives `null`, as
+/// `serde_json` writes it, directly and inside a sequence.
+#[test]
+fn a_float_that_is_not_finite_is_written_as_null() {
+    for text in [
+        to_string(&f64::NAN),
+        to_string(&f64::INFINITY),
+        to_string(&f64::NEG_INFINITY),
+        to_string(&f32::NAN),
+        to_string(&f32::INFINITY),
+        to_string(&f32::NEG_INFINITY),
+    ] {
+        assert_eq!(text.unwrap(), "null");
+    }
+    let floats = [1.5, f64::NAN, f64::NEG_INFINITY];
+    assert_eq!(to_string(&floats).unwrap(), "[1.5,null,null]");
+    assert_eq!(
+        to_string(&floats).unwrap(),
+        serde_json::to_string(&floats).unwrap()
+    );
+}

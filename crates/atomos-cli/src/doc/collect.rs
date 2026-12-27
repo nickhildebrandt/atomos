@@ -28,13 +28,13 @@ use atomos_catalogue::Kind;
 use atomos_config::expectations::{self, Breaker, Level};
 use atomos_config::project::{EmergencyContact, Entry, Instances, Project};
 use atomos_config::schema::Config;
-use atomos_doc_model::json::Integer;
 use atomos_doc_model::{
     Answer, Applicability, Claim, Contact, Control, Count, Design, Document, EmergencyContacts,
     Factor, Finding, Language, List, Listing, Machine, MachineClaims, MachineRisk, Part, Parts,
     Reach, RiskAnalysis, Scale, Severity, Sha512, Site, SoftwareInventory, SystemContext,
     TestEvidence, Text, Tier,
 };
+use atomos_json::canonical::Integer;
 
 /// The sources the document is collected from.
 pub(crate) struct Sources<'a> {
@@ -517,14 +517,15 @@ fn emergency_contact(contact: &EmergencyContact) -> Result<Contact, Error> {
 #[cfg(test)]
 mod tests {
     use atomos_catalogue::Kind;
+    use atomos_config::expectations::Breaker;
     use atomos_config::project::{Instances, Project};
     use atomos_config::risk::Tier;
     use atomos_doc_model::Count;
     use atomos_doc_model::{Applicability, Part, Reach, Text};
 
     use super::{
-        acknowledged, control, count, emergency_contacts, instances, level, pseudonymous,
-        risk_analysis, severity, system_context, test_evidence, tier, unanswered,
+        acknowledged, breaker, control, count, emergency_contacts, instances, level, pseudonymous,
+        risk_analysis, severity, system_context, test_evidence, text, tier, unanswered,
     };
 
     /// A project of two sites with a machine at each, and two emergency
@@ -592,7 +593,7 @@ machines:
         expires: Option<&str>,
     ) -> atomos_config::schema::acknowledge::Acknowledgement {
         let written = |value: &str| {
-            atomos_yaml::Spanned::new(value.to_owned(), atomos_yaml::Location::UNKNOWN)
+            atomos_yaml::Spanned::new(value.to_owned(), atomos_text_location::Location::UNKNOWN)
         };
         atomos_config::schema::acknowledge::Acknowledgement {
             warning: written("reached-from-the-internet"),
@@ -788,5 +789,23 @@ machines:
             pseudonymous("time:steerer_alone", &accounts),
             "time:steerer_alone"
         );
+    }
+
+    /// A breaker that takes one of a cluster's voters is the module's own
+    /// commands, as every breaker by commands is: the voter is when it may
+    /// run, not how it breaks.
+    #[test]
+    fn a_breaker_that_takes_a_voter_is_said_as_the_module_s_commands() {
+        let taken = breaker(&Breaker::TakesAVoter {
+            breaks: "false".to_owned(),
+            mends: "true".to_owned(),
+        })
+        .expect("a breaker");
+        let said = text(
+            "the module's own commands make it untrue and true again",
+            "a breaker",
+        )
+        .expect("a text");
+        assert_eq!(taken, atomos_doc_model::Breaker::Commands(said));
     }
 }

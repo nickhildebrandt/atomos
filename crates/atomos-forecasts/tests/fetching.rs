@@ -87,7 +87,7 @@ fn a_precise_position_never_reaches_met_and_the_test_would_see_one() {
     // A position as precise as a phone's, through the interface's reader.
     let call = atomos_varlink::message::Call::new(
         "de.ts13.atomos.Forecasts.Forecast",
-        serde_json::json!({ "latitude": 59.913_868_4, "longitude": 10.752_245_1 })
+        atomos_json::json!({ "latitude": 59.913_868_4, "longitude": 10.752_245_1 })
             .as_object()
             .expect("an object")
             .clone(),

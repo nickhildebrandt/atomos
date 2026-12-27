@@ -15,11 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The JSON value a query is asked of, as atomos reads JSON everywhere.
+atomos-json = { workspace = true }
 # atomos's one Unicode version, which the General Category table is
 # generated for and held to as it is built.
 atomos-matching = { workspace = true }
-# The JSON value a query is asked of, as atomos reads JSON everywhere.
-serde_json = { workspace = true }
 # A refusal and an exceeded bound, each an error of the crate's own.
 thiserror = { workspace = true }
 

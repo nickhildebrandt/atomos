@@ -1513,7 +1513,7 @@ mod tests {
     /// step's words alike, its seconds within a third of one.
     #[test]
     fn the_runner_schedules_and_says_each_case_as_the_first_runner_did() {
-        let cases: Vec<Case> = serde_json::from_str(FIRST_RUNNER).expect("the cases");
+        let cases: Vec<Case> = atomos_json::from_str(FIRST_RUNNER).expect("the cases");
         assert!(cases.len() >= 7, "{} cases", cases.len());
         for case in &cases {
             let results = tempfile::tempdir().expect("a directory of the test's own");

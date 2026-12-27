@@ -25,10 +25,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 
+use atomos_json::{Map, Value};
 use atomos_network_plan::{InterfaceName, Prefix};
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::{self, Failure, Interface};
-use serde_json::{Map, Value};
 
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
 use crate::model::{Key, Kind};

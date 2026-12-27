@@ -24,6 +24,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_journal::notify::Supervisor;
+use atomos_json::{Map, Value, json};
 use atomos_power::interface::State;
 use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
 use atomos_power::policy::Policy;
@@ -36,7 +37,6 @@ use atomos_syscall::net::netlink::uevent::Announcement;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
-use serde_json::{Map, Value, json};
 use tempfile::TempDir;
 
 use common::manager::{Answer, Called, JOB, Manager, NEXT, REFUSAL};

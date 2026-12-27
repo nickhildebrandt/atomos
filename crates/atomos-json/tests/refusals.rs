@@ -1,0 +1,580 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Every way a text is refused, by every reader: a value of another type
+//! than the one asked for, said with what was found; a number, a literal,
+//! a string, an array or an object broken at each of its places, also
+//! where the value is passed over unread; a reader that fails; and an
+//! error made by a type's own reading or writing, its place read back out
+//! of its message as `serde_json` reads it.
+//!
+//! Technique: syntax -- each production of JSON's grammar broken at each
+//! of its places, read through each of the three readers -- and partition
+//! of the types serde asks for. Oracle: `serde_json` 1.0.157 itself,
+//! unchanged, whose refusal of each text must be ours word for word, and
+//! the message written beside each case.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::error::Error as _;
+use std::fmt;
+use std::io;
+
+use atomos_json::{Category, Value, from_reader, from_slice, from_str, from_value, json};
+use serde::de::{self, DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Serialize, Serializer};
+
+thread_local! {
+    /// Each refusal of the running test that departed from its message or
+    /// from `serde_json`'s, said.
+    static DEPARTURES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `text` refused as a `T` by each reader of atomos-json and by `serde_json`
+/// alike, with `message`; a departure is kept for [`no_departures`], so
+/// that a test says all of its own at once.
+fn refused_as<T>(text: &str, message: &str)
+where
+    T: DeserializeOwned + fmt::Debug,
+{
+    let said = |refused: Result<T, String>| match refused {
+        Ok(read) => format!("read as {read:?}"),
+        Err(refused) => refused,
+    };
+    let ours = said(from_str::<T>(text).map_err(|refused| atomos_error::said(&refused)));
+    let theirs =
+        said(serde_json::from_str::<T>(text).map_err(|refused| atomos_error::said(&refused)));
+    let by_slice =
+        said(from_slice::<T>(text.as_bytes()).map_err(|refused| atomos_error::said(&refused)));
+    let by_reader =
+        said(from_reader::<_, T>(text.as_bytes()).map_err(|refused| atomos_error::said(&refused)));
+    let theirs_by_reader = said(
+        serde_json::from_reader::<_, T>(text.as_bytes())
+            .map_err(|refused| atomos_error::said(&refused)),
+    );
+    if (&ours, &theirs, &by_slice, &by_reader)
+        != (&message.to_owned(), &ours, &ours, &theirs_by_reader)
+    {
+        DEPARTURES.with_borrow_mut(|departures| {
+            departures.push(format!(
+                "{text:?}: ours {ours:?}, serde_json {theirs:?}, from_slice {by_slice:?}, \
+                 from_reader {by_reader:?} (serde_json {theirs_by_reader:?}), written {message:?}"
+            ));
+        });
+    }
+}
+
+/// The running test's refusals all said what they were written to say.
+fn no_departures() {
+    let departures = DEPARTURES.take();
+    assert!(departures.is_empty(), "{departures:#?}");
+}
+
+/// A value of another type than a string is refused as one, saying what
+/// it is -- null, a boolean, an integer of either sign, a float, an array,
+/// an object, a string escaped -- or where it breaks off.
+#[test]
+fn a_value_of_another_type_is_refused_saying_what_it_is() {
+    refused_as::<String>(
+        "null",
+        "invalid type: null, expected a string at line 1 column 4",
+    );
+    refused_as::<String>(
+        "true",
+        "invalid type: boolean `true`, expected a string at line 1 column 4",
+    );
+    refused_as::<String>(
+        "false",
+        "invalid type: boolean `false`, expected a string at line 1 column 5",
+    );
+    refused_as::<String>(
+        "-1",
+        "invalid type: integer `-1`, expected a string at line 1 column 2",
+    );
+    refused_as::<String>(
+        "1",
+        "invalid type: integer `1`, expected a string at line 1 column 1",
+    );
+    refused_as::<String>(
+        "1.5",
+        "invalid type: floating point `1.5`, expected a string at line 1 column 3",
+    );
+    refused_as::<String>(
+        "[1]",
+        "invalid type: sequence, expected a string at line 1 column 0",
+    );
+    refused_as::<String>(
+        "{}",
+        "invalid type: map, expected a string at line 1 column 0",
+    );
+    refused_as::<u8>(
+        "\"a\\nb\"",
+        "invalid type: string \"a\\nb\", expected u8 at line 1 column 6",
+    );
+    refused_as::<String>("nul", "EOF while parsing a value at line 1 column 3");
+    refused_as::<String>("tx", "expected ident at line 1 column 2");
+    refused_as::<String>("fx", "expected ident at line 1 column 2");
+    refused_as::<String>("-x", "invalid number at line 1 column 2");
+    refused_as::<String>("x", "expected value at line 1 column 1");
+    refused_as::<String>("\"\\x\"", "invalid escape at line 1 column 3");
+    refused_as::<String>("", "EOF while parsing a value at line 1 column 0");
+    refused_as::<String>("1e", "EOF while parsing a value at line 1 column 2");
+    refused_as::<String>("-1e", "EOF while parsing a value at line 1 column 3");
+    refused_as::<u8>("\"abc", "EOF while parsing a string at line 1 column 4");
+    no_departures();
+}
+
+/// A boolean is refused at the input's end, as a number, and as a
+/// misspelt literal.
+#[test]
+fn a_boolean_is_refused_where_none_is_written() {
+    refused_as::<bool>("", "EOF while parsing a value at line 1 column 0");
+    refused_as::<bool>(
+        "1",
+        "invalid type: integer `1`, expected a boolean at line 1 column 1",
+    );
+    refused_as::<bool>("tru", "EOF while parsing a value at line 1 column 3");
+    refused_as::<bool>("fx", "expected ident at line 1 column 2");
+    no_departures();
+}
+
+/// A 128-bit integer reads to its extremes, zero of either sign among
+/// them, and is refused at the input's end, after a lone sign, with a
+/// leading zero, as no number and beyond its range.
+#[test]
+fn a_128_bit_integer_is_refused_where_it_breaks() {
+    assert_eq!(from_str::<i128>(" -0 ").unwrap(), 0);
+    assert_eq!(from_str::<i128>("0").unwrap(), 0);
+    assert_eq!(from_str::<u128>(" 0").unwrap(), 0);
+    assert_eq!(from_reader::<_, u128>(&b"12"[..]).unwrap(), 12);
+    refused_as::<i128>("", "EOF while parsing a value at line 1 column 0");
+    refused_as::<i128>("-", "invalid number at line 1 column 1");
+    refused_as::<i128>("00", "invalid number at line 1 column 2");
+    refused_as::<i128>("x", "invalid number at line 1 column 1");
+    refused_as::<u128>("", "EOF while parsing a value at line 1 column 0");
+    refused_as::<u128>("01", "invalid number at line 1 column 2");
+    refused_as::<u128>("x", "invalid number at line 1 column 1");
+    refused_as::<u128>(
+        "1000000000000000000000000000000000000000",
+        "number out of range at line 1 column 40",
+    );
+    no_departures();
+}
+
+/// A visitor of no integer at all.
+struct NoInteger;
+
+impl de::Visitor<'_> for NoInteger {
+    type Value = NoWide;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("no integer")
+    }
+}
+
+/// A type that asks for a signed 128-bit integer and takes none.
+#[derive(Debug)]
+struct NoWide;
+
+impl<'de> Deserialize<'de> for NoWide {
+    fn deserialize<D: de::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_i128(NoInteger)
+    }
+}
+
+/// A type that asks for an unsigned 128-bit integer and takes none.
+#[derive(Debug)]
+struct NoWideUnsigned;
+
+impl<'de> Deserialize<'de> for NoWideUnsigned {
+    fn deserialize<D: de::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer
+            .deserialize_u128(NoInteger)
+            .map(|_| NoWideUnsigned)
+    }
+}
+
+/// A type that refuses the 128-bit integer it asked for is refused at the
+/// integer's end, signed or not.
+#[test]
+fn a_128_bit_integer_refused_by_its_type_is_placed() {
+    refused_as::<NoWide>(
+        "-5",
+        "invalid type: integer `-5` as i128, expected no integer at line 1 column 2",
+    );
+    refused_as::<NoWideUnsigned>(
+        "5",
+        "invalid type: integer `5` as u128, expected no integer at line 1 column 1",
+    );
+    no_departures();
+}
+
+/// A number is refused where its grammar breaks: a decimal point or an
+/// exponent without digits, an exponent past any float's of a long
+/// significand; and an exponent past any float's reads as zero where its
+/// significand is zero or the exponent negative.
+#[test]
+fn a_number_is_refused_where_its_grammar_breaks() {
+    let long = "1234567890123456789012";
+    refused_as::<f64>("1.]", "invalid number at line 1 column 3");
+    refused_as::<f64>(&format!("{long}.]"), "invalid number at line 1 column 24");
+    refused_as::<f64>(
+        &format!("{long}."),
+        "EOF while parsing a value at line 1 column 23",
+    );
+    refused_as::<f64>(&format!("{long}ex"), "invalid number at line 1 column 24");
+    refused_as::<f64>(
+        &format!("{long}e"),
+        "EOF while parsing a value at line 1 column 23",
+    );
+    refused_as::<f64>(
+        &format!("{long}e-"),
+        "EOF while parsing a value at line 1 column 24",
+    );
+    refused_as::<f64>(
+        &format!("{long}e99999999999999999999"),
+        "number out of range at line 1 column 33",
+    );
+    for (text, read) in [
+        (format!("{long}e-99999999999999999999"), 0.0_f64),
+        (
+            "0.0000000000000000000000e99999999999999999999".to_owned(),
+            0.0,
+        ),
+        (format!("{long}e2"), 1.234_567_890_123_456_8e23),
+        (format!("-{long}.5E+1"), -1.234_567_890_123_456_8e22),
+    ] {
+        let ours = from_str::<f64>(&text).unwrap();
+        assert_eq!(ours.to_bits(), read.to_bits(), "{text}");
+        let theirs = serde_json::from_str::<f64>(&text).unwrap();
+        assert_eq!(ours.to_bits(), theirs.to_bits(), "{text}");
+    }
+    no_departures();
+}
+
+/// A value passed over unread is refused where it breaks as one read is,
+/// and read past where it does not -- numbers of every form, escapes,
+/// nested arrays and objects -- by every reader.
+#[test]
+fn a_value_passed_over_is_refused_where_it_breaks() {
+    let read_past = [
+        "[1.5e+3, -0, 0.25E-2, 1e5, 10, true, false, null]",
+        r#"{"a":[1,{"b":"\u0041\n\"\\"}],"c":{}}"#,
+        "[[], {}, [[{}]]]",
+        "\"\\uD83D\\uDE00\"",
+    ];
+    for text in read_past {
+        from_str::<IgnoredAny>(text).unwrap();
+        from_slice::<IgnoredAny>(text.as_bytes()).unwrap();
+        from_reader::<_, IgnoredAny>(text.as_bytes()).unwrap();
+    }
+    let broken = [
+        ("[1,2 3]", "expected `,` or `]` at line 1 column 6"),
+        (
+            "{\"a\":1 \"b\":2}",
+            "expected `,` or `}` at line 1 column 8",
+        ),
+        ("{1:2}", "key must be a string at line 1 column 2"),
+        ("{\"a\" 1}", "expected `:` at line 1 column 6"),
+        ("{\"a\"", "EOF while parsing an object at line 1 column 4"),
+        (
+            "{\"a\":1,",
+            "EOF while parsing an object at line 1 column 7",
+        ),
+        ("{", "EOF while parsing an object at line 1 column 1"),
+        ("{\"a\":1,}", "key must be a string at line 1 column 8"),
+        ("[1,", "EOF while parsing a value at line 1 column 3"),
+        ("[1,]", "expected value at line 1 column 4"),
+        ("[", "EOF while parsing a list at line 1 column 1"),
+        ("[]]", "trailing characters at line 1 column 3"),
+        ("01", "invalid number at line 1 column 2"),
+        ("1.", "invalid number at line 1 column 2"),
+        ("1.x", "invalid number at line 1 column 3"),
+        ("1.5ex", "invalid number at line 1 column 5"),
+        ("1e", "invalid number at line 1 column 2"),
+        ("1e+", "invalid number at line 1 column 3"),
+        ("-", "invalid number at line 1 column 1"),
+        ("-x", "invalid number at line 1 column 2"),
+        ("[01]", "invalid number at line 1 column 3"),
+        ("\"\\x\"", "invalid escape at line 1 column 3"),
+        ("\"\\u00x0\"", "invalid escape at line 1 column 7"),
+        (
+            "\"a\u{1}\"",
+            "control character (\\u0000-\\u001F) found while parsing a string at line 1 column 2",
+        ),
+        ("\"abc", "EOF while parsing a string at line 1 column 4"),
+        ("x", "expected value at line 1 column 1"),
+        ("nulx", "expected ident at line 1 column 4"),
+    ];
+    for (text, message) in broken {
+        refused_as::<IgnoredAny>(text, message);
+    }
+    no_departures();
+}
+
+/// A sequence, a map, a struct, a tuple struct, a unit struct and a
+/// newtype struct are refused at the input's end and as another type, and
+/// read where they are written.
+#[test]
+fn each_compound_is_refused_where_none_is_written() {
+    /// A struct of one field.
+    #[derive(Debug, PartialEq, Deserialize)]
+    struct Named {
+        /// The field.
+        a: u8,
+    }
+    /// A tuple struct.
+    #[derive(Debug, PartialEq, Deserialize)]
+    struct Pair(u8, u8);
+    /// A unit struct.
+    #[derive(Debug, PartialEq, Deserialize)]
+    struct Nothing;
+    /// A newtype struct.
+    #[derive(Debug, PartialEq, Deserialize)]
+    struct Wrapped(i8);
+
+    let at_end = "EOF while parsing a value at line 1 column 0";
+    refused_as::<Vec<u8>>("", at_end);
+    refused_as::<Vec<u8>>(
+        "1",
+        "invalid type: integer `1`, expected a sequence at line 1 column 1",
+    );
+    refused_as::<BTreeMap<String, u8>>("", at_end);
+    refused_as::<BTreeMap<String, u8>>(
+        "1",
+        "invalid type: integer `1`, expected a map at line 1 column 1",
+    );
+    refused_as::<Named>("", at_end);
+    refused_as::<Pair>("", at_end);
+    refused_as::<Nothing>(
+        "1",
+        "invalid type: integer `1`, expected unit struct Nothing at line 1 column 1",
+    );
+    assert_eq!(from_str::<Named>("{\"a\":1}").unwrap(), Named { a: 1 });
+    assert_eq!(from_str::<Pair>("[1, 2]").unwrap(), Pair(1, 2));
+    assert_eq!(from_str::<Nothing>("null").unwrap(), Nothing);
+    assert_eq!(from_str::<Wrapped>("-5").unwrap(), Wrapped(-5));
+    no_departures();
+}
+
+/// Every kind of variant.
+#[derive(Debug, PartialEq, Deserialize)]
+enum Variant {
+    /// A unit variant.
+    Unit,
+    /// A newtype variant.
+    Newtype(u8),
+    /// A struct variant.
+    Struct {
+        /// Its field.
+        a: u8,
+    },
+}
+
+/// An enum is refused at the input's end, as no string or object, with
+/// anything after its one member, unclosed, and a struct variant written
+/// as a unit variant's name.
+#[test]
+fn an_enum_is_refused_where_its_variant_breaks() {
+    refused_as::<Variant>("", "EOF while parsing a value at line 1 column 0");
+    refused_as::<Variant>("{", "EOF while parsing an object at line 1 column 1");
+    refused_as::<Variant>("{1", "key must be a string at line 1 column 2");
+    refused_as::<Variant>("1", "expected value at line 1 column 1");
+    refused_as::<Variant>("{\"Newtype\":1 x", "expected value at line 1 column 13");
+    refused_as::<Variant>(
+        "{\"Newtype\":1",
+        "EOF while parsing an object at line 1 column 12",
+    );
+    refused_as::<Variant>(
+        "\"Struct\"",
+        "invalid type: unit variant, expected struct variant",
+    );
+    refused_as::<Variant>(
+        "\"Newtype\"",
+        "invalid type: unit variant, expected newtype variant",
+    );
+    assert_eq!(from_str::<Variant>("\"Unit\"").unwrap(), Variant::Unit);
+    assert_eq!(
+        from_str::<Variant>("{\"Struct\":{\"a\":3}}").unwrap(),
+        Variant::Struct { a: 3 }
+    );
+    no_departures();
+}
+
+/// A map's next key is refused where it is no string, unwritten after a
+/// comma, or cut off.
+#[test]
+fn a_map_key_is_refused_where_it_breaks() {
+    refused_as::<BTreeMap<String, u8>>("{\"a\":1,}", "trailing comma at line 1 column 8");
+    refused_as::<BTreeMap<String, u8>>("{\"a\":1,1}", "key must be a string at line 1 column 8");
+    refused_as::<BTreeMap<String, u8>>("{\"a\":1,", "EOF while parsing a value at line 1 column 7");
+    refused_as::<BTreeMap<String, u8>>(
+        "{\"a\":1 ",
+        "EOF while parsing an object at line 1 column 7",
+    );
+    refused_as::<BTreeMap<String, u8>>("{\"a\":1}x", "trailing characters at line 1 column 8");
+    refused_as::<BTreeMap<String, u8>>(
+        "{\"a\":1,\"b\"",
+        "EOF while parsing an object at line 1 column 10",
+    );
+    no_departures();
+}
+
+/// A lone leading surrogate is refused in a string at the end of its
+/// escape, followed by anything but a second escape.
+#[test]
+fn a_lone_leading_surrogate_is_refused_where_its_pair_should_be() {
+    refused_as::<String>(
+        "\"\\ud83c\"",
+        "unexpected end of hex escape at line 1 column 8",
+    );
+    refused_as::<String>(
+        "\"\\ud83c\\n\"",
+        "unexpected end of hex escape at line 1 column 9",
+    );
+    no_departures();
+}
+
+/// A reader that gives some bytes and then fails.
+struct FailingPartway {
+    /// What it gives before it fails.
+    given: &'static [u8],
+}
+
+impl io::Read for FailingPartway {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if self.given.is_empty() {
+            return Err(io::Error::other(Cause));
+        }
+        let taken = buffer.len().min(self.given.len()).min(1);
+        buffer[..taken].copy_from_slice(&self.given[..taken]);
+        self.given = &self.given[taken..];
+        Ok(taken)
+    }
+}
+
+/// The cause of a failed read, with a cause of its own.
+#[derive(Debug)]
+struct Cause;
+
+impl fmt::Display for Cause {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("the device is gone")
+    }
+}
+
+impl std::error::Error for Cause {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&Underneath)
+    }
+}
+
+/// What lies under [`Cause`].
+#[derive(Debug)]
+struct Underneath;
+
+impl fmt::Display for Underneath {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("the cable is cut")
+    }
+}
+
+impl std::error::Error for Underneath {}
+
+/// A reader that fails partway is a refusal of the category `Io`, at the
+/// place it failed at, saying the reader's failure and giving its cause's cause as its
+/// source; a refusal of the text has no source.
+#[test]
+fn a_reader_that_fails_partway_is_a_refusal_of_input_and_output() {
+    for given in [&b"[1, \"ab"[..], &b"[1, 2"[..], &b"{\"a\""[..], &b""[..]] {
+        let refused = from_reader::<_, Value>(FailingPartway { given }).unwrap_err();
+        assert_eq!(refused.classify(), Category::Io);
+        let original =
+            serde_json::from_reader::<_, serde_json::Value>(FailingPartway { given }).unwrap_err();
+        assert_eq!(refused.to_string(), original.to_string());
+        let (place, line) = if given.is_empty() {
+            (String::new(), 0)
+        } else {
+            (format!(" at line 1 column {}", given.len()), 1)
+        };
+        assert_eq!(refused.to_string(), format!("the device is gone{place}"));
+        assert_eq!(refused.line(), line);
+        let source = refused.source().map(ToString::to_string);
+        assert_eq!(source.as_deref(), Some("the cable is cut"));
+    }
+    let refused = from_reader::<_, IgnoredAny>(FailingPartway { given: b"[\"a" }).unwrap_err();
+    assert_eq!(refused.classify(), Category::Io);
+    assert!(from_str::<Value>("[").unwrap_err().source().is_none());
+}
+
+/// A type that refuses itself with a message of its own.
+#[derive(Debug)]
+struct SelfRefusing;
+
+impl<'de> Deserialize<'de> for SelfRefusing {
+    fn deserialize<D: de::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let message = String::deserialize(deserializer)?;
+        Err(de::Error::custom(message))
+    }
+}
+
+/// A refusal of a type's own whose message ends in a place as the crate
+/// writes one -- ` at line <n> column <n>` and nothing after -- is placed
+/// there, the place taken off its message; any other message is kept whole
+/// at no place.
+#[test]
+fn a_place_written_in_a_message_is_read_back_out_of_it() {
+    let cases = [
+        ("bad at line 3 column 7", "bad", 3, 7),
+        ("bad at line 3", "bad at line 3", 0, 0),
+        ("bad at line 3 column 7x", "bad at line 3 column 7x", 0, 0),
+        ("bad at line  column 7", "bad at line  column 7", 0, 0),
+        ("bad at line 3 column ", "bad at line 3 column ", 0, 0),
+        ("bad at line ", "bad at line ", 0, 0),
+        (
+            "bad at line 99999999999999999999999 column 1",
+            "bad at line 99999999999999999999999 column 1",
+            0,
+            0,
+        ),
+        ("plain", "plain", 0, 0),
+    ];
+    for (message, kept, line, column) in cases {
+        let refused = from_value::<SelfRefusing>(json!(message)).unwrap_err();
+        assert_eq!(
+            (refused.line(), refused.column()),
+            (line, column),
+            "{message}"
+        );
+        let original =
+            serde_json::from_value::<SelfRefusing>(serde_json::json!(message)).unwrap_err();
+        assert_eq!(refused.to_string(), original.to_string(), "{message}");
+        if line == 0 {
+            assert_eq!(refused.to_string(), kept);
+        } else {
+            assert_eq!(
+                refused.to_string(),
+                format!("{kept} at line {line} column {column}")
+            );
+        }
+    }
+}
+
+/// A type that refuses to be written.
+struct Unwritable;
+
+impl Serialize for Unwritable {
+    fn serialize<S: Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+        Err(serde::ser::Error::custom("this cannot be written"))
+    }
+}
+
+/// A type's own refusal to be written is a refusal of the category `Data`
+/// saying its message, by every writer.
+#[test]
+fn a_type_s_own_refusal_to_be_written_is_said() {
+    let refused = atomos_json::to_string(&Unwritable).unwrap_err();
+    assert_eq!(refused.to_string(), "this cannot be written");
+    assert_eq!(refused.classify(), Category::Data);
+    let refused = atomos_json::to_value(Unwritable).unwrap_err();
+    assert_eq!(refused.to_string(), "this cannot be written");
+}

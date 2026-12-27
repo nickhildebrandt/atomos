@@ -30,8 +30,8 @@
 //! makes an account wait (decision 0270), after which the daemon is asked
 //! again.
 
+use atomos_json::{Map, Value};
 use serde::Deserialize;
-use serde_json::{Map, Value};
 
 use crate::people::{self, Person};
 
@@ -289,7 +289,8 @@ fn shaped<T: for<'de> Deserialize<'de>>(
     asked: Asked,
     parameters: Map<String, Value>,
 ) -> Result<T, Unreadable> {
-    serde_json::from_value(Value::Object(parameters)).map_err(|_| Unreadable::Shape(asked.member()))
+    atomos_json::from_value(Value::Object(parameters))
+        .map_err(|_| Unreadable::Shape(asked.member()))
 }
 
 /// `text` cut to [`LONGEST_TEXT`] bytes, at a character's end, where it is
@@ -415,8 +416,8 @@ pub fn read(
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::{Map, Value, json};
     use proptest::prelude::*;
-    use serde_json::{Map, Value, json};
 
     use super::{
         Asked, INTERFACE, LONGEST_TEXT, LONGEST_WAIT, MOST_NOTES, Note, NoteKind, Prompt,
@@ -742,7 +743,7 @@ mod tests {
             error in proptest::option::of("[A-Za-z.]{0,40}"),
             asked in 0..5_usize,
         ) {
-            if let Ok(Value::Object(parameters)) = serde_json::from_str::<Value>(&text) {
+            if let Ok(Value::Object(parameters)) = atomos_json::from_str::<Value>(&text) {
                 let _ = read(Asked::ALL[asked], error.as_deref(), parameters);
             }
         }

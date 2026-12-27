@@ -15,12 +15,12 @@
 
 use std::borrow::Cow;
 
+use atomos_text_location::{Lines, Span};
 use serde::Deserialize;
 
 use crate::de::Reader;
 use crate::error::Error;
 use crate::events::Style;
-use crate::location::{Lines, Span};
 use crate::tree::{self, Node, Shape};
 
 /// A text read into its nodes, with where each begins in the text.
@@ -431,8 +431,8 @@ mod tests {
         document
             .replace(|scalar| Err::<Option<Replacement>, _>(scalar.text.to_owned()))
             .expect("nothing left to offer: all of it is data now");
-        let read: serde_json::Value = document.read_as().expect("reads");
-        assert_eq!(read, serde_json::json!({"a": ["x"], "b": [["y"]]}));
+        let read: atomos_json::Value = document.read_as().expect("reads");
+        assert_eq!(read, atomos_json::json!({"a": ["x"], "b": [["y"]]}));
     }
 
     #[test]

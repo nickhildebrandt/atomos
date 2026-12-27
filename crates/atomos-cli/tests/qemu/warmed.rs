@@ -296,11 +296,11 @@ fn every_step_from_the_cache(example: &str, project: &Path, said: &str) {
         .collect();
     assert!(!records.is_empty(), "{example}: no record:\n{said}");
     for record in &records {
-        let read: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(record).expect("a record"))
+        let read: atomos_json::Value =
+            atomos_json::from_str(&std::fs::read_to_string(record).expect("a record"))
                 .expect("the record is JSON");
         let steps = read["steps"].as_array().expect("a list of steps");
-        let ran: Vec<&serde_json::Value> = steps
+        let ran: Vec<&atomos_json::Value> = steps
             .iter()
             .filter(|step| step["from_cache"] != true)
             .collect();

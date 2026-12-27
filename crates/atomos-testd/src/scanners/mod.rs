@@ -38,8 +38,8 @@ use std::net::{Ipv4Addr, SocketAddr};
 
 use atomos_cryptography::tls::Fingerprint;
 use atomos_escl_simulator::Faults;
+use atomos_json::{Value, json};
 use atomos_syscall::time::{ClockId, clock_gettime};
-use serde_json::{Value, json};
 
 pub(crate) use self::standing::serve;
 
@@ -284,8 +284,8 @@ pub(crate) fn told(arguments: &[String]) -> Result<(&str, Vec<Named>), String> {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_json::json;
     use proptest::prelude::*;
-    use serde_json::json;
 
     use super::{HELD_AFTER, Named, Order, faults, model, page, stamped, standing, told, uuid};
 

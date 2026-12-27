@@ -161,9 +161,9 @@ struct Case {
     from: Option<String>,
 }
 
-fn text(case: &serde_json::Value, key: &str) -> Option<String> {
+fn text(case: &atomos_json::Value, key: &str) -> Option<String> {
     case.get(key)
-        .and_then(serde_json::Value::as_str)
+        .and_then(atomos_json::Value::as_str)
         .map(str::to_owned)
 }
 
@@ -173,7 +173,7 @@ fn cases(name: &str, lines: &str) -> Vec<Case> {
         .enumerate()
         .map(|(index, line)| {
             let at = format!("fixtures/jinja2/{name}.jsonl:{}", index + 1);
-            let case: serde_json::Value = serde_json::from_str(line)
+            let case: atomos_json::Value = atomos_json::from_str(line)
                 .unwrap_or_else(|error| panic!("{at}: {}", atomos_error::said(&error)));
             let template = text(&case, "t").unwrap_or_else(|| panic!("{at}: no template"));
             let answer = match (text(&case, "out"), text(&case, "err")) {
@@ -190,7 +190,7 @@ fn cases(name: &str, lines: &str) -> Vec<Case> {
             let why = text(&case, "why");
             let html = match case.get("html") {
                 None => false,
-                Some(serde_json::Value::Bool(true)) => true,
+                Some(atomos_json::Value::Bool(true)) => true,
                 Some(other) => panic!("{at}: html is true where it is given, not {other}"),
             };
             let from = text(&case, "from");
@@ -652,7 +652,7 @@ fn every_character_changes_case_as_jinja2_changes_it_where_python_knows_its_case
         let theirs = &oracle.answer(template, false);
         let chunk = &characters[index / filters.len() * 4096..];
         let read = |answer: &Result<String, String>| -> Vec<String> {
-            serde_json::from_str(answer.as_deref().unwrap_or_else(|why| panic!("{why}")))
+            atomos_json::from_str(answer.as_deref().unwrap_or_else(|why| panic!("{why}")))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         };
         let (ours, theirs) = (read(&render_case(template, false)), read(theirs));
@@ -818,7 +818,7 @@ for line in sys.stdin:
 
     /// What Jinja2 answers for `template`, every template HTML where `html`.
     fn answer(&mut self, template: &str, html: bool) -> Result<String, String> {
-        let case = serde_json::json!({ "t": template, "html": html });
+        let case = atomos_json::json!({ "t": template, "html": html });
         writeln!(self.input, "{case}")
             .and_then(|()| self.input.flush())
             .unwrap_or_else(|error| panic!("writing to python3: {}", atomos_error::said(&error)));
@@ -832,7 +832,7 @@ for line in sys.stdin:
             "python3 with Jinja2 ended: is python3-jinja2 installed? ({:?})",
             self.python.try_wait()
         );
-        let answer: serde_json::Value = serde_json::from_str(&line)
+        let answer: atomos_json::Value = atomos_json::from_str(&line)
             .unwrap_or_else(|error| panic!("{line}: {}", atomos_error::said(&error)));
         match (text(&answer, "ok"), text(&answer, "error")) {
             (Some(output), _) => Ok(output),

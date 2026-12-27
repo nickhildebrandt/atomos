@@ -401,7 +401,7 @@ pub fn events(plan: &Plan, left: &[Left]) -> Vec<String> {
                 until: left.until.to_string(),
             };
             // Strings and numbers alone, which serialise always.
-            lines.extend(serde_json::to_string(&event).ok());
+            lines.extend(atomos_json::to_string(&event).ok());
         }
     }
     lines
@@ -828,10 +828,10 @@ mod tests {
         assert_eq!(section(&commit, &left), None);
         let said = events(&feature, &left);
         assert_eq!(said.len(), 8, "two tests, four jobs");
-        let first: serde_json::Value = serde_json::from_str(&said[0]).expect("JSON");
+        let first: atomos_json::Value = atomos_json::from_str(&said[0]).expect("JSON");
         assert_eq!(
             first,
-            serde_json::json!({
+            atomos_json::json!({
                 "event": "left out",
                 "job": "contract/legacy",
                 "number": 1,
@@ -843,7 +843,7 @@ mod tests {
                 "until": "2027-01-07",
             })
         );
-        let last: serde_json::Value = serde_json::from_str(&said[7]).expect("JSON");
+        let last: atomos_json::Value = atomos_json::from_str(&said[7]).expect("JSON");
         assert_eq!(last["job"], "coverage/legacy");
         assert_eq!(last["number"], 2);
         assert_eq!(events(&commit, &left), Vec::<String>::new());

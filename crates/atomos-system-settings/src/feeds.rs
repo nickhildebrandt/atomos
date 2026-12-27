@@ -188,7 +188,7 @@ pub fn fed(window: &Window, page: &Page, panel: Panel) {
 /// A reply's parameters as the bytes of a JSON object, as the model reads
 /// them.
 fn parameters(reply: &Reply) -> Vec<u8> {
-    serde_json::Value::Object(reply.parameters.clone())
+    atomos_json::Value::Object(reply.parameters.clone())
         .to_string()
         .into_bytes()
 }
@@ -246,10 +246,10 @@ fn power_fed<F: Fn(&str) + 'static>(
 /// [`Error::Varlink`] where it could not be asked, refused, or did not
 /// answer in time.
 pub async fn set_profile(sources: &Sources, profile: &str) -> Result<(), Error> {
-    let mut parameters = serde_json::Map::new();
+    let mut parameters = atomos_json::Map::new();
     parameters.insert(
         String::from("profile"),
-        serde_json::Value::String(profile.to_owned()),
+        atomos_json::Value::String(profile.to_owned()),
     );
     varlink::call(
         &sources.power,
@@ -265,10 +265,10 @@ pub async fn set_profile(sources: &Sources, profile: &str) -> Result<(), Error> 
 /// links, subscribed to again where the stream follows a restart or asks
 /// to be.
 fn network_fed(page: Page, sources: &Sources) -> impl Future<Output = ()> + use<> {
-    let mut kinds = serde_json::Map::new();
+    let mut kinds = atomos_json::Map::new();
     kinds.insert(
         String::from("kinds"),
-        serde_json::Value::from(network::KINDS.to_vec()),
+        atomos_json::Value::from(network::KINDS.to_vec()),
     );
     let call = Call {
         method: String::from(atomos_namespace::reverse_domain!(
@@ -366,10 +366,10 @@ fn searched_on(
     adapter: &str,
     answer: std::time::Duration,
 ) -> impl Future<Output = ()> + use<> {
-    let mut parameters = serde_json::Map::new();
+    let mut parameters = atomos_json::Map::new();
     parameters.insert(
         String::from("adapter"),
-        serde_json::Value::String(adapter.to_owned()),
+        atomos_json::Value::String(adapter.to_owned()),
     );
     let call = Call {
         method: String::from(atomos_namespace::reverse_domain!("Bluetooth", "Discover")),
@@ -399,7 +399,7 @@ fn bluetooth_actions(
         page,
         move |socket: std::path::PathBuf,
               method: &'static str,
-              parameters: serde_json::Map<String, serde_json::Value>,
+              parameters: atomos_json::Map<String, atomos_json::Value>,
               answer| {
             glib::spawn_future_local(async move {
                 if let Err(error) = varlink::call(&socket, method, parameters, answer).await {
@@ -425,7 +425,7 @@ fn bluetooth_actions(
                     .is_some_and(|state| state.adapter_at(adapter).is_some())
             });
         if let Some((adapter, on)) = held_adapter {
-            let mut parameters = serde_json::Map::new();
+            let mut parameters = atomos_json::Map::new();
             parameters.insert(String::from("adapter"), adapter.into());
             parameters.insert(String::from("powered"), on.into());
             ask(
@@ -446,7 +446,7 @@ fn bluetooth_actions(
             .as_ref()
             .and_then(|state| bluetooth::ask(state, object));
         if let Some(offered) = offered {
-            let mut parameters = serde_json::Map::new();
+            let mut parameters = atomos_json::Map::new();
             parameters.insert(String::from("device"), object.into());
             asked(socket.clone(), offered.method(), parameters, answer);
         }

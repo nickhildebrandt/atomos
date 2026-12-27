@@ -1,0 +1,63 @@
+[package]
+name = "atomos-json"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "JSON read and written through serde, adopted from serde_json (roadmap M3.104): a value and its map, the macro that builds one, every reader and writer the workspace calls -- a float read to the double nearest it -- and RFC 8785's canonical form, of strings and integers within I-JSON's exact range, read back exactly; atomos's one JSON"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+follows = "1.0.157"
+licence = "MIT OR Apache-2.0"
+name = "serde_json"
+source = "crates.io"
+version = "1.0.157"
+
+[dependencies]
+# What `json!` says of a value that is no JSON: its error with every cause
+# (§5d rule 39).
+atomos-error = { workspace = true }
+# The place a refusal names, its line and its column in characters, in the
+# one place type of every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
+# An integer written as its shortest decimal text, as serde_json writes it.
+itoa = { workspace = true }
+# The quotation mark and the reverse solidus found in a string read from a
+# stream that need not be checked for control characters, as serde_json finds
+# them.
+memchr = { workspace = true }
+# The one interface of serialisation the workspace shares (decision 0007).
+serde = { workspace = true }
+# The canonical form's refusals, each an error of the crate's own.
+thiserror = { workspace = true }
+# A float written as the shortest decimal text that reads back to it, as
+# serde_json 1.0.157 writes it.
+zmij = { workspace = true }
+
+[dev-dependencies]
+# The SHA-256 each vendored suite's file is held to its pin by.
+atomos-cryptography = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A digest written as SHA256SUMS writes it.
+hex = { workspace = true }
+# The values every reader and writer is held to (§7).
+proptest = { workspace = true }
+# The types the upstream tests derive their serialisation for.
+serde = { features = ["derive"], workspace = true }
+# The unchanged original: the differential's oracle and the measurements'
+# baseline (D-20261226-1648), never linked into a program.
+serde_json = { features = ["float_roundtrip"], workspace = true }
+
+[lints]
+workspace = true

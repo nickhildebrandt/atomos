@@ -178,41 +178,22 @@ pub fn crates_of(stem: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// A JSON value written with its objects' keys in order, so that two
-/// records equal in what they say are equal in text.
-fn canonical(value: &serde_json::Value) -> String {
-    match value {
-        serde_json::Value::Object(map) => {
-            let mut keys: Vec<&String> = map.keys().collect();
-            keys.sort();
-            let fields: Vec<String> = keys
-                .into_iter()
-                .map(|key| {
-                    format!(
-                        "{}:{}",
-                        serde_json::Value::String(key.clone()),
-                        canonical(&map[key])
-                    )
-                })
-                .collect();
-            format!("{{{}}}", fields.join(","))
-        }
-        serde_json::Value::Array(items) => {
-            let items: Vec<String> = items.iter().map(canonical).collect();
-            format!("[{}]", items.join(","))
-        }
-        other => other.to_string(),
-    }
-}
-
 /// The slot fields of a fingerprint's record, as its text says them; `None`
 /// where it is no JSON object.
 fn slot_of(stem: &str, text: &str) -> Option<String> {
-    let record: serde_json::Value = serde_json::from_str(text).ok()?;
+    let record: atomos_json::Value = atomos_json::from_str(text).ok()?;
     let fields = record.as_object()?;
     let said: Vec<String> = SLOT_FIELDS
         .iter()
-        .map(|name| canonical(fields.get(*name).unwrap_or(&serde_json::Value::Null)))
+        // A value's members are written in their names' order, as the map
+        // of atomos-json holds them: two records equal in what they say are
+        // equal in text.
+        .map(|name| {
+            fields
+                .get(*name)
+                .unwrap_or(&atomos_json::Value::Null)
+                .to_string()
+        })
         .collect();
     Some(format!("{stem}\t{}", said.join("\t")))
 }
@@ -390,8 +371,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::{
-        canonical, crates_of, former_build, incremental_states, is_hash, listing, session, slot_of,
-        unit,
+        crates_of, former_build, incremental_states, is_hash, listing, session, slot_of, unit,
     };
     use crate::sweep::System;
 
@@ -460,7 +440,6 @@ mod tests {
         );
         assert_eq!(slot_of("s", "{"), None);
         assert_eq!(slot_of("s", "[1]"), None);
-        assert_eq!(canonical(&serde_json::json!("x")), "\"x\"");
     }
 
     /// Verifies: REQ-CI-34. Technique: fault-injection. Oracle: specification.

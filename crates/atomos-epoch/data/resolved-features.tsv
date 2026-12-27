@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	85def2d1c465398a
+inputs	6eb0ad1b1e7b2666
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -118,6 +118,7 @@ workspace	atomos-intake 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
+workspace	atomos-json 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
 workspace	atomos-kernel-modules 0.1.0	-
 workspace	atomos-keyring 0.1.0	-
@@ -232,6 +233,7 @@ workspace	atomos-testd 0.1.0	-
 workspace	atomos-testkit 0.1.0	-
 workspace	atomos-text-editor 0.1.0	-
 workspace	atomos-text-editor-model 0.1.0	-
+workspace	atomos-text-location 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
 workspace	atomos-time-record 0.1.0	-
@@ -475,7 +477,7 @@ workspace	serde 1.0.228	default,derive,serde_derive,std
 workspace	serde_bytes 0.11.19	default,std
 workspace	serde_core 1.0.228	alloc,result,std
 workspace	serde_derive 1.0.228	default
-workspace	serde_json 1.0.157	default,float_roundtrip,std
+workspace	serde_json 1.0.157	default,std
 workspace	serde_spanned 1.1.3	alloc,serde,std
 workspace	serde_spanned 1.1.3	alloc,std
 workspace	sha2 0.11.3	alloc,default,oid
@@ -677,6 +679,7 @@ workspace-tests	atomos-intake 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
+workspace-tests	atomos-json 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
 workspace-tests	atomos-kernel-modules 0.1.0	-
 workspace-tests	atomos-keyring 0.1.0	-
@@ -791,6 +794,7 @@ workspace-tests	atomos-testd 0.1.0	-
 workspace-tests	atomos-testkit 0.1.0	-
 workspace-tests	atomos-text-editor 0.1.0	-
 workspace-tests	atomos-text-editor-model 0.1.0	-
+workspace-tests	atomos-text-location 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
 workspace-tests	atomos-time-record 0.1.0	-
@@ -1169,6 +1173,7 @@ atomos-cli	atomos-init 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
+atomos-cli	atomos-json 0.1.0	-
 atomos-cli	atomos-jsonpath 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
@@ -1219,6 +1224,7 @@ atomos-cli	atomos-template 0.1.0	-
 atomos-cli	atomos-terminal-text 0.1.0	-
 atomos-cli	atomos-test-image 0.1.0	-
 atomos-cli	atomos-test-world 0.1.0	-
+atomos-cli	atomos-text-location 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
 atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
@@ -1274,7 +1280,6 @@ atomos-cli	roff 1.1.1	-
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
 atomos-cli	serde_core 1.0.228	result,std
 atomos-cli	serde_derive 1.0.228	default
-atomos-cli	serde_json 1.0.157	default,float_roundtrip,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	strsim 0.11.1	-
@@ -1347,6 +1352,7 @@ atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
+atomos-manual-build	atomos-json 0.1.0	-
 atomos-manual-build	atomos-jsonpath 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
@@ -1405,6 +1411,7 @@ atomos-manual-build	atomos-template 0.1.0	-
 atomos-manual-build	atomos-terminal-text 0.1.0	-
 atomos-manual-build	atomos-test-image 0.1.0	-
 atomos-manual-build	atomos-test-world 0.1.0	-
+atomos-manual-build	atomos-text-location 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
 atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
@@ -1535,7 +1542,7 @@ atomos-manual-build	scopeguard 1.2.0	-
 atomos-manual-build	serde 1.0.228	default,derive,serde_derive,std
 atomos-manual-build	serde_core 1.0.228	alloc,result,std
 atomos-manual-build	serde_derive 1.0.228	default
-atomos-manual-build	serde_json 1.0.157	default,float_roundtrip,std
+atomos-manual-build	serde_json 1.0.157	default,std
 atomos-manual-build	serde_spanned 1.1.3	alloc,serde,std
 atomos-manual-build	sha2 0.11.3	alloc,default,oid
 atomos-manual-build	sharded-slab 0.1.7	-

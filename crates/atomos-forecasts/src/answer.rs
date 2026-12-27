@@ -23,8 +23,8 @@
 //! length: a megabyte of objects of one field each was a hundred megabytes
 //! held, and sixteen such fetches at once 1.4 GB (2026-12-21).
 
+use atomos_json::{Map, Value};
 use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use serde_json::{Map, Value};
 
 use crate::cell::Cell;
 use crate::forecast::{
@@ -360,8 +360,8 @@ impl<'de> Visitor<'de> for Kept {
 }
 
 /// The tree of `input` the reader reads ([`Kept`]).
-fn kept(input: &[u8]) -> Result<Value, serde_json::Error> {
-    let mut deserializer = serde_json::Deserializer::from_slice(input);
+fn kept(input: &[u8]) -> Result<Value, atomos_json::Error> {
+    let mut deserializer = atomos_json::Deserializer::from_slice(input);
     let value = Kept::Object(root).deserialize(&mut deserializer)?;
     deserializer.end()?;
     Ok(value)
@@ -407,7 +407,7 @@ pub fn read(input: &[u8]) -> Result<Answer, Error> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use atomos_json::{Value, json};
 
     use super::{Answer, Kept, kept, read};
     use crate::cell::Cell;
@@ -420,7 +420,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/met/oslo-complete.json"
         );
-        serde_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON")
+        atomos_json::from_slice(&std::fs::read(path).expect("the fixture")).expect("JSON")
     }
 
     #[test]
@@ -731,7 +731,7 @@ mod tests {
         for scalar in ["true", "null", "-1", "18446744073709551615", "1.5", "\"a\""] {
             assert_eq!(
                 kept(scalar.as_bytes()).expect("JSON"),
-                serde_json::from_str::<Value>(scalar).expect("JSON"),
+                atomos_json::from_str::<Value>(scalar).expect("JSON"),
                 "{scalar}"
             );
         }

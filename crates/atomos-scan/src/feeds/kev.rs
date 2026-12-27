@@ -72,7 +72,7 @@ struct Entry {
 /// moment it was released.
 pub fn read(input: impl std::io::Read) -> Result<Catalogue, Error> {
     let written: Written =
-        serde_json::from_reader(std::io::BufReader::new(input)).map_err(|error| Error {
+        atomos_json::from_reader(std::io::BufReader::new(input)).map_err(|error| Error {
             why: atomos_error::said(&error),
         })?;
     let released = crate::feeds::instant(&written.date_released).ok_or_else(|| Error {

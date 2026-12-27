@@ -961,7 +961,7 @@ fn files_the_jobs_cannot_read_are_each_one_finding() {
     let cargo = &Program::new(cargo);
     let graph = judged(&repository, |root, log| deps::graph(root, cargo, log));
     let wanted = [
-        "what workspace resolves could not be said (decisions 0103, 0149): cargo metadata's answer for workspace is not in its form: Syntax error at line 1, column ",
+        "what workspace resolves could not be said (decisions 0103, 0149): cargo metadata's answer for workspace is not in its form: it is no JSON at line 1, column ",
         "what fuzz resolves could not be said (decisions 0103, 0149): cargo metadata could not say what fuzz resolves: warning: nothing resolved",
         "the licence rule: deny.toml is no TOML: ",
         "fuzz/Cargo.toml is not there, and the sources of the crates are read from it (decision 0149)",

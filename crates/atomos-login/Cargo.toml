@@ -33,6 +33,7 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+atomos-json = { workspace = true }
 # Its interface's name, built from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
 # PAM's transactions (DQ-12): Linux-PAM's binding, which this program
@@ -63,7 +64,6 @@ atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
 # The interface's types as its parameters, JSON (the Varlink specification).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -2173,7 +2173,7 @@ mod tests {
         // refused before the disk is written.
         let record = gw.with_extension("manifest.json");
         let kept = std::fs::read_to_string(&record).expect("the record");
-        let mut without: serde_json::Value = serde_json::from_str(&kept).expect("JSON");
+        let mut without: atomos_json::Value = atomos_json::from_str(&kept).expect("JSON");
         if let Some(fields) = without.as_object_mut() {
             fields.remove("requirements");
         }

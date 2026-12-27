@@ -1721,7 +1721,7 @@ mod tests {
         // reader atomos-node reads every provider with.
         let mut calls = Vec::new();
         for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
-            let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
+            let mut call = atomos_varlink::message::Call::new(method, atomos_json::Map::new());
             call.more = true;
             calls.extend(call.json());
             calls.push(0);
@@ -1776,7 +1776,7 @@ mod tests {
         let loading = Loading::new("");
         let mut calls = Vec::new();
         for method in [atomos_metrics::wire::DESCRIBE, atomos_metrics::wire::LIST] {
-            let mut call = atomos_varlink::message::Call::new(method, serde_json::Map::new());
+            let mut call = atomos_varlink::message::Call::new(method, atomos_json::Map::new());
             call.more = true;
             calls.extend(call.json());
             calls.push(0);

@@ -1047,7 +1047,7 @@ mod tests {
             "{why}"
         );
         // A record that declares alone, of no requirements.
-        let declaring = serde_json::json!({ "declaration": declared.declaration().lines() });
+        let declaring = atomos_json::json!({ "declaration": declared.declaration().lines() });
         std::fs::write(&record, declaring.to_string()).expect("written");
         let why = described().expect_err("the system is not there");
         assert!(

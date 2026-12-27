@@ -86,7 +86,7 @@ pub fn all() -> Vec<Message> {
 pub enum Error {
     /// The reply's parameters are not `Watch`'s.
     #[error("the Bluetooth service's reply is not its state")]
-    Malformed(#[source] serde_json::Error),
+    Malformed(#[source] atomos_json::Error),
 }
 
 /// An adapter, as `Watch` says it.
@@ -137,7 +137,7 @@ pub struct State {
 ///
 /// [`Error::Malformed`] where they carry no state of the interface's form.
 pub fn read(input: &[u8]) -> Result<State, Error> {
-    serde_json::from_slice(input).map_err(Error::Malformed)
+    atomos_json::from_slice(input).map_err(Error::Malformed)
 }
 
 impl State {

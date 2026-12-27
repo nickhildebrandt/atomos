@@ -112,6 +112,7 @@ atomos-ingress-definition = { workspace = true }
 # build writes it. The build knows what runs on the target, never the other
 # way.
 atomos-init = { workspace = true }
+atomos-json = { workspace = true }
 # The kernel's modules as depmod describes them, read by the one reader
 # atomos-init reads the initramfs's by (roadmap M15.71).
 atomos-kernel-modules = { workspace = true }
@@ -151,7 +152,6 @@ atomos-yaml = { workspace = true }
 # (decision 0053).
 hex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }

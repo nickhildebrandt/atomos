@@ -20,7 +20,7 @@
 //! failure; whatever else comes is refused. A fix the service says it took
 //! from the address (`fallback: ipf`) is said so, whatever was asked.
 
-use serde_json::{Value, json};
+use atomos_json::{Value, json};
 
 use crate::access_point::AccessPoint;
 use crate::position::{self, Position};
@@ -106,7 +106,7 @@ pub fn request(query: Query<'_>) -> Vec<u8> {
 /// [`Error`] where it is no answer the protocol has, or an error but "not
 /// found".
 pub fn read(body: &[u8]) -> Result<Answer, Error> {
-    let Ok(Value::Object(answer)) = serde_json::from_slice::<Value>(body) else {
+    let Ok(Value::Object(answer)) = atomos_json::from_slice::<Value>(body) else {
         return Err(Error::NotAnObject);
     };
     if let Some(error) = answer.get("error") {
@@ -145,7 +145,7 @@ pub fn read(body: &[u8]) -> Result<Answer, Error> {
 mod tests {
     use std::time::Duration;
 
-    use serde_json::{Value, json};
+    use atomos_json::{Value, json};
 
     use super::{Answer, Error, Query, read, request};
     use crate::access_point::AccessPoint;
@@ -165,7 +165,7 @@ mod tests {
     fn a_wireless_question_sends_addresses_signals_and_ages_alone() {
         let points = [point(1, -50), point(2, -70)];
         let sent: Vec<&AccessPoint> = points.iter().collect();
-        let body: Value = serde_json::from_slice(&request(Query::Wireless(&sent))).expect("JSON");
+        let body: Value = atomos_json::from_slice(&request(Query::Wireless(&sent))).expect("JSON");
         assert_eq!(
             body,
             json!({

@@ -22,7 +22,7 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Error};
-use serde_json::{Map, Value, json};
+use atomos_json::{Map, Value, json};
 
 use super::{Entry, Fault, Record, ctrf, milliseconds};
 
@@ -193,10 +193,10 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant, SystemTime};
 
+    use atomos_json::Value;
     use atomos_report_oracles::stream::{Ended, read};
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::proptest;
-    use serde_json::Value;
 
     use crate::command_line::arguments::{Report, ReportFormat};
     use crate::testing::record::tests::{answered, kept_run, records, streamed, subject};
@@ -218,7 +218,7 @@ mod tests {
             proptest::prop_assert_eq!(read(&stream), Ok(Ended::Complete));
             let events: Vec<Value> = stream
                 .lines()
-                .map(|line| serde_json::from_str(line).expect("a record a line"))
+                .map(|line| atomos_json::from_str(line).expect("a record a line"))
                 .collect();
             let count = |event: &str| events.iter().filter(|said| said["event"] == event).count();
             proptest::prop_assert_eq!(count("execution.finished"), record.entries.len());
@@ -244,7 +244,7 @@ mod tests {
     fn last_attempts(stream: &str) -> BTreeMap<String, (u64, String)> {
         stream
             .lines()
-            .map(|line| serde_json::from_str::<Value>(line).expect("a record a line"))
+            .map(|line| atomos_json::from_str::<Value>(line).expect("a record a line"))
             .filter(|event| event["event"] == "attempt.finished")
             .map(|event| {
                 let text = |key: &str| event[key].as_str().expect("said").to_owned();
@@ -259,7 +259,7 @@ mod tests {
     /// The tests of the CTRF document at `path`, each its status by its id.
     fn statuses(path: &Path) -> BTreeMap<String, String> {
         let text = std::fs::read_to_string(path).expect("written");
-        let document: Value = serde_json::from_str(&text).expect("JSON");
+        let document: Value = atomos_json::from_str(&text).expect("JSON");
         document["results"]["tests"]
             .as_array()
             .expect("tests")
@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(read(&stream), Ok(Ended::Complete));
         let order: Vec<String> = stream
             .lines()
-            .map(|line| serde_json::from_str::<Value>(line).expect("a record a line"))
+            .map(|line| atomos_json::from_str::<Value>(line).expect("a record a line"))
             .map(|event| event["event"].as_str().expect("an event").to_owned())
             .collect();
         assert_eq!(

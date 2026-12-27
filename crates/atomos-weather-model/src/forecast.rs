@@ -14,7 +14,7 @@
 //!
 //! - the input is the reply's parameters, `{"forecast": {...}}`, as
 //!   atomos-varlink hands them on: JSON already read, so the reader takes a
-//!   [`serde_json::Value`] ([`read`]); an error reply's name and parameters
+//!   [`atomos_json::Value`] ([`read`]); an error reply's name and parameters
 //!   are read by [`failed`];
 //! - every field the interface declares is read at its exact type: an
 //!   `int` is a JSON integer (`1.0` is refused), a `float` any number, a
@@ -33,8 +33,8 @@
 //! A value MET did not give stays `None` and is shown as an em dash, never
 //! as 0 (F3).
 
+use atomos_json::{Map, Value};
 use jiff::{SignedDuration, Timestamp};
-use serde_json::{Map, Value};
 
 use crate::condition::Symbol;
 
@@ -687,13 +687,13 @@ impl<'a> Fields<'a> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_json::json;
     use jiff::Timestamp;
-    use serde_json::json;
 
     use super::{Cause, Error, Fault, Length, failed, read};
 
     /// A step of the interface, at `time`, with one period of an hour.
-    fn step(time: i64) -> serde_json::Value {
+    fn step(time: i64) -> atomos_json::Value {
         json!({
             "time": time,
             "temperature": 3.4,
@@ -703,12 +703,12 @@ mod tests {
 
     /// A forecast of the interface with `steps`, as the service's writer
     /// sets its fields.
-    fn answer(steps: &[serde_json::Value]) -> serde_json::Value {
+    fn answer(steps: &[atomos_json::Value]) -> atomos_json::Value {
         let mut forecast = json!({
             "latitude": 59.92, "longitude": 10.74, "altitude": null,
             "updated": 1_766_276_932, "fetched": 1_766_279_221, "expires": 1_766_281_033,
         });
-        forecast["steps"] = serde_json::Value::from(steps.to_vec());
+        forecast["steps"] = atomos_json::Value::from(steps.to_vec());
         json!({ "forecast": forecast })
     }
 
@@ -733,7 +733,7 @@ mod tests {
     #[test]
     #[expect(clippy::too_many_lines, reason = "a table of faults, one row each")]
     fn every_fault_names_its_field() {
-        let rows: Vec<(serde_json::Value, &str, Fault)> = vec![
+        let rows: Vec<(atomos_json::Value, &str, Fault)> = vec![
             (
                 json!([]),
                 "parameters",

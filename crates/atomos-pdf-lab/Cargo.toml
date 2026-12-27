@@ -28,6 +28,8 @@ atomos-archive-read = { workspace = true }
 atomos-cryptography = { workspace = true }
 # Why a file could not be fetched, said with its causes in one line.
 atomos-error = { workspace = true }
+# hayro's test manifests, which the survey lists its files from.
+atomos-json = { workspace = true }
 # The workspace's one fetch scheduler, which fetches a file named by its
 # digest into its place and keeps it only once it is that file (PF-3).
 atomos-oci = { workspace = true }
@@ -41,8 +43,6 @@ atomos-picture-loader = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # A digest written as hexadecimal digits: the one place (decision 0053).
 hex = { workspace = true }
-# hayro's test manifests, which the survey lists its files from.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 # NFKC, the one form two texts are compared in.
 unicode-normalization = { workspace = true }

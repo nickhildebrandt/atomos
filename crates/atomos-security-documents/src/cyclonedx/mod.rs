@@ -685,7 +685,7 @@ fn within(input: &[u8], bounds: Bounds) -> Result<Unattributed, Error> {
         });
     }
     let document =
-        serde_json::from_slice::<form::Document>(input).map_err(|error| Error::Unread {
+        atomos_json::from_slice::<form::Document>(input).map_err(|error| Error::Unread {
             why: atomos_error::said(&error),
         })?;
     if document.bom_format != "CycloneDX" {
@@ -1209,8 +1209,8 @@ mod tests {
 
     use std::time::SystemTime;
 
+    use atomos_json::{Value, json};
     use proptest::prelude::{any, proptest};
-    use serde_json::{Value, json};
 
     use super::{
         Affected, Algorithm, Bounds, CRATES, Document, Error, JUSTIFICATION, Kind, Link, Malformed,
@@ -1303,7 +1303,7 @@ mod tests {
     /// `document` held to CycloneDX's own schema: every document a test reads
     /// as one that holds is one (decision 0119).
     fn conforming(document: &str) -> &str {
-        let value: Value = serde_json::from_str(document).expect("JSON");
+        let value: Value = atomos_json::from_str(document).expect("JSON");
         let violations = atomos_cyclonedx::published()
             .expect("the schema")
             .violations(&value)
@@ -2233,7 +2233,7 @@ mod tests {
         // Depth, of components and of services.
         let nested = |member: &str, depth: usize| {
             let named = |name: &str| {
-                let mut one = serde_json::Map::new();
+                let mut one = atomos_json::Map::new();
                 one.insert("name".to_owned(), json!(name));
                 if member == "components" {
                     one.insert("type".to_owned(), json!("library"));
@@ -2246,7 +2246,7 @@ mod tests {
                 outer.insert(member.to_owned(), json!([inner]));
                 inner = Value::Object(outer);
             }
-            let mut document = serde_json::Map::new();
+            let mut document = atomos_json::Map::new();
             document.insert("bomFormat".to_owned(), json!("CycloneDX"));
             document.insert("specVersion".to_owned(), json!("1.7"));
             document.insert(member.to_owned(), json!([inner]));

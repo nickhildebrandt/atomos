@@ -5,7 +5,7 @@
 //! points with their directives and escapes, each point's YAML diagnostic
 //! block read as YAML 1.2, and `Bail out!` -- and no line of anything else.
 
-use serde_json::Value;
+use atomos_json::Value;
 
 use crate::Breach;
 
@@ -168,7 +168,7 @@ pub fn read(document: &str) -> Result<Document, Breach> {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::Value;
+    use atomos_json::Value;
 
     use super::read;
 

@@ -910,7 +910,7 @@ mod stream {
     }
 
     impl Read for Scripted {
-        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        fn read(&mut self, bytes: &mut [u8]) -> Result<usize, io::Error> {
             perform(self.reading, bytes.len())
         }
     }
@@ -1118,7 +1118,7 @@ mod stream {
     }
 
     impl Read for Switched {
-        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        fn read(&mut self, bytes: &mut [u8]) -> Result<usize, io::Error> {
             match self.failing {
                 Some(kind) => Err(kind.into()),
                 None => self.socket.read(bytes),
@@ -1563,7 +1563,7 @@ mod end {
     }
 
     impl Read for Cutting {
-        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        fn read(&mut self, bytes: &mut [u8]) -> Result<usize, io::Error> {
             self.socket.read(bytes)
         }
     }
@@ -1796,7 +1796,7 @@ mod end {
     struct Resetting(UnixStream);
 
     impl Read for Resetting {
-        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        fn read(&mut self, bytes: &mut [u8]) -> Result<usize, io::Error> {
             match self.0.read(bytes)? {
                 0 if !bytes.is_empty() => Err(io::ErrorKind::ConnectionReset.into()),
                 count => Ok(count),

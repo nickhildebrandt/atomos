@@ -25,9 +25,9 @@ use atomos_forecasts::forecast::{LARGEST, STEPS};
 use atomos_forecasts::interface::Request;
 use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER, SERVICE_UNIT};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_json::{Value, json};
 use atomos_testkit::http::{self, Asked, Greeting, Origin, Settings};
 use atomos_testkit::timeout::Timeout;
-use serde_json::{Value, json};
 
 use common::{Moved, PATH, Said, cache_in, oslo_answer, packed};
 
@@ -43,7 +43,7 @@ const NAME: &str = "as_many_fetches_of_the_largest_answer_at_once_as_answered_st
 /// the one before, and then a field MET does not send of the objects that
 /// cost the most held whole -- one field each.
 fn largest(length: usize) -> Vec<u8> {
-    let mut answer: Value = serde_json::from_slice(&oslo_answer()).expect("JSON");
+    let mut answer: Value = atomos_json::from_slice(&oslo_answer()).expect("JSON");
     let entries = answer["properties"]["timeseries"]
         .as_array()
         .expect("a list")

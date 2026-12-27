@@ -200,7 +200,7 @@ impl Origin {
     /// An expectation derived from what is written at `location`: its line
     /// and its column.
     #[must_use]
-    pub fn located(field: &str, location: atomos_yaml::Location) -> Self {
+    pub fn located(field: &str, location: atomos_text_location::Location) -> Self {
         Self {
             field: field.to_owned(),
             line: Some(location.line()),

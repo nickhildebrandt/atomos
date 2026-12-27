@@ -341,7 +341,7 @@ impl Cache {
         let seconds = u64::from_le_bytes(seconds.try_into().ok()?);
         Some(Remembered {
             state: state.try_into().ok()?,
-            releases: serde_json::from_slice(releases).ok()?,
+            releases: atomos_json::from_slice(releases).ok()?,
             // Checked, like every other part of a record: a time past what the
             // clock can hold is a record nobody wrote, and a miss.
             since: std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))?,
@@ -370,7 +370,7 @@ impl Cache {
             .map_or(0, |since| since.as_secs());
         // Release files are strings and numbers: nothing in them can fail to
         // serialise.
-        let releases = serde_json::to_vec(&answer.releases).unwrap_or_default();
+        let releases = atomos_json::to_vec(&answer.releases).unwrap_or_default();
         let mut record = answer.state.to_vec();
         record.extend_from_slice(&seconds.to_le_bytes());
         record.extend_from_slice(&(releases.len() as u64).to_le_bytes());

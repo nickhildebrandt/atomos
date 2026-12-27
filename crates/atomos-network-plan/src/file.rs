@@ -15,7 +15,7 @@ use crate::prefixes::Family;
 pub enum Error {
     /// The bytes are no plan.
     #[error("the network plan is not one: it is no JSON of a plan's form")]
-    Malformed(#[source] serde_json::Error),
+    Malformed(#[source] atomos_json::Error),
     /// Something declared twice.
     #[error("the network plan declares {what} twice")]
     Twice {
@@ -71,7 +71,7 @@ impl Plan {
     pub fn json(&self) -> String {
         // Every value of a plan is written by serde's derived or string
         // forms, and JSON takes each; there is no failure to say.
-        let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
+        let mut text = atomos_json::to_string_pretty(self).unwrap_or_default();
         text.push('\n');
         text
     }
@@ -83,7 +83,7 @@ impl Plan {
 ///
 /// [`Error`], naming the first entity that is not as a plan needs it.
 pub fn read(input: &[u8]) -> Result<Plan, Error> {
-    let plan: Plan = serde_json::from_slice(input).map_err(Error::Malformed)?;
+    let plan: Plan = atomos_json::from_slice(input).map_err(Error::Malformed)?;
     held_together(&plan)?;
     Ok(plan)
 }

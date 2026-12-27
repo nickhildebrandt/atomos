@@ -49,6 +49,7 @@ atomos-frametrace = { workspace = true }
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.
 atomos-intake = { workspace = true }
+atomos-json = { workspace = true }
 # How the driver shows what it does, as every atomos tool does (§6b): the
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
@@ -75,7 +76,6 @@ jobserver = { workspace = true }
 # A run's events, a line of JSON each, for whatever reads the run after it;
 # a release builder's statement, in-toto provenance (decision 0115).
 serde = { features = ["derive"], workspace = true }
-serde_json = { workspace = true }
 # The directory the index's files are written to for Cargo and the tools
 # of the deps stage, out of the repository and removed when the job ends.
 tempfile = { workspace = true }

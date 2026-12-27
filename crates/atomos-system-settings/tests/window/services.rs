@@ -100,7 +100,7 @@ impl Service {
     }
 
     /// The methods it was asked, in order, each with its parameters.
-    pub(crate) fn asked(&self) -> Vec<(String, serde_json::Value)> {
+    pub(crate) fn asked(&self) -> Vec<(String, atomos_json::Value)> {
         self.calls
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -108,7 +108,7 @@ impl Service {
             .map(|call| {
                 (
                     call.method.clone(),
-                    serde_json::Value::Object(call.parameters.clone()),
+                    atomos_json::Value::Object(call.parameters.clone()),
                 )
             })
             .collect()
@@ -158,8 +158,8 @@ fn served(stream: UnixStream, calls: &Mutex<Vec<Call>>, answering: &Answering) {
 
 /// A reply with `parameters`, a JSON object; `continues` where more follow.
 pub(crate) fn reply(parameters: &str, continues: bool) -> Reply {
-    let serde_json::Value::Object(parameters) =
-        serde_json::from_str(parameters).unwrap_or_else(|error| panic!("{}", said(&error)))
+    let atomos_json::Value::Object(parameters) =
+        atomos_json::from_str(parameters).unwrap_or_else(|error| panic!("{}", said(&error)))
     else {
         panic!("{parameters} is no object");
     };

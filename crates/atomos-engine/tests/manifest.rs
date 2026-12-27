@@ -191,11 +191,11 @@ fn a_package_atomos_built_is_recorded_by_its_file_and_the_source_it_was_built_fr
         "{packages:?}"
     );
     // Said in the record as `built_from`, and only where there is one.
-    let json = |package: &Package| serde_json::to_value(package).expect("serialised");
+    let json = |package: &Package| atomos_json::to_value(package).expect("serialised");
     assert_eq!(json(&packages[0])["built_from"], source);
     assert!(json(&packages[1]).get("built_from").is_none());
     let read: Package =
-        serde_json::from_value(json(&packages[1])).expect("a record without one reads");
+        atomos_json::from_value(json(&packages[1])).expect("a record without one reads");
     assert_eq!(read, packages[1]);
 }
 
@@ -312,13 +312,13 @@ fn the_archive_is_recorded_as_the_build_knew_it() {
     assert!(recorded.answered);
     assert_eq!(recorded.epoch, Some(1_791_360_562));
     assert_eq!(recorded.releases[0].snapshot, taken);
-    let written = serde_json::to_string(&recorded).expect("JSON");
+    let written = atomos_json::to_string(&recorded).expect("JSON");
     assert!(
         written.contains("\"snapshot\":\"https://snapshot.debian.org/"),
         "{written}"
     );
     assert!(
-        !serde_json::to_string(&answered)
+        !atomos_json::to_string(&answered)
             .expect("JSON")
             .contains("snapshot"),
         "said only where there is one"

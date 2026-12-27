@@ -313,13 +313,13 @@ fn the_plane_s_workload_and_its_database_cluster_stand_on_the_plane_s_machine() 
     let named: Vec<String> = derived.iter().map(Object::named).collect();
     assert_eq!(named, ["plane-directory", "plane-directory/directory"]);
     // Its pods bound to the plane's machine, the node k3s names by it.
-    let deployment = serde_json::to_value(&derived[1]).expect("JSON");
+    let deployment = atomos_json::to_value(&derived[1]).expect("JSON");
     assert_eq!(
         deployment.pointer(
             "/spec/template/spec/affinity/nodeAffinity/\
              requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/0"
         ),
-        Some(&serde_json::json!({
+        Some(&atomos_json::json!({
             "key": "kubernetes.io/hostname",
             "operator": "In",
             "values": ["beta"],
@@ -445,7 +445,7 @@ fn the_file_holds_each_object_a_document_and_nothing_where_there_is_none() {
     let file = objects_file_of(&project);
     assert_eq!(file.matches("---\n").count(), 4);
     for document in file.split("---\n").filter(|document| !document.is_empty()) {
-        let read: serde_json::Value = serde_json::from_str(document).expect("JSON");
+        let read: atomos_json::Value = atomos_json::from_str(document).expect("JSON");
         assert!(read.get("apiVersion").is_some(), "{document}");
     }
 }
@@ -483,14 +483,15 @@ fn a_workload_is_bound_where_it_stands_and_given_nothing_without_its_volume_s_cl
         &[Declared::by_the_plane(&constructed, "the identity module")],
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let bound = serde_json::to_value(&objects::of(&on_the_plane.workloads[0]).expect("derived")[1])
-        .expect("JSON");
+    let bound =
+        atomos_json::to_value(&objects::of(&on_the_plane.workloads[0]).expect("derived")[1])
+            .expect("JSON");
     assert_eq!(
         bound.pointer(
             "/spec/template/spec/affinity/nodeAffinity/\
              requiredDuringSchedulingIgnoredDuringExecution/nodeSelectorTerms/0/matchExpressions/0/values"
         ),
-        Some(&serde_json::json!(["beta"]))
+        Some(&atomos_json::json!(["beta"]))
     );
     // Spread: bound to no node.
     let spread = taken_as_valid(&shop_and_search(["shop", "search"]));
@@ -498,7 +499,7 @@ fn a_workload_is_bound_where_it_stands_and_given_nothing_without_its_volume_s_cl
     for running in &derived.workloads {
         assert_eq!(running.declaration.placement, Placement::Spread);
         let deployment =
-            serde_json::to_value(&objects::of(running).expect("derived")[1]).expect("JSON");
+            atomos_json::to_value(&objects::of(running).expect("derived")[1]).expect("JSON");
         assert_eq!(
             deployment.pointer("/spec/template/spec/affinity"),
             None,

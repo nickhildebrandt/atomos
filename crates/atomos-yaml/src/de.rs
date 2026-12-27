@@ -14,6 +14,7 @@
 use std::borrow::Cow;
 use std::str::FromStr;
 
+use atomos_text_location::{Lines, Location};
 use serde::de::value::SeqDeserializer;
 use serde::de::{
     self, DeserializeSeed, EnumAccess, IntoDeserializer, MapAccess, SeqAccess, VariantAccess,
@@ -23,7 +24,6 @@ use serde::de::{
 use crate::elsewhere::elsewhere;
 use crate::error::{Error, Expected, Found, Kind, LONGEST_NAMED_WORD, Shape as Seen, Trap};
 use crate::events::Style;
-use crate::location::{Lines, Location};
 use crate::resolution::{Resolution, is_number_elsewhere, is_truth_elsewhere, resolution};
 use crate::spanned;
 use crate::tree::{Node, Shape};

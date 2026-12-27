@@ -131,7 +131,7 @@ fn kinds(events: &str) -> Vec<String> {
     events
         .lines()
         .map(|line| {
-            serde_json::from_str::<serde_json::Value>(line).expect("a line of JSON")["event"]
+            atomos_json::from_str::<atomos_json::Value>(line).expect("a line of JSON")["event"]
                 .as_str()
                 .unwrap_or_default()
                 .to_owned()
@@ -153,22 +153,22 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
         kinds(&events),
         ["part", "started", "divided", "ran", "ended", "closed"]
     );
-    let lines: Vec<serde_json::Value> = events
+    let lines: Vec<atomos_json::Value> = events
         .lines()
-        .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+        .map(|line| atomos_json::from_str(line).expect("a line of JSON"))
         .collect();
     assert_eq!(lines[0]["part"], 1);
     assert_eq!(lines[0]["of"], 2);
     assert_eq!(lines[0]["index"], index.as_str());
-    assert_eq!(lines[0]["jobs"], serde_json::json!(["effect/legacy"]));
+    assert_eq!(lines[0]["jobs"], atomos_json::json!(["effect/legacy"]));
     assert_eq!(lines[2]["job"], "effect/legacy");
     assert_eq!(lines[2]["target"], "t/q");
-    assert_eq!(lines[2]["parts"], serde_json::json!([["a"], ["b", "c"]]));
+    assert_eq!(lines[2]["parts"], atomos_json::json!([["a"], ["b", "c"]]));
     assert_eq!(lines[3]["job"], "effect/legacy");
-    assert_eq!(lines[3]["ran"], serde_json::json!(["a"]));
+    assert_eq!(lines[3]["ran"], atomos_json::json!(["a"]));
     assert_eq!(
         lines[5],
-        serde_json::json!({"event": "closed", "index": index, "staged": true})
+        atomos_json::json!({"event": "closed", "index": index, "staged": true})
     );
     let log = std::fs::read_to_string(directory.path().join("run/effect-legacy.log"))
         .expect("the job's log");

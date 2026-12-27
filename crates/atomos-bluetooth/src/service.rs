@@ -68,11 +68,11 @@ use std::time::{Duration, Instant};
 use atomos_dbus::names::ObjectPath;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_json::{Map, Value, json};
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 use atomos_varlink::service::{Failure as Refusal, Info, Interface};
-use serde_json::{Map, Value, json};
 
 use crate::agent::{self, Answer, Notice, Question};
 use crate::client::{self, Bluetooth, Event, Failure, LONGEST_VISIBLE};
@@ -989,10 +989,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_dbus::names::ObjectPath;
+    use atomos_json::{Map, Value, json};
     use atomos_varlink::message::Call;
     use atomos_varlink::service::Failure as Refusal;
     use proptest::prelude::*;
-    use serde_json::{Map, Value, json};
 
     use super::{DESCRIPTION, INTERFACE, Request, outcome, request, shown_after, word};
     use crate::agent::{Notice, Question};

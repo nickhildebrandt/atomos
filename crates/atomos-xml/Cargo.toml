@@ -15,10 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The place of what is refused and of each element, as a line and a column:
-# atomos-yaml's Location and Lines, the one place type of every text format
-# atomos reads, so that a refusal reads alike whatever the format.
-atomos-yaml = { workspace = true }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # The tokeniser and the namespace resolver under the reader: no DTD
 # expanded, no entity resolved but those the reader allows.
 quick-xml = { workspace = true }

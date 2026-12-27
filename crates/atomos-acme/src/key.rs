@@ -166,8 +166,8 @@ impl Jwk {
     ///
     /// [`Unusable`], where it is no account key: [`Unusable::Members`]
     /// where its members are not a JWK's of an elliptic curve.
-    pub fn read_value(value: serde_json::Value) -> Result<Self, Unusable> {
-        let members: Members = serde_json::from_value(value).map_err(|_| Unusable::Members)?;
+    pub fn read_value(value: atomos_json::Value) -> Result<Self, Unusable> {
+        let members: Members = atomos_json::from_value(value).map_err(|_| Unusable::Members)?;
         Self::try_from(members)
     }
 
@@ -429,7 +429,7 @@ pub(crate) mod tests {
             Err(Unusable::Point)
         );
         assert_eq!(
-            Jwk::read_value(serde_json::json!({"kty": "RSA", "n": "AQAB"})),
+            Jwk::read_value(atomos_json::json!({"kty": "RSA", "n": "AQAB"})),
             Err(Unusable::Members)
         );
         assert_eq!(Unusable::Point.to_string(), "the point is not on the curve");

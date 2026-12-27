@@ -15,6 +15,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
 use atomos_journal::Priority;
+use atomos_json::json;
 use atomos_weather::application::{self, PROGRAM};
 use atomos_weather::day_row::DayRow;
 use atomos_weather::hourly_graph::HourlyGraph;
@@ -23,7 +24,6 @@ use atomos_weather::places_popover::PlacesPopover;
 use atomos_weather::range_bar::RangeBar;
 use atomos_weather::report::{Reading, Report};
 use atomos_weather::window::Window;
-use serde_json::json;
 
 use crate::service::{Answer, fake};
 use crate::{

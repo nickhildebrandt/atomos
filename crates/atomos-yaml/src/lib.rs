@@ -43,7 +43,6 @@ pub mod document;
 mod elsewhere;
 mod error;
 pub mod events;
-mod location;
 mod resolution;
 mod spanned;
 mod tree;
@@ -55,7 +54,6 @@ pub use crate::error::{
     Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES,
     MOST_DEPTH, MOST_VALUES, Shape, Trap,
 };
-pub use crate::location::{Lines, Location, Span};
 pub use crate::resolution::{Resolution, is_number_elsewhere, is_truth_elsewhere, resolution};
 pub use crate::spanned::{SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Spanned};
 

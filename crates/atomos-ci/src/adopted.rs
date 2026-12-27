@@ -640,7 +640,7 @@ pub fn report(text: &str, path: &Path) -> Result<Report, Error> {
             path: path.to_owned(),
         });
     }
-    serde_json::from_str(text).map_err(|source| Error::Report {
+    atomos_json::from_str(text).map_err(|source| Error::Report {
         path: path.to_owned(),
         source: crate::json::Unparsed::of(&source),
     })

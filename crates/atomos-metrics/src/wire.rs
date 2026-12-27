@@ -16,10 +16,10 @@
 
 use std::collections::BTreeMap;
 
+use atomos_json::{Map, Number as JsonNumber, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_varlink::message::Reply;
 use atomos_varlink::service::Interface;
-use serde_json::{Map, Number as JsonNumber, Value};
 
 use crate::family::{Family, LabelSet, Number, Points, Subject, Total};
 use crate::name::{self, LabelName, MetricName};
@@ -472,7 +472,7 @@ pub fn read(
 mod tests {
     use std::collections::BTreeMap;
 
-    use serde_json::{Map, Value, json};
+    use atomos_json::{Map, Value, json};
 
     use super::{
         DESCRIPTION, METRICS, NO_SUCH_METRIC, Problem, Read, Replies, TEXT, described, listed,
@@ -886,8 +886,8 @@ mod tests {
 
         use std::collections::BTreeMap;
 
+        use atomos_json::{Map, Value};
         use proptest::prelude::*;
-        use serde_json::{Map, Value};
 
         use super::{described, listed, read};
         use crate::family::{Family, LabelSet, Number, Points, Subject, Total};

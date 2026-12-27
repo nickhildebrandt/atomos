@@ -1,7 +1,7 @@
 # The readers of text formats (CONTRIBUTING.md 6, "A refusal names its
 # place"): a refusal of a text input names the file, the line and the
 # column, computed once per format by the format's one reader, in the one
-# place type, Location (atomos-yaml's, named there by every reader). A binary
+# place type, Location, atomos-text-location's (decision 0248). A binary
 # format's reader names its byte, and is no row. Each line: <path> of the
 # Rust file, the refusal type defined there, then `located` -- the type is a
 # struct carrying a Location -- or `debt`, and why. Data: a `located` row
@@ -11,7 +11,8 @@
 # type without its place, and a row whose file or type is gone.
 # kind: data
 # columns:	path	type	state	why
-crates/atomos-yaml/src/error.rs	Error	located	the one reader of YAML, whose Location every reader names
+crates/atomos-yaml/src/error.rs	Error	located	the one reader of YAML
+crates/atomos-json/src/error.rs	ErrorImpl	located	the one reader of JSON (decision 0007), whose refusal and whose canonical form's refusal name the line and the column in characters
 crates/atomos-xml/src/lib.rs	Error	located	the one reader of XML (decision 0248)
 crates/atomos-wayland-scanner/src/reader.rs	Refused	located	the Wayland protocols' XML, read through atomos-xml and refused at the element
 crates/atomos-exchange-rates/src/rates.rs	Malformed	located	the ECB's reference rates, read through atomos-xml and refused at the element
@@ -20,4 +21,4 @@ crates/atomos-giac/src/input.rs	Refusal	debt	until: 2027-03-24	row: M0.300	an in
 crates/atomos-calculator-model/src/algebra/answer.rs	Error	debt	until: 2027-03-24	row: M0.300	Giac's answer is refused at a byte of its text; ends when the answer's reader computes a Location
 crates/atomos-pgwire/src/lexer.rs	Error	debt	until: 2027-03-24	row: M0.300	SQL is refused at a byte of the statement; ends when the lexer computes a Location, which the wire's error response then gives as PostgreSQL's position
 crates/atomos-testd/src/manual.rs	Error	debt	until: 2027-03-24	row: M0.300	a page of the Manual is refused at a byte of its HTML; ends when the page's reader computes a Location
-crates/atomos-acme/src/json.rs	Malformed	located	ACME's JSON bodies (decision 0385), read by serde_json and refused at the line and column it stood at
+crates/atomos-acme/src/json.rs	Malformed	located	ACME's JSON bodies (decision 0385), read by atomos-json and refused at the line and column it stood at

@@ -1513,7 +1513,7 @@ struct Entry {
     #[serde(rename = "__MONOTONIC_TIMESTAMP")]
     monotonic: String,
     #[serde(rename = "MESSAGE", default)]
-    message: serde_json::Value,
+    message: atomos_json::Value,
 }
 
 /// That the boot's whole journal on the machine behind `port` -- the
@@ -1545,7 +1545,7 @@ fn journal_whole(port: u16, root: &Path, (step, raised): (i128, Option<i128>), e
     let entries: Vec<Entry> = read
         .lines()
         .filter(|line| line.starts_with('{'))
-        .map(|line| serde_json::from_str(line).unwrap_or_else(|why| panic!("{why}: {line}")))
+        .map(|line| atomos_json::from_str(line).unwrap_or_else(|why| panic!("{why}: {line}")))
         .collect();
     let number = |field: &str| -> i128 {
         field

@@ -12,7 +12,7 @@ use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::keys;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
-use serde_json::json;
+use atomos_json::json;
 
 use super::service::{PAPER_DPI, ScanService, Script, capabilities, listing, refusal, source};
 use super::{

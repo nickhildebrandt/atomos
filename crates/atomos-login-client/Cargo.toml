@@ -36,6 +36,7 @@ atomos-desktop-kit = { workspace = true }
 # What the prompt shows: the model's screens, and the daemon's replies read
 # and bounded for the call they answer.
 atomos-greeter-model = { workspace = true }
+atomos-json = { workspace = true }
 # The box the password buffer keeps a person's text in, wiped when it goes
 # (decision 0156).
 atomos-secret = { workspace = true }
@@ -49,7 +50,6 @@ glib = { workspace = true }
 # The connection watched on GLib's main loop.
 glib-unix = { workspace = true }
 gtk = { workspace = true }
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

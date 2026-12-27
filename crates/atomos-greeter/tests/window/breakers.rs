@@ -24,9 +24,9 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_greeter_model::conversation::{Finish, SHORTEST_READING};
+use atomos_json::json;
 use atomos_login_client::connection::{self, Heard, Login};
 use atomos_testkit::timeout::Timeout;
-use serde_json::json;
 
 use crate::fakes::{Peer, Rig, password, step};
 use crate::{for_a_while, settled, until};
@@ -374,7 +374,7 @@ fn a_write_to_an_ended_connection_is_lost() {
         hearing.borrow_mut().push(what);
     });
     peer.close();
-    login.call("de.ts13.atomos.Login.ListPeople", serde_json::Map::new());
+    login.call("de.ts13.atomos.Login.ListPeople", atomos_json::Map::new());
     until("the loss is heard", || !heard.borrow().is_empty());
     assert!(login.is_lost());
     settled();
@@ -384,7 +384,7 @@ fn a_write_to_an_ended_connection_is_lost() {
         Heard::Lost(connection::Error::Connection(_))
     ));
     // A call on a lost connection goes nowhere, and is heard of no more.
-    login.call("de.ts13.atomos.Login.ListPeople", serde_json::Map::new());
+    login.call("de.ts13.atomos.Login.ListPeople", atomos_json::Map::new());
     settled();
     assert_eq!(heard.borrow().len(), 1);
 }

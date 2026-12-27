@@ -58,6 +58,8 @@ atomos-gettext = { workspace = true }
 # The website's pages, rendered from their templates by the template engine
 # atomos renders with everywhere (decision 0030).
 atomos-jinja = { workspace = true }
+# A Wayland project's releases, as freedesktop.org's GitLab lists them.
+atomos-json = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 # The project's one contact address, which security.txt and the site name
@@ -116,8 +118,6 @@ mdbook-driver = { workspace = true }
 mdbook-markdown = { workspace = true }
 mdbook-preprocessor = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-# A Wayland project's releases, as freedesktop.org's GitLab lists them.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

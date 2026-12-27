@@ -14,10 +14,10 @@ mod common;
 
 use std::time::Duration;
 
+use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
 use atomos_login::server::COMPROMISED;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
-use serde_json::{Value, json};
 
 use common::{Bed, Made};
 

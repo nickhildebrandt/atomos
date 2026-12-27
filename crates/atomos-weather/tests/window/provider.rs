@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_json::json;
 use atomos_weather::forecasts::Method;
 use atomos_weather::search_provider::{
     self, Activate, Call, INTERFACE, INTROSPECTION, Initial, Launch, Metas, OBJECT, Places,
@@ -18,7 +19,6 @@ use atomos_weather::search_provider::{
 use atomos_weather::settings::SCHEMA;
 use atomos_weather::window::{Location, Shown, Window};
 use gio::prelude::DBusMethodCall;
-use serde_json::json;
 
 use crate::service::{Answer, fake};
 use crate::{OSLO, in_oslo, registered, said, settled, test, until};

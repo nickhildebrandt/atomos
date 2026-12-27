@@ -2136,7 +2136,7 @@ proptest::proptest! {
             let time = asked
                 .asked(r#"{"execute":"qom-get","arguments":{"path":"/machine","property":"rtc-time"}}"#)
                 .unwrap_or_else(|why| panic!("QEMU said no time: {}", atomos_error::said(&why)));
-            let time: serde_json::Value = serde_json::from_str(&time).expect("QMP answers JSON");
+            let time: atomos_json::Value = atomos_json::from_str(&time).expect("QMP answers JSON");
             let field = |name: &str| time["return"][name].as_u64().expect("a field of the time");
             proptest::prop_assert_eq!(
                 (field("tm_year") + 1900, field("tm_mon") + 1, field("tm_mday"), field("tm_hour")),
@@ -2158,7 +2158,7 @@ proptest::proptest! {
         let cpus = asked
             .asked(r#"{"execute":"query-cpus-fast"}"#)
             .unwrap_or_else(|why| panic!("QEMU listed no processor: {}", atomos_error::said(&why)));
-        let cpus: serde_json::Value = serde_json::from_str(&cpus).expect("QMP answers JSON");
+        let cpus: atomos_json::Value = atomos_json::from_str(&cpus).expect("QMP answers JSON");
         let path = cpus["return"][0]["qom-path"].as_str().expect("a processor's path");
         let mut has = |feature: &str| {
             let answer = asked
@@ -2166,7 +2166,7 @@ proptest::proptest! {
                     r#"{{"execute":"qom-get","arguments":{{"path":"{path}","property":"{feature}"}}}}"#
                 ))
                 .unwrap_or_else(|why| panic!("no {feature}: {}", atomos_error::said(&why)));
-            let answer: serde_json::Value = serde_json::from_str(&answer).expect("QMP answers JSON");
+            let answer: atomos_json::Value = atomos_json::from_str(&answer).expect("QMP answers JSON");
             answer["return"].as_bool().expect("a feature is on or off")
         };
         for feature in in_qemu_s_words(BASELINE).iter().chain(&["aes", "pclmulqdq"]) {

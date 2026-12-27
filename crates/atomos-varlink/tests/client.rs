@@ -14,11 +14,11 @@ use std::path::Path;
 use std::thread;
 use std::time::Duration;
 
+use atomos_json::{Map, Value, json};
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::{Connection, Descriptors, Error, Filled, Received};
 use atomos_varlink::message::{Call, Message, Reply};
-use serde_json::{Map, Value, json};
 
 /// The next message on the server's side, waiting as it must.
 fn next(connection: &mut Connection) -> Option<Received> {

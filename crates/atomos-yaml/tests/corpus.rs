@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_error::said;
+use atomos_json::Value;
 use serde::Deserialize;
-use serde_json::Value;
 
 /// The frozen readings.
 #[derive(Debug, Deserialize)]
@@ -114,7 +114,7 @@ struct Tally {
 
 #[test]
 fn every_repository_file_reads_as_the_former_parser_read_it() {
-    let frozen: Frozen = serde_json::from_str(include_str!("fixtures/corpus/readings.json"))
+    let frozen: Frozen = atomos_json::from_str(include_str!("fixtures/corpus/readings.json"))
         .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
     assert_eq!(frozen.former, "serde-saphyr 1.3.0");
     let mut tally = Tally::default();
@@ -179,7 +179,7 @@ fn every_repository_file_reads_as_the_former_parser_read_it() {
 
 #[test]
 fn every_file_refused_by_design_is_one_of_the_frozen_files() {
-    let frozen: Frozen = serde_json::from_str(include_str!("fixtures/corpus/readings.json"))
+    let frozen: Frozen = atomos_json::from_str(include_str!("fixtures/corpus/readings.json"))
         .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
     for path in frozen.by_design.keys() {
         assert!(frozen.files.contains_key(path), "{path} is not frozen");
@@ -196,7 +196,7 @@ fn every_file_refused_by_design_is_one_of_the_frozen_files() {
 /// Verifies: REQ-CI-31. Technique: exhaustive. Oracle: specification.
 #[test]
 fn the_frozen_files_and_the_places_cover_each_other() {
-    let frozen: Frozen = serde_json::from_str(include_str!("fixtures/corpus/readings.json"))
+    let frozen: Frozen = atomos_json::from_str(include_str!("fixtures/corpus/readings.json"))
         .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
     let mut held = BTreeMap::<&str, usize>::new();
     for path in frozen.files.keys() {

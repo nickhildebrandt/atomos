@@ -5,6 +5,7 @@
 //! its type and its bounds, and every other message refused with the
 //! protocol's error.
 
+use atomos_json::json;
 use atomos_power::interface::{
     APPLICATION, Called, DESCRIPTION, Error, INTERFACE, REASON, Request, State, read,
 };
@@ -14,7 +15,6 @@ use atomos_power::profile::Profile;
 use atomos_power::supply::{Battery, Supply};
 use atomos_varlink::service::Failure;
 use proptest::prelude::*;
-use serde_json::json;
 
 /// The request `message` reads as, or why it is refused.
 fn refusal(message: &str) -> Failure {

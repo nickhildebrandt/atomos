@@ -142,8 +142,8 @@ fn two_wires() {
     let until = Instant::now() + Timeout::Answer.duration();
     for card in ["a0", "a1", "b0", "b1"] {
         loop {
-            let shown: serde_json::Value =
-                serde_json::from_str(&ip(&["-json", "link", "show", card])).expect("ip's JSON");
+            let shown: atomos_json::Value =
+                atomos_json::from_str(&ip(&["-json", "link", "show", card])).expect("ip's JSON");
             let link = &shown[0];
             if link["operstate"] == "UP" && link["qdisc"] != "noop" {
                 break;
@@ -495,7 +495,7 @@ fn reply(connection: &mut Connection) -> Reply {
 }
 
 /// The facts of `reply`, which continues.
-fn facts(reply: &Reply) -> Vec<serde_json::Value> {
+fn facts(reply: &Reply) -> Vec<atomos_json::Value> {
     assert!(reply.continues, "{reply:?}");
     assert_eq!(reply.error, None);
     reply.parameters["facts"]
@@ -594,13 +594,13 @@ fn an_engine_tells_its_link_s_neighbours_until_its_connection_ends() {
     two_wires();
     let directory = tempfile::tempdir().expect("a directory");
     let (mut connection, mut child, first) = engine_started(directory.path());
-    assert_eq!(facts(&first), Vec::<serde_json::Value>::new());
+    assert_eq!(facts(&first), Vec::<atomos_json::Value>::new());
     let neighbour = lldp_socket("a1", Waiting::Blocks);
     net::send(&neighbour, &announced(120)).expect("sent");
     let present = facts(&reply(&mut connection));
     assert_eq!(
         present,
-        [serde_json::json!({ "neighbour": {
+        [atomos_json::json!({ "neighbour": {
             "chassisSubtype": "macAddress",
             "chassisIdentifier": "02000000000a",
             "portSubtype": "interfaceName",
@@ -624,7 +624,7 @@ fn an_engine_tells_its_link_s_neighbours_until_its_connection_ends() {
     let gone = facts(&reply(&mut connection));
     assert_eq!(
         gone,
-        [serde_json::json!({ "neighbourGone": {
+        [atomos_json::json!({ "neighbourGone": {
             "chassisSubtype": "macAddress",
             "chassisIdentifier": "02000000000a",
             "portSubtype": "interfaceName",
@@ -701,7 +701,7 @@ fn a_link_of_more_neighbours_than_the_table_holds_is_said_once() {
     let mut told = Vec::new();
     while !told
         .iter()
-        .any(|fact: &serde_json::Value| fact["neighbour"]["chassis"] == "02:00:00:00:00:20")
+        .any(|fact: &atomos_json::Value| fact["neighbour"]["chassis"] == "02:00:00:00:00:20")
     {
         told.extend(facts(&reply(&mut connection)));
     }
@@ -791,7 +791,7 @@ fn an_engine_ends_without_a_call_it_can_serve() {
 
 /// A reply, which no reconciler sends an engine.
 fn facts_reply() -> Vec<u8> {
-    Reply::new(serde_json::Map::new()).json()
+    Reply::new(atomos_json::Map::new()).json()
 }
 
 /// Verifies: REQ-NET-10. Technique: partition. Oracle: specification.
@@ -821,7 +821,7 @@ fn an_engine_refuses_a_call_whose_sockets_are_not_its_slots() {
 
 /// The key a fact tells, of a neighbour present or gone: its chassis's
 /// and its port's identifier.
-fn key_told(fact: &serde_json::Value) -> (String, String) {
+fn key_told(fact: &atomos_json::Value) -> (String, String) {
     let told = if fact["neighbour"].is_object() {
         &fact["neighbour"]
     } else {

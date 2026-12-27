@@ -11,10 +11,10 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_json::Map;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error as Connection;
 use atomos_varlink::message::Call;
-use serde_json::Map;
 
 use crate::wire::{DESCRIBE, LIST, Problem, Read, Replies, read};
 

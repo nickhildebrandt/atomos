@@ -33,6 +33,9 @@ atomos-error = { workspace = true }
 # (Q-237).
 atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
+# A page of the project's TAXII 2.1 collection, JSON (roadmap M5.175), read
+# as every JSON document of atomos's is.
+atomos-json = { workspace = true }
 # What each of the firewall's sets holds, kept as the record of its
 # families and answered by io.systemd.Metrics, which atomos-node reads
 # (roadmap M7.2).
@@ -60,12 +63,11 @@ atomos-version = { workspace = true }
 # atomos's one time home (decision 0107, amended 2026-12-25).
 jiff = { workspace = true }
 netlink-packet-core = { workspace = true }
-# A page of the project's TAXII 2.1 collection, JSON (roadmap M5.175), read
-# as every JSON document of atomos's is.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A Varlink call's parameters.
+atomos-json = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # the publisher of feeds its fetches are held to.
 atomos-testkit = { workspace = true }
@@ -76,8 +78,6 @@ flate2 = { workspace = true }
 # Its readers held to any input (§7); the afl target is
 # fuzz/targets/read_threat_feeds.rs.
 proptest = { workspace = true }
-# A Varlink call's parameters.
-serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

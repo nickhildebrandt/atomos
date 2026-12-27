@@ -64,8 +64,8 @@ use std::io::{Read as _, Write as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_json::{Map, Value};
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement, STAGING_PREFIX};
-use serde_json::{Map, Value};
 
 use crate::accounts::Accounts;
 use crate::cell::Cell;
@@ -127,7 +127,7 @@ pub fn read(input: &[u8]) -> Result<Kept, forecast::Error> {
     if input.len() > LARGEST {
         return Err(forecast::Error::TooLarge);
     }
-    let value: Value = serde_json::from_slice(input).map_err(forecast::Error::Json)?;
+    let value: Value = atomos_json::from_slice(input).map_err(forecast::Error::Json)?;
     let root = object(&value, "kept")?;
     if let Some(key) = root
         .keys()
@@ -1466,8 +1466,8 @@ mod tests {
             said(br#"{"askers":[]}"#),
             "kept.askers is no field of a kept forecast"
         );
-        let mut undated: serde_json::Value = serde_json::from_slice(&held.json()).expect("JSON");
-        undated["modified"] = serde_json::json!("soon");
+        let mut undated: atomos_json::Value = atomos_json::from_slice(&held.json()).expect("JSON");
+        undated["modified"] = atomos_json::json!("soon");
         assert_eq!(
             said(undated.to_string().as_bytes()),
             "kept.modified is no HTTP date"

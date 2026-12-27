@@ -27,6 +27,8 @@ atomos-error = { workspace = true }
 atomos-https = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
+# A reply's parameters, as atomos-varlink carries them.
+atomos-json = { workspace = true }
 # Its interface's name, its socket's and its error's, built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
@@ -36,6 +38,9 @@ atomos-syscall = { workspace = true }
 # document held replaced whole, the one way
 # (atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # Its interface, de.ts13.atomos.ExchangeRates, on atomos's own Varlink
 # (decision 0136; one protocol for the system layer, the owner,
 # 2026-12-20).
@@ -45,15 +50,9 @@ atomos-version = { workspace = true }
 # The ECB's document, read by atomos's one XML reader under the bounds it
 # is held to.
 atomos-xml = { workspace = true }
-# The place a refusal names in the document, by its line and column: the
-# one place type of every text format atomos reads, which atomos-xml's
-# refusals carry.
-atomos-yaml = { workspace = true }
 # The days the ECB publishes on and Frankfurt's civil time, the moment it
 # publishes at (decision 0107).
 jiff = { workspace = true }
-# A reply's parameters, as atomos-varlink carries them.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

@@ -20,12 +20,12 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_json::{Map, Value};
 use atomos_places::Coordinates;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection;
 use atomos_varlink::message::{Call, Reply};
 use atomos_weather_model::forecast::{self, Forecast};
-use serde_json::{Map, Value};
 
 /// Where the service listens: the socket its unit names
 /// (`crates/atomos-forecasts/data/atomos-forecasts.socket`).

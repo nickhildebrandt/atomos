@@ -8,6 +8,7 @@
 //! unused; what the open popover lists; and the history and the drafts as
 //! upstream's defects left them, mended.
 
+use atomos_json::{Value, json};
 use atomos_text_editor_model::session::{
     DRAFTS_DIRECTORY, Draft, DraftId, Drafts, Encoding, Error, FILE_NAME, Full, History, Item,
     LARGEST_FILE, LARGEST_WINDOW, LONGEST_ENCODING, LONGEST_LANGUAGE, LONGEST_TITLE, LONGEST_URI,
@@ -16,7 +17,6 @@ use atomos_text_editor_model::session::{
     frequent_languages, read,
 };
 use proptest::prelude::*;
-use serde_json::{Value, json};
 
 /// A value of a word's type, which the test knows is one.
 fn word<T>(text: &str) -> T
@@ -144,14 +144,15 @@ fn written(state: &State) -> Vec<u8> {
 
 /// A session's JSON, written by the writer, to be changed.
 fn written_value(state: &State) -> Value {
-    serde_json::from_slice(&written(state))
+    atomos_json::from_slice(&written(state))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// What reading a changed document answers.
 fn read_value(value: &Value) -> Result<State, Error> {
     read(
-        &serde_json::to_vec(value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        &atomos_json::to_vec(value)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
     )
 }
 

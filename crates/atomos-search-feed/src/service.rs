@@ -37,6 +37,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
+use atomos_json::{Map, Value};
 use atomos_mounts::Mount;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
@@ -48,7 +49,6 @@ use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{self, Connection, Descriptors, Filled, Received};
 use atomos_varlink::message::{Call, Message, Reply};
 use atomos_varlink::service::{Failure, Info};
-use serde_json::{Map, Value};
 
 use crate::grant::{self, Dataset, Refusal};
 use crate::{
@@ -386,12 +386,12 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::time::{Duration, Instant};
 
+    use atomos_json::Map;
     use atomos_syscall::event::PollFlags;
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::client::Client;
     use atomos_varlink::connection;
     use atomos_varlink::message::Call;
-    use serde_json::Map;
 
     use super::{Scope, ready, served};
     use crate::{Error, LIMIT, PATIENCE};

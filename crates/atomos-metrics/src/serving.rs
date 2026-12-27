@@ -11,9 +11,9 @@
 
 use std::io::{BufRead, Write};
 
+use atomos_json::{Map, Value};
 use atomos_varlink::message::{Call, Message, Reply};
 use atomos_varlink::service::{Failure, Info};
-use serde_json::{Map, Value};
 
 use crate::family::Family;
 use crate::wire::{DEFINITION, DESCRIBE, INTERFACE, LIST, described, listed, replies};
@@ -138,8 +138,8 @@ pub fn serve(
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_json::{Map, Value, json};
     use atomos_varlink::message::{Call, Message, Reply};
-    use serde_json::{Map, Value, json};
 
     use super::{CALL, SYSTEM, serve};
     use crate::family::{Family, Number, Subject};
@@ -230,7 +230,7 @@ mod tests {
         let mut output = Vec::new();
         let mut asked = Call::new(
             "org.varlink.service.GetInterfaceDescription",
-            serde_json::from_value(json!({"interface": "io.systemd.Metrics"})).unwrap_or_default(),
+            atomos_json::from_value(json!({"interface": "io.systemd.Metrics"})).unwrap_or_default(),
         );
         asked.more = false;
         let input = calls(&[Call::new("org.varlink.service.GetInfo", Map::new()), asked]);
@@ -293,21 +293,21 @@ mod tests {
                 ),
                 (
                     Some("org.varlink.service.InvalidParameter".to_owned()),
-                    serde_json::from_value(json!({"parameter": "name"})).unwrap_or_default()
+                    atomos_json::from_value(json!({"parameter": "name"})).unwrap_or_default()
                 ),
                 (
                     Some("org.varlink.service.MethodNotFound".to_owned()),
-                    serde_json::from_value(json!({"method": "io.systemd.Metrics.Reset"}))
+                    atomos_json::from_value(json!({"method": "io.systemd.Metrics.Reset"}))
                         .unwrap_or_default()
                 ),
                 (
                     Some("org.varlink.service.InterfaceNotFound".to_owned()),
-                    serde_json::from_value(json!({"interface": "de.ts13.atomos.Other"}))
+                    atomos_json::from_value(json!({"interface": "de.ts13.atomos.Other"}))
                         .unwrap_or_default()
                 ),
                 (
                     Some(SYSTEM.to_owned()),
-                    serde_json::from_value(json!({"errno": 13})).unwrap_or_default()
+                    atomos_json::from_value(json!({"errno": 13})).unwrap_or_default()
                 ),
             ]
         );

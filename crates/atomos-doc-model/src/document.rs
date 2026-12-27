@@ -23,11 +23,15 @@
 //! where a mailbox reads like a person's name, and the names of machines
 //! and of `WireGuard` peers in claims, which an operator chooses.
 
+use atomos_json::Value;
+use atomos_json::canonical;
+use serde::de::{self, Unexpected};
+use serde::ser::SerializeStruct as _;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
 use crate::element::{
-    Applicability, Definitions, Element, List, Listing, Malformed, Members, Text, choice,
-    enumeration, record, variant, word_of, wrong,
+    Applicability, Definitions, Element, List, Listing, Text, choice, enumeration, record,
 };
-use crate::json::Value;
 use crate::scalar::{Count, Language, Level, Sha512};
 
 /// The identifier of the schema the model is an instance of, written in
@@ -48,43 +52,62 @@ impl Document {
     /// The SHA-512 of the design part's canonical JSON (RFC 8785): what the
     /// plan the approvers sign will name it by (Q-358), once roadmap M9.16
     /// builds that plan.
-    #[must_use]
-    pub fn design_digest(&self) -> [u8; 64] {
-        atomos_cryptography::digest::sha512(crate::json::write(&self.design.encode()).as_bytes())
+    ///
+    /// # Errors
+    ///
+    /// As [`Document::canonical`].
+    pub fn design_digest(&self) -> Result<[u8; 64], canonical::Error> {
+        canonical::to_vec(&self.design).map(|text| atomos_cryptography::digest::sha512(&text))
     }
 
     /// The model's canonical JSON (RFC 8785): `model.json`'s bytes.
-    #[must_use]
-    pub fn canonical(&self) -> String {
-        crate::json::write(&self.encode())
+    ///
+    /// # Errors
+    ///
+    /// [`canonical::Error`] where the canonical form holds no text of it,
+    /// which a model of integers and strings alone never meets.
+    pub fn canonical(&self) -> Result<String, canonical::Error> {
+        canonical::to_string(self)
+    }
+}
+
+impl Serialize for Document {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut record = serializer.serialize_struct("Document", 2)?;
+        record.serialize_field("schema", SCHEMA)?;
+        record.serialize_field("design", &self.design)?;
+        record.end()
+    }
+}
+
+/// A model as it is read: the schema's identifier beside the design, which
+/// [`Document`] holds as its type.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Model {
+    /// The identifier of the schema the model says it is of.
+    schema: String,
+    /// The design part.
+    design: Design,
+}
+
+impl<'de> Deserialize<'de> for Document {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let Model { schema, design } = Model::deserialize(deserializer)?;
+        if schema != SCHEMA {
+            return Err(de::Error::invalid_value(Unexpected::Str(&schema), &SCHEMA));
+        }
+        Ok(Self { design })
     }
 }
 
 impl Element for Document {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("schema", Value::Text(SCHEMA.to_owned())),
-            ("design", self.design.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let schema: Text = members.take("schema")?;
-        if schema.as_text() != SCHEMA {
-            return Err(wrong(&format!("{at}/schema"), SCHEMA));
-        }
-        let design = members.take("design")?;
-        members.end()?;
-        Ok(Self { design })
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("document", |definitions| {
             record(vec![
                 (
                     "schema",
-                    crate::element::object(vec![("const", Value::Text(SCHEMA.to_owned()))]),
+                    crate::element::object(vec![("const", Value::from(SCHEMA))]),
                 ),
                 ("design", Design::schema(definitions)),
             ])
@@ -93,7 +116,8 @@ impl Element for Document {
 }
 
 /// The design part: the document control and every part that applies.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Design {
     /// Whose document it is and what it is of.
     pub control: Control,
@@ -102,21 +126,6 @@ pub struct Design {
 }
 
 impl Element for Design {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("control", self.control.encode()),
-            ("parts", self.parts.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let control = members.take("control")?;
-        let parts = members.take("parts")?;
-        members.end()?;
-        Ok(Self { control, parts })
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("design", |definitions| {
             record(vec![
@@ -129,7 +138,8 @@ impl Element for Design {
 
 /// The document control's identification: the project's metadata (Q-504)
 /// and the project it is of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Control {
     /// The organisation, as it names itself.
     pub organisation: Text,
@@ -142,27 +152,6 @@ pub struct Control {
 }
 
 impl Element for Control {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("organisation", self.organisation.encode()),
-            ("title", self.title.encode()),
-            ("project", self.project.encode()),
-            ("language", self.language.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let control = Self {
-            organisation: members.take("organisation")?,
-            title: members.take("title")?,
-            project: members.take("project")?,
-            language: members.take("language")?,
-        };
-        members.end()?;
-        Ok(control)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("control", |definitions| {
             record(vec![
@@ -177,7 +166,8 @@ impl Element for Control {
 
 /// A part of the document whose source atomos builds: each the chapter of
 /// the design's table of contents it fills.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Part {
     /// Chapter 4, the system context: the sites and machines in scope (CFG).
     SystemContext(Applicability<SystemContext>),
@@ -261,20 +251,19 @@ impl Parts {
     }
 }
 
+impl Serialize for Parts {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Parts {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::new(List::deserialize(deserializer)?).map_err(de::Error::custom)
+    }
+}
+
 impl Element for Parts {
-    fn encode(&self) -> Value {
-        self.0.encode()
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        Self::new(List::decode(value, at)?).map_err(|Disordered(part)| Malformed {
-            at: at.to_owned(),
-            problem: format!(
-                "the part {part} out of its place: each part once, in the table of contents' order"
-            ),
-        })
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         // The order and the once are the type's and the reader's: JSON
         // Schema's `uniqueItems` compares whole values, not their kinds.
@@ -283,38 +272,6 @@ impl Element for Parts {
 }
 
 impl Element for Part {
-    fn encode(&self) -> Value {
-        let content = match self {
-            Self::SystemContext(part) => part.encode(),
-            Self::RiskAnalysis(part) => part.encode(),
-            Self::SoftwareInventory(part) => part.encode(),
-            Self::TestEvidence(part) => part.encode(),
-            Self::EmergencyContacts(part) => part.encode(),
-        };
-        crate::element::object(vec![(self.word(), content)])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let (name, content, place) = variant(value, at)?;
-        Ok(match name {
-            "system_context" => Self::SystemContext(Applicability::decode(content, &place)?),
-            "risk_analysis" => Self::RiskAnalysis(Applicability::decode(content, &place)?),
-            "software_inventory" => {
-                Self::SoftwareInventory(Applicability::decode(content, &place)?)
-            }
-            "test_evidence" => Self::TestEvidence(Applicability::decode(content, &place)?),
-            "emergency_contacts" => {
-                Self::EmergencyContacts(Applicability::decode(content, &place)?)
-            }
-            _ => {
-                return Err(wrong(
-                    at,
-                    &format!("one of the parts {}", Self::WORDS.join(", ")),
-                ));
-            }
-        })
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("part", |definitions| {
             choice(vec![
@@ -344,7 +301,8 @@ impl Element for Part {
 }
 
 /// The sites and machines in the project's scope.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SystemContext {
     /// Every site, as the project declares them.
     pub sites: List<Site>,
@@ -353,23 +311,6 @@ pub struct SystemContext {
 }
 
 impl Element for SystemContext {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("sites", self.sites.encode()),
-            ("machines", self.machines.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let context = Self {
-            sites: members.take("sites")?,
-            machines: members.take("machines")?,
-        };
-        members.end()?;
-        Ok(context)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("system_context", |definitions| {
             record(vec![
@@ -381,7 +322,8 @@ impl Element for SystemContext {
 }
 
 /// A place machines are at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Site {
     /// Its name.
     pub name: Text,
@@ -392,25 +334,6 @@ pub struct Site {
 }
 
 impl Element for Site {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("name", self.name.encode()),
-            ("timezone", self.timezone.encode()),
-            ("people", self.people.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let site = Self {
-            name: members.take("name")?,
-            timezone: members.take("timezone")?,
-            people: members.take("people")?,
-        };
-        members.end()?;
-        Ok(site)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("site", |definitions| {
             record(vec![
@@ -423,7 +346,8 @@ impl Element for Site {
 }
 
 /// A machine of the project, or a class of devices alike.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Machine {
     /// Its name.
     pub name: Text,
@@ -434,25 +358,6 @@ pub struct Machine {
 }
 
 impl Element for Machine {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("name", self.name.encode()),
-            ("site", self.site.encode()),
-            ("instances", self.instances.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let machine = Self {
-            name: members.take("name")?,
-            site: members.take("site")?,
-            instances: members.take("instances")?,
-        };
-        members.end()?;
-        Ok(machine)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("machine", |definitions| {
             record(vec![
@@ -465,7 +370,8 @@ impl Element for Machine {
 }
 
 /// How many machines an entry of the project is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Instances {
     /// One machine.
     One,
@@ -492,21 +398,14 @@ impl Instances {
 }
 
 impl Element for Instances {
-    fn encode(&self) -> Value {
-        Value::Text(self.word().to_owned())
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        word_of(value, at, &Self::ALL, Self::word)
-    }
-
     fn schema(_: &mut Definitions) -> Value {
         enumeration(&Self::ALL.map(Self::word))
     }
 }
 
 /// The project's risk analysis.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct RiskAnalysis {
     /// The project's scale, the input its levels are weighed by.
     pub scale: Scale,
@@ -515,23 +414,6 @@ pub struct RiskAnalysis {
 }
 
 impl Element for RiskAnalysis {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("scale", self.scale.encode()),
-            ("machines", self.machines.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let analysis = Self {
-            scale: members.take("scale")?,
-            machines: members.take("machines")?,
-        };
-        members.end()?;
-        Ok(analysis)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("risk_analysis", |definitions| {
             record(vec![
@@ -543,7 +425,8 @@ impl Element for RiskAnalysis {
 }
 
 /// How many depend on the project (Q-617).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Scale {
     /// The people working from its sites.
     pub people: Count,
@@ -554,25 +437,6 @@ pub struct Scale {
 }
 
 impl Element for Scale {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("people", self.people.encode()),
-            ("machines", self.machines.encode()),
-            ("tier", self.tier.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let scale = Self {
-            people: members.take("people")?,
-            machines: members.take("machines")?,
-            tier: members.take("tier")?,
-        };
-        members.end()?;
-        Ok(scale)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("scale", |definitions| {
             record(vec![
@@ -585,7 +449,8 @@ impl Element for Scale {
 }
 
 /// A size class of Recommendation 2003/361/EC, Annex, Article 2.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Tier {
     /// Fewer than 10.
     Micro,
@@ -614,21 +479,14 @@ impl Tier {
 }
 
 impl Element for Tier {
-    fn encode(&self) -> Value {
-        Value::Text(self.word().to_owned())
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        word_of(value, at, &Self::ALL, Self::word)
-    }
-
     fn schema(_: &mut Definitions) -> Value {
         enumeration(&Self::ALL.map(Self::word))
     }
 }
 
 /// A severity, by CVSS's words (decision 0154).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Severity {
     /// Low.
     Low,
@@ -657,21 +515,14 @@ impl Severity {
 }
 
 impl Element for Severity {
-    fn encode(&self) -> Value {
-        Value::Text(self.word().to_owned())
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        word_of(value, at, &Self::ALL, Self::word)
-    }
-
     fn schema(_: &mut Definitions) -> Value {
         enumeration(&Self::ALL.map(Self::word))
     }
 }
 
 /// One machine's risk analysis.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MachineRisk {
     /// The machine.
     pub machine: Text,
@@ -684,27 +535,6 @@ pub struct MachineRisk {
 }
 
 impl Element for MachineRisk {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("machine", self.machine.encode()),
-            ("level", self.level.encode()),
-            ("factors", self.factors.encode()),
-            ("findings", self.findings.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let risk = Self {
-            machine: members.take("machine")?,
-            level: members.take("level")?,
-            factors: members.take("factors")?,
-            findings: members.take("findings")?,
-        };
-        members.end()?;
-        Ok(risk)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("machine_risk", |definitions| {
             record(vec![
@@ -718,7 +548,8 @@ impl Element for MachineRisk {
 }
 
 /// One thing a machine's level is made of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Factor {
     /// What it is about.
     pub about: Text,
@@ -729,25 +560,6 @@ pub struct Factor {
 }
 
 impl Element for Factor {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("about", self.about.encode()),
-            ("weight", self.weight.encode()),
-            ("why", self.why.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let factor = Self {
-            about: members.take("about")?,
-            weight: members.take("weight")?,
-            why: members.take("why")?,
-        };
-        members.end()?;
-        Ok(factor)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("factor", |definitions| {
             record(vec![
@@ -762,7 +574,8 @@ impl Element for Factor {
 /// A finding a machine's configuration raises, by its catalogue entry
 /// (decision 0154): its identifier and title, never its text, which may
 /// name an account or an administrator (Q-489).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Finding {
     /// The catalogue's identifier.
     pub id: Text,
@@ -775,27 +588,6 @@ pub struct Finding {
 }
 
 impl Element for Finding {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("id", self.id.encode()),
-            ("title", self.title.encode()),
-            ("severity", self.severity.encode()),
-            ("answer", self.answer.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let finding = Self {
-            id: members.take("id")?,
-            title: members.take("title")?,
-            severity: members.take("severity")?,
-            answer: members.take("answer")?,
-        };
-        members.end()?;
-        Ok(finding)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("finding", |definitions| {
             record(vec![
@@ -809,7 +601,8 @@ impl Element for Finding {
 }
 
 /// How the configuration answers a finding.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Answer {
     /// Acknowledged (Q-225): by whom, until when, and where its reason
     /// stands.
@@ -819,28 +612,6 @@ pub enum Answer {
 }
 
 impl Element for Answer {
-    fn encode(&self) -> Value {
-        match self {
-            Self::Acknowledged(given) => {
-                crate::element::object(vec![("acknowledged", given.encode())])
-            }
-            Self::Unacknowledged(why) => {
-                crate::element::object(vec![("unacknowledged", why.encode())])
-            }
-        }
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let (name, content, place) = variant(value, at)?;
-        match name {
-            "acknowledged" => Ok(Self::Acknowledged(Acknowledgement::decode(
-                content, &place,
-            )?)),
-            "unacknowledged" => Ok(Self::Unacknowledged(Text::decode(content, &place)?)),
-            _ => Err(wrong(at, "acknowledged or unacknowledged")),
-        }
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("answer", |definitions| {
             choice(vec![
@@ -857,7 +628,8 @@ impl Element for Answer {
 /// its reason stands -- in the export's names annex (M14.33), never in the
 /// document, for a reason is a person's own words and may name one. Which
 /// finding it answers is the finding it is the answer of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Acknowledgement {
     /// Each administrator who signed it, as `Admin #n`, or none with the
     /// reason.
@@ -869,25 +641,6 @@ pub struct Acknowledgement {
 }
 
 impl Element for Acknowledgement {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("signers", self.signers.encode()),
-            ("until", self.until.encode()),
-            ("reason", self.reason.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let acknowledgement = Self {
-            signers: members.take("signers")?,
-            until: members.take("until")?,
-            reason: members.take("reason")?,
-        };
-        members.end()?;
-        Ok(acknowledgement)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("acknowledgement", |definitions| {
             record(vec![
@@ -900,26 +653,14 @@ impl Element for Acknowledgement {
 }
 
 /// Each image's bill of materials.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SoftwareInventory {
     /// The bills, a machine's each.
     pub bills: List<Bill>,
 }
 
 impl Element for SoftwareInventory {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![("bills", self.bills.encode())])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let inventory = Self {
-            bills: members.take("bills")?,
-        };
-        members.end()?;
-        Ok(inventory)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("software_inventory", |definitions| {
             record(vec![("bills", List::<Bill>::schema(definitions))])
@@ -928,7 +669,8 @@ impl Element for SoftwareInventory {
 }
 
 /// One image's bill of materials, as its build wrote it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Bill {
     /// The machine whose image it is.
     pub machine: Text,
@@ -941,27 +683,6 @@ pub struct Bill {
 }
 
 impl Element for Bill {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("machine", self.machine.encode()),
-            ("format", self.format.encode()),
-            ("components", self.components.encode()),
-            ("sha512", self.sha512.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let bill = Self {
-            machine: members.take("machine")?,
-            format: members.take("format")?,
-            components: members.take("components")?,
-            sha512: members.take("sha512")?,
-        };
-        members.end()?;
-        Ok(bill)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("bill", |definitions| {
             record(vec![
@@ -975,26 +696,14 @@ impl Element for Bill {
 }
 
 /// Every claim the build carries into its test images.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TestEvidence {
     /// Each machine's claims.
     pub machines: List<MachineClaims>,
 }
 
 impl Element for TestEvidence {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![("machines", self.machines.encode())])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let evidence = Self {
-            machines: members.take("machines")?,
-        };
-        members.end()?;
-        Ok(evidence)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("test_evidence", |definitions| {
             record(vec![(
@@ -1006,7 +715,8 @@ impl Element for TestEvidence {
 }
 
 /// One machine's claims.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MachineClaims {
     /// The machine.
     pub machine: Text,
@@ -1015,23 +725,6 @@ pub struct MachineClaims {
 }
 
 impl Element for MachineClaims {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("machine", self.machine.encode()),
-            ("claims", self.claims.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let claims = Self {
-            machine: members.take("machine")?,
-            claims: members.take("claims")?,
-        };
-        members.end()?;
-        Ok(claims)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("machine_claims", |definitions| {
             record(vec![
@@ -1043,7 +736,8 @@ impl Element for MachineClaims {
 }
 
 /// A claim the configuration makes of a machine, and how a test breaks it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Claim {
     /// Its identifier.
     pub id: Text,
@@ -1054,25 +748,6 @@ pub struct Claim {
 }
 
 impl Element for Claim {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("id", self.id.encode()),
-            ("level", self.level.encode()),
-            ("breaker", self.breaker.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let claim = Self {
-            id: members.take("id")?,
-            level: members.take("level")?,
-            breaker: members.take("breaker")?,
-        };
-        members.end()?;
-        Ok(claim)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("claim", |definitions| {
             record(vec![
@@ -1085,7 +760,8 @@ impl Element for Claim {
 }
 
 /// How a test breaks a claim, each way with its words for a reader.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Breaker {
     /// By the breaker every claim of its kind has.
     OfItsKind(Text),
@@ -1096,24 +772,6 @@ pub enum Breaker {
 }
 
 impl Element for Breaker {
-    fn encode(&self) -> Value {
-        match self {
-            Self::OfItsKind(said) => crate::element::object(vec![("of_its_kind", said.encode())]),
-            Self::Commands(said) => crate::element::object(vec![("commands", said.encode())]),
-            Self::Unbreakable(why) => crate::element::object(vec![("unbreakable", why.encode())]),
-        }
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let (name, content, place) = variant(value, at)?;
-        match name {
-            "of_its_kind" => Ok(Self::OfItsKind(Text::decode(content, &place)?)),
-            "commands" => Ok(Self::Commands(Text::decode(content, &place)?)),
-            "unbreakable" => Ok(Self::Unbreakable(Text::decode(content, &place)?)),
-            _ => Err(wrong(at, "of_its_kind, commands or unbreakable")),
-        }
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("breaker", |definitions| {
             choice(vec![
@@ -1126,26 +784,14 @@ impl Element for Breaker {
 }
 
 /// Whom to reach in an emergency.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EmergencyContacts {
     /// The contacts, in the project's order.
     pub contacts: List<Contact>,
 }
 
 impl Element for EmergencyContacts {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![("contacts", self.contacts.encode())])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let contacts = Self {
-            contacts: members.take("contacts")?,
-        };
-        members.end()?;
-        Ok(contacts)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("emergency_contacts", |definitions| {
             record(vec![("contacts", List::<Contact>::schema(definitions))])
@@ -1155,7 +801,8 @@ impl Element for EmergencyContacts {
 
 /// One contact: a duty, never a person's name (Q-489), and how it is
 /// reached.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Contact {
     /// The duty whoever answers holds.
     pub duty: Text,
@@ -1164,23 +811,6 @@ pub struct Contact {
 }
 
 impl Element for Contact {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("duty", self.duty.encode()),
-            ("reach", self.reach.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let contact = Self {
-            duty: members.take("duty")?,
-            reach: members.take("reach")?,
-        };
-        members.end()?;
-        Ok(contact)
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("contact", |definitions| {
             record(vec![
@@ -1192,7 +822,8 @@ impl Element for Contact {
 }
 
 /// A way to reach a contact.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Reach {
     /// A telephone number, ITU-T E.164.
     Phone(Text),
@@ -1201,22 +832,6 @@ pub enum Reach {
 }
 
 impl Element for Reach {
-    fn encode(&self) -> Value {
-        match self {
-            Self::Phone(number) => crate::element::object(vec![("phone", number.encode())]),
-            Self::Mail(address) => crate::element::object(vec![("mail", address.encode())]),
-        }
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let (name, content, place) = variant(value, at)?;
-        match name {
-            "phone" => Ok(Self::Phone(Text::decode(content, &place)?)),
-            "mail" => Ok(Self::Mail(Text::decode(content, &place)?)),
-            _ => Err(wrong(at, "phone or mail")),
-        }
-    }
-
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("reach", |definitions| {
             choice(vec![

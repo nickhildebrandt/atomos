@@ -183,6 +183,9 @@ atomos-scand = { workspace = true }
 # module and the program, linking no TPM stack (roadmap M4.69).
 atomos-signer = { workspace = true }
 atomos-template = { workspace = true }
+# The place a refusal names, its line and column, in the one place type of
+# every text format atomos reads (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
 # The time service's file, written by the writer its program reads it with,
 # and the places its units name -- its socket, its status, the lists it
 # reads: one format and one set of places between the module and the
@@ -242,6 +245,7 @@ atomos-http = { workspace = true }
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.
 atomos-init = { workspace = true }
+atomos-json = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
@@ -275,7 +279,6 @@ atomos-update = { workspace = true }
 # Property tests of what the package facility takes back after an install,
 # over every mix of links that were there and links an install made.
 proptest = { workspace = true }
-serde_json = { workspace = true }
 # The derivation's source, read as Rust for the strings it writes claims'
 # ids with: the module contract's reverse check, exact where a text search
 # misses ids in helpers and macros (decision 0007).

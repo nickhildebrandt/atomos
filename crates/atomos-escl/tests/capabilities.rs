@@ -441,7 +441,7 @@ fn every_refusal_says_what_it_refuses() {
     let said = [
         (
             Malformed::Document(atomos_xml::Error {
-                at: atomos_yaml::Location::new(1, 5, 4),
+                at: atomos_text_location::Location::new(1, 5, 4),
                 why: atomos_xml::Invalid::Roots,
             }),
             "a document the XML reader refuses",

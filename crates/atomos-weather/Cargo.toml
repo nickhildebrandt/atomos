@@ -48,6 +48,9 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # A line for the journal, at its priority.
 atomos-journal = { workspace = true }
+# A Varlink call's parameters, and the forecast of its reply handed to the
+# engine's reader, are JSON (decision 0136).
+atomos-json = { workspace = true }
 # The forecast service's socket, named from atomos's namespace (decision
 # 0319).
 atomos-namespace = { workspace = true }
@@ -73,9 +76,6 @@ gtk = { workspace = true }
 # The instants and zones the engine is handed the time in, and the system's
 # zone the welcome page offers a city of (decision 0107).
 jiff = { workspace = true }
-# A Varlink call's parameters, and the forecast of its reply handed to the
-# engine's reader, are JSON (decision 0136).
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

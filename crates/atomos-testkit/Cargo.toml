@@ -177,6 +177,11 @@ atomos-image-names = { workspace = true }
 # Another system's ESP read back after `atomos install --beside`, by the
 # FAT32 code that wrote it.
 atomos-init = { workspace = true }
+# QEMU's answer to `query-pci`, the devices it put in each slot, read. A
+# development dependency alone: as a dependency of the testkit its
+# comparisons of numbers with JSON values would reach every crate's tests,
+# and an empty array compared with bytes would no longer infer its type.
+atomos-json = { workspace = true }
 # A kernel module's `.modinfo` read by the one reader of the kernel's
 # modules, and the files depmod writes read as atomos-init reads them, for
 # the modules a guest's initramfs carries (roadmap M15.71).
@@ -193,11 +198,6 @@ atomos-oci = { workspace = true }
 # that what it depends on, loads around itself and the devices it is for
 # are read out of its own `.modinfo`, as depmod reads them.
 liblzma = { workspace = true }
-# QEMU's answer to `query-pci`, the devices it put in each slot, read. A
-# development dependency alone: as a dependency of the testkit its
-# comparisons of numbers with JSON values would reach every crate's tests,
-# and an empty array compared with bytes would no longer infer its type.
-serde_json = { workspace = true }
 
 [features]
 # The parts the acceptance tests boot come from Debian's archive the first

@@ -754,11 +754,32 @@ mod tests {
             .keep_recipe_result(&[4; 32], b"no layer")
             .expect("kept");
         assert!(super::built(&cache, &[4; 32]).is_none(), "nothing read");
+        // Each place read-only, and every folder of entries in it: an entry
+        // is kept in the folder its key's first two hexadecimal digits name,
+        // and the result kept above made one, which the key kept below
+        // shares where the cache's epoch hashes both alike -- one epoch in
+        // 256. Where entries are written before they are kept stays
+        // writable: a fetch arrives there, and is not kept.
         for place in ["blobs", "recipes"] {
             let at = directory.path().join(place);
             std::fs::create_dir_all(&at).expect("its place");
-            std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
-                .expect("read-only");
+            let mut folders = vec![at.clone()];
+            for entry in std::fs::read_dir(&at).expect("its folders") {
+                let path = entry.expect("a folder of it").path();
+                let of_entries =
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .is_some_and(|name| {
+                            name.len() == 2 && name.bytes().all(|byte| byte.is_ascii_hexdigit())
+                        });
+                if path.is_dir() && of_entries {
+                    folders.push(path);
+                }
+            }
+            for folder in folders {
+                std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500))
+                    .expect("read-only");
+            }
         }
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
         let digest = Digest::read(&format!("sha256:{sha256}")).expect("a digest");

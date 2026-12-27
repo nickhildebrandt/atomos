@@ -3,16 +3,22 @@
 //! The model held to what decision 0314 §4 and Q-358 say it is: every
 //! model of every shape is an instance of the schema generated from its
 //! types, judged by atomos's JSON Schema checker, which shares no code
-//! with this crate; it is read back from its canonical JSON as it was; and
-//! its design digest follows the design part and nothing else.
+//! with this crate above the JSON both read through -- `atomos-json`,
+//! whose own oracle is the unchanged `serde_json` 1.0.157, `JSONTestSuite` and
+//! RFC 8785's published outputs (`crates/atomos-json/tests/differential.rs`,
+//! `json_test_suite.rs`, `canonical.rs`), so that a fault of the reader
+//! the judge and the judged share is found there; it is read back from its
+//! canonical JSON as it was; and its design digest follows the design part
+//! and nothing else.
 
-use atomos_doc_model::json::{EXACT, Integer, Value};
 use atomos_doc_model::{
     Acknowledgement, Answer, Applicability, Bill, Breaker, Claim, Contact, Control, Count, Design,
     Disordered, Document, EmergencyContacts, Factor, Finding, Instances, Language, Level, List,
     Listing, Machine, MachineClaims, MachineRisk, Part, Parts, Reach, RiskAnalysis, Scale,
     Severity, Sha512, Site, SoftwareInventory, SystemContext, TestEvidence, Text, Tier,
 };
+use atomos_json::Value;
+use atomos_json::canonical::{self, EXACT, Integer};
 use proptest::prelude::{Strategy, any, prop, prop_oneof, proptest};
 
 /// A text: one character at least that is not white space, among others
@@ -209,18 +215,20 @@ fn documents() -> impl Strategy<Value = Document> {
 
 /// The generated schema, read by the checker.
 fn checker() -> atomos_cyclonedx::Schema {
-    atomos_cyclonedx::read(&atomos_doc_model::schema(), &[]).unwrap_or_else(|refused| {
-        panic!(
-            "the generated schema is read: {}",
-            atomos_error::said(&refused)
-        )
-    })
+    atomos_cyclonedx::read(&atomos_doc_model::schema().expect("the schema"), &[]).unwrap_or_else(
+        |refused| {
+            panic!(
+                "the generated schema is read: {}",
+                atomos_error::said(&refused)
+            )
+        },
+    )
 }
 
 /// Every `type` the schema names, wherever it is.
-fn types(value: &serde_json::Value, found: &mut Vec<String>) {
+fn types(value: &atomos_json::Value, found: &mut Vec<String>) {
     match value {
-        serde_json::Value::Object(members) => {
+        atomos_json::Value::Object(members) => {
             for (name, member) in members {
                 if name == "type" {
                     found.push(member.as_str().unwrap_or("not one name").to_owned());
@@ -228,7 +236,7 @@ fn types(value: &serde_json::Value, found: &mut Vec<String>) {
                 types(member, found);
             }
         }
-        serde_json::Value::Array(items) => {
+        atomos_json::Value::Array(items) => {
             for item in items {
                 types(item, found);
             }
@@ -240,8 +248,8 @@ fn types(value: &serde_json::Value, found: &mut Vec<String>) {
 /// Verifies: REQ-DOCUMENT-3, REQ-DOCUMENT-1. Technique: partition. Oracle: specification.
 #[test]
 fn the_schema_is_json_schema_2020_12_with_the_model_s_identifier_of_integers_and_strings() {
-    let schema: serde_json::Value =
-        serde_json::from_str(&atomos_doc_model::schema()).expect("JSON");
+    let schema: atomos_json::Value =
+        atomos_json::from_str(&atomos_doc_model::schema().expect("the schema")).expect("JSON");
     assert_eq!(
         schema["$schema"],
         "https://json-schema.org/draft/2020-12/schema"
@@ -260,9 +268,9 @@ fn the_schema_is_json_schema_2020_12_with_the_model_s_identifier_of_integers_and
 /// Verifies: REQ-DOCUMENT-3, REQ-DOCUMENT-1. Technique: partition. Oracle: relation.
 #[test]
 fn the_schema_is_its_own_canonical_json() {
-    let schema = atomos_doc_model::schema();
-    let read = atomos_doc_model::json::read(schema.as_bytes()).expect("canonical");
-    assert_eq!(atomos_doc_model::json::write(&read), schema);
+    let schema = atomos_doc_model::schema().expect("the schema");
+    let read: Value = canonical::from_slice(schema.as_bytes()).expect("canonical");
+    assert_eq!(canonical::to_string(&read).ok(), Some(schema));
 }
 
 /// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
@@ -292,7 +300,7 @@ fn an_empty_list_or_text_in_a_model_is_refused_by_the_reader_and_the_schema() {
         atomos_doc_model::read(empty),
         Err(atomos_doc_model::Error::Malformed(_))
     ));
-    let value: serde_json::Value = serde_json::from_slice(empty).expect("JSON");
+    let value: atomos_json::Value = atomos_json::from_slice(empty).expect("JSON");
     let violations = checker().violations(&value).expect("within the budget");
     assert!(
         violations.len() >= 2,
@@ -306,7 +314,7 @@ proptest! {
     /// Verifies: REQ-DOCUMENT-3. Technique: property. Oracle: reference.
     #[test]
     fn every_model_is_an_instance_of_the_schema_generated_from_its_types(document in documents()) {
-        let model: serde_json::Value = serde_json::from_str(&document.canonical()).expect("JSON");
+        let model: atomos_json::Value = atomos_json::from_str(&document.canonical().expect("canonical")).expect("JSON");
         let violations = checker().violations(&model).expect("within the budget");
         proptest::prop_assert!(violations.is_empty(), "{:?}", violations);
     }
@@ -314,10 +322,10 @@ proptest! {
     /// Verifies: REQ-DOCUMENT-1. Technique: property. Oracle: relation.
     #[test]
     fn every_model_is_read_back_from_its_canonical_json_as_it_was(document in documents()) {
-        let canonical = document.canonical();
+        let canonical = document.canonical().expect("canonical");
         let read = atomos_doc_model::read(canonical.as_bytes()).expect("its own canonical JSON is read");
         proptest::prop_assert_eq!(&read, &document);
-        proptest::prop_assert_eq!(read.canonical(), canonical);
+        proptest::prop_assert_eq!(read.canonical().expect("canonical"), canonical);
     }
 
     /// Verifies: REQ-DOCUMENT-4. Technique: property, metamorphic. Oracle: relation.
@@ -327,11 +335,11 @@ proptest! {
     #[test]
     fn the_design_digest_changes_with_the_design_part(document in documents(), other in documents()) {
         // The same design gives the same digest, a model read back too.
-        let again = atomos_doc_model::read(document.canonical().as_bytes()).expect("read");
-        proptest::prop_assert_eq!(again.design_digest(), document.design_digest());
+        let again = atomos_doc_model::read(document.canonical().expect("canonical").as_bytes()).expect("read");
+        proptest::prop_assert_eq!(again.design_digest().expect("a digest"), document.design_digest().expect("a digest"));
         // A design that differs gives another digest.
         if other.design != document.design {
-            proptest::prop_assert_ne!(other.design_digest(), document.design_digest());
+            proptest::prop_assert_ne!(other.design_digest().expect("a digest"), document.design_digest().expect("a digest"));
         }
     }
 
@@ -341,32 +349,15 @@ proptest! {
     /// checker refuses it.
     #[test]
     fn the_reader_and_the_schema_refuse_the_same_blank_texts(title in "[ \t\n\r\u{b}\u{c}\u{85}\u{a0}\u{1680}\u{2007}\u{200b}\u{2028}\u{3000}\u{feff}a]{0,4}") {
-        let model = atomos_doc_model::json::Value::Object(vec![
-            (
-                "design".to_owned(),
-                atomos_doc_model::json::Value::Object(vec![
-                    ("control".to_owned(), atomos_doc_model::json::Value::Object(vec![
-                        ("language".to_owned(), atomos_doc_model::json::Value::Text("en".to_owned())),
-                        ("organisation".to_owned(), atomos_doc_model::json::Value::Text("o".to_owned())),
-                        ("project".to_owned(), atomos_doc_model::json::Value::Text("p".to_owned())),
-                        ("title".to_owned(), atomos_doc_model::json::Value::Text(title.clone())),
-                    ])),
-                    ("parts".to_owned(), atomos_doc_model::json::Value::Array(vec![
-                        atomos_doc_model::json::Value::Object(vec![(
-                            "emergency_contacts".to_owned(),
-                            atomos_doc_model::json::Value::Object(vec![(
-                                "not_applicable".to_owned(),
-                                atomos_doc_model::json::Value::Text("none".to_owned()),
-                            )]),
-                        )]),
-                    ])),
-                ]),
-            ),
-            ("schema".to_owned(), atomos_doc_model::json::Value::Text(atomos_doc_model::SCHEMA.to_owned())),
-        ]);
-        let canonical = atomos_doc_model::json::write(&model);
-        let read = atomos_doc_model::read(canonical.as_bytes());
-        let value: serde_json::Value = serde_json::from_str(&canonical).expect("JSON");
+        let value = atomos_json::json!({
+            "design": {
+                "control": {"language": "en", "organisation": "o", "project": "p", "title": title},
+                "parts": [{"emergency_contacts": {"not_applicable": "none"}}],
+            },
+            "schema": atomos_doc_model::SCHEMA,
+        });
+        let written = canonical::to_string(&value).expect("canonical");
+        let read = atomos_doc_model::read(written.as_bytes());
         let violations = checker().violations(&value).expect("within the budget");
         proptest::prop_assert_eq!(read.is_ok(), violations.is_empty(), "{:?} {:?}", title, violations);
         proptest::prop_assert_eq!(read.is_ok(), Text::new(title.clone()).is_ok());
@@ -378,19 +369,19 @@ proptest! {
         let mut changed = document.clone();
         changed.design.control.title = title;
         if changed.design.control.title != document.design.control.title {
-            proptest::prop_assert_ne!(changed.design_digest(), document.design_digest());
+            proptest::prop_assert_ne!(changed.design_digest().expect("a digest"), document.design_digest().expect("a digest"));
         }
     }
 
     /// Verifies: REQ-DOCUMENT-2, REQ-DOCUMENT-3. Technique: property. Oracle: reference.
     #[test]
     fn a_model_with_a_member_taken_away_is_refused(document in documents(), at in any::<prop::sample::Index>()) {
-        let canonical = document.canonical();
-        let mut value: serde_json::Value = serde_json::from_str(&canonical).expect("JSON");
+        let canonical = document.canonical().expect("canonical");
+        let mut value: atomos_json::Value = atomos_json::from_str(&canonical).expect("JSON");
         let mut objects = Vec::new();
         collect_objects(&value, &mut objects);
         let pointer = objects[at.index(objects.len())].clone();
-        if let Some(serde_json::Value::Object(members)) = value.pointer_mut(&pointer) {
+        if let Some(atomos_json::Value::Object(members)) = value.pointer_mut(&pointer) {
             let first = members.keys().next().cloned().expect("a member");
             members.remove(&first);
         }
@@ -403,10 +394,10 @@ proptest! {
 }
 
 /// The JSON Pointer of every object with a member in `value`.
-fn collect_objects(value: &serde_json::Value, objects: &mut Vec<String>) {
-    fn walk(value: &serde_json::Value, at: &str, objects: &mut Vec<String>) {
+fn collect_objects(value: &atomos_json::Value, objects: &mut Vec<String>) {
+    fn walk(value: &atomos_json::Value, at: &str, objects: &mut Vec<String>) {
         match value {
-            serde_json::Value::Object(members) => {
+            atomos_json::Value::Object(members) => {
                 if !members.is_empty() {
                     objects.push(at.to_owned());
                 }
@@ -418,7 +409,7 @@ fn collect_objects(value: &serde_json::Value, objects: &mut Vec<String>) {
                     );
                 }
             }
-            serde_json::Value::Array(items) => {
+            atomos_json::Value::Array(items) => {
                 for (index, item) in items.iter().enumerate() {
                     walk(item, &format!("{at}/{index}"), objects);
                 }
@@ -429,38 +420,18 @@ fn collect_objects(value: &serde_json::Value, objects: &mut Vec<String>) {
     walk(value, "", objects);
 }
 
-/// `value`'s canonical JSON, through this crate's writer.
-fn written_canonically(value: &serde_json::Value, bytes: &mut Vec<u8>) {
-    fn converted(value: &serde_json::Value) -> atomos_doc_model::json::Value {
-        use atomos_doc_model::json::Value;
-        match value {
-            serde_json::Value::Null => Value::Null,
-            serde_json::Value::Bool(truth) => Value::Boolean(*truth),
-            serde_json::Value::Number(number) => Value::Integer(
-                number
-                    .as_i64()
-                    .and_then(|integer| Integer::new(integer).ok())
-                    .expect("an exact integer"),
-            ),
-            serde_json::Value::String(text) => Value::Text(text.clone()),
-            serde_json::Value::Array(items) => Value::Array(items.iter().map(converted).collect()),
-            serde_json::Value::Object(members) => Value::Object(
-                members
-                    .iter()
-                    .map(|(name, member)| (name.clone(), converted(member)))
-                    .collect(),
-            ),
-        }
-    }
-    bytes.extend(atomos_doc_model::json::write(&converted(value)).into_bytes());
+/// `value`'s canonical JSON.
+fn written_canonically(value: &atomos_json::Value, bytes: &mut Vec<u8>) {
+    bytes.extend(canonical::to_vec(value).expect("canonical"));
 }
 
 /// The manual's reference page of the model: what it is, and its schema
 /// as generated, indented for a reader.
 fn page() -> String {
-    let schema: serde_json::Value =
-        serde_json::from_str(&atomos_doc_model::schema()).expect("the schema is JSON");
-    let indented = serde_json::to_string_pretty(&schema).expect("written");
+    let schema: atomos_json::Value =
+        atomos_json::from_str(&atomos_doc_model::schema().expect("the schema"))
+            .expect("the schema is JSON");
+    let indented = atomos_json::to_string_pretty(&schema).expect("written");
     format!(
         "---\ntype: reference\narea: projects\n---\n\n# The release document's model\n\n\
          Every release of a project carries its document, and the document's one source is its \
@@ -665,19 +636,20 @@ fn every_variant() -> Document {
     }
 }
 
-/// `value` with `edit` made to the first member named `name`, depth
-/// first; whether there was one.
-fn edited(value: &mut Value, name: &str, edit: &dyn Fn(&mut String, &mut Value)) -> bool {
+/// `value` with its first member named `name`, depth first, renamed
+/// `other`; whether there was one.
+fn renamed(value: &mut Value, name: &str, other: &str) -> bool {
     match value {
-        Value::Object(members) => members.iter_mut().any(|(member, inner)| {
-            if member == name {
-                edit(member, inner);
-                true
-            } else {
-                edited(inner, name, edit)
+        Value::Object(members) => {
+            if let Some(member) = members.remove(name) {
+                members.insert(other.to_owned(), member);
+                return true;
             }
-        }),
-        Value::Array(items) => items.iter_mut().any(|item| edited(item, name, edit)),
+            members
+                .values_mut()
+                .any(|inner| renamed(inner, name, other))
+        }
+        Value::Array(items) => items.iter_mut().any(|item| renamed(item, name, other)),
         _ => false,
     }
 }
@@ -689,22 +661,20 @@ fn edited(value: &mut Value, name: &str, edit: &dyn Fn(&mut String, &mut Value))
 fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
     let document = every_variant();
     assert_eq!(document.design.parts.items().len(), 5);
-    let canonical = document.canonical();
-    let value = atomos_doc_model::json::read(canonical.as_bytes()).expect("canonical");
+    let written = document.canonical().expect("canonical");
+    let value: Value = canonical::from_slice(written.as_bytes()).expect("canonical");
     // The design digest is the SHA-512 of the design member's canonical
     // JSON (Q-358).
-    let Value::Object(members) = &value else {
-        panic!("an object");
-    };
-    let design = members
-        .iter()
-        .find_map(|(name, member)| (name == "design").then_some(member))
-        .expect("the design");
     assert_eq!(
-        document.design_digest(),
-        atomos_cryptography::digest::sha512(atomos_doc_model::json::write(design).as_bytes())
+        document.design_digest().expect("a digest"),
+        atomos_cryptography::digest::sha512(
+            &canonical::to_vec(&value["design"]).expect("canonical")
+        )
     );
-    assert_eq!(atomos_doc_model::read(canonical.as_bytes()), Ok(document));
+    assert_eq!(
+        atomos_doc_model::read(written.as_bytes()).expect("the model"),
+        document
+    );
     for (name, other) in [
         ("unacknowledged", "undecided"),
         ("unbreakable", "untested"),
@@ -712,35 +682,128 @@ fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
         ("emergency_contacts", "contacts"),
     ] {
         let mut changed = value.clone();
-        let rename = |member: &mut String, _: &mut Value| *member = other.to_owned();
-        assert!(edited(&mut changed, name, &rename), "{name}");
-        let written = atomos_doc_model::json::write(&changed);
+        assert!(renamed(&mut changed, name, other), "{name}");
+        let written = canonical::to_string(&changed).expect("canonical");
+        let refused = atomos_doc_model::read(written.as_bytes());
         assert!(
             matches!(
-                atomos_doc_model::read(written.as_bytes()),
-                Err(atomos_doc_model::Error::Malformed(_))
+                &refused,
+                Err(atomos_doc_model::Error::Malformed(
+                    canonical::Error::Data(said)
+                )) if said.to_string().contains(&format!("unknown variant `{other}`"))
             ),
-            "{name}"
+            "{name}: {refused:?}"
         );
     }
+}
+
+/// Verifies: REQ-DOCUMENT-1, REQ-DOCUMENT-2. Technique: partition. Oracle: specification.
+/// Canonical JSON of a document in a form serde's readers take but the
+/// model never writes -- a record as an array, a word as an object -- is
+/// refused as no model, at the first character the model's own text
+/// differs: its line and column, and its byte.
+#[test]
+fn a_document_in_a_form_the_model_never_writes_is_refused() {
+    let control = r#""control":{"language":"en","organisation":"o","project":"p","title":"t"}"#;
+    let tail = r#"]},"schema":"urn:atomos:schema:doc:1"}"#;
+    let right = format!(
+        r#"{{"design":{{{control},"parts":[{{"risk_analysis":{{"present":{{"machines":[{{"factors":[{{"about":"a","weight":1,"why":"w"}}],"findings":{{"none":"n"}},"level":"low","machine":"m"}}],"scale":{{"machines":1,"people":1,"tier":"micro"}}}}}}}}{tail}"#
+    );
+    assert!(atomos_doc_model::read(right.as_bytes()).is_ok(), "{right}");
+    // The record `control` as an array of its members in their order.
+    let array = right.replace(control, r#""control":["o","t","p","en"]"#);
+    // The word `micro` as an object holding nothing.
+    let object = right.replace(r#""tier":"micro""#, r#""tier":{"micro":null}"#);
+    for (form, offset, column) in [(array, 21, 22), (object, 276, 277)] {
+        let refused = atomos_doc_model::read(form.as_bytes());
+        assert!(
+            matches!(
+                refused,
+                Err(atomos_doc_model::Error::Malformed(
+                    canonical::Error::OtherForm { at }
+                )) if at.offset() == offset && (at.line(), at.column()) == (1, column)
+            ),
+            "{form}: {refused:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-DOCUMENT-1, REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+/// Each word and each part is written with the word its type says and its
+/// schema names, so that the serde names and the schema are one.
+#[test]
+fn each_word_is_written_as_its_type_and_its_schema_name_it() {
+    let schema: Value =
+        atomos_json::from_str(&atomos_doc_model::schema().expect("the schema")).expect("JSON");
+    for instances in Instances::ALL {
+        assert_eq!(written(&instances), format!("\"{}\"", instances.word()));
+    }
+    for tier in Tier::ALL {
+        assert_eq!(written(&tier), format!("\"{}\"", tier.word()));
+    }
+    for severity in Severity::ALL {
+        assert_eq!(written(&severity), format!("\"{}\"", severity.word()));
+    }
+    let scale = &schema["$defs"]["scale"]["properties"]["tier"]["enum"];
+    assert_eq!(*scale, atomos_json::json!(Tier::ALL.map(Tier::word)));
+    let machine = &schema["$defs"]["machine"]["properties"]["instances"]["enum"];
+    assert_eq!(
+        *machine,
+        atomos_json::json!(Instances::ALL.map(Instances::word))
+    );
+    let model: Value =
+        atomos_json::from_str(&every_variant().canonical().expect("canonical")).expect("JSON");
+    let parts: Vec<String> = model["design"]["parts"]
+        .as_array()
+        .expect("the parts")
+        .iter()
+        .flat_map(|part| part.as_object().expect("a choice").keys().cloned())
+        .collect();
+    assert_eq!(parts, Part::WORDS);
+    let choices: Vec<Value> = schema["$defs"]["part"]["oneOf"]
+        .as_array()
+        .expect("the choice")
+        .iter()
+        .map(|variant| variant["required"][0].clone())
+        .collect();
+    assert_eq!(atomos_json::json!(choices), atomos_json::json!(Part::WORDS));
+}
+
+/// The canonical text of `value`.
+fn written<T: serde::Serialize>(value: &T) -> String {
+    canonical::to_string(value).expect("canonical")
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+/// The compiling twin of the crate's `compile_fail` example, which asks a
+/// floating-point number for its schema: the same call, of a type the model
+/// holds, compiles and describes it.
+#[test]
+fn a_type_of_the_model_is_asked_for_its_schema_as_the_refused_example_asks() {
+    let schema =
+        <Text as atomos_doc_model::Element>::schema(&mut atomos_doc_model::Definitions::default());
+    assert_eq!(
+        schema,
+        atomos_json::json!({"type": "string", "pattern": "\\S"})
+    );
 }
 
 /// Every keyword the schema `schema` uses, wherever it stands as a
 /// schema: the names of `properties` and `$defs` are no keywords, their
 /// values are schemas.
-fn keywords(schema: &serde_json::Value, found: &mut std::collections::BTreeSet<String>) {
-    let serde_json::Value::Object(members) = schema else {
+fn keywords(schema: &atomos_json::Value, found: &mut std::collections::BTreeSet<String>) {
+    let atomos_json::Value::Object(members) = schema else {
         return;
     };
     for (keyword, value) in members {
         found.insert(keyword.clone());
         match (keyword.as_str(), value) {
-            ("properties" | "$defs", serde_json::Value::Object(schemas)) => {
+            ("properties" | "$defs", atomos_json::Value::Object(schemas)) => {
                 for schema in schemas.values() {
                     keywords(schema, found);
                 }
             }
-            ("oneOf", serde_json::Value::Array(schemas)) => {
+            ("oneOf", atomos_json::Value::Array(schemas)) => {
                 for schema in schemas {
                     keywords(schema, found);
                 }
@@ -768,11 +831,11 @@ struct Wrong {
     /// applies its schema, the place in the schema it reached.
     found: &'static str,
     /// The change.
-    change: fn(&mut serde_json::Value),
+    change: fn(&mut atomos_json::Value),
 }
 
 /// The member at `pointer` of `model`, which is there.
-fn at<'a>(model: &'a mut serde_json::Value, pointer: &str) -> &'a mut serde_json::Value {
+fn at<'a>(model: &'a mut atomos_json::Value, pointer: &str) -> &'a mut atomos_json::Value {
     model
         .pointer_mut(pointer)
         .unwrap_or_else(|| panic!("{pointer}"))
@@ -780,9 +843,9 @@ fn at<'a>(model: &'a mut serde_json::Value, pointer: &str) -> &'a mut serde_json
 
 /// The object at `pointer` of `model`.
 fn object_at<'a>(
-    model: &'a mut serde_json::Value,
+    model: &'a mut atomos_json::Value,
     pointer: &str,
-) -> &'a mut serde_json::Map<String, serde_json::Value> {
+) -> &'a mut atomos_json::Map<String, atomos_json::Value> {
     at(model, pointer)
         .as_object_mut()
         .unwrap_or_else(|| panic!("{pointer}"))
@@ -796,7 +859,7 @@ const WRONG: [Wrong; 13] = [
         found: "/$defs/document",
         by: "Core 8.2.3.1: \"$ref\" is an applicator; its results are the results of the \
              referenced schema",
-        change: |model| *model = serde_json::json!(7),
+        change: |model| *model = atomos_json::json!(7),
     },
     Wrong {
         keyword: "additionalProperties",
@@ -856,7 +919,7 @@ const WRONG: [Wrong; 13] = [
         by: "Validation 6.4.2: an array is valid only if its size is greater than, or equal \
              to, the value of the keyword",
         change: |model| {
-            *at(model, "/design/parts/0/system_context/present/sites") = serde_json::json!([]);
+            *at(model, "/design/parts/0/system_context/present/sites") = atomos_json::json!([]);
         },
     },
     Wrong {
@@ -878,7 +941,7 @@ const WRONG: [Wrong; 13] = [
         found: "oneOf",
         by: "Core 10.2.1.3: an instance is valid only if it is valid against exactly one of \
              the schemas",
-        change: |model| *at(model, "/design/parts/2/software_inventory") = serde_json::json!({}),
+        change: |model| *at(model, "/design/parts/2/software_inventory") = atomos_json::json!({}),
     },
     Wrong {
         keyword: "pattern",
@@ -923,8 +986,8 @@ const WRONG: [Wrong; 13] = [
 /// sentence, not from either implementation.
 #[test]
 fn a_model_wrong_in_each_keyword_the_schema_uses_is_refused_by_it_alone() {
-    let schema: serde_json::Value =
-        serde_json::from_str(&atomos_doc_model::schema()).expect("JSON");
+    let schema: atomos_json::Value =
+        atomos_json::from_str(&atomos_doc_model::schema().expect("the schema")).expect("JSON");
     let mut used = std::collections::BTreeSet::new();
     keywords(&schema, &mut used);
     // What identifies and annotates, and holds the definitions `$ref`
@@ -935,8 +998,8 @@ fn a_model_wrong_in_each_keyword_the_schema_uses_is_refused_by_it_alone() {
     let guarded: std::collections::BTreeSet<String> =
         WRONG.iter().map(|wrong| wrong.keyword.to_owned()).collect();
     assert_eq!(used, guarded, "a keyword of the schema with no wrong model");
-    let right: serde_json::Value =
-        serde_json::from_str(&every_variant().canonical()).expect("JSON");
+    let right: atomos_json::Value =
+        atomos_json::from_str(&every_variant().canonical().expect("canonical")).expect("JSON");
     assert_eq!(
         checker().violations(&right).expect("within the budget"),
         Vec::new()
@@ -969,7 +1032,7 @@ fn a_model_wrong_in_each_keyword_the_schema_uses_is_refused_by_it_alone() {
             wrong.keyword,
             wrong.by
         );
-        let bytes = serde_json::to_vec(&model).expect("JSON");
+        let bytes = atomos_json::to_vec(&model).expect("JSON");
         assert!(
             atomos_doc_model::read(&canonical_bytes(&bytes)).is_err(),
             "{}: the reader took it",
@@ -984,19 +1047,19 @@ fn within(name: &str) -> atomos_cyclonedx::Schema {
     if name.is_empty() {
         return checker();
     }
-    let schema = serde_json::json!({
+    let schema = atomos_json::json!({
         "$schema": atomos_doc_model::DIALECT,
         "$ref": format!("{}#/$defs/{name}", atomos_doc_model::SCHEMA),
     })
     .to_string();
-    atomos_cyclonedx::read(&schema, &[&atomos_doc_model::schema()])
+    atomos_cyclonedx::read(&schema, &[&atomos_doc_model::schema().expect("the schema")])
         .unwrap_or_else(|refused| panic!("{name}: {}", atomos_error::said(&refused)))
 }
 
 /// `bytes` of JSON written canonically, so that the reader judges what
 /// they say, not their form.
 fn canonical_bytes(bytes: &[u8]) -> Vec<u8> {
-    let value: serde_json::Value = serde_json::from_slice(bytes).expect("JSON");
+    let value: atomos_json::Value = atomos_json::from_slice(bytes).expect("JSON");
     let mut written = Vec::new();
     written_canonically(&value, &mut written);
     written
@@ -1011,11 +1074,11 @@ proptest! {
     /// schema's checker takes it.
     #[test]
     fn the_reader_and_the_schema_take_the_same_language_tags(tag in "[a-zA-Z0-9_.@-]{0,12}") {
-        let mut model: serde_json::Value =
-            serde_json::from_str(&every_variant().canonical()).expect("JSON");
+        let mut model: atomos_json::Value =
+            atomos_json::from_str(&every_variant().canonical().expect("canonical")).expect("JSON");
         *at(&mut model, "/design/control/language") = tag.clone().into();
         let violations = checker().violations(&model).expect("within the budget");
-        let read = atomos_doc_model::read(&canonical_bytes(&serde_json::to_vec(&model).expect("JSON")));
+        let read = atomos_doc_model::read(&canonical_bytes(&atomos_json::to_vec(&model).expect("JSON")));
         proptest::prop_assert_eq!(read.is_ok(), violations.is_empty(), "{:?} {:?}", tag, violations);
         proptest::prop_assert_eq!(read.is_ok(), atomos_doc_model::is_language_tag(&tag));
     }

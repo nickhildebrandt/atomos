@@ -31,6 +31,9 @@ atomos-https = { workspace = true }
 # A line for the journal, at its priority, and a failure to accept a
 # connection waited out.
 atomos-journal = { workspace = true }
+# A lookup's request and answer, and a Varlink message's parameters, are
+# JSON.
+atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
@@ -51,9 +54,6 @@ atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
 # A BSSID written as the lookup takes it.
 hex = { workspace = true }
-# A lookup's request and answer, and a Varlink message's parameters, are
-# JSON.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

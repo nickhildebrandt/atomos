@@ -132,26 +132,26 @@ fn the_session_is_opened_without_a_password_and_registered_with_logind() {
 #[test]
 fn the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for() {
     let policy = text(&build(&kiosk(""), &Recording::default()), POLICY);
-    let read: serde_json::Value = serde_json::from_str(&policy).unwrap_or_else(|error| {
+    let read: atomos_json::Value = atomos_json::from_str(&policy).unwrap_or_else(|error| {
         panic!(
             "JSON, with no comment on top: {}\n{policy}",
             atomos_error::said(&error)
         )
     });
     for (name, value) in [
-        ("DeveloperToolsAvailability", serde_json::json!(2)),
-        ("DownloadRestrictions", serde_json::json!(3)),
-        ("PasswordManagerEnabled", serde_json::json!(false)),
-        ("ExtensionInstallBlocklist", serde_json::json!(["*"])),
-        ("SafeBrowsingProtectionLevel", serde_json::json!(0)),
-        ("MetricsReportingEnabled", serde_json::json!(false)),
-        ("VideoCaptureAllowed", serde_json::json!(false)),
-        ("DefaultWebUsbGuardSetting", serde_json::json!(2)),
-        ("DefaultSerialGuardSetting", serde_json::json!(2)),
-        ("DefaultWebHidGuardSetting", serde_json::json!(2)),
-        ("EnableMediaRouter", serde_json::json!(false)),
-        ("SSLErrorOverrideAllowed", serde_json::json!(false)),
-        ("ComponentUpdatesEnabled", serde_json::json!(false)),
+        ("DeveloperToolsAvailability", atomos_json::json!(2)),
+        ("DownloadRestrictions", atomos_json::json!(3)),
+        ("PasswordManagerEnabled", atomos_json::json!(false)),
+        ("ExtensionInstallBlocklist", atomos_json::json!(["*"])),
+        ("SafeBrowsingProtectionLevel", atomos_json::json!(0)),
+        ("MetricsReportingEnabled", atomos_json::json!(false)),
+        ("VideoCaptureAllowed", atomos_json::json!(false)),
+        ("DefaultWebUsbGuardSetting", atomos_json::json!(2)),
+        ("DefaultSerialGuardSetting", atomos_json::json!(2)),
+        ("DefaultWebHidGuardSetting", atomos_json::json!(2)),
+        ("EnableMediaRouter", atomos_json::json!(false)),
+        ("SSLErrorOverrideAllowed", atomos_json::json!(false)),
+        ("ComponentUpdatesEnabled", atomos_json::json!(false)),
     ] {
         assert_eq!(read[name], value, "{name}");
     }
@@ -533,11 +533,11 @@ fn a_kiosk_whose_account_the_plan_has_no_id_for_is_refused_rather_than_guessed_a
 #[test]
 fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
     let only_its_own = text(&build(&kiosk(""), &Recording::default()), POLICY);
-    let read: serde_json::Value = serde_json::from_str(&only_its_own).expect("JSON");
-    assert_eq!(read["URLBlocklist"], serde_json::json!(["*"]));
+    let read: atomos_json::Value = atomos_json::from_str(&only_its_own).expect("JSON");
+    assert_eq!(read["URLBlocklist"], atomos_json::json!(["*"]));
     assert_eq!(
         read["URLAllowlist"],
-        serde_json::json!(["https://.intranet.example.com:443"]),
+        atomos_json::json!(["https://.intranet.example.com:443"]),
         "this host, and not its subdomains; this port, and not every other"
     );
     let allowed = text(
@@ -551,10 +551,10 @@ fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
         ),
         POLICY,
     );
-    let read: serde_json::Value = serde_json::from_str(&allowed).expect("JSON");
+    let read: atomos_json::Value = atomos_json::from_str(&allowed).expect("JSON");
     assert_eq!(
         read["URLAllowlist"],
-        serde_json::json!([
+        atomos_json::json!([
             "https://.intranet.example.com:443",
             "https://.cdn.example.com:443",
             "http://.10.0.2.2:8080"

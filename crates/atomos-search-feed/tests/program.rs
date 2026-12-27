@@ -15,13 +15,13 @@ use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::process::{Child, Output, Stdio};
 
+use atomos_json::Map;
 use atomos_search_feed::grant::Refusal;
 use atomos_search_feed::{GRANT, LIMIT, PATIENCE};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
-use serde_json::Map;
 
 use common::opened;
 

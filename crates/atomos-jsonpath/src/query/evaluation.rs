@@ -13,7 +13,7 @@
 
 use std::cmp::Ordering;
 
-use serde_json::Value;
+use atomos_json::Value;
 
 use super::Node;
 use super::tree::{

@@ -241,6 +241,8 @@ members = [
     "crates/atomos-acme",
     "crates/atomos-doc-model",
     "crates/atomos-ecosystem",
+    "crates/atomos-json",
+    "crates/atomos-text-location",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -341,6 +343,9 @@ indoc = "2.0.7"
 # mice and touchpads, each opened through logind (the input decision of
 # block D-3). Without its log feature.
 input = { version = "0.10.0", default-features = false, features = ["udev", "libinput_1_28"] }
+# An integer's decimal text, written as serde_json writes it: atomos-json's
+# (roadmap M3.104).
+itoa = "1.0.18"
 # Dates, times and time zones over the system's tz database, for the
 # Clocks' engine (decision 0107).
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
@@ -406,7 +411,9 @@ roff = "1.1.1"
 # by the deps stage's advisories, which fail an affected version.
 serde = "1.0.228"
 # At least 1.0.157, which fixed the three advisories of 2026-12-06; the
-# requirement, not only the lock, keeps a build from an older one.
+# requirement, not only the lock, keeps a build from an older one. Only
+# atomos-json's tests name it, as the oracle of the code adopted from it
+# (roadmap M3.104).
 serde_json = "1.0.157"
 # The PDF engine's font programs -- Type 1, CFF, TrueType, OpenType --
 # read and drawn unhinted (decision 0254 section 5): no hinting, so no
@@ -468,6 +475,9 @@ xcursor = "0.3.12"
 # machine's layout, and what each key means (the input decision of block
 # D-3). Without its wayland feature, whose memmap2 maps a client's keymap.
 xkbcommon = { version = "0.9.0", default-features = false }
+# A float's shortest decimal text that reads back to it, written as
+# serde_json 1.0.157 writes it: atomos-json's (roadmap M3.104).
+zmij = "1.0.23"
 # Memory wiped by volatile writes: atomos-secret's alone, which every secret
 # is held through (decision 0156; deny.toml lets no other crate depend on it).
 zeroize = "1.9.2"
@@ -565,6 +575,7 @@ atomos-pgwire = { path = "crates/atomos-pgwire", version = "0.1.0" }
 atomos-pools = { path = "crates/atomos-pools", version = "0.1.0" }
 atomos-jinja = { path = "crates/atomos-jinja", version = "0.1.0" }
 atomos-journal = { path = "crates/atomos-journal", version = "0.1.0" }
+atomos-json = { path = "crates/atomos-json", version = "0.1.0" }
 atomos-jsonpath = { path = "crates/atomos-jsonpath", version = "0.1.0" }
 atomos-grafana = { path = "crates/atomos-grafana", version = "0.1.0" }
 atomos-ledger = { path = "crates/atomos-ledger", version = "0.1.0" }
@@ -639,6 +650,7 @@ atomos-test-world = { path = "crates/atomos-test-world", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-text-editor-model = { path = "crates/atomos-text-editor-model", version = "0.1.0" }
+atomos-text-location = { path = "crates/atomos-text-location", version = "0.1.0" }
 atomos-time = { path = "crates/atomos-time", version = "0.1.0" }
 atomos-time-record = { path = "crates/atomos-time-record", version = "0.1.0" }
 atomos-files-model = { path = "crates/atomos-files-model", version = "0.1.0" }

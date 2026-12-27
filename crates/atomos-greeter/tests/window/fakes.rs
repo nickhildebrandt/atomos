@@ -21,6 +21,7 @@ use atomos_greeter::program;
 use atomos_greeter::window::{Journal, Window};
 use atomos_greeter_model::conversation::Finish;
 use atomos_journal::Priority;
+use atomos_json::{Value, json};
 use atomos_login::caller::Caller;
 use atomos_login::server::{self, Daemon as Served};
 use atomos_login::session::Sessions;
@@ -29,7 +30,6 @@ use atomos_password_policy::throttle::Throttle;
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
-use serde_json::{Value, json};
 
 use crate::{settled, until};
 
@@ -186,7 +186,7 @@ impl Peer {
 
     /// Writes the reply `parameters`, an object.
     pub(crate) fn reply(&mut self, parameters: &Value) {
-        let mut frame = serde_json::to_vec(&json!({ "parameters": parameters }))
+        let mut frame = atomos_json::to_vec(&json!({ "parameters": parameters }))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         frame.push(0);
         self.send(&frame);
@@ -194,7 +194,7 @@ impl Peer {
 
     /// Writes the error `name` of the interface with `parameters`.
     pub(crate) fn refuse(&mut self, name: &str, parameters: &Value) {
-        let mut frame = serde_json::to_vec(
+        let mut frame = atomos_json::to_vec(
             &json!({ "error": format!("{INTERFACE}.{name}"), "parameters": parameters }),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

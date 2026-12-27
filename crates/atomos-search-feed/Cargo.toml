@@ -24,6 +24,8 @@ kind = "own"
 atomos-error = { workspace = true }
 # The priority of the program's lines (§5d rule 27).
 atomos-journal = { workspace = true }
+# A reply's parameters, as atomos-varlink carries them.
+atomos-json = { workspace = true }
 # The mount table, which a home's mount and the datasets beneath it are
 # judged against before they are granted a feed (decision 0205).
 atomos-mounts = { workspace = true }
@@ -44,8 +46,6 @@ atomos-varlink = { workspace = true }
 # What the program says to `--version` and to `GetInfo`, as every atomos
 # program says it (decision 0068).
 atomos-version = { workspace = true }
-# A reply's parameters, as atomos-varlink carries them.
-serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

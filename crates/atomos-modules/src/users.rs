@@ -310,7 +310,8 @@ fn split(value: &str, separator: char) -> Vec<String> {
 mod tests {
     use atomos_config::schema::User;
     use atomos_modulekit::module::Error;
-    use atomos_yaml::{Location, Spanned};
+    use atomos_text_location::Location;
+    use atomos_yaml::Spanned;
 
     use super::in_order;
 
