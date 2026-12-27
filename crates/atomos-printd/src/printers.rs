@@ -134,19 +134,29 @@ impl Standing {
 }
 
 /// The address `entry` is reached at: its URI's address, or the first of
-/// those its name resolves to now that `admits` takes, as
-/// `atomos_mdns::admission::reachable` chooses -- or how it stands where
-/// there is none.
+/// those its name resolves to now that `admits` takes -- the machine's
+/// resolver asked as `atomos_https::socket_addresses` asks it, within
+/// [`LOOKUP`] -- as `atomos_mdns::admission::reachable` chooses;
+/// or how it stands where there is none.
 ///
 /// # Errors
 ///
-/// [`Standing::Unreachable`] where its name could not be resolved, and
-/// [`Standing::Unadmitted`] where no address it led to is admitted.
+/// [`Standing::Unreachable`] where its name could not be resolved in time,
+/// and [`Standing::Unadmitted`] where no address it led to is admitted.
 pub fn reached(entry: &Entry, admits: &dyn Fn(IpAddr) -> bool) -> Result<IpAddr, Standing> {
+    reached_within(entry, admits, LOOKUP)
+}
+
+/// [`reached`], its name looked up within `within`.
+fn reached_within(
+    entry: &Entry,
+    admits: &dyn Fn(IpAddr) -> bool,
+    within: Duration,
+) -> Result<IpAddr, Standing> {
     let Transport::Ipps(uri) = &entry.transport;
     let addresses: Vec<IpAddr> = match uri.host() {
         Host::Address(address) => vec![*address],
-        Host::Name(name) => atomos_https::socket_addresses(name.as_str(), uri.port(), Some(LOOKUP))
+        Host::Name(name) => atomos_https::socket_addresses(name.as_str(), uri.port(), Some(within))
             .map_err(|error| {
                 Standing::Unreachable(format!(
                     "its name {name} could not be resolved: {}",
@@ -221,7 +231,7 @@ mod tests {
     use atomos_ipp::client::{Error, Uri};
     use atomos_mdns::admission::admits;
 
-    use super::{Standing, client, reached, refused, standing};
+    use super::{Standing, client, reached, reached_within, refused, standing};
     use crate::directory::{Entry, Transport};
 
     /// The office printer of the directory, at `uri`.
@@ -324,6 +334,24 @@ mod tests {
             said.starts_with(
                 "the printer could not be asked: its name printer.invalid could not be resolved: "
             ),
+            "{said}"
+        );
+    }
+
+    /// Verifies: brief 03-dnsonce2 item 7 (every lookup under its caller's
+    /// deadline): a name the resolver has not named by the bound stands out
+    /// of reach, saying the bound, rather than waiting on. Technique:
+    /// boundary value -- a bound of nothing, which has passed before the
+    /// resolver is asked. Oracle: `atomos_https::Overdue`'s words.
+    #[test]
+    fn a_name_not_resolved_within_the_bound_stands_out_of_reach_saying_so() {
+        let printer = entry("ipps://printer.example/ipp/print");
+        let Err(standing) = reached_within(&printer, &admits, std::time::Duration::ZERO) else {
+            panic!("reached with no time to look its name up");
+        };
+        let said = standing.hindrance().expect("a hindrance");
+        assert!(
+            said.contains("the machine's resolver gave no answer within 0ns"),
             "{said}"
         );
     }

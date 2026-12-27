@@ -513,6 +513,26 @@ mod tests {
         );
     }
 
+    /// A name is looked up by the machine's resolver within its bound.
+    /// Technique: one case, the machine's own name. Oracle: RFC 6761 §6.3,
+    /// `localhost` is the loopback's.
+    #[test]
+    fn a_name_is_looked_up_within_its_bound() {
+        let found = super::socket_addresses("localhost", 631, Some(Timeout::Answer.duration()))
+            .expect("localhost");
+        assert!(
+            found
+                .iter()
+                .all(|address| address.ip().is_loopback() && address.port() == 631),
+            "{found:?}"
+        );
+        assert!(
+            found.contains(&SocketAddr::from(([127, 0, 0, 1], 631)))
+                || found.contains(&SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, 631))),
+            "{found:?}"
+        );
+    }
+
     /// Requirement: a temporary failure is asked again after a pause.
     /// Technique: state transition -- a failure the resolver says is
     /// temporary, then its answer -- on a clock the test moves. Oracle:
