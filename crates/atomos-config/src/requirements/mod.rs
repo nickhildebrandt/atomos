@@ -52,6 +52,7 @@ use atomos_hardware::fitness::{Configuration, Finding, RULES};
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
+use atomos_init_interface::layers::{Own, of, workload_room};
 
 use crate::schema::networks::Role;
 use crate::schema::update;
@@ -250,7 +251,7 @@ fn declared_workload(config: &Config) -> u64 {
 /// reckons it within a machine's `MemTotal` (decision 0152 §5, amended
 /// 2026-12-27).
 #[must_use]
-pub fn own(config: &Config) -> crate::layers::Own {
+pub fn own(config: &Config) -> Own {
     let (mut held, mut kept) = (0_u64, Vec::new());
     for contributor in CONTRIBUTORS {
         let contribution = (contributor.contributes)(config, 0);
@@ -267,7 +268,7 @@ pub fn own(config: &Config) -> crate::layers::Own {
     } else {
         0
     };
-    crate::layers::Own {
+    Own {
         held: held.saturating_sub(declared),
         kept,
         above: (BELOW_FOUR_GIB, ABOVE_FOUR_GIB),
@@ -296,7 +297,7 @@ fn own_beside_the_workload(config: &Config) -> Level {
 }
 
 /// The least memory, in quarters of a gibibyte, whose workload's bound at
-/// its `MemTotal` ([`mem_total`], [`crate::layers::workload_room`]) is
+/// its `MemTotal` ([`mem_total`], [`workload_room`]) is
 /// there, leaves its throttle a process
 /// ([`crate::layers::throttle_holds_a_process`]) and holds `needs` bytes,
 /// where the image's other slices keep `kept`
@@ -307,11 +308,11 @@ fn own_beside_the_workload(config: &Config) -> Level {
 /// [`BELOW_FOUR_GIB`], where the kernel's bounce buffers and what the rest
 /// holds above it ([`ABOVE_FOUR_GIB`]) come at once: a least memory at or
 /// below it holds there too, at the least machine above it, a page more.
-fn least_memory_holding(needs: u64, kept: u8, own: &crate::layers::Own) -> u64 {
+fn least_memory_holding(needs: u64, kept: u8, own: &Own) -> u64 {
     let holds = |memory: u64| {
         let total = mem_total(memory);
         crate::layers::throttle_holds_a_process(total, kept, own)
-            && crate::layers::workload_room(total, kept, own).is_some_and(|room| room >= needs)
+            && workload_room(total, kept, own.within(total)).is_some_and(|room| room >= needs)
     };
     let past_the_step = holds(BELOW_FOUR_GIB + PAGE);
     (1..=SEARCH_MOST / SEARCH_STEP)
@@ -373,8 +374,8 @@ pub fn mem_total(installed: u64) -> u64 {
 
 /// The finding of a workload whose units' declared ceilings of tasks,
 /// summed, are more than the workload's bound of tasks
-/// ([`crate::layers::workload_tasks`]) on a machine of the image's least
-/// memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as
+/// ([`atomos_init_interface::layers::of`]) on a machine of the image's
+/// least memory `memory`, worked out of its `MemTotal` ([`mem_total`]) as
 /// `atomos-init` works it out, the image's other slices keeping `kept`
 /// percent of it and its own holding `own` ([`own`]), as
 /// `own_beside_the_workload` holds the workload's memory: each unit named with its
@@ -386,13 +387,14 @@ pub fn tasks_beyond_the_bound(
     units: &[Tasking],
     memory: u64,
     kept: u8,
-    own: &crate::layers::Own,
+    own: &Own,
 ) -> Option<Warning> {
     let sum = units
         .iter()
         .filter_map(|unit| unit.most)
         .fold(0_u64, u64::saturating_add);
-    let bound = crate::layers::workload_tasks(mem_total(memory), kept, own);
+    let total = mem_total(memory);
+    let bound = of(total, kept, own.within(total)).tasks;
     if sum <= bound {
         return None;
     }
@@ -475,15 +477,18 @@ pub fn ceilings_below_their_starts(units: &[Starting]) -> Option<Warning> {
 }
 
 /// The least memory, in quarters of a gibibyte, whose workload's bound of
-/// tasks ([`crate::layers::workload_tasks`]) at its `MemTotal`
+/// tasks ([`atomos_init_interface::layers::of`]) at its `MemTotal`
 /// ([`mem_total`]) holds `tasks` where the image's other slices keep `kept`
 /// percent of it and its own hold `own`: the most there is where no machine
 /// up to [`SEARCH_MOST`] does.
 ///
 /// As [`least_memory_holding`], at every machine's above it too: the bound
 /// shrinks a page past [`BELOW_FOUR_GIB`].
-fn least_memory_tasking(tasks: u64, kept: u8, own: &crate::layers::Own) -> u64 {
-    let holds = |memory: u64| crate::layers::workload_tasks(mem_total(memory), kept, own) >= tasks;
+fn least_memory_tasking(tasks: u64, kept: u8, own: &Own) -> u64 {
+    let holds = |memory: u64| {
+        let total = mem_total(memory);
+        of(total, kept, own.within(total)).tasks >= tasks
+    };
     let past_the_step = holds(BELOW_FOUR_GIB + PAGE);
     (1..=SEARCH_MOST / SEARCH_STEP)
         .map(|steps| steps * SEARCH_STEP)
