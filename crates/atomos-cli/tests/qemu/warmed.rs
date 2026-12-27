@@ -61,12 +61,21 @@ const BUILT: [(&str, Invocation); 4] = [
 
 /// The examples a checkout does not build, and why: each a defect of the
 /// example's own, with the roadmap row that mends it.
-const NOT_FROM_A_CHECKOUT: [(&str, &str); 1] = [(
-    "studio",
-    "its router names the public half of a key the project's vault makes, which needs an \
-     administrator, and with one admitted its files leave `updates.reachable_from` unwritten \
-     (research performance-2026-12 section 12.9): roadmap M15.91",
-)];
+const NOT_FROM_A_CHECKOUT: [(&str, &str); 2] = [
+    (
+        "company",
+        "each end of its gateways' links takes its key from the project's vault \
+         (`wireguard_<link>_<end>`), which `atomos vault wireguard` makes and which needs an \
+         administrator, and with one admitted each of its machines is on no network a pushed \
+         version may arrive on, so `updates.reachable_from` stays unwritten: roadmap M15.91",
+    ),
+    (
+        "studio",
+        "its router names the public half of a key the project's vault makes, which needs an \
+         administrator, and with one admitted its files leave `updates.reachable_from` \
+         unwritten (research performance-2026-12 section 12.9): roadmap M15.91",
+    ),
+];
 
 #[test]
 fn every_example_is_built_or_said_why_not() {
