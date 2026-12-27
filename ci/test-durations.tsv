@@ -275,6 +275,8 @@ crates/atomos-testd/src/probe/mod.rs	Duration::from_millis(2030)	how long asking
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
 crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a page that does not answer is given up on within it
 crates/atomos-testkit/src/budget/held.rs	Duration::from_millis(50)	the processor time a measured run works for, five of the ticks /proc/stat counts in, so that a sibling busy throughout the run is charged some of them meanwhile: work done, never a bound on the clock; the verdict is which runs were alone
+crates/atomos-testd/src/probe/standing.rs	Duration::from_secs(15)	how long one exchange of the prober's lease takes on the test's own clock: busybox's five tries, three seconds apart
+crates/atomos-testd/src/probe/standing.rs	Duration::from_secs(16)	how long one exchange of the prober's lease takes on the test's own clock where the eleventh ends 4 s short of the 180 s the machine has to arrive, and one more is asked
 crates/atomos-testkit/src/served.rs	Duration::from_millis(600)	the claim: a body took at least what its pace allows, 60,000 bytes at 100,000 a second: a least time, which no load can break
 crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	a window: QEMU is quiet within it
 crates/atomos-update/src/push.rs	Duration::from_millis(50)	the writer's idle bound under test, which an administrator's command that holds its connection and says nothing outlasts
