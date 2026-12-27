@@ -150,16 +150,11 @@ pub struct Outstanding {
     pub why: &'static str,
 }
 
-/// The kiosk's settings file: its one network on a socket, as the
-/// installer would write it for a machine whose image keeps nothing
-/// (docs/settings.md), so that its image can be built.
-pub const KIOSK_SETTINGS: &str = "\
-hostname: kiosk01
-networks:
-  - network: office
-    socket: 52:54:00:00:10:01
-    tagged: false
-";
+/// The kiosk's settings file, as the installer would write it
+/// (docs/settings.md): its name alone, as the example binds its one network
+/// to a socket itself -- QEMU's first network card's slot -- as an image
+/// that keeps nothing must, and a network bound in both is refused.
+pub const KIOSK_SETTINGS: &str = "hostname: kiosk01\n";
 
 /// A build of every machine of a project.
 const PROJECT: Measured = Measured::Build {

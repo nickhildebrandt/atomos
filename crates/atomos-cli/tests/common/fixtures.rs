@@ -390,6 +390,22 @@ pub(crate) const BY_STICK: &[Acknowledged] = &[Acknowledged {
 /// machine of the lobby's project.
 pub(crate) const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk01.atomos.yaml";
 
+/// The socket the kiosk example binds its office to itself, as an image
+/// that keeps nothing must (Q-119).
+const KIOSK_OFFICE_SOCKET: &str = "    socket: pci-0000:00:03.0\n    tagged: false\n";
+
+/// The kiosk example's file `kiosk` with its office left to the settings
+/// it is built with: what the kiosks' tests build, each binding the office
+/// to a card of its own machine, where a network bound in both places is
+/// refused.
+pub(crate) fn office_left_to_the_settings(kiosk: &str) -> String {
+    edited(
+        kiosk,
+        &format!("  - network: office\n{KIOSK_OFFICE_SOCKET}"),
+        "  - network: office\n",
+    )
+}
+
 /// The network the kiosks' tests add to the lobby beside its office: its
 /// intranet, which the internet is not behind, where the test's host serves
 /// the pages a kiosk shows and root logs in from -- on QEMU's user network,

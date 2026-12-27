@@ -1345,6 +1345,8 @@ them. Two fields add to that floor:
 # laptop.atomos.yaml
 networks:
   - network: home
+    socket: pci-0000:00:10.0
+    tagged: false
 services:
   - name: home
     command: [/usr/bin/home-assistant, --config, /srv/home]

@@ -10,7 +10,7 @@ use atomos_testkit::qemu::workspace;
 use crate::acceptance::atomos_test::{atomos_test_told, held_when_first_told};
 use crate::acceptance::building::the_desktop;
 use crate::acceptance::vm::changed_in_its_project;
-use crate::common::fixtures::KIOSK_CONFIGURATION;
+use crate::common::fixtures::{KIOSK_CONFIGURATION, office_left_to_the_settings};
 
 /// The claims of the kiosk that need a screen to hold: its compositor runs
 /// on the machine's display, its browser shows the page there, and what it
@@ -30,7 +30,9 @@ fn the_lobby_s_kiosk_tested_by_atomos_test_holds_every_claim_of_its_screen() {
     // (docs/boot/testd.md), which `atomos test` starts it with.
     let at = workspace();
     let project = at.join("lobby");
-    let kiosk = changed_in_its_project(&project, KIOSK_CONFIGURATION, |text| text);
+    let kiosk = changed_in_its_project(&project, KIOSK_CONFIGURATION, |text| {
+        office_left_to_the_settings(&text)
+    });
     let settings = project.join("kiosk01.settings.yaml");
     std::fs::write(
         &settings,
