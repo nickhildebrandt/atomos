@@ -305,7 +305,7 @@ mod tests {
     /// A stream example of CTRF's own.
     fn example(name: &str) -> String {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/fixtures/ctrf/stream")
+            .join("data/ctrf/stream")
             .join(name);
         std::fs::read_to_string(path).expect("vendored")
     }

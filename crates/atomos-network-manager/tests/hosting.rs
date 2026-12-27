@@ -1022,10 +1022,11 @@ fn event() -> impl proptest::strategy::Strategy<Value = (usize, Event)> {
 }
 
 proptest! {
-    // Each case is a sequence of up to forty events of two links; two
-    // hundred cases reach every pair of a link's states with every event
-    // many times over.
-    #![proptest_config(atomos_testkit::properties::with_cases(200))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        200,
+        "each case is a sequence of up to forty events of two links; two hundred cases reach \
+         every pair of a link's states with every event many times over"
+    ))]
 
     /// Verifies: REQ-NET-809. Technique: property. Oracle: invariant.
     ///

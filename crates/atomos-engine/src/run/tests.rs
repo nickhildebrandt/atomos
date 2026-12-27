@@ -150,9 +150,13 @@ fn a_recipe_is_built_under_the_facility_s_grant_stamped_leaving_the_step_unmarke
         sources: &[],
         declared: &BTreeMap::new(),
     };
+    // Ordering: Relaxed -- a mark that publishes no data, read on the thread that made
+    // it, before anything borrowed `watched`.
     assert!(!watched.used.load(Ordering::Relaxed));
     let built = UNDATED.build(facility, &over).expect("built");
     assert!(built.entries().is_empty());
+    // Ordering: Relaxed -- a mark that publishes no data; every store happened on this
+    // thread, or on one that borrowed `watched` and so ended before `build` returned.
     assert!(
         !watched.used.load(Ordering::Relaxed),
         "no program of the step's ran over the image"
@@ -444,6 +448,7 @@ fn a_step_s_programs_reach_the_sandbox_and_mark_the_step() {
     Installation::default()
         .installed(&running, &mut image)
         .expect("ran");
+    // Ordering: Relaxed -- the mark is set and read on this same thread.
     assert!(running.used.load(Ordering::Relaxed));
     assert_eq!(
         answering.ran.lock().expect("held by nobody").as_slice(),
@@ -463,6 +468,7 @@ fn a_step_s_programs_reach_the_sandbox_and_mark_the_step() {
             .expect("answered"),
         b"asked /usr/bin/cat /proc/self/gid_map"
     );
+    // Ordering: Relaxed -- the mark would be set and is read on this same thread.
     assert!(!asking.used.load(Ordering::Relaxed));
     // What the programs want fetched is the build's to fetch, and this
     // one read no index: refused, and nothing ran for it.
@@ -474,6 +480,7 @@ fn a_step_s_programs_reach_the_sandbox_and_mark_the_step() {
             .to_string()
             .contains("reach no network themselves")
     );
+    // Ordering: Relaxed -- the mark would be set and is read on this same thread.
     assert!(!fetching.used.load(Ordering::Relaxed));
     // What the watchdog ends at a step's limit is the sandbox's own runs,
     // through every wrapper (decision 0051): not the default of none,
@@ -554,11 +561,12 @@ fn a_step_of_a_module_with_no_legacy_part_is_refused_and_nothing_runs() {
     };
     let answering = Answering::default();
     let mut image = Rootfs::new();
+    let record = image.recorded();
     let refused = super::ran(
         &Declaring,
         &planned,
         (1, 1),
-        &mut image,
+        (&mut image, &record),
         &atomos_modulekit::sources::Sources::new(std::path::PathBuf::new()),
         (&answering, None),
         &atomos_modulekit::written::Written::default(),
@@ -836,7 +844,6 @@ fn nothing_but_the_file_a_verified_index_names_is_handed_to_the_programs() {
 
 #[test]
 fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() {
-    use std::os::unix::fs::PermissionsExt;
     let catalogue = catalogue();
     let fetch =
         |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
@@ -885,10 +892,9 @@ fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() 
     // A directory nothing may be written into: the file it would have
     // been is named.
     let archives = at.join("archives");
-    std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o500)).expect("closed");
+    atomos_testkit::mode::set(&archives, 0o500).expect("closed");
     let said = refused(&Keeping(at.to_path_buf()), wanted());
-    std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o700))
-        .expect("open again");
+    atomos_testkit::mode::set(&archives, 0o700).expect("open again");
     assert!(said.contains("libc6_2.41-12+deb13u4_amd64.deb: "), "{said}");
 }
 
