@@ -1690,7 +1690,7 @@ fn the_service_answers_its_interface_and_notifies_on_the_bus() {
     asked(&connection, name, "Get", None).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(clocks.activated(), 0, "opened beside a notification server");
     // None runs as the alarm rings the next day: the Clocks are opened,
-    // whose ringing page has Stop and Snooze (the stand-in for M22.12).
+    // whose ringing page has Stop and Snooze (the stand-in until M22.382).
     drop(served);
     engine.clocks().pass(DAY);
     until("the Clocks opened", Timeout::Answer, || {

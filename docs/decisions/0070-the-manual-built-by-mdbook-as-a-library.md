@@ -22,6 +22,12 @@ decided by the coordinator); the licence exception it needs waits for Q-407
 > amendment above names is interim until the study corecommands proposes
 > the record.
 
+> **Amended 2026-12-27** (block stopgapwords; D-20261226-1701): the study
+> corecommands has finished and holds nothing of it: the package's
+> offline copy of the HTML manual stands until the block docsonweb
+> (roadmap M14.55) takes the manual out of the package and the desktop
+> image.
+
 > **Amended 2026-12-24** (licencepolicy; the owner's D-20261223-0809-6 and
 > D-20261224-1329-2): MPL-2.0 and CC-BY-4.0 are on CONTRIBUTING §11's one
 > list of licences, so the eight crates' exceptions in `deny.toml`, their

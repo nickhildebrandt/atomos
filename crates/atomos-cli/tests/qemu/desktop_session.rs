@@ -500,7 +500,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // and links to, its search index -- and a page handed to the desktop
     // opening in Chromium, as GIO resolves it. And an alarm
     // rung with the Clocks closed opens them, as no notification server
-    // runs yet (the stand-in for M22.12). The compositor's privileged
+    // runs in the session (the stand-in until M22.382). The compositor's privileged
     // interfaces on ada's bus (decision 0219): a call from a login refused,
     // and the portal's installed unit given its picture, which flashes. The
     // Settings' Sound page shows the machine's sound card (M22.75). Booted

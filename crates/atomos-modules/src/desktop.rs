@@ -150,9 +150,10 @@
 //!   and starts one again two seconds after it is closed, until the block
 //!   that lays every program of the session in the person's slice takes
 //!   that out.
-//! - **The notifications** (M22.12, the shell's notification daemon): no
-//!   notification server runs in the session yet, so the notification an
-//!   alarm or a timer sends reaches nobody. For a ringing alarm, which asks
+//! - **The notifications** (M22.382: the shell's notification daemon,
+//!   `atomos-notifications`, is built, and its unit in the session is not
+//!   built until that row): no notification server runs in the session,
+//!   so the notification an alarm or a timer sends reaches nobody. For a ringing alarm, which asks
 //!   the person to Stop or Snooze it, the alarm service opens the Clocks
 //!   instead -- by their name on the session bus, which their
 //!   [`bus_file`] starts them for by their unit -- whose ringing page has
@@ -1234,8 +1235,8 @@ pub fn alarms_bus_file() -> String {
 /// by the bus itself, whose `Exec=` the specification asks for and nothing
 /// runs. A launcher's `Activate`, `Open` or `ActivateAction` reaches the
 /// app by it where it does not run; so does the alarm service, which opens
-/// the Clocks for a ringing alarm where no notification server runs (the
-/// stand-in for M22.12).
+/// the Clocks for a ringing alarm where no notification server runs in
+/// the session (the stand-in until M22.382).
 #[must_use]
 pub fn bus_file(identifier: &str) -> String {
     format!(

@@ -449,8 +449,10 @@ the browse's window, and nothing else of multicast DNS.
 - **The shell** (the dock and the overview): there is nothing yet to start
   an app from, so the session starts every app of the kit, and starts one
   again two seconds after it is closed. Every window opens centred.
-- **The notifications** (M22.12, the shell's notification daemon): no
-  notification server runs in the session yet, so an alarm's or a timer's
+- **The notifications** (M22.382: the shell's notification daemon,
+  `atomos-notifications`, is built, and its unit in the session is not
+  built until that row): no notification server runs in the session, so
+  an alarm's or a timer's
   notification, which the alarm service sends to
   `org.freedesktop.Notifications`, reaches nobody (the QEMU test sees it
   sent, and the bus answers that no one serves the name). For a ringing
@@ -462,7 +464,7 @@ the browse's window, and nothing else of multicast DNS.
   their unit, `app-de.ts13.atomos.Clocks.service`, where they do not run,
   as it starts every app for a launcher;
   their ringing page has Stop and Snooze. A timer asks nothing of the
-  person and opens nothing. The stand-in goes when M22.12 lands. Whether
+  person and opens nothing. The stand-in goes when M22.382 lands. Whether
   the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
   is not yet measured in QEMU.
 - **The end-session dialog** (the shell's, M22.12): no shell asks the

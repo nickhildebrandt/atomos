@@ -77,6 +77,12 @@ of 2026-12-24 00:10 (D-20261224-0010)
 > (points 2 and 5), that is interim until the blocks releasedeploy and
 > releasesigner amend it.
 
+> **Amended 2026-12-27** (block stopgapwords; D-20261226-1701): "interim"
+> above names no form to be kept: no release is signed until the block
+> releasesigner lands, with releasedeploy, which complete the signing
+> step built here (`ci/jobs/atomos-release-sign.*`): the log before the
+> signature, the typed requests and the signer's own conditions.
+
 > **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06, 02:29). The rule covers every atomos version,
 > the base included: every component atomos builds from its official

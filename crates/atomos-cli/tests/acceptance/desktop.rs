@@ -1924,8 +1924,9 @@ pub(crate) fn an_ended_app_leaves_no_picture(machine: &Machine, port: u16, key: 
 }
 
 /// An alarm rung while the Clocks are closed opens them, where no
-/// notification server runs to show its Stop and Snooze: the stand-in for
-/// the notification daemon (M22.12). The alarm, set through the alarm
+/// notification server runs in the session to show its Stop and Snooze:
+/// the stand-in until the notification daemon's unit in the session
+/// (M22.382). The alarm, set through the alarm
 /// service's interface to ring two minutes on, rings; the bus starts the
 /// Clocks for their name by their unit, and their window -- the ringing
 /// page -- is on the screen; then the alarm is stopped and taken away.

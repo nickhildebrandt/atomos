@@ -16,6 +16,13 @@ departure; see the amendment at the end) · **Paragraphs:** §3, §4, §12 ·
 > fully adjustable by the project's setting and the machine. The formats
 > below are interim until the block cameraencode.
 
+> **Amended 2026-12-27** (block stopgapwords; D-20261226-1701): that
+> interim has ended. The block cameraencode built what
+> [decision 0330](0330-the-camera-s-video-encoder-chosen-by-the-machine.md)
+> decides (the record dated 2026-12-23): a video is recorded by the first encoder of one table the
+> machine has and plays, the graphics processor's first; the formats below
+> stand only as that record amends them.
+
 ## Context
 
 GNOME Camera (Snapshot, `main` at 6a81ba8) reaches a camera through the
