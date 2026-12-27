@@ -441,3 +441,56 @@ fn systemd_s_varlinkctl_speaks_with_the_answerer() {
     );
     answering.join().expect("answered");
 }
+
+/// Verifies: REQ-RATES-13. Technique: partition, the answerer's run as the
+/// program makes it over what the kernel hands it: a real connection whose
+/// caller asked and hung up before its answer, and a descriptor that is no
+/// socket. Oracle: CONTRIBUTING §6 and decision 0369: the caller's doing
+/// at Debug with status 0, the service's own at Error with status 1.
+#[test]
+fn a_caller_that_hung_up_ends_well_and_a_descriptor_that_is_no_socket_fails() {
+    let directory = directory();
+    let held = directory.path();
+    let call = b"{\"method\":\"de.ts13.atomos.ExchangeRates.Rates\"}\0";
+    // A caller that asked and hung up before its answer, as the kernel
+    // fails the answer's write: its doing, at Debug, 0 (CONTRIBUTING §6).
+    let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+    theirs.write_all(call).expect("sent");
+    drop(theirs);
+    let said = Said::default();
+    let mut journal = said.clone();
+    let status = program::answer(
+        Some(held.to_owned()),
+        Ok(OwnedFd::from(ours)),
+        &|| at("2026-12-25T12:00:00Z"),
+        &mut journal,
+    );
+    let said = said.lines();
+    assert_eq!(status, 0, "{said}");
+    assert!(
+        said.starts_with("<7>atomos-exchange-rates: the connection was ended: ")
+            && said.lines().count() == 1,
+        "{said}"
+    );
+    // A descriptor that is no socket, opened only to read, where systemd
+    // hands the connection: no caller's doing, the service's own fault,
+    // at Error, 1.
+    let said = Said::default();
+    let mut journal = said.clone();
+    let status = program::answer(
+        Some(held.to_owned()),
+        Ok(OwnedFd::from(
+            std::fs::File::open("/dev/null").expect("opened"),
+        )),
+        &|| at("2026-12-25T12:00:00Z"),
+        &mut journal,
+    );
+    let said = said.lines();
+    assert_eq!(status, 1, "{said}");
+    assert!(
+        said.starts_with(
+            "<3>atomos-exchange-rates: the connection was ended: the connection's socket failed: "
+        ),
+        "{said}"
+    );
+}
