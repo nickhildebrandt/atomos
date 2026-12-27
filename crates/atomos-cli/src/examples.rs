@@ -75,6 +75,12 @@ const AFTER_BUILDS: &str =
 /// installed machine wrote, is not run.
 const MACHINE: &str = "it works on the hardware it runs on, or on what an installed machine wrote";
 
+/// Why an example that makes a key `atomos init` made the reader's project
+/// already is not run: it is refused there, as `create` never writes over
+/// a key.
+const KEYED: &str = "the reader's project has the key, which `atomos init` made: it is for a \
+                     project begun otherwise, a copy of an example";
+
 /// Why an example that reads what a run of `atomos test` recorded is not
 /// run.
 const RECORDED: &str = "it needs the coverage record a run of `atomos test` wrote";
@@ -356,6 +362,22 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             does: "Say what can be verified of the machine's journal: no seal yet.",
             line: "atomos journal verify first-image.atomos.yaml",
             runs: Runs::Elsewhere(MACHINE),
+        }],
+    ),
+    (
+        "atomos key",
+        &[Example {
+            does: "Make a machine's Secure Boot db key, where it has none.",
+            line: "atomos key create secure-boot-db --machine first-image",
+            runs: Runs::Elsewhere(KEYED),
+        }],
+    ),
+    (
+        "atomos key create",
+        &[Example {
+            does: "Make a machine's Secure Boot db key, where it has none.",
+            line: "atomos key create secure-boot-db --machine first-image",
+            runs: Runs::Elsewhere(KEYED),
         }],
     ),
     (

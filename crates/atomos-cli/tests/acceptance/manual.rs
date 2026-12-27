@@ -156,29 +156,64 @@ fn ran_as_reader(run: Run, at: &Path, arguments: &[String]) -> std::process::Out
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// A reader's computer in `at`, made as an installed atomos makes it: a
+/// home of the reader's own, the program in a directory with the programs
+/// it puts into images beside it, as the Debian package lays them out
+/// (Q-042), the cache every acceptance test shares where the reader's would
+/// be, and the directory the reader starts in.
+pub(crate) struct Computer {
+    /// The reader's home.
+    pub(crate) home: PathBuf,
+    /// The directory the program is installed in.
+    pub(crate) installed: PathBuf,
+    /// `$XDG_CACHE_HOME`, whose `atomos` is the shared cache.
+    pub(crate) cache_home: PathBuf,
+    /// Where the reader starts.
+    pub(crate) start: PathBuf,
+}
+
+impl Computer {
+    /// The reader's computer, made in `at`.
+    pub(crate) fn made(at: &Path) -> Self {
+        let computer = Self {
+            home: at.join("home"),
+            installed: at.join("lib/atomos"),
+            cache_home: at.join("cache"),
+            start: at.join("reader"),
+        };
+        for directory in [&computer.home, &computer.installed, &computer.start] {
+            std::fs::create_dir_all(directory).expect("a directory of the reader's");
+        }
+        // Written by a process of its own: the reader starts it, and a fork
+        // on another thread must not hold it open for writing then (§5d rule
+        // 36).
+        atomos_testkit::executable::write(
+            computer.installed.join("atomos"),
+            std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read"),
+            0o755,
+        );
+        // Every program a release puts beside it (decision 0069): what an
+        // installed atomos finds there.
+        for program in crate::common::released::programs() {
+            std::fs::copy(shipped(program), computer.installed.join(program))
+                .expect("a program beside it");
+        }
+        shared_with_every_test(&computer.cache_home.join("atomos"));
+        computer
+    }
+
+    /// The installed `atomos`, run by the reader in `directory`.
+    pub(crate) fn atomos(&self, directory: &Path) -> Run {
+        reader(self.installed.join("atomos"), directory, &self.home)
+            .env("XDG_CACHE_HOME", &self.cache_home)
+    }
+}
+
 /// `page`, followed in `at` as its reader follows it.
 #[must_use]
 fn followed(page: &Path, at: &Path) -> Followed {
-    let home = at.join("home");
-    let installed = at.join("lib/atomos");
-    let cache_home = at.join("cache");
-    let start = at.join("reader");
-    for directory in [&home, &installed, &start] {
-        std::fs::create_dir_all(directory).expect("a directory of the reader's");
-    }
-    // Written by a process of its own: the reader starts it, and a fork on
-    // another thread must not hold it open for writing then (§5d rule 36).
-    atomos_testkit::executable::write(
-        installed.join("atomos"),
-        std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read"),
-        0o755,
-    );
-    // Every program a release puts beside it (decision 0069): what an
-    // installed atomos finds there.
-    for program in crate::common::released::programs() {
-        std::fs::copy(shipped(program), installed.join(program)).expect("a program beside it");
-    }
-    shared_with_every_test(&cache_home.join("atomos"));
+    let computer = Computer::made(at);
+    let start = computer.start.clone();
 
     let mut followed = Followed {
         wrong: Vec::new(),
@@ -218,8 +253,7 @@ fn followed(page: &Path, at: &Path) -> Followed {
                 }
                 "atomos" => {
                     let ran = ran_as_reader(
-                        reader(installed.join("atomos"), &followed.reader, &home)
-                            .env("XDG_CACHE_HOME", &cache_home),
+                        computer.atomos(&followed.reader),
                         &followed.reader,
                         arguments,
                     );

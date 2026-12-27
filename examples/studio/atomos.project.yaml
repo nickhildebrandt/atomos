@@ -82,8 +82,11 @@ networks:
 # What this file's lines raise, acknowledged here.
 acknowledge:
   - warning: unbuilt-workloads
-    digest: 982bf28cc0918e00e9b18ea4a93622e978c92f17a883e229c6cf1d376b05382d
+    digest: dae61569fb3500db80d363d3a6f306e9721f00ec8a6988b131088888b398916e
     because: the wiki's lines are checked now and run once the cluster is built (M5.87)
+  - warning: unlock-key-without-escrow
+    digest: e1feb4749ffac80dc0dc3ed94d54adebe527897f45724461fe89b34ae0e6e1e5
+    because: "remove when copying: `atomos init` makes your project's recovery key"
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:

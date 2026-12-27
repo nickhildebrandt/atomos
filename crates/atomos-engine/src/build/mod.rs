@@ -648,10 +648,7 @@ fn stamped(
     rootfs: &mut Rootfs,
 ) -> Result<String, Error> {
     let version = versioned(asked, upstream)?;
-    let declaration = config
-        .published
-        .as_ref()
-        .map(|published| published.declaration().release_line());
+    let declaration = config.declaration().map(|declared| declared.release_line());
     deliver::stated(rootfs, &version, declaration.as_deref())
         .map_err(|error| Error::Stated(Box::new(error)))?;
     Ok(version)
@@ -1995,15 +1992,9 @@ mod tests {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
-            recovery: None,
             brake: atomos_brake::limits::Limits::default(),
         });
-        let declared = config
-            .published
-            .as_ref()
-            .expect("published")
-            .declaration()
-            .release_line();
+        let declared = config.declaration().expect("published").release_line();
         let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
         rootfs
             .write("/usr/lib/os-release", b"ID=debian\n", 0o644)

@@ -1339,8 +1339,8 @@ mod tests {
 
     /// The rows of the table titled `title` in a transcript of the page
     /// `text`, the first after the line `after` -- each its label and its
-    /// text, a row's text written over several lines joined -- and the
-    /// table's lines' width.
+    /// text, a row's text written over several lines joined, the rows a
+    /// `...` leaves out not among them -- and the table's lines' width.
     fn table(text: &str, after: &str, title: &str) -> (Vec<[String; 2]>, usize) {
         let opening = format!("\u{250c}\u{2500} {title} ");
         let mut lines = text
@@ -1349,7 +1349,10 @@ mod tests {
             .skip_while(|line| !line.starts_with(&opening));
         let width = lines.next().map_or(0, |line| line.chars().count());
         let mut rows: Vec<[String; 2]> = Vec::new();
-        for line in lines.take_while(|line| line.starts_with('\u{2502}')) {
+        for line in lines
+            .take_while(|line| line.starts_with('\u{2502}') || *line == "...")
+            .filter(|line| *line != "...")
+        {
             let inner = line
                 .trim_start_matches('\u{2502}')
                 .trim_end_matches('\u{2502}')
@@ -1369,10 +1372,12 @@ mod tests {
         (rows, width)
     }
 
-    /// The build of the office's gateway docs/cli.md shows ends with what
-    /// its image needs of a machine, as the configuration derives it for
-    /// the boot image that transcript shows (C-DOCS-4): the page held to the
-    /// one source, never to a copy of its numbers.
+    /// The build of the office's gateway docs/cli.md shows -- of the
+    /// office's copy, its administrator admitted and its gateway taking the
+    /// versions pushed from `admin`, as the page has its reader make it --
+    /// ends with what its image needs of a machine, as the configuration
+    /// derives it for the boot image that transcript shows (C-DOCS-4): the
+    /// page held to the one source, never to a copy of its numbers.
     ///
     /// Verifies: STD-DOC-17, STD-UNI-05.
     #[test]
@@ -1381,7 +1386,7 @@ mod tests {
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/cli.md"),
         )
         .expect("docs/cli.md");
-        let gateway = "examples/office/gw01.atomos.yaml";
+        let gateway = "$ atomos build gw01 --output gw.efi --new-pcr-policy-key";
         let (built, _) = table(&page, gateway, "Build complete");
         let uki: u64 = built
             .iter()
@@ -1397,7 +1402,22 @@ mod tests {
         let (shown, width) = table(&page, gateway, super::NEEDS);
         let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../examples/office/atomos.project.yaml");
-        let (config, _) = crate::reading::assembled(&project, "gw01").expect("assembled");
+        let (mut config, _) = crate::reading::assembled(&project, "gw01").expect("assembled");
+        // The page's copy: an owner admitted, so the project publishes the
+        // gateway's versions, which its edit has pushed from `admin`.
+        config.published = Some(atomos_config::schema::update::Published {
+            project: "office".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+            brake: atomos_brake::limits::Limits::default(),
+        });
+        config.updates = atomos_config::project::machine(
+            "gw01.atomos.yaml",
+            "updates: { reachable_from: [admin] }\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .updates;
+        assert!(config.receives_pushes(), "the copy's gateway is pushed to");
         let requirements = atomos_config::requirements::derived(
             &config,
             &atomos_config::requirements::Image {
@@ -1634,7 +1654,6 @@ mod tests {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
-            recovery: None,
             brake: atomos_brake::limits::Limits::default(),
         });
         // And lays a version on trial's drop-ins by its generator.

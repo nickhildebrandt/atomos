@@ -441,6 +441,13 @@ pub enum Command {
     /// configuration acknowledges it.
     Doctor(DoctorArguments),
 
+    /// Key material of the project's machines (Q-501, roadmap M3.43).
+    Key {
+        /// What to do.
+        #[command(subcommand)]
+        what: Keys,
+    },
+
     /// A machine's journal, off the machine (roadmap M4.123).
     Journal {
         /// What to do.
@@ -587,10 +594,9 @@ pub enum Coverages {
 /// What `atomos coverage show` is told.
 #[derive(Debug, clap::Args)]
 pub struct CoverageShowArguments {
-    /// The project: its file, or its directory. Defaults to the project in
-    /// the working directory.
-    #[arg(short, long, value_name = "PATH")]
-    pub project: Option<PathBuf>,
+    /// The project.
+    #[command(flatten)]
+    pub project: ProjectArgument,
 
     /// A machine of the project, by its name: the coverage of it alone.
     /// Given again for each; every machine of the project where none is.
@@ -647,6 +653,64 @@ pub enum Journals {
     /// this says so of the machine named and exits with 3, no verdict
     /// either way (decision 0075).
     Verify(JournalVerifyArguments),
+}
+
+/// What can be done with the key material of the project's machines.
+#[derive(Debug, Subcommand)]
+pub enum Keys {
+    /// Make a key of a machine where it has none.
+    ///
+    /// The key is made as `atomos init` makes it for a project's first
+    /// machine, by the same function, in the machine's own keys directory,
+    /// `atomos.project.keys/<machine>/` -- made for the operator alone where
+    /// it is not there, and named in the project's `.gitignore`, as the
+    /// private halves are in the clear. A key that is there is never
+    /// written over: `create` of one the machine has is refused, as a
+    /// machine whose firmware enrolled it would refuse every image signed by
+    /// another; half of a pair is refused too, naming the half that is
+    /// there. What a project copied from an example, or one not begun by
+    /// `atomos init`, needs before its first build.
+    Create(KeyCreateArguments),
+}
+
+/// The keys `atomos key create` makes, by their names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum KeyName {
+    /// The Secure Boot db key and its certificate, `secure-boot-db.key` and
+    /// `secure-boot-db.crt`: an RSA-2048 key, the certificate self-signed
+    /// and named after the project, with no expiry of its own; every build
+    /// of the machine signs with them (Q-405).
+    SecureBootDb,
+}
+
+/// The project, as every command that reads one takes it (CLI-022): its
+/// file or its directory, or the one in the working directory.
+#[derive(Debug, clap::Args)]
+pub struct ProjectArgument {
+    /// The project: its file, or its directory. Defaults to the project in
+    /// the working directory.
+    #[arg(short, long, value_name = "PATH")]
+    pub project: Option<PathBuf>,
+}
+
+/// What `atomos key create` is told.
+#[derive(Debug, clap::Args)]
+pub struct KeyCreateArguments {
+    /// The key to make, by its name.
+    #[arg(value_name = "NAME")]
+    pub name: KeyName,
+
+    /// The machine whose key it is, by its name.
+    #[arg(short, long, value_name = "NAME")]
+    pub machine: String,
+
+    /// The project.
+    #[command(flatten)]
+    pub project: ProjectArgument,
+
+    /// Change nothing: say what would be made, and where.
+    #[arg(short = 'n', long)]
+    pub dry_run: bool,
 }
 
 /// What `atomos journal verify` is told.

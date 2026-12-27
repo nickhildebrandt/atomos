@@ -63,7 +63,9 @@ pub const ADMINISTRATORS: &str = "/etc/atomos/administrators";
 pub const BRAKE: &str = atomos_brake::limits::IN_IMAGE;
 
 /// Where the build writes the public half of the project's recovery key,
-/// where it has one (decision 0097).
+/// on every machine of a project that has one (decision 0097; decision 0258
+/// as amended 2026-12-24): the updater's, and what atomos Setup escrows a
+/// machine's own key to.
 pub const RECOVERY: &str = "/etc/atomos/recovery";
 
 /// The socket a push into slot `slot` comes in on, which [`RECEIVER`]
@@ -299,32 +301,17 @@ pub struct Published {
     /// (decision 0096): whose signature a version is taken under, and whose
     /// certificate the receiver admits.
     pub administrators: Vec<atomos_vault::administrator::Administrator>,
-    /// The public half of the project's recovery key, where it has one: what
-    /// may give any approval of the velocity brake alone (decision 0097).
-    pub recovery: Option<RecoveryKey>,
     /// The velocity brake's limits the machine counts an update by
     /// (decision 0097): the project's `brake` block, over atomos's
     /// defaults.
     pub brake: atomos_brake::limits::Limits,
 }
 
-impl Published {
-    /// What a version of the machine declares of whom it trusts and how it
-    /// brakes (decision 0097): the administrators, the recovery key and the
-    /// limits its image carries in `/etc/atomos` -- what the build digests
-    /// into its `os-release`, and what `atomos publish` declares.
-    #[must_use]
-    pub fn declaration(&self) -> atomos_brake::declaration::Declaration<'_> {
-        atomos_brake::declaration::Declaration {
-            administrators: &self.administrators,
-            recovery: self.recovery.as_ref().map(|recovery| &recovery.key),
-            limits: &self.brake,
-        }
-    }
-}
-
 /// The public half of the project's recovery key, and where the project
-/// file writes it.
+/// file writes it: what may give any approval of the velocity brake alone
+/// (decision 0097), and what a machine whose TPM opens its vault has its own
+/// key escrowed to (decision 0258 as amended 2026-12-24) -- the machine's
+/// [`crate::schema::Config::recovery`], read apart from [`Published`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecoveryKey {
     /// The key.

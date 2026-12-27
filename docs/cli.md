@@ -716,6 +716,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
+warning[unlock-key-without-escrow] acknowledged: remove when copying: `atomos init` makes your project's recovery key
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
@@ -824,6 +825,8 @@ Validate examples/studio/router.atomos.yaml · 6 steps
 │               192.168.20.14; intranet as      project's other machines on it are asked for       │
 │               192.168.20.150                  there, by their names                              │
 ...
+warning[unlock-key-without-escrow] acknowledged: remove when copying: `atomos init` makes your project's recovery key
+...
 Validate examples/studio/files.atomos.yaml · 6 steps
 ...
 │ address      192.168.20.14 on servers, from  because files writes no address on servers, which   │
@@ -838,12 +841,12 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
-│ workload wiki             runs                   2 copies (line 148)                             │
+│ workload wiki             runs                   2 copies (line 151)                             │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  146)                                            │
+│                                                  149)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 134)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 137)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
@@ -953,6 +956,34 @@ boot without the vault beside it, because the image carries it
 ([decision 0031](decisions/0031-the-vault-opened-at-boot.md)), however it
 opens -- the TPM's way too
 ([decision 0258](decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)).
+
+## `atomos key create <name> --machine <machine>`
+
+The key material of the project's machines (Q-501, roadmap M3.43), of which
+one key is built: `secure-boot-db`, the machine's Secure Boot db key and its
+certificate, `secure-boot-db.key` and `secure-boot-db.crt`. `atomos init`
+makes them for a project's first machine; a project copied from an example,
+or begun any other way, has none, and nothing is built unsigned (Q-405,
+[decision 0063](decisions/0063-one-machine-type.md)) -- a build without them
+is refused, naming this command. `create` makes the pair as `init` does, by
+the same function: RSA-2048, which UEFI obliges firmware to verify and the
+owner allowed for Secure Boot alone (Nick, 2026-12-25 09:25), the
+certificate self-signed and named after the project, with no expiry of its
+own; in the machine's own keys directory, `atomos.project.keys/<machine>/`,
+made for the operator alone where it is not there, and that directory named
+in the project's `.gitignore`, as the private halves are in the clear. A key
+the machine has is never written over: `create` of one there is refused
+(CLI-013 of [the standard](cli/standard.md)), as a machine whose firmware
+enrolled it would refuse every image signed by another, and so is half of a
+pair, naming the half that is there. Another machine of the project takes a
+copy of the pair, or a pair of its own. The office's copy makes its
+gateway's [before its first build](#atomos-build-config).
+
+| Option | |
+| --- | --- |
+| `-m`, `--machine <name>` | The machine whose key it is, by its name |
+| `-p`, `--project <path>` | The project: its file, or its directory. Defaults to the project in the working directory |
+| `-n`, `--dry-run` | Change nothing: say what would be made, and where |
 
 ## `atomos settings check <file>`
 
@@ -1162,148 +1193,209 @@ an error about line 40 after rendering is a line of this text: `validate` and
 Builds the system the configuration describes and writes it as one file a
 machine can be started from: a Unified Kernel Image.
 
+The office example is built from a copy, as a person builds their own. Its
+gateway's vault opens by its TPM, so the image carries a vault of its own,
+made from the project's, and the example comes with no vault: built as it is,
+`atomos build examples/office/gw01.atomos.yaml` stops at step 5 with
+``error: the machine's vault opens by its tpm at boot, so the image carries a
+vault of its own, made from the project's -- and there is no vault to make it
+from at examples/office/atomos.project.vault: `atomos vault init
+examples/office/atomos.project.yaml` makes one, and `atomos vault set` puts
+the entries in``. The copy gets its first administrator, holding `full`, and
+with them the project's vault; the project's recovery key, which atomos Setup
+escrows the gateway's unlock key to; and the PPPoE password the gateway's
+`vault:pppoe-isp` names. Each asks the passphrase of the administrator key --
+twice where `admin init` makes it -- `recovery-key` has its words typed back
+from the paper, and `vault set` asks the secret, which nothing shows; the
+transcript is a run's with no terminal, which shows no prompt:
+
+<!-- stage 3: the administrator's key, the recovery key and the vault ask a passphrase and words typed back at the terminal; stage 3 follows the page and types them -->
 ```
-$ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-Build examples/office/gw01.atomos.yaml · 54 steps
- ✓ [ 1/54] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/54] Check schema and coherence                                                          0.0 s
- ✓ [ 3/54] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/54] Check secret references against the vault                                           0.0 s
- ✓ [ 5/54] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/54] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/54] Open build cache in [..]/.cache/atomos                                              0.0 s
- ✓ [ 8/54] Derive build plan                                                                   0.0 s
- ✓ [ 9/54] Check build sandbox                                                                 0.0 s
- ✓ [10/54] Verify signed Debian archive release                                                1.5 s
- ✓ [11/54] Read package indexes                                                                0.7 s
- ✓ [12/54] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/54] Lay the root filesystem: Debian's essential and required packages                  cached
- ✓ [14/54] Install the system bus (dbus)                                                      cached
- ✓ [15/54] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/54] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/54] Install Linux kernel, microcode and firmware                                       cached
- ✓ [18/54] Install manual page viewer (man-db)                                                cached
- ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/54] Configure time synchronisation over NTS (atomos-time), serving 192.168.10.0/24     cached
- ✓ [22/54] Update into the other slot, and count a new version's boots                        cached
- ✓ [23/54] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
- ✓ [24/54] Set keyboard layout: de                                                            cached
- ✓ [25/54] Install the libraries atomos-keyring links                                         cached
- ✓ [26/54] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [27/54] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [28/54] Configure DNS forwarding (Unbound): 9.9.9.9, 149.112.112.112                       cached
- ✓ [29/54] Configure DHCP (Kea) on: private                                                   cached
- ✓ [30/54] Install packages: tcpdump, vim                                                     cached
- ✓ [31/54] Install OpenSSH server                                                             cached
- ✓ [32/54] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [33/54] Set hostname: gw01                                                                 cached
- ✓ [34/54] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [35/54] Write OS identification: gw01                                                      cached
- ✓ [36/54] Configure DHCP and DNS for network private                                         cached
- ✓ [37/54] Allow SSH login: nick                                                              cached
- ✓ [38/54] Create and import the pools system and mount /srv, /var/log/journal                cached
- ✓ [39/54] Set timezone: Europe/Berlin                                                        cached
- ✓ [40/54] Create user account: nick                                                          cached
- ✓ [41/54] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [42/54] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [43/54] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [44/54] Extract kernel for boot image                                                       0.0 s
- ✓ [45/54] Build the image's caches                                                            1.0 s
- ✓ [46/54] Audit root filesystem for shipping                                                  0.1 s
- ✓ [47/54] Record installed packages                                                           0.2 s
- ✓ [48/54] Remove package tooling                                                              2.0 s
- ✓ [49/54] Compress root filesystem (squashfs, zstd)                                           5.7 s
- ✓ [50/54] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [51/54] Write unified kernel image                                                          0.0 s
- ✓ [52/54] Update lock list examples/office/atomos.project.lock                                0.0 s
- ✓ [53/54] Write build record and SBOM                                                         0.2 s
- ✓ [54/54] Move outputs into place                                                             0.4 s
+$ cp -r examples/office office
+$ cd office
+$ atomos admin init ada --mail ada@example.org
+┌─ Administrator ──────────────────────────────────────────────────────────────────────────────────┐
+│ Name         ada                                                                                 │
+│ Mail         ada@example.org                                                                     │
+│ Rights       full: the project's owner                                                           │
+│ Key          [..]/.ssh/id_atomos, made now [..]
+│ Public key   ssh-ed25519 [..]    │
+│ Fingerprint  SHA256:[..]                                  │
+│ Good         from [..] to the day before [..]                                        │
+│ Vault        atomos.project.vault, encrypted to your key                                         │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+$ atomos admin recovery-key
+┌─ Recovery key to write down ─────────────────────────────────────────────────────────────────────┐
+│ Key  PROJECT RECOVERY KEY: opens office's machines and backups                                   │
+│      Words: English (Englisch)                                                                   │
+├─ The 27 words ───────────────────────────────────────────────────────────────────────────────────┤
+│ 1   [..]  2   [..]  3   [..]                                                              │
+│ 4   [..]  5   [..]  6   [..]                                                              │
+│ 7   [..]  8   [..]  9   [..]                                                              │
+│ 10  [..]  11  [..]  12  [..]                                                              │
+│ 13  [..]  14  [..]  15  [..]                                                              │
+│ 16  [..]  17  [..]  18  [..]                                                              │
+│ 19  [..]  20  [..]  21  [..]                                                              │
+│ 22  [..]  23  [..]  24  [..]                                                              │
+│ 25  [..]  26  [..]  27  [..]                                                              │
+├─ Notice ─────────────────────────────────────────────────────────────────────────────────────────┤
+│ Nobody and no window will ask you for these words; to recover, an administrator types them into  │
+│ `atomos admin add --recovery` on their own computer.                                             │
+├─ Keep it ────────────────────────────────────────────────────────────────────────────────────────┤
+│ Write it    by hand, word by word as numbered, on paper, and keep the paper where a safe keeps   │
+│             things: it is shown once, and atomos keeps it nowhere, not in the vault, not in the  │
+│             project                                                                              │
+│ On a sheet  `atomos admin recovery-key --blank-sheet <file>` writes its blank sheet -- the title │
+│             and 27 numbered boxes, no word -- for any printer; the words go in by hand, never    │
+│             through a printer, as its spool keeps what it prints                                 │
+│ Then        type the 27 words back below, from the paper: nothing is made until they match       │
+│ Use it      `atomos admin add --recovery <name>` admits an administrator with it when none is    │
+│             left; every use is recorded and said                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Recovery key made ──────────────────────────────────────────────────────────────────────────────┐
+│ Fingerprint  SHA256:[..]                                  │
+│ Scope        office                                                                              │
+│ Made by      ada                                                                                 │
+│ Vault        atomos.project.vault, encrypted to it as well                                       │
+│ Recorded     made                                                                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+$ atomos vault set pppoe-isp
+Store pppoe-isp in atomos.project.vault · 3 steps
+ ✓ [1/3] Open the vault with your administrator key                                            [..] s
+ ✓ [2/3] Store entry pppoe-isp                                                                 [..] s
+ ✓ [3/3] Seal and write the vault                                                              [..] s
+┌─ Entry stored ───────────────────────────────────────────────────────────────────────────────────┐
+│ Vault    atomos.project.vault                                                                    │
+│ Entry    pppoe-isp                                                                               │
+│ Entries  1                                                                                       │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A project that admits an administrator takes the versions they push with
+`atomos publish`, so each machine's file now says which networks a pushed
+version may arrive on, `updates.reachable_from` -- until it is written,
+`atomos validate` and `atomos build` refuse, saying the line and where it
+goes. The gateway's comes from `admin`, the administrators' own network; the
+file store is on `private` alone, whose pool hands an address to any device,
+so it takes its versions by stick, which its file acknowledges with the
+digest the refusal says. The copied acknowledgement of
+[`unlock-key-without-escrow`](warnings/unlock-key-without-escrow.md) goes, as
+its reason says: the copy has its own recovery key now, and nothing is
+escrowed to nobody.
+
+<!-- stage 3: the reader's edit of the files the copy holds; stage 3 follows the page and makes it -->
+```diff
+--- gw01.atomos.yaml
++++ gw01.atomos.yaml
+@@ -99,1 +99,2 @@
+ file_cache: 50%  # of the memory left once what the machine runs has its share
++updates: { reachable_from: [admin] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+--- files.atomos.yaml
++++ files.atomos.yaml
+@@ -24,1 +24,4 @@
+     because: the office example has no hub; the studio's shows a site whose hub pulls its machines
++  - warning: updates-by-stick-alone
++    digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173
++    because: the file store is on no network an administrator pushes from
+@@ -29,1 +32,2 @@
+ file_cache: 50%  # of the memory left once what the machine runs has its share
++updates: { reachable_from: [] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+--- atomos.project.yaml
++++ atomos.project.yaml
+@@ -56,12 +56,1 @@
+   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+-
+-# Findings raised at this file's lines, for every machine of the project,
+-# each with why it is right anyway; what a machine's own lines raise, its
+-# file acknowledges. The machines the TPM opens would have their unlock key
+-# escrowed to the project's recovery key, which `atomos init` makes with the
+-# first administrator -- an example has none, and a project made from it
+-# makes its own.
+-acknowledge:
+-  - warning: unlock-key-without-escrow
+-    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+-    because: "remove when copying: `atomos init` makes your project's recovery key"
+```
+
+The copy has no Secure Boot db key either: `atomos init` makes one for a
+project's first machine, and a copy was begun by no `init`. `atomos key create`
+makes the gateway's, as `init` makes it, and the gateway's first build makes
+its PCR policy key, `--new-pcr-policy-key` -- both keys every image of it is
+signed with ([signed for Secure Boot](#signed-for-secure-boot)). Then the
+gateway is built, the passphrase of the administrator key asked once, which
+opens the project's vault:
+
+<!-- stage 3: a build fetches Debian's packages and takes minutes; stage 3 follows the page and builds it -->
+```
+$ atomos key create secure-boot-db --machine gw01
+Create secure-boot-db of gw01 · 2 steps
+ ✓ [1/2] Make the keys directory ./atomos.project.keys/gw01                                    [..] s
+ ✓ [2/2] Make the Secure Boot db key and its certificate in ./atomos.project.keys/gw01         [..] s
+┌─ Key created ────────────────────────────────────────────────────────────────────────────────────┐
+│ Key          secure-boot-db                                                                      │
+│ Machine      gw01                                                                                │
+│ Made         secure-boot-db.key and secure-boot-db.crt in ./atomos.project.keys/gw01             │
+│ Certificate  atomos office db, RSA-2048, self-signed, with no expiry of its own                  │
+│ .gitignore   /atomos.project.keys/                                                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+$ atomos build gw01 --output gw.efi --new-pcr-policy-key
+note: the machine's vault, ./atomos.project.keys/gw01/vault, and its passphrase in ./atomos.project.vault were made by this build: every later build of the machine, on this computer or another, needs this vault -- keep its keys directory, ./atomos.project.keys/gw01
+Build ./gw01.atomos.yaml · 67 steps
+ ✓ [ 1/67] Read configuration and resolve variables                                            [..] s
+...
+ ✓ [10/67] Make a PCR policy key in ./atomos.project.keys/gw01                                 [..] s
+...
+ ✓ [67/67] Move outputs into place                                                             [..] s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
-│ Configuration    examples/office/gw01.atomos.yaml                                             │
+│ Configuration    ./gw01.atomos.yaml                                                              │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            0 run, 31 from the cache                                                        │
-│ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
+│ Steps            [..] run, [..] from the cache [..]
+│ Packages         [..] installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
-│ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
-│ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
-│ Boot image       46.6 MiB (48822936 bytes)                                                       │
-│ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
-│ Took             16.5 s                                                                          │
-│ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
+...
+│ Root filesystem  [..] paths, [..] MiB ([..] bytes) [..]
+│ Boot image       41.8 MiB (43790704 bytes)                                                       │
+...
+│ Secure Boot      signed with the db key in ./atomos.project.keys/gw01                            │
+...
+│ Secrets          3 named, all in the vault                                                       │
 │ Vault            opened by the TPM, sealed to this machine's boot measurements once, by atomos   │
 │                  Setup at installation                                                           │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw01                            because its name in the project, line 35            │
-│ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │
-│                                              project file                                        │
-│ resolver     this machine, on the loopback   because it serves private                           │
-│ forwarding   on                              because it serves private                           │
-│ dnssec       every answer checked against    because it serves private, and its clients ask it   │
-│              the root's keys                                                                     │
-│ persistence  on the pool system              because an installation, which is the default       │
-│                                              target, has a pool, so what it keeps there -- its   │
-│                                              journal, its runtime vault, the datasets it mounts  │
-│                                              -- outlives a boot                                  │
-│ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
-│              image's kernel                  compiles the OpenZFS release this atomos pins, once │
-│                                              per kernel, and signs its module with the machine's │
-│                                              Secure Boot db key                                  │
-│ arc          at most 50 % of the memory      because half the memory caches the pools, and half  │
-│                                              is left to what the machine runs, whose own caches  │
-│                                              a cache that grows into all of it would push out    │
-│ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
-│              days, a tenth of the pool at    dataset of its own there; the journal is security   │
-│              most                            evidence, and the project's                         │
-│                                              `retention.security_evidence` says 90 days, line 41 │
-│                                              of its file                                         │
-│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 29  │
-│              microcode, loaded early; the    of its file                                         │
-│              general firmware                                                                    │
-│ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
-│              ptbtime4.ptb.de,                each of PTB's, Netnod's and TimeNL's, which keep or │
-│              sth1.nts.netnod.se,             carry Germany's, Sweden's and the Netherlands'      │
-│              sth2.nts.netnod.se,             legal time, so that an operator that lies is        │
-│              ntppool3.time.nl,               outvoted                                            │
-│              ntppool4.time.nl, over NTS                                                          │
-│ address      192.168.10.1/24 on private      because this machine provides private: its range's  │
-│                                              first host                                          │
-│ address      the PPPoE session's on          because its `pppoe` block dials the session, which  │
-│              external                        is given the address                                │
-│ names        on private: files as            because this machine runs private, and the          │
-│              192.168.10.5                    project's other machines on it are asked for there, │
-│                                              by their names                                      │
-│ exposure     nothing                         because the internet reaches into external, and     │
-│                                              reaches what is named for it there                  │
-│ built        uki                             because `target: installation`, line 83: an         │
-│                                              installation boots its UKI, which the installer     │
-│                                              lays onto the machine's disks                       │
+│ host name       gw01                            because its name in the project, line 47         │
+│ timezone        Europe/Berlin                   because its site's `timezone`, line 14 of the    │
+...
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     46.6 MiB (48822936 bytes)    gw.efi                                                      │
-│ system  254.1 MiB (266403840 bytes)  gw.root.raw                                                 │
-│ verity  4.0 MiB (4239360 bytes)      gw.root-verity.raw                                          │
-│ loader  123.6 KiB (126616 bytes)     gw.loader.efi                                               │
-│ record                               gw.manifest.json                                            │
-│ sbom                                 gw.cdx.json                                                 │
+...
+├─ Made by this build ─────────────────────────────────────────────────────────────────────────────┤
+│ ca_root             the internal CA's root, made now: in ./atomos.project.vault, its public part │
+│                     in ./atomos.project.keys/ca-root.crt                                         │
+│ ssh_host_authority  the project's SSH host authority, which certifies its machines' host keys,   │
+│                     made now: in ./atomos.project.vault, its public part in                      │
+│                     ./atomos.project.keys/ssh-host-authority.pub                                 │
+│ receiver_gw01       the key gw01's receiver of pushed versions answers with, made now: in        │
+│                     ./atomos.project.vault, its public part in                                   │
+│                     ./atomos.project.keys/receiver-gw01.pem                                      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
+...
 ┌─ What the image needs ───────────────────────────────────────────────────────────────────────────┐
-│ Memory         1280 MiB to boot and run, 140 MiB of it the boot's at its peak                    │
+│ Memory         1280 MiB to boot and run, 126 MiB of it the boot's at its peak                    │
 │ Processors     1                                                                                 │
 │ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI and Secure Boot                                  │
 │ Disks          2 of at least 20.0 GB each                                                        │
 │ Network ports  1                                                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[clients-isolated-on-a-wire]: the clients of "private" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
+note: the image carries the machine's own vault, ./atomos.project.keys/gw01/vault, which holds ca_root (for networks.role, line 47), pppoe-isp (for networks.pppoe.password, line 55), receiver_gw01 (for atomos.project.yaml: administrators, line 59): the entries its configuration refers to, and no other of the project's. Its passphrase is in the project's vault
+warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once the wiring is detected (M5.74)
 warning[data-without-backup] acknowledged: the office example has no hub; the studio's shows a site whose hub pulls its machines
 warning[unbuilt-network-sockets]: networks is not built yet: a network without `socket:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-tpm-staging] acknowledged: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
 warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
+warning[systemd-walls-open]: the image's systemd is 257.13-1~deb13u1: before 263 a unit under ProtectSystem=strict can write /run, and /sys where it has no PrivateNetwork=, until the image takes the line's systemd (roadmap M24.78)
 ┌─ Cache collected ────────────────────────────────────────────────────────────────────────────────┐
-│ Cache      /home/builder/.cache/atomos                                                           │
-│ Collected  2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                                 │
+...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

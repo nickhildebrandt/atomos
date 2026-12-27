@@ -216,15 +216,9 @@ fn pushed_to() -> atomos_config::schema::Config {
             created: "2026-12-12".parse().expect("a day"),
             expires: "2027-12-12".parse().expect("a day"),
         }],
-        recovery: Some(atomos_config::schema::update::RecoveryKey {
-            key: atomos_vault::administrator::PublicKey::read(RECOVERY).expect("a key"),
-            at: atomos_config::error::Location {
-                line: 12,
-                column: 8,
-            },
-        }),
         brake: atomos_brake::limits::Limits::default(),
     });
+    config.recovery = Some(recovery_key());
     // The network versions are pushed from, as the machine's file writes it.
     config.updates =
         atomos_config::project::machine("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
@@ -241,40 +235,81 @@ const NICK: &str =
 const RECOVERY: &str =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIi";
 
+/// [`RECOVERY`], as a machine of its project is told of it.
+fn recovery_key() -> atomos_config::schema::update::RecoveryKey {
+    atomos_config::schema::update::RecoveryKey {
+        key: atomos_vault::administrator::PublicKey::read(RECOVERY).expect("a key"),
+        at: atomos_config::error::Location {
+            line: 12,
+            column: 8,
+        },
+    }
+}
+
+/// The recovery key `built` carries, as the updater and atomos Setup read
+/// it: by the updater's own reader.
+fn carried_recovery(built: &common::Built) -> String {
+    atomos_update::administrators::recovery(&built.text(atomos_config::schema::update::RECOVERY))
+        .expect("read")
+        .to_string()
+}
+
 #[test]
 fn updates_writes_the_brake_s_limits_and_the_recovery_key_where_there_is_one() {
-    let config = pushed_to();
     // Without a recovery key, nothing is written of one.
-    let mut unrecovered = common::alone("");
-    unrecovered.published =
-        config
-            .published
-            .clone()
-            .map(|published| atomos_config::schema::update::Published {
-                recovery: None,
-                ..published
-            });
+    let mut unrecovered = pushed_to();
+    unrecovered.recovery = None;
     let written = built_assembled(unrecovered).written_by("updates");
     assert!(
         written.contains("== /etc/atomos/brake ") && !written.contains("== /etc/atomos/recovery "),
         "{written}"
     );
-    let built = built_assembled(config);
+    let built = built_assembled(pushed_to());
     // The velocity brake's limits, as the writer reads them (decision 0097).
     assert_eq!(
         atomos_brake::limits::Limits::read(&built.text(atomos_brake::limits::IN_IMAGE))
             .expect("read"),
         atomos_brake::limits::Limits::default()
     );
-    // The recovery key, as the writer reads it.
-    assert_eq!(
-        atomos_update::administrators::recovery(
-            &built.text(atomos_config::schema::update::RECOVERY)
-        )
-        .expect("read")
-        .to_string(),
-        RECOVERY
-    );
+    assert_eq!(carried_recovery(&built), RECOVERY);
+}
+
+/// Verifies: REQ-VAULT-341. Technique: decision-table. Oracle: specification.
+///
+/// Whether an image carries the recovery key follows from the project's
+/// having one alone, never from what the image is told of the project's
+/// administrators: every row of the table -- a key or none, an owner who
+/// holds `full` or none -- read back from the image by the updater's own
+/// reader, which atomos Setup reads it with too. A project's file cannot
+/// write a key with no owner, whom its `recovery` block is vouched for by;
+/// the row holds the writer to the key alone all the same.
+#[test]
+fn every_image_of_a_project_with_a_recovery_key_carries_it_whoever_administers_it() {
+    for (owner, carried) in [(true, true), (false, true), (true, false), (false, false)] {
+        let mut config = if owner {
+            pushed_to()
+        } else {
+            common::alone("")
+        };
+        config.recovery = carried.then(recovery_key);
+        let built = built_assembled(config);
+        let written = built.written_by("updates");
+        assert_eq!(
+            written.contains("== /etc/atomos/recovery "),
+            carried,
+            "owner: {owner}, key: {carried}\n{written}"
+        );
+        // The brake is the owner's alone: no owner, nobody signs what it
+        // counts.
+        assert_eq!(
+            written.contains("== /etc/atomos/brake "),
+            owner,
+            "{written}"
+        );
+        if carried {
+            assert_eq!(carried_recovery(&built), RECOVERY);
+        }
+    }
 }
 
 /// A second administrator's key, beside [`NICK`].
@@ -289,8 +324,10 @@ fn what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps() {
     // build stamps into the signed `.osrel` -- the project's declaration.
     // Two administrators, so that their order counts.
     let mut config = pushed_to();
-    let published = config.published.as_mut().expect("published");
-    published
+    config
+        .published
+        .as_mut()
+        .expect("published")
         .administrators
         .push(atomos_vault::administrator::Administrator {
             name: "anna".to_owned(),
@@ -298,7 +335,7 @@ fn what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps() {
             created: "2026-12-20".parse().expect("a day"),
             expires: "2027-12-20".parse().expect("a day"),
         });
-    let stamped = published.declaration().digest();
+    let stamped = config.declaration().expect("published").digest();
     let built = built_assembled(config);
     let root = tempfile::tempdir().expect("a directory");
     let carried = |administrators: &str| {

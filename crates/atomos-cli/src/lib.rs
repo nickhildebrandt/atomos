@@ -36,6 +36,7 @@ mod init;
 mod install;
 mod installer;
 mod journal;
+mod key;
 mod lock;
 mod machine;
 mod material;

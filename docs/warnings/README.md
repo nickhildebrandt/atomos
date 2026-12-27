@@ -200,6 +200,7 @@ Each held entry's own impact:
 | [`database-migrates-at-start`](database-migrates-at-start.md) | medium |
 | [`database-password`](database-password.md) | medium |
 | [`not-backed-up`](not-backed-up.md) | high |
+| [`unlock-key-without-escrow`](unlock-key-without-escrow.md) | high |
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
@@ -243,7 +244,10 @@ acknowledge:
   (CONTRIBUTING.md §13: each part length-prefixed, after the domain
   `atomos finding facts`) -- its identifier, its subject and its facts,
   what its producer names it raised for, the ports, the setting, the
-  accounts, never its wording or its line -- as 64 lower-case hexadecimal
+  accounts, never its wording or its line; for a finding raised at a line
+  of the project's file, the project's name among them, so that an
+  acknowledgement copied with a project's file into another project
+  answers nothing there -- as 64 lower-case hexadecimal
   digits, which the refusal
   [`finding-not-acknowledged`](finding-not-acknowledged.md) prints to copy
   as `digest: <hex>`. The acknowledgement answers those facts alone, and
@@ -368,6 +372,7 @@ rather than left to answer nothing:
 | [`database-migrates-at-start`](database-migrates-at-start.md) | security | A workload migrates its database itself, as the database's owner | held until acknowledged | workload |
 | [`database-password`](database-password.md) | security | A database takes a password from an outside system | held until acknowledged | database |
 | [`not-backed-up`](not-backed-up.md) | reliability | An entry that keeps data is written out of the backup | held until acknowledged | entry |
+| [`unlock-key-without-escrow`](unlock-key-without-escrow.md) | reliability | The machine's unlock key is escrowed nowhere: its TPM alone holds it | held until acknowledged | -- |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |

@@ -47,10 +47,17 @@ fn unfiltered(acknowledge: &str) -> String {
     format!("{GATEWAY}{acknowledge}")
 }
 
-/// The digest of the facts of `clients-not-isolated` of `lan`: the framed digest (`digest::framed`,
-/// domain "atomos finding facts") of "clients-not-isolated", "lan", "networks.isolation: none", as
-/// an independent implementation (Python's hashlib over the length-prefixed fields) computes it.
-const LAN: &str = "dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3";
+/// The digest of the facts of `clients-not-isolated` of `lan` in the project
+/// `gw` of [`TOGETHER`]: the framed digest (`digest::framed`, domain "atomos
+/// finding facts") of "clients-not-isolated", "lan", "networks.isolation:
+/// none; project: gw" -- the project's name among the facts of a finding of
+/// its file's line -- as an independent implementation (Python's hashlib
+/// over the length-prefixed fields) computes it.
+const LAN: &str = "25a7ceec0e17dc2beccf22c72e7efe746e01f68223540e5e0b1eb828d356281f";
+
+/// The same in the project `office` of [`together_in_a_project`], its facts
+/// "networks.isolation: none; project: office".
+const LAN_OFFICE: &str = "f01a7457a27e5d618fb14a15838d0b5eca0ef3f63cf29f93b1baf128b84dca1d";
 
 /// The gateway of [`TOGETHER`], its file `source`, accepted.
 fn together(source: &str) -> Config {
@@ -883,9 +890,9 @@ fn together_router(project: &str, more: &str) -> Result<Config, Error> {
 }
 
 /// The project's acknowledgement of `clients-not-isolated` of `lan`, by the
-/// digest of its facts ([`LAN`]).
+/// digest of its facts ([`LAN_OFFICE`]).
 const PHONES: &str = "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    \
-                      digest: dc5411759ef9840eecf76151abecea530c73a4544994635c4d2223b4185e42f3\n    \
+                      digest: f01a7457a27e5d618fb14a15838d0b5eca0ef3f63cf29f93b1baf128b84dca1d\n    \
                       because: the phones of the VLAN call each other\n";
 
 #[test]
@@ -991,7 +998,7 @@ fn a_machine_s_acknowledgement_answers_its_build_s_warnings_wherever_they_were_r
         &together_in_a_project(""),
         &format!(
             "acknowledge:\n  - warning: clients-not-isolated\n    subject: lan\n    digest: \
-             {LAN}\n    because: this router's phones call each other\n"
+             {LAN_OFFICE}\n    because: this router's phones call each other\n"
         ),
     )
     .expect("assembled");
@@ -1225,4 +1232,310 @@ fn pap_written_is_the_password_in_the_clear_held_for_its_network_until_acknowled
         [Some("the provider's concentrator takes PAP alone")]
     );
     assert!(!held_for_pap(&acknowledged));
+}
+
+/// The project `home` of two single machines, `gw` and `files`, with `more`
+/// after its machines: an owner and a recovery key, an acknowledgement.
+fn home(more: &str) -> String {
+    format!(
+        "name: home\nmachines:\n  - name: gw\n    instances: one\n  - name: files\n    \
+         instances: one\n{more}"
+    )
+}
+
+/// The end of a machine's file whose vault its TPM opens, for its pool
+/// [`with_an_encrypted_pool`] lays: `unbuilt-tpm-staging` and that pool's
+/// `data-without-backup` acknowledged -- each by the digest of its facts,
+/// `vault: unlock: tpm` and `pools: data; backed up: no`, as Python's
+/// hashlib computes the framing -- so that what is left to hold it is what
+/// this file's tests are about.
+const TPM: &str = "vault:\n  unlock: tpm\nacknowledge:\n  - warning: unbuilt-tpm-staging\n    \
+                   digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753\n    \
+                   because: the test's stand-in seals the vault\n  - warning: \
+                   data-without-backup\n    digest: \
+                   7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e\n    because: \
+                   the test's pool holds nothing to lose\n";
+
+/// A machine's file with an encrypted pool `data`, mounted at /srv, which
+/// its vault, opened as `vault` says, gives its key: the vault opened for
+/// something.
+fn with_an_encrypted_pool(vault: &str) -> String {
+    format!(
+        "pools:\n  - name: data\n    disks: 2\n    encrypted: true\n    datasets:\n      - name: \
+         srv\n        path: /srv\n{vault}"
+    )
+}
+
+/// The digest of the facts of `unlock-key-without-escrow` in the project
+/// `home`: the framed digest (`digest::framed`, domain "atomos finding
+/// facts") of "unlock-key-without-escrow", no subject, and "vault.unlock:
+/// tpm; recovery: none; project: home", as Python's hashlib over the
+/// length-prefixed fields computes it -- the project's facts, one for every
+/// machine of it.
+const NO_RECOVERY_KEY: &str = "ae060038d91f34b85761e33f28d2811f16ec5f4acaa9178fab2cc0c4d401bb4d";
+
+/// The same in a project of another name, `away`, its facts "...;
+/// project: away".
+const NO_RECOVERY_KEY_AWAY: &str =
+    "29901538e5f3d43730a6cce940f4a3c7ff6087c6a30c2f0044c37b7586e9aedd";
+
+/// The machines of the project `project`, each read from its file in
+/// `files` -- one it names nothing for from an empty file -- as `validate`
+/// assembles them.
+fn validated_machines(project: &str, files: &[(&str, &str)]) -> Vec<Config> {
+    atomos_config::recommended::by_name(project, files)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+}
+
+/// `unlock-key-without-escrow` as `config` raises it, if it does.
+fn escrowed_nowhere(config: &Config) -> Option<Warning> {
+    warnings::of_the_configuration(config)
+        .into_iter()
+        .find(|warning| warning.id() == warnings::UNLOCK_KEY_WITHOUT_ESCROW.id)
+}
+
+/// Verifies: REQ-VAULT-340, REQ-VAULT-341. Technique: decision-table.
+/// Oracle: specification.
+///
+/// Its two conditions, every row: raised on a machine whose TPM opens its
+/// vault in a project with no recovery key, and on no other -- a
+/// passphrase's vault, no vault, a project with a recovery key -- where a
+/// project with a key gives every machine of it the key, which its image
+/// carries (`updates:recovery`), whatever opens the vault.
+#[test]
+fn a_machine_its_tpm_opens_is_held_where_its_project_has_no_recovery_key_and_nowhere_else() {
+    let (recovered, key) = common::administrators::admitting_with_a_recovery_key("home");
+    for vault in ["", "vault:\n  unlock: passphrase\n", TPM] {
+        let file = if vault.is_empty() {
+            String::new()
+        } else {
+            with_an_encrypted_pool(vault)
+        };
+        for (with_a_key, more) in [(false, ""), (true, recovered.as_str())] {
+            let machines = validated_machines(&home(more), &[("gw", &file)]);
+            let gw = common::projects::named(&machines, "gw");
+            let row = format!("vault {vault:?}, a recovery key: {with_a_key}");
+            assert_eq!(
+                escrowed_nowhere(gw).is_some(),
+                vault == TPM && !with_a_key,
+                "{row}"
+            );
+            // The key the project has is every machine's, the TPM's or not.
+            assert_eq!(
+                gw.recovery
+                    .as_ref()
+                    .map(|recovery| recovery.key.to_string()),
+                with_a_key.then(|| key.to_string()),
+                "{row}"
+            );
+            let claims = atomos_config::expectations::derive(gw);
+            let carried = claims.iter().find(|claim| claim.id == "updates:recovery");
+            assert_eq!(carried.is_some(), with_a_key, "{row}");
+            if let Some(carried) = carried {
+                assert_eq!(
+                    carried.check,
+                    atomos_config::expectations::Check::FileContains {
+                        path: "/etc/atomos/recovery".to_owned(),
+                        needle: format!("{key}\n"),
+                    },
+                    "{row}"
+                );
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-VAULT-340. Technique: partition. Oracle: specification.
+///
+/// Held, and said where the project's file can answer it: at the machine's
+/// entry in its `machines`, a reliability finding of high impact, named by
+/// the project's facts alone -- one digest on every machine -- with what
+/// the machine loses with its TPM: what each encrypted pool holds, or, with
+/// none, its vault until it is installed anew.
+#[test]
+fn a_machine_whose_unlock_key_is_escrowed_nowhere_is_told_what_it_loses_with_its_tpm() {
+    let mut machines = validated_machines(
+        &home(""),
+        &[
+            ("gw", &with_an_encrypted_pool(TPM)),
+            ("files", &with_an_encrypted_pool(TPM)),
+        ],
+    );
+    // gw stands for a machine whose vault holds no pool's key -- a secret a
+    // field references, say: its pool is taken out once the files are read.
+    machines
+        .iter_mut()
+        .filter(|machine| machine.name.value == "gw")
+        .for_each(|gw| gw.pools.clear());
+    let gw = common::projects::named(&machines, "gw");
+    let files = common::projects::named(&machines, "files");
+    let (bare, keeping) = (
+        escrowed_nowhere(gw).expect("raised on gw"),
+        escrowed_nowhere(files).expect("raised on files"),
+    );
+    for (machine, raised) in [(gw, &bare), (files, &keeping)] {
+        assert_eq!(
+            (
+                raised.entry.category,
+                raised.entry.kind,
+                raised.entry.impact
+            ),
+            (
+                atomos_catalogue::Category::Reliability,
+                atomos_catalogue::Kind::Held,
+                Some(atomos_catalogue::Severity::High)
+            )
+        );
+        assert_eq!(raised.digest().as_deref(), Some(NO_RECOVERY_KEY));
+        assert_eq!(raised.subject, None);
+        assert_eq!(
+            raised.at,
+            Some(("name".to_owned(), atomos_config::schema::at(&machine.name)))
+        );
+        assert!(
+            warnings::of_the_project(machine, raised),
+            "{}: at a line of the project's file",
+            machine.name.value
+        );
+        for words in [
+            "TPM opens its vault",
+            "no recovery key",
+            "escrowed to nobody",
+            "atomos admin recovery-key",
+            "atomos admin init",
+        ] {
+            assert!(raised.text.contains(words), "{words}: {}", raised.text);
+        }
+    }
+    assert!(
+        bare.text
+            .contains("leaves its vault shut until the machine is installed anew"),
+        "{}",
+        bare.text
+    );
+    assert!(
+        keeping
+            .text
+            .contains("takes what its encrypted pools \"data\" hold for good"),
+        "{}",
+        keeping.text
+    );
+    // The stop names the project's file and the line to copy.
+    let held = atomos_error::said(
+        &warnings::acknowledged("gw.atomos.yaml", gw).expect_err("held until acknowledged"),
+    );
+    for words in [
+        "warning[unlock-key-without-escrow] holds the build",
+        "--> the project's file, line",
+        "machines.name",
+        "acknowledge it in the project's file",
+        NO_RECOVERY_KEY,
+    ] {
+        assert!(held.contains(words), "{words}: {held}");
+    }
+}
+
+/// Verifies: REQ-VAULT-340. Technique: partition. Oracle: specification.
+///
+/// Acknowledged where it can be: once in the project's file, for every
+/// machine of it the TPM opens, or in a machine's own file, for that machine
+/// alone; and a project's acknowledgement that no machine of it raises --
+/// none the TPM opens -- is refused as answering nothing.
+#[test]
+fn one_acknowledgement_in_the_project_s_file_answers_every_machine_its_tpm_opens() {
+    let because = "the machines keep nothing a new installation does not make again";
+    let item = format!(
+        "acknowledge:\n  - warning: unlock-key-without-escrow\n    digest: {NO_RECOVERY_KEY}\n    \
+         because: {because}\n"
+    );
+    let project = home(&item);
+    let machines = validated_machines(
+        &project,
+        &[
+            ("gw", &with_an_encrypted_pool(TPM)),
+            ("files", &with_an_encrypted_pool(TPM)),
+        ],
+    );
+    let mut answered = std::collections::BTreeSet::new();
+    for machine in &machines {
+        let path = format!("{}.atomos.yaml", machine.name.value);
+        warnings::acknowledged(&path, machine)
+            .unwrap_or_else(|error| panic!("{path} answered:\n{}", atomos_error::said(&error)));
+        let raised = warnings::of_the_configuration(machine);
+        let said = warnings::said(machine, raised.clone(), Some(Known::Configuration));
+        assert!(
+            said.iter().any(
+                |said| said.warning.id() == warnings::UNLOCK_KEY_WITHOUT_ESCROW.id
+                    && said.because.as_deref() == Some(because)
+            ),
+            "{path}: said as acknowledged"
+        );
+        answered.extend(warnings::answered_by_the_project(machine, &raised));
+    }
+    let read = atomos_config::project::read(atomos_config::project::FILE, &project)
+        .expect("the project reads");
+    assert_eq!(
+        warnings::unanswered_by_the_project(
+            atomos_config::project::FILE,
+            &read.acknowledge,
+            &answered
+        ),
+        []
+    );
+    // A machine's own file answers it for itself.
+    let own = format!(
+        "{}  - warning: unlock-key-without-escrow\n    digest: {NO_RECOVERY_KEY}\n    \
+         because: {because}\n",
+        with_an_encrypted_pool(TPM)
+    );
+    let machines = validated_machines(&home(""), &[("gw", &own)]);
+    let gw = common::projects::named(&machines, "gw");
+    warnings::acknowledged("gw.atomos.yaml", gw)
+        .unwrap_or_else(|error| panic!("gw answered:\n{}", atomos_error::said(&error)));
+    // No machine of the project the TPM opens: the project's acknowledgement
+    // answers nothing, and is refused.
+    let machines = validated_machines(&project, &[]);
+    let answered: std::collections::BTreeSet<_> = machines
+        .iter()
+        .flat_map(|machine| {
+            warnings::answered_by_the_project(machine, &warnings::of_the_configuration(machine))
+        })
+        .collect();
+    let refused = warnings::unanswered_by_the_project(
+        atomos_config::project::FILE,
+        &read.acknowledge,
+        &answered,
+    );
+    assert_eq!(
+        refused.iter().map(Warning::id).collect::<Vec<_>>(),
+        ["acknowledged-but-not-raised"]
+    );
+}
+
+/// Verifies: REQ-VAULT-340. Technique: partition. Oracle: the coordinator's
+/// rule of 2026-12-26 (fix round 1 of keyrefusal) -- a finding raised at a
+/// line of the project's file names the project among its facts: the same
+/// files in a project of another name raise it for other facts, and the
+/// acknowledgement copied with them answers it no more, its facts changed.
+#[test]
+fn an_acknowledgement_of_the_project_s_finding_copied_into_another_project_answers_nothing() {
+    let item = format!(
+        "acknowledge:\n  - warning: unlock-key-without-escrow\n    digest: {NO_RECOVERY_KEY}\n    \
+         because: copied with the project's file\n"
+    );
+    let copied = home(&item).replacen("name: home\n", "name: away\n", 1);
+    let machines = validated_machines(&copied, &[("gw", &with_an_encrypted_pool(TPM))]);
+    let gw = common::projects::named(&machines, "gw");
+    let raised = escrowed_nowhere(gw).expect("raised in the project away");
+    assert_eq!(raised.digest().as_deref(), Some(NO_RECOVERY_KEY_AWAY));
+    let held = atomos_error::said(
+        &warnings::acknowledged("gw.atomos.yaml", gw).expect_err("held in the project away"),
+    );
+    for words in [
+        "warning[unlock-key-without-escrow] holds the build",
+        "the facts it was given for have changed",
+        NO_RECOVERY_KEY_AWAY,
+    ] {
+        assert!(held.contains(words), "{words}: {held}");
+    }
 }

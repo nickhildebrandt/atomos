@@ -50,7 +50,7 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
     };
     let reading::Located {
         places, reminders, ..
-    } = reading::located(project.as_deref())?;
+    } = reading::located(project.project.as_deref())?;
     let places = chosen(places, machines)?;
     let mut proposals = String::new();
     let mut hosts = Vec::new();
@@ -89,7 +89,10 @@ fn show(arguments: &CoverageShowArguments, output: &Output) -> Result<(), Error>
 /// # Errors
 ///
 /// A name that is no machine's of the project, which says the names.
-fn chosen(places: Vec<reading::Place>, machines: &[String]) -> Result<Vec<reading::Place>, Error> {
+pub(crate) fn chosen(
+    places: Vec<reading::Place>,
+    machines: &[String],
+) -> Result<Vec<reading::Place>, Error> {
     if machines.is_empty() {
         return Ok(places);
     }

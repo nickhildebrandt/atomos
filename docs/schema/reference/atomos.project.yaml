@@ -605,7 +605,7 @@ acknowledge:
     # says it to copy: it answers those facts alone, and lapses the day they
     # change. Required of every finding of the configuration: one without
     # answers nothing, and the refusal names the digest to write.
-    digest: 9b9d5f2d6ccbc151125cf2a010b8bc3bac6410020a8f7336a7d1a05a7e7af384
+    digest: 7e91d274f299e1cf989faacfd83267bdaef759505c96b3546c00c5515c6f6d2b
     # Why the configuration is right anyway, a sentence. Required.
     because: the branch's desks print on the printer beside them, until it has a network of its own
     # The last day it answers, YYYY-MM-DD; from the day after, the finding
@@ -613,40 +613,40 @@ acknowledge:
     expires: 2030-12-31
   - warning: external-administrator
     subject: dora
-    digest: 3065eb5b81f6c6a066ac66a43cb92434e9f418231a47a01a847a343062475584
+    digest: 932850c2ea63b2cf084c196c547592bb121309a579c617c3e26c0295d1434f00
     because: dora's firm runs the night helpdesk under contract, with diagnostics and lock alone
   - warning: location-on-google-maps-only
-    digest: 54c398bff9e86d629b840a428797ba6d1acc2b11653e5c6f47f7c23582ae5738
+    digest: 07b14589c25dcf80bfac21c86ab7c184c96fa60dc774b36e3d031b0b1aff9bff
     because: the desks show positions in Google Maps alone, under the project's agreement
   - warning: unbuilt-password-policy
-    digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
+    digest: 36717b6efa1ecbb127c81f7195e0a5fae50113e54ca427cbbc63db25465148a5
     because: the minimum is held once the login daemon is in the images (M6.29)
   - warning: unbuilt-workloads
-    digest: 982bf28cc0918e00e9b18ea4a93622e978c92f17a883e229c6cf1d376b05382d
+    digest: fc8a7af1cc6e0c64e99657f14be3fc278eb15042748f639268e3b276c9003867
     because: the workloads are checked now and run once the cluster is built (M5.87)
   - warning: local-state
     subject: search
-    digest: 35f5e61a3a0848f4ee5e373a8c88566ad4efe7ae36994ee657f246c48a6f0e19
+    digest: 89bac6dbb78239db93e6dbf307a32e861d6058825c46ea6cdb12c768d1bd4357
     because: the search index is rebuilt from the shop's database in minutes
   - warning: database-migrates-at-start
     subject: search
-    digest: 36c824ed4e79b30ab80a68c65e2205010e5cae204778df32d2bf649ab358fafa
+    digest: 6902c38bd80fc9577ebfdb0636a8835bccf45a87aa97250879d74f9505716476
     because: the search engine migrates only at its start, and its maker offers no command
   - warning: database-password
     subject: reports
-    digest: d86430075ec2681d436ff17e5ed8a7fc6cef7db4c3aab62d682565fff49e1a8d
+    digest: 027b98cc1de4d1575e81aecd0037d2e316603de4da2cdedb90120143afde2bfe
     because: the accounting suite connects with a password alone
   - warning: not-backed-up
     subject: shop-queue
-    digest: 1643152834a0ec83aa00711f5a36d2157b9e7ea092d86d5ed2abdca211c8134e
+    digest: 68714a5e667caeafe0f4cadbc75dd1d43906fa45c98b8a4426246cb6953c94b1
     because: the queue's jobs are written again by the shop when they are lost
   - warning: not-backed-up
     subject: shop-exports
-    digest: 7dc7afa230a9fc31f4e831b25631051603b24f3824835235c0cb4dbb409c6290
+    digest: aa52d003954cde559429e914ae78da8e12c2cd7063735acf05ff19c8720248f0
     because: the exports are made again from the database on request
   - warning: not-backed-up
     subject: search-index
-    digest: 6c75451296d82f5277204bb138e24fe0c2ff1fc06554bb30536e12433f7c926f
+    digest: 14dcf10b288c0833376ed9b0cb2d4fbbd845bf4169c312f86dee0e83fd64ed7f
     because: the index is rebuilt from the shop's database whenever it is missing
 
 # Each single machine's SSH host key, which the project's SSH host

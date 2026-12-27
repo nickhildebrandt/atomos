@@ -142,7 +142,11 @@ pub fn of(
     Ok(Shown {
         said,
         findings: findings::weighed(
-            findings::raised(&platform),
+            findings::raised(&platform)
+                .into_iter()
+                // Raised at the project's own lines: of that project alone.
+                .map(|warning| warning.in_the_project(&project.name.value))
+                .collect(),
             crate::project::scale(project).tier(),
         ),
     })

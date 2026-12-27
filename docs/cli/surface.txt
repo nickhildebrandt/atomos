@@ -164,6 +164,14 @@ atomos journal
 atomos journal verify
     [CONFIG]
 
+atomos key
+
+atomos key create
+    <NAME>  one of secure-boot-db
+    -m, --machine <NAME>  required
+    -p, --project <PATH>
+    -n, --dry-run
+
 atomos lock
 
 atomos lock update

@@ -132,3 +132,161 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
         "{said}"
     );
 }
+
+#[test]
+fn a_machine_without_a_db_key_is_given_one_as_init_makes_it_and_never_one_over_it() {
+    // Roadmap M3.43 (built 2026-12-27): `atomos key create secure-boot-db`
+    // makes a machine's Secure Boot db key where it has none -- what a
+    // project copied from an example needs before its first build -- by
+    // the one function `atomos init` makes it with. Technique: state
+    // transition over the machine's keys: none (a rehearsal makes
+    // nothing; create makes the pair, the builder's alone, and names the
+    // keys directory in .gitignore), then both (refused, the pair as it
+    // was). Oracle: CLI-013, Q-405, and init's own pair (`atomos init`'s
+    // summary in docs/cli.md).
+    let at = project_with_a_generated_key("create");
+    let keys = at.join("atomos.project.keys/gw");
+    let create = |more: &[&str]| {
+        let mut arguments = vec!["key", "create", "secure-boot-db", "--machine", "gw"];
+        arguments.extend_from_slice(more);
+        run(&at, &arguments, &[])
+    };
+
+    let (ok, said) = create(&["--dry-run"]);
+    assert!(ok, "{said}");
+    assert!(said.contains("Key to be made, nothing changed"), "{said}");
+    assert!(
+        !at.join("atomos.project.keys").exists(),
+        "a rehearsal made something: {said}"
+    );
+
+    let (ok, said) = create(&[]);
+    assert!(ok, "{said}");
+    assert!(said.contains("Key created"), "{said}");
+    assert!(said.contains("atomos office db, RSA-2048"), "{said}");
+    let key = std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key");
+    let certificate =
+        std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate");
+    atomos_engine::secure_boot::Signer::new(&key, &certificate)
+        .expect("a key and its own certificate, as every build signs with them");
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |path: &std::path::Path| {
+            std::fs::metadata(path).expect("there").permissions().mode() & 0o777
+        };
+        assert_eq!(mode(&keys.join("secure-boot-db.key")), 0o600);
+        assert_eq!(mode(&keys), 0o700);
+        assert_eq!(mode(&at.join("atomos.project.keys")), 0o700);
+    }
+    let ignored = std::fs::read_to_string(at.join(".gitignore")).expect("a .gitignore");
+    assert!(
+        ignored.lines().any(|line| line == "/atomos.project.keys/"),
+        "{ignored}"
+    );
+
+    let (ok, said) = create(&[]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("gw has a Secure Boot db key already, in "),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("kept"),
+        key
+    );
+
+    // Both halves taken away by the operator: none again, so a new pair
+    // is made, and the .gitignore, which names the keys already, is kept.
+    std::fs::remove_file(keys.join("secure-boot-db.key")).expect("taken away");
+    std::fs::remove_file(keys.join("secure-boot-db.crt")).expect("taken away");
+    let (ok, said) = create(&[]);
+    assert!(ok, "{said}");
+    assert!(said.contains("said it already"), "{said}");
+    assert_ne!(
+        std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("a new key"),
+        key
+    );
+    assert_eq!(
+        std::fs::read_to_string(at.join(".gitignore")).expect("kept"),
+        ignored
+    );
+}
+
+#[test]
+fn a_keys_directory_that_cannot_be_made_stops_create_before_any_key() {
+    // Technique: fault injection: a file where the project's keys directory
+    // belongs. Oracle: the step names the directory it could not make, and
+    // no key is written anywhere (CLI-013: nothing half done).
+    let at = project_with_a_generated_key("blocked");
+    std::fs::write(at.join("atomos.project.keys"), "not a directory").expect("a file there");
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "secure-boot-db", "--machine", "gw"],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(said.contains("making ./atomos.project.keys"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.keys")).expect("the file as it was"),
+        "not a directory"
+    );
+    assert!(!at.join(".gitignore").exists(), "{said}");
+}
+
+#[test]
+fn a_key_of_a_machine_the_project_lacks_is_refused_naming_its_machines() {
+    // Technique: error guessing: a name that is no machine's. Oracle: the
+    // refusal `atomos coverage show -m` gives a name it lacks (CLI-023).
+    let at = project_with_a_generated_key("unknown");
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "secure-boot-db", "--machine", "nas"],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("the project has no machine called \"nas\"; its machines are gw"),
+        "{said}"
+    );
+    assert!(!at.join("atomos.project.keys").exists(), "{said}");
+}
+
+#[test]
+fn a_build_without_a_db_key_names_the_command_that_makes_one() {
+    // The refusal's remedy (Q-405, roadmap M3.43): `atomos key create`
+    // for a project that has none. Oracle: the refusal's text.
+    let at = Workspace::new("keys-unsigned");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
+         name: gw\n    instances: one\n",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "users:\n  - name: nick\n    service: false\n",
+    )
+    .expect("a machine");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let (ok, said) = run(
+        &at,
+        &[
+            "build",
+            "gw.atomos.yaml",
+            "--program",
+            "atomos-init=program",
+            "--program",
+            "atomos-time=program",
+            "--cache",
+            "cache",
+        ],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(said.contains("no Secure Boot db key in "), "{said}");
+    assert!(
+        said.contains("`atomos key create secure-boot-db --machine <machine>`"),
+        "{said}"
+    );
+}

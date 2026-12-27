@@ -179,6 +179,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
         Command::Cache { what } => cache::command(what, output),
+        Command::Key { what } => crate::key::command(what, output),
         Command::Journal { what } => return journal::command(what, output),
         Command::Lock { what } => return lock::command(what, yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),

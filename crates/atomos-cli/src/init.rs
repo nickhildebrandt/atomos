@@ -112,7 +112,7 @@ pub(crate) fn init(
         return Err(error);
     }
     let keys = crate::material::beside(&project);
-    keys_directory(&keys)?;
+    crate::material::keys_directory(&keys)?;
     let secure_boot = secure_boot_keys(&keys.join(&name), &name)?;
     let policy = policy_key(&keys.join(&name))?;
     let ignored = ignored(directory, &[format!("/{}/", file_name(&keys))])?;
@@ -244,19 +244,6 @@ fn administrator_named(given: Option<&str>, login: Option<String>) -> Result<Str
     Ok(name)
 }
 
-/// The keys directory, made for the operator alone.
-fn keys_directory(keys: &Path) -> Result<(), Error> {
-    use std::os::unix::fs::DirBuilderExt as _;
-
-    if keys.is_dir() {
-        return Ok(());
-    }
-    std::fs::DirBuilder::new()
-        .mode(0o700)
-        .create(keys)
-        .with_context(|| format!("making {}", keys.display()))
-}
-
 /// The machine's Secure Boot db key and its certificate in `keys`, its own
 /// keys directory, made for the project `project` (Q-405): every build signs
 /// with them, and none is built without them. The key the builder's alone,
@@ -268,7 +255,7 @@ fn keys_directory(keys: &Path) -> Result<(), Error> {
 /// A directory or a file that cannot be made or written, or a key OpenSSL
 /// could not make.
 fn secure_boot_keys(keys: &Path, project: &str) -> Result<String, Error> {
-    keys_directory(keys)?;
+    crate::material::keys_directory(keys)?;
     Ok(if crate::material::secure_boot_made(keys, project)? {
         format!("db key and certificate made in {}", keys.display())
     } else {
@@ -312,14 +299,14 @@ fn held(names: impl IntoIterator<Item = String>, vault: &str) -> Vec<String> {
 }
 
 /// A path's last part, as text.
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned())
 }
 
 /// `lines` in the `.gitignore` of `directory`, each once: those it did not
 /// say yet added at its end, and said.
-fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>, Error> {
+pub(crate) fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>, Error> {
     let file: PathBuf = directory.join(".gitignore");
     let before = match std::fs::read_to_string(&file) {
         Ok(said) => Some(said),
@@ -672,8 +659,9 @@ mod tests {
 
     use super::{
         AGENTS, Agents, administrator_named, agents_after, agents_planned, agents_written, held,
-        ignored, keys_directory, machine_file, named, policy_key, project_file, secure_boot_keys,
+        ignored, machine_file, named, policy_key, project_file, secure_boot_keys,
     };
+    use crate::material::keys_directory;
 
     /// A directory of the test's own.
     fn scratch(prefix: &str) -> tempfile::TempDir {

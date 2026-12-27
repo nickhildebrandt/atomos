@@ -96,6 +96,25 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given, Error> {
     Ok(found)
 }
 
+/// A keys directory, made for the operator alone where it is not there --
+/// its parent there already: what `atomos init` and `atomos key create`
+/// make their keys in.
+///
+/// # Errors
+///
+/// A directory that cannot be made.
+pub(crate) fn keys_directory(keys: &Path) -> Result<(), Error> {
+    use std::os::unix::fs::DirBuilderExt as _;
+
+    if keys.is_dir() {
+        return Ok(());
+    }
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(keys)
+        .with_context(|| format!("making {}", keys.display()))
+}
+
 /// What the Secure Boot db key is kept as, in a machine's keys directory.
 pub(crate) const SECURE_BOOT_KEY: &str = "secure-boot-db.key";
 
@@ -119,8 +138,9 @@ pub(crate) fn secure_boot(directory: &Path) -> Result<(SecretString, String), Er
         bail!(
             "no Secure Boot db key in {}: every machine starts under Secure Boot, and nothing \
              is built unsigned (Q-405, decision 0063). `atomos init` makes `{SECURE_BOOT_KEY}` \
-             and `{SECURE_BOOT_CERTIFICATE}` for a project's first machine; another machine of \
-             the project takes a copy of them",
+             and `{SECURE_BOOT_CERTIFICATE}` for a project's first machine, and `atomos key \
+             create secure-boot-db --machine <machine>` for a machine of a project that has \
+             none; another machine of the project takes a copy of them",
             directory.display()
         );
     };

@@ -233,13 +233,17 @@ impl Draft {
             project.push_str("proprietary: false\n");
             if goes_without {
                 // The framed digest (`digest::framed`, domain "atomos finding facts") of
-                // "proprietary-left-out", "", "proprietary: false", as an independent
-                // implementation (Python's hashlib over the length-prefixed fields) computes it.
-                project.push_str(
-                    "acknowledge:\n  - warning: proprietary-left-out\n    digest: \
-                     cb96ac56219aac7bdeb91c2741ed9a703e9fb44d6795d5c0d39f46ef55a3e5da\n    \
-                     because: the consent of a test\n",
-                );
+                // "proprietary-left-out", "", and its facts with the project's name among
+                // them -- "proprietary: false; project: <name>" -- by the framing itself
+                // rather than the finding's code, as the name is each variant's own.
+                let facts = format!("proprietary: false; project: {name}");
+                let digest = hex::encode(atomos_cryptography::digest::framed(
+                    "atomos finding facts",
+                    &[b"proprietary-left-out", b"", facts.as_bytes()],
+                ));
+                project.push_str("acknowledge:\n  - warning: proprietary-left-out\n    digest: ");
+                project.push_str(&digest);
+                project.push_str("\n    because: the consent of a test\n");
             }
         }
         if !self.declared.is_empty() {
@@ -817,9 +821,19 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "derived from the project's links as it is assembled, never written",
     ),
     (
+        "project",
+        "taken from the project's name as it is assembled, never written; a variant's \
+         project is named as its machine is",
+    ),
+    (
         "published",
         "taken from the project's administrators as it is assembled, never written; a variant \
          is a machine of a project that admits nobody, whom nobody pushes a version to",
+    ),
+    (
+        "recovery",
+        "taken from the project's recovery block as it is assembled, never written; a variant \
+         is a machine of a project that admits nobody, so none vouches for a recovery key",
     ),
     (
         "updates",

@@ -388,6 +388,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-VAULT-285. Technique: property. Oracle:
         /// invariant. Any text is read as what it is written as, or refused.
         #[test]

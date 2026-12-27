@@ -1,0 +1,68 @@
+# unlock-key-without-escrow
+
+**The machine's unlock key is escrowed nowhere: its TPM alone holds it.** ·
+Category: reliability · Kind: [held until acknowledged](README.md#four-kinds)
+-- [acknowledged in the configuration](README.md#acknowledging-a-finding)
+
+## What it says
+
+The machine's TPM opens its vault (`vault: { unlock: tpm }`), and its
+project has no recovery key -- no `recovery` block in its project file
+(Q-384). It is raised on every such machine, at the machine's entry in the
+project's `machines`, and says what the machine loses with its TPM: what
+each of its encrypted pools holds, or -- with none -- its vault, until the
+machine is installed anew.
+
+## Why it is held
+
+atomos Setup makes each such machine's own unlock key, K, as it installs
+it, from the kernel's and the TPM's random bytes, and seals it to the TPM;
+the runtime vault's key and each encrypted pool's key are derived from K,
+and so is the early key
+([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
+as amended 2026-12-24). Nothing an image carries gives K back: that is what
+keeps two installations of one image apart. So Setup escrows K beside the
+seal, on every ESP, wrapped to the project's recovery key, whose private
+half is on paper -- the one way to K without the TPM. Where the project has
+no recovery key, the escrow reaches nobody: a new mainboard, a TPM cleared
+by its firmware's menu or a firmware update that resets it, and every
+pool's key goes with it, for good, and with them the backups of those
+pools, which are sends under the same keys (until
+[`unbuilt-key-escrow`](unbuilt-key-escrow.md)'s escrow with the backups is
+built, roadmap M10.16). Setup installs the machine all the same and says at
+the warning level that the key is escrowed nowhere (REQ-VAULT-285); this
+finding says it before anything is built. It is the coordinator's ruling
+on devicekey's question Q3 (2026-12-24, roadmap M8.48).
+
+The digest names the project's facts alone -- a TPM opens the vault, the
+project has no recovery key, and the project's name -- so one
+acknowledgement in the project's file answers every such machine of it, and
+one copied with an example's project file into another project answers
+nothing there; a machine's own file may acknowledge it for itself.
+
+## What to do
+
+Make the project's recovery key: `atomos init` makes it with the project's
+first administrator; in a project that has none, `atomos admin init` admits
+the first, who holds `full`; and in a project that has administrators, one
+who holds `full` runs
+
+```
+atomos admin recovery-key
+```
+
+makes one, vouched for by you, and prints its private half once, to be kept
+on paper. Every image of the project then carries its public half at
+`/etc/atomos/recovery`, and Setup
+escrows each machine's unlock key to it.
+
+Where the project gives that protection up -- the machines keep nothing that
+is not kept elsewhere, or it has no administrators yet -- acknowledge it
+once in the project's file with that reason:
+
+```yaml
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: <the digest its refusal says>
+    because: the gateway keeps nothing a new installation does not make again
+```

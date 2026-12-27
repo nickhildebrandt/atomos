@@ -604,6 +604,7 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                         "dns",
                         "cache",
                         "journal",
+                        "key",
                         "brake",
                         "coverage",
                         "installer",
@@ -714,6 +715,17 @@ const UNATTENDED: &[&[&str]] = &[
     // Ends at the configuration, a machine of no project: a journal is
     // a machine's of a project.
     &["journal", "verify", "gw.atomos.yaml"],
+    // Ends at the project, a machine of no project: a key is a machine's
+    // of a project, refused before any key is made.
+    &[
+        "key",
+        "create",
+        "secure-boot-db",
+        "--machine",
+        "gw",
+        "-p",
+        "gw.atomos.yaml",
+    ],
     // Ends at the record of the build it is to hold the machine to,
     // which is not there, before any hardware is read.
     &["doctor", "--image", "gw.efi"],

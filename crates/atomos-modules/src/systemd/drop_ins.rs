@@ -1431,7 +1431,6 @@ mod tests {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
-            recovery: None,
             brake: atomos_brake::limits::Limits::default(),
         });
         config

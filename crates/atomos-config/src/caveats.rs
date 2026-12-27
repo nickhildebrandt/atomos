@@ -152,6 +152,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pools_with_lowered_redundancy(config));
     out.extend(weakened_datasets(config));
     out.extend(without_backup(config));
+    out.extend(unlock_key_without_escrow(config));
     out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));
@@ -210,7 +211,10 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         }
     }
     out.extend(state_in_memory(config));
-    out
+    // Raised at a line of the project's file: of that project alone.
+    out.into_iter()
+        .map(|warning| warnings::of_its_project(config, warning))
+        .collect()
 }
 
 /// What the machine's services keep, on a machine with no pool to keep it
@@ -485,6 +489,64 @@ fn without_backup(config: &Config) -> Option<Warning> {
         )
         .at("pools.holds", crate::schema::at(holding))
     })
+}
+
+/// A machine whose TPM opens its vault, in a project with no recovery key
+/// (decision 0258 as amended 2026-12-24, the coordinator's ruling Q3;
+/// roadmap M8.48): the unlock key atomos Setup makes for it as it installs
+/// it -- which its runtime vault's key and each of its encrypted pools'
+/// are derived from -- is escrowed to nobody, and its TPM alone holds it.
+/// A protection given up, which the project's file acknowledges once for
+/// every such machine of it: raised at the machine's entry there, for the
+/// project's facts alone, so that one digest answers them all -- and a
+/// machine's own file may acknowledge it for itself. Worded by what the
+/// machine loses with its TPM: what its encrypted pools hold, or, with
+/// none, its vault until it is installed anew.
+fn unlock_key_without_escrow(config: &Config) -> Option<Warning> {
+    if config.recovery.is_some() {
+        return None;
+    }
+    let unlock = config
+        .vault
+        .as_ref()
+        .map(|vault| &vault.value.unlock)
+        .filter(|unlock| unlock.value == crate::schema::vault::Unlock::Tpm)?;
+    let encrypted: Vec<String> = config
+        .pools
+        .iter()
+        .filter(|pool| pool.is_encrypted())
+        .map(|pool| format!("{:?}", pool.name.value))
+        .collect();
+    let lost = if encrypted.is_empty() {
+        "leaves its vault shut until the machine is installed anew, and takes with it every \
+         pool it is later given encrypted"
+            .to_owned()
+    } else {
+        format!(
+            "takes what its encrypted pools {} hold for good, as each one's key is derived \
+             from the unlock key",
+            encrypted.join(", ")
+        )
+    };
+    Some(
+        Warning::held(
+            &warnings::UNLOCK_KEY_WITHOUT_ESCROW,
+            // The project's facts, which every such machine of it shares:
+            // its one acknowledgement answers them all.
+            "vault.unlock: tpm; recovery: none",
+            format!(
+                "this machine's TPM opens its vault (vault.unlock, line {}), and its project \
+                 has no recovery key: the unlock key atomos Setup makes for the machine as it \
+                 installs it is escrowed to nobody and held by its TPM alone, so a new \
+                 mainboard or a cleared TPM {lost} -- `atomos admin recovery-key` makes the \
+                 project's recovery key, run by an administrator who holds `full`, where the \
+                 project has none `atomos admin init` admitting its first; every image of the \
+                 project then carries the key, and Setup escrows the unlock key to it",
+                unlock.defined.line()
+            ),
+        )
+        .at("name", crate::schema::at(&config.name)),
+    )
 }
 
 /// A pool whose members may be on disks anybody can take out (Q-370): the

@@ -325,7 +325,7 @@ fn a_machine_whose_vault_a_tpm_opens_is_pulled_as_every_other_is() {
     let keeper = keeper();
     let backup_claims = |unlock: &str| {
         let source = file("192.168.10.20", unlock, false, "");
-        let machines = site_assembled(
+        let mut machines = site_assembled(
             &site_project(""),
             &[("keeper", &keeper), ("files", &source)],
         )
@@ -361,11 +361,40 @@ fn a_machine_whose_vault_a_tpm_opens_is_pulled_as_every_other_is() {
             "{unlock}"
         );
         if unlock == "tpm" {
+            // The project has no recovery key: nothing recovers the
+            // installation's key from the escrow on its disk, and a backup
+            // opens on that installation alone.
             let said = atomos_config::unbuilt::key_escrow(files).expect("said");
             assert_eq!(said.entry.id, "unbuilt-key-escrow");
             assert!(said.instead.contains("M10.16"), "{}", said.instead);
-            assert!(said.instead.contains("recovery key"), "{}", said.instead);
+            assert!(
+                said.instead.contains("the project has no recovery key")
+                    && said.instead.contains("or its TPM"),
+                "{}",
+                said.instead
+            );
+            // Where it has one, the escrow on the disk brings the key back.
+            let files = machines
+                .iter_mut()
+                .find(|machine| machine.name.value == "files")
+                .expect("files");
+            files.recovery = Some(atomos_config::schema::update::RecoveryKey {
+                key: atomos_vault::administrator::PrivateKey::generate()
+                    .expect("a key")
+                    .public()
+                    .expect("its public half"),
+                at: atomos_config::error::Location { line: 1, column: 1 },
+            });
+            let said = atomos_config::unbuilt::key_escrow(files).expect("said");
+            assert!(
+                said.instead.contains(
+                    "recovered by the project's recovery key from the escrow on its disk"
+                ),
+                "{}",
+                said.instead
+            );
         }
+        let files = machine_named(&machines, "files");
         // The hub backs up nothing of its own, and says nothing of it.
         assert!(
             atomos_config::unbuilt::key_escrow(machine_named(&machines, "keeper")).is_none(),

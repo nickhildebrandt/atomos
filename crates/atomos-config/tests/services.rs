@@ -744,7 +744,6 @@ fn a_service_on_the_receiver_s_port_of_a_machine_pushed_to_is_refused_naming_its
         project: "home".to_owned(),
         at: atomos_config::error::Location { line: 4, column: 1 },
         administrators: Vec::new(),
-        recovery: None,
         brake: atomos_brake::limits::Limits::default(),
     });
     let Err(atomos_config::error::Error::Contradiction(refused)) =

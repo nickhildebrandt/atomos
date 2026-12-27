@@ -1029,14 +1029,14 @@ fn declared_by_the_project(at: &Path) -> atomos_update::manifest::Declared {
             (entry, display, machine)
         })
         .collect();
-    let published = project::assemble_every(&read, &shown, machines)
+    let (published, recovery) = project::assemble_every(&read, &shown, machines)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .into_iter()
-        .find_map(|(_, _, config)| config.published)
+        .find_map(|(_, _, config)| Some((config.published?, config.recovery)))
         .expect("a project that admits an administrator");
     atomos_update::manifest::Declared {
         administrators: published.administrators,
-        recovery: published.recovery.map(|recovery| recovery.key),
+        recovery: recovery.map(|recovery| recovery.key),
         limits: published.brake,
     }
 }
