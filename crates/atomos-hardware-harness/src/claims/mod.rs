@@ -2,7 +2,7 @@
 
 //! The claims, a module each: what each asks the machine, the bound it
 //! holds the answer to, and the requirements it traces to (decision 0263).
-//! Each is `run(machine, settings) -> Record`; a claim that acts on the
+//! Each is `run(machine, settings) -> Conclusion`; a claim that acts on the
 //! machine -- sleeps it, loads it, injects input -- does so through a
 //! seam its tests replace, and everything it judges is a pure function of
 //! what it read.
@@ -35,20 +35,21 @@ pub mod tpm_parameters;
 pub mod unlock_policy;
 pub mod wifi;
 
+use atomos_test_record::Conclusion;
+
 use crate::command::{Claim, Settings};
 use crate::machine::Machine;
-use crate::record::Record;
 
 /// `claim` asked of `machine` with `settings`: its record, led by its
 /// headline ([`Claim::headline`]).
 #[must_use]
-pub fn run(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(claim: Claim, machine: &Machine, settings: &Settings) -> Conclusion {
     asked(claim, machine, settings).led_by(claim.headline())
 }
 
 /// `claim` asked of `machine` with `settings`, its measures in the order
 /// it measured them.
-fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
+fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Conclusion {
     match claim {
         Claim::Suspend => suspend::run(machine, settings),
         Claim::Power => power::run(machine, settings),
@@ -92,10 +93,11 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_record::Verdict;
+
     use super::run;
     use crate::command::{Claim, Settings};
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// Every claim's headline is a measure its module writes, by that name:
     /// a headline misspelt would leave the trend drawn by a count.

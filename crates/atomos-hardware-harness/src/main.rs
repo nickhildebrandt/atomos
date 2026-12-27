@@ -19,7 +19,7 @@ use atomos_hardware_harness::{capture, claims};
     clippy::disallowed_methods,
     reason = "the harness answers the unit and the controller that started it: a JSON line on standard output, a word on standard error, never a person (decision 0263, CONTRIBUTING.md §6b)"
 )]
-fn answer(record: &atomos_hardware_harness::record::Record, machine: &Machine) -> ExitCode {
+fn answer(record: &atomos_test_record::Conclusion, machine: &Machine) -> ExitCode {
     ExitCode::from(command::answered(
         record,
         &mut std::io::stdout().lock(),

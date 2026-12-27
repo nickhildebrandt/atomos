@@ -15,10 +15,11 @@
 //! base's red, said and counted with the evidence, the job failed all the
 //! same. A repetition never turns a red green: a job whose every failure
 //! is a quarantined test's ends [`crate::run::Outcome::Quarantined`], and
-//! the run exits 2, never 0; any other failure leaves it failed. The judging is a program of the driver's
-//! own, as every job is ([`program`]). It keeps no record of each test: the
-//! record of a test run, with the conditions each ran under, is
-//! 02-testrecord's one record (archreview-r48 R48-6).
+//! the run exits 2, never 0; any other failure leaves it failed. The
+//! judging is a program of the driver's own, as every job is
+//! ([`program`]). Its classes are the one record's words for why a red is
+//! red ([`Class`], `atomos-test-record`, archreview-r48 R48-6); it keeps no
+//! record of each test of its own.
 //!
 //! The quarantine's own rows are read by the one reader of
 //! `atomos-conformance` ([`atomos_conformance::quarantine`]), which the
@@ -39,6 +40,7 @@ use std::time::{Duration, Instant};
 use atomos_conformance::Day;
 use atomos_conformance::lists::identity::{Target, TestIdentity};
 use atomos_conformance::quarantine::{self, Admitted, Entry, Standing};
+use atomos_test_record::{Class, Unrepeatable};
 
 use self::log::{Came, Read};
 use crate::process::Program;
@@ -181,46 +183,7 @@ pub fn starts(run: &Path) -> BTreeMap<String, Recorded> {
     starts
 }
 
-/// What a failure was judged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Class {
-    /// It failed every time it ran.
-    Broken,
-    /// It failed and it passed, on the same tree under the same
-    /// conditions.
-    Flaky,
-    /// It is flaky, and `ci/quarantine.tsv` holds it in force for this
-    /// cause.
-    Quarantined,
-    /// It could not be run again: no libtest name, no start recorded, or
-    /// beyond [`REPEATED_AT_MOST`].
-    Unrepeated,
-    /// A program failed and named no test that failed in it.
-    Unnamed,
-    /// It is broken or flaky, and the base's own build fails it of the same
-    /// cause, as [`base::of_the_base`] says: the base's red, said and
-    /// counted, the job failed all the same.
-    Foreign,
-}
-
-impl Class {
-    /// The word it is said with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Broken => "broken",
-            Self::Flaky => "flaky",
-            Self::Quarantined => "quarantined",
-            Self::Unrepeated => "unrepeated",
-            Self::Unnamed => "unnamed",
-            Self::Foreign => "foreign",
-        }
-    }
-}
-
 /// One test of a job, judged: what the judging reads and decides of it.
-/// The record of a test run is 02-testrecord's one record (archreview-r48
-/// R48-6): the judging writes none of its own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Judged {
     /// Its package, as cargo named it to the program the run recorded the
@@ -669,6 +632,17 @@ fn judge(
                     .is_none_or(|signature| of_its_cause(entry, signature))
             });
         let failed = signature.is_some();
+        // Why a failure cannot run again as its stage ran it, where it
+        // cannot: no libtest name, no start recorded, or beyond the
+        // failures run again.
+        let unrepeatable = match (failed, test.libtest, start) {
+            (false, _, _) => None,
+            (true, false, _) => Some(Unrepeatable::Check),
+            (true, true, None) => Some(Unrepeatable::Unrecorded),
+            (true, true, Some(_)) => {
+                (repetitions >= REPEATED_AT_MOST).then_some(Unrepeatable::Beyond)
+            }
+        };
         let repeat = test.libtest
             && match (failed, test.came == Came::Passed) {
                 (true, _) => repetitions < REPEATED_AT_MOST,
@@ -696,7 +670,11 @@ fn judge(
                 Some(Class::Quarantined)
             }
             (false, _, _, _) => None,
-            (true, false, _, _) => Some(Class::Unrepeated),
+            // Run once only: why it was not run again, or else the
+            // judging's share was spent before its turn.
+            (true, false, _, _) => Some(Class::Unrepeated(
+                unrepeatable.unwrap_or(Unrepeatable::Spent),
+            )),
             (true, true, true, None) => Some(Class::Flaky),
             (true, true, false, _) => Some(Class::Broken),
         };
@@ -797,8 +775,8 @@ mod tests {
     use atomos_conformance::{Day, Tree};
 
     use super::{
-        Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said, Verdict,
-        alone, judge, kept_whole, listed_in, outcome, starts, whole,
+        Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said,
+        Unrepeatable, Verdict, alone, judge, kept_whole, listed_in, outcome, starts, whole,
     };
     use crate::run::Outcome;
 
@@ -821,7 +799,7 @@ mod tests {
             Class::Broken,
             Class::Flaky,
             Class::Quarantined,
-            Class::Unrepeated,
+            Class::Unrepeated(Unrepeatable::Check),
             Class::Unnamed,
             Class::Foreign,
         ]
@@ -1045,7 +1023,11 @@ mod tests {
                 judged(Some("closes"), "failed", Some(Class::Broken)),
                 judged(Some("flickers"), "failed", Some(Class::Flaky)),
                 judged(Some("shifts"), "failed", Some(Class::Quarantined)),
-                judged(Some("resizes"), "failed", Some(Class::Unrepeated)),
+                judged(
+                    Some("resizes"),
+                    "failed",
+                    Some(Class::Unrepeated(Unrepeatable::Unrecorded)),
+                ),
                 judged(Some("reddens"), "failed", Some(Class::Foreign)),
                 judged(None, "failed", Some(Class::Unnamed)),
             ],
@@ -1362,7 +1344,7 @@ mod tests {
         assert_eq!(repeated, REPEATED_AT_MOST);
         assert_eq!(
             verdict.tests[REPEATED_AT_MOST].class,
-            Some(Class::Unrepeated)
+            Some(Class::Unrepeated(Unrepeatable::Beyond))
         );
         let unstarted = judged_of(
             &log(&["closes"], &[]),
@@ -1371,7 +1353,10 @@ mod tests {
             1,
             &BTreeMap::new(),
         );
-        assert_eq!(unstarted.tests[0].class, Some(Class::Unrepeated));
+        assert_eq!(
+            unstarted.tests[0].class,
+            Some(Class::Unrepeated(Unrepeatable::Unrecorded))
+        );
         let own = judged(
             &format!(
                 "     Running {PROGRAM}\nFAILED: a check\nerror: test failed: {PROGRAM} of atomos-files ended with status 1\n"
@@ -1380,7 +1365,10 @@ mod tests {
             "2026-12-24",
             0,
         );
-        assert_eq!(own.tests[0].class, Some(Class::Unrepeated));
+        assert_eq!(
+            own.tests[0].class,
+            Some(Class::Unrepeated(Unrepeatable::Check))
+        );
     }
 
     /// Verifies: REQ-CI-799. Technique: equivalence partitioning of a red
@@ -1637,7 +1625,10 @@ mod tests {
                 (Some("slow"), "ignored")
             ]
         );
-        assert_eq!(verdict.tests[0].class, Some(Class::Unrepeated));
+        assert_eq!(
+            verdict.tests[0].class,
+            Some(Class::Unrepeated(Unrepeatable::Unrecorded))
+        );
         assert_eq!(verdict.quarantined, None);
         // A program that fails whatever it is asked, its start kept: run
         // again four times, it failed five of five, broken.
@@ -1677,7 +1668,12 @@ mod tests {
         });
         assert_eq!(
             classes(&spent),
-            [(Some("closes".to_owned()), Some(Class::Unrepeated), 1, 1)]
+            [(
+                Some("closes".to_owned()),
+                Some(Class::Unrepeated(Unrepeatable::Spent)),
+                1,
+                1
+            )]
         );
         assert!(verdict.tests[0].repeated_for > 0.0);
         // A program that is gone, its start kept: each repetition that

@@ -188,9 +188,6 @@ atomos-signer = { workspace = true }
 # The read costs' percentiles and the probe's connection time, a median,
 # by the one definition of a quantile (decision 0343).
 atomos-statistics = { workspace = true }
-# A person's suite's report -- JUnit's XML, CTRF or TAP -- read by what it
-# is, each case said as a result of its own (decision 0277 §5).
-atomos-suite-report = { workspace = true }
 # A path's access control list, read, and taken away and put back by a
 # breaker: extended attributes, which the standard library does not reach;
 # and the prober's raw and packet sockets, which send a SYN from a source
@@ -214,6 +211,11 @@ atomos-systemd-client = { workspace = true }
 # value, its tabs and controls escaped and read back whole, by the one form
 # of another's text (§6b).
 atomos-terminal-text = { workspace = true }
+# A person's suite's report -- JUnit's XML, CTRF or TAP -- read by what it
+# is, each case said as a result of its own in the one vocabulary of every
+# runner's record (decision 0277 §5); and what was asked and the raw answer
+# said by the record's `Said` (roadmap M0.268).
+atomos-test-record = { workspace = true }
 # The world file the prober is handed and the line the claims are written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the build that writes them; and the slice the test's own

@@ -53,27 +53,15 @@ use std::process::ExitCode;
 
 use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 use atomos_output::Output;
+use atomos_test_record::qemu::{CONSOLE_CUT, KEPT_TRANSCRIPTS, LEFT_OUT};
 use atomos_test_world::answer::{Answer, PREFIX, Verdict};
 
 /// The claims, in a test's record (atomos-testkit's
 /// `claims::CLAIMS`, held equal by a test).
 pub const CLAIMS: &str = "claims";
 
-/// What a record says it left out, and how a cut `claims` is said there
-/// (atomos-testkit's `evidence::LEFT_OUT`, held equal by a test).
-pub const LEFT_OUT: &str = "left-out";
-
-/// A record's test daemons' transcripts (atomos-testkit's
-/// `evidence::KEPT_TRANSCRIPTS`, held equal by a test).
-pub const TRANSCRIPTS: &str = "transcripts";
-
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
-
-/// How the line a record puts where it cut a console or a transcript
-/// begins (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test):
-/// what stands before it is the file's head, what after its tail.
-pub const CONSOLE_CUT: &str = "[the record leaves out ";
 
 /// What a test daemon's summary of a round begins with (atomos-testkit's
 /// `claims::SUMMARY`, held equal by a test).
@@ -435,7 +423,7 @@ fn apart(transcript: &Kept, of: &[&str], cut: bool) -> Option<String> {
 /// The answers each transcript the record at `test` keeps holds, each as
 /// its writer writes it, by its console's number.
 fn in_transcripts(test: &Path) -> Result<Vec<Kept>, Error> {
-    let transcripts = test.join(TRANSCRIPTS);
+    let transcripts = test.join(KEPT_TRANSCRIPTS);
     let files: Vec<PathBuf> = match std::fs::read_dir(&transcripts) {
         Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -549,9 +537,7 @@ mod tests {
 
     use atomos_archive_encoder::{Encoder, Encoding};
 
-    use super::{
-        CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, TRANSCRIPTS, judged, main, ran_any, table,
-    };
+    use super::{CLAIMS, Judged, KEPT_TRANSCRIPTS, SUMMARY, judged, main, ran_any, table};
 
     /// A held answer of `kind` about `id`.
     fn held(id: &str, kind: &str) -> String {
@@ -563,7 +549,7 @@ mod tests {
     /// kit keeps them (the lines a daemon said), gzip, numbered from one.
     fn record(records: &Path, test: &str, claims: Option<&str>, transcripts: &[&str]) {
         let at = records.join("qemu-test").join(test);
-        std::fs::create_dir_all(at.join(TRANSCRIPTS)).expect("made");
+        std::fs::create_dir_all(at.join(KEPT_TRANSCRIPTS)).expect("made");
         if let Some(claims) = claims {
             std::fs::write(at.join(CLAIMS), claims).expect("written");
         }
@@ -571,7 +557,7 @@ mod tests {
             let mut gzip = Encoder::new(Encoding::Gzip(6), Vec::new()).expect("an encoder");
             gzip.write_all(transcript.as_bytes()).expect("compressed");
             std::fs::write(
-                at.join(format!("{TRANSCRIPTS}/{}-transcript.gz", number + 1)),
+                at.join(format!("{KEPT_TRANSCRIPTS}/{}-transcript.gz", number + 1)),
                 gzip.finish().expect("compressed"),
             )
             .expect("written");
@@ -585,15 +571,12 @@ mod tests {
     }
 
     #[test]
-    fn the_names_and_the_cut_line_are_the_test_kit_s() {
-        // Oracle: the test kit's own names of the files it keeps and its
-        // own opening of the line it cuts a file at: a change to either
-        // that is not made here too fails this test, rather than every
-        // long transcript reading its tail as its head.
+    fn the_names_are_the_test_kit_s() {
+        // Oracle: the test kit's own names of the files it keeps: a change
+        // to either that is not made here too fails this test. The
+        // transcripts, what is left out and the cut line are the record's
+        // own names, one definition for both (`atomos_test_record::qemu`).
         assert_eq!(CLAIMS, atomos_testkit::claims::CLAIMS);
-        assert_eq!(LEFT_OUT, atomos_testkit::evidence::LEFT_OUT);
-        assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
-        assert_eq!(TRANSCRIPTS, atomos_testkit::evidence::KEPT_TRANSCRIPTS);
         assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
     }
 
@@ -1055,12 +1038,12 @@ mod tests {
         let transcripts = directory.path().join("transcripts-a-file");
         let test = transcripts.join("qemu-test/t");
         std::fs::create_dir_all(&test).expect("made");
-        std::fs::write(test.join(TRANSCRIPTS), "").expect("written");
+        std::fs::write(test.join(KEPT_TRANSCRIPTS), "").expect("written");
         assert_eq!(
             said(&transcripts),
             format!(
                 "{} could not be read: Not a directory (os error 20)",
-                test.join(TRANSCRIPTS).display()
+                test.join(KEPT_TRANSCRIPTS).display()
             )
         );
 

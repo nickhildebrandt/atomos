@@ -118,6 +118,7 @@ use atomos_syscall::uinput::{
     KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R, KEY_RIGHT, KEY_S, KEY_W,
 };
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::renderer;
 use crate::capture::identifiers;
@@ -127,7 +128,6 @@ use crate::input::Uinput;
 use crate::journal_reader::{BATCH, BATCHES};
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// What the claims trace to.
@@ -389,7 +389,7 @@ impl Fault {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(resize: Resize, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(resize: Resize, machine: &Machine, settings: &Settings) -> Conclusion {
     let failed = |verdict, why: String| record(resize, verdict, Vec::new(), vec![why]);
     let Some(person) = person(machine) else {
         return failed(
@@ -437,10 +437,10 @@ pub fn run(resize: Resize, machine: &Machine, settings: &Settings) -> Record {
 
 /// The claim's `record`, once the `removal` of its folder ended: as it is
 /// where the folder went, invalid and saying so where it stays.
-fn taken_away(record: Record, removal: Result<(), Fault>) -> Record {
+fn taken_away(record: Conclusion, removal: Result<(), Fault>) -> Conclusion {
     match removal {
         Ok(()) => record,
-        Err(fault) => Record {
+        Err(fault) => Conclusion {
             verdict: Verdict::Invalid,
             evidence: [
                 record.evidence,
@@ -720,7 +720,7 @@ pub fn measured(
     scene: &Scene<'_>,
     drive: &mut impl Driving,
     front: &mut impl FnMut() -> Front,
-) -> Record {
+) -> Conclusion {
     let failed = |verdict, why: String| record(resize, verdict, Vec::new(), vec![why]);
     let attached = drive.attach_keyboard().and_then(|keyboard| {
         drive
@@ -1088,8 +1088,8 @@ fn record(
     verdict: Verdict,
     measures: Vec<Measure>,
     evidence: Vec<String>,
-) -> Record {
-    Record {
+) -> Conclusion {
+    Conclusion {
         claim: resize.word().to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -1099,7 +1099,12 @@ fn record(
 }
 
 /// The runs' traces, `texts`, judged one by one and together.
-fn judged(resize: Resize, scene: &Scene<'_>, nodes: &(String, String), texts: &[String]) -> Record {
+fn judged(
+    resize: Resize,
+    scene: &Scene<'_>,
+    nodes: &(String, String),
+    texts: &[String],
+) -> Conclusion {
     let period = scene.screen.period_ns();
     let steps = sweep(scene.screen.edge().saturating_sub(BORDER)).len();
     let nominal = run::Settings {
@@ -1435,6 +1440,7 @@ mod tests {
         KEY_2, KEY_ENTER, KEY_HOME, KEY_LEFT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT,
         KEY_RIGHT, KEY_W,
     };
+    use atomos_test_record::{Conclusion, Verdict};
     use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
 
@@ -1449,7 +1455,6 @@ mod tests {
     use crate::injection::{self, Blanks, Drive, Placing, Recording, Timing, Typing, Watching};
     use crate::journal_reader::{BOOT_ID, JOURNALS, MACHINE_ID};
     use crate::machine::Machine;
-    use crate::record::{Record, Verdict};
     use crate::session::COMPOSITOR;
 
     /// The scene's refresh: its blanks' period, 16,667 us, to the
@@ -1659,7 +1664,7 @@ mod tests {
         }
     }
 
-    fn measure(record: &Record, name: &str) -> Option<i64> {
+    fn measure(record: &Conclusion, name: &str) -> Option<i64> {
         record
             .measures
             .iter()
@@ -1668,14 +1673,19 @@ mod tests {
     }
 
     /// The claim over [`panel`], `runs` runs.
-    fn asked(resize: Resize, runs: u32, drive: &mut Scripted) -> Record {
+    fn asked(resize: Resize, runs: u32, drive: &mut Scripted) -> Conclusion {
         standing_as(resize, runs, drive, Vec::new())
     }
 
     /// The claim over [`panel`], `runs` runs, the person's session
     /// standing as `fronts` say each time it is asked, then in front and
     /// unlocked.
-    fn standing_as(resize: Resize, runs: u32, drive: &mut Scripted, fronts: Vec<Front>) -> Record {
+    fn standing_as(
+        resize: Resize,
+        runs: u32,
+        drive: &mut Scripted,
+        fronts: Vec<Front>,
+    ) -> Conclusion {
         let screen = panel();
         let mut fronts = fronts.into_iter();
         measured(

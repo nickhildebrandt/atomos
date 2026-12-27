@@ -3,29 +3,33 @@
 //! The record in the Test Anything Protocol, version 14
 //! (<https://testanything.org/tap-version-14-specification.html>): the
 //! version line, the plan, and a test point per entry -- `ok` for what
-//! passed, `not ok` for what failed, and `ok` with the `SKIP` directive and
-//! the reason for what nobody asked, is not built or cannot be broken --
-//! each described as `<machine>/<claim id>` (and `@<phase>` after a first
-//! round) -- the description, a skip's reason and a bail-out's each one
-//! quoted value on its line, as every text of another is (CONTRIBUTING.md
-//! §6b, `Foreign::quoted`), then `#` and `\` in it escaped as the
-//! specification asks -- and each
-//! followed by its YAML diagnostic block: the id, the machine, the phase,
-//! the outcome, the file, the line and the column, and the reason and the
-//! values where there are any. Every text in the block is a double-quoted
-//! scalar, every character a YAML stream may not hold as it is escaped, so
-//! that no text of a machine's can end the block or be read as anything but
-//! text. What stopped a machine's test before it answered ends it, as
-//! `Bail out!` and why.
+//! passed, `not ok` for what failed or lets no run pass otherwise (not
+//! judged, or measured by what could not be trusted), and `ok` with the
+//! `SKIP` directive and the reason for what was skipped or neither and
+//! fails nothing -- each described as
+//! `<machine>/<claim id>` (and `@<phase>` after a first round) -- the
+//! description, a skip's reason and a bail-out's each one quoted value on
+//! its line, as every text of another is (CONTRIBUTING.md §6b,
+//! `Foreign::quoted`), then `#` and `\` in it escaped as the specification
+//! asks -- and each followed by its YAML diagnostic block: the claim, the
+//! machine, the phase, the verdict, the file, the line and the column, the
+//! values where there are any, and the evidence, the requirements and the
+//! measures where there are any, each a sequence -- a sentence of evidence
+//! each, as the record holds them, never joined. Every text in the block is
+//! a double-quoted scalar, every character a YAML stream may
+//! not hold as it is escaped, so that no text of a machine's can end the
+//! block or be read as anything but text. What stopped a machine's test
+//! before it answered ends it, as `Bail out!` and why.
 
 use std::fmt::Write as _;
 
 use atomos_terminal_text::Foreign;
 
-use super::{Entry, Outcome, Record};
+use crate::{Entry, Record, Status};
 
 /// The record as a TAP 14 document, ended by a newline.
-pub(super) fn document(record: &Record) -> String {
+#[must_use]
+pub fn document(record: &Record) -> String {
     let mut out = format!("TAP version 14\n1..{}\n", record.entries.len());
     for (number, entry) in (1..).zip(&record.entries) {
         point(&mut out, number, entry);
@@ -43,20 +47,22 @@ pub(super) fn document(record: &Record) -> String {
 
 /// One entry's test point and its diagnostic block, written to `out`.
 fn point(out: &mut String, number: usize, entry: &Entry) {
-    let status = if entry.outcome.status() == "failed" {
-        "not ok"
-    } else {
-        "ok"
-    };
-    let directive = match entry.outcome {
-        Outcome::NotAsked | Outcome::NotBuilt | Outcome::NotBreakable => {
-            let why = match entry.reason.as_str() {
-                "" => entry.outcome.told().to_string(),
-                reason => format!("{}: {reason}", entry.outcome.told()),
-            };
-            format!(" # SKIP {}", escaped(&one_value(&why)))
+    let verdict = entry.verdict();
+    let reason = entry.conclusion.reason();
+    // TAP has a pass and a failure: what lets no run pass is `not ok`,
+    // whatever else it is ([`crate::Verdict::passes`]).
+    let (status, directive) = match (verdict.status(), verdict.passes()) {
+        (Status::Passed, true) => ("ok", String::new()),
+        (Status::Failed, _) | (Status::Passed | Status::Skipped | Status::Other, false) => {
+            ("not ok", String::new())
         }
-        Outcome::Held | Outcome::Failed | Outcome::HeldWhileBroken => String::new(),
+        (Status::Skipped | Status::Other, true) => {
+            let why = match reason.as_str() {
+                "" => verdict.told().to_string(),
+                reason => format!("{}: {reason}", verdict.told()),
+            };
+            ("ok", format!(" # SKIP {}", escaped(&one_value(&why))))
+        }
     };
     // Into a string, which cannot fail to be written to. The test's id is
     // atomos's own -- a machine's name and a claim's, both checked where
@@ -71,17 +77,14 @@ fn point(out: &mut String, number: usize, entry: &Entry) {
     let mut field = |key: &str, value: &str| {
         let _ = writeln!(out, "  {key}: {}", quoted(value));
     };
-    field("id", &entry.id);
+    field("claim", &entry.conclusion.claim);
     field("machine", &entry.machine);
     field("phase", &entry.phase.word());
-    field("outcome", entry.outcome.word());
+    field("verdict", verdict.word());
     if let Some(file) = &entry.place.file {
         field("file", file);
     }
     field("field", &entry.place.field);
-    if !entry.reason.is_empty() {
-        field("reason", &entry.reason);
-    }
     if let Some(expected) = &entry.expected {
         field("expected", expected);
     }
@@ -91,11 +94,10 @@ fn point(out: &mut String, number: usize, entry: &Entry) {
     // The answer's evidence (roadmap M0.268): what was asked and the raw
     // answer, each whole or by its digest under a key of its own.
     for (key, said) in [("asked", &entry.asked), ("raw", &entry.raw)] {
-        if let Some(said) = said {
-            match said.written() {
-                (whole, false) => field(key, &whole),
-                (digest, true) => field(&format!("{key}_digest"), &digest),
-            }
+        match said {
+            Some(said) if said.is_digest() => field(&format!("{key}_digest"), &said.written()),
+            Some(said) => field(key, &said.written()),
+            None => {}
         }
     }
     for (key, value) in [
@@ -105,6 +107,29 @@ fn point(out: &mut String, number: usize, entry: &Entry) {
     ] {
         if let Some(value) = value {
             let _ = writeln!(out, "  {key}: {value}");
+        }
+    }
+    for (key, texts) in [
+        ("evidence", &entry.conclusion.evidence),
+        ("requirements", &entry.conclusion.requirements),
+    ] {
+        if !texts.is_empty() {
+            let _ = writeln!(out, "  {key}:");
+            for text in texts {
+                let _ = writeln!(out, "    - {}", quoted(text));
+            }
+        }
+    }
+    if !entry.conclusion.measures.is_empty() {
+        out.push_str("  measures:\n");
+        for measure in &entry.conclusion.measures {
+            let _ = writeln!(
+                out,
+                "    - name: {}\n      value: {}\n      unit: {}",
+                quoted(&measure.name),
+                measure.value,
+                quoted(measure.unit.word())
+            );
         }
     }
     out.push_str("  ...\n");
@@ -157,7 +182,8 @@ mod tests {
     use proptest::prelude::proptest;
 
     use super::{document, escaped, one_value, quoted};
-    use crate::testing::record::tests::records;
+    use crate::Status;
+    use crate::tests::records;
 
     #[test]
     fn every_text_is_a_scalar_yaml_reads_back_as_written() {
@@ -167,7 +193,7 @@ mod tests {
         let said = quoted(odd);
         assert_eq!(
             said,
-            "\"\\uFEFFa\\\"b\\\\c\\u0001\\u0085\\uFFFE\\uFFFF\\u000A# d: e caf\u{e9}\""
+            "\"\\uFEFFa\\\"b\\\\c\\u0001\\u0085\\uFFFE\\uFFFF\\n# d: e caf\u{e9}\""
         );
         let read: Value = atomos_yaml::read(&format!("text: {said}")).expect("YAML");
         assert_eq!(read["text"], odd);
@@ -193,16 +219,17 @@ mod tests {
             proptest::prop_assert_eq!(read.planned, record.entries.len());
             proptest::prop_assert_eq!(read.points.len(), record.entries.len());
             for (point, entry) in read.points.iter().zip(&record.entries) {
-                proptest::prop_assert_eq!(point.ok, entry.outcome.status() != "failed");
+                let (status, passes) = (entry.verdict().status(), entry.verdict().passes());
+                proptest::prop_assert_eq!(point.ok, passes);
                 proptest::prop_assert_eq!(&point.description, &entry.test_id());
-                let skipped = matches!(entry.outcome.status(), "skipped" | "other");
+                let skipped = passes && matches!(status, Status::Skipped | Status::Other);
                 proptest::prop_assert_eq!(
                     point.directive.as_ref().map(|(word, _)| word.as_str()),
                     skipped.then_some("SKIP")
                 );
                 let block = point.block.as_ref().expect("a block each");
-                proptest::prop_assert_eq!(&block["outcome"], entry.outcome.word());
-                proptest::prop_assert_eq!(&block["id"], entry.id.as_str());
+                proptest::prop_assert_eq!(&block["verdict"], entry.verdict().word());
+                proptest::prop_assert_eq!(&block["claim"], entry.conclusion.claim.as_str());
                 let phase = entry.phase.word();
                 proptest::prop_assert_eq!(&block["phase"], phase.as_str());
             }

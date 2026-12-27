@@ -807,9 +807,9 @@ said in a summary of the machine's, here of the QEMU test's machine
 
 A service of which nothing was recorded says why, never 0 %. A machine that
 runs no service of its own has no such summary: a note says that a coverage
-run measures nothing of it. With `--report coverage=<file>`, each service's
+run measures nothing of it. With `--report reach=<file>`, each service's
 shares, or why it has none, are in the coverage record beside the ports the
-run saw, which `atomos coverage show --record` shows beside the surface.
+run saw, which `atomos reach show --record` shows beside the surface.
 `--report lcov=<file>` and `--report cobertura=<file>` write the code that
 ran, by the project's paths, every service and machine joined: a line ran
 where it ran in any. Either is refused without `--coverage`, and by `atomos

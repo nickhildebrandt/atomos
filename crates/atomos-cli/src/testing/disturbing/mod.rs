@@ -544,8 +544,8 @@ fn lost(held: &Held, said: &str) -> Vec<(String, String)> {
 pub(crate) fn after_each(
     disturbed: &[Disturbed],
     subject: &super::record::Subject,
-    first: &[super::record::Entry],
-) -> Vec<super::record::Entry> {
+    first: &[atomos_test_record::Entry],
+) -> Vec<atomos_test_record::Entry> {
     disturbed
         .iter()
         .flat_map(|done| subject.after(done.word(), first, (&done.lost_ids(), done.said())))

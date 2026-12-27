@@ -149,6 +149,10 @@ atomos-terminal-text = { workspace = true }
 # their own, which the program's main thread enters before any thread is
 # made; and a performance budget's trial.
 atomos-test-harness = { workspace = true }
+# The QEMU part of the one record: its evidence's layout, the names it is
+# found by and what a test's time is spent on, one definition with the CI's
+# driver, which reads it (archreview-r41).
+atomos-test-record = { workspace = true }
 # The answer line every test daemon and prober says of a claim, read by its
 # one definition: what a QEMU test's record keeps of its machines' answers
 # (the evidence module's claims, roadmap M0.268); and the kernel's audit
