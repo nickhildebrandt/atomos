@@ -18,8 +18,12 @@ transient, its fragment under `/usr`),
 > a person's session, apps, sound and helpers live in the person's user
 > slice, and the system's own service manager starts them. What this
 > record builds or plans as a unit under `/usr/lib/systemd/user`, or as a
-> unit of a person's own manager, is interim until the blocks systemd263
-> and appunits move it.
+> unit of a person's own manager, is interim until the blocks that move
+> it: sessionunits (2026-12-27) the session's programs nothing starts by
+> name -- the sound stack, the session manager --, sessionunits2 the apps,
+> their activation and the person's bus (decision 0238's amendment of
+> 2026-12-27), and appunits, after the systemd recipe, the person's
+> manager itself.
 
 ## Context
 
