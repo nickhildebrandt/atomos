@@ -85,7 +85,7 @@ pub fn serve(listener: &UnixListener, giver: &Giver) {
             .incoming()
             .map(|stream| stream.map(|stream| Uninterrupted::new(stream, PATIENCE))),
         |mut stream| match give(&mut stream, giver) {
-            Ok(said) => crate::audit(said),
+            Ok(said) => crate::audit(Priority::Info, said),
             // Closed with nothing written: the unit's credential is empty,
             // never somebody else's.
             Err(why) => say!(
