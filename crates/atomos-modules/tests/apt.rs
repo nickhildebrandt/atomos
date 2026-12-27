@@ -540,6 +540,115 @@ fn whose_policy_names_the_supplicant(
     ]
 }
 
+/// The machine's OpenSSL configuration is atomos's alone, from real dpkg,
+/// whichever comes first (REQ-SEC-247): the `openssl` module's step, and
+/// Debian's `ca-certificates`, which brings the `openssl` package and its
+/// own `openssl.cnf` and link -- installed after the step, and installed
+/// before it into a tree of its own. Each tree holds the module's file and
+/// Debian's link to it, as the module wrote them, and the package arrived;
+/// and `/etc/ssl` holds exactly what the `openssl` package lays there
+/// besides -- its `certs` and `private` -- and so no copy of Debian's file
+/// beside atomos's, which dpkg, keeping the file it finds
+/// (`--force-confold`), would lay as `openssl.cnf.dpkg-dist` where the
+/// file were unpacked at all.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn whose_openssl_configuration(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+) -> Vec<(String, bool)> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::rootfs::Content;
+    use atomos_modules::openssl::{CONFIGURATION, DEBIAN_S_LINK, OpenSsl};
+
+    let (config, sources) = common::assembled(THE_WIFI_IMAGE);
+    let steps = OpenSsl
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("the module's step");
+    let written = |image: &mut atomos_modulekit::rootfs::Rootfs| {
+        steps.iter().try_for_each(|step| {
+            OpenSsl.run(
+                step,
+                &mut Build {
+                    image,
+                    sources: &sources,
+                    sandbox,
+                    written: &atomos_modulekit::written::Written::default(),
+                },
+            )
+        })
+    };
+    let mut first = atomos_modulekit::rootfs::Rootfs::seeded(entries.clone())
+        .expect("a tree the image can hold");
+    if let Err(error) = written(&mut first) {
+        return vec![(format!("the module's step: {}", why(&error)), false)];
+    }
+    let mut cases = Vec::new();
+    match install_of(first.entries().clone(), sandbox, &["ca-certificates"]) {
+        Ok(tree) => cases.push(("the step, then the package", tree)),
+        Err(error) => {
+            return vec![(
+                format!("installing ca-certificates: {}", why(&error)),
+                false,
+            )];
+        }
+    }
+    match install_of(entries, sandbox, &["ca-certificates"]) {
+        Ok(mut tree) => match written(&mut tree) {
+            Ok(()) => cases.push(("the package, then the step", tree)),
+            Err(error) => {
+                return vec![(
+                    format!("the module's step after the package: {}", why(&error)),
+                    false,
+                )];
+            }
+        },
+        Err(error) => {
+            return vec![(
+                format!("installing ca-certificates: {}", why(&error)),
+                false,
+            )];
+        }
+    }
+    let ours = first.read(CONFIGURATION).map(<[u8]>::to_vec);
+    cases
+        .into_iter()
+        .flat_map(|(order, tree)| {
+            let link = tree.entry(DEBIAN_S_LINK).map(|entry| entry.content.clone());
+            let in_ssl: Vec<&str> = tree
+                .entries()
+                .keys()
+                .filter_map(|path| path.strip_prefix("etc/ssl/"))
+                .filter(|name| !name.contains('/'))
+                .collect();
+            [
+                (
+                    format!("{order}: the openssl package arrived"),
+                    tree.exists("/usr/bin/openssl"),
+                ),
+                (
+                    format!("{order}: {CONFIGURATION} is the module's"),
+                    ours.is_some()
+                        && tree.read(CONFIGURATION).map(<[u8]>::to_vec) == ours
+                        && String::from_utf8_lossy(ours.as_deref().unwrap_or_default())
+                            .contains(&atomos_cryptography::tls::system::configuration()),
+                ),
+                (
+                    format!("{order}: {DEBIAN_S_LINK} is the module's link to it: {link:?}"),
+                    link == Some(Content::Symlink(CONFIGURATION.to_owned())),
+                ),
+                (
+                    format!("{order}: /etc/ssl holds {in_ssl:?}"),
+                    in_ssl == ["certs", "openssl.cnf", "private"],
+                ),
+            ]
+        })
+        .collect()
+}
+
 /// What maintainer scripts decide, as the image keeps it: an identity they
 /// made is not kept, a user unit they enabled is.
 fn what_scripts_decide(
@@ -1867,6 +1976,7 @@ fn run() -> ExitCode {
     let for_filters = base_entries.clone();
     let for_policies = base_entries.clone();
     let for_left_out = base_entries.clone();
+    let for_openssl = base_entries.clone();
     let Some(again) = laid_or_said(
         install_again(base_entries, &given),
         "the same request a second time: ",
@@ -1902,6 +2012,7 @@ fn run() -> ExitCode {
             for_left_out,
             &given,
         ))
+        .chain(whose_openssl_configuration(for_openssl, &given))
     {
         check(&claim, ok);
     }
