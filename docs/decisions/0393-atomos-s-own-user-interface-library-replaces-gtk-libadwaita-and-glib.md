@@ -1,8 +1,8 @@
 # 0393 -- atomos's own user interface library replaces GTK, libadwaita and GLib
 
 **Date:** 2026-12-26 · **Status:** amended 2026-12-27 by 0397 (point 9's
-tables the libraries' own, held to the tree's one Unicode database);
-accepted; the owner's order, dictated
+tables the libraries' own, held to the tree's one Unicode database); amended 2026-12-27 by 0407 (F1's
+every modern card Intel's and AMD's, no NVIDIA's); accepted; the owner's order, dictated
 in chat on 2026-12-26 at 12:11 and registered as D-20261226-1736 (one user
 interface library of atomos's own, in Rust, replaces GTK, libadwaita and
 GLib and what hangs on them in atomos's programs), and his
@@ -58,7 +58,9 @@ a function of the service's state, now the whole library's model),
 [0323](0323-one-description-per-program-on-systemd.md) · **Amended
 by:** [0397](0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md),
 2026-12-27: point 9's tables are the libraries' own, held to the tree's one
-Unicode database over every code point
+Unicode database over every code point;
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27, D-20261227-1051: the graphics card a program
+draws on is any but NVIDIA's; no NVIDIA graphics in 1.0)
 
 ## Context
 
@@ -402,3 +404,10 @@ The two conditional rows are built only on those answers.
 - **Reversing it** would mean GTK's stack again in every program, its
   measured costs back, and the library's crates removed; nothing of the
   ports could be kept.
+
+## Amended 2026-12-27: no NVIDIA graphics in 1.0
+
+[0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (the owner, D-20261227-1051): F1's graphics exception serves
+every program that draws on Intel's and AMD's cards and any other but NVIDIA's; no
+NVIDIA card is driven in atomos 1.0. The library and its renderer stay
+vendor-neutral: nothing in them names a vendor.
