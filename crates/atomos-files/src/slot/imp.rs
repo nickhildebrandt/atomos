@@ -28,7 +28,8 @@ use crate::thumbnails::Queue;
 #[properties(wrapper_type = super::Slot)]
 #[template(file = "../../data/ui/slot.ui")]
 pub struct Slot {
-    /// What says a search stopped at its bounds.
+    /// What says a search stopped at its bounds, or a trash is shown
+    /// without a disk's whose trash could not be read.
     #[template_child]
     pub(super) incomplete_banner: TemplateChild<adw::Banner>,
     /// The trash's banner, whose button empties it.
