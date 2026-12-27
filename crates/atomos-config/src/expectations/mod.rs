@@ -47,6 +47,7 @@ mod neighbours;
 mod networks;
 mod nss;
 mod operator_tests;
+mod origin;
 mod packages;
 mod power;
 pub mod reading;
@@ -115,6 +116,7 @@ pub use networks::{
     NEVER_GIVEN, PUBLISHED, RELOADED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit,
     lease_names_file,
 };
+pub use origin::{Origin, Unsaid};
 pub use power::POWER_SOCKET;
 pub use ssh::{
     PCR_BARRIER, SSH_AUTHORISED_KEYS, SSH_CLIENT_CONFIGURATION, SSH_CLIENT_POLICY,
@@ -139,130 +141,6 @@ pub enum Level {
     Three,
     /// The whole stack does what it should, in the running VM.
     Four,
-}
-
-/// Where an expectation came from, so a failure can name the declaration
-/// rather than only the symptom (§6).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Origin {
-    /// The field path as the user wrote it, e.g. `hostname`.
-    pub field: String,
-    /// The line it was written on, when it was written at all. A defaulted
-    /// value has no line, and saying so is better than pointing at a line the
-    /// user never typed.
-    pub line: Option<u64>,
-    /// Its column, where the field is one a machine of a project and its
-    /// project can both hold -- an address on a network -- and the line alone
-    /// does not say which file it is a line of.
-    pub column: Option<u64>,
-    /// Whether that line is the project file's rather than the machine's own:
-    /// a machine of a project takes its name, its domain, its clock and what
-    /// is a network's own from there.
-    pub in_project: bool,
-}
-
-impl Origin {
-    /// An expectation derived from a declared value.
-    #[must_use]
-    pub fn declared(field: &str, line: u64) -> Self {
-        Self {
-            field: field.to_owned(),
-            line: Some(line),
-            column: None,
-            in_project: false,
-        }
-    }
-
-    /// An expectation derived from a default the user did not write.
-    #[must_use]
-    pub fn defaulted(field: &str) -> Self {
-        Self {
-            field: field.to_owned(),
-            line: None,
-            column: None,
-            in_project: false,
-        }
-    }
-
-    /// An expectation derived from a declaration that is written when it has
-    /// a line — the first entry of a list, say — and a default when it does
-    /// not.
-    #[must_use]
-    pub fn written(field: &str, line: Option<u64>) -> Self {
-        Self {
-            field: field.to_owned(),
-            line,
-            column: None,
-            in_project: false,
-        }
-    }
-
-    /// An expectation derived from a value a machine of a project takes from
-    /// the project file, at its line there: its site's clock, a link, a
-    /// backup target.
-    #[must_use]
-    pub fn in_the_project(field: &str, line: Option<u64>) -> Self {
-        Self {
-            field: field.to_owned(),
-            line,
-            column: None,
-            in_project: true,
-        }
-    }
-
-    /// An expectation derived from a declared value, by its place in the
-    /// file: its line and its column.
-    #[must_use]
-    pub fn placed<T>(field: &str, value: &atomos_yaml::Spanned<T>) -> Self {
-        Self::located(field, value.defined)
-    }
-
-    /// An expectation derived from what is written at `location`: its line
-    /// and its column.
-    #[must_use]
-    pub fn located(field: &str, location: atomos_text_location::Location) -> Self {
-        Self {
-            field: field.to_owned(),
-            line: Some(location.line()),
-            column: Some(location.column()),
-            in_project: false,
-        }
-    }
-
-    /// Said as the field it is written as in the file its line is in: a
-    /// machine of a project is assembled from two files, and a line number
-    /// is a line of one of them -- by the field the project file writes,
-    /// where it is the project's ([`crate::project::written_in_the_project`]);
-    /// and a network's line in a machine of a project's own file by the
-    /// field that file writes there, `network`, the project's network it is
-    /// on (round 15), where a configuration of a single file writes the
-    /// `name` of a network of its own. One way for a claim and an opening.
-    pub fn attribute(&mut self, config: &Config) {
-        if let Some(line) = self.line
-            && let Some(written) =
-                crate::project::written_in_the_project(config, &self.field, line, self.column)
-        {
-            self.field = written;
-            self.in_project = true;
-        }
-        if of_a_project(config) && !self.in_project && self.field == "networks.name" {
-            "networks.network".clone_into(&mut self.field);
-        }
-    }
-
-    /// The file its line is in, said before it where that is not the
-    /// machine's own: `atomos.project.yaml: domain:9`. By the project file's
-    /// name, which is every project's, rather than by the path it was read
-    /// at -- the claims are in the image, and an image does not depend on the
-    /// directory it was built from.
-    #[must_use]
-    pub fn file(&self) -> String {
-        if self.in_project {
-            format!("{}: ", crate::project::FILE)
-        } else {
-            String::new()
-        }
-    }
 }
 
 /// What to verify against the system.
@@ -1875,6 +1753,24 @@ pub enum Action {
 }
 
 impl Check {
+    /// That systemd holds `unit` active: the one way every claim of a
+    /// running unit is asked, [`Check::UnitActive`].
+    #[must_use]
+    pub fn unit_active(unit: &str) -> Self {
+        Self::UnitActive {
+            unit: unit.to_owned(),
+        }
+    }
+
+    /// That systemd does not hold `unit` active -- stopped, failed, or never
+    /// started: [`Check::UnitInactive`], [`Check::unit_active`] negated.
+    #[must_use]
+    pub fn unit_not_active(unit: &str) -> Self {
+        Self::UnitInactive {
+            unit: unit.to_owned(),
+        }
+    }
+
     /// The file a claim is about, when it is about one file's contents or
     /// shape rather than about what a program says.
     #[must_use]
@@ -2664,11 +2560,10 @@ fn system_or_site<T>(
     (own, site): (&str, &str),
     value: &atomos_yaml::Spanned<T>,
 ) -> Origin {
-    let line = value.defined.line();
     if of_a_project(config) {
-        Origin::in_the_project(site, Some(line))
+        Origin::in_the_project(site, Some(crate::schema::at(value)))
     } else {
-        Origin::declared(own, line)
+        Origin::placed(own, value)
     }
 }
 
@@ -2680,7 +2575,7 @@ fn machine_id(config: &Config) -> Expectation {
         id: "boot:machine_id_kept".to_owned(),
         // What the machine's own init did, read back from the running machine.
         level: Level::Three,
-        origin: Origin::declared("target", config.target.defined.line()),
+        origin: Origin::placed("target", &config.target),
         check: Check::MachineIdKept,
     }
 }
@@ -2825,7 +2720,7 @@ fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
 /// nothing writes at start (decision 0078).
 fn derive_identity(config: &Config) -> Vec<Expectation> {
     let pretty = crate::os_release::pretty_name(crate::os_release::VERSION);
-    let name = Origin::declared("name", config.name.defined.line());
+    let name = Origin::placed("name", &config.name);
     let unnamed = || Breaker::Commands {
         breaks: UNNAMED.to_owned(),
         mends: NAMED_AGAIN.to_owned(),
@@ -2880,7 +2775,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: "identity:pretty_hostname".to_owned(),
             level: Level::One,
-            origin: Origin::declared("description", description.defined.line()),
+            origin: Origin::placed("description", description),
             check: Check::FileContains {
                 path: "/etc/machine-info".to_owned(),
                 needle: format!(
@@ -2895,11 +2790,35 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         id: "identity:os_release".to_owned(),
         // The link, read back from the running machine.
         level: Level::One,
-        origin: Origin::declared("name", config.name.defined.line()),
+        origin: Origin::placed("name", &config.name),
         check: Check::SymlinkTargetEndsWith {
             path: "/etc/os-release".to_owned(),
             suffix: "usr/lib/os-release".to_owned(),
         },
     });
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Check;
+
+    #[test]
+    fn a_unit_is_active_by_the_one_check_of_a_running_unit_and_its_negation() {
+        // Partition: a unit asked active, and asked not active -- each the
+        // one check testd answers by the unit's whole state
+        // (`docs/boot/testd.md`, `unit-active` and `unit-inactive`).
+        assert_eq!(
+            Check::unit_active("wiki.service"),
+            Check::UnitActive {
+                unit: "wiki.service".to_owned()
+            }
+        );
+        assert_eq!(
+            Check::unit_not_active("wiki.service"),
+            Check::UnitInactive {
+                unit: "wiki.service".to_owned()
+            }
+        );
+    }
 }
