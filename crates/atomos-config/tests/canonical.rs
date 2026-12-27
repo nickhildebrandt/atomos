@@ -481,7 +481,7 @@ fn two_comments_beside_one_value_are_refused_at_its_path() {
 /// A generated value: a word, a text with spaces, a number, a list or a
 /// mapping of keys from a small set.
 #[derive(Debug, Clone)]
-enum Generated {
+enum GeneratedValue {
     /// A single word.
     Word(String),
     /// A text with a space in it.
@@ -489,23 +489,23 @@ enum Generated {
     /// A whole number.
     Number(u32),
     /// A list.
-    List(Vec<Generated>),
+    List(Vec<GeneratedValue>),
     /// A mapping, its keys unique.
-    Map(Vec<(String, Generated)>),
+    Map(Vec<(String, GeneratedValue)>),
 }
 
 /// A generated value of at most `depth` levels.
-fn generated_of(depth: u32) -> impl Strategy<Value = Generated> {
+fn generated_of(depth: u32) -> impl Strategy<Value = GeneratedValue> {
     let leaf = prop_oneof![
-        "x[a-z0-9.-]{0,6}".prop_map(Generated::Word),
-        "[a-z]{1,4} [a-z]{1,4}".prop_map(Generated::Spaced),
-        (0_u32..5000).prop_map(Generated::Number),
+        "x[a-z0-9.-]{0,6}".prop_map(GeneratedValue::Word),
+        "[a-z]{1,4} [a-z]{1,4}".prop_map(GeneratedValue::Spaced),
+        (0_u32..5000).prop_map(GeneratedValue::Number),
     ];
     leaf.prop_recursive(depth, 24, 4, |inner| {
         prop_oneof![
-            prop::collection::vec(inner.clone(), 1..4).prop_map(Generated::List),
+            prop::collection::vec(inner.clone(), 1..4).prop_map(GeneratedValue::List),
             prop::collection::btree_map("[a-h]", inner, 1..4)
-                .prop_map(|map| Generated::Map(map.into_iter().collect())),
+                .prop_map(|map| GeneratedValue::Map(map.into_iter().collect())),
         ]
     })
 }
@@ -539,16 +539,16 @@ impl Styled<'_> {
     }
 
     /// `value` written in flow style.
-    fn flow(&mut self, value: &Generated) -> String {
+    fn flow(&mut self, value: &GeneratedValue) -> String {
         match value {
-            Generated::Word(word) => self.scalar(word),
-            Generated::Spaced(text) => format!("'{text}'"),
-            Generated::Number(number) => number.to_string(),
-            Generated::List(items) => {
+            GeneratedValue::Word(word) => self.scalar(word),
+            GeneratedValue::Spaced(text) => format!("'{text}'"),
+            GeneratedValue::Number(number) => number.to_string(),
+            GeneratedValue::List(items) => {
                 let items: Vec<String> = items.iter().map(|item| self.flow(item)).collect();
                 format!("[{}]", items.join(", "))
             }
-            Generated::Map(entries) => {
+            GeneratedValue::Map(entries) => {
                 let entries: Vec<String> = entries
                     .iter()
                     .map(|(key, value)| format!("{key}: {}", self.flow(value)))
@@ -569,8 +569,8 @@ impl Styled<'_> {
 
     /// The lines of `entries`, a mapping's, their keys at `indent`, the
     /// keys in an order the choices pick.
-    fn mapping(&mut self, entries: &[(String, Generated)], indent: usize, lines: &mut Vec<String>) {
-        let mut entries: Vec<&(String, Generated)> = entries.iter().collect();
+    fn mapping(&mut self, entries: &[(String, GeneratedValue)], indent: usize, lines: &mut Vec<String>) {
+        let mut entries: Vec<&(String, GeneratedValue)> = entries.iter().collect();
         if self.choose(2) == 0 {
             entries.reverse();
         }
@@ -585,15 +585,15 @@ impl Styled<'_> {
     }
 
     /// `value`, after `head`, its block below at `indent` and deeper.
-    fn value(&mut self, head: &str, value: &Generated, indent: usize, lines: &mut Vec<String>) {
+    fn value(&mut self, head: &str, value: &GeneratedValue, indent: usize, lines: &mut Vec<String>) {
         let step = usize::from(self.choose(3)) + 2;
         match value {
-            Generated::List(items) if self.choose(2) == 0 => {
+            GeneratedValue::List(items) if self.choose(2) == 0 => {
                 let said = self.beside();
                 lines.push(format!("{head}{said}"));
                 for item in items {
                     match item {
-                        Generated::Map(entries) => {
+                        GeneratedValue::Map(entries) => {
                             let mut inner = Vec::new();
                             self.mapping(entries, indent + step + 2, &mut inner);
                             let first = inner
@@ -620,7 +620,7 @@ impl Styled<'_> {
                     }
                 }
             }
-            Generated::Map(entries) if self.choose(2) == 0 => {
+            GeneratedValue::Map(entries) if self.choose(2) == 0 => {
                 let said = self.beside();
                 lines.push(format!("{head}{said}"));
                 self.mapping(entries, indent + step, lines);
@@ -635,7 +635,7 @@ impl Styled<'_> {
 }
 
 /// `entries` written as a file, in styles and key orders `choices` picks.
-fn styled(entries: &[(String, Generated)], choices: &[u8]) -> String {
+fn styled(entries: &[(String, GeneratedValue)], choices: &[u8]) -> String {
     let mut styled = Styled {
         choices,
         at: 0,
@@ -659,7 +659,7 @@ proptest! {
         entries in prop::collection::btree_map("[a-h]", generated_of(3), 1..5),
         choices in prop::collection::vec(any::<u8>(), 64..256),
     ) {
-        let entries: Vec<(String, Generated)> = entries.into_iter().collect();
+        let entries: Vec<(String, GeneratedValue)> = entries.into_iter().collect();
         let text = styled(&entries, &choices);
         let written = alphabetical(&text).map_err(|error| {
             TestCaseError::fail(format!("{text}: {}", atomos_error::said(&error)))
@@ -676,7 +676,7 @@ proptest! {
         one in prop::collection::vec(any::<u8>(), 64..256),
         other in prop::collection::vec(any::<u8>(), 64..256),
     ) {
-        let entries: Vec<(String, Generated)> = entries.into_iter().collect();
+        let entries: Vec<(String, GeneratedValue)> = entries.into_iter().collect();
         let silent = |choices: &[u8]| {
             styled(&entries, choices)
                 .lines()

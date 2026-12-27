@@ -226,8 +226,25 @@ mod tests {
 
     use super::{BUILD, Exit, Said, arguments, built, judged, projects_of, run};
     use crate::process::Program;
-    use crate::rules::tests::git;
     use crate::run::Outcome;
+
+    /// Git asked in `root`, which must agree, with none of a run's own
+    /// repository's variables.
+    fn git(root: &Path, arguments: &[&str]) {
+        let said = atomos_testkit::run::Run::new("git")
+            .args(arguments)
+            .current_dir(root)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("asked");
+        assert!(
+            said.status.success(),
+            "{}",
+            String::from_utf8_lossy(&said.stderr)
+        );
+    }
 
     /// Verifies: REQ-CI-6097. Technique: partition. Oracle: specification.
     #[test]
