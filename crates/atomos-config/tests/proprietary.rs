@@ -102,7 +102,10 @@ fn a_real_machine_carries_its_microcode_and_firmware_and_a_virtual_one_neither()
         .map(|claim| {
             format!(
                 "{} {} {:?} {}",
-                claim.id, claim.origin.field, claim.origin.line, claim.origin.in_project
+                claim.id,
+                claim.origin.field(),
+                claim.origin.line(),
+                claim.origin.in_project()
             )
         })
         .collect();

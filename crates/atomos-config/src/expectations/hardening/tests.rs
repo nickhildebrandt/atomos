@@ -365,20 +365,7 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
         "started by its socket, and not at boot"
     );
     let listening = claim("hardening:listening/atomos-scand.socket");
-    assert_eq!(
-        listening.check,
-        Check::CommandOutputContains {
-            argv: [
-                "systemctl",
-                "show",
-                "--property=ActiveState",
-                "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-            needle: "ActiveState=active".to_owned(),
-        }
-    );
+    assert_eq!(listening.check, Check::unit_active("atomos-scand.socket"));
     assert_eq!(
         listening.breaker,
         Breaker::Stopped(crate::expectations::Stopped::units(["atomos-scand.socket"]))
