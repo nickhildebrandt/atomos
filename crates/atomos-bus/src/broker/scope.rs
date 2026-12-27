@@ -23,9 +23,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_bus_policy::{Ownership, Scope, Unlisted};
 use atomos_dbus::authentication::Guid;
 
-use super::{Limits, Ownership, Unlisted};
+use super::Limits;
 
 /// Who may watch every message on the bus (`BecomeMonitor`): the
 /// coordinator's P2 of 2026-12-20 -- nobody on a session bus, the
@@ -69,34 +70,6 @@ pub struct Options {
     pub own_uid: u32,
     /// The bus's own process.
     pub own_pid: u32,
-}
-
-/// Which bus a broker serves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Scope {
-    /// The machine's system bus.
-    System,
-    /// A person's session bus.
-    Session,
-}
-
-impl Scope {
-    /// The word the launcher is told it by: `system` or `session`.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::System => "system",
-            Self::Session => "session",
-        }
-    }
-
-    /// The scope `word` names.
-    #[must_use]
-    pub fn of(word: &str) -> Option<Self> {
-        [Self::System, Self::Session]
-            .into_iter()
-            .find(|scope| scope.word() == word)
-    }
 }
 
 /// What one bus is, beyond its policy: what tells it from any other
@@ -147,10 +120,11 @@ impl Options {
 
 #[cfg(test)]
 mod tests {
+    use atomos_bus_policy::{Scope, Unlisted};
     use atomos_dbus::authentication::Guid;
 
-    use super::{Instance, Scope};
-    use crate::broker::{Limits, Monitoring, Options, Unlisted};
+    use super::Instance;
+    use crate::broker::{Limits, Monitoring, Options};
 
     /// An instance of the tests'.
     fn instance() -> Instance {
