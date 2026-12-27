@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 
 use atomos_recipe::compiler::Compiler;
 use atomos_recipe::effective::Format;
-use atomos_recipe::key::{Compilers, Environment, Given};
+use atomos_recipe::key::{Compilers, Environment, Given, Issued, ModuleCertificate};
 use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
@@ -22,6 +22,13 @@ use proptest::prelude::*;
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
+/// The certificate a kernel's key is given here: a test's, trusted by no
+/// product kernel.
+const TEST_CERTIFICATE: ModuleCertificate = ModuleCertificate {
+    issued: Issued::Test,
+    sha256: [9; 32],
+};
+
 fn recipe(name: &str) -> Recipe {
     line::recipes()
         .expect("the line's recipes")
@@ -33,29 +40,36 @@ fn recipe(name: &str) -> Recipe {
 /// Requirement: the base line is exactly its data files, each a recipe
 /// named by its file -- an image's or the toolchain's, every one read in
 /// the one form of the format (the coordinator's ruling on recipekinds2,
-/// 2026-12-25) -- whose keys and tag objects the line carries (brief:
-/// "Port three recipes"; M24.18's core libraries since). Technique:
+/// 2026-12-25) -- whose keys, tag objects and kernel configurations the
+/// line carries, a configuration as data read at build time, each named
+/// by a recipe (brief: "Port three recipes"; M24.18's core libraries
+/// since; kernelline: the configuration taken once as data). Technique:
 /// reading the repository's own data.
-/// Oracle: the directory listing.
+/// Oracle: the directory listing, and each configuration's SHA-256 as its
+/// recipe pins it.
 #[test]
 fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
+    let data = std::path::Path::new(HERE).join("data");
+    let listed = |place: &str| {
+        let mut listed: Vec<String> = std::fs::read_dir(data.join(place))
+            .expect("the place")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        listed.sort();
+        listed
+    };
     let [recipes, keys, tags] = line::files();
     let compiled_recipes = recipes.len();
     for (place, compiled) in [("recipes", recipes), ("keys", keys), ("tags", tags)] {
-        let mut listed: Vec<String> =
-            std::fs::read_dir(std::path::Path::new(HERE).join("data").join(place))
-                .expect("the place")
-                .map(|entry| {
-                    entry
-                        .expect("an entry")
-                        .file_name()
-                        .to_string_lossy()
-                        .into_owned()
-                })
-                .collect();
-        listed.sort();
-        assert_eq!(compiled, listed, "data/{place}");
+        assert_eq!(compiled, listed(place), "data/{place}");
     }
+    let mut configurations = Vec::new();
     // Every recipe of the line, an image's and the toolchain's, read by the
     // one reader in the one form of the recipe format.
     let mut recipes = line::recipes().expect("the line's recipes");
@@ -70,7 +84,20 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         if let atomos_recipe::source::Authentication::Tag(tag) = &recipe.source.authentication {
             assert!(line::tag(tag.file.as_str()).is_some(), "{}", tag.file);
         }
+        // A kernel's configuration is carried with the SHA-256 it pins.
+        if let atomos_recipe::system::Build::Kernel(kernel) = &recipe.build {
+            line::configuration(&data, recipe)
+                .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
+            configurations.push(kernel.configuration().file.to_string());
+        }
     }
+    configurations.sort();
+    configurations.dedup();
+    assert_eq!(
+        configurations,
+        listed(line::CONFIGURATIONS),
+        "data/configurations: each named by a recipe"
+    );
     assert!(line::key("nothing.asc").is_none() && line::tag("nothing.tag").is_none());
 }
 
@@ -187,6 +214,7 @@ fn key(recipe: &Recipe, line: &Line, environment: &[u8; 32], protocol: &[u8; 32]
         environment: &environment,
         compilers: &compilers,
         inputs: &inputs,
+        module_certificate: Some(&TEST_CERTIFICATE),
     };
     *recipe.keyed(line, &given).expect("keyed").key().digest()
 }
@@ -209,6 +237,7 @@ fn keys(recipe: &Recipe) -> ([u8; 32], Option<[u8; 32]>) {
         environment: &environment,
         compilers: &compilers,
         inputs: &inputs,
+        module_certificate: Some(&TEST_CERTIFICATE),
     };
     let keyed = recipe.keyed(&BASE, &given).expect("keyed");
     (
@@ -676,8 +705,8 @@ fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
     )
     .expect("a kernel recipe built by GCC");
     assert_eq!(
-        plan(&kernel, &BASE).steps[1].to_string(),
-        "run in /source: make CC=gcc olddefconfig"
+        plan(&kernel, &BASE).steps[2].to_string(),
+        "run in /source: make ARCH=x86_64 CC=gcc olddefconfig"
     );
 }
 
@@ -707,13 +736,28 @@ fn util_linux_as(kind: &str) -> String {
             }
         }
     }
-    text.replace("  autotools:\n", &format!("  {kind}:\n"))
+    let header = if kind == "kernel" {
+        format!(
+            "  kernel:\n    configuration:\n      file: a.config\n      sha256: {}\n      from: a\n",
+            "0".repeat(64)
+        )
+    } else {
+        format!("  {kind}:\n")
+    };
+    text.replace("  autotools:\n", &header)
 }
 
 /// Requirement: the kernel is built by its own configuration: no compile
-/// line of the profile, its switches written into `.config` (brief: "the
-/// kernel's own config" is an upstream constraint). Technique: example.
-/// Oracle: Kconfig's `.config` syntax.
+/// line of the profile, the configuration the line carries written first
+/// into `.config` and its switches after it, each as Kconfig spells it --
+/// a string quoted -- its C at the line's processor level by Kbuild's
+/// `KCFLAGS`, and its modules and image installed under the layout's
+/// prefix (brief kernelline: "Debian's config imported once as data and cut
+/// by fragments"; archreview-r30 item 2). Technique: example. Oracle:
+/// Kconfig's `.config` syntax (`scripts/kconfig/confdata.c:336-352` and
+/// `:538@v7.3.10`), Kbuild's `KCFLAGS` (`Makefile:1234`) and `MODLIB`
+/// (`Makefile:1331`), and its reproducible build's variables
+/// (`Documentation/kbuild/reproducible-builds.rst`).
 #[test]
 fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     let text = util_linux_as("kernel").replace(
@@ -723,8 +767,11 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     );
     let kernel = read("linux", &text).expect("a kernel recipe");
     let planned = plan(&kernel, &BASE);
-    // No compile line: its release's moment, as every recipe's, and
-    // pkg-config's directories, none as it has no input.
+    // No compile line: its release's moment, as every recipe's,
+    // pkg-config's directories, none as it has no input, the line's level
+    // by the variable Kbuild appends after the architecture's flags, and
+    // the release's moment and builder as Kbuild writes them into the
+    // kernel's version.
     assert_eq!(
         planned.environment,
         [
@@ -733,40 +780,76 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
                 kernel.released.seconds().to_string()
             ),
             ("PKG_CONFIG_LIBDIR".to_owned(), String::new()),
+            (
+                "KCFLAGS".to_owned(),
+                format!("-march={}", BASE.baseline.word())
+            ),
+            (
+                "KBUILD_BUILD_TIMESTAMP".to_owned(),
+                kernel.released.to_string()
+            ),
+            ("KBUILD_BUILD_USER".to_owned(), "atomos".to_owned()),
+            ("KBUILD_BUILD_HOST".to_owned(), "atomos".to_owned()),
         ]
     );
-    let Step::Write { path, lines } = &planned.steps[0] else {
-        panic!("the configuration first: {:?}", planned.steps[0]);
+    // After the module certificate is laid (its own test, below).
+    let steps = &planned.steps[1..];
+    let Step::Configure { path, lines, .. } = &steps[0] else {
+        panic!("the configuration first: {:?}", steps[0]);
     };
     assert_eq!(path, "/source/.config");
     assert!(
-        planned.steps[0]
-            .to_string()
-            .starts_with("write /source/.config:\n    CONFIG_LSM=landlock"),
+        steps[0].to_string().starts_with(&format!(
+            "write /source/.config: the line's configuration a.config (sha256 {}), then:\n    \
+             CONFIG_LSM=\"landlock",
+            "0".repeat(64)
+        )),
         "{}",
-        planned.steps[0]
+        steps[0]
     );
-    assert_eq!(lines[0], "CONFIG_LSM=landlock,lockdown,yama,apparmor,bpf");
+    assert_eq!(
+        lines[0],
+        "CONFIG_LSM=\"landlock,lockdown,yama,apparmor,bpf\""
+    );
     assert_eq!(lines[1], "CONFIG_libuuid=y");
     assert!(lines.contains(&"# CONFIG_nls is not set".to_owned()));
     assert!(!planned.steps.contains(&Step::SeparateDebug));
     // Its configuration after its own defaults is held to its switches
     // before it builds: the record merge_config.sh's strict mode reads.
-    // Its make lines name Clang's whole toolchain, LLVM=1, which its
-    // Makefile takes where the environment's CC would not reach.
+    // Its make lines name the architecture and Clang's whole toolchain,
+    // LLVM=1, which its Makefile takes where the environment's CC would
+    // not reach.
     assert_eq!(
-        planned.steps[1].to_string(),
-        "run in /source: make LLVM=1 olddefconfig"
+        steps[1].to_string(),
+        "run in /source: make ARCH=x86_64 LLVM=1 olddefconfig"
     );
-    assert_eq!(planned.steps[3].to_string(), "run in /source: make LLVM=1");
     assert!(
-        planned.steps[2].to_string().starts_with(
+        steps[2].to_string().starts_with(
             "hold /source/.config, the kernel's .config, to the switches asked, and keep what \
-             it took as /effective/switches:\n    CONFIG_LSM=landlock,lockdown,yama,apparmor,bpf\n    \
-             CONFIG_libuuid=y\n"
+             it took as /effective/switches:\n    \
+             CONFIG_LSM=\"landlock,lockdown,yama,apparmor,bpf\"\n    CONFIG_libuuid=y\n"
         ),
         "{}",
-        planned.steps[2]
+        steps[2]
+    );
+    assert_eq!(
+        steps[3].to_string(),
+        "run in /source: make ARCH=x86_64 LLVM=1"
+    );
+    // Its modules under the layout's prefix, their debug information
+    // stripped, and its image beside them, where kernel-install looks.
+    assert_eq!(
+        steps[4].to_string(),
+        "run in /source: make ARCH=x86_64 LLVM=1 modules_install \
+         INSTALL_MOD_PATH=/destination/usr INSTALL_MOD_STRIP=1"
+    );
+    assert_eq!(
+        steps[5].to_string(),
+        format!(
+            "install /source/arch/x86/boot/bzImage as \
+             /destination/usr/lib/modules/{}/vmlinuz 0644",
+            kernel.version
+        )
     );
     // Its effective switches are a field of the plan, its record typed.
     assert_eq!(
@@ -788,6 +871,90 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
         format!("{text}profile:\n  departures:\n    - remove: -g\n      measurement: 1\n");
     let refused = read("linux", &departed).expect_err("a kernel's departure");
     assert!(atomos_error::said(&refused).contains("its own configuration"));
+}
+
+/// Requirement: a kernel's build trusts the certificate its modules are
+/// signed for by its trusted keys, laid in its tree before anything is
+/// configured, and makes no key of its own -- the kernel's reproducible
+/// signing (the review of kernelline, finding 1, and the coordinator's
+/// ruling on it: the release's ephemeral module certificate in
+/// `SYSTEM_TRUSTED_KEYS`, only `MODULE_SIG_KEY` empty). Technique:
+/// example, the line's own kernel recipe. Oracle:
+/// `Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.10`: "Set the
+/// `CONFIG_SYSTEM_TRUSTED_KEYS` symbol to include the signing key's
+/// certificate, set `CONFIG_MODULE_SIG_KEY` to an empty string, and
+/// disable `CONFIG_MODULE_SIG_ALL`".
+#[test]
+fn a_kernel_trusts_the_module_certificate_its_key_was_given() {
+    let linux = recipe("linux");
+    let planned = plan(&linux, &BASE);
+    assert_eq!(
+        planned.steps[0],
+        Step::Certificate {
+            path: format!("/source/{}", atomos_recipe::plan::MODULE_CERTIFICATE)
+        }
+    );
+    assert_eq!(
+        planned.steps[0].to_string(),
+        "lay the module certificate the key was given as \
+         /source/certs/atomos-release-modules.pem"
+    );
+    let Step::Configure { lines, .. } = &planned.steps[1] else {
+        panic!("the configuration next: {:?}", planned.steps[1]);
+    };
+    for line in [
+        format!(
+            "CONFIG_SYSTEM_TRUSTED_KEYS=\"{}\"",
+            atomos_recipe::plan::MODULE_CERTIFICATE
+        ),
+        "CONFIG_MODULE_SIG_KEY=\"\"".to_owned(),
+        "# CONFIG_MODULE_SIG_ALL is not set".to_owned(),
+    ] {
+        assert!(lines.contains(&line), "{line}");
+    }
+}
+
+/// Requirement: the modules only the tests load are built in the one tree
+/// and moved apart after the install, and the tree's indexes are made
+/// again without them, so that what an image lays names no module it does
+/// not hold (the review of kernelline, finding 2, and the coordinator's
+/// ruling on it; roadmap M24.16); a kernel without such modules has no
+/// such steps (the example kernel of the test above). Technique: example,
+/// the line's own kernel recipe. Oracle: `scripts/depmod.sh@v7.3.10`, the
+/// `depmod` line `modules_install` itself runs (`-ae -F System.map -b
+/// <INSTALL_MOD_PATH> <release>`), and depmod(8): `-b` names the root the
+/// tree is below.
+#[test]
+fn a_kernel_s_test_modules_are_moved_apart_and_the_indexes_made_again() {
+    let linux = recipe("linux");
+    let planned = plan(&linux, &BASE);
+    let said: Vec<String> = planned.steps.iter().map(ToString::to_string).collect();
+    let install = said
+        .iter()
+        .position(|step| step.contains(" modules_install "))
+        .expect("the modules' install");
+    let tree = "/destination/usr/lib/modules/7.3.10";
+    let apart = "/destination/usr/lib/kernel-test-modules/7.3.10/kernel";
+    assert_eq!(
+        said[install + 1..install + 5],
+        [
+            format!("run in {tree}: mkdir -p {apart}/drivers/gpu/drm {apart}/drivers/usb"),
+            format!("run in {tree}: mv kernel/drivers/gpu/drm/vkms {apart}/drivers/gpu/drm/vkms"),
+            format!("run in {tree}: mv kernel/drivers/usb/gadget {apart}/drivers/usb/gadget"),
+            "run in /source: depmod -ae -F System.map -b /destination/usr 7.3.10".to_owned(),
+        ]
+    );
+    assert!(said[install + 5].starts_with("install /source/arch/x86/boot/bzImage"));
+    // The place apart is no output of any image's, and neither is the
+    // build's module order, which still names them.
+    let left_out: Vec<String> = linux
+        .outputs
+        .left_out
+        .iter()
+        .map(|left| left.path.to_string())
+        .collect();
+    assert!(left_out.contains(&format!("/usr/lib/{}", atomos_recipe::plan::TEST_MODULES)));
+    assert!(left_out.contains(&"/usr/lib/modules/7.3.10/modules.order".to_owned()));
 }
 
 /// Requirement: meson and `CMake` build apart from their source, in
@@ -909,7 +1076,9 @@ fn refused_at(refused: &Refused, says: &str) -> u64 {
         Refused::Misnamed { .. }
         | Refused::Toolchain(_)
         | Refused::Unlined(_)
-        | Refused::Cyclic(_) => 0,
+        | Refused::Cyclic(_)
+        | Refused::Configuration { .. }
+        | Refused::ConfigurationUnread { .. } => 0,
     }
 }
 
@@ -1912,6 +2081,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libseccomp".to_owned(), 1_795_206_333),
             ("libtirpc".to_owned(), 1_789_309_279),
             ("libxcrypt".to_owned(), 1_762_795_951),
+            ("linux".to_owned(), 1_797_684_761),
             ("lz4".to_owned(), 1_794_289_748),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),

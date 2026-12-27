@@ -19,6 +19,7 @@
 //! | `description` | the digest of the environment's description: what a probe inside the sandbox reads of it |
 //! | `compiler <name>` | the identity of each compiler laid for it: its C and C++ compiler, and Rust for a cargo build |
 //! | `input <recipe>` | per input, how it is used, and of a `link` input its interface digest, of a `run` input its output digest ([`crate::input`]) |
+//! | `module certificate` | of a kernel's build, the certificate its modules are checked against: who issued it and its SHA-256 ([`ModuleCertificate`]) |
 //!
 //! Never in it: what a citation, a reason, the watch or the release's
 //! licence say, a module's epoch, the host, the time, the place of a
@@ -91,6 +92,42 @@ pub struct Compilers {
     pub rust: Digest,
 }
 
+/// The certificate a kernel's build trusts its modules by: built into its
+/// trusted keys (`CONFIG_SYSTEM_TRUSTED_KEYS`), as the kernel's own
+/// reproducible signing has it (`Documentation/kbuild/reproducible-builds.rst`
+/// of Linux 7.3), laid where the plan says
+/// ([`crate::plan::MODULE_CERTIFICATE`]). A file by its SHA-256: the
+/// release's own, issued by its signer before the build (roadmap M24.11),
+/// whose key signs the modules once the build passed its tests (roadmap
+/// M24.14) -- or, in a test, one said to be a test's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModuleCertificate {
+    /// Who issued it.
+    pub issued: Issued,
+    /// The SHA-256 of the certificate's file, in PEM.
+    pub sha256: Digest,
+}
+
+/// Who issued a [`ModuleCertificate`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Issued {
+    /// The release's signer, for this release alone.
+    Release,
+    /// A test, for itself: trusted by no product kernel.
+    Test,
+}
+
+impl Issued {
+    /// The word a key holds of it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Release => "release",
+            Self::Test => "test",
+        }
+    }
+}
+
 /// What a recipe's key is made of besides the recipe and its line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Given<'a> {
@@ -103,6 +140,9 @@ pub struct Given<'a> {
     /// The artefact of each input, by its recipe's name: exactly the
     /// recipe's inputs.
     pub inputs: &'a BTreeMap<String, Digests>,
+    /// The certificate a kernel's build trusts its modules by; read by a
+    /// kernel's build alone, as Rust is by a cargo build's.
+    pub module_certificate: Option<&'a ModuleCertificate>,
 }
 
 /// Why a recipe cannot be keyed with what it is given.
@@ -126,6 +166,15 @@ pub enum Unkeyed {
         recipe: String,
         /// The artefact's recipe.
         input: String,
+    },
+    /// A kernel's build given no certificate to trust its modules by.
+    #[error(
+        "{recipe}: a kernel is built trusting the certificate its modules are signed for, and \
+         none is given: the release's signer issues it before the build (roadmap M24.11)"
+    )]
+    Uncertified {
+        /// The recipe.
+        recipe: String,
     },
 }
 
@@ -388,6 +437,17 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
     ];
     for (compiler, identity) in &laid {
         parts.push(part(&format!("compiler {compiler}"), &[identity]));
+    }
+    if let Build::Kernel(_) = &recipe.build {
+        let certificate = given
+            .module_certificate
+            .ok_or_else(|| Unkeyed::Uncertified {
+                recipe: name.to_owned(),
+            })?;
+        parts.push(part(
+            "module certificate",
+            &[certificate.issued.word().as_bytes(), &certificate.sha256],
+        ));
     }
     let mut places = Vec::new();
     let mut outputs = Vec::new();
