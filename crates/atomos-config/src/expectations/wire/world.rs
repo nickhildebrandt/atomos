@@ -9,6 +9,7 @@ use atomos_test_world::Kind;
 
 use super::{Error, line};
 use crate::schema::Config;
+use crate::schema::secret_floor::SecretField;
 
 /// What a world section says that a test stands in for: the providers the
 /// image dials and how its vault opens -- read back by `atomos test`, which
@@ -253,6 +254,11 @@ pub struct Radio {
     pub ssid: String,
     /// The vault entry the passphrase is in.
     pub entry: String,
+    /// Where the configuration refers to the passphrase, as a refusal of it
+    /// names the place ([`crate::schema::Config::place_of`]), read by
+    /// `Origin`'s one reader: `atomos.project.yaml:
+    /// networks.wifi.passphrase:9:19`.
+    pub place: crate::expectations::Origin,
 }
 
 /// A network of the machine's own that `WireGuard` makes: what a device of
@@ -377,7 +383,8 @@ fn metered_read(line: usize, word: &str) -> Result<bool, Error> {
 /// # Errors
 ///
 /// [`Error`] for a line of no kind there is, or with another number of
-/// fields than its kind has, a field that is not what its kind says, or a
+/// fields than its kind has, a field that is not what its kind says -- a
+/// radio's place that is no origin among them ([`Error::Unplaced`]) -- or a
 /// vault that opens in no way a test can hand it.
 pub fn world_read(text: &str) -> Result<World, Error> {
     let mut read = World::default();
@@ -437,12 +444,9 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     entry: entry.clone(),
                 });
             }
-            (Kind::Radio, [network, ssid, entry]) => {
-                read.radios.push(Radio {
-                    network: network.clone(),
-                    ssid: ssid.clone(),
-                    entry: entry.clone(),
-                });
+            (Kind::Radio, [network, ssid, entry, place]) => {
+                read.radios
+                    .push(radio_read(index + 1, [network, ssid, entry, place])?);
             }
             (Kind::Gateway, [network, address]) => {
                 read.gateways.push((network.clone(), address.clone()));
@@ -516,6 +520,21 @@ fn tunnel_read(
         })?,
         aside: (aside != "-").then(|| aside.clone()),
         profile: (profile != "-").then(|| profile.clone()),
+    })
+}
+
+/// A `radio` line of the world, the `line`th, read: its place an origin
+/// as `Origin`'s one reader reads it.
+fn radio_read(line: usize, [network, ssid, entry, place]: [&String; 4]) -> Result<Radio, Error> {
+    Ok(Radio {
+        network: network.clone(),
+        ssid: ssid.clone(),
+        entry: entry.clone(),
+        place: place.parse().map_err(|why| Error::Unplaced {
+            line,
+            said: place.clone(),
+            why,
+        })?,
     })
 }
 
@@ -699,7 +718,7 @@ pub fn world(config: &Config) -> String {
         }
     }
     for network in &config.networks {
-        in_front(&mut out, network);
+        in_front(&mut out, config, network);
     }
     for server in crate::schema::time::reached(config).unwrap_or_default() {
         world_line(&mut out, Kind::Clock, &[server]);
@@ -990,7 +1009,7 @@ fn fed_read(line: usize, word: &str, entry: &str, collection: &str) -> Result<Fe
 /// address leaves through, the provider it dials, or the access point of the
 /// WLAN it joins -- each with the vault entry the secret is in, never the
 /// secret.
-fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
+fn in_front(out: &mut String, config: &Config, network: &crate::schema::networks::Network) {
     let name = network.name.value.as_str();
     // The provider's router beside a fixed public address (Q-275), which the
     // world stands as on the network.
@@ -1005,10 +1024,19 @@ fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
         );
     }
     if let Some(wifi) = &network.wifi {
+        let place = config.place_of(
+            SecretField::WifiPassphrase,
+            crate::schema::at(&wifi.passphrase),
+        );
         world_line(
             out,
             Kind::Radio,
-            &[name, &wifi.ssid.value, wifi.passphrase.value.entry()],
+            &[
+                name,
+                &wifi.ssid.value,
+                wifi.passphrase.value.entry(),
+                &place.to_string(),
+            ],
         );
     }
 }
