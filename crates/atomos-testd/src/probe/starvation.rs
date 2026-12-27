@@ -302,12 +302,11 @@ const INTO_THE_FLOOD: Duration = Duration::from_secs(1);
 /// a [`Runner`] that may be shared between threads.
 pub(super) type SharedRunner<'a> = &'a (dyn Fn(&[&str]) -> Result<String, String> + Sync);
 
-/// A hardware address of the new client's, drawn from the source of
-/// randomness at `randomness`.
-fn new_client(randomness: &std::path::Path) -> Result<String, String> {
+/// A hardware address of the new client's, drawn from `randomness`.
+fn new_client(mut randomness: impl Read) -> Result<String, String> {
     let mut drawn = [0_u8; 2];
-    std::fs::File::open(randomness)
-        .and_then(|mut source| source.read_exact(&mut drawn))
+    randomness
+        .read_exact(&mut drawn)
         .map_err(|error| atomos_error::said(&error))?;
     Ok(format!("02:00:00:a7:{:02x}:{:02x}", drawn[0], drawn[1]))
 }
@@ -377,13 +376,13 @@ impl Prober {
     /// known to the program ([`Prober::known`]), then a flood there sent as
     /// `flood` says, its card's own discovery first, the client asking again
     /// a second into it, and a new client asking after it -- asked by
-    /// `runner`, waited by `wait`, the new client's address drawn from the
-    /// source of randomness at `randomness`.
+    /// `runner`, waited by `wait`, the new client's address drawn from
+    /// `randomness`.
     pub(super) fn flood_withstood(
         &self,
         (network, flood): (&str, Flood),
         (runner, wait): (SharedRunner<'_>, &dyn Fn(Duration)),
-        randomness: &std::path::Path,
+        randomness: impl Read,
     ) -> Answer {
         let (side, program) = match self.flooding(network) {
             Ok(flooding) => flooding,
@@ -478,8 +477,12 @@ pub(crate) fn flood_discoveries(
         return ExitCode::FAILURE;
     };
     let came = open().and_then(|socket| {
-        let randomness = std::fs::File::open("/dev/urandom")?;
-        flooded(&socket, randomness, (starvation, flood), now)
+        flooded(
+            &socket,
+            atomos_syscall_process::random::Source,
+            (starvation, flood),
+            now,
+        )
     });
     match came {
         Ok(starved) => {
@@ -650,8 +653,11 @@ mod tests {
     use crate::answer::Answer;
     use crate::ingress::frames::{Answered, discovery, sent_from, tagged};
 
-    /// A source of randomness that is not there.
-    const NOWHERE_AT: &str = "/nonexistent/random";
+    /// A source of randomness that holds nothing.
+    const SPENT: &[u8] = &[];
+
+    /// The randomness a new client's address is drawn from.
+    const DRAWN: &[u8] = &[0x5a, 0x5a];
 
     /// A prober standing on `lan` as `stand`.
     fn prober(stand: Stand) -> super::super::Prober {
@@ -698,13 +704,8 @@ mod tests {
         let runner = answering("50000 64 30 12000\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
-        let drawn = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
-        let answer = prober(Stand::Client).flood_withstood(
-            ("lan", Flood::MadeUp),
-            (&runner, &wait),
-            drawn.path(),
-        );
+        let answer =
+            prober(Stand::Client).flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), DRAWN);
         assert_eq!(
             answer,
             Answer::Measured(
@@ -748,8 +749,6 @@ mod tests {
         let runner = answering("50000 64 30 12000\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
-        let drawn = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
         let prober = prober(Stand::Client);
         prober.made_known_on("lan", (&runner, &wait));
         assert_eq!(*waited.lock().expect("the list"), [KNOWN_WITHIN]);
@@ -761,8 +760,7 @@ mod tests {
         // the flood (stage 3 at c4329a0a: twelve seconds of each of five).
         let flooded = |waited_for: &[Duration]| {
             waited.lock().expect("the list").clear();
-            let answer =
-                prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), drawn.path());
+            let answer = prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), DRAWN);
             assert!(matches!(answer, Answer::Measured(_)), "{answer:?}");
             assert_eq!(*waited.lock().expect("the list"), waited_for);
         };
@@ -783,8 +781,7 @@ mod tests {
             }
         };
         waited.lock().expect("the list").clear();
-        let answer =
-            prober.flood_withstood(("lan", Flood::MadeUp), (&elsewhere, &wait), drawn.path());
+        let answer = prober.flood_withstood(("lan", Flood::MadeUp), (&elsewhere, &wait), DRAWN);
         assert!(matches!(answer, Answer::Measured(_)), "{answer:?}");
         assert_eq!(
             *waited.lock().expect("the list"),
@@ -814,9 +811,7 @@ mod tests {
         assert!(waited.lock().expect("the list").is_empty());
         let asked = std::sync::Mutex::new(Vec::new());
         let runner = answering("50000 64 30 12000\n", &asked);
-        let drawn = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(drawn.path(), [0x5a, 0x5a]).expect("its bytes");
-        prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), drawn.path());
+        prober.flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), DRAWN);
         assert_eq!(
             *waited.lock().expect("the list"),
             [KNOWN_WITHIN, INTO_THE_FLOOD]
@@ -834,11 +829,7 @@ mod tests {
         };
         let wait = |_: Duration| {};
         assert_eq!(
-            prober(Stand::Client).flood_withstood(
-                ("lan", Flood::MadeUp),
-                (&runner, &wait),
-                std::path::Path::new(NOWHERE_AT)
-            ),
+            prober(Stand::Client).flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), SPENT),
             Answer::Failed("not asked: no client was leased before the flood: no lease".to_owned())
         );
     }
@@ -848,18 +839,14 @@ mod tests {
         let runner = |_: &[&str]| -> Result<String, String> { Err("ran".to_owned()) };
         let wait = |_: Duration| {};
         assert_eq!(
-            prober(Stand::Client).flood_withstood(
-                ("wan", Flood::MadeUp),
-                (&runner, &wait),
-                std::path::Path::new(NOWHERE_AT)
-            ),
+            prober(Stand::Client).flood_withstood(("wan", Flood::MadeUp), (&runner, &wait), SPENT),
             Answer::Failed("not asked: no wire is on wan".to_owned())
         );
         assert_eq!(
             prober(Stand::Not("no card")).flood_withstood(
                 ("lan", Flood::MadeUp),
                 (&runner, &wait),
-                std::path::Path::new(NOWHERE_AT)
+                SPENT
             ),
             Answer::Failed("not asked: lan: no card".to_owned())
         );
@@ -890,12 +877,12 @@ mod tests {
         assert_eq!(offered(Flood::SpoofedSource, Duration::from_secs(50)), 34);
         assert_eq!(bound(Flood::MadeUp, Duration::from_secs(1)), 15);
         assert_eq!(bound(Flood::MadeUp, Duration::ZERO), 13);
-        let drawn = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(drawn.path(), [1, 1, 1]).expect("its bytes");
-        assert_eq!(new_client(drawn.path()), Ok("02:00:00:a7:01:01".to_owned()));
-        std::fs::write(drawn.path(), [1]).expect("too few bytes");
-        assert!(new_client(drawn.path()).is_err());
-        assert!(new_client(std::path::Path::new(NOWHERE_AT)).is_err());
+        assert_eq!(
+            new_client(&[1, 1, 1][..]),
+            Ok("02:00:00:a7:01:01".to_owned())
+        );
+        assert!(new_client(&[1][..]).is_err());
+        assert!(new_client(SPENT).is_err());
     }
 
     #[test]
