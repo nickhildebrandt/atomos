@@ -105,6 +105,24 @@ another project. And the manifest names the machine, so the machine's
 writer refuses a version built for another one, whatever address it came
 to.
 
+### A server of a cluster keeps its quorum
+
+A server of a site's [cluster](workloads.md) starts again into a version
+only once it has taken the cluster's one turn and found the other voters of
+the cluster's etcd keeping the quorum without it. Two administrators who
+publish to two servers at the same moment never take both turns: exactly
+one takes it. The machine waits for that for one start of k3s, four
+minutes, and says that it waits. Where the quorum is not kept within that
+time, the machine stays on the version it runs; the new one is written and
+taken at the next publication, and the publication fails with the
+machine's counts -- how many of how many voters answered -- and what to
+do: bring the missing servers back, then publish again, or force it with
+`--risk-quorum`, which says what is lost. Once the machine runs the
+version, marked good, the next hop is pushed, and the command ends so that
+the next server may be published to, only once the machine says it is
+back in its cluster with the quorum whole. It is asked for a quarter of an
+hour at most, then said with how it stood last.
+
 ### The versions kept
 
 Every version you publish is kept beside the machine's keys, in

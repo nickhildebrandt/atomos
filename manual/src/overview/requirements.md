@@ -86,8 +86,13 @@ the build's sandbox gives the files their owners inside a user namespace.
 
 The first build that installs packages needs what the sandbox runs in:
 
-- A kernel that lets an ordinary user make a user namespace and mount an
-  overlay in it, which is Linux 5.11 or newer.
+- A kernel that lets an ordinary user make a user namespace, and Linux 6.6
+  or newer, whose tmpfs keeps the attributes that the overlay in the
+  namespace marks its upper layer with.
+- Memory and swap that together hold at least the largest room a step of
+  the build may write -- 128 MiB beside what its packages unpack to, for a
+  step that installs packages, and 4 GiB for OpenZFS -- with that much free
+  as each step runs, under the control group's `memory.max`.
 - `newuidmap` and `newgidmap`: Debian's and Ubuntu's package `uidmap`, or
   Fedora's `shadow-utils`.
 - A range of at least 65,536 subordinate user and group IDs for the person
@@ -104,8 +109,8 @@ can still take every step from the build cache, and a build that would run
 a package's programs is refused, saying why.
 
 A recipe's own sandbox -- the one OpenZFS's module or the XDP program is
-compiled in -- needs none of the three: it maps the person who builds
-alone, and runs under `no_new_privs` too. The toolchain it compiles with is
+compiled in -- needs neither `newuidmap` nor a range of subordinate IDs:
+it maps the person who builds alone, and runs under `no_new_privs` too. The toolchain it compiles with is
 still laid from Debian's packages, in the package steps' sandbox, until
 atomos's own base replaces them: under `no_new_privs`, such a step builds
 from the build cache, and one the cache does not hold is refused as a
@@ -188,15 +193,22 @@ atomos is installed without a package is not decided yet.
 atomos is not supported on other distributions, but the requirements were
 tested on several of them. Debian from 12, Ubuntu from 22.04, Fedora, Arch
 and RHEL with its rebuilds from 9 let every user make a user namespace as
-they come, and have the kernel the sandbox needs. SELinux's default policy
-lets an unconfined user make one, which is also why rootless Podman works
-there. RHEL 8's kernel, Linux 4.18, is too old, and a build there is
-refused by name. Ubuntu 24.04 with the restriction on and the profile
-installed, and Fedora 43 with SELinux enforcing, passed the sandbox's tests
-and a build that installs packages, with no AppArmor or SELinux denial.
+they come. SELinux's default policy lets an unconfined user make one, which
+is also why rootless Podman works there. The sandbox needs Linux 6.6 or
+newer, since the programs' upper layer is a tmpfs: Debian 13 (Linux 6.12)
+and Ubuntu 24.04 (Linux 6.8) have it; Debian 12 (Linux 6.1), Ubuntu 22.04
+(Linux 5.15) and RHEL 9 (Linux 5.14) do not, and a build there is refused
+by name, as on RHEL 8 (Linux 4.18). Ubuntu 24.04 with the restriction on
+and the profile installed, and Fedora 43 with SELinux enforcing, passed the
+sandbox's tests and a build that installs packages, with no AppArmor or
+SELinux denial.
 
-What can stand in the way is named before a build starts, with the setting
-that does it:
+Before a build's first package step, atomos sets the sandbox up once, with
+every step a run takes. Where one fails, it names the step, what the kernel
+answered and what on this computer is known to answer so. `atomos doctor
+--for build` does the same at any time, as [How a machine is
+installed](../concepts/how-a-machine-is-installed.md#what-atomos-doctor-checks)
+explains. What can stand in the way, with the setting that does it:
 
 | What | Where | What the build says |
 | --- | --- | --- |
@@ -204,9 +216,12 @@ that does it:
 | AppArmor's restriction | Ubuntu from 23.10, and so every long-term release from 24.04 | The profiles the preceding section names |
 | No `newuidmap`, or no range in `/etc/subuid` | Minimal installations, and accounts made before the distribution gave ranges | The package to install, or the `usermod` command the preceding section names; for a package step only |
 | `no_new_privs` | Agents' sessions, and containers run with `no-new-privileges` | The setting, and that cached steps still build |
+| Linux older than 6.6 | Debian 12, Ubuntu 22.04, RHEL 9 | The release, and the version the sandbox needs |
+| Memory and swap together less than the largest room a step may write | Small machines, and machines without swap | The room, why it is that large, and the memory and swap there are |
+| A cache on tmpfs before Linux 6.6, on OpenZFS before 2.2, on XFS made with `ftype=0`, or on an overlay | Small or old machines, and containers' roots | The file system, and where to keep the cache instead |
 
-What can only be seen when it happens is named where a user namespace is
-refused:
+Where a user namespace or a mount in it is refused, the causes known to
+refuse it are named, the likeliest first:
 
 - A container whose seccomp profile refuses user namespaces, as Docker's
   default profile does and Podman's does not.
@@ -214,5 +229,9 @@ refused:
   says so.
 - An AppArmor profile that atomos runs under and that does not allow
   `userns`.
-- A `newuidmap` that refuses the range, because `/etc/subuid` names
-  another user's range.
+- Where no security module explains it, a seccomp filter, such as a
+  systemd unit's `SystemCallFilter=`.
+
+`newuidmap`'s verdict on the range is the one that counts: where it refuses
+the range, because `/etc/subuid` names another user's range or none, what
+the files list is said beside it.
