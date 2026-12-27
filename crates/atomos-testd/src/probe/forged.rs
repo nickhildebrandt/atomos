@@ -965,14 +965,13 @@ pub(crate) fn flood_syns(
     };
     let came = sending().and_then(|sender| {
         let (receiver, speaking) = (receiving()?, receiving()?);
-        let randomness = std::fs::File::open("/dev/urandom")?;
         let own = SocketAddrV4::new(own, source_port(SystemTime::now()));
         let filter = Filter::new(&speaking_filter(own)).map_err(std::io::Error::other)?;
         socket_filter::attach_and_lock(&speaking, &filter)?;
         flooded_from(
             (sender, receiver, speaking),
             (own, machine),
-            randomness,
+            atomos_syscall_process::random::Source,
             flood,
         )
     });

@@ -122,10 +122,10 @@ impl TimerSetup {
         )
     }
 
-    /// The timer the fields describe, stopped, without a name.
+    /// The timer of `id` the fields describe, stopped, without a name.
     #[must_use]
-    pub fn timer(&self) -> Timer {
-        Timer::new(self.duration(), String::new())
+    pub fn timer(&self, id: String) -> Timer {
+        Timer::new(id, self.duration(), String::new())
     }
 
     /// Calls `then` with the duration whenever it changes.
