@@ -8,7 +8,8 @@
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
-use atomos_bus::broker::{Limits, Monitoring, Options, Ownership, Unlisted};
+use atomos_bus::broker::{Limits, Monitoring, Options, Scope};
+use atomos_bus::policy::Policy;
 use atomos_dbus::authentication::Guid;
 use atomos_testkit::timeout::Timeout;
 
@@ -26,10 +27,7 @@ pub(crate) fn options(monitoring: Monitoring) -> Options {
         guid: GUID,
         machine_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
         monitoring,
-        ownership: Ownership {
-            unlisted: Unlisted::Permitted,
-            grants: std::collections::BTreeMap::new(),
-        },
+        policy: Policy::of(Scope::Session),
         limits: Limits::default(),
         own_uid: atomos_syscall::process::getuid().as_raw(),
         own_pid: std::process::id(),

@@ -8,9 +8,13 @@
 //! 1. **Its socket from systemd.** The bus's listening socket is handed
 //!    by systemd's protocol ([`listening`]), exactly one.
 //! 2. **The bus compiled.** A GUID drawn at random, the machine's ID read
-//!    (`machine-id(5)`), and the bus's options compiled for its scope by
-//!    the one constructor (`Options::of`), monitored by anybody on a test
-//!    image's buses (`--monitored`, the coordinator's P2).
+//!    (`machine-id(5)`), the bus's policy compiled from the machine's files
+//!    by the one compiler ([`crate::policy::compile`]), and the bus's
+//!    options made for its scope by the one constructor (`Options::of`),
+//!    monitored by anybody on a test image's buses (`--monitored`, the
+//!    coordinator's P2). A policy that does not compile stops the launcher
+//!    before the broker starts ([`POLICY_REFUSED`]), naming the file, the
+//!    line and why; what the compiler set aside is said.
 //! 3. **The broker started**, from [`BROKER`] by `pidfd_spawn(3)` with its
 //!    end of the controller at descriptor 3 and the journal's stream as its
 //!    standard error, and nothing else (`atomos_confinement::launch`), and
@@ -19,15 +23,18 @@
 //!    ([`Report::Connected`]): its process's unit read through
 //!    `atomos-peer` ([`identity::judged`]), the verdict handed back.
 //! 5. **The policy compiled again** on `SIGHUP` and on a `ReloadConfig`
-//!    ([`Report::ReloadAsked`]), and handed over ([`Command::Configure`]).
+//!    ([`Report::ReloadAsked`]), and handed over ([`Command::Configure`]);
+//!    where it does not compile, the bus keeps the one it has and is told
+//!    why ([`Command::Unconfigured`]), as `dbus-daemon` keeps its
+//!    configuration over a reload that fails.
 //! 6. **One life.** The launcher ends once the broker has, with
 //!    [`BROKER_ENDED`], for its unit to be started again; `SIGTERM` and
 //!    `SIGINT` end the broker and then the launcher, with nought. The
 //!    broker ends with the launcher: the thread that started it ends it
 //!    by `SIGKILL`, and its controller closes.
 //!
-//! It holds no capability and needs none: it reads the machine's ID, its
-//! own `fdinfo`, and `/proc/<pid>/cgroup` of each connection's process --
+//! It holds no capability and needs none: it reads the machine's ID, the
+//! bus's policy and the accounts it names, its own `fdinfo`, and `/proc/<pid>/cgroup` of each connection's process --
 //! any user's, so that the machine's processes must be visible to it. A
 //! unit's `ProtectProc=invisible` (a `/proc` mounted `hidepid=`) hides
 //! every other user's, and every connection of another user would be
@@ -60,8 +67,9 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
 use crate::broker::{Instance, Options, Scope};
-use crate::controller::{Command, Policy, Report};
+use crate::controller::{Command, Configuration, Report};
 use crate::identity;
+use crate::policy::{self, Accounts, SetAside, Tree};
 use crate::program::{CONTROLLER, PATIENCE, say};
 
 /// Where an image installs the broker's program: the one table's word, a
@@ -86,6 +94,13 @@ pub const UNSTARTED: u8 = 69;
 /// The status the launcher ends with where the machine's processes are
 /// hidden from it: `EX_CONFIG` of sysexits(3), its unit being wrong.
 pub const HIDDEN: u8 = 78;
+
+/// The status the launcher ends with where the bus's policy does not
+/// compile when it starts: `EX_CONFIG`, the machine's files being wrong.
+pub const POLICY_REFUSED: u8 = 78;
+
+/// Where the machine's files are read from: its root.
+pub const MACHINE: &str = "/";
 
 /// Where the machine's processes are read.
 pub const PROCESSES: &str = "/proc";
@@ -122,6 +137,9 @@ pub enum Error {
     /// The controller's socket pair could not be made.
     #[error("its controller could not be made")]
     Pair(#[source] Errno),
+    /// The bus's policy does not compile.
+    #[error("its policy does not compile")]
+    Policy(#[source] policy::Error),
     /// The broker's program could not be started.
     #[error("its broker could not be started")]
     Broker(#[source] atomos_confinement::launch::Error),
@@ -168,15 +186,31 @@ impl Launch {
             .ok_or(Error::Usage)
     }
 
-    /// The bus's options for `instance`, compiled.
-    #[must_use]
-    pub fn compiled(self, instance: Instance) -> Options {
-        let options = Options::of(self.scope, instance);
-        if self.monitored {
+    /// The bus's options for `instance`, its policy compiled from the
+    /// files of the machine whose root is `machine`; and what the compiler
+    /// set aside.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Policy`] where the policy does not compile.
+    pub fn compiled(
+        self,
+        instance: Instance,
+        machine: &Path,
+    ) -> Result<(Options, Vec<SetAside>), Error> {
+        let files = Tree {
+            root: machine.to_owned(),
+        };
+        let compiled = Accounts::read(&files)
+            .and_then(|accounts| policy::compile(self.scope, &files, &accounts))
+            .map_err(Error::Policy)?;
+        let options = Options::of(self.scope, instance, compiled.policy);
+        let options = if self.monitored {
             options.monitored()
         } else {
             options
-        }
+        };
+        Ok((options, compiled.set_aside))
     }
 }
 
@@ -194,13 +228,14 @@ pub fn machine_id(text: &str) -> Option<String> {
 }
 
 /// The launcher's program: its arguments and the socket systemd handed it
-/// read from the process, the broker at `broker` started and supervised,
-/// its journal on standard error. The status it ends with.
+/// read from the process, the broker at `broker` started and supervised on
+/// the machine whose root is `machine` -- [`MACHINE`], or a test's
+/// directory -- its journal on standard error. The status it ends with.
 #[expect(
     clippy::disallowed_methods,
     reason = "its journal lines go to standard error, which the unit that runs it reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
 )]
-pub fn main(broker: &Path) -> ExitCode {
+pub fn main(broker: &Path, machine: &Path) -> ExitCode {
     let mut journal = std::io::stderr();
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
     let launch = match Launch::read(&arguments) {
@@ -226,13 +261,7 @@ pub fn main(broker: &Path) -> ExitCode {
             .ok_or(Error::Listening(listening::Error::Unhanded))
     });
     match handed {
-        Ok(listener) => ExitCode::from(run(
-            launch,
-            listener,
-            broker,
-            Path::new(PROCESSES),
-            &mut journal,
-        )),
+        Ok(listener) => ExitCode::from(run(launch, listener, broker, machine, &mut journal)),
         Err(why) => {
             say(&mut journal, Priority::Error, &atomos_error::said(&why));
             ExitCode::from(USAGE)
@@ -241,18 +270,21 @@ pub fn main(broker: &Path) -> ExitCode {
 }
 
 /// The bus `launch` names, on `listener`, served by the broker at `broker`
-/// until either ends, each connection's process read under `processes`;
-/// what the launcher does said to `journal`. The status the launcher ends
-/// with: at once [`HIDDEN`] where the machine's processes are hidden --
-/// where it cannot read the group of process 1, the service manager,
-/// another user's on every machine but a test's.
+/// until either ends, on the machine whose root is `machine` -- its policy
+/// read there, and each connection's process under its `/proc`; what the
+/// launcher does said to `journal`. The status the launcher ends with: at
+/// once [`HIDDEN`] where the machine's processes are hidden -- where it
+/// cannot read the group of process 1, the service manager, another
+/// user's on every machine but a test's -- and [`POLICY_REFUSED`] where
+/// the bus's policy does not compile.
 pub fn run(
     launch: Launch,
     listener: OwnedFd,
     broker: &Path,
-    processes: &Path,
+    machine: &Path,
     journal: &mut dyn Write,
 ) -> u8 {
+    let processes = machine.join(PROCESSES.trim_start_matches('/'));
     if std::fs::File::open(processes.join("1").join("cgroup")).is_err() {
         say(
             journal,
@@ -266,7 +298,7 @@ pub fn run(
         return HIDDEN;
     }
     let (signals, instance, options, mut helper, connection) =
-        match prepared(launch, listener, broker) {
+        match prepared(launch, listener, broker, machine, journal) {
             Ok(prepared) => prepared,
             Err(why) => {
                 say(
@@ -274,7 +306,11 @@ pub fn run(
                     Priority::Error,
                     &format!("the bus could not be started: {}", atomos_error::said(&why)),
                 );
-                return UNSTARTED;
+                return if matches!(why, Error::Policy(_)) {
+                    POLICY_REFUSED
+                } else {
+                    UNSTARTED
+                };
             }
         };
     say(
@@ -290,7 +326,8 @@ pub fn run(
         launch,
         instance,
         connection,
-        processes,
+        machine,
+        processes: &processes,
         journal,
     };
     let status = supervised.supervise(&mut helper, &signals);
@@ -302,9 +339,16 @@ pub fn run(
 /// instance and options, and its broker, started and told the bus.
 type Prepared = (OwnedFd, Instance, Options, Helper, PeerConnection);
 
-/// The bus `launch` names on `listener` prepared, its broker the program
-/// at `broker`.
-fn prepared(launch: Launch, listener: OwnedFd, broker: &Path) -> Result<Prepared, Error> {
+/// The bus `launch` names on `listener` prepared, its policy compiled from
+/// the files of `machine` -- what was set aside said to `journal` -- its
+/// broker the program at `broker`.
+fn prepared(
+    launch: Launch,
+    listener: OwnedFd,
+    broker: &Path,
+    machine: &Path,
+    journal: &mut dyn Write,
+) -> Result<Prepared, Error> {
     // The broker accepts on it without blocking, and its filter refuses
     // the `fcntl` that would make it so (decision 0139): the launcher makes
     // it so before it hands it over.
@@ -323,18 +367,26 @@ fn prepared(launch: Launch, listener: OwnedFd, broker: &Path) -> Result<Prepared
         own_uid: atomos_syscall::process::getuid().as_raw(),
         own_pid: std::process::id(),
     };
-    let options = launch.compiled(instance.clone());
+    let (options, set_aside) = launch.compiled(instance.clone(), machine)?;
+    said_aside(journal, &set_aside);
     let (helper, mut connection) = started(broker, instance.guid)?;
     let start = Command::Start {
         listener,
         guid: instance.guid,
         machine_id: instance.machine_id.clone(),
-        policy: Policy::of(&options),
+        configuration: Configuration::of(&options),
     };
     // A broker that cannot be told the bus is ended as its helper is
     // dropped.
     told(&mut connection, start)?;
     Ok((signals, instance, options, helper, connection))
+}
+
+/// What the compiler set aside, each said to `journal`.
+fn said_aside(journal: &mut dyn Write, set_aside: &[SetAside]) {
+    for aside in set_aside {
+        say(journal, Priority::Notice, &aside.to_string());
+    }
 }
 
 /// `SIGHUP`, `SIGTERM` and `SIGINT` blocked, and a signalfd that reads
@@ -392,6 +444,8 @@ struct Supervised<'a> {
     launch: Launch,
     instance: Instance,
     connection: PeerConnection,
+    /// The root of the machine whose files the policy is compiled from.
+    machine: &'a Path,
     /// Where each connection's process is read.
     processes: &'a Path,
     journal: &'a mut dyn Write,
@@ -513,15 +567,31 @@ impl Supervised<'_> {
     }
 
     /// The policy compiled again, as `asker` asked, and handed to the
-    /// broker.
+    /// broker; where it does not compile, the broker told so, and why.
     fn compile_again(&mut self, asker: &str) {
-        let options = self.launch.compiled(self.instance.clone());
-        if self.tell(Command::Configure(Policy::of(&options))) {
-            say(
-                self.journal,
-                Priority::Info,
-                &format!("the bus's policy was compiled again, as {asker} asked"),
-            );
+        match self.launch.compiled(self.instance.clone(), self.machine) {
+            Ok((options, set_aside)) => {
+                said_aside(self.journal, &set_aside);
+                if self.tell(Command::Configure(Configuration::of(&options))) {
+                    say(
+                        self.journal,
+                        Priority::Info,
+                        &format!("the bus's policy was compiled again, as {asker} asked"),
+                    );
+                }
+            }
+            Err(why) => {
+                let why = atomos_error::said(&why);
+                say(
+                    self.journal,
+                    Priority::Error,
+                    &format!(
+                        "the bus's policy, compiled again as {asker} asked, is not taken, and \
+                         the bus keeps the one it has: {why}"
+                    ),
+                );
+                self.tell(Command::Unconfigured(why));
+            }
         }
     }
 
@@ -554,7 +624,7 @@ mod tests {
 
     use super::{Launch, Supervised, machine_id};
     use crate::broker::{Instance, Monitoring, PeerId, Scope};
-    use crate::controller::{Command, Policy, Report};
+    use crate::controller::{Command, Configuration, Report};
     use crate::program::PATIENCE;
 
     /// A launcher supervising the broker at the other end of a controller:
@@ -581,6 +651,7 @@ mod tests {
                 own_pid: 1,
             },
             connection,
+            machine: std::path::Path::new("/nonexistent/the-test-s-machine"),
             processes: std::path::Path::new(super::PROCESSES),
             journal,
         };
@@ -605,8 +676,12 @@ mod tests {
         // A command of the launcher's, from the broker.
         let mut journal = Vec::new();
         let (mut launcher, mut broker) = supervised(&mut journal);
-        let configure = Command::Configure(Policy::of(
-            &launcher.launch.compiled(launcher.instance.clone()),
+        let configure = Command::Configure(Configuration::of(
+            &launcher
+                .launch
+                .compiled(launcher.instance.clone(), launcher.machine)
+                .expect("compiled")
+                .0,
         ));
         broker
             .send(&configure.message().expect("Configure"), PATIENCE)
@@ -700,15 +775,20 @@ mod tests {
                 scope,
                 monitored: false,
             };
-            assert_eq!(plain.compiled(instance.clone()).monitoring, release);
+            let nothing = std::path::Path::new("/nonexistent/the-test-s-machine");
+            let compiled = |launch: Launch| {
+                launch
+                    .compiled(instance.clone(), nothing)
+                    .expect("compiled")
+                    .0
+                    .monitoring
+            };
+            assert_eq!(compiled(plain), release);
             let tested = Launch {
                 scope,
                 monitored: true,
             };
-            assert_eq!(
-                tested.compiled(instance.clone()).monitoring,
-                Monitoring::Permitted
-            );
+            assert_eq!(compiled(tested), Monitoring::Permitted);
         }
     }
 

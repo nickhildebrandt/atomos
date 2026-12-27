@@ -312,6 +312,7 @@ dependencies = [
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
@@ -324,6 +325,8 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
+ "atomos-xml",
+ "atomos-yaml",
  "bitflags",
  "hex",
  "libtest-mimic",
@@ -1123,6 +1126,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-brake",
+ "atomos-bus",
  "atomos-cache",
  "atomos-cargo-configuration",
  "atomos-catalogue",
@@ -1961,10 +1965,12 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-brake",
+ "atomos-bus",
  "atomos-catalogue",
  "atomos-config",
  "atomos-connection-table",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-debian",
  "atomos-dyndns",
  "atomos-engine",

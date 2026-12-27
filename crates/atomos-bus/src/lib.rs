@@ -18,9 +18,11 @@
 //! the fuzz targets and the testkit's bus link.
 //!
 //! - [`broker`]: the core, without a socket -- bytes in, bytes out --
-//!   with the ownership policy and each connection's budget its launcher
-//!   hands it ([decision
+//!   with the policy and each connection's budget its launcher hands it
+//!   ([decision
 //!   0240](../../../docs/decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md)).
+//! - [`policy`]: who may own which name and send and receive which
+//!   message -- `dbus-daemon`'s configuration, read and compiled.
 //! - [`names`]: well-known names and their queues.
 //! - [`matches`](mod@matches): match rules, and whom a broadcast goes to.
 //! - [`replies`]: the replies a bus waits for, bound to caller, serial
@@ -52,5 +54,6 @@ pub mod identity;
 pub mod launcher;
 pub mod matches;
 pub mod names;
+pub mod policy;
 pub mod program;
 pub mod replies;

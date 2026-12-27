@@ -4,7 +4,9 @@
 row B2, assigned as M22.36, is built here. The process, its launcher and its
 policy come with B3 (amended 2026-12-23: the program, its launcher, the
 controller, identity at connect and the broker's confinement built,
-"The program and its launcher" below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
+"The program and its launcher" below; amended 2026-12-26: the policy
+compiled from the machine's files and judged at every message, "The
+policy" below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
 0150](0150-atomos-dbus.md) · [measurement
 0162](../measurements/0162-the-broker-s-in-place-body-check.md) · Q-590 ·
 **Amended by:**
@@ -477,6 +479,123 @@ appunitname) -- and the images' units (M22.39). The broker reads the
 launcher's verdict and keeps it; nothing judges a message by it before
 part 2.
 
+## The policy (amended 2026-12-26, M22.37 part 2)
+
+Part 2 (block buslauncher2) builds the compiler of the policy files and
+the broker's judgment by them. [Decision
+0240](0240-the-broker-s-name-ownership-and-each-connection-s-budget.md)'s
+amendment of the same day says what replaces its `Ownership`.
+
+- **One compiler, `atomos_bus::policy`.** It reads `dbus-daemon`'s XML,
+  the subset that packages write, with `atomos-xml` (`policy::document`),
+  and compiles it into one typed `Policy` per bus: the default context's
+  rules, each group's and each user's, every rule with its file and line.
+  Its semantics are `dbus-daemon`'s 1.16. The contexts apply in this
+  order: the default context, then the groups, then the user. The last
+  rule that matches decides, and where no rule matches the message is
+  denied. `own_prefix` and `send_destination_prefix` match a name and
+  the names below it, element by element.
+- **What it refuses, with the file, the line and why.** Every refusal
+  names the file, the line and column, and the reason; the reasons are
+  written whole in the golden files `crates/atomos-bus/tests/golden/policy/`.
+  The brief's four:
+  - `at_console`: who sits at a seat is no principal the bus can verify; a
+    seat's rights are its session's and polkit's.
+  - `context="mandatory"`: there is no layer above the image's policy.
+  - `eavesdrop`: watching messages to others is `BecomeMonitor`'s, which
+    the bus grants by its own rule (P2).
+  - the reply rules, `send_requested_reply` and `receive_requested_reply`:
+    the bus lets through each reply a call waits for and drops every other
+    itself.
+
+  And beyond the brief, each a departure from it (the review of
+  buslauncher2, finding 5):
+  - a rule's `user` and `group` (`dbus-daemon`'s rules of who may connect):
+    who may connect is the socket's and the launcher's judgement of each
+    connection.
+  - `send_broadcast`, `min_fds` and `max_fds`: no policy of atomos's
+    images needs them, and the compiler takes only what they need; no file
+    of the host's packages uses them.
+  - an `<include>`'s `if_selinux_enabled` and `selinux_root_relative`:
+    atomos's images run no SELinux.
+  - every element of the bus's own configuration -- `<type>`, `<user>`,
+    `<fork>`, `<keep_umask>`, `<listen>`, `<pidfile>`, `<servicedir>`,
+    `<servicehelper>`, `<auth>`, `<standard_session_servicedirs>`,
+    `<standard_system_servicedirs>`, `<syslog>`, `<allow_anonymous>`,
+    `<apparmor>`, `<selinux>`, `<associate>`: the bus's own configuration
+    is atomos's, never a package's.
+  - a prefix of one element (`own_prefix="org"`,
+    `send_destination_prefix="org"`), which `dbus-daemon` 1.16.6 takes
+    (measured): no bus name has one element, and such a prefix would grant
+    a whole tree of names unawares.
+  - a unique name in a rule (`send_destination=":1.1"`), which
+    `dbus-daemon` takes (measured): a connection's unique name is the
+    bus's to give at connection time, and no file can know it.
+  - and, as `dbus-daemon` refuses them too: a member with neither an
+    interface nor a path (not every message has an interface), an error's
+    name with an interface or a member, a rule of no attribute, attributes
+    of two kinds of rule in one (`own` with `send_*`, `send_*` with
+    `receive_*`) or two that exclude each other (`own` with `own_prefix`,
+    `send_destination` with `send_destination_prefix`), a `<policy>` of no
+    or of more than one holder, a context other than `default`, a user or
+    group of no name, a name, an interface, a member, an error, a path or a
+    kind of message its grammar refuses, an `ignore_missing` other than
+    `yes` or `no`, an `<include>` or `<includedir>` that names nothing, an
+    element or attribute of another namespace or not the format's, text
+    where none belongs, and a file that is no XML document `atomos-xml`
+    reads (a document type with an internal subset among them).
+
+  `<include>` and `<includedir>` are followed within `/usr/share/dbus-1/`
+  and `/etc/dbus-1/` only, to a depth of 16, never in a circle. It sets
+  aside what `dbus-daemon` ignores, and says so in the launcher's journal:
+  a `<limit>` (NetworkManager's file has two) and a user or group the
+  machine does not have.
+- **The defaults before any file.** They are system.conf's, kept in code
+  (`Policy::of`). On the system bus, `own` and method calls are denied,
+  signals are allowed, every call to `org.freedesktop.DBus` is allowed (the
+  bus judges its own privileged methods, as it does monitoring) but
+  systemd's `org.freedesktop.systemd1.Activator`, sent to the bus, which
+  the superuser alone may send, as system.conf's last rule of the default
+  context and its `<policy user="root">` say (the review of buslauncher2,
+  finding 1), and receiving is allowed. On a session bus, everything is
+  allowed.
+- **Where it runs.** The launcher compiles the machine's files at its start
+  and on every `ReloadConfig` and `SIGHUP`. It reads
+  `/usr/share/dbus-1/<bus>.d/*.conf` and `/etc/dbus-1/<bus>.d/*.conf`,
+  each directory in name order, then `/etc/dbus-1/<bus>-local.conf`, with
+  users and groups from `/etc/passwd` and `/etc/group`. A launcher whose
+  policy does not compile does not start (status 78, `EX_CONFIG`), and
+  its journal names the file and the line. On a reload that does not
+  compile, the bus keeps the policy it has: the waiting `ReloadConfig`
+  calls are answered `org.freedesktop.DBus.Error.Failed`, and the journal
+  says why. The image's audit compiles every policy file an image ships,
+  and `atomos validate` compiles the policies the modules write. Both use
+  the same compiler.
+- **The judgment.** A method call and a signal are judged once their
+  recipient is known. Sending is judged by the sender's principal against
+  every name the recipient owns or waits for: one that holds none meets
+  only the rules that name no party, as no rule may name a unique name.
+  Receiving is judged by the recipient's principal against the sender's
+  names, and the bus's own signals too. A connection's `Hello` is judged
+  by no rule, as `dbus-daemon` judges nothing before a connection has its
+  name; a connection's groups are its supplementary groups and its
+  effective group. A broadcast signal reaches only the
+  recipients whose policy lets them receive it, so a match rule never
+  widens what a policy allows. A call to the bus, or a call without a
+  destination, is judged as one sent to `org.freedesktop.DBus`. Replies
+  the bus expects (a return or an error to a call it routed) pass without
+  a rule, as `dbus-daemon` lets requested replies through. A denied call, and
+  a denied signal to one connection (as `dbus-daemon` answers it, measured),
+  is answered `AccessDenied`, naming the connection, its principal (user and
+  groups), what it sent, and the rule that decided with its file and
+  line, or "no rule allows it". The journal says it too. A denied
+  broadcast is not said, so a signal cannot flood the journal.
+- **The controller: `de.ts13.atomos.Bus.Controller2`.** The policy is part
+  of the controller's set, so the set is a new interface. `Start` and
+  `Configure` carry a `Configuration` (monitoring, the compiled policy
+  `a(yubya{ys}st)`, the limits). The new `Unconfigured` carries why a
+  reload did not compile.
+
 ## The alternatives
 
 - **`dbus-broker` itself, packaged.** It is C, it has its own launcher, and
@@ -523,6 +642,22 @@ part 2.
   - a listener failing.
 
   `tests/exhaustion.rs` covers `EMFILE`.
+- **The policy (2026-12-26).** These checks cover it:
+  - `policy/tests.rs`: decision tables of the defaults, `own`, `send` and
+    `receive`, every refusal with its line, the order of the files and
+    includes;
+  - a property test against a model of "the last match decides";
+  - a property test that nothing is allowed on a system bus that no
+    allowing rule matches;
+  - metamorphic tests: a file split in two, and its principals'
+    blocks moved, decide the same;
+  - `tests/policy.rs`: breakers through the bus;
+  - `tests/differential.rs`: one conversation under six policies, held to
+    `dbus-daemon`;
+  - the launcher's trials in `tests/program.rs`: the machine's files
+    judged, a reload compiled again, and a refused file ending the start
+    with its line;
+  - the fuzz target `read_bus_policy`.
 - **Oracles** (`tests/clients.rs`). systemd's sd-bus (`busctl`), GLib's
   GDBus (`gdbus`) and libdbus (`dbus-send`) each talk to the broker
   through a relay that records both directions.

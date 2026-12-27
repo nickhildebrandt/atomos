@@ -81,6 +81,7 @@ use atomos_syscall_process::Errno;
 
 use crate::broker::{Broker, Credentials, Ending, PeerId};
 use crate::identity::{self, Unidentified};
+use crate::policy::Groups;
 
 /// How long the bus waits, out of descriptors, before it tries to accept
 /// again.
@@ -587,8 +588,11 @@ fn timespec(duration: Duration) -> Timespec {
 }
 
 /// Who is at the other end of `socket`, as the kernel says: `None` where
-/// it cannot say -- the peer gone already -- or the bus has no descriptor
-/// left for the process's own, which refuses that connection alone.
+/// it cannot say -- the peer gone already, or its groups unread, which no
+/// policy of groups could judge -- or the bus has no descriptor left for
+/// the process's own, which refuses that connection alone. Its groups are
+/// its supplementary groups and its effective group, in order, each once,
+/// as `dbus-daemon` counts a connection's groups.
 fn credentials(socket: &OwnedFd) -> Option<Credentials> {
     let peer = socket_peercred(socket).ok()?;
     let pidfd = match socket_peerpidfd(socket) {
@@ -597,13 +601,16 @@ fn credentials(socket: &OwnedFd) -> Option<Credentials> {
         // alone is known then.
         answered => answered.ok().map(Rc::new),
     };
-    Some(Credentials {
-        uid: peer.uid.as_raw(),
-        gids: socket_peergroups(socket)
-            .unwrap_or_default()
+    let gids = Groups::of(
+        socket_peergroups(socket)
+            .ok()?
             .into_iter()
             .map(atomos_syscall::process::Gid::as_raw)
-            .collect(),
+            .chain([peer.gid.as_raw()]),
+    );
+    Some(Credentials {
+        uid: peer.uid.as_raw(),
+        gids,
         pid: peer
             .pid
             .and_then(|pid| u32::try_from(pid.as_raw_nonzero().get()).ok()),
@@ -613,7 +620,6 @@ fn credentials(socket: &OwnedFd) -> Option<Credentials> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::io::{Read as _, Write as _};
     use std::net::Shutdown;
     use std::num::NonZeroU32;
@@ -625,7 +631,7 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{AWAITING, EventLoop, listener_broken};
-    use crate::broker::{Broker, Limits, Monitoring, Options, Ownership, PeerId, Unlisted};
+    use crate::broker::{Broker, Limits, Monitoring, Options, PeerId, Scope};
     use crate::identity::Identity;
 
     /// The bus's own path and name.
@@ -640,10 +646,7 @@ mod tests {
             guid: Guid::new([0x5a; 16]),
             machine_id: None,
             monitoring: Monitoring::Refused,
-            ownership: Ownership {
-                unlisted: Unlisted::Permitted,
-                grants: BTreeMap::new(),
-            },
+            policy: crate::policy::Policy::of(Scope::Session),
             limits: Limits::default(),
             own_uid: atomos_syscall::process::getuid().as_raw(),
             own_pid: std::process::id(),

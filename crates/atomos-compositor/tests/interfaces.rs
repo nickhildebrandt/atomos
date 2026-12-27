@@ -21,7 +21,8 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use atomos_bus::broker::{Broker, Limits, Monitoring, Options, Ownership};
+use atomos_bus::broker::{Broker, Limits, Monitoring, Options, Scope};
+use atomos_bus::policy::Policy;
 use atomos_compositor::capture;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::interfaces::callers::Callers;
@@ -954,7 +955,7 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
         guid: Guid::new([0x5a; 16]),
         machine_id: None,
         monitoring: Monitoring::Refused,
-        ownership: Ownership::default(),
+        policy: Policy::of(Scope::System),
         limits: Limits::default(),
         own_uid: own_uid(),
         own_pid: std::process::id(),

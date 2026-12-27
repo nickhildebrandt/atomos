@@ -16,8 +16,9 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{
-    Credentials, Ending, FRAME_COST, LONGEST_MATCH_RULE, Limits, Ownership, PeerId, Unlisted, Usage,
+    Credentials, Ending, FRAME_COST, LONGEST_MATCH_RULE, Limits, PeerId, Scope, Usage,
 };
+use atomos_bus::policy::Policy;
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
@@ -40,15 +41,10 @@ const SMALL: Limits = Limits {
 const SHARE: &str = "the sender's share of the destination's outbox is full: the destination has not \
                      read what the sender sent it";
 
-/// A bus that permits every name, each connection held to `limits`.
+/// A session bus, which permits every name and every message, each
+/// connection held to `limits`.
 fn bus(limits: Limits) -> Driven {
-    Driven::new(
-        Ownership {
-            unlisted: Unlisted::Permitted,
-            ..Ownership::default()
-        },
-        limits,
-    )
+    Driven::new(Policy::of(Scope::Session), limits)
 }
 
 /// A body of `size` bytes of text.
@@ -114,7 +110,7 @@ fn a_shared_process_descriptor_counts_as_one_and_outlives_its_connection() {
     .expect("a pidfd");
     let named = bus.open_as(Credentials {
         uid: 1000,
-        gids: vec![1000],
+        gids: atomos_bus::policy::Groups::of([1000]),
         pid: None,
         pidfd: Some(Rc::new(own)),
     });
@@ -616,13 +612,7 @@ fn a_connection_holds_no_more_match_rules_than_its_budget_nor_one_too_long() {
     assert_eq!(bus.usage(peer).match_rules, 3);
     // Longer than dbus-daemon's DBUS_MAXIMUM_MATCH_RULE_LENGTH, refused as
     // it refuses it, before the rule is read.
-    let mut bus = Driven::new(
-        Ownership {
-            unlisted: Unlisted::Permitted,
-            ..Ownership::default()
-        },
-        Limits::default(),
-    );
+    let mut bus = Driven::new(Policy::of(Scope::Session), Limits::default());
     let peer = bus.join(1000);
     let fits = format!("arg0='{}'", "x".repeat(LONGEST_MATCH_RULE - 7));
     assert_eq!(fits.len(), LONGEST_MATCH_RULE);
@@ -750,7 +740,7 @@ fn a_connection_that_authenticates_without_reading_is_ended() {
     });
     let peer = bus.broker.connect(atomos_bus::broker::Credentials {
         uid: 1000,
-        gids: Vec::new(),
+        gids: atomos_bus::policy::Groups::default(),
         pid: None,
         pidfd: None,
     });

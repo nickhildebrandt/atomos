@@ -376,23 +376,7 @@ pub(crate) fn example_in(
     example: &str,
     mut image: Rootfs,
 ) -> (atomos_config::schema::Config, Rootfs) {
-    let (mut config, sources) = assembled(example);
-    // The keys a build reads from beside the project, which one in process
-    // has none of: a backup's refuses a key it was not given, the hub's for
-    // the machines it pulls as each machine's for its hub.
-    if let Some(backup) = config.backup.as_mut() {
-        if let Some(hub) = backup.to.as_mut() {
-            hub.key = Some(BESIDE_THE_PROJECT.to_owned());
-            hub.host_key = Some(BESIDE_THE_PROJECT.to_owned());
-            backup.signer = Some(BESIDE_THE_PROJECT.to_owned());
-        }
-        if let Some(holding) = backup.holding.as_mut() {
-            for source in &mut holding.sources {
-                source.key = Some(BESIDE_THE_PROJECT.to_owned());
-                source.host_key = Some(BESIDE_THE_PROJECT.to_owned());
-            }
-        }
-    }
+    let (config, sources) = example_with_keys_beside(example);
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,
@@ -412,6 +396,29 @@ pub(crate) fn example_in(
     )
     .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
     (config, image)
+}
+
+/// One of the examples, [`assembled`], with the keys a build reads from
+/// beside the project in it: what a build of the example is handed.
+pub(crate) fn example_with_keys_beside(example: &str) -> (atomos_config::schema::Config, Sources) {
+    let (mut config, sources) = assembled(example);
+    // The keys a build reads from beside the project, which one in process
+    // has none of: a backup's refuses a key it was not given, the hub's for
+    // the machines it pulls as each machine's for its hub.
+    if let Some(backup) = config.backup.as_mut() {
+        if let Some(hub) = backup.to.as_mut() {
+            hub.key = Some(BESIDE_THE_PROJECT.to_owned());
+            hub.host_key = Some(BESIDE_THE_PROJECT.to_owned());
+            backup.signer = Some(BESIDE_THE_PROJECT.to_owned());
+        }
+        if let Some(holding) = backup.holding.as_mut() {
+            for source in &mut holding.sources {
+                source.key = Some(BESIDE_THE_PROJECT.to_owned());
+                source.host_key = Some(BESIDE_THE_PROJECT.to_owned());
+            }
+        }
+    }
+    (config, sources)
 }
 
 /// `source`, one machine's file read [`alone`], built against the stand-in

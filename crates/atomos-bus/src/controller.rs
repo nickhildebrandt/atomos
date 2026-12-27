@@ -18,26 +18,26 @@
 //! another interface, member or signature -- is refused by its reader
 //! ([`Error`]), and the end that reads it ends: the two are one program,
 //! shipped together, and a message neither writes is a fault. The
-//! interface's name carries its version, `1`; a change to the set is a new
-//! interface, never a message read two ways.
+//! interface's name carries its version, `2` since the policy came to
+//! judge sending and receiving (M22.37, its second part); a change to the
+//! set is a new interface, never a message read two ways.
 //!
 //! | Message | From | Says |
 //! |---|---|---|
-//! | `Start(h, s, s, POLICY)` | launcher | the listening socket, the GUID's 32 hexadecimal digits, the machine's ID (`""` for none) and the policy; sent once, first |
-//! | `Configure(POLICY)` | launcher | the policy compiled again ([`Broker::configure`](crate::broker::Broker::configure)) |
+//! | `Start(h, s, s, CONFIGURATION)` | launcher | the listening socket, the GUID's 32 hexadecimal digits, the machine's ID (`""` for none) and the configuration; sent once, first |
+//! | `Configure(CONFIGURATION)` | launcher | the configuration compiled again ([`Broker::configure`](crate::broker::Broker::configure)) |
+//! | `Unconfigured(s)` | launcher | the policy could not be compiled again, and why ([`Broker::unconfigured`](crate::broker::Broker::unconfigured)) |
 //! | `Identified(t, a(ass))` | launcher | a connection's identity: its unit's slices and name, or none |
 //! | `Unidentified(t, s)` | launcher | a connection that has none, and why |
 //! | `Connected(t, u, h)` | broker | a connection accepted: its number, its user and its process's pidfd, to be judged |
 //! | `ReloadAsked()` | broker | a `ReloadConfig` asked for the policy to be compiled again |
 //!
-//! `POLICY` is `(sb a{sau} (tttttt))`: who may monitor the bus
-//! (`refused`, `superuser`, `permitted`), whether a name the policy does
-//! not list is permitted, the names listed with the users that may own
-//! each, and each connection's budget -- its outbox's bytes and
-//! descriptors, its match rules, its pending replies, its names and how
-//! many milliseconds it may stall.
+//! `CONFIGURATION` is `(s a(yubya{ys}st) (tttttt))`: who may monitor the
+//! bus (`refused`, `superuser`, `permitted`), the policy's rules
+//! ([`crate::policy`], as its wire form says them), and each connection's
+//! budget -- its outbox's bytes and descriptors, its match rules, its
+//! pending replies, its names and how many milliseconds it may stall.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::rc::Rc;
 use std::time::Duration;
@@ -48,58 +48,59 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_peer::unit::Placement;
 
-use crate::broker::{Instance, Limits, Monitoring, Options, Ownership, PeerId, Unlisted};
+use crate::broker::{Instance, Limits, Monitoring, Options, PeerId};
 use crate::identity::Identity;
+use crate::policy::{Policy, policy_value, read_policy};
 
 /// The controller's interface, its version in its name.
-pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller1";
+pub const INTERFACE: &str = "de.ts13.atomos.Bus.Controller2";
 
 /// The object every controller message is a signal of.
 pub const PATH: &str = "/de/ts13/atomos/Bus/Controller";
 
 /// What the launcher compiles and the broker is held to: who may monitor
-/// the bus, who may own which name, and each connection's budget.
+/// the bus, the policy, and each connection's budget.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Policy {
+pub struct Configuration {
     /// Who may monitor the bus.
     pub monitoring: Monitoring,
-    /// Who may own which name.
-    pub ownership: Ownership,
+    /// Who may own which name, and send and receive which message.
+    pub policy: Policy,
     /// What each connection may hold of the bus.
     pub limits: Limits,
 }
 
-impl Policy {
-    /// The policy `options` hold.
+impl Configuration {
+    /// The configuration `options` hold.
     #[must_use]
     pub fn of(options: &Options) -> Self {
         Self {
             monitoring: options.monitoring,
-            ownership: options.ownership.clone(),
+            policy: options.policy.clone(),
             limits: options.limits,
         }
     }
 
-    /// The options of the bus `instance` under this policy.
+    /// The options of the bus `instance` under this configuration.
     #[must_use]
     pub fn options(self, instance: Instance) -> Options {
         Options {
             guid: instance.guid,
             machine_id: instance.machine_id,
             monitoring: self.monitoring,
-            ownership: self.ownership,
+            policy: self.policy,
             limits: self.limits,
             own_uid: instance.own_uid,
             own_pid: instance.own_pid,
         }
     }
 
-    /// `options` held to this policy instead of theirs.
+    /// `options` held to this configuration instead of theirs.
     #[must_use]
     pub fn applied(self, options: Options) -> Options {
         Options {
             monitoring: self.monitoring,
-            ownership: self.ownership,
+            policy: self.policy,
             limits: self.limits,
             ..options
         }
@@ -117,11 +118,14 @@ pub enum Command {
         guid: Guid,
         /// The machine's ID, where it is known.
         machine_id: Option<String>,
-        /// The policy.
-        policy: Policy,
+        /// The configuration.
+        configuration: Configuration,
     },
-    /// The policy, compiled again.
-    Configure(Policy),
+    /// The configuration, compiled again.
+    Configure(Configuration),
+    /// The policy could not be compiled again, and why: the bus keeps the
+    /// one it has.
+    Unconfigured(String),
     /// Who a connection is.
     Identified {
         /// The connection.
@@ -191,18 +195,23 @@ impl Command {
                 listener,
                 guid,
                 machine_id,
-                policy,
+                configuration,
             } => (
                 "Start",
                 vec![
                     Value::UnixFd(0),
                     guid.to_string().into(),
                     machine_id.unwrap_or_default().into(),
-                    policy_value(&policy)?,
+                    configuration_value(&configuration)?,
                 ],
                 vec![listener],
             ),
-            Self::Configure(policy) => ("Configure", vec![policy_value(&policy)?], Vec::new()),
+            Self::Configure(configuration) => (
+                "Configure",
+                vec![configuration_value(&configuration)?],
+                Vec::new(),
+            ),
+            Self::Unconfigured(why) => ("Unconfigured", vec![why.into()], Vec::new()),
             Self::Identified { peer, identity } => (
                 "Identified",
                 vec![peer.get().into(), placement_value(identity.unit.as_ref())?],
@@ -233,21 +242,25 @@ impl Command {
                     Value::UnixFd(0),
                     Value::String(guid),
                     Value::String(machine),
-                    policy,
+                    configuration,
                 ],
             ) if fds.len() == 1 => {
                 let guid = Guid::read(guid).map_err(|_| Error::Arguments("Start"))?;
-                let policy = read_policy(policy).ok_or(Error::Arguments("Start"))?;
+                let configuration =
+                    read_configuration(configuration).ok_or(Error::Arguments("Start"))?;
                 Ok(Self::Start {
                     listener: fds.remove(0),
                     guid,
                     machine_id: (!machine.is_empty()).then(|| machine.clone()),
-                    policy,
+                    configuration,
                 })
             }
-            ("Configure", [policy]) if fds.is_empty() => read_policy(policy)
+            ("Configure", [configuration]) if fds.is_empty() => read_configuration(configuration)
                 .map(Self::Configure)
                 .ok_or(Error::Arguments("Configure")),
+            ("Unconfigured", [Value::String(why)]) if fds.is_empty() => {
+                Ok(Self::Unconfigured(why.clone()))
+            }
             ("Identified", [Value::Uint64(peer), unit]) if fds.is_empty() => {
                 let identity = read_identity(unit).ok_or(Error::Arguments("Identified"))?;
                 Ok(Self::Identified {
@@ -263,6 +276,7 @@ impl Command {
             }
             ("Start", _) => Err(Error::Arguments("Start")),
             ("Configure", _) => Err(Error::Arguments("Configure")),
+            ("Unconfigured", _) => Err(Error::Arguments("Unconfigured")),
             ("Identified", _) => Err(Error::Arguments("Identified")),
             ("Unidentified", _) => Err(Error::Arguments("Unidentified")),
             _ => Err(Error::Member(member)),
@@ -355,23 +369,14 @@ const MONITORING: [(Monitoring, &str); 3] = [
     (Monitoring::Permitted, "permitted"),
 ];
 
-/// `policy` as a value of `POLICY`.
-fn policy_value(policy: &Policy) -> Result<Value, Error> {
+/// `configuration` as a value of `CONFIGURATION`.
+fn configuration_value(configuration: &Configuration) -> Result<Value, Error> {
     let monitoring = MONITORING
         .iter()
-        .find(|(monitoring, _)| *monitoring == policy.monitoring)
+        .find(|(monitoring, _)| *monitoring == configuration.monitoring)
         .map_or("refused", |(_, word)| word);
-    let grants = policy
-        .ownership
-        .grants
-        .iter()
-        .map(|(name, users)| {
-            let users: Vec<Value> = users.iter().copied().map(Value::from).collect();
-            Array::new(Type::Uint32, users).map(|users| (Value::from(name.as_str()), users.into()))
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(Error::Value)?;
-    let limits = &policy.limits;
+    let policy = policy_value(&configuration.policy).map_err(Error::Value)?;
+    let limits = &configuration.limits;
     let budget = Value::Struct(
         [
             limits.outbox_bytes,
@@ -387,35 +392,19 @@ fn policy_value(policy: &Policy) -> Result<Value, Error> {
         )])
         .collect(),
     );
-    let grants = Array::dictionary(Type::String, Type::Array(Box::new(Type::Uint32)), grants)
-        .map_err(Error::Value)?;
-    Ok(Value::Struct(vec![
-        monitoring.into(),
-        (policy.ownership.unlisted == Unlisted::Permitted).into(),
-        grants.into(),
-        budget,
-    ]))
+    Ok(Value::Struct(vec![monitoring.into(), policy, budget]))
 }
 
-/// A value of `POLICY` read: `None` for any other.
-fn read_policy(value: &Value) -> Option<Policy> {
-    let [monitoring, unlisted, grants, budget] = value.fields()? else {
+/// A value of `CONFIGURATION` read: `None` for any other.
+fn read_configuration(value: &Value) -> Option<Configuration> {
+    let [monitoring, policy, budget] = value.fields()? else {
         return None;
     };
     let monitoring = MONITORING
         .iter()
         .find(|(_, word)| Some(*word) == monitoring.string())
         .map(|(monitoring, _)| *monitoring)?;
-    let permitted = boolean(unlisted)?;
-    let mut listed = BTreeMap::new();
-    for entry in array(grants)?.items() {
-        let Value::DictEntry(entry) = entry else {
-            return None;
-        };
-        let (name, users) = &**entry;
-        let users: Option<BTreeSet<u32>> = array(users)?.items().iter().map(uint32).collect();
-        listed.insert(name.string()?.to_owned(), users?);
-    }
+    let policy: Policy = read_policy(policy)?;
     let counts: Option<Vec<u64>> = budget.fields()?.iter().map(uint64).collect();
     let [
         outbox_bytes,
@@ -429,16 +418,9 @@ fn read_policy(value: &Value) -> Option<Policy> {
         return None;
     };
     let size = |count: u64| usize::try_from(count).ok();
-    Some(Policy {
+    Some(Configuration {
         monitoring,
-        ownership: Ownership {
-            unlisted: if permitted {
-                Unlisted::Permitted
-            } else {
-                Unlisted::Refused
-            },
-            grants: listed,
-        },
+        policy,
         limits: Limits {
             outbox_bytes: size(outbox_bytes)?,
             outbox_fds: size(outbox_fds)?,
@@ -448,22 +430,6 @@ fn read_policy(value: &Value) -> Option<Policy> {
             stall: Duration::from_millis(stall),
         },
     })
-}
-
-/// `value`'s truth, where it is a boolean.
-const fn boolean(value: &Value) -> Option<bool> {
-    match value {
-        Value::Boolean(truth) => Some(*truth),
-        _ => None,
-    }
-}
-
-/// `value`'s number, where it is a `u`.
-const fn uint32(value: &Value) -> Option<u32> {
-    match value {
-        Value::Uint32(number) => Some(*number),
-        _ => None,
-    }
 }
 
 /// `value`'s number, where it is a `t`.
@@ -529,7 +495,6 @@ fn read_identity(value: &Value) -> Option<Identity> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
     use std::num::NonZeroU32;
     use std::os::fd::OwnedFd;
     use std::rc::Rc;
@@ -542,11 +507,10 @@ mod tests {
     use atomos_peer::unit::Placement;
     use proptest::prelude::*;
 
-    use super::{Command, Error, INTERFACE, PATH, Policy, Report};
-    use crate::broker::{
-        Instance, Limits, Monitoring, Options, Ownership, PeerId, Scope, Unlisted,
-    };
+    use super::{Command, Configuration, Error, INTERFACE, PATH, Report};
+    use crate::broker::{Instance, Limits, Monitoring, Options, PeerId, Scope};
     use crate::identity::Identity;
+    use crate::policy::Policy;
 
     /// A descriptor to pass: one end of a pair.
     fn descriptor() -> OwnedFd {
@@ -563,20 +527,12 @@ mod tests {
         read
     }
 
-    /// A policy with something in every part of it.
-    fn policy() -> Policy {
-        Policy {
+    /// A configuration with something in every part of it: a policy of
+    /// every context and kind of rule.
+    fn configuration() -> Configuration {
+        Configuration {
             monitoring: Monitoring::Superuser,
-            ownership: Ownership {
-                unlisted: Unlisted::Refused,
-                grants: BTreeMap::from([
-                    (
-                        "org.freedesktop.NetworkManager".to_owned(),
-                        BTreeSet::from([0]),
-                    ),
-                    ("org.atomos.Two".to_owned(), BTreeSet::from([0, 1000])),
-                ]),
-            },
+            policy: crate::policy::tests::every_kind(),
             limits: Limits {
                 outbox_fds: 3,
                 ..Limits::session()
@@ -591,14 +547,14 @@ mod tests {
         let Command::Start {
             guid,
             machine_id,
-            policy: started,
+            configuration: started,
             ..
         } = Command::read(carried(
             Command::Start {
                 listener: descriptor(),
                 guid: Guid::new([9; 16]),
                 machine_id: Some("0123456789abcdef0123456789abcdef".to_owned()),
-                policy: policy(),
+                configuration: configuration(),
             }
             .message()
             .expect("Start"),
@@ -612,13 +568,13 @@ mod tests {
             machine_id.as_deref(),
             Some("0123456789abcdef0123456789abcdef")
         );
-        assert_eq!(started, policy());
+        assert_eq!(started, configuration());
         let Command::Start { machine_id, .. } = Command::read(carried(
             Command::Start {
                 listener: descriptor(),
                 guid: Guid::new([9; 16]),
                 machine_id: None,
-                policy: policy(),
+                configuration: configuration(),
             }
             .message()
             .expect("Start"),
@@ -628,8 +584,12 @@ mod tests {
         };
         assert_eq!(machine_id, None, "no machine's ID is none");
         assert!(matches!(
-            Command::read(carried(Command::Configure(policy()).message().expect("Configure"))),
-            Ok(Command::Configure(configured)) if configured == policy()
+            Command::read(carried(Command::Configure(configuration()).message().expect("Configure"))),
+            Ok(Command::Configure(configured)) if configured == configuration()
+        ));
+        assert!(matches!(
+            Command::read(carried(Command::Unconfigured("a file".to_owned()).message().expect("Unconfigured"))),
+            Ok(Command::Unconfigured(why)) if why == "a file"
         ));
         for identity in [
             Identity::default(),
@@ -711,7 +671,7 @@ mod tests {
         // set's table in the module's documentation.
         for foreign in [
             Message::signal("/elsewhere", INTERFACE, "Start").expect("a signal"),
-            Message::signal(PATH, "de.ts13.atomos.Bus.Controller2", "Start").expect("a signal"),
+            Message::signal(PATH, "de.ts13.atomos.Bus.Controller3", "Start").expect("a signal"),
             Message::method_call(PATH, "Start")
                 .and_then(|call| call.with_interface(INTERFACE))
                 .expect("a call"),
@@ -731,12 +691,19 @@ mod tests {
             Err(Error::Member("Start".to_owned())),
             "the launcher's member from the broker"
         );
-        for member in ["Start", "Configure", "Identified", "Unidentified"] {
+        for member in [
+            "Start",
+            "Configure",
+            "Unconfigured",
+            "Identified",
+            "Unidentified",
+        ] {
             assert_eq!(
                 Command::read(ours(member, vec![Value::Uint32(1)], 0)).map(|_| ()),
                 Err(Error::Arguments(match member {
                     "Start" => "Start",
                     "Configure" => "Configure",
+                    "Unconfigured" => "Unconfigured",
                     "Identified" => "Identified",
                     _ => "Unidentified",
                 })),
@@ -754,7 +721,7 @@ mod tests {
                 "{member}"
             );
         }
-        // A GUID that is none, and a policy of another shape.
+        // A GUID that is none, and a configuration of another shape.
         let start = |guid: &str, policy: Value| {
             Command::read(ours(
                 "Start",
@@ -782,14 +749,13 @@ mod tests {
         );
     }
 
-    /// Requirement: a command of the set whose arguments are of another
-    /// shape is refused, part by part (one closed set). Technique:
-    /// partition, each part of `POLICY` and of a unit made wrong once.
-    /// Oracle: the signatures in the module's documentation.
+    /// Verifies: M22.37. Technique: partition, each part of `CONFIGURATION` and of a unit made wrong once. Oracle: the signatures in the module's documentation.
+    /// A command of the set whose arguments are of another shape is refused,
+    /// part by part (one closed set).
     #[test]
     fn a_command_whose_arguments_are_of_another_shape_is_refused() {
-        let Ok(Value::Struct(good)) = super::policy_value(&policy()) else {
-            panic!("a policy is a struct")
+        let Ok(Value::Struct(good)) = super::configuration_value(&configuration()) else {
+            panic!("a configuration is a struct")
         };
         let with = |index: usize, part: Value| {
             let mut fields = good.clone();
@@ -799,38 +765,15 @@ mod tests {
         let array = |element: Type, items: Vec<Value>| {
             Value::from(Array::new(element, items).expect("an array"))
         };
-        let users = |element: Type, items: Vec<Value>| {
-            Array::dictionary(
-                Type::String,
-                Type::Array(Box::new(element.clone())),
-                vec![("x".into(), array(element, items))],
-            )
-            .map(Value::from)
-            .expect("a dictionary")
-        };
-        let numbered = Array::dictionary(
-            Type::Uint32,
-            Type::Array(Box::new(Type::Uint32)),
-            vec![(1_u32.into(), array(Type::Uint32, vec![2_u32.into()]))],
-        )
-        .map(Value::from)
-        .expect("a dictionary");
-        let unnested =
-            Array::dictionary(Type::String, Type::Uint32, vec![("x".into(), 1_u32.into())])
-                .map(Value::from)
-                .expect("a dictionary");
         for wrong in [
-            Value::Struct(good[..3].to_vec()),
+            Value::Struct(good[..2].to_vec()),
             with(0, "nobody".into()),
+            with(0, 1_u32.into()),
             with(1, 1_u32.into()),
+            with(1, array(Type::String, vec!["x".into()])),
             with(2, 1_u32.into()),
-            with(2, array(Type::String, vec!["x".into()])),
-            with(2, unnested),
-            with(2, users(Type::String, vec!["y".into()])),
-            with(2, numbered),
-            with(3, 1_u32.into()),
-            with(3, Value::Struct(vec![Value::Uint64(1); 5])),
-            with(3, Value::Struct(vec!["x".into(); 6])),
+            with(2, Value::Struct(vec![Value::Uint64(1); 5])),
+            with(2, Value::Struct(vec!["x".into(); 6])),
         ] {
             assert_eq!(
                 Command::read(ours("Configure", vec![wrong.clone()], 0)).map(|_| ()),
@@ -884,7 +827,7 @@ mod tests {
         for (error, said) in [
             (
                 Error::Foreign,
-                "the message is no signal of de.ts13.atomos.Bus.Controller1 on \
+                "the message is no signal of de.ts13.atomos.Bus.Controller2 on \
                  /de/ts13/atomos/Bus/Controller",
             ),
             (
@@ -900,10 +843,11 @@ mod tests {
         }
     }
 
-    /// Requirement: a policy carries the options' policy whole, and leaves
-    /// the instance alone. Technique: round trip. Oracle: the options.
+    /// Verifies: M22.37. Technique: round trip. Oracle: the options.
+    /// A configuration carries the options' policy whole, and leaves the
+    /// instance alone.
     #[test]
-    fn a_policy_is_the_options_it_was_taken_from_and_held_to() {
+    fn a_configuration_is_the_options_it_was_taken_from_and_held_to() {
         let options = Options::of(
             Scope::System,
             Instance {
@@ -912,8 +856,9 @@ mod tests {
                 own_uid: 102,
                 own_pid: 7,
             },
+            Policy::of(Scope::System),
         );
-        let taken = Policy::of(&options);
+        let taken = Configuration::of(&options);
         assert_eq!(taken.monitoring, Monitoring::Superuser);
         assert_eq!(
             taken.options(Instance {
@@ -924,8 +869,8 @@ mod tests {
             }),
             options
         );
-        let applied = policy().applied(options.clone());
-        assert_eq!(applied.ownership, policy().ownership);
+        let applied = configuration().applied(options.clone());
+        assert_eq!(applied.policy, configuration().policy);
         assert_eq!((applied.guid, applied.own_uid), (options.guid, 102));
         assert_eq!(applied.monitoring, Monitoring::Superuser);
     }
@@ -933,30 +878,22 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Any policy is read back as it was written. Technique: property,
-        /// round trip. Oracle: the policy written.
+        /// Verifies: M22.37, REQ-PERM-115. Technique: property, round trip. Oracle: the configuration written.
+        /// Any configuration is read back as it was written.
         #[test]
-        fn any_policy_is_read_back_as_written(
+        fn any_configuration_is_read_back_as_written(
             monitoring in prop_oneof![
                 Just(Monitoring::Refused),
                 Just(Monitoring::Superuser),
                 Just(Monitoring::Permitted),
             ],
-            permitted in any::<bool>(),
-            grants in proptest::collection::btree_map(
-                "[a-z]{1,8}\\.[a-z]{1,8}",
-                proptest::collection::btree_set(any::<u32>(), 0..4),
-                0..6,
-            ),
+            policy in crate::policy::tests::policies(),
             counts in proptest::array::uniform5(any::<u32>()),
             stall in any::<u32>(),
         ) {
-            let policy = Policy {
+            let configuration = Configuration {
                 monitoring,
-                ownership: Ownership {
-                    unlisted: if permitted { Unlisted::Permitted } else { Unlisted::Refused },
-                    grants,
-                },
+                policy,
                 limits: Limits {
                     outbox_bytes: counts[0] as usize,
                     outbox_fds: counts[1] as usize,
@@ -966,8 +903,8 @@ mod tests {
                     stall: Duration::from_millis(u64::from(stall)),
                 },
             };
-            let read = Command::read(carried(Command::Configure(policy.clone()).message().expect("written")));
-            prop_assert!(matches!(read, Ok(Command::Configure(read)) if read == policy));
+            let read = Command::read(carried(Command::Configure(configuration.clone()).message().expect("written")));
+            prop_assert!(matches!(read, Ok(Command::Configure(read)) if read == configuration));
         }
     }
 }

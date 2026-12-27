@@ -24,5 +24,8 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    atomos_bus::launcher::main(Path::new(atomos_bus::launcher::BROKER))
+    atomos_bus::launcher::main(
+        Path::new(atomos_bus::launcher::BROKER),
+        Path::new(atomos_bus::launcher::MACHINE),
+    )
 }

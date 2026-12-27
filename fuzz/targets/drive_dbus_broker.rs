@@ -25,18 +25,49 @@
 //! budget, or the longest frame the input can make where that is longer --
 //! every byte and descriptor a connection reads is one its outbox counted,
 //! and every connection the bus ended is one of the four, replaced by a
-//! new one, as the event loop closes it. One name is the superuser's
-//! alone, which the connections, of another user, ask for and are refused.
+//! new one, as the event loop closes it. The bus's policy, a session
+//! bus's with a file of the system's kinds after it ([`POLICY`]), gives
+//! one name to the superuser alone, which the connections, of another
+//! user, ask for and are refused, and denies one interface both to be sent
+//! and received, so that the policy's judgment is driven at every call,
+//! signal and broadcast.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use atomos_bus::broker::{
-    Broker, Credentials, FRAME_COST, Limits, Monitoring, Options, Ownership, PeerId, Unlisted,
+    Broker, Credentials, FRAME_COST, Limits, Monitoring, Options, PeerId, Scope,
 };
+use atomos_bus::policy::{Accounts, Policy};
 use atomos_dbus::authentication::{GREETING, Guid};
 use atomos_dbus::message::Message;
 use atomos_syscall::net::MAX_DESCRIPTORS;
+
+/// The bus's policy file: the superuser's name, and an interface no
+/// message of may be sent or received.
+const POLICY: &str = r#"<busconfig>
+  <policy context="default">
+    <deny own="de.ts13.atomos.Root"/>
+    <deny send_interface="de.ts13.atomos.Denied"/>
+    <deny receive_interface="de.ts13.atomos.Denied"/>
+  </policy>
+  <policy user="0">
+    <allow own="de.ts13.atomos.Root"/>
+  </policy>
+</busconfig>
+"#;
+
+/// [`POLICY`] compiled after a session bus's defaults, once.
+static COMPILED: LazyLock<Policy> = LazyLock::new(|| {
+    atomos_bus::policy::compile_text(
+        Policy::of(Scope::Session),
+        "/usr/share/dbus-1/session.d/fuzz.conf",
+        POLICY,
+        &Accounts::default(),
+    )
+    .expect("the target's policy compiles")
+    .policy
+});
 
 /// The connections the input drives.
 const PEERS: usize = 4;
@@ -120,7 +151,7 @@ fn drain(broker: &mut Broker, peer: PeerId, stream: &mut Vec<u8>) {
 fn credentials() -> Credentials {
     Credentials {
         uid: 1000,
-        gids: Vec::new(),
+        gids: atomos_bus::policy::Groups::default(),
         pid: Some(2),
         pidfd: None,
     }
@@ -140,10 +171,7 @@ fn exercise(data: &[u8]) {
         guid: Guid::new([0x5a; 16]),
         machine_id: None,
         monitoring: Monitoring::Permitted,
-        ownership: Ownership {
-            unlisted: Unlisted::Permitted,
-            grants: BTreeMap::from([("de.ts13.atomos.Root".to_owned(), BTreeSet::from([0]))]),
-        },
+        policy: COMPILED.clone(),
         limits: LIMITS,
         own_uid: 0,
         own_pid: 1,
