@@ -65,7 +65,7 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  9 run anew, 0 gone; 13 keep their keys, and a build takes their results from the    │
+│ Build steps  10 run anew, 0 gone; 13 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Step  Does                          Why                           From                           │
@@ -89,7 +89,9 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │ 21.   Place the base and the        built on "Install packages:                                  │
 │       workload in slices, PID 1     tcpdump", which is new                                       │
 │       beside the base                                                                            │
-│ 22.   Install the power service:    built on "Install packages:                                  │
+│ 22.   Hold every program's TLS to   built on "Install packages:                                  │
+│       the cryptography standard     tcpdump", which is new                                       │
+│ 23.   Install the power service:    built on "Install packages:                                  │
 │       the power profiles and the    tcpdump", which is new                                       │
 │       empty battery's power-off                                                                  │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤

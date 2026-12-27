@@ -2430,6 +2430,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-ip-address",
  "atomos-programs",
+ "thiserror",
 ]
 
 [[package]]

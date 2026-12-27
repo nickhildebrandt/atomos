@@ -50,6 +50,9 @@ fn a_copy_to_a_file_of_keys_in_a_home_is_refused_naming_ssh_users() {
     }
 }
 
+/// Verifies: REQ-SEC-247. Technique: partition -- each place the hardening
+/// lives in, and paths beside them. Oracle: specification (Q-099; the
+/// cryptography standard's section 5.2 for OpenSSL's configuration).
 #[test]
 fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
     // Q-099: these are read in name order, so a file there undoes the
@@ -102,6 +105,10 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ("/etc/passwd", Some("`users`")),
         ("/etc/systemd/journald.conf.d/keep.conf", None),
         ("/usr/lib/systemd/logind.conf.d/x.conf", None),
+        // The machine's one OpenSSL policy, and Debian's link to it
+        // (REQ-SEC-247).
+        ("/etc/ssl/openssl.cnf", None),
+        ("/usr/lib/ssl/openssl.cnf", None),
     ] {
         let invalid = expect_invalid(&format!("files:\n  - from: ./x\n    to: {to}\n"));
         assert_eq!(invalid.field, "files.to", "{to}");
@@ -156,6 +163,7 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         "/etc/udisks2/udisks2.conf",
         "/etc/udev/hwdb.d.old/x",
         "/etc/udev/rules.d.old/x",
+        "/etc/ssl/openssl.cnf.old",
     ] {
         alone(&format!("files:\n  - from: ./x\n    to: {to}\n")).unwrap_or_else(|error| {
             panic!(

@@ -498,20 +498,13 @@ fn a_machine_that_asks_over_tls_claims_nothing_leaves_in_the_clear_while_they_ar
         .map(|claim| claim.id.as_str())
         .filter(|id| id.starts_with("dns:") && plain.iter().all(|other| other.id != *id))
         .collect();
-    assert_eq!(
-        gone,
-        [
-            "dns:over_tls",
-            "dns:tls_protocol",
-            "dns:nothing_in_the_clear"
-        ]
-    );
+    assert_eq!(gone, ["dns:over_tls", "dns:nothing_in_the_clear"]);
 }
 
 #[test]
 fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
     // Resolvers atomos knows, with the port and the name each proves (M3.55:
-    // no `dns.tls_name` written), asked over TLS 1.3 alone, and reached the
+    // no `dns.tls_name` written), asked over TLS, and reached the
     // way the resolver asks them -- on port 853, the certificate checked for
     // the name -- broken by dropping that.
     use atomos_config::expectations::Breaker;
@@ -523,23 +516,18 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
             needle: "forward-addr: 9.9.9.9@853#dns.quad9.net\n".to_owned(),
         }
     );
-    for (id, needle) in [
-        ("dns:over_tls", "forward-tls-upstream: yes\n"),
-        ("dns:tls_protocol", "tls-protocols: \"TLSv1.3\"\n"),
-    ] {
-        let claim = claims
-            .iter()
-            .find(|claim| claim.id == id)
-            .unwrap_or_else(|| panic!("{id}"));
-        assert_eq!(
-            claim.check,
-            Check::FileContains {
-                path: "/etc/unbound/unbound.conf".to_owned(),
-                needle: needle.to_owned(),
-            }
-        );
-        assert_eq!(claim.origin.field, "dns.upstream");
-    }
+    let over_tls = claims
+        .iter()
+        .find(|claim| claim.id == "dns:over_tls")
+        .expect("dns:over_tls");
+    assert_eq!(
+        over_tls.check,
+        Check::FileContains {
+            path: "/etc/unbound/unbound.conf".to_owned(),
+            needle: "forward-tls-upstream: yes\n".to_owned(),
+        }
+    );
+    assert_eq!(over_tls.origin.field, "dns.upstream");
     let reached = claims
         .iter()
         .find(|claim| claim.id == "dns:reaches/149.112.112.112")
@@ -574,11 +562,7 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
             "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
         ),
     );
-    assert!(
-        !plain
-            .iter()
-            .any(|claim| claim.id == "dns:over_tls" || claim.id == "dns:tls_protocol")
-    );
+    assert!(!plain.iter().any(|claim| claim.id == "dns:over_tls"));
     assert_eq!(
         check_of(&plain, "dns:upstream/9.9.9.9"),
         Check::FileContains {

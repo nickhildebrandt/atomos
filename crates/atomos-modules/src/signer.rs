@@ -28,11 +28,19 @@
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Kind, Network, Pids, ProgramManifest, Restart, User};
+use atomos_program_manifest::{Kind, Network, Pids, ProgramManifest, Restart, User, Variable};
 use atomos_signer::admission::{ADMISSIONS, Admissions};
 
 use crate::account::{self, Account};
 use crate::systemd::{self, Framing, Listening, Service, TpmRole};
+
+/// The variable a unit is handed the boot's identifier in, as systemd says
+/// it ([`ProgramManifest::boot_in`], [`atomos_signer::BOOT`]): the signer's,
+/// and the velocity brake's clock's.
+pub const BOOT: Variable = match Variable::new(atomos_signer::BOOT) {
+    Ok(variable) => variable,
+    Err(_) => panic!("the signer's boot variable is one a unit sets"),
+};
 
 /// The name the build log uses.
 pub const ID: ModuleId = ModuleId::new("signer");
@@ -78,7 +86,7 @@ pub fn service() -> Service {
             ),
             // The boot it signs a start for is this one, as systemd says it:
             // the kernel's word, under /proc/sys, is hidden by ProcSubset=pid.
-            boot_in: Some(atomos_signer::BOOT.to_owned()),
+            boot_in: Some(BOOT),
             ..ProgramManifest::new(
                 NAME,
                 "Sign with the keys this machine's TPM keeps, for the units admitted",
