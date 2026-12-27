@@ -320,7 +320,12 @@ pub(crate) fn published(
         ));
         return Ok(target.version);
     }
-    let hops = store::chain(&store.kept()?, &report.version, &target.version)?;
+    let (kept, passed) = store.kept()?;
+    for unread in &passed {
+        let warning = store::passed_over(unread.as_ref());
+        output.finding(warning.entry, &warning.text);
+    }
+    let hops = store::chain(&kept, &report.version, &target.version)?;
     // Each hop newer than what runs, and each the next once the one
     // before settled (`store::chain`).
     let publishing = Publishing {
@@ -1213,6 +1218,7 @@ mod tests {
             store
                 .kept()
                 .expect("listed")
+                .0
                 .iter()
                 .map(|kept| (kept.version.clone(), kept.generation.to_string()))
                 .collect::<Vec<_>>(),
@@ -1419,6 +1425,7 @@ mod tests {
             store
                 .kept()
                 .expect("listed")
+                .0
                 .iter()
                 .map(|kept| kept.version.as_str())
                 .collect::<Vec<_>>(),
