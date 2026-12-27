@@ -14,8 +14,9 @@
 //! What the three-way merge ([`super::merge`]) leaves to this module:
 //!
 //! - a row both sides changed apart: merged cell by cell, a cell both
-//!   changed apart word by word, against the base; overlapping changes
-//!   conflict;
+//!   changed apart sentence by sentence -- or item by item, where it is a
+//!   list of names -- against the base, never word by word ([`super::cell`]);
+//!   overlapping changes conflict, both rows left whole;
 //! - a chunk both sides changed apart, all of it rows: merged by key. A row
 //!   deleted on one side and left as the base had it on the other is
 //!   deleted; deleted on one side and changed on the other, a conflict; a
@@ -33,6 +34,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
+use super::cell;
 use super::merge::{self, Conflict, Element, Piece, Resolver, Unresolved};
 
 /// The kind of file whose rows are merged.
@@ -61,7 +63,7 @@ impl Kind {
 
     /// The cells of `line`, where it is a row: as written, each with the
     /// spaces around it.
-    fn cells(self, line: &str) -> Option<Vec<&str>> {
+    pub(crate) fn cells(self, line: &str) -> Option<Vec<&str>> {
         match self {
             Self::Markdown => {
                 if !line.starts_with('|') {
@@ -83,7 +85,7 @@ impl Kind {
     }
 
     /// The key of `line`, where it is a row: its first cell, trimmed.
-    fn key(self, line: &str) -> Option<String> {
+    pub(crate) fn key(self, line: &str) -> Option<String> {
         let cells = self.cells(line)?;
         // A Markdown row's first cell follows the `|` it begins with.
         let at = match self {
@@ -192,11 +194,7 @@ impl Resolver for Rows {
         for ((base, ours), theirs) in base_cells.iter().zip(&our_cells).zip(&their_cells) {
             let cell = match merge::settled(base, ours, theirs) {
                 Some(cell) => cell.clone(),
-                None => words(base, ours, theirs).ok_or_else(|| Unresolved::Words {
-                    key: key.clone(),
-                    ours: ours.trim().to_owned(),
-                    theirs: theirs.trim().to_owned(),
-                })?,
+                None => cell::merged(base, ours, theirs).map_err(|clash| clash.unresolved(&key))?,
             };
             cells.push(cell);
         }
@@ -228,8 +226,24 @@ impl Resolver for Rows {
 
 /// What both sides inserted at one place the base held nothing at: ours,
 /// then theirs, a row both inserted alike once, and differently a
-/// conflict.
+/// conflict. Where no line of them is a row -- comments, prose, a
+/// manifest's stanzas -- each side's run stays whole, as a cell's
+/// sentences do ([`cell::runs`]): a run both inserted alike, or one the
+/// other's holds, stands once, and runs that end and begin alike are
+/// joined there; any other two stand whole, ours first.
 fn inserted(ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
+    if ours
+        .iter()
+        .chain(theirs)
+        .all(|element| row_key(element).is_none())
+    {
+        let texts = |side: &[Element]| -> Vec<String> {
+            side.iter().map(|element| element.text.clone()).collect()
+        };
+        let (ours, theirs) = (texts(ours), texts(theirs));
+        let lines = cell::runs(&ours, &theirs).unwrap_or_else(|| [ours, theirs].concat());
+        return vec![Piece::Taken(lines)];
+    }
     let our_rows: HashMap<&str, &str> = ours
         .iter()
         .filter_map(|element| row_key(element).map(|key| (key, element.text.as_str())))
@@ -405,58 +419,6 @@ pub fn natural(a: &str, b: &str) -> Ordering {
     a_runs.len().cmp(&b_runs.len()).then_with(|| a.cmp(b))
 }
 
-/// A cell both sides changed apart, merged word by word against the base;
-/// `None` where they changed the same words.
-fn words(base: &str, ours: &str, theirs: &str) -> Option<String> {
-    let tokens =
-        |text: &str| -> Vec<Element> { tokens(text).into_iter().map(Element::plain).collect() };
-    let pieces = merge::merged(&tokens(base), &tokens(ours), &tokens(theirs), &Words);
-    let mut cell = String::new();
-    for piece in pieces {
-        match piece {
-            Piece::Taken(texts) => cell.extend(texts),
-            Piece::Conflict(_) => return None,
-        }
-    }
-    Some(cell)
-}
-
-/// `text` as its words and the runs of white space between them.
-fn tokens(text: &str) -> Vec<&str> {
-    let mut tokens = Vec::new();
-    let mut start = 0;
-    let mut space = None;
-    for (at, character) in text.char_indices() {
-        let is_space = character.is_whitespace();
-        if space.is_some_and(|was| was != is_space) {
-            tokens.push(&text[start..at]);
-            start = at;
-        }
-        space = Some(is_space);
-    }
-    if start < text.len() {
-        tokens.push(&text[start..]);
-    }
-    tokens
-}
-
-/// Words both sides changed apart: never resolved.
-struct Words;
-
-impl Resolver for Words {
-    fn element(&self, _: &str, _: &str, _: &str) -> Result<String, Unresolved> {
-        Err(Unresolved::Word)
-    }
-
-    fn chunk(&self, _: &[Element], _: &[Element], _: &[Element]) -> Vec<Piece> {
-        vec![Piece::Conflict(Conflict {
-            ours: Vec::new(),
-            theirs: Vec::new(),
-            why: String::new(),
-        })]
-    }
-}
-
 /// `pieces` with every row of `kind` the merge placed twice -- once
 /// standing in at most one place of each version -- made a conflict at its
 /// second place.
@@ -513,7 +475,8 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Kind, Rows, Words, elements, natural, tokens, twice_placed, words};
+    use super::{Kind, Rows, elements, natural, twice_placed};
+    use crate::fold::merge::Unresolved;
     use crate::fold::merge::{self, Piece, Resolver as _};
 
     fn lines(text: &str) -> Vec<String> {
@@ -598,39 +561,42 @@ mod tests {
         assert_eq!(why, ["the row 2: ours changed it, and theirs deleted it"]);
     }
 
+    /// Verifies: REQ-CI-509. Technique: decision-table. Oracle: the
+    /// specification's cases.
     #[test]
-    fn a_row_both_changed_is_merged_cell_by_cell_and_word_by_word() {
-        let base = "| M1 | the first text | open |\n";
+    fn a_row_both_changed_is_merged_cell_by_cell_and_sentence_by_sentence() {
+        let base = "| M1 | The first text. | open |\n";
         let (got, why) = merged(
             Kind::Markdown,
             base,
-            "| M1 | the first text, longer | open |\n",
-            "| M1 | the first text | done |\n",
+            "| M1 | The first text. And longer. | open |\n",
+            "| M1 | The first text. | done |\n",
         );
-        assert_eq!(got, "| M1 | the first text, longer | done |\n");
+        assert_eq!(got, "| M1 | The first text. And longer. | done |\n");
         assert_eq!(why, Vec::<String>::new());
-        let (got, _) = merged(
+        // A sentence both changed is a person's, both rows whole: the
+        // words they share are never aligned.
+        let (got, why) = merged(
             Kind::Markdown,
             base,
-            "| M1 | a first text | open |\n",
-            "| M1 | the first words | open |\n",
+            "| M1 | A first text. | open |\n",
+            "| M1 | The first words. | open |\n",
         );
-        assert_eq!(got, "| M1 | a first words | open |\n");
-        let (_, why) = merged(
-            Kind::Markdown,
-            base,
-            "| M1 | one | open |\n",
-            "| M1 | two | open |\n",
+        assert_eq!(
+            got,
+            "<<<<<<< ours\n| M1 | A first text. | open |\n=======\n| M1 | The first words. | open |\n>>>>>>> theirs\n"
         );
         assert_eq!(
             why,
-            ["the row M1: both sides changed the same words of a cell: one and two"]
+            [
+                "the row M1: both sides changed the same sentences of a cell, ours to \"A first text.\" and theirs to \"The first words.\""
+            ]
         );
         let (_, why) = merged(
             Kind::Markdown,
             base,
-            "| M1 | the first text | open | more |\n",
-            "| M1 | the first text | done |\n",
+            "| M1 | The first text. | open | more |\n",
+            "| M1 | The first text. | done |\n",
         );
         assert_eq!(
             why,
@@ -642,6 +608,14 @@ mod tests {
         assert_eq!(
             rows.element("a\tb c\td", "a\tB c\td", "a\tb c\tD"),
             Ok("a\tB c\tD".to_owned())
+        );
+        assert_eq!(
+            rows.element(
+                "a\tlinks: a-1\tOne.",
+                "a\tlinks: a-1 a-2\tOne. Two.",
+                "a\tlinks: a-1 a-3\tOne. Three."
+            ),
+            Ok("a\tlinks: a-1 a-2 a-3\tOne. Two. Three.".to_owned())
         );
     }
 
@@ -692,6 +666,61 @@ mod tests {
         assert_eq!(got, "x\t1\ny\t2\nz\t3\nw\t4\n");
         let (_, why) = merged(Kind::Tabulated, "x\t1\n", "x\t1\ny\t2\n", "x\t1\ny\t3\n");
         assert_eq!(why, ["the row y: both sides added it, differently"]);
+    }
+
+    /// Verifies: REQ-CI-6098. Technique: scenario. Oracle: the
+    /// specification: a union keeps whole lines, each side's run whole.
+    #[test]
+    fn comments_both_sides_wrote_at_one_place_stay_each_side_s_whole_lines() {
+        let base = "[package]\nname = \"a\"\n";
+        let (got, why) = merged(
+            Kind::Markdown,
+            base,
+            "[package]\n# And the reader of the\n# one format.\nname = \"a\"\n",
+            "[package]\n# And the writer of the\n# other one.\nname = \"a\"\n",
+        );
+        assert_eq!(why, Vec::<String>::new());
+        assert_eq!(
+            got,
+            "[package]\n# And the reader of the\n# one format.\n# And the writer of the\n# other one.\nname = \"a\"\n"
+        );
+        // A line both inserted stands once where the runs join; runs that
+        // do not join stand whole, ours first; a run both inserted alike
+        // stands once.
+        for (ours, theirs, want) in [
+            (
+                "# A.\n# Shared.\n",
+                "# Shared.\n# B.\n",
+                "# A.\n# Shared.\n# B.\n",
+            ),
+            (
+                "# X.\n# Shared.\n",
+                "# Z.\n# Shared.\n",
+                "# X.\n# Shared.\n# Z.\n# Shared.\n",
+            ),
+            ("\n[a]\nb = 1\n", "\n[a]\nb = 1\n", "\n[a]\nb = 1\n"),
+        ] {
+            let (got, why) = merged(
+                Kind::Markdown,
+                "# Title\n",
+                &format!("# Title\n{ours}"),
+                &format!("# Title\n{theirs}"),
+            );
+            assert_eq!(why, Vec::<String>::new());
+            assert_eq!(got, format!("# Title\n{want}"));
+        }
+        // A comment both changed apart is a person's, both whole.
+        let (got, why) = merged(
+            Kind::Markdown,
+            "# The reader.\n",
+            "# The reader of the format.\n",
+            "# The one reader.\n",
+        );
+        assert_eq!(why.len(), 1, "{why:?}");
+        assert_eq!(
+            got,
+            "<<<<<<< ours\n# The reader of the format.\n=======\n# The one reader.\n>>>>>>> theirs\n"
+        );
     }
 
     #[test]
@@ -793,16 +822,109 @@ mod tests {
         assert_eq!(natural("", ""), Ordering::Equal);
     }
 
+    /// The seven rows of `ci/dependency-direction.tsv` a fold merged word
+    /// by word into words without sentences (escape ESC-n): for each, the
+    /// stack's row before the first pick, each pick's base and theirs as
+    /// the fold read them, and the row QA mended by hand, each block's
+    /// sentence whole -- and where both sides changed one sentence, as QA
+    /// resolved it.
+    const TRAIN_C: [(&str, &str); 7] = [
+        (
+            "atomos-ci",
+            include_str!("../../tests/fixtures/fold/atomos-ci.rows"),
+        ),
+        (
+            "atomos-cli",
+            include_str!("../../tests/fixtures/fold/atomos-cli.rows"),
+        ),
+        (
+            "atomos-config",
+            include_str!("../../tests/fixtures/fold/atomos-config.rows"),
+        ),
+        (
+            "atomos-engine",
+            include_str!("../../tests/fixtures/fold/atomos-engine.rows"),
+        ),
+        (
+            "atomos-modules",
+            include_str!("../../tests/fixtures/fold/atomos-modules.rows"),
+        ),
+        (
+            "atomos-testd",
+            include_str!("../../tests/fixtures/fold/atomos-testd.rows"),
+        ),
+        (
+            "atomos-system-settings",
+            include_str!("../../tests/fixtures/fold/atomos-system-settings.rows"),
+        ),
+    ];
+
+    /// Verifies: REQ-CI-6098. Technique: scenario. Oracle: QA's mend by
+    /// hand: six rows merge into it, and the seventh, whose sentence both
+    /// sides changed, is a conflict QA resolved so. Escape: ESC-n.
     #[test]
-    fn words_and_the_space_between_are_tokens() {
-        assert_eq!(tokens(" a  bc d"), [" ", "a", "  ", "bc", " ", "d"]);
-        assert_eq!(tokens(""), Vec::<&str>::new());
-        assert_eq!(
-            Words.element("a", "b", "c").map_err(|why| why.to_string()),
-            Err("both sides changed the same word".to_owned())
-        );
-        assert_eq!(words("a b c", "x b c", "a b y"), Some("x b y".to_owned()));
-        assert_eq!(words("a b c", "x b c", "y b c"), None);
+    fn sentences_blocks_appended_to_one_cell_merge_whole_as_a_person_mends_them() {
+        let rows = Rows {
+            kind: Kind::Tabulated,
+        };
+        let sentences = |row: &str| -> Vec<String> {
+            row.split('\t')
+                .flat_map(crate::fold::cell::units)
+                .map(str::to_owned)
+                .collect()
+        };
+        let mut conflicted = Vec::new();
+        for (name, fixture) in TRAIN_C {
+            let lines: Vec<(&str, &str)> = fixture
+                .lines()
+                .filter_map(|line| line.split_once('\t'))
+                .collect();
+            let [("ours", first), picks @ .., ("mended", mended)] = lines.as_slice() else {
+                panic!("{name}: no stack's row and mend around the picks");
+            };
+            let mut stack = (*first).to_owned();
+            for pick in picks.chunks(2) {
+                let [("base", base), ("theirs", theirs)] = pick else {
+                    panic!("{name}: a pick without its base and theirs");
+                };
+                let merged = match rows.element(base, &stack, theirs) {
+                    Ok(merged) => merged,
+                    // Both changed one sentence: the person's, who
+                    // wrote the mend.
+                    Err(Unresolved::Units {
+                        key,
+                        units,
+                        ours,
+                        theirs: their_units,
+                    }) => {
+                        assert_eq!((key.as_str(), units), (name, "sentences"));
+                        assert!(sentences(&stack).contains(&ours), "{name}: {ours}");
+                        assert!(
+                            sentences(theirs).contains(&their_units),
+                            "{name}: {their_units}"
+                        );
+                        conflicted.push(name);
+                        (*mended).to_owned()
+                    }
+                    Err(other) => panic!("{name}: {}", atomos_error::said(&other)),
+                };
+                let sides: Vec<String> = [*base, stack.as_str(), *theirs, *mended]
+                    .into_iter()
+                    .flat_map(sentences)
+                    .collect();
+                for sentence in sentences(&merged) {
+                    assert!(
+                        sides.contains(&sentence),
+                        "{name}: {sentence:?} stands in no side"
+                    );
+                }
+                stack = merged;
+            }
+            assert_eq!(&stack, mended, "{name}");
+        }
+        // One pick changed a sentence the stack had changed too: a
+        // conflict, never a mix, both sentences whole.
+        assert_eq!(conflicted, ["atomos-system-settings"]);
     }
 
     #[test]
@@ -863,7 +985,9 @@ mod tests {
         );
         assert_eq!(
             why,
-            ["the row K: both sides changed the same words of a cell: x and y"]
+            [
+                "the row K: both sides changed the same sentences of a cell, ours to \"x\" and theirs to \"y\""
+            ]
         );
     }
 

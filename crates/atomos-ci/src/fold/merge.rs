@@ -73,15 +73,41 @@ pub enum Unresolved {
         /// The row's key.
         key: String,
     },
-    /// A cell both sides changed in the same words.
-    #[error("the row {key}: both sides changed the same words of a cell: {ours} and {theirs}")]
-    Words {
+    /// Units of a cell -- sentences, or the items of a list -- both sides
+    /// changed apart ([`super::cell`]).
+    #[error(
+        "the row {key}: both sides changed the same {units} of a cell, ours to \"{ours}\" and theirs to \"{theirs}\""
+    )]
+    Units {
         /// The row's key.
         key: String,
-        /// The cell as ours has it.
+        /// What the cell is made of: sentences, or items.
+        units: &'static str,
+        /// Ours' units there.
         ours: String,
-        /// The cell as theirs has it.
+        /// Theirs' units there.
         theirs: String,
+    },
+    /// Units of a cell the merge put side by side that would read as one
+    /// sentence no side wrote.
+    #[error(
+        "the row {key}: merged, the cell would read \"{sentence}\" as one sentence, which no side wrote"
+    )]
+    Joined {
+        /// The row's key.
+        key: String,
+        /// The sentence the merged cell would read.
+        sentence: String,
+    },
+    /// A unit of a cell each side inserted at a place of its own.
+    #[error(
+        "the row {key}: both sides inserted \"{unit}\" into a cell, each at a place of its own"
+    )]
+    Twice {
+        /// The row's key.
+        key: String,
+        /// The unit.
+        unit: String,
     },
     /// A count both sides changed that would fall below nought.
     #[error("\"{line}\": {ours} + {theirs} - {base} is no count of nought or more")]
@@ -95,9 +121,6 @@ pub enum Unresolved {
         /// The count as theirs has it.
         theirs: String,
     },
-    /// A word both sides changed apart.
-    #[error("both sides changed the same word")]
-    Word,
 }
 
 /// How a kind of file resolves what both sides changed apart.
@@ -347,8 +370,9 @@ mod tests {
 
     impl Resolver for Refusing {
         fn element(&self, base: &str, ours: &str, theirs: &str) -> Result<String, Unresolved> {
-            Err(Unresolved::Words {
+            Err(Unresolved::Units {
                 key: base.to_owned(),
+                units: "sentences",
                 ours: ours.to_owned(),
                 theirs: theirs.to_owned(),
             })
@@ -443,7 +467,9 @@ mod tests {
         let pieces = merged(&base, &ours, &theirs, &Refusing);
         assert_eq!(
             conflicts(&pieces),
-            ["the row b=1: both sides changed the same words of a cell: b=2 and b=3"]
+            [
+                "the row b=1: both sides changed the same sentences of a cell, ours to \"b=2\" and theirs to \"b=3\""
+            ]
         );
     }
 
