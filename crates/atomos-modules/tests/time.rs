@@ -22,6 +22,7 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
+use atomos_time::hypervisor::KVM_CLOCK;
 
 use common::files::text;
 use common::sandboxes::Recording;
@@ -881,6 +882,12 @@ fn a_virtual_machine_s_time_service_reads_its_hypervisor_s_clock_where_that_is_k
                 "SUBSYSTEM==\"ptp\", ATTR{clock_name}==\"KVM virtual PTP\", \
                  GROUP=\"atomos-time\", MODE=\"0640\"\n"
             ),
+            "{readers}"
+        );
+        // The rule names the clock by the name the time service looks for
+        // it by in the kernel's list: one fact, written once.
+        assert!(
+            readers.contains(&format!("ATTR{{clock_name}}==\"{KVM_CLOCK}\"")),
             "{readers}"
         );
     }

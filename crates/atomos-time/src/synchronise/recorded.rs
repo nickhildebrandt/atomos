@@ -145,7 +145,7 @@ impl Synchroniser {
 
     /// Whether nothing this machine reaches can set its clock: no server to
     /// ask, and the hypervisor's clock -- where the machine reads one --
-    /// not there once udev had its patience to name it, and never read.
+    /// one the kernel holds none of, and never read.
     /// A clock that comes later withdraws it: once read, it holds no more.
     pub(super) fn unsettable(&self) -> bool {
         self.servers.is_empty()

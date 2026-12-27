@@ -88,7 +88,7 @@ fn main() -> ExitCode {
             atomos_time::synchronise::synchronise(
                 &context,
                 (atomos_cryptography::tls::NtsClient::machine(), stop),
-                &mut Device::at(Path::new(hypervisor::DEVICE)),
+                &mut Device::at(Path::new(hypervisor::DEVICE), Path::new(hypervisor::CLOCKS)),
                 journal,
             )
         }

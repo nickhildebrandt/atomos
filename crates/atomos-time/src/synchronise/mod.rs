@@ -28,7 +28,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
-use std::os::fd::OwnedFd;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -77,12 +77,10 @@ pub const LAST_RETRY: Duration = Duration::from_secs(1024);
 /// How long a server that refused this client is left alone.
 pub const REFUSED_FOR: Duration = Duration::from_secs(3600);
 
-/// How often the hypervisor's clock is read.
+/// How often the hypervisor's clock is read while it is open: its
+/// sampling, as a reference clock's. Until it is open it is read only when
+/// udev's naming may have brought it ([`Reads::awaited`]).
 pub const HYPERVISOR_EVERY: Duration = Duration::from_secs(1);
-
-/// How long udev has to name the hypervisor's clock before it is said to
-/// be missing.
-pub const HYPERVISOR_PATIENCE: Duration = Duration::from_secs(10);
 
 /// How long the thread waits at most while key exchanges are under way,
 /// whose results come over a channel no `poll(2)` sees.
@@ -182,8 +180,11 @@ struct Asked {
     socket: UdpSocket,
     /// When its timer runs out.
     timer: Option<Instant>,
-    /// When its last request left.
+    /// When its last request left; the era's start before the first.
     sent: NtpTimestamp,
+    /// Whether its silence was said: since its last answer, or since the
+    /// session began where none came.
+    silent: bool,
     /// How its certificate was taken: one judged while the clock was not
     /// set is asked again once it is (decision 0207).
     validity: Validity,
@@ -215,11 +216,10 @@ struct Guest {
     source: Option<OneWaySource>,
     /// Why it was not read last, for the status record.
     reason: Option<String>,
-    /// When it is read next.
-    next: Instant,
-    /// Since when it is waited for.
-    since: Instant,
-    /// Whether its absence was said.
+    /// When it is read next; none while it is awaited, read again only
+    /// when what tells of it wakes the round ([`Reads::awaited`]).
+    next: Option<Instant>,
+    /// Whether its absence was said: the kernel holds no clock of KVM's.
     missed: bool,
 }
 
@@ -358,8 +358,7 @@ impl Synchroniser {
             guest: configuration.hypervisor.map(|_| Guest {
                 source: None,
                 reason: None,
-                next: started,
-                since: started,
+                next: Some(started),
                 missed: false,
             }),
             system_timer: None,
@@ -379,8 +378,9 @@ impl Synchroniser {
     }
 
     /// One round: the key exchanges due started and those done taken in,
-    /// the hypervisor read, the timers run, the sockets waited on for at
-    /// most `longest`, what came read, and the record written.
+    /// the hypervisor read where due, the timers run, the sockets -- and
+    /// what tells of the hypervisor's clock while it is awaited -- waited on
+    /// for at most `longest`, what came read, and the record written.
     pub fn round(
         &mut self,
         hypervisor: &mut dyn Reads,
@@ -390,7 +390,7 @@ impl Synchroniser {
         self.exchanges(journal);
         self.hypervisor(hypervisor, journal);
         self.timers(journal);
-        self.waited(longest, journal);
+        self.waited(longest, hypervisor.awaited(), journal);
         self.recorded(journal);
     }
 
@@ -533,6 +533,7 @@ impl Synchroniser {
             socket,
             timer: None,
             sent: NtpTimestamp::default(),
+            silent: false,
             validity: agreed.validity,
         }));
         self.source_actions(index, actions, journal);
@@ -661,17 +662,36 @@ impl Synchroniser {
         self.steer(Request::Leap(Leap::Unsynchronised), journal);
     }
 
-    /// Every timer that ran out, run.
+    /// Every timer that ran out, run -- and where a server's last request
+    /// had no answer taken by then, said once as its silence begins, after
+    /// an answer or at the session's first request alike: lost on its way
+    /// either way, too late, or not the server's, so that a clock set a
+    /// poll later says why.
     fn timers(&mut self, journal: &mut dyn Write) {
         let now = Instant::now();
         for index in 0..self.servers.len() {
-            let Standing::Asking(asked) = &mut self.servers[index].standing else {
+            let server = &mut self.servers[index];
+            let Standing::Asking(asked) = &mut server.standing else {
                 continue;
             };
             if asked.timer.is_none_or(|timer| timer > now) {
                 continue;
             }
             asked.timer = None;
+            let asked_before = asked.sent != NtpTimestamp::default();
+            if asked.source.snapshot().reach.unanswered_polls() == 0 {
+                asked.silent = false;
+            } else if asked_before && !asked.silent {
+                asked.silent = true;
+                say(
+                    journal,
+                    Priority::Info,
+                    format_args!(
+                        "no answer of {}'s to its last request was taken: it is asked again",
+                        server.name
+                    ),
+                );
+            }
             let polled = asked.source.handle_timer(NtpInstant::now());
             self.polled(index, polled, journal);
         }
@@ -710,8 +730,15 @@ impl Synchroniser {
     }
 
     /// The sockets waited on until the next timer, or `longest`, or the word
-    /// to stop ([`Synchroniser::stop_on`]), and what came on them read.
-    fn waited(&mut self, longest: Duration, journal: &mut dyn Write) {
+    /// to stop ([`Synchroniser::stop_on`]), or what tells of the hypervisor's
+    /// clock while it is `awaited` -- which makes it due -- and what came on
+    /// them read.
+    fn waited(
+        &mut self,
+        longest: Duration,
+        awaited: Option<BorrowedFd<'_>>,
+        journal: &mut dyn Write,
+    ) {
         let now = Instant::now();
         let mut until = now + longest;
         for server in &self.servers {
@@ -724,8 +751,8 @@ impl Synchroniser {
         if let Some(timer) = self.system_timer {
             until = until.min(timer);
         }
-        if let Some(guest) = &self.guest {
-            until = until.min(guest.next);
+        if let Some(next) = self.guest.as_ref().and_then(|guest| guest.next) {
+            until = until.min(next);
         }
         let (asking, ready): (Vec<usize>, _) = {
             let (asking, mut descriptors): (Vec<usize>, Vec<PollFd<'_>>) = self
@@ -739,7 +766,11 @@ impl Synchroniser {
                     _ => None,
                 })
                 .unzip();
-            // The word to stop last: `read` takes the servers' alone.
+            // What tells of the hypervisor's clock, then the word to stop:
+            // `read` takes the servers' alone.
+            if let Some(awaited) = &awaited {
+                descriptors.push(PollFd::new(awaited, PollFlags::IN));
+            }
             if let Some(stop) = &self.stop {
                 descriptors.push(PollFd::new(stop, PollFlags::IN));
             }
@@ -756,14 +787,20 @@ impl Synchroniser {
             });
             (asking, ready)
         };
-        self.read(&asking, ready, journal);
+        self.read((&asking, awaited.is_some()), ready, journal);
     }
 
     /// What came on the sockets of the servers `asking` that `ready` says
-    /// have something, read -- nothing where `poll(2)` failed, which it
-    /// does only when a signal came or the kernel had no memory for it: the
-    /// next round waits again.
-    fn read(&mut self, asking: &[usize], ready: Result<Vec<bool>, Errno>, journal: &mut dyn Write) {
+    /// have something, read, and the hypervisor's clock made due where what
+    /// tells of it -- `told`, after the sockets -- has something -- nothing
+    /// where `poll(2)` failed, which it does only when a signal came or the
+    /// kernel had no memory for it: the next round waits again.
+    fn read(
+        &mut self,
+        (asking, told): (&[usize], bool),
+        ready: Result<Vec<bool>, Errno>,
+        journal: &mut dyn Write,
+    ) {
         let ready = match ready {
             Ok(ready) => ready,
             Err(error) => {
@@ -778,6 +815,12 @@ impl Synchroniser {
                 return;
             }
         };
+        if told
+            && ready.get(asking.len()) == Some(&true)
+            && let Some(guest) = &mut self.guest
+        {
+            guest.next = Some(Instant::now());
+        }
         for (index, ready) in asking.iter().zip(ready) {
             if ready {
                 self.received(*index, journal);
@@ -1250,10 +1293,6 @@ mod tests {
         }
     }
 
-    pub(super) fn unnamed() -> Unread {
-        Unread::Unnamed(std::io::Error::from(std::io::ErrorKind::NotFound))
-    }
-
     /// A word to stop that came already: a pipe whose writing end is
     /// closed, readable at once.
     #[expect(
@@ -1281,7 +1320,7 @@ mod tests {
 
     /// The hypervisor's clock due at once.
     pub(super) fn due(synchroniser: &mut Synchroniser) {
-        synchroniser.guest.as_mut().expect("a guest").next = Instant::now();
+        synchroniser.guest.as_mut().expect("a guest").next = Some(Instant::now());
     }
 
     #[test]
@@ -1575,7 +1614,7 @@ mod tests {
                 timed_out(&mut synchroniser, 0);
                 synchroniser.timers(&mut journal);
                 answered_by_a_follower(&responder, &opening, &sealing);
-                synchroniser.waited(Timeout::Answer.duration(), &mut journal);
+                synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
             }
             let status = synchroniser.status();
             let source = &status.sources[0];
@@ -1619,7 +1658,7 @@ mod tests {
                 synchroniser.timers(&mut journal);
                 synchroniser.timers(&mut journal);
                 answered(&responder, &opening, &sealing);
-                synchroniser.waited(Timeout::Answer.duration(), &mut journal);
+                synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
                 let measured = synchroniser.status();
                 // A step of the clock is told to the server asked -- and to no
                 // other -- whose offset moves with it.
@@ -1645,6 +1684,19 @@ mod tests {
                     heard(&responder, &mut datagram);
                 }
                 let silent = synchroniser.status();
+                // Its silence said once, as it began, and not at every
+                // request after.
+                assert_eq!(
+                    said(&journal)
+                        .matches(
+                            "<6>atomos-time: no answer of localhost's to its last request was \
+                             taken: it is asked again\n"
+                        )
+                        .count(),
+                    1,
+                    "{}",
+                    said(&journal)
+                );
                 // And the ninth time, the session is given up.
                 timed_out(&mut synchroniser, 0);
                 synchroniser.timers(&mut journal);
@@ -1682,6 +1734,63 @@ mod tests {
         );
     }
 
+    /// Verifies: M5.250. Technique: state-transition. Oracle: specification.
+    ///
+    /// A session whose first request has no answer -- the red that set the
+    /// clock a poll late (clockdevicewait, 2026-12-27) -- says so at its
+    /// second request, once while the silence lasts, and anew once an
+    /// answer came and the request after it is not answered either. Three
+    /// requests at most go while a source was never reached: its fourth
+    /// timer gives the session up.
+    #[test]
+    fn a_session_s_first_request_unanswered_is_said_at_its_second() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (responder, address) = responder();
+        let mut journal = Vec::new();
+        let mut synchroniser = synchroniser(
+            // A server of no known operator beside a known one never
+            // reached: its answer is measured and outvoted, and sets nothing.
+            &["localhost", "ptbtime1.ptb.de"],
+            false,
+            directory.path(),
+        );
+        let (agreed, opening, sealing) = agreed(8);
+        synchroniser.asking(0, agreed, address, &mut journal);
+        let silence = "<6>atomos-time: no answer of localhost's to its last request was taken: \
+                       it is asked again\n";
+        let silences = |journal: &[u8]| said(journal).matches(silence).count();
+        let mut datagram = [0_u8; 2048];
+        // The first request goes, and is lost: nothing said yet.
+        synchroniser.timers(&mut journal);
+        heard(&responder, &mut datagram);
+        assert_eq!(silences(&journal), 0);
+        // The second goes: the first's loss said.
+        timed_out(&mut synchroniser, 0);
+        synchroniser.timers(&mut journal);
+        heard(&responder, &mut datagram);
+        assert_eq!(silences(&journal), 1, "{}", said(&journal));
+        // The third goes, the silence lasting: not said again. It is
+        // answered.
+        timed_out(&mut synchroniser, 0);
+        synchroniser.timers(&mut journal);
+        answered(&responder, &opening, &sealing);
+        synchroniser.waited(Timeout::Answer.duration(), None, &mut journal);
+        assert_eq!(silences(&journal), 1, "{}", said(&journal));
+        assert!(synchroniser.status().sources[0].offset.is_some());
+        // The fourth goes after an answer: nothing to say. It is lost.
+        timed_out(&mut synchroniser, 0);
+        synchroniser.timers(&mut journal);
+        heard(&responder, &mut datagram);
+        assert_eq!(silences(&journal), 1, "{}", said(&journal));
+        // The fifth: said anew; the sixth, the silence lasting: not again.
+        for _ in 0..2 {
+            timed_out(&mut synchroniser, 0);
+            synchroniser.timers(&mut journal);
+            heard(&responder, &mut datagram);
+            assert_eq!(silences(&journal), 2, "{}", said(&journal));
+        }
+    }
+
     #[test]
     fn a_datagram_cut_short_or_none_at_all_is_passed_over() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1697,9 +1806,9 @@ mod tests {
         synchroniser.received(0, &mut journal);
         // More than an answer can be: read cut short, and dropped.
         responder.send_to(&[0; 5000], from).expect("sent");
-        synchroniser.read(&[0], Ok(vec![true]), &mut journal);
+        synchroniser.read((&[0], false), Ok(vec![true]), &mut journal);
         // A failed wait reads nothing, and says so.
-        synchroniser.read(&[0], Err(Errno::INTR), &mut journal);
+        synchroniser.read((&[0], false), Err(Errno::INTR), &mut journal);
         assert!(
             said(&journal).contains("<4>atomos-time: the servers' sockets could not be waited on")
         );
@@ -1744,7 +1853,7 @@ mod tests {
         ));
         // A server no longer asked reads nothing, nor one with nothing come.
         synchroniser.received(0, &mut journal);
-        synchroniser.read(&[0], Ok(vec![false]), &mut journal);
+        synchroniser.read((&[0], false), Ok(vec![false]), &mut journal);
         assert!(matches!(
             synchroniser.servers[0].standing,
             Standing::Waiting(_)
@@ -1978,7 +2087,7 @@ mod tests {
             .expect("written");
         let (stop, stopping) = std::io::pipe().expect("a pipe");
         let mut hypervisor = Stopping {
-            readings: Prepared(VecDeque::from([Err(unnamed())])),
+            readings: Prepared(VecDeque::from([Err(Unread::Unnamed)])),
             stopping: Some(stopping),
         };
         let mut journal = Vec::new();
