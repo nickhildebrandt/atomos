@@ -73,7 +73,7 @@ done
 echo controllers: $(ls /sys/class/bluetooth)
 if [ $left -le 0 ]; then
   echo no controller powered on the bus within WITHIN s
-  systemctl show -p ActiveState -p SubState -p Result -p NRestarts \\
+  systemctl show -p Id -p ActiveState -p SubState -p Result -p NRestarts \\
     bluetooth.service atomos-test-btvirt.service
   journalctl -b --no-pager -o short-monotonic -n 40 \\
     -u bluetooth.service -u atomos-test-btvirt.service
