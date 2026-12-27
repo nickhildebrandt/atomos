@@ -472,6 +472,8 @@ new rule has every service: security and above all performance, measured.
 
 **Superseded** (reconciliation R-52, 2026-12-20): the container runtime it planned for is removed ([Q-314](../QUESTIONS.md#settled), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md), M1.6), and large data lives on a pool, never in the UKI (roadmap M8.7; the roadmap's dropped table). Kept as history.
 
+**And** (imagestorerecord, 2026-12-27; D-20261225-0911, [decision 0371](../decisions/0371-the-image-store.md)): of that large data, container images leave the pool. The Management Plane's -- atomos's own and the makers' it runs -- are files in the system slot, beside the UKI and never in it, updated and rolled back with the system; a person's come through the site's image store. The pool keeps virtual machines' disk images.
+
 **Planned:** [how they are built](containers.md), the store measured against
 Podman; waits on Q-175 (whose Podman), Q-176 (the network and the one
 ruleset) and Q-177 (a layer that takes files away).
