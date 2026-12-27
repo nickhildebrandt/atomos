@@ -282,12 +282,16 @@ fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The two keys a build signs with, from `kept_in`: the db key -- every
-/// build signs with it, and none is built without it (Q-405, decision 0063)
-/// -- and the machine's own PCR policy key (decision 0065), which `atomos
-/// key create pcr-policy` makes where there is none.
-fn signing(kept_in: &Path, display: &str) -> Result<Signing, Error> {
-    let (key, certificate) = material::secure_boot(kept_in).with_context(|| display.to_owned())?;
+/// The two keys a build of `place` signs with, from `kept_in`: the db key --
+/// every build signs with it, and none is built without it (Q-405, decision
+/// 0063), the command that makes it said where there is none -- and the
+/// machine's own PCR policy key (decision 0065), which `atomos key create
+/// pcr-policy` makes where there is none.
+fn signing(place: &Place, kept_in: &Path, display: &str) -> Result<Signing, Error> {
+    let (key, certificate) = material::secure_boot(kept_in, || {
+        crate::key::secure_boot_db_made_by(place, kept_in)
+    })
+    .with_context(|| display.to_owned())?;
     let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
     let policy = material::pcr_policy_key(kept_in).with_context(|| display.to_owned())?;
@@ -455,7 +459,7 @@ fn ready(
         })?;
     started(&atomos_engine::host::at_the_build_start(root), output)?;
 
-    let keys = signing(&kept_in, &display)?;
+    let keys = signing(place, &kept_in, &display)?;
     let sources = crate::program::sources_beside(place.file());
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
         atomos_engine::build::prepare(config, &registry, &sources, made)
@@ -1786,7 +1790,6 @@ mod tests {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
             administrators: Vec::new(),
-            recovery: None,
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
         });

@@ -24,7 +24,8 @@
 //! [`crate::ssh_hosts`], what is derived in [`crate::derived`], and the PCR
 //! policy key's and the Secure Boot db key's in [`crate::material`]; what is
 //! here is which act a command
-//! names, and the derived keys chosen by their kind.
+//! names, the derived keys chosen by their kind, and the command that makes
+//! the project's db key, which a build that finds none names.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -157,7 +158,7 @@ fn alone(kind: &str, given: &[(&str, bool)]) -> Result<(), Error> {
 
 /// The word the command line names `kind` by, `ca-root`: its value as the
 /// grammar declares it.
-pub(crate) fn word(kind: Rotated) -> String {
+pub(crate) fn word(kind: impl clap::ValueEnum + Copy) -> String {
     clap::ValueEnum::to_possible_value(&kind)
         .map_or_else(String::new, |value| value.get_name().to_owned())
 }
@@ -228,13 +229,16 @@ fn keys_of(
 /// -- `keys`, or the project's directory of its keys -- as `atomos init`
 /// makes them for the first, named after the project (Q-405); never over a
 /// half that is there (decision 0063), and never a second for the project,
-/// whose machines all take a copy of its one. Rehearsed, every check made
-/// and nothing written.
+/// whose machines all take a copy of its one. In the project's directory of
+/// its keys, that directory is first named in the project's `.gitignore`, as
+/// `atomos init` names it ([`crate::init::keys_ignored`]). Rehearsed, every
+/// check made and nothing written.
 ///
 /// # Errors
 ///
 /// No such machine, a directory that cannot be trusted, a half there or in
-/// another machine's keys, or a pair that cannot be made or kept.
+/// another machine's keys, a `.gitignore` that cannot be read or written, or
+/// a pair that cannot be made or kept.
 fn secure_boot_db(
     project: &Path,
     (machine, keys): (&str, Option<&Path>),
@@ -242,31 +246,34 @@ fn secure_boot_db(
     output: &Output,
 ) -> Result<(), Error> {
     let reading::Located { places, .. } = reading::located(Some(project))?;
-    let kept = places
-        .iter()
-        .find_map(|place| material::secure_boot_half(&place.keys()));
+    let kept = kept_secure_boot_db(&places);
     let directory = keys_of(places, (machine, keys))?;
     let named = admin::read(project)?.name.value;
-    material::no_secure_boot_key(&directory)?;
-    if let Some(kept) = kept {
-        anyhow::bail!(
-            "{} is the project's Secure Boot db key, and a project has one, made once and \
-             copied to every machine of it: copy it and its certificate into {}",
-            kept.display(),
-            directory.display()
-        );
-    }
-    let title = if rehearsal.dry_run {
-        "Secure Boot db key would be made"
+    secure_boot_db_wanted(kept.as_deref(), &directory)?;
+    // In the project's directory of its keys, that directory is named in the
+    // project's `.gitignore` before the private key is written into it, by
+    // `atomos init`'s writer: a copy begun by no `init` says it nowhere yet.
+    let the_project_s = material::beside(project);
+    let (title, ignored) = if rehearsal.dry_run {
+        ("Secure Boot db key would be made", None)
     } else {
         let route = output.route(format!("Make {machine}'s Secure Boot db key"));
+        let ignoring = directory.starts_with(&the_project_s).then(|| {
+            route.add(format!(
+                "Name {} in the project's .gitignore",
+                the_project_s.display()
+            ))
+        });
         let making = route.add(format!(
             "Make a Secure Boot db key and its certificate in {}",
             directory.display()
         ));
         route.plan();
+        let ignored = ignoring
+            .map(|step| route.run(step, || crate::init::keys_ignored(project)))
+            .transpose()?;
         route.run(making, || material::new_secure_boot_key(&directory, &named))?;
-        "Secure Boot db key made"
+        ("Secure Boot db key made", ignored)
     };
     let mut summary = Summary::new(title);
     summary.row(["Machine", machine]);
@@ -278,6 +285,16 @@ fn secure_boot_db(
             directory.join(material::SECURE_BOOT_CERTIFICATE).display()
         ),
     ]);
+    if let Some(ignored) = ignored {
+        summary.row([
+            ".gitignore",
+            &if ignored.is_empty() {
+                "said it already".to_owned()
+            } else {
+                ignored.join(", ")
+            },
+        ]);
+    }
     summary.row([
         "Images",
         "every image of the machine is signed with it from its next build on: a machine \
@@ -286,6 +303,89 @@ fn secure_boot_db(
     ]);
     output.summary(&summary);
     Ok(())
+}
+
+/// The first half of the project's Secure Boot db key pair in the keys
+/// directory of one of its machines among `places`, where one holds it:
+/// the project's one, which every other machine of it takes a copy of.
+fn kept_secure_boot_db(places: &[reading::Place]) -> Option<PathBuf> {
+    places
+        .iter()
+        .find_map(|place| material::secure_boot_half(&place.keys()))
+}
+
+/// Refused where the project's Secure Boot db key is not to be made in
+/// `directory`: a directory that cannot hold a new one, or a project that
+/// has one already, `kept` -- made once and copied, never made a second
+/// time (decision 0063).
+///
+/// # Errors
+///
+/// As said, the project's pair named to copy.
+fn secure_boot_db_wanted(kept: Option<&Path>, directory: &Path) -> Result<(), Error> {
+    material::no_secure_boot_key(directory)?;
+    if let Some(kept) = kept {
+        anyhow::bail!(
+            "{} is the project's Secure Boot db key, and a project has one, made once and \
+             copied to every machine of it: copy it and its certificate into {}",
+            kept.display(),
+            directory.display()
+        );
+    }
+    Ok(())
+}
+
+/// What makes the Secure Boot db key a build of `place` signs with, said by
+/// the build that finds none in `directory` (Q-405, decision 0063). For a
+/// machine of a project none of whose machines holds one -- a project begun
+/// by no `atomos init`, as every copy of an example is -- the command that
+/// makes it, as it is typed: `atomos key create secure-boot-db`, on `atomos
+/// init`'s maker. Where that command would refuse, what it refuses with, the
+/// project's pair to copy among it.
+pub(crate) fn secure_boot_db_made_by(place: &reading::Place, directory: &Path) -> String {
+    let reading::Place::Machine { project, name, .. } = place else {
+        return "`atomos init` makes them for a project's first machine".to_owned();
+    };
+    let wanted = reading::located(Some(project)).and_then(|located| {
+        secure_boot_db_wanted(kept_secure_boot_db(&located.places).as_deref(), directory)
+    });
+    match wanted {
+        Ok(()) => format!(
+            "A project has one db key, which `atomos init` makes for its first machine and every \
+             other machine of it takes a copy of, and this one has none: `{}` makes it, as \
+             `atomos init` does",
+            secure_boot_db_command(
+                project,
+                name,
+                (directory != place.keys()).then_some(directory)
+            )
+        ),
+        Err(refused) => atomos_error::said(refused.as_ref()),
+    }
+}
+
+/// `atomos key create secure-boot-db` for the machine `machine` of the
+/// project whose file is `project`, as it is typed where that project is
+/// named from: `-p` with the project's directory where it is not the working
+/// directory, and `--keys` where the machine's keys are kept in `keys`
+/// rather than in the project's directory of its keys.
+fn secure_boot_db_command(project: &Path, machine: &str, keys: Option<&Path>) -> String {
+    let mut typed = vec![
+        "atomos".to_owned(),
+        "key".to_owned(),
+        "create".to_owned(),
+        word(Created::SecureBootDb),
+        "--machine".to_owned(),
+        machine.to_owned(),
+    ];
+    let directory = crate::program::directory_of(project);
+    if directory != Path::new(".") {
+        typed.extend(["-p".to_owned(), directory.display().to_string()]);
+    }
+    if let Some(keys) = keys {
+        typed.extend(["--keys".to_owned(), keys.display().to_string()]);
+    }
+    typed.join(" ")
 }
 
 /// What the project whose file is `project` derives of `kind`, chosen by
@@ -420,4 +520,33 @@ fn rotated(
     }
     output.summary(&summary);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::secure_boot_db_command;
+
+    #[test]
+    fn the_db_key_s_command_names_the_project_and_the_keys_only_where_they_are_elsewhere() {
+        // The project in the working directory, its machine's keys the
+        // project's: the command as `atomos key create` takes it there.
+        for here in ["atomos.project.yaml", "./atomos.project.yaml"] {
+            assert_eq!(
+                secure_boot_db_command(Path::new(here), "gw01", None),
+                "atomos key create secure-boot-db --machine gw01"
+            );
+        }
+        // A project named by its directory, and keys kept elsewhere.
+        assert_eq!(
+            secure_boot_db_command(
+                Path::new("examples/office/atomos.project.yaml"),
+                "gw01",
+                Some(Path::new("/srv/keys/gw01"))
+            ),
+            "atomos key create secure-boot-db --machine gw01 -p examples/office --keys \
+             /srv/keys/gw01"
+        );
+    }
 }

@@ -63,7 +63,7 @@ threats:
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
 acknowledge:
   - warning: plane-on-the-perimeter
-    digest: 57b491b79f55c62596f2596756ee9a6c99b7d02f161e2d20914d0e04881c2aa2
+    digest: 475102b2c4b34e3d515c224f7864e4e20445c876580a914cccd684570503a3cc
     because: the bench's router carries the plane as a home router does, which Q-622 allows; the client beside it is booted for what it reaches
 
 organisation: Example Bench
