@@ -166,17 +166,18 @@ if echo | timeout 20 openssl s_client -connect \"$0:$1\" -tls1_2 $shown -no-CApa
 /// listens on `$2` again, as before the claim began: a claim asked again
 /// starts from a k3s that is there.
 ///
-/// A freeze is asked until systemd says the unit frozen. systemd 257
-/// cancels a freeze when the cgroup's events are signalled while it is
-/// under way and the kernel says the cgroup not frozen yet: it says the
-/// unit "thawed" and fails `systemctl freeze`, yet the cgroup's freeze stays
-/// written, so that the kernel freezes k3s with no unit frozen in systemd's
-/// eyes (`unit_freezer_complete`, `unit_check_cgroup_events`; the QEMU test,
-/// 2026-12-21, twice). Asked again, systemd reads the kernel's state and is
-/// done at once; a thaw puts right whatever is left.
+/// k3s is frozen and thawed the one way the claims freeze a unit
+/// ([`super::layers::freezing`], which says why a freeze is asked until
+/// systemd says the unit frozen), and thawed again on the claim's every
+/// end -- failed, or its time out -- which fails where k3s's freeze is
+/// still written.
 fn below_the_base() -> String {
     format!(
         "\
+{freezing}
+thawed() {{ thaw_unit k3s.service || exit 1; }}
+trap 'exit 124' TERM
+trap thawed EXIT
 port=$2
 ready() {{ for i in $(seq \"$1\"); do /usr/bin/k3s kubectl --request-timeout=30s get --raw=/readyz >/dev/null 2>&1 \
 && ss -H -l -t -n \"sport = :$port\" | grep -q . && return 0; sleep 2; done; return 1; }}
@@ -190,18 +191,12 @@ bound=$(cat \"/sys/fs/cgroup/$1/memory.max\")
 base() {{ systemctl show -p MainPID --value systemd-journald.service NetworkManager.service; \
 nft -s -t list table {TABLE} | sha256sum; }}
 before=$(base)
-frozen=
-for i in $(seq 10); do
-  systemctl freeze k3s.service 2>/dev/null
-  [ \"$(systemctl show -p FreezerState --value k3s.service)\" = frozen ] && {{ frozen=1; break; }}
-  sleep 1
-done
-[ -n \"$frozen\" ] || {{ systemctl thaw k3s.service; echo 'k3s was not frozen in ten tries'; exit 1; }}
+freeze_unit k3s.service || exit 1
 line=\"the base serves, k3s frozen ($$)\"
 echo \"$line\" | systemd-cat -t atomos-claim
 taken=
-{} && taken=1
-systemctl thaw k3s.service
+{says} && taken=1
+thaw_unit k3s.service || exit 1
 [ -n \"$taken\" ] || {{ echo 'the journal took no line with k3s frozen'; exit 1; }}
 systemctl kill --signal=SIGKILL k3s.service || exit 1
 sleep 2
@@ -209,7 +204,8 @@ after=$(base)
 [ \"$before\" = \"$after\" ] || {{ printf 'the base changed:\\n%s\\n%s\\n' \"$before\" \"$after\"; exit 1; }}
 ready 120 && exit 0
 echo 'k3s did not answer ready again, its kubelet listening'; exit 1",
-        super::reading::says_line(
+        freezing = super::layers::freezing(),
+        says = super::reading::says_line(
             "-b -t atomos-claim -o cat",
             "\"$line\"",
             TAKEN_WITHIN
@@ -956,11 +952,17 @@ mod tests {
                 "10250".to_owned()
             ]
         );
+        // Frozen and thawed the one way the claims freeze a unit, and by no
+        // other: every end of the claim thaws k3s and fails where its
+        // freeze is still written (QA's effect of a474931de2, 2026-12-27).
+        let freezing = super::super::layers::freezing();
+        assert!(layer[4].starts_with(&format!("{freezing}\n")));
+        assert!(!layer[4].replace(&freezing, "").contains("systemctl freeze"));
+        assert!(!layer[4].replace(&freezing, "").contains("systemctl thaw"));
         for step in [
-            "systemctl freeze k3s.service",
-            "[ \"$(systemctl show -p FreezerState --value k3s.service)\" = frozen ] && { frozen=1; break; }",
-            "[ -n \"$frozen\" ] || { systemctl thaw k3s.service; echo 'k3s was not frozen in ten tries'; exit 1; }",
-            "systemctl thaw k3s.service",
+            "thawed() { thaw_unit k3s.service || exit 1; }\ntrap 'exit 124' TERM\ntrap thawed EXIT\n",
+            "freeze_unit k3s.service || exit 1\n",
+            "thaw_unit k3s.service || exit 1\n",
             "systemctl kill --signal=SIGKILL k3s.service",
             // atomos's own rules, not their counters, which traffic moves,
             // nor k3s's, which it writes itself.
