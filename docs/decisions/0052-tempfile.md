@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-10 · **Status:** accepted 2026-12-10, under Q-339 (item 4
 of [code-structure.md](../planning/code-structure.md)'s "Decided under
-Q-339"); amended 2026-12-24 (below) · **Paragraphs:** §4, §5d rules 31 and
-52, §10 · finding S27, slice 8; archreview-r1 A9
+Q-339"); amended 2026-12-24 and 2026-12-27 (below) · **Paragraphs:** §4,
+§5d rules 31 and 52, §10 · finding S27, slice 8; archreview-r1 A9
 
 ## Context
 
@@ -72,6 +72,15 @@ make a directory or a file, named once in the root's
   kilobytes each. A test of a deletion where no trash is kept makes its
   directory under `/dev/shm`, a mount GIO counts as the system's own, and
   asserts GIO's answer there first (CONTRIBUTING.md §5d rule 31).
+  *Amended 2026-12-27:* a test that needs a second file system for
+  atomos's own judgement -- a move across file systems, a file refused for
+  lying on another than the trash -- makes its directory under `/dev/shm`
+  as well and asserts first that its device differs from the directory it
+  is compared with: neither `CARGO_TARGET_TMPDIR` nor the system's
+  temporary directory is another file system for certain, since the
+  release host keeps both on one disk on purpose, and the tests that took
+  the second for one failed there in stage 3 (archreview-r70 R70-13,
+  archreview-r78 R78-4; CONTRIBUTING.md §5d rule 31).
 - **The guard**: `disallowed-methods` in `clippy.toml` refuses
   `std::env::temp_dir` everywhere. Code outside the tests that needs the
   system's temporary directory says why in an `expect`: the testkit's
