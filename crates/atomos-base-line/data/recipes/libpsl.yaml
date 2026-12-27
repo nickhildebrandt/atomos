@@ -63,6 +63,10 @@ build:
         value: "true"
         verified_in: ["meson_options.txt:21-22", "meson.build:186-189", "tests/meson.build:23-46"]
         reason: {row: M24.18}
+profile:
+  # Tuning row (M24.55): meson's release configuration; basebuildplan
+  # section 5.2 names no measurement for it.
+  kept: "its project's release: meson's buildtype release; no measurement is named for it"
 check:
   command: [meson, test]
 outputs:

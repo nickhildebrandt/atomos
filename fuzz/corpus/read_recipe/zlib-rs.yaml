@@ -44,6 +44,11 @@ build:
       soname: libz.so.1
       version_script: libz-rs-sys-cdylib/include/zlib.map
       verified_in: [libz-rs-sys-cdylib/README.md:152-174]
+profile:
+  # Tuning row (M24.55): cargo's release profile, the workspace's. The
+  # first measurements basebuildplan section 5.2 names (row 8:
+  # -enable-dfa-jump-thread, the shadow stack's mark) are not taken yet.
+  kept: "the workspace's release profile; its first measurements (row 8) are not taken, and nothing departs without one"
 check:
   none: "the release's suite, test-libz-rs-sys, compares against C zlib-ng built through crates.io's libz-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18)"
 outputs:

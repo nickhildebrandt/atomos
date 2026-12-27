@@ -140,6 +140,16 @@ build:
         verified_in: ["configure.ac:52-53", "m4/nls.m4:23-31", "m4/gettext.m4:303-310"]
         reason: {decision: D-20261220-2110}
         define: ENABLE_NLS
+profile:
+  # Tuning row (M24.55): its project's release as it is; no measurement
+  # has been made for it. Its configure puts its own -O2 before the
+  # CFLAGS (configure.ac:101-110), Autoconf's -g -O2 where none are given.
+  kept: "its project's release flags, its configure's -O2, taken as they are; no measurement has been made for this recipe"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4999,5005", "configure.ac:101-110"]
 check:
   command: [make, check]
 outputs:
