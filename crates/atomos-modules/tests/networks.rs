@@ -1638,13 +1638,12 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
         )
         .expect("written");
         // The user it becomes, which Debian's package makes as it is
-        // installed -- on the machine, and not where the tests run.
+        // installed, is the oracles' environment's (decision 0077).
         let (read, said) = contained(
             &[],
             &format!(
                 "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
-             (cat /etc/passwd; echo 'unbound:x:998:998::/var/lib/unbound:/usr/sbin/nologin') > \
-             /run/passwd && mount --bind /run/passwd /etc/passwd && unbound-checkconf",
+                 unbound-checkconf",
                 at = at.display()
             ),
         );
@@ -1684,9 +1683,7 @@ fn every_breaker_of_the_resolver_leaves_a_configuration_unbound_reads() {
         // Each breaker's own writing of its fragment, the reload after it
         // left out: `printf ... > zz-atomos-broken.conf`.
         let mut script = format!(
-            "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
-             (cat /etc/passwd; echo 'unbound:x:998:998::/var/lib/unbound:/usr/sbin/nologin') > \
-             /run/passwd && mount --bind /run/passwd /etc/passwd",
+            "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run",
             at = at.display()
         );
         for claim in derive(&config) {

@@ -64,10 +64,14 @@ pub enum Dimension {
     Source,
     /// Whether it is an IPv4 fragment: 0 whole, 1 a fragment.
     Fragment,
+    /// The account whose process opened the socket it leaves by
+    /// ([`NO_SOCKET`], [`UNNAMED_ACCOUNT`], then each account the space
+    /// names, its atom its place among them).
+    SocketUser,
 }
 
 /// Every dimension, in the order a class holds them.
-pub const DIMENSIONS: [Dimension; 20] = [
+pub const DIMENSIONS: [Dimension; 21] = [
     Dimension::InputInterface,
     Dimension::OutputInterface,
     Dimension::Family,
@@ -88,6 +92,7 @@ pub const DIMENSIONS: [Dimension; 20] = [
     Dimension::ReversePath,
     Dimension::Source,
     Dimension::Fragment,
+    Dimension::SocketUser,
 ];
 
 impl Dimension {
@@ -125,6 +130,8 @@ impl Dimension {
                 states::UNTRACKED,
             ]),
             Self::Direction | Self::Source | Self::Fragment => points(&[0, 1]),
+            // And one atom for each account the space names, after these.
+            Self::SocketUser => points(&[NO_SOCKET as u128, UNNAMED_ACCOUNT as u128]),
             Self::Destination => (0..5).map(Interval::of).collect(),
             Self::ReversePath => (0..3).map(Interval::of).collect(),
         }
@@ -169,10 +176,25 @@ pub struct Space {
     names: Vec<String>,
     /// The atoms of each numbered dimension, in order, each an interval.
     atoms: Vec<Vec<Interval>>,
+    /// The accounts the space names, in order: the atom of the `n`th is
+    /// `n` after [`UNNAMED_ACCOUNT`]. Two names are two accounts, each of
+    /// its own number -- as the account database of an image holds them.
+    accounts: Vec<String>,
 }
 
 /// The atom of "no interface".
 pub const NO_INTERFACE: usize = 0;
+
+/// The atom of [`Dimension::SocketUser`] of a packet no process's socket
+/// sends: one the kernel sends itself -- an ICMP error, a reset, a
+/// handshake's answer of the SYN proxy -- from a socket of its own that no
+/// file holds, or one that arrives before any socket takes it. `meta
+/// skuid` reads no owner there, and no test of it holds, `!=` or not.
+pub const NO_SOCKET: usize = 0;
+
+/// The atom of [`Dimension::SocketUser`] of a socket whose owner is no
+/// account the space names.
+pub const UNNAMED_ACCOUNT: usize = 1;
 
 /// The atom of an interface no name of the space is.
 pub const UNNAMED_INTERFACE: usize = 1;
@@ -199,6 +221,8 @@ pub struct Boundaries {
     pub names: Vec<String>,
     /// Intervals of a dimension's numbers.
     pub intervals: Vec<(Dimension, Interval)>,
+    /// Accounts' names, which own sockets.
+    pub accounts: Vec<String>,
 }
 
 impl Space {
@@ -215,9 +239,25 @@ impl Space {
                 names.push(name.clone());
             }
         }
+        let mut accounts: Vec<String> = Vec::new();
+        for account in &boundaries.accounts {
+            if !accounts.contains(account) {
+                accounts.push(account.clone());
+            }
+        }
         let atoms = DIMENSIONS
             .iter()
             .map(|dimension| {
+                if *dimension == Dimension::SocketUser {
+                    // A point each: no socket, an account no name here is,
+                    // and every name after them.
+                    let mut points = dimension.domain();
+                    points.extend(
+                        (UNNAMED_ACCOUNT + 1..=UNNAMED_ACCOUNT + accounts.len())
+                            .map(|atom| Interval::of(atom as u128)),
+                    );
+                    return points;
+                }
                 let mut cuts: Vec<u128> = Vec::new();
                 for (cut, interval) in &boundaries.intervals {
                     if cut == dimension {
@@ -232,7 +272,35 @@ impl Space {
                 cut_domain(&dimension.domain(), &cuts)
             })
             .collect();
-        Self { names, atoms }
+        Self {
+            names,
+            atoms,
+            accounts,
+        }
+    }
+
+    /// The atom of [`Dimension::SocketUser`] of the account `name`: its
+    /// own, or, where the space names no such account, that of every
+    /// account no name here is.
+    #[must_use]
+    pub fn account(&self, name: &str) -> usize {
+        self.accounts
+            .iter()
+            .position(|account| account == name)
+            .map_or(UNNAMED_ACCOUNT, |place| place + UNNAMED_ACCOUNT + 1)
+    }
+
+    /// The owner the atom `atom` of [`Dimension::SocketUser`] stands for.
+    #[must_use]
+    pub fn owner_at(&self, atom: usize) -> Owner {
+        match atom {
+            NO_SOCKET => Owner::None,
+            UNNAMED_ACCOUNT => Owner::Unnamed,
+            named => self
+                .accounts
+                .get(named - UNNAMED_ACCOUNT - 1)
+                .map_or(Owner::Unnamed, |name| Owner::Named(name.clone())),
+        }
     }
 
     /// How many atoms `dimension` has.
@@ -623,6 +691,7 @@ impl Class {
         Packet {
             input: space.interface_at(first(Dimension::InputInterface)),
             output: space.interface_at(first(Dimension::OutputInterface)),
+            owner: space.owner_at(first(Dimension::SocketUser)),
             numbers,
         }
     }
@@ -656,6 +725,27 @@ impl fmt::Display for Interface {
     }
 }
 
+/// Who owns the socket a packet leaves by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Owner {
+    /// No process's socket ([`NO_SOCKET`]).
+    None,
+    /// An account no name of the ruleset or the plan is.
+    Unnamed,
+    /// An account by its name.
+    Named(String),
+}
+
+impl fmt::Display for Owner {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::None => formatter.write_str("no process's socket"),
+            Self::Unnamed => formatter.write_str("an account the plan does not name"),
+            Self::Named(name) => formatter.write_str(name),
+        }
+    }
+}
+
 /// One packet, standing for its class.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Packet {
@@ -663,6 +753,8 @@ pub struct Packet {
     input: Interface,
     /// The interface it leaves by.
     output: Interface,
+    /// Who owns the socket it leaves by.
+    owner: Owner,
     /// Its number of each numbered dimension, in [`DIMENSIONS`]' order; 0
     /// at the named ones'.
     numbers: Vec<u128>,
@@ -743,14 +835,22 @@ impl fmt::Display for Packet {
             Interface::None => String::new(),
             other => format!(", out on {other}"),
         };
+        // What the machine sends arrives on no interface.
+        let arriving = match self.interface(Dimension::InputInterface) {
+            Interface::None => String::new(),
+            other => format!(", in on {other}"),
+        };
+        let sent = match &self.owner {
+            Owner::None => String::new(),
+            owner => format!(", sent by {owner}"),
+        };
         write!(
             formatter,
-            "{named} from {}{} to {}{}{icmp} ({state}{tcp_flags}), in on {}{leaving}",
+            "{named} from {}{} to {}{}{icmp} ({state}{tcp_flags}){arriving}{leaving}{sent}",
             address(source),
             port(Dimension::SourcePort),
             address(target),
             port(Dimension::DestinationPort),
-            self.interface(Dimension::InputInterface),
         )
     }
 }

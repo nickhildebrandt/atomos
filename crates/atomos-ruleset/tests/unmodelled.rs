@@ -99,6 +99,15 @@ fn a_construct_the_evaluation_does_not_model_is_refused_at_its_line() {
             chain("input", "0", "fib saddr type { local, unicast } drop"),
             "line 6: a source's kind other than local, which the evaluation does not model",
         ),
+        (
+            chain("output", "raw", "ct state new drop"),
+            "line 6: a connection's field read before the connection tracker, which the \
+             evaluation does not model",
+        ),
+        (
+            chain("output", "0", "notrack"),
+            "line 6: `notrack` after the connection tracker, which the evaluation does not model",
+        ),
     ];
     for (text, expected) in cases {
         assert_eq!(refused(&text, &[]), expected, "{text}");
@@ -108,10 +117,11 @@ fn a_construct_the_evaluation_does_not_model_is_refused_at_its_line() {
 /// Verifies: REQ-FIREWALL-2. Technique: partition, each construct where its
 /// chain hangs that the evaluation does not follow, and each way a file
 /// composes its tables that it does not. Oracle: specification (netfilter:
-/// the routing decision after prerouting, fragments reassembled at -400,
-/// the output hook beside an arriving packet's way, a translation chain run
-/// for a connection's first packet, the SYN proxy completing what it takes;
-/// nftables merging a table declared twice).
+/// the routing decision after prerouting, fragments reassembled at -400, a
+/// translation chain run for a connection's first packet, the SYN proxy
+/// completing what it takes, the routing table's question of the interface
+/// a packet came in on loaded on no hook it leaves by, a set written and
+/// asked on one packet's way; nftables merging a table declared twice).
 #[test]
 fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
     let cases: Vec<(String, &str)> = vec![
@@ -154,24 +164,30 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
              evaluation does not model",
         ),
         (
-            chain("output", "0", "drop"),
-            "line 6: a drop on the output or postrouting hook or in a chain of type nat, which \
-             the evaluation does not model",
-        ),
-        (
-            chain("postrouting", "0", "oifname \"b\" drop"),
-            "line 6: a drop on the output or postrouting hook or in a chain of type nat, which \
-             the evaluation does not model",
-        ),
-        (
             table("chain c {\ntype nat hook postrouting priority srcnat; policy accept;\ndrop\n}"),
-            "line 4: a drop on the output or postrouting hook or in a chain of type nat, which \
-             the evaluation does not model",
+            "line 4: a drop in a chain of type nat, which the evaluation does not model",
         ),
         (
-            table("chain c {\ntype filter hook output priority 0; policy drop;\n}"),
-            "line 2: a drop policy on the output or postrouting hook or in a chain of type nat, \
-             which the evaluation does not model",
+            table("chain c {\ntype nat hook postrouting priority srcnat; policy drop;\n}"),
+            "line 2: a drop policy in a chain of type nat, which the evaluation does not model",
+        ),
+        (
+            table("chain c {\ntype nat hook output priority -100; policy accept;\n}"),
+            "line 2: a translation of destinations, which the evaluation does not model",
+        ),
+        (
+            chain("output", "0", "fib daddr . iif type local drop"),
+            "line 6: the routing table asked of the interface a packet came in on, on a hook it \
+             leaves by, which the evaluation does not model",
+        ),
+        (
+            chain(
+                "postrouting",
+                "0",
+                "fib saddr . mark . iif oif missing drop",
+            ),
+            "line 6: the routing table asked of the interface a packet came in on, on a hook it \
+             leaves by, which the evaluation does not model",
         ),
         (
             chain("forward", "0", "tcp dport 22 synproxy mss 1460"),
@@ -185,6 +201,15 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
                  update @s { ip saddr } accept\nip saddr @s drop\n}",
             ),
             "line 10: a set looked up on an arriving packet's way that a rule of its table writes, \
+             which the evaluation does not model",
+        ),
+        (
+            table(
+                "set s {\ntype ipv4_addr\nsize 16\nflags dynamic\n}\nchain c {\n\
+                 type filter hook output priority 0; policy accept;\n\
+                 update @s { ip daddr } accept\nip daddr @s drop\n}",
+            ),
+            "line 10: a set looked up on the output hook that a rule of the output hook writes, \
              which the evaluation does not model",
         ),
         (
@@ -393,7 +418,7 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
     let ruleset = rules::read(&text).expect("reads");
     let boundaries = Boundaries {
         names: vec!["a".to_owned(), "b".to_owned()],
-        intervals: Vec::new(),
+        ..Boundaries::default()
     };
     let evaluation = Evaluation::new(&ruleset, &[], &boundaries).expect("modelled");
     let space = evaluation.space();
@@ -442,4 +467,84 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
         space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
     );
     assert_eq!(evaluation.arriving(&untracked, Load::Any), Vec::new());
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: state transition, each hook what
+/// the machine sends meets and those it never does, and a chain of type
+/// `route` that marks it. Oracle: specification (netfilter's hooks for a
+/// packet sent: the routing decision, output, then postrouting; a route
+/// chain whose mark changes has the kernel route the packet again).
+#[test]
+fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
+    let text = table(
+        "set own {\ntype ipv4_addr\nsize 4\nflags dynamic\n}\n\
+         chain arrived {\ntype filter hook input priority 0; policy drop;\n\
+         update @own { ip daddr }\n}\n\
+         chain sent {\ntype route hook output priority -150; policy accept;\n\
+         ip saddr @own meta mark set 1\n}\n\
+         chain filtered {\ntype filter hook output priority 0; policy accept;\n\
+         iifname \"a\" drop\noifname \"b\" drop\n}\n\
+         chain leaving {\ntype filter hook postrouting priority 0; policy accept;\n\
+         meta mark set 2\n}\n\
+         chain crossing {\ntype filter hook forward priority 0; policy drop;\n}",
+    );
+    let ruleset =
+        rules::read(&text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let boundaries = Boundaries {
+        names: vec!["a".to_owned(), "b".to_owned()],
+        ..Boundaries::default()
+    };
+    let evaluation = Evaluation::new(&ruleset, &[], &boundaries).expect("modelled");
+    let space = evaluation.space();
+    // Sent by a: the route chain's mark has it routed again, by any
+    // interface -- b among them, where the filter drops it.
+    let by_a = space
+        .everything()
+        .narrowed(Dimension::OutputInterface, &space.matching("a"));
+    let outcomes = evaluation.sending(&by_a, Load::Any);
+    let marked = |mark: u128| space.covering(Dimension::Mark, &[Interval::of(mark)]);
+    let mut dropped = 0;
+    for outcome in &outcomes {
+        // It came in on no interface, so `iifname "a"` never held.
+        assert!(
+            outcome
+                .class
+                .atoms(Dimension::InputInterface)
+                .contains(NO_INTERFACE),
+            "{outcome:?}"
+        );
+        match &outcome.fate {
+            Fate::Accepted => assert_eq!(outcome.class.atoms(Dimension::Mark), &marked(2)),
+            Fate::Dropped(place) => {
+                assert_eq!((place.chain, place.rule), (2, Some(1)), "{outcome:?}");
+                assert!(
+                    outcome
+                        .class
+                        .atoms(Dimension::OutputInterface)
+                        .contains(space.interface("b"))
+                );
+                dropped += 1;
+            }
+            Fate::Proxied(_) => panic!("{outcome:?}"),
+        }
+    }
+    assert!(dropped > 0, "{outcomes:?}");
+    // Without the route chain's mark, nothing sent by a is dropped: no
+    // other chain routes it again.
+    let quiet =
+        rules::read(&text.replace("ip saddr @own meta mark set 1", "ip saddr @own counter"))
+            .expect("reads");
+    let quiet = Evaluation::new(&quiet, &[], &boundaries).expect("modelled");
+    assert!(
+        quiet
+            .sending(&by_a, Load::Any)
+            .iter()
+            .all(|outcome| outcome.fate == Fate::Accepted)
+    );
+    // A class that leaves by no interface is nothing the machine sends.
+    let nowhere = space.everything().narrowed(
+        Dimension::OutputInterface,
+        &atomos_ruleset::space::Atoms::only(space.size(Dimension::OutputInterface), NO_INTERFACE),
+    );
+    assert_eq!(evaluation.sending(&nowhere, Load::Any), Vec::new());
 }

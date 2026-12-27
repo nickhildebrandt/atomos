@@ -124,8 +124,8 @@ const CONTROL_PROGRAM: &str = "/usr/sbin/unbound-control";
 
 /// The account it runs as, its package's, and the group whose members
 /// reach its control socket: the names of the leases' and the threat feeds'
-/// loader's units name it as theirs.
-pub(crate) const ACCOUNT: &str = "unbound";
+/// loader's units name it as theirs, and the firewall its questions by.
+pub(crate) const ACCOUNT: &str = atomos_config::filtering::RESOLVER_ACCOUNT;
 
 /// How Unbound is started again after it failed: after a second, then
 /// waits that grow to a minute, for as long as it fails -- a resolver that

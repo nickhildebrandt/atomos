@@ -142,6 +142,7 @@ fn intent(config: &Config) -> Intent {
                     .written_address()
                     .then(|| prefix(&way.network.address.value.to_string(), true))
                     .flatten(),
+                answered_by: way.answered_by.map(str::to_owned),
                 because: way.because,
             })
             .collect(),
@@ -562,12 +563,12 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-FIREWALL-2, REQ-FIREWALL-4. Technique: mutation of a
-    /// real ruleset, a drop where replies leave and an outgoing interface
-    /// read before the routing decision. Oracle: specification (what the
-    /// evaluation does not follow is refused, never passed over).
+    /// Verifies: REQ-FIREWALL-4. Technique: mutation of a real ruleset, the
+    /// output chain's policy turned to drop, and a drop there of what a
+    /// set filled at run time holds. Oracle: specification (V2's way back:
+    /// every answer to an administrator leaves, whatever the sets hold).
     #[test]
-    fn a_mutant_the_evaluation_does_not_follow_is_refused() {
+    fn a_mutant_that_keeps_the_administrators_answers_in_is_refused() {
         let config = router();
         let (step, text) = written(&config);
         let output = "type filter hook output priority filter; policy accept;";
@@ -581,9 +582,92 @@ mod tests {
             ),
         );
         assert!(
-            said.contains("a drop policy on the output or postrouting hook"),
+            said.contains(
+                "V2, the administrators' way in: the answer to its first packet of ssh on private \
+                 does not leave -- tcp from 192.168.10.1 port 22 to "
+            ) && said
+                .contains("(established, flags syn|ack), out on private, sent by root, dropped")
+                && said.contains("by the policy of the chain output of the table atomos"),
             "{said}"
         );
+        // A drop of what a set some program fills holds: refused, the set
+        // said, though the answers leave while it holds nothing.
+        let said = refused(
+            &config,
+            &step,
+            &text.replace(output, &format!("{output}\n\t\tip daddr @atomos_new drop")),
+        );
+        assert!(
+            said.contains("does not leave")
+                && said.contains("the set atomos_new, filled at run time, holds its ip daddr"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-4. Technique: mutation of a real ruleset, a
+    /// drop of the answers by the account that sends them,
+    /// and one on the hook a packet leaves by last; and the same drop of
+    /// another account's, which no answer is. Oracle: specification (V2
+    /// follows the answers through every chain they pass, and reads the
+    /// socket's owner as the kernel does).
+    #[test]
+    fn a_mutant_that_drops_the_answers_by_their_sender_or_last_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
+        let output = "type filter hook output priority filter; policy accept;";
+        assert!(text.contains(output), "{text}");
+        let owned = |account: &str| {
+            text.replace(
+                output,
+                &format!("{output}\n\t\tmeta skuid \"{account}\" tcp sport 22 drop"),
+            )
+        };
+        let said = refused(&config, &step, &owned("root"));
+        assert!(
+            said.contains(
+                "V2, the administrators' way in: the answer to its first packet of ssh on private \
+                 does not leave"
+            ) && said.contains("sent by root, dropped at line")
+                && said.contains("(`meta skuid \"root\" tcp sport 22 drop`)"),
+            "{said}"
+        );
+        // Another account's answers on that port: none of the
+        // administrators', which root's socket sends.
+        assert!(held(&config, &step, &owned("unbound")).is_ok());
+
+        // On the postrouting hook, after the routing decision and the
+        // output chains: dropped there all the same.
+        let translation = "\tchain translation {\n";
+        assert!(text.contains(translation), "{text}");
+        let said = refused(
+            &config,
+            &step,
+            &text.replace(
+                translation,
+                &format!(
+                    "\tchain late {{\n\t\ttype filter hook postrouting priority filter; policy \
+                     accept;\n\t\ttcp sport 22 drop\n\t}}\n\n{translation}"
+                ),
+            ),
+        );
+        assert!(
+            said.contains(
+                "V2, the administrators' way in: the answer to its first packet of ssh on private \
+                 does not leave"
+            ) && said.contains("dropped at line")
+                && said.contains("(`tcp sport 22 drop`)"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-2. Technique: mutation of a real ruleset, an
+    /// outgoing interface read before the routing decision. Oracle:
+    /// specification (what the evaluation does not follow is refused, never
+    /// passed over).
+    #[test]
+    fn a_mutant_the_evaluation_does_not_follow_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
         let early = "type filter hook prerouting priority raw; policy accept;\n";
         assert!(text.contains(early), "{text}");
         let said = refused(
@@ -753,6 +837,15 @@ mod tests {
             .find(|way| way.interface == "external")
             .expect("a way in on the network the internet reaches into");
         assert_eq!(tunnel.port, 51821);
+        // Its answers are the kernel's own, of no process's socket; SSH's
+        // are sent by root's.
+        assert_eq!(tunnel.answered_by, None);
+        let ssh = intended
+            .ways_in
+            .iter()
+            .find(|way| way.port == 22)
+            .expect("SSH's way in");
+        assert_eq!(ssh.answered_by.as_deref(), Some("root"));
         // 8.8.8.8 may come in; 10.0.0.1, 192.168.1.1 and 127.0.0.1 may not.
         let from = |address: u128| {
             tunnel

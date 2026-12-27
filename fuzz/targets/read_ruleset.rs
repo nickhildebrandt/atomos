@@ -4,7 +4,8 @@
 //! the version (§7: every parser boundary; decision 0309): nftables'
 //! language, the part the `firewall` module writes, read to data or refused
 //! at a line of the text; and what reads, made ready to evaluate or refused
-//! as unmodelled, then evaluated over every packet where it has few rules.
+//! as unmodelled, then evaluated over every packet where it has few rules --
+//! what arrives and what the machine sends.
 //! Every rule read is a line of the text and its text is the text's own;
 //! every class the evaluation gives a fate holds a packet.
 
@@ -63,7 +64,12 @@ fn exercise(data: &[u8]) {
         return;
     }
     for load in [Load::Any, Load::Within] {
-        for outcome in evaluation.arriving(&evaluation.space().everything(), load) {
+        let everything = evaluation.space().everything();
+        for outcome in evaluation
+            .arriving(&everything, load)
+            .into_iter()
+            .chain(evaluation.sending(&everything, load))
+        {
             assert!(!outcome.class.is_empty(), "a fate of no packet");
         }
     }

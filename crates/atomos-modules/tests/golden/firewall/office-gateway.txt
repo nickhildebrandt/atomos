@@ -393,6 +393,11 @@ table inet atomos {
 		gc-interval 1m
 	}
 
+	# What the resolver would have asked in the clear of a server its
+	# configuration does not name.
+	counter clear.unbound {
+	}
+
 	# What no sender on the internet has: the IANA special-purpose
 	# registry's blocks that are not globally reachable (RFC 6890), and
 	# multicast, which is never a source. Constant: nothing changes it
@@ -657,6 +662,12 @@ table inet atomos {
 		# Outbound is allowed. What this machine says is its own business;
 		# what reaches it is not.
 		type filter hook output priority filter; policy accept;
+
+		# The resolver's questions to port 53 beyond the house: to the servers
+		# its configuration names for it in the clear, and to nobody else --
+		# anything else said, ten a second at most, counted and dropped.
+		meta skuid "unbound" oifname "external" meta l4proto { tcp, udp } th dport 53 limit rate 10/second burst 20 packets log prefix "atomos-in-the-clear unbound.service: " level warn
+		meta skuid "unbound" oifname "external" meta l4proto { tcp, udp } th dport 53 counter name "clear.unbound" drop
 	}
 
 	chain translation {

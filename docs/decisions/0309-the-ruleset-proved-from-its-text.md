@@ -46,6 +46,52 @@ The same model is the one for every interfaces' set: the firewall's
 and the block after it (`ipv6firewall2`) builds on this model rather than
 a second one.
 
+**Amended 2026-12-26 (block routerplainwall, roadmap M4.215):** what the
+machine sends is followed as well (`Evaluation::sending`): the output
+chains in the order of their priorities, then the postrouting chains,
+first match as on the way in -- the routing decision made before the
+output hook, so `oifname` is read there; no interface it came in on, so
+`iifname` reads an empty name there, and the reverse-path check and `fib
+... iif` -- which the kernel does not load on a hook a packet leaves by --
+are refused on both hooks; the connection tracker at -200 there too. A chain of type `route`
+that sets a packet's mark has it routed again, as the kernel does
+(`ip_route_me_harder`), so after one every way out is followed. A drop on
+the output and postrouting hooks is therefore followed rather than
+refused; a drop in a chain of type `nat` still is, and so is a `nat`
+chain on the output hook (a translation of the destination the machine
+sends to). A set looked up on the output hook that a rule of the output
+hook writes is refused, as one on the way in is.
+
+`meta skuid` -- the account owning the socket a packet leaves by -- is a
+dimension of its own (`Dimension::SocketUser`), read by the account's
+name alone: a number is refused, since the plan names accounts, not
+their numbers, and the image numbers them as it builds. Its atoms are
+the accounts the ruleset and the plan name, one for every account they
+do not, and one for **no process's socket**: a packet the kernel sends
+itself -- a TCP reset for a port nothing listens on, an ICMP error, the
+SYN proxy's answers, WireGuard's packets -- has no socket with a file,
+so the kernel's `meta` expression breaks the rule (`NFT_BREAK`), and
+neither `meta skuid "x"` nor `meta skuid != "x"` matches it. The model
+rests on **distinct accounts having distinct names**, which the image's
+accounts database holds. The model is held to the kernel's own by an
+oracle (`atomos-modules`, `tests/rule_evaluation.rs`,
+`the_kernel_decides_what_the_machine_sends_where_the_evaluation_says`: a
+process's TCP and UDP and the kernel's own reset and ICMP error through
+rulesets of the output and postrouting hooks, `meta skuid` of the
+namespace's root and of an account no socket is of, positive, negated
+and in sets, each verdict the evaluation's), by the exhaustive comparison
+with an interpreter and its mutants (`atomos-ruleset`,
+`tests/evaluation.rs`), and by the reader's tests and fuzz target.
+
+V2 now follows the administrators' answers out as well: the answer to
+the way in's first packet -- `syn`+`ack` and `ack` for TCP, a datagram for
+UDP -- sent by the account the service runs as (sshd, root's), from the
+way in's port to its sources, must leave by the interface it arrived on,
+or the finding says which rule or policy keeps it in. The firewall uses
+the new model for the resolver's wall (REQ-FIREWALL-217): Unbound's
+questions to port 53 beyond the house reach the servers its
+configuration names for it in the clear, and nobody else.
+
 ## Context
 
 The owner's A-8 (a) of 2026-12-18 answers "how is a version that locks the

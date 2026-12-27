@@ -22,7 +22,8 @@ use crate::acceptance::router::{
 };
 use crate::acceptance::vm::{alone_in_a_project, assembled};
 
-/// Verifies: REQ-UNBOUND-6. Technique: scenario. Oracle: observation.
+/// Verifies: REQ-UNBOUND-6, REQ-FIREWALL-217. Technique: scenario. Oracle:
+/// observation.
 ///
 /// The router of `acceptance::router`, which fetches Feodo Tracker's and
 /// Spamhaus DROP's feeds and asks its resolvers over TLS, booted with the
@@ -36,8 +37,16 @@ use crate::acceptance::vm::{alone_in_a_project, assembled};
 /// read from QEMU's capture of the card by the classification of
 /// `traffic:encrypted`, which lets no question to a resolver the
 /// configuration declares pass in the clear, and by the router's own claim
-/// that nothing leaves for port 53, `dns:nothing_in_the_clear`. That the
-/// cut was there is the router's own word: neither resolver is reached.
+/// that nothing leaves for port 53, `dns:nothing_in_the_clear`; and by its
+/// claim of the firewall's wall behind the resolver,
+/// `firewall:resolver_walled`: a zone of a policy's told it without its
+/// cover -- the mend of rootleak taken out -- and a name beneath it asked,
+/// every question it then sends the root's servers is dropped at the wall,
+/// and the kernel's log names `unbound.service`. The claim's counters are
+/// the evidence that the wall dropped them: the claim's own chain, after
+/// the wall's, drops whatever passes it, so the capture would be empty with
+/// the wall gone too, and holds nothing for it. That the cut was there is
+/// the router's own word: neither resolver is reached.
 #[test]
 fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_clear() {
     let at = workspace();
@@ -87,6 +96,11 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
         // And, its resolver started again under the cut, nothing for port
         // 53: every zone it holds asked, and a name of the world's.
         "TESTD ok dns:nothing_in_the_clear ",
+        // And the firewall's wall behind it: with the policy zones' mend
+        // taken out, what the resolver then asks of the root's servers is
+        // held at the wall and said with its unit's name, and nothing
+        // passes it (roadmap M4.215).
+        "TESTD ok firewall:resolver_walled ",
     ] {
         assert!(said.contains(line), "{line}:\n{}", tail(&said));
     }

@@ -508,6 +508,22 @@ fn every_comparison_of_interfaces_families_and_addresses_reads_to_its_values() {
             field(Field::OutputInterface, true, names(&["y"])),
         ),
         (
+            "meta skuid \"unbound\"",
+            field(Field::SocketUser, false, names(&["unbound"])),
+        ),
+        (
+            "meta skuid != { root, \"unbound\" }",
+            field(Field::SocketUser, true, names(&["root", "unbound"])),
+        ),
+        (
+            "meta skuid { _apt, \"systemd-network\" }",
+            field(
+                Field::SocketUser,
+                false,
+                names(&["_apt", "systemd-network"]),
+            ),
+        ),
+        (
             "meta nfproto ipv4",
             field(Field::Family, false, numbers(&[(2, 2)])),
         ),
@@ -676,6 +692,7 @@ fn every_field_spells_as_nftables_spells_it_and_reads_back() {
         (Field::ConnectionState, "new"),
         (Field::ConnectionDirection, "reply"),
         (Field::OriginalDestinationPort, "1"),
+        (Field::SocketUser, "\"unbound\""),
     ];
     for (expected, value) in fields {
         let rule = format!("{} {value}", expected.word());
@@ -999,6 +1016,44 @@ fn a_departure_in_a_rule_s_terms_is_refused_at_its_line() {
             "line 3: `ct foo`, which the proof does not model",
         ),
         ("jump x", "line 3: `jump`, which the proof does not model"),
+    ];
+    for (rule, expected) in cases {
+        assert_eq!(unread(&in_chain(rule)), expected, "{rule}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: partition, each way a socket's
+/// owner departs from an account's name -- a number as nftables reads one,
+/// a range, a name Debian makes no account of, none at all -- at its line.
+/// Oracle: specification (nft(8), `meta skuid`: a name, or a number).
+#[test]
+fn a_socket_s_owner_but_by_an_account_s_name_is_refused_at_its_line() {
+    let cases: Vec<(&str, &str)> = vec![
+        (
+            "meta skuid 105 drop",
+            "line 3: a socket's owner by its number, `105`, which the proof does not model",
+        ),
+        (
+            "meta skuid { \"unbound\", \"0\" } drop",
+            "line 3: a socket's owner by its number, `0`, which the proof does not model",
+        ),
+        (
+            "meta skuid 0x0 drop",
+            "line 3: a socket's owner by its number, `0x0`, which the proof does not model",
+        ),
+        (
+            "meta skuid \"0-999\" drop",
+            "line 3: a socket's owner by its number, `0-999`, which the proof does not model",
+        ),
+        (
+            "meta skuid Root drop",
+            "line 3: a socket's owner by no account's name, `Root`, which the proof does not \
+             model",
+        ),
+        (
+            "meta skuid { }",
+            "line 3: `}` where an account's name belongs",
+        ),
     ];
     for (rule, expected) in cases {
         assert_eq!(unread(&in_chain(rule)), expected, "{rule}");

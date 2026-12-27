@@ -405,6 +405,10 @@ pub(crate) fn refused_and_let_through(at: &Path) {
         // from the wire outside (`traffic:encrypted`), the run answers
         // itself, among the claims that held above.
         "dns:nothing_in_the_clear",
+        // And the firewall's wall behind the resolver (roadmap M4.215): the
+        // same hole opened, what the resolver asks of the root's servers is
+        // held there, said with its unit's name, and nothing passes it.
+        "firewall:resolver_walled",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} ")),

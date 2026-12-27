@@ -1113,6 +1113,7 @@ impl<'t> Reader<'t> {
                 match key.as_str() {
                     "nfproto" => Field::Family,
                     "l4proto" => Field::Protocol,
+                    "skuid" => Field::SocketUser,
                     _ => return Err(unmodelled(line, &format!("meta {key}"))),
                 }
             }
@@ -1166,7 +1167,9 @@ impl<'t> Reader<'t> {
     /// The values a field is compared with: one, a set `{ a, b }`, or a
     /// list `a,b`.
     fn values(&mut self, field: Field) -> Result<Values, Error> {
-        Ok(if is_interface(field) {
+        Ok(if field == Field::SocketUser {
+            Values::Names(self.several(Self::account)?)
+        } else if is_interface(field) {
             Values::Names(self.several(Self::name)?)
         } else {
             Values::Intervals(self.several(|reader| reader.interval(field))?)
@@ -1175,7 +1178,9 @@ impl<'t> Reader<'t> {
 
     /// One value of `field`, in a tuple.
     fn value(&mut self, field: Field) -> Result<Values, Error> {
-        Ok(if is_interface(field) {
+        Ok(if field == Field::SocketUser {
+            Values::Names(vec![self.account()?])
+        } else if is_interface(field) {
             Values::Names(vec![self.name()?])
         } else {
             Values::Intervals(vec![self.interval(field)?])
@@ -1203,6 +1208,47 @@ impl<'t> Reader<'t> {
         }
     }
 
+    /// An account's name, quoted or not, as `meta skuid` compares with
+    /// it: nftables reads it as its number from the account database as
+    /// the ruleset loads. A number written in its place is refused: the
+    /// evaluation tells accounts apart by their names, and could not tell
+    /// whether a number is the number of a name the ruleset gives.
+    fn account(&mut self) -> Result<String, Error> {
+        let token = self.next("an account's name")?;
+        let (name, quoted) = match token.kind {
+            Kind::Quoted(name) => (name, true),
+            Kind::Word(name) => (name, false),
+            _ => return Err(self.unexpected(&token, "an account's name")),
+        };
+        // nftables takes a word it finds no account of as a number --
+        // `105`, `0x0`, a range `0-999` -- which the proof cannot tell from
+        // an account's: only an account's name as Debian makes one is read,
+        // a dash in it quoted, where nftables would read a range.
+        let named = name
+            .bytes()
+            .next()
+            .is_some_and(|first| first.is_ascii_lowercase() || first == b'_')
+            && name.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
+            })
+            && (quoted || !name.contains('-'));
+        if named {
+            return Ok(name);
+        }
+        Err(Error::Unmodelled {
+            line: token.line,
+            what: if name
+                .bytes()
+                .next()
+                .is_some_and(|first| first.is_ascii_digit())
+            {
+                format!("a socket's owner by its number, `{name}`")
+            } else {
+                format!("a socket's owner by no account's name, `{name}`")
+            },
+        })
+    }
+
     /// One value of `field`, a field of numbers, as the interval of the
     /// numbers it stands for.
     fn interval(&mut self, field: Field) -> Result<Interval, Error> {
@@ -1215,7 +1261,10 @@ impl<'t> Reader<'t> {
         Ok(match field {
             // Compared with a number, which nftables refuses for an
             // interface and which atomos writes for none.
-            Field::InputInterface | Field::OutputInterface | Field::HardwareSource => {
+            Field::InputInterface
+            | Field::OutputInterface
+            | Field::HardwareSource
+            | Field::SocketUser => {
                 return Err(Error::Unmodelled {
                     line,
                     what: format!("`{}` compared with a value", field.word()),

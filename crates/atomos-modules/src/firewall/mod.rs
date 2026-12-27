@@ -42,6 +42,7 @@
 //! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen`, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
 //! | `meta skuid "atomos-scand" ip daddr 224.0.0.251 udp dport 5353 update @scans.asked { ip saddr . udp sport }` in `output`, and `udp sport 5353 ip saddr { <the local networks> } ip daddr . udp dport @scans.asked accept` in `input`, each over IPv6 too, on a machine with a desktop session | The answers to the scan service's browse (decision 0224): a responder answers a question from a port of the browse's own by unicast, from its address, to that port (RFC 6762 section 6.7), which the tracker ties to no question sent to a group. Let in for the address and port a question of the service's account went out from -- the account by its name, which nftables reads as a uid from the image's account database as the ruleset loads -- for the browse's window, from port 5353 of the local networks alone. Not by the socket's control group: nftables resolves its path as the ruleset loads, when the service its socket starts has none, and the ruleset would not load |
+//! | `meta skuid "unbound" oifname <the ways out> ip daddr { <named> } meta l4proto { tcp, udp } th dport 53 accept`, then the same without the addresses logged with `atomos-in-the-clear unbound.service:` ten a second at most, and counted (`clear.unbound`) and dropped, in `output`, on a machine that runs its own resolver and has a way out | The resolver asks in the clear beyond the house the servers its configuration names for it -- the project's resolvers, and the operator's where `dns.tls_name: none` says so -- and nobody else: a second wall behind its configuration, whose holes beneath its zones of a policy's once sent names to the root's servers in the clear (rootleak, 2026-12-26). By its account, which nftables reads as a uid from the image's account database as the ruleset loads: no other program's traffic, and nothing inside the house, is held. The proof before the version follows the output hook since (decision 0309, amended 2026-12-26) |
 //! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
 //! ## What crosses between networks
@@ -220,7 +221,7 @@ const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{{ sets }}{{ browse_sets }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ fragments }}\n\tchain early {
+{{ sets }}{{ browse_sets }}{{ walled_counted }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ fragments }}\n\tchain early {
 \t\t# What is dropped before the connection tracker looks at it, so that a
 \t\t# flood of it costs no entry in its table and no lookup: sources no
 \t\t# packet has, TCP flags no stack sends, and a source this machine would
@@ -272,7 +273,7 @@ table inet atomos {
 \t\t# Outbound is allowed. What this machine says is its own business;
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
-{{ browse_asked }}\t}
+{{ browse_asked }}{{ walled }}\t}
 {{ translation }}}
 {{ floor }}{{ pods }}";
 
@@ -304,6 +305,8 @@ const SLOTS: &[&str] = &[
     "browse_sets",
     "browse_asked",
     "browse_answers",
+    "walled",
+    "walled_counted",
     "pods",
 ];
 
@@ -773,6 +776,7 @@ impl Module for Firewall {
         };
 
         let browse = browse(atomos_config::schema::desktop::scans(config));
+        let walled = walled(config);
         let step = systemd::Failed::carried(
             apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE]),
             config,
@@ -798,6 +802,8 @@ impl Module for Firewall {
         .with("browse_sets", browse.sets)
         .with("browse_asked", browse.asked)
         .with("browse_answers", browse.answers)
+        .with("walled", walled.rules)
+        .with("walled_counted", walled.counted)
         .with("openings", written(config, &openings))
         .with("guards", guards(config, &openings))
         .with("sets", sets(config, &openings))
@@ -1414,9 +1420,17 @@ struct WayIn<'c> {
     protocol: Protocol,
     /// Its port.
     port: u16,
+    /// The account whose socket answers it: root's, which `sshd` accepts
+    /// its connections as; none for `WireGuard`, whose socket is the
+    /// kernel's own.
+    answered_by: Option<&'static str>,
     /// What it is, as the proof's refusal says it.
     because: String,
 }
+
+/// The account `sshd` runs and accepts its connections as, whose socket
+/// answers every administrator who comes in by SSH (`crate::ssh`).
+const SSHD_ACCOUNT: &str = "root";
 
 /// The administrators' ways in, each interface's ([`WayIn`]), in the order
 /// of the openings.
@@ -1429,14 +1443,31 @@ fn administrators(config: &Config) -> Vec<WayIn<'_>> {
         .collect();
     let mut ways = Vec::new();
     for opening in atomos_config::openings::openings(config) {
-        let administered = match opening.of() {
-            Of::Ssh => true,
-            Of::WireGuard(network) => reached.contains(&network.as_str()),
-            _ => false,
+        // Whether an administrator comes in by it, and then the account
+        // whose socket answers: every kind named, so that one added later
+        // is decided here -- a way in whose answers a process's socket
+        // sends, modelled as the kernel's own, would be said to leave where
+        // `meta skuid` drops it.
+        let answered_by = match opening.of() {
+            Of::Ssh => Some(Some(SSHD_ACCOUNT)),
+            Of::WireGuard(network) if reached.contains(&network.as_str()) => Some(None),
+            Of::WireGuard(_)
+            | Of::Resolver
+            | Of::ResolverOverTcp
+            | Of::Dhcp
+            | Of::Clock
+            | Of::ClockKeys
+            | Of::Receiver
+            | Of::Link(_)
+            | Of::Service(_)
+            | Of::Backup(_)
+            | Of::Failover(_)
+            | Of::Reflector
+            | Of::Cluster(_) => None,
         };
-        if !administered {
+        let Some(answered_by) = answered_by else {
             continue;
-        }
+        };
         for network in config
             .networks
             .iter()
@@ -1452,6 +1483,7 @@ fn administrators(config: &Config) -> Vec<WayIn<'_>> {
                     network,
                     protocol: opening.protocol(),
                     port: opening.port(),
+                    answered_by,
                 });
             }
         }
@@ -1519,6 +1551,79 @@ fn narrowed(config: &Config) -> String {
         );
     }
     out
+}
+
+/// The resolver's way out in the clear, held to the servers its
+/// configuration names for it ([`filtering::walled`]): the counter the
+/// table declares, and the output chain's rules.
+#[derive(Debug, PartialEq, Eq, Default)]
+struct Walled {
+    /// The counter of what is dropped ([`filtering::ASKED_IN_THE_CLEAR`]).
+    counted: String,
+    /// The output chain's rules.
+    rules: String,
+}
+
+/// The resolver's way out in the clear (`walled` and `walled_counted` in
+/// the baseline; block routerplainwall, roadmap M4.215): what Unbound's own
+/// account sends to port 53, over UDP or TCP, out by an interface of a way
+/// out, goes to the servers its configuration names for it in the clear --
+/// the project's resolvers, and those of `dns.upstream` where `dns.tls_name:
+/// none` says so -- and to nobody else: anything else is said in the
+/// kernel's log with the resolver's unit's name, ten a second at most,
+/// counted and dropped. A second wall behind the resolver's configuration,
+/// whose holes beneath its zones of a policy's sent names to the root's
+/// servers in the clear (rootleak, 2026-12-26). By the account, which
+/// nftables reads as its number from the image's account database as the
+/// ruleset loads: what any other program sends, and what stays inside the
+/// house, is not held. Nothing where the machine runs no resolver of its
+/// own or has no way out.
+fn walled(config: &Config) -> Walled {
+    let Some(walled) = filtering::walled(config) else {
+        return Walled::default();
+    };
+    let asker = format!(
+        "meta skuid \"{}\" oifname {} ",
+        filtering::RESOLVER_ACCOUNT,
+        interfaces(config, &walled.ways_out)
+    );
+    let mut rules = String::from(
+        "\n\t\t# The resolver's questions to port 53 beyond the house: to the servers\n\
+         \t\t# its configuration names for it in the clear, and to nobody else --\n\
+         \t\t# anything else said, ten a second at most, counted and dropped.\n",
+    );
+    for (family, six) in [("ip", false), ("ip6", true)] {
+        let named: Vec<&str> = walled
+            .named
+            .iter()
+            .map(String::as_str)
+            .filter(|address| address.contains(':') == six)
+            .collect();
+        if !named.is_empty() {
+            let _ = writeln!(
+                rules,
+                "\t\t{asker}{family} daddr {{ {} }} meta l4proto {{ tcp, udp }} th dport 53 accept",
+                named.join(", ")
+            );
+        }
+    }
+    let _ = writeln!(
+        rules,
+        "\t\t{asker}meta l4proto {{ tcp, udp }} th dport 53 limit rate 10/second burst 20 \
+         packets log prefix \"{}\" level warn\n\
+         \t\t{asker}meta l4proto {{ tcp, udp }} th dport 53 counter name \"{}\" drop",
+        filtering::IN_THE_CLEAR_SAID,
+        filtering::ASKED_IN_THE_CLEAR
+    );
+    Walled {
+        counted: format!(
+            "\t# What the resolver would have asked in the clear of a server its\n\
+             \t# configuration does not name.\n\
+             \tcounter {} {{\n\t}}\n\n",
+            filtering::ASKED_IN_THE_CLEAR
+        ),
+        rules,
+    }
 }
 
 /// What the table declares for the threat feeds and the countries
