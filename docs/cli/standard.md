@@ -123,8 +123,8 @@ a unit.
 | Kind | Words |
 | --- | --- |
 | abbreviation | `admin` |
-| acronym | `dns`, `json`, `pcr`, `sha256`, `ssh` |
-| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `size`, `staff`, `test`, `threats`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes`
+| acronym | `dns`, `json`, `sha256`, `ssh` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `pool`, `pools`, `port`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `size`, `test`, `threats`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes` |
 
 ## Verbs
 
@@ -143,7 +143,7 @@ a unit.
 | `init` | yes | Make the first, only thing of its kind in this scope | -- |
 | `rotate` | yes | Replace key material by new, the identity kept, the old one recorded as replaced | `:rotate` |
 | `retire` | yes | Remove a replaced key once nothing needs it | `:retire` |
-| `acknowledge` | yes | Record a person's signed consent to something that happened | `:acknowledge` |
+| `confirm` | yes | Record a person's signed confirmation that something that happened was right | `:confirm` |
 | `update` | yes | Move what is pinned to the newest that upstream allows | -- |
 | `write` | yes | Put an artefact onto a device | -- |
 | `clean` | yes | Empty what can be made again | -- |
@@ -159,8 +159,8 @@ row without a command is a word nobody can check.
 
 `check` is not a verb: `validate` checks a project, `verify` holds an
 existing thing to what it must be, and a third word for the one idea is the
-clutter the review found (`vault check` becomes `vault verify`, `settings
-check` becomes `validate --settings`).
+clutter the review found (`vault check` became `vault verify`, `settings
+check` became `validate --settings`, roadmap M3.44).
 
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
@@ -187,6 +187,7 @@ check` becomes `validate --settings`).
 | `<DEVICE>` | A block device, by its name |
 | `<MANIFEST>` | A build's manifest |
 | `<SHELL>` | A shell, by its name |
+| `<KEY>` | A key of the project or of its administrator, by its kind: `recovery`, `pcr-policy`, `ca-root` |
 
 | Pair | Verb |
 | --- | --- |

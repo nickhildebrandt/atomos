@@ -69,25 +69,23 @@ fn a_generated_key_is_named_among_the_claims_this_image_answers() {
 
 #[test]
 fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
-    // Decision 0065: a machine's PCR policy key is never made by a build
-    // unasked -- one made where the machine's was lost would ship an update
-    // no installed machine opens its sealed secrets under -- and asked, it
-    // is never made over one that is there. Both refused before anything is
-    // fetched.
+    // Decision 0065: a machine's PCR policy key is never made by a build --
+    // one made where the machine's was lost would ship an update no
+    // installed machine opens its sealed secrets under -- which is refused
+    // before anything is fetched, naming the command that makes one; and
+    // that command never makes one over one that is there.
     let at = Workspace::new("keys-policy");
     std::fs::write(
         at.join("atomos.project.yaml"),
         "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
-         name: gw\n    instances: one\n  - name: desk\n    instances: one\n",
+         name: gw\n    instances: one\n",
     )
     .expect("a project");
-    for machine in ["gw", "desk"] {
-        std::fs::write(
-            at.join(format!("{machine}.atomos.yaml")),
-            "users:\n  - name: nick\n    service: false\n",
-        )
-        .expect("a machine");
-    }
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "users:\n  - name: nick\n    service: false\n",
+    )
+    .expect("a machine");
     atomos_config::recommended::write(&at).expect("its choices written");
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     let keys = at.join("atomos.project.keys/gw");
@@ -113,22 +111,21 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
         said.contains("no PCR policy key in ./atomos.project.keys/gw: "),
         "{said}"
     );
-    assert!(said.contains("--new-pcr-policy-key"), "{said}");
+    assert!(
+        said.contains("`atomos key create pcr-policy --machine <name>` makes one"),
+        "{said}"
+    );
     assert!(!policy.exists(), "a build made one unasked: {said}");
 
     // Asked for where one is: refused, the key as it was.
     common::signing_keys(&keys);
     let kept = std::fs::read(&policy).expect("kept");
-    let (ok, said) = build(&["gw.atomos.yaml", "--new-pcr-policy-key"]);
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "pcr-policy", "--machine", "gw"],
+        &[],
+    );
     assert!(!ok, "{said}");
     assert!(said.contains("is never replaced"), "{said}");
     assert_eq!(std::fs::read(&policy).expect("kept"), kept);
-
-    // And it is one machine's: refused for several.
-    let (ok, said) = build(&["--new-pcr-policy-key"]);
-    assert!(!ok, "{said}");
-    assert!(
-        said.contains("--new-pcr-policy-key makes one machine's PCR policy key, and this builds 2"),
-        "{said}"
-    );
 }

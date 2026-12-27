@@ -69,7 +69,7 @@ collects the cache: what no root reaches, and what was not used within the
 last hour, goes. Where a cap is set, the cache is also collected as a build
 begins, to make room before it writes. Nothing runs on a timer: a cache
 nobody builds with is left as it is, and a build service is collected as
-often as it builds. `atomos cache collect` collects it now, and `atomos
+often as it builds. `atomos cache prune` collects it now, and `atomos
 cache show` says what each place holds and what the next collection takes.
 
 The hour is a grace. A build that failed leaves results no record reaches

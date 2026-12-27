@@ -179,17 +179,10 @@ fn detail_is_a_switch_and_not_a_count() {
 
 fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
     for shell in ["bash", "zsh", "fish", "elvish", "powershell"] {
-        let out = ran(&["completions", shell]);
+        let out = ran(&["completion", shell]);
         assert!(out.status.success(), "{shell}: {}", stderr(&out));
         let script = String::from_utf8_lossy(&out.stdout);
-        for command in [
-            "validate",
-            "build",
-            "vault",
-            "settings",
-            "scan",
-            "completions",
-        ] {
+        for command in ["validate", "build", "vault", "key", "scan", "completion"] {
             assert!(script.contains(command), "{shell} has no {command}");
         }
         assert!(script.contains("verbose"), "{shell} has no --verbose");
@@ -199,7 +192,7 @@ fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
             "{shell} offers the command that is not for people"
         );
     }
-    let out = ran(&["completions", "tcsh"]);
+    let out = ran(&["completion", "tcsh"]);
     assert!(
         !out.status.success(),
         "a shell it has no script for is refused"
@@ -599,7 +592,7 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                     if [
                         "vault",
                         "admin",
-                        "settings",
+                        "key",
                         "lock",
                         "dns",
                         "cache",
@@ -646,24 +639,60 @@ const UNATTENDED: &[&[&str]] = &[
     &["init"],
     &["vault", "init", "gw.atomos.yaml"],
     &["vault", "set", "gw.atomos.yaml", "entry"],
-    &["vault", "remove", "gw.atomos.yaml", "entry"],
+    &["vault", "delete", "gw.atomos.yaml", "entry"],
     &["vault", "list", "gw.atomos.yaml"],
-    &["vault", "generate", "gw.atomos.yaml", "entry"],
+    &["vault", "set", "gw.atomos.yaml", "entry", "--generate"],
     &["vault", "rename", "gw.atomos.yaml", "entry", "other"],
     &["admin", "init", "gw.atomos.yaml", "ada"],
     &["admin", "add", "gw.atomos.yaml", "anna"],
     &["admin", "remove", "gw.atomos.yaml", "anna"],
-    &["admin", "renew", "gw.atomos.yaml"],
     &["admin", "list", "gw.atomos.yaml"],
-    &["admin", "rights", "gw.atomos.yaml", "anna"],
-    &["admin", "recovery-key", "gw.atomos.yaml"],
+    &["admin", "set", "anna", "-p", "gw.atomos.yaml"],
+    &[
+        "admin",
+        "confirm",
+        "anna",
+        "-p",
+        "gw.atomos.yaml",
+        "--because",
+        "a reason",
+    ],
     &["admin", "add", "gw.atomos.yaml", "anna", "--recovery"],
-    &["vault", "check", "gw.atomos.yaml"],
+    &["vault", "verify", "gw.atomos.yaml"],
     &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
-    &["vault", "rotate", "gw.atomos.yaml", "vpn"],
+    // Each ends at the project, a machine of no project: a key is made,
+    // replaced and retired for a project.
+    &["key", "create", "recovery", "-p", "gw.atomos.yaml"],
+    &[
+        "key",
+        "create",
+        "pcr-policy",
+        "-p",
+        "gw.atomos.yaml",
+        "--machine",
+        "gw",
+    ],
+    &["key", "rotate", "recovery", "-p", "gw.atomos.yaml"],
+    &["key", "rotate", "administrator", "-p", "gw.atomos.yaml"],
+    &[
+        "key",
+        "rotate",
+        "wireguard",
+        "-p",
+        "gw.atomos.yaml",
+        "--of",
+        "vpn",
+    ],
+    &["key", "retire", "administrator", "-p", "gw.atomos.yaml"],
+    &[
+        "key",
+        "retire",
+        "ssh-host-authority",
+        "-p",
+        "gw.atomos.yaml",
+    ],
     // Each ends at the configuration, a machine of no project: a host key
-    // is recorded, revoked and trusted for a project, and an authority
-    // retired.
+    // is recorded, revoked and trusted for a project.
     &[
         "ssh",
         "admit",
@@ -676,9 +705,8 @@ const UNATTENDED: &[&[&str]] = &[
     ],
     &["ssh", "revoke", "gw.atomos.yaml", "gw"],
     &["ssh", "trust", "gw.atomos.yaml"],
-    &["ssh", "retire", "gw.atomos.yaml"],
-    &["completions", "bash"],
-    &["settings", "check", "machine.yaml"],
+    &["completion", "bash"],
+    &["validate", "--settings", "machine.yaml"],
     // Ends at the configuration, a machine of no project, before any
     // feed is fetched.
     &["dns", "why", "c2.example.net", "gw.atomos.yaml"],
@@ -707,7 +735,7 @@ const UNATTENDED: &[&[&str]] = &[
     &["restore", "gw.atomos.yaml"],
     // Each ends at the cache it is given, which holds nothing.
     &["cache", "show", "--cache", "cache"],
-    &["cache", "collect", "--cache", "cache"],
+    &["cache", "prune", "--cache", "cache"],
     &["cache", "clean", "--cache", "cache"],
     // Ends at the record to keep, which is not there.
     &["cache", "keep", "gw.manifest.json", "--cache", "cache"],
@@ -874,6 +902,73 @@ fn a_summary_is_read_back_row_by_row_however_it_was_laid_out() {
     }
 }
 
+/// Every file and directory under `at`, with the bytes of each file.
+fn tree(at: &std::path::Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
+    let mut found = Vec::new();
+    let mut directories = vec![at.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a directory") {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                directories.push(path.clone());
+                found.push((path, None));
+            } else {
+                let bytes = std::fs::read(&path).expect("a file");
+                found.push((path, Some(bytes)));
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing() {
+    // Oracle: CLI-060 -- a rehearsal checks everything, changes nothing and
+    // says what would be done.
+    let at = Workspace::new("pruned-rehearsed");
+    let missing = at.join("nowhere");
+    let out = ran(&[
+        "cache",
+        "prune",
+        "-n",
+        "--cache",
+        &missing.display().to_string(),
+    ]);
+    assert!(
+        !out.status.success() && stderr(&out).contains("a rehearsal makes none"),
+        "{}",
+        stderr(&out)
+    );
+    assert!(!missing.exists(), "no cache made");
+
+    // A cache with a lease nobody holds, which a pruning takes away.
+    let cache = at.join("cache");
+    let cache_text = cache.display().to_string();
+    assert!(
+        ran(&["cache", "show", "--cache", &cache_text])
+            .status
+            .success()
+    );
+    let leases = cache.join(atomos_cache::lease::DIRECTORY);
+    std::fs::create_dir_all(&leases).expect("made");
+    std::fs::write(leases.join("killed"), "").expect("a lease nobody holds");
+    let before = tree(&cache);
+    let out = ran(&["cache", "prune", "-n", "--cache", &cache_text]);
+    let said = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && said.contains("Cache would be pruned"),
+        "{said}{}",
+        stderr(&out)
+    );
+    assert_eq!(tree(&cache), before, "nothing written");
+    let out = ran(&["cache", "prune", "--cache", &cache_text]);
+    assert!(
+        out.status.success() && !leases.join("killed").exists(),
+        "the act takes it: {}",
+        stderr(&out)
+    );
+}
+
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
 }
@@ -932,6 +1027,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_cell_on_lines_of_its_own_after_the_last_column_is_read_with_its_row",
         body: a_cell_on_lines_of_its_own_after_the_last_column_is_read_with_its_row,
+    },
+    Test {
+        name: "a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing",
+        body: a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing,
     },
     Test {
         name: "a_summary_is_read_back_row_by_row_however_it_was_laid_out",

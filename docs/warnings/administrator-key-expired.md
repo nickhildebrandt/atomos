@@ -24,7 +24,7 @@ no longer open.
 
 ## What to do
 
-The administrator named runs `atomos admin renew` before the day named.
-Where they cannot -- they have left, or lost the key -- another
+The administrator named runs `atomos key rotate administrator` before the
+day named. Where they cannot -- they have left, or lost the key -- another
 administrator removes them, `atomos admin remove <name>`, and admits the new
 key they ask with, `atomos admin add <name>`.

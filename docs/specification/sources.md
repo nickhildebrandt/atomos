@@ -1122,7 +1122,7 @@ entered by the block that adds it.
 | M3.40 | 2026-12-20 | in force | owed: CLI |
 | M3.41 | 2026-12-16 | in force | owed: CLI |
 | M3.42 | 2026-12-22 | in force | owed: CLI |
-| M3.43 | - | in force | REQ-VAULT-246; owed: CLI |
+| M3.43 | - | in force | REQ-SIGN-62, REQ-VAULT-246; owed: CLI |
 | M3.44 | 2026-12-20 | in force | REQ-VAULT-246; owed: CLI, INSTALL |
 | M3.45 | 2026-12-22 | in force | owed: CLI |
 | M3.46 | - | in force | owed: CLI, DOCS |

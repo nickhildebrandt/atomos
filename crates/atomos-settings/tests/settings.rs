@@ -593,10 +593,10 @@ fn a_name_no_image_could_have_given_is_refused() {
 
 #[test]
 fn a_control_character_is_refused_rather_than_printed_back() {
-    // `settings check` prints serials and the layout as they were written. A
-    // serial comes through udev, which leaves nothing unprintable in it, so an
-    // escape sequence here is no disk there is -- and refusing it is what keeps
-    // the printout from being one.
+    // `atomos validate --settings` prints serials and the layout as they were
+    // written. A serial comes through udev, which leaves nothing unprintable
+    // in it, so an escape sequence here is no disk there is -- and refusing it
+    // is what keeps the printout from being one.
     for (rest, field) in [
         (
             "pools:\n  - pool: data\n    disks: [\"S1\\e[2J\"]\n",

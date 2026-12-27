@@ -5,11 +5,28 @@
 M18.28, recorded at Q-384), as
 [0057](0057-the-administrators-trust-model.md) left the formats to the
 builder; the recovery key's encoding amended 2026-12-24 (the recovery
-engine, roadmap M4.166) · **Builds on:**
+engine, roadmap M4.166); the blank sheet's command line amended
+2026-12-26 by [0285](0285-the-command-line-standard.md) (roadmap M3.43) ·
+**Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
 · **Paragraphs:** §11d, §12 · **Amended by:**
-[0270](0270-one-password-policy-enforced-through-the-login-daemon.md)
+[0270](0270-one-password-policy-enforced-through-the-login-daemon.md),
+[0285](0285-the-command-line-standard.md)
+
+> **Amended 2026-12-26** by [decision 0285](0285-the-command-line-standard.md)
+> (the `key` noun, roadmap M3.43): the blank sheet is no act of its own.
+> `--blank-sheet-output <file>` of each command that shows a recovery key's
+> words -- `atomos init`, `atomos key create recovery`, `atomos key rotate
+> recovery` and `atomos admin remove --rotate-recovery` -- writes it to a
+> file that must not be there, before the words are shown, so that they go
+> onto it; `atomos admin recovery-key --blank-sheet <file>` below is gone
+> with `admin recovery-key`.
+> And a use of the recovery key is *confirmed*, as roadmap M3.113 has the
+> owner's word of 2026-12-20: `atomos admin confirm` writes
+> `recovery.used.confirmed`, signed under the namespace
+> `atomos-recovery-confirmation` below, and `acknowledge` is only the
+> configuration's.
 
 ## Context
 
@@ -124,7 +141,7 @@ are signed, each in a namespace of its own, one field a line:
 | `atomos-recovery-key` | the administrator who vouches for the key | `atomos recovery key`, the key, its `created` |
 | `atomos-recovery-use` | the recovery key | `atomos recovery use`, the day, whom it admitted, their key's fingerprint, and the digest of the admission's signature |
 | `atomos-recovery-rotation` | the administrator who replaces it | `atomos recovery rotation`, the key replaced and its day, the key after and its day, how many uses stood, and the digest of those uses -- each record and its signature, in order |
-| `atomos-recovery-acknowledgement` | an administrator admitted independently of the use: whose admission leads back neither through the one it admitted nor through another use nobody independent acknowledged | `atomos recovery acknowledgement`, the use's fields, and the reason |
+| `atomos-recovery-confirmation` | an administrator admitted independently of the use: whose admission leads back neither through the one it admitted nor through another use nobody independent confirmed | `atomos recovery confirmation`, the use's fields, and the reason |
 
 A digest is written as a fingerprint is, `SHA256:` and base64 without its
 padding, of the armoured signature, or of the uses one after another. The
@@ -134,7 +151,7 @@ admits nobody; and what a replaced key signs is taken only where it is one
 of the uses its replacement covers, or the admission such a use names -- a
 day is its signer's word, a digest is not. Every signature an administrator
 made here is made again by whoever removes them, and by their key renewed,
-as `made` is -- but an acknowledgement, a person's word that a use was
+as `made` is -- but a confirmation, a person's word that a use was
 right, is withdrawn with them. The administrator who vouched for the current
 key is removed only with the key replaced (`--rotate-recovery`): they may
 hold its paper.

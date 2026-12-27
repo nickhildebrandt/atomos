@@ -22,9 +22,9 @@
 //!   `@revoked` lines in its `known_hosts`, and a file of its own, included
 //!   at the top of its `config`, that refuses an uncertified key of the
 //!   project's names rather than asking about it;
-//! - **`atomos ssh retire`** ends the transition a rotation of the
-//!   authority began, once every machine carries a certificate of the new
-//!   one.
+//! - **`atomos key retire ssh-host-authority`** ends the transition a
+//!   rotation of the authority, `atomos key rotate ssh-host-authority`,
+//!   began, once every machine carries a certificate of the new one.
 //!
 //! The authority's private half is opened only to issue, from the vault an
 //! administrator's key opens, on the computer that builds; a machine never
@@ -73,9 +73,9 @@ fn public_in(keys: &[&Path], file: &str) -> Result<Option<PublicKey>, Error> {
                     .with_context(|| {
                         format!(
                             "{} is not an SSH host authority's public half as the build writes \
-                             it: `atomos vault rotate {}` makes the authority anew and writes it",
-                            path.display(),
-                            atomos_vault::ssh::ENTRY
+                             it: `atomos key rotate ssh-host-authority` makes the authority anew \
+                             and writes it",
+                            path.display()
                         )
                     });
             }
@@ -778,11 +778,11 @@ pub(crate) fn replacing(project: &Path, at_once: bool) -> Result<(), Error> {
     Ok(())
 }
 
-/// `atomos ssh retire`: the transition a rotation of the SSH host authority
-/// of the project whose file is `project` began, ended -- the authority it
-/// replaced trusted no longer by the next build of each machine, nor by a
-/// client `atomos ssh trust` writes for -- once no machine whose keys are
-/// kept beside the project carries a certificate of it.
+/// `atomos key retire ssh-host-authority`: the transition a rotation of the
+/// SSH host authority of the project whose file is `project` began, ended
+/// -- the authority it replaced trusted no longer by the next build of each
+/// machine, nor by a client `atomos ssh trust` writes for -- once no machine
+/// whose keys are kept beside the project carries a certificate of it.
 ///
 /// # Errors
 ///

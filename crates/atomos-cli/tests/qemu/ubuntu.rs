@@ -825,7 +825,7 @@ fn services() -> Vec<(&'static str, String)> {
             "timed",
             format!(
                 "AppArmorProfile=atomos//sandbox\nEnvironment=ATOMOS_TIMINGS=/run/atomos-timed.json\n\
-                 ExecStart={INSTALLED}/atomos settings check /nowhere.yaml\n"
+                 ExecStart={INSTALLED}/atomos validate --settings /nowhere.yaml\n"
             ),
         ),
         (

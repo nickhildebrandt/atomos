@@ -455,6 +455,89 @@ fn a_record_touched_copied_back_or_kept_elsewhere_keeps_its_root() {
 }
 
 #[test]
+fn a_rehearsal_says_what_the_collection_after_it_takes_and_takes_nothing() {
+    // Technique: metamorphic -- the same cache rehearsed, then collected by
+    // the same policy. Oracle: CLI-060 (a rehearsal checks everything,
+    // changes nothing, and says what would be done): what the rehearsal
+    // says is what the collection after it does, and every entry and root
+    // it names is still there between the two. The cache holds every case
+    // a collection weighs apart: a dead root, an entry only it reached, one
+    // a live root reaches, a file under two names nothing reaches -- freed
+    // once, with its last -- one linked outside the cache, which frees
+    // nothing, and a cap that takes what is reached, longest unused first.
+    // What a collection tidies as it reads stays as it is too: a record
+    // touched since its root was written, and a lease nobody holds.
+    let cache = Cache::new("rehearsed");
+    let (gone, kept) = (
+        cache.record("gone.manifest.json"),
+        cache.record("kept.manifest.json"),
+    );
+    let reached: Vec<String> = (1..=3).map(key).collect();
+    let only_gone = key(9);
+    let mut paths: Vec<PathBuf> = reached
+        .iter()
+        .zip([30, 20, 10])
+        .map(|(key, older)| cache.step(key, 1_000, long_ago(older)))
+        .collect();
+    paths.push(cache.step(&only_gone, 1_000, long_ago(40)));
+    let twin = cache.file("packages/pool", "aa.deb", 8_192, long_ago(5));
+    let second = cache.path().join("packages/pool/bb.deb");
+    fs::hard_link(&twin, &second).expect("linked");
+    let linked = cache.file("packages/pool", "cc.deb", 8_192, long_ago(5));
+    let outside = cache.path().join("kept-elsewhere.deb");
+    fs::hard_link(&linked, &outside).expect("linked");
+    paths.extend([twin, second, linked]);
+    let references: Vec<(&str, &str)> = reached.iter().map(|key| ("steps", key.as_str())).collect();
+    cache.register(
+        &Anchor::File(kept.clone()),
+        &references,
+        Registration::Replacing,
+    );
+    cache.register(
+        &Anchor::File(gone.clone()),
+        &[("steps", only_gone.as_str())],
+        Registration::Replacing,
+    );
+    fs::remove_file(&gone).expect("its record taken away");
+    let cap = weighed(&[&paths[0]]) * 3 / 2;
+    let policy = Policy::reached(Some(cap));
+    aged(&kept, long_ago(0));
+    let leases = cache.path().join(atomos_cache::lease::DIRECTORY);
+    fs::create_dir_all(&leases).expect("made");
+    let unheld = leases.join("killed");
+    fs::write(&unheld, "").expect("a lease nobody holds");
+    let written = || -> Vec<(PathBuf, Vec<u8>)> {
+        Roots::of(cache.path())
+            .all()
+            .into_iter()
+            .map(|found| {
+                let bytes = fs::read(&found.path).expect("a root");
+                (found.path, bytes)
+            })
+            .collect()
+    };
+    let before = written();
+
+    let rehearsed = cache.domain().rehearsed(&policy);
+    assert!(
+        paths.iter().all(|path| path.exists()),
+        "a rehearsal takes no entry"
+    );
+    assert_eq!(written(), before, "nor any root, nor writes one again");
+    assert!(unheld.exists(), "nor any lease");
+    let collected = cache.domain().collect(&policy).expect("collected");
+    assert!(!unheld.exists(), "a collection tidies");
+    assert_eq!(rehearsed, collected, "what it said is what was done");
+    assert_eq!(rehearsed.roots, 1, "the dead root");
+    assert_eq!(
+        (rehearsed.unreached.entries, rehearsed.over_cap.entries),
+        (4, 2),
+        "the dead root's entry and the pool's three names; the two longest unused of three"
+    );
+    assert!(outside.exists(), "not the cache's");
+}
+
+#[test]
 fn what_was_used_within_the_grace_stays_though_nothing_reaches_it() {
     let cache = Cache::new("grace");
     let recent = cache.step(&key(1), 10, SystemTime::now() - GRACE / 2);

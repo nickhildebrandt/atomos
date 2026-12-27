@@ -272,7 +272,7 @@ recovery:
         UwAAAAtzc2gtZWQyNTUxOQAAAEA9tuiuY79TSg0ayw7O7FvG8QEmGZUKRAVlMlgZTLxm+e
         D8kIvMh6TXohE4vNEMFtKoncagILcbaELvdIIfECUB
         -----END SSH SIGNATURE-----
-      acknowledged:
+      confirmed:
         by: bert
         because: 'ada was away for a month, and nobody else could admit carl in time'
         signature: |

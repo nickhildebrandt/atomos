@@ -4,8 +4,8 @@
 //! intermediate the keyring issued from it, looked at when the keyring starts
 //! and every day after -- on a machine whose units are given them.
 //!
-//! The root lasts ten years and is renewed by hand: `atomos vault rotate
-//! ca_root` where the configuration is, an image built with the vault it
+//! The root lasts ten years and is renewed by hand: `atomos key rotate
+//! ca-root` where the configuration is, an image built with the vault it
 //! changed, and the new root given to every device that trusts the old one.
 //! From [`WARNED`] days before it ends, the watch says so every day, as
 //! critical, which the keyring's unit puts on the console as well as in the
@@ -282,7 +282,7 @@ fn root(ends: i64, now: i64, entry: &str) -> Option<String> {
     let (what, renew) = if entry == atomos_vault::authority::ENTRY {
         (
             "the internal CA's root".to_owned(),
-            "`atomos vault rotate ca_root` makes another where the configuration is, an image \
+            "`atomos key rotate ca-root` makes another where the configuration is, an image \
              built with it serves it, and every device that trusts this one is to be given it"
                 .to_owned(),
         )
@@ -290,8 +290,8 @@ fn root(ends: i64, now: i64, entry: &str) -> Option<String> {
         (
             format!("the router pair's authority {entry}"),
             format!(
-                "`atomos vault rotate {entry}` makes another where the configuration is, and both \
-                 members are to be built with it"
+                "`atomos key rotate pair-authority --of {entry}` makes another where the \
+                 configuration is, and both members are to be built with it"
             ),
         )
     };
@@ -366,7 +366,7 @@ mod tests {
             said.contains("Feb 13 10:00:00 2037 GMT, in 60 days"),
             "{said}"
         );
-        assert!(said.contains("`atomos vault rotate ca_root`"), "{said}");
+        assert!(said.contains("`atomos key rotate ca-root`"), "{said}");
         let said = root(ends, ends - DAY / 2, ca).expect("said");
         assert!(said.contains("in a day:"), "{said}");
         let said = root(ends, ends + DAY, ca).expect("said");
@@ -384,7 +384,7 @@ mod tests {
             "{said}"
         );
         assert!(
-            said.contains("`atomos vault rotate pair_gw`")
+            said.contains("`atomos key rotate pair-authority --of pair_gw`")
                 && said.contains("both members are to be built with it")
                 && !said.contains("internal CA")
                 && !said.contains("ca_root"),

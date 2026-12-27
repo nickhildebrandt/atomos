@@ -205,9 +205,9 @@ mkdir "$generated/man"
 for page in "$generated"/man/*.1; do gzip -9 -n "$page"; done
 
 # The completion scripts, from the parser of the program packaged.
-"$target/release/atomos" completions bash >"$generated/atomos.bash"
-"$target/release/atomos" completions zsh >"$generated/_atomos"
-"$target/release/atomos" completions fish >"$generated/atomos.fish"
+"$target/release/atomos" completion bash >"$generated/atomos.bash"
+"$target/release/atomos" completion zsh >"$generated/_atomos"
+"$target/release/atomos" completion fish >"$generated/atomos.fish"
 
 # Every list a release lays beside the programs (release_lists): the
 # manual and the desktop, as every image with a desktop session takes

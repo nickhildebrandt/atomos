@@ -285,10 +285,7 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
             "{said:?}"
         );
         assert!(said[0].contains(says), "{says}: {said:?}");
-        assert!(
-            said[0].contains("`atomos vault rotate ca_root`"),
-            "{said:?}"
-        );
+        assert!(said[0].contains("`atomos key rotate ca-root`"), "{said:?}");
     }
 }
 

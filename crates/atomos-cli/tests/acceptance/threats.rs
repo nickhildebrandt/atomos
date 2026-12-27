@@ -25,7 +25,7 @@ use super::atomos_test::{atomos_test_told, broken_and_mended, held_when_first_to
 use super::building::{built_answering, output};
 use super::kept::vault_secret;
 use super::prober::GATEWAY_CONFIGURATION;
-use super::vaulted::{PASSPHRASE, admitted, atomos_typed};
+use super::vaulted::{PASSPHRASE, admitted, atomos_stored};
 use super::vm::{assembled, changed_in_its_project};
 use crate::common::fixtures;
 use crate::common::guarding::COLLECTION_ENTRY;
@@ -46,15 +46,7 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
         .expect("the project, with its collection");
     admitted(at.as_os_str());
     let (entry, credentials) = COLLECTION_ENTRY;
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "set".as_ref(),
-            at.as_os_str(),
-            entry.as_ref(),
-        ],
-        &[PASSPHRASE, credentials],
-    );
+    atomos_stored((at.as_os_str(), entry), credentials);
     built_answering(
         at,
         &gateway.display().to_string(),

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The project's one recovery key (Q-384): `atomos init` makes it, `atomos
-//! admin recovery-key` makes it for a project that has none, and replaces it
-//! with `--rotate`; `atomos admin add --recovery` admits an administrator
-//! with it, where no administrator is left to.
+//! key create recovery` makes it for a project that has none, and `atomos
+//! key rotate recovery` replaces it; `atomos admin add --recovery` admits an
+//! administrator with it, where no administrator is left to, and `atomos
+//! admin confirm` confirms that use.
 //!
 //! The private half is a code of the recovery engine, whose 27 words are
 //! shown once -- or written to the file named with `--recovery-key-file`,
@@ -13,7 +14,7 @@
 //! the vault is encrypted to it beside the administrators, so that it opens
 //! with every administrator gone. Every use of it is recorded under
 //! `recovery.used`, signed by the key, and said by `validate`, `build` and
-//! `test` until another administrator acknowledges it, signing the use and
+//! `test` until another administrator confirms it, signing the use and
 //! the reason.
 //!
 //! The block is changed by the configuration editor, as the
@@ -32,7 +33,7 @@ use atomos_recovery::{
 };
 use atomos_secret::SecretString;
 use atomos_vault::administrator::{
-    Acknowledgement, PrivateKey, PublicKey, Recovery, RecoveryKey, RecoveryUse, Rotation, Typed,
+    Confirmation, PrivateKey, PublicKey, Recovery, RecoveryKey, RecoveryUse, Rotation, Typed,
     covered,
 };
 use atomos_vault::project;
@@ -42,6 +43,8 @@ use super::{
     applied, armoured, armoured_text, checked_write, document, put, read, readable, recipients_of,
     rotation, same_recipients, set, taken_away, today, together,
 };
+use crate::command_line::arguments::Rehearsal;
+use crate::derived::Rotations;
 use crate::vault::{self, Asking};
 
 /// The question the recovery key is asked with, where no file holds it.
@@ -68,11 +71,16 @@ const MAKING: Undoing = Undoing {
             away, and run it again",
 };
 
-/// `atomos admin recovery-key`: a recovery key for the project whose file
-/// is `project`, which has none -- vouched for by the administrator
-/// at the keyboard, the vault encrypted to it as well, once its words are
-/// shown -- or written to `file` where one is named -- and typed back from
-/// the paper.
+/// Where a new recovery key's words go -- a file named, rather than shown --
+/// and where its blank sheet goes, written before they are shown.
+pub(crate) type Writing<'a> = (Option<&'a Path>, Option<&'a Path>);
+
+/// `atomos key create recovery`: a recovery key for the project whose file
+/// is `project`, which has none -- vouched for by the administrator at the
+/// keyboard, the vault encrypted to it as well, once its words are shown --
+/// or written to the file `writing` names -- and typed back from the paper;
+/// its blank sheet written first, where `writing` names one. Rehearsed,
+/// every check made that needs no passphrase, and nothing written or asked.
 ///
 /// # Errors
 ///
@@ -81,14 +89,87 @@ const MAKING: Undoing = Undoing {
 /// the list, words not typed back, or a file that cannot be written.
 pub(crate) fn made(
     project: &Path,
-    file: Option<&Path>,
-    asking: &Asking,
+    writing: Writing<'_>,
+    (rehearsal, asking): (Rehearsal, &Asking),
     output: &Output,
 ) -> Result<(), Error> {
+    if rehearsal.dry_run {
+        return made_rehearsed(project, writing, output);
+    }
+    // What refuses the key without a passphrase, refused before one is
+    // asked; `made_with` holds to it again once it is.
+    unrooted(project, &read(project)?)?;
+    free_both(writing)?;
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
-    made_with(project, &own, file, (asking, output))
+    made_with(project, &own, writing, (asking, output))
+}
+
+/// [`made`] rehearsed: the project has no recovery key, the files named are
+/// not there, and the key at the keyboard, by its public half, is an
+/// owner's -- what would be done said, and nothing written or asked.
+///
+/// # Errors
+///
+/// As [`made`], before its words would be shown.
+fn made_rehearsed(project: &Path, writing: Writing<'_>, output: &Output) -> Result<(), Error> {
+    let before = read(project)?;
+    unrooted(project, &before)?;
+    free_both(writing)?;
+    let vault = vault::existing(project)?;
+    let admin = super::acting_rehearsed(project)?;
+    let mut summary = Summary::new("Recovery key would be made");
+    summary.row(["Scope", &before.name.value]);
+    summary.row(["Made by", &admin.name]);
+    if let Some(sheet) = writing.1 {
+        summary.row(["Blank sheet", &format!("written to {}", sheet.display())]);
+    }
+    summary.row([
+        "Words",
+        &writing.0.map_or_else(
+            || "shown once, and typed back from the paper".to_owned(),
+            |file| {
+                format!(
+                    "written to {}, and typed back from the paper",
+                    file.display()
+                )
+            },
+        ),
+    ]);
+    summary.row([
+        "Vault",
+        &format!("{}, encrypted to it as well", vault.display()),
+    ]);
+    summary.row([
+        "Asked when it runs",
+        "the passphrase of your administrator key, which opens the vault",
+    ]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The recovery key the project `before`, whose file is `project`, lacks:
+/// refused where it has one.
+///
+/// # Errors
+///
+/// A project that has one, said with the day it was made.
+fn unrooted(
+    project: &Path,
+    before: &atomos_config::project::Project,
+) -> Result<Unrooted<ProjectRecoveryKey>, Error> {
+    Unrooted::of(&Recorded::of(before)).with_context(|| {
+        let made = before
+            .recovery
+            .as_ref()
+            .map_or("", |recovery| recovery.created.value.as_str());
+        format!(
+            "{} has a recovery key already, made {made}: `atomos key rotate recovery` replaces \
+             it",
+            project.display()
+        )
+    })
 }
 
 /// [`made`], with the administrator's key open already: what `atomos init`
@@ -100,23 +181,13 @@ pub(crate) fn made(
 pub(crate) fn made_with(
     project: &Path,
     own: &PrivateKey,
-    file: Option<&Path>,
+    (file, sheet): Writing<'_>,
     (asking, output): (&Asking, &Output),
 ) -> Result<(), Error> {
-    let display = project.display().to_string();
     let before = read(project)?;
     let mut recorded = Recorded::of(&before);
-    let Some(first) = Unrooted::of(&recorded) else {
-        let made = before
-            .recovery
-            .as_ref()
-            .map_or("", |recovery| recovery.created.value.as_str());
-        anyhow::bail!(
-            "{display} has a recovery key already, made {made}: `atomos admin recovery-key \
-             --rotate` replaces it"
-        );
-    };
-    free(file)?;
+    let first = unrooted(project, &before)?;
+    free_both((file, sheet))?;
     let admin = acting(project, own)?;
     // What would refuse the key is found before its words are shown, so
     // that nobody writes a paper for nothing.
@@ -124,7 +195,11 @@ pub(crate) fn made_with(
     same_recipients(project, &vault::opened_with(project, own)?, &listed)?;
     let ceremony = Ceremony::begin(&first, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
-    let (committed, event) = written_down(ceremony, (&scope, file), (asking, output))?;
+    sheet_first(&scope, sheet, output)?;
+    let (committed, event) = taken_back(
+        written_down(ceremony, (&scope, file), (asking, output)),
+        (sheet, HELD_SHEET),
+    )?;
     let done = (|| {
         let key = RecoveryKey::committed(&committed, &scope)?;
         let record = Recovery {
@@ -147,7 +222,7 @@ pub(crate) fn made_with(
         put_in_place(project, (&original, changed), (&path, sealed))?;
         Ok((record, path))
     })();
-    let (record, path) = taken_back(done, file)?;
+    let (record, path) = taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
     recorded.record(event);
 
     let mut summary = Summary::new("Recovery key made");
@@ -163,13 +238,14 @@ pub(crate) fn made_with(
     Ok(())
 }
 
-/// `atomos admin recovery-key --rotate`: the project's recovery key replaced
+/// `atomos key rotate recovery`: the project's recovery key replaced
 /// by a new one, vouched for by the administrator at the keyboard; the old
 /// one kept under `rotated` with the day and who replaced it, so that what it
 /// signed before is still read; the vault encrypted anew, to a new key of
 /// its own, for the administrators and the new key -- what a copy of the old
-/// key opens stops at today. Shown, or written to `file`, and typed back
-/// from the paper before anything is changed.
+/// key opens stops at today. Shown, or written to the file `writing` names,
+/// and typed back from the paper before anything is changed; its blank
+/// sheet written first, where `writing` names one.
 ///
 /// # Errors
 ///
@@ -179,27 +255,28 @@ pub(crate) fn made_with(
 /// cannot be written.
 pub(crate) fn rotated(
     project: &Path,
-    file: Option<&Path>,
+    writing: Writing<'_>,
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    replaceable(project, file)?;
+    replaceable(project, writing)?;
+    let rotations = crate::derived::rotations(project);
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
-    rotated_with(project, &own, file, (asking, output))
+    rotated_with(project, (&own, &rotations), writing, (asking, output))
 }
 
 /// The project whose file is `project`, read, and its recovery key: refused
-/// where it has none to replace, or `file`, named for the new one, is
-/// there.
+/// where it has none to replace, or a file `writing` names for the new one
+/// is there.
 ///
 /// # Errors
 ///
 /// As said, or a project that does not read.
 pub(crate) fn replaceable(
     project: &Path,
-    file: Option<&Path>,
+    (file, sheet): Writing<'_>,
 ) -> Result<
     (
         atomos_config::project::Project,
@@ -210,28 +287,30 @@ pub(crate) fn replaceable(
     let before = read(project)?;
     let recovery = before.recovery.clone().with_context(|| {
         format!(
-            "{} has no recovery key to replace: `atomos admin recovery-key` makes one",
+            "{} has no recovery key to replace: `atomos key create recovery` makes one",
             project.display()
         )
     })?;
-    free(file)?;
+    free_both((file, sheet))?;
     Ok((before, recovery))
 }
 
-/// [`rotated`], with the administrator's key open already: what `atomos
-/// admin remove --rotate-recovery` does before it removes.
+/// [`rotated`], with the administrator's key open already and how each key
+/// the project derives is made anew read: what `atomos admin remove
+/// --rotate-recovery` does before it removes.
 ///
 /// # Errors
 ///
 /// As [`rotated`].
 pub(crate) fn rotated_with(
     project: &Path,
-    own: &PrivateKey,
-    file: Option<&Path>,
+    (own, rotations): (&PrivateKey, &Rotations),
+    writing: Writing<'_>,
     (asking, output): (&Asking, &Output),
 ) -> Result<(), Error> {
     let display = project.display().to_string();
-    let (before, recovery) = replaceable(project, file)?;
+    let (file, sheet) = writing;
+    let (before, recovery) = replaceable(project, writing)?;
     let recovery = &recovery;
     let mut recorded = Recorded::of(&before);
     let admin = acting(project, own)?;
@@ -241,7 +320,11 @@ pub(crate) fn rotated_with(
     let authority = Administrator::signed(&own.public()?.fingerprint());
     let ceremony = Ceremony::replace(&authority, WORDS).context("making the recovery key")?;
     let scope = before.name.value.clone();
-    let (committed, event) = written_down(ceremony, (&scope, file), (asking, output))?;
+    sheet_first(&scope, sheet, output)?;
+    let (committed, event) = taken_back(
+        written_down(ceremony, (&scope, file), (asking, output)),
+        (sheet, HELD_SHEET),
+    )?;
     let done = (|| {
         let key = RecoveryKey::committed(&committed, &scope)?;
         let record = Recovery {
@@ -292,14 +375,11 @@ pub(crate) fn rotated_with(
                 .context("opening the vault encrypted anew")?;
             super::renew::alike(&opened, &again)?;
         }
-        let held: Vec<(String, bool)> = rekeyed
-            .names()
-            .map(|entry| (entry.to_owned(), rekeyed.is_generated(entry)))
-            .collect();
+        let held: Vec<String> = rekeyed.names().map(str::to_owned).collect();
         put_in_place(project, (&original, changed), (&path, sealed))?;
         Ok((record, path, held))
     })();
-    let (record, path, held) = taken_back(done, file)?;
+    let (record, path, held) = taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
     recorded.record(event);
 
     let mut summary = Summary::new("Recovery key replaced");
@@ -326,39 +406,34 @@ pub(crate) fn rotated_with(
     if held.is_empty() {
         summary.row(["", "nothing: the vault holds no entry"]);
     }
-    for (entry, generated) in held {
-        summary.row([entry.clone(), rotation(&entry, generated)]);
+    for entry in held {
+        summary.row([entry.clone(), rotation(&entry, rotations)]);
     }
     output.summary(&summary);
     Ok(())
 }
 
-/// `atomos admin recovery-key --blank-sheet <file>`: the blank sheet of the
-/// project's recovery key written to `file`, which must not be there: its
-/// title, the language and 27 numbered boxes, and no word -- a page any
-/// printer may print, the words then written in by hand.
+/// The blank sheet of the recovery key of the project `scope`, written to
+/// `sheet` where one is named -- before its words are shown, so that they
+/// go onto it: its title, the language and 27 numbered boxes, and no word,
+/// a page any printer may print, the words then written in by hand.
 ///
 /// # Errors
 ///
-/// A project that does not read, a file that is there, or one that cannot
-/// be written.
-pub(crate) fn blank_sheet(project: &Path, file: &Path, output: &Output) -> Result<(), Error> {
-    let before = read(project)?;
-    let name = before
-        .recovery
-        .as_ref()
-        .map_or(before.name.value.as_str(), |recovery| {
-            recovery.scope.value.as_str()
-        });
-    let sheet = Presentation::blank_sheet::<ProjectRecoveryKey>(name, WORDS)?;
+/// A file that is there, or one that cannot be written.
+fn sheet_first(scope: &str, sheet: Option<&Path>, output: &Output) -> Result<(), Error> {
+    let Some(file) = sheet else {
+        return Ok(());
+    };
+    let written = Presentation::blank_sheet::<ProjectRecoveryKey>(scope, WORDS)?;
     free(Some(file))?;
-    kept_new(file, sheet.text().expose_secret(), READABLE)?;
+    kept_new(file, written.text().expose_secret(), READABLE)?;
     let mut summary = Summary::new("Blank sheet written");
     summary.row(["Written to", &file.display().to_string()]);
     summary.row([
         "Print it",
-        "on any printer: it holds the key's title and 27 numbered boxes, and no word -- write \
-         the words in by hand as they are shown",
+        "now, on any printer: it holds the key's title and 27 numbered boxes, and no word -- \
+         write the words in by hand as they are shown",
     ]);
     output.summary(&summary);
     Ok(())
@@ -440,7 +515,7 @@ fn written_down(
     kept_safe(&mut summary, file.is_some());
     output.summary(&summary);
     let typed = typed_back(ceremony, &started, (asking, output));
-    let confirmed = taken_back(typed, file)?;
+    let confirmed = taken_back(typed, (file, HELD_KEY))?;
     Ok(confirmed.commit())
 }
 
@@ -508,7 +583,7 @@ pub(crate) fn admitted(
     let before = read(project)?;
     let Some(recovery) = &before.recovery else {
         anyhow::bail!(
-            "{display} has no recovery key: `atomos admin recovery-key` makes one, while an \
+            "{display} has no recovery key: `atomos key create recovery` makes one, while an \
              administrator is there to"
         );
     };
@@ -582,8 +657,8 @@ pub(crate) fn admitted(
     summary.row([
         "Said".to_owned(),
         format!(
-            "by validate, build and test, until another administrator acknowledges it: `atomos \
-             admin recovery-key --acknowledge {name} --because <why>`"
+            "by validate, build and test, until another administrator confirms it: `atomos \
+             admin confirm {name} --because <why>`"
         ),
     ]);
     output.summary(&summary);
@@ -635,6 +710,24 @@ pub(crate) fn free(file: Option<&Path>) -> Result<(), Error> {
     Ok(())
 }
 
+/// [`free`] of both files `writing` names, the words' and the blank
+/// sheet's, and refused where they are one file: the sheet would be written
+/// where the words are to go.
+///
+/// # Errors
+///
+/// A file that is there, or one file named for both.
+pub(crate) fn free_both((file, sheet): Writing<'_>) -> Result<(), Error> {
+    free(file)?;
+    free(sheet)?;
+    anyhow::ensure!(
+        file.is_none() || file != sheet,
+        "--recovery-key-file and --blank-sheet-output name one file: the words and the blank \
+         sheet go to two"
+    );
+    Ok(())
+}
+
 /// `text` written to `file`, new, with `mode`: never over one made
 /// meanwhile.
 ///
@@ -680,25 +773,32 @@ fn put_in_place(
     applied(&files, MAKING)
 }
 
-/// `done`, and, where it failed, the key `file` written before it -- where
-/// one was -- taken away again, so that no file holds a key the project
-/// does not name.
+/// What the file of a new recovery key's words holds, where the key was
+/// not made.
+const HELD_KEY: &str = "a key the project does not name";
+
+/// What the file of a new recovery key's blank sheet holds, where the key
+/// was not made.
+const HELD_SHEET: &str = "the blank sheet of a key that was not made";
+
+/// `done`, and, where it failed, the file `file` written before it -- where
+/// one was -- taken away again, as it holds `what`: no file holds a key the
+/// project does not name, and none is left in the way of the next run.
 ///
 /// # Errors
 ///
 /// What failed, saying whether the file was taken away.
-fn taken_back<T>(done: Result<T, Error>, file: Option<&Path>) -> Result<T, Error> {
+fn taken_back<T>(done: Result<T, Error>, (file, what): (Option<&Path>, &str)) -> Result<T, Error> {
     let Some(file) = file else {
         return done;
     };
     done.map_err(|error| match taken_away(file) {
         Ok(()) => error.context(format!(
-            "{} was taken away again: it held a key the project does not name",
+            "{} was taken away again: it held {what}",
             file.display()
         )),
         Err(left) => error.context(format!(
-            "and {} could not be taken away -- {}: it holds a key the project does not name; \
-             take it away",
+            "and {} could not be taken away -- {}: it holds {what}; take it away",
             file.display(),
             atomos_error::said(left.as_ref())
         )),
@@ -766,9 +866,10 @@ fn kept_safe(summary: &mut Summary, in_file: bool) {
 fn offered(print: Print) -> Option<&'static str> {
     match print {
         Print::BlankSheet => Some(
-            "`atomos admin recovery-key --blank-sheet <file>` writes its blank sheet -- the \
-             title and 27 numbered boxes, no word -- for any printer; the words go in by hand, \
-             never through a printer, as its spool keeps what it prints",
+            "`--blank-sheet-output <file>`, given to the command that shows the words, writes \
+             their blank sheet before them -- the title and 27 numbered boxes, no word -- for any \
+             printer; the words go in by hand, never through a printer, as its spool keeps what \
+             it prints",
         ),
         Print::AttachedPrinter | Print::SecretJob => None,
     }
@@ -786,7 +887,7 @@ const USE: [&str; 6] = [
     "fingerprint",
     "admission",
     "signature",
-    "acknowledged",
+    "confirmed",
 ];
 
 /// The recovery key's block, said where `document` has none.
@@ -832,7 +933,7 @@ fn with_block(source: &str, record: &Recovery, by: &str, signature: &str) -> Res
 /// `source`, the project's file that reads as `read`, with what `whose`
 /// signed of its recovery key signed again: by `by` with `key`, where they
 /// removed `whose` -- the voucher and each replacement; their
-/// acknowledgements are withdrawn with them, and the uses said again -- or
+/// confirmations are withdrawn with them, and the uses said again -- or
 /// by `whose` themselves, their key renewed, every one of them.
 ///
 /// # Errors
@@ -868,21 +969,20 @@ pub(crate) fn vouched_again(
     }
     let read_uses = schema::uses(&display, recovery)?;
     for (index, (used, (record, _))) in recovery.used.iter().zip(read_uses).enumerate() {
-        let Some(acknowledged) = used.acknowledged.as_ref().filter(|it| it.by.value == whose)
-        else {
+        let Some(confirmed) = used.confirmed.as_ref().filter(|it| it.by.value == whose) else {
             continue;
         };
-        let at = block.clone().key("used").index(index).key("acknowledged");
+        let at = block.clone().key("used").index(index).key("confirmed");
         if by != whose {
             document.apply(&Operation::Remove { path: at })?;
             continue;
         }
-        let signature = Acknowledgement {
+        let signature = Confirmation {
             used: record,
-            because: acknowledged.because.value.clone(),
+            because: confirmed.because.value.clone(),
         }
         .signed_by(key)?;
-        let whose = (&at, "an acknowledgement of a use of the recovery key");
+        let whose = (&at, "a confirmation of a use of the recovery key");
         set(
             &mut document,
             whose,
@@ -893,13 +993,13 @@ pub(crate) fn vouched_again(
     Ok(document.into_text())
 }
 
-/// `source` with the `index`th use of its recovery key acknowledged by `by`,
+/// `source` with the `index`th use of its recovery key confirmed by `by`,
 /// `because`, with `signature`.
 ///
 /// # Errors
 ///
 /// A file with no recovery key, or not that many uses.
-fn acknowledged_in(
+fn confirmed_in(
     source: &str,
     index: usize,
     (by, because): (&str, &str),
@@ -912,7 +1012,7 @@ fn acknowledged_in(
         &mut document,
         &used,
         (
-            "acknowledged",
+            "confirmed",
             Value::mapping(vec![
                 ("by", Value::text(by)),
                 ("because", Value::text(because)),
@@ -924,27 +1024,28 @@ fn acknowledged_in(
     Ok(document.into_text())
 }
 
-/// `atomos admin recovery-key --acknowledge <name> --because <why>`: the
-/// oldest use of the project's recovery key that admitted `name` and waits,
-/// acknowledged by the administrator at the keyboard -- one admitted
-/// independently of it: not `name`, nor by way of them or of another use
-/// nobody acknowledged -- signing the use and `because`.
+/// `atomos admin confirm <name> --because <why>`: the oldest use of the
+/// project's recovery key that admitted `name` and waits, confirmed by
+/// the administrator at the keyboard -- one admitted independently of it:
+/// not `name`, nor by way of them or of another use nobody confirmed --
+/// signing the use and `because`. Rehearsed, every check made by the
+/// public half of the key at the keyboard, and nothing written or asked.
 ///
 /// # Errors
 ///
 /// A project with no recovery key, no use admitting `name` that waits, a
 /// reason that is none or more than a line, an administrator who is `name`
 /// or none, or a file that cannot be written.
-pub(crate) fn acknowledged(
+pub(crate) fn confirmed(
     project: &Path,
     (name, because): (&str, &str),
-    asking: &Asking,
+    (rehearsal, asking): (Rehearsal, &Asking),
     output: &Output,
 ) -> Result<(), Error> {
     let display = project.display().to_string();
     let before = read(project)?;
     let Some(recovery) = &before.recovery else {
-        anyhow::bail!("{display} has no recovery key, and no use of it to acknowledge");
+        anyhow::bail!("{display} has no recovery key, and no use of it to confirm");
     };
     anyhow::ensure!(
         !because.trim().is_empty() && !because.chars().any(char::is_control),
@@ -953,17 +1054,24 @@ pub(crate) fn acknowledged(
     let Some(index) = recovery
         .used
         .iter()
-        .position(|used| used.admitted.value == name && used.acknowledged.is_none())
+        .position(|used| used.admitted.value == name && used.confirmed.is_none())
     else {
-        anyhow::bail!("no use of the recovery key that admitted {name:?} waits to be acknowledged");
+        anyhow::bail!("no use of the recovery key that admitted {name:?} waits to be confirmed");
     };
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
-    let own = vault::administrator_key(asking)?;
-    let admin = acting(project, &own)?;
+    let own = if rehearsal.dry_run {
+        None
+    } else {
+        asking.ready(&vault::opening_asks(project))?;
+        vault::asked_for_opening(project, asking)?;
+        Some(vault::administrator_key(asking)?)
+    };
+    let admin = match &own {
+        Some(own) => acting(project, own)?,
+        None => super::acting_rehearsed(project)?,
+    };
     anyhow::ensure!(
         admin.name != name,
-        "the use admitted you: another administrator acknowledges it -- nobody vouches for their \
+        "the use admitted you: another administrator confirms it -- nobody vouches for their \
          own admission"
     );
     if let Some(through) = atomos_config::schema::recovery::dependent(
@@ -974,18 +1082,34 @@ pub(crate) fn acknowledged(
     ) {
         anyhow::bail!(
             "your admission leads back through {through}: what you vouch for the use rests on it, \
-             or on another use nobody acknowledged. It can be acknowledged once an administrator \
+             or on another use nobody confirmed. It can be confirmed once an administrator \
              admitted independently of it signs"
         );
     }
     let (record, _) = atomos_config::schema::recovery::uses(&display, recovery)?.swap_remove(index);
-    let signature = Acknowledgement {
+    let used = format!(
+        "on {}, admitting {name}, whose key is {}",
+        record.on, record.fingerprint
+    );
+    let Some(own) = own else {
+        let mut summary = Summary::new("Use of the recovery key would be confirmed");
+        summary.row(["Use", &used]);
+        summary.row(["By", &admin.name]);
+        summary.row(["Because", because]);
+        summary.row([
+            "Asked when it runs",
+            "the passphrase of your administrator key, which signs the use and the reason",
+        ]);
+        output.summary(&summary);
+        return Ok(());
+    };
+    let signature = Confirmation {
         used: record.clone(),
         because: because.to_owned(),
     }
     .signed_by(&own)?;
     let original = crate::reading::hand_written(project)?;
-    let changed = acknowledged_in(
+    let changed = confirmed_in(
         &original,
         index,
         (&admin.name, because),
@@ -993,14 +1117,8 @@ pub(crate) fn acknowledged(
     )?;
     checked_write(project, &original, &changed)?;
 
-    let mut summary = Summary::new("Use of the recovery key acknowledged");
-    summary.row([
-        "Use".to_owned(),
-        format!(
-            "on {}, admitting {name}, whose key is {}",
-            record.on, record.fingerprint
-        ),
-    ]);
+    let mut summary = Summary::new("Use of the recovery key confirmed");
+    summary.row(["Use", &used]);
     summary.row(["By", &admin.name]);
     summary.row(["Because", because]);
     summary.row([
@@ -1104,8 +1222,8 @@ mod tests {
     use atomos_vault::administrator::{PrivateKey, Recovery, RecoveryUse};
 
     use super::{
-        acknowledged_in, kept_new, kept_safe, rotated_in, shown, taken_back, used_in, vouched_in,
-        with_block,
+        HELD_KEY, confirmed_in, kept_new, kept_safe, rotated_in, shown, taken_back, used_in,
+        vouched_in, with_block,
     };
 
     const PROJECT: &str = "name: office\n# the machines\nmachines:\n  - name: gw\n";
@@ -1187,22 +1305,21 @@ mod tests {
             ),
             "{twice}"
         );
-        // Acknowledged, in the use's own record; a reason that reads as
+        // Confirmed, in the use's own record; a reason that reads as
         // text written plain, one that would not quoted.
-        let acknowledged =
-            acknowledged_in(&twice, 0, ("carl", "it's right"), "ACK\n").expect("acknowledged");
+        let confirmed =
+            confirmed_in(&twice, 0, ("carl", "it's right"), "ACK\n").expect("confirmed");
         assert!(
-            acknowledged.contains(
-                "        USED\n      acknowledged:\n        by: carl\n        because: it's \
+            confirmed.contains(
+                "        USED\n      confirmed:\n        by: carl\n        because: it's \
                  right\n        signature: |\n          ACK\n    - on:"
             ),
-            "{acknowledged}"
+            "{confirmed}"
         );
-        let quoted =
-            acknowledged_in(&twice, 1, ("carl", "yes: really"), "ACK\n").expect("acknowledged");
+        let quoted = confirmed_in(&twice, 1, ("carl", "yes: really"), "ACK\n").expect("confirmed");
         assert!(quoted.contains("because: 'yes: really'"), "{quoted}");
-        assert!(acknowledged_in(&twice, 2, ("carl", "x"), "ACK\n").is_err());
-        assert!(acknowledged_in(PROJECT, 0, ("carl", "x"), "ACK\n").is_err());
+        assert!(confirmed_in(&twice, 2, ("carl", "x"), "ACK\n").is_err());
+        assert!(confirmed_in(PROJECT, 0, ("carl", "x"), "ACK\n").is_err());
         assert_eq!(twice.matches("used:").count(), 1);
         // A use is recorded at the end of `used`, before a field after it.
         let spaced = format!("{once}\n  rotated:\n    - key: k\n");
@@ -1265,14 +1382,17 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let file = temporary.path().join("recovery.txt");
-        taken_back(Ok(()), Some(&file)).expect("nothing failed");
+        taken_back(Ok(()), (Some(&file), HELD_KEY)).expect("nothing failed");
         // Where no file was written, what failed is said as it was.
-        let error =
-            taken_back::<()>(Err(anyhow::anyhow!("the disk is full")), None).expect_err("failed");
+        let error = taken_back::<()>(Err(anyhow::anyhow!("the disk is full")), (None, HELD_KEY))
+            .expect_err("failed");
         assert_eq!(atomos_error::said(error.as_ref()), "the disk is full");
         std::fs::write(&file, "a key").expect("written");
-        let error = taken_back::<()>(Err(anyhow::anyhow!("the disk is full")), Some(&file))
-            .expect_err("failed");
+        let error = taken_back::<()>(
+            Err(anyhow::anyhow!("the disk is full")),
+            (Some(&file), HELD_KEY),
+        )
+        .expect_err("failed");
         let said = atomos_error::said(error.as_ref());
         assert!(
             said.contains("was taken away again") && said.contains("the disk is full"),
@@ -1294,8 +1414,11 @@ mod tests {
         std::fs::remove_file(&file).expect("taken away");
         // A directory where the file was is not taken away, and is said.
         std::fs::create_dir(&file).expect("in the way");
-        let error = taken_back::<()>(Err(anyhow::anyhow!("the disk is full")), Some(&file))
-            .expect_err("failed");
+        let error = taken_back::<()>(
+            Err(anyhow::anyhow!("the disk is full")),
+            (Some(&file), HELD_KEY),
+        )
+        .expect_err("failed");
         assert!(
             atomos_error::said(error.as_ref()).contains("could not be taken away"),
             "{}",
@@ -1352,9 +1475,10 @@ mod tests {
             ]);
             expected.row([
                 "On a sheet",
-                "`atomos admin recovery-key --blank-sheet <file>` writes its blank sheet -- the \
-                 title and 27 numbered boxes, no word -- for any printer; the words go in by \
-                 hand, never through a printer, as its spool keeps what it prints",
+                "`--blank-sheet-output <file>`, given to the command that shows the words, \
+                 writes their blank sheet before them -- the title and 27 numbered boxes, no word \
+                 -- for any printer; the words go in by hand, never through a printer, as its \
+                 spool keeps what it prints",
             ]);
             expected.row([
                 "Then",

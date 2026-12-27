@@ -12,7 +12,7 @@ use atomos_config::protection::{Built, Fixture, TOPOLOGIES};
 use atomos_testkit::qemu::workspace;
 
 use crate::{
-    LINKED, NEIGHBOURS, PASSPHRASE, UPLINKS, admitted, atomos_test_told, atomos_typed,
+    LINKED, NEIGHBOURS, PASSPHRASE, UPLINKS, admitted, atomos_stored, atomos_test_told,
     changed_in_its_project, with_its_vault,
 };
 
@@ -66,15 +66,7 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
             Fixture::Dialling => {
                 let dialled = changed_in_its_project(&at, &machine, |shipped| shipped);
                 admitted(dialled.as_os_str());
-                atomos_typed(
-                    &[
-                        "vault".as_ref(),
-                        "set".as_ref(),
-                        dialled.as_os_str(),
-                        "isp".as_ref(),
-                    ],
-                    &[PASSPHRASE, "the ISP's password"],
-                );
+                atomos_stored((dialled.as_os_str(), "isp"), "the ISP's password");
                 dialled
             }
             Fixture::Linked => {

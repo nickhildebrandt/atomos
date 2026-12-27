@@ -350,7 +350,8 @@ impl Operator<'_> {
                 return Err(again());
             }
             if !answered.generated[index] {
-                Self::prepared(&self.atomos(&["vault", "generate", ".", entry, "--yes"], 1))?;
+                let generating = ["vault", "set", ".", entry, "--generate", "--yes"];
+                Self::prepared(&self.atomos(&generating, 1))?;
                 answered.generated[index] = true;
             }
             return Ok(());
@@ -517,7 +518,7 @@ esac
                          warning[sole-owner-at-organisation-scale] holds the build until it is \
                          acknowledged\n";
     const ENTRY: &str = "error: ./gw.atomos.yaml:33:17: networks.pppoe.password: the vault holds \
-                         no entry called \"uplink\"\n   remedy: atomos vault generate\n";
+                         no entry called \"uplink\"\n   remedy: atomos vault set --generate\n";
     const SOCKET: &str = "error: ./desk.atomos.yaml:9:14: the network staff is bound to no \
                           socket, and this image is stateless\n";
 
@@ -562,14 +563,13 @@ esac
         assert_eq!(
             commands
                 .iter()
-                .filter(|line| line.starts_with("vault generate"))
+                .filter(|line| line.starts_with("vault set"))
                 .count(),
             1,
             "an entry asked twice in a round is generated once: {asked}"
         );
-        assert!(
-            commands.contains(&format!("vault generate . uplink --yes {}", key.display()).as_str())
-        );
+        let generated = format!("vault set . uplink --generate --yes {}", key.display());
+        assert!(commands.contains(&generated.as_str()));
         assert!(
             commands
                 .iter()

@@ -180,7 +180,8 @@ described in its `PROTOCOL.certkeys` document, and no chain of authorities.
   certificate is issued again in its last two months; an automatic update,
   which cannot open the vault, ships the one the machine has and says how
   long it holds. A rotation of the authority trusts the old one beside the
-  new until every machine is built again and `atomos ssh retire` ends it.
+  new until every machine is built again and `atomos key retire
+  ssh-host-authority` ends it.
 - Short-lived user certificates for administrators in place of keys on
   accounts are decided and planned, and so is `mlkem768x25519-sha256` alone
   as the key exchange, so that clients older than OpenSSH 9.9 cannot

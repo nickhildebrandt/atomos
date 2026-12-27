@@ -214,15 +214,48 @@ pub(crate) fn atomos_typed_within(
     typed: &[&str],
     within: Timeout,
 ) -> String {
+    let input = typed
+        .iter()
+        .flat_map(|line| [*line, "\n"])
+        .collect::<String>();
+    atomos_given_within(key, arguments, input, within)
+}
+
+/// `atomos vault set <project> <entry> --file -` as the administrator whose
+/// key is at `key`, as [`atomos_typed_as`] runs it: `passphrase` a line on
+/// standard input, and `secret` the rest of it, to its end -- with no
+/// newline after it, which would be the secret's own. What it said.
+pub(crate) fn atomos_stored_as(
+    key: &Path,
+    (project, entry): (&std::ffi::OsStr, &str),
+    (passphrase, secret): (&str, &str),
+) -> String {
+    atomos_given_within(
+        key,
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            project,
+            entry.as_ref(),
+            "--file".as_ref(),
+            "-".as_ref(),
+        ],
+        format!("{passphrase}\n{secret}"),
+        Timeout::Start,
+    )
+}
+
+/// [`atomos_typed_within`], with `input` on standard input as it is.
+fn atomos_given_within(
+    key: &Path,
+    arguments: &[&std::ffi::OsStr],
+    input: String,
+    within: Timeout,
+) -> String {
     let out = super::atomos()
         .env("ATOMOS_ADMIN_KEY", key)
         .args(arguments)
-        .stdin(
-            typed
-                .iter()
-                .flat_map(|line| [*line, "\n"])
-                .collect::<String>(),
-        )
+        .stdin(input)
         .timeout(within)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

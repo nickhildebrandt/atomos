@@ -25,5 +25,5 @@ checked was meant for it.
 
 ## What to do
 
-Take it out, `atomos vault remove <project> <entry>`, or refer to it from the
+Take it out, `atomos vault delete <project> <entry>`, or refer to it from the
 machine it is for.

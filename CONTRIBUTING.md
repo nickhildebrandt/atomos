@@ -6407,7 +6407,7 @@ the brain; §8a binds the manual.
   `yaml refused <field>` and has to be refused at that field.
 - **Every transcript is run** where its command reads and writes nothing
   but files the repository holds or a page shows: a block of the brain
-  that begins with `$ atomos validate`, `$ atomos settings check` or
+  that begins with `$ atomos validate` -- `--settings` too -- or
   `$ atomos --version` is run by `atomos-cli`'s `tests/documented.rs`, from
   the repository's root, in the `docbuild` stage. One to be run whose file
   is nowhere fails; one that builds, boots or writes is named in the test's

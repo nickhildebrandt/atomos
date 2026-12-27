@@ -121,12 +121,12 @@ the project's own, any server certificate in the project -- a web server's,
 say -- would be accepted as a member of the pair. So each pair has a
 certificate authority of its own, which exists for that pair alone. atomos
 keeps its key in the project's vault and puts it in both members' vaults
-and no one else's. Today `atomos vault rotate` makes it; once a pair can be
-built, a build makes it where the vault lacks it. Until then `atomos lock`
-and every build refuse a pair before they make anything for it. At every
-start, each member's keyring issues the member a new certificate from it,
-for the member's own name, with a new key, and gives Kea that certificate
-and the pair's authority as the only one to trust.
+and no one else's. Today `atomos key rotate pair-authority` makes it; once
+a pair can be built, a build makes it where the vault lacks it. Until then
+`atomos lock` and every build refuse a pair before they make anything for
+it. At every start, each member's keyring issues the member a new
+certificate from it, for the member's own name, with a new key, and gives
+Kea that certificate and the pair's authority as the only one to trust.
 
 The listener answers only the failover's own commands. A request to read
 Kea's configuration is refused, even with a valid certificate. But a third
@@ -138,9 +138,10 @@ measured that a third address never even reached the TLS handshake.
 **If a member is compromised**, whoever controls it holds the pair
 authority's key, because each member's keyring issues its certificate from
 it at every start. Kea checks no revocation list, so a certificate cannot
-be withdrawn. The remedy is a new authority, `atomos vault rotate
-pair_gw` for a pair called `gw`, and both members built again with it.
-Until then, the firewall's rule for the partner's address is the defence.
+be withdrawn. The remedy is a new authority, `atomos key rotate
+pair-authority --of gw` for a pair called `gw`, and both members built
+again with it. Until then, the firewall's rule for the partner's address is
+the defence.
 
 ## When a member has no certificate
 

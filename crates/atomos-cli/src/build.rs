@@ -328,18 +328,12 @@ fn testable(wanted: Wanted<'_>) -> Result<(), Error> {
 
 /// The two keys a build signs with, from `kept_in`: the db key -- every
 /// build signs with it, and none is built without it (Q-405, decision 0063)
-/// -- and the machine's own PCR policy key (decision 0065), made only where
-/// `new` asks and there is none.
-fn signing(kept_in: &Path, display: &str, new: bool, route: &Route) -> Result<Signing, Error> {
+/// -- and the machine's own PCR policy key (decision 0065), which `atomos
+/// key create pcr-policy` makes where there is none.
+fn signing(kept_in: &Path, display: &str) -> Result<Signing, Error> {
     let (key, certificate) = material::secure_boot(kept_in).with_context(|| display.to_owned())?;
     let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
-    if new {
-        route.step(
-            format!("Make a PCR policy key in {}", kept_in.display()),
-            || material::new_pcr_policy_key(kept_in),
-        )?;
-    }
     let policy = material::pcr_policy_key(kept_in).with_context(|| display.to_owned())?;
     Ok(Signing { db, policy })
 }
@@ -472,7 +466,7 @@ fn ready(
         Ok::<_, anyhow::Error>((cache, sandbox_for(root)?))
     })?;
 
-    let keys = signing(&kept_in, &display, asked.new_policy_key, route)?;
+    let keys = signing(&kept_in, &display)?;
     let sources = crate::program::sources_beside(place.file());
     let prepared = route.step_timed("Derive build plan", Timed::phase("plan"), || {
         atomos_engine::build::prepare(config, &registry, &sources, made)

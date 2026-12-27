@@ -20,11 +20,17 @@ atomos admin add
     <CONFIG> [NAME]  hidden
     --right <RIGHT>...
     --mail <MAIL>
-    --external
+    --external <TRUE_OR_FALSE>  one of true|false
     --key <KEY>
     --fingerprint <FINGERPRINT>...
     --recovery
     --recovery-key-file <RECOVERY_KEY_FILE>
+
+atomos admin confirm
+    <NAME>
+    -p, --project <PATH>
+    --because <BECAUSE>  required
+    -n, --dry-run
 
 atomos admin init
     <CONFIG> [NAME]  hidden
@@ -34,28 +40,18 @@ atomos admin init
 atomos admin list
     [CONFIG]
 
-atomos admin recovery-key
-    [CONFIG]
-    --rotate
-    --recovery-key-file <RECOVERY_KEY_FILE>
-    --blank-sheet <FILE>
-    --acknowledge <NAME>
-    --because <BECAUSE>
-
 atomos admin remove
     <CONFIG> [NAME]  hidden
     --rotate-recovery
     --recovery-key-file <RECOVERY_KEY_FILE>
+    --blank-sheet-output <FILE>
 
-atomos admin renew
-    [CONFIG]
-    --forget-previous
-
-atomos admin rights
-    <CONFIG> [NAME]  hidden
+atomos admin set
+    <NAME>
+    -p, --project <PATH>
     --right <RIGHT>...
-    --external
-    --staff
+    --external <TRUE_OR_FALSE>  one of true|false
+    -n, --dry-run
 
 atomos approve
     [STATEMENT]...
@@ -88,7 +84,6 @@ atomos build
     --desktop <DESKTOP>
     --from-record <RECORD>
     --locked
-    --new-pcr-policy-key
     --recipes-only
 
 atomos cache
@@ -96,18 +91,19 @@ atomos cache
 atomos cache clean
     --cache <CACHE>
 
-atomos cache collect
-    --cache <CACHE>
-    --cache-size <CACHE_SIZE>
-
 atomos cache keep
     <FILE>
     --cache <CACHE>
 
+atomos cache prune
+    --cache <CACHE>
+    --cache-size <CACHE_SIZE>
+    -n, --dry-run
+
 atomos cache show
     --cache <CACHE>
 
-atomos completions
+atomos completion
     <SHELL>  one of bash|zsh|fish|elvish|powershell
 
 atomos coverage
@@ -132,6 +128,7 @@ atomos init
     --administrator <ADMINISTRATOR>
     --mail <MAIL>
     --recovery-key-file <RECOVERY_KEY_FILE>
+    --blank-sheet-output <FILE>
     --proprietary <TRUE_OR_FALSE>  one of true|false
     --people <COUNT>
 
@@ -163,6 +160,29 @@ atomos journal
 
 atomos journal verify
     [CONFIG]
+
+atomos key
+
+atomos key create
+    <KEY>  one of recovery|pcr-policy|secure-boot-db
+    -p, --project <PATH>
+    -m, --machine <NAME>
+    --keys <KEYS>
+    --recovery-key-file <RECOVERY_KEY_FILE>
+    --blank-sheet-output <FILE>
+    -n, --dry-run
+
+atomos key retire
+    <KEY>  one of administrator|ssh-host-authority
+    -p, --project <PATH>
+
+atomos key rotate
+    <KEY>  one of recovery|administrator|ca-root|wireguard|pair-authority|receiver|backup|ssh-host-authority
+    -p, --project <PATH>
+    --of <NAME>
+    --at-once
+    --recovery-key-file <RECOVERY_KEY_FILE>
+    --blank-sheet-output <FILE>
 
 atomos lock
 
@@ -208,20 +228,12 @@ atomos scan
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
 
-atomos settings
-
-atomos settings check
-    <SETTINGS>
-
 atomos ssh
 
 atomos ssh admit
     <CONFIG> [MACHINE]  hidden
     --key <KEY>  required
     --fingerprint <FINGERPRINT>  required
-
-atomos ssh retire
-    [CONFIG]
 
 atomos ssh revoke
     <CONFIG> [MACHINE]  hidden
@@ -250,15 +262,12 @@ atomos validate
     [CONFIG]
     --expectations
     --plan
+    --settings <FILE>
 
 atomos vault
 
-atomos vault check
-    [CONFIG]
-
-atomos vault generate
+atomos vault delete
     <CONFIG> [ENTRY]  hidden
-    --length <LENGTH>  default 32
 
 atomos vault init
     [CONFIG]
@@ -267,20 +276,18 @@ atomos vault init
 atomos vault list
     [CONFIG]
 
-atomos vault remove
-    <CONFIG> [ENTRY]  hidden
-
 atomos vault rename
     <CONFIG> <FROM> [TO]  hidden
-
-atomos vault rotate
-    <CONFIG> [ENTRY]  hidden
-    --at-once
 
 atomos vault set
     <CONFIG> [ENTRY]  hidden
     --file <FILE>
+    --generate
+    --length <LENGTH>  default 32
 
 atomos vault show
     <CONFIG> [ENTRY]  hidden
     --reveal
+
+atomos vault verify
+    [CONFIG]

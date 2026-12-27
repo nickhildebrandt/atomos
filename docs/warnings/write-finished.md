@@ -8,9 +8,10 @@ nothing.
 ## What it says
 
 A command that writes several files at once -- `atomos admin add` and
-`remove` write the project's file and its vault, `atomos admin renew` the
-administrator's key files too -- was cut short by a crash or a kill between
-two of them, and this command finished that write before it read anything.
+`remove` write the project's file and its vault, `atomos key rotate
+administrator` the administrator's key files too -- was cut short by a
+crash or a kill between two of them, and this command finished that write
+before it read anything.
 It names each file it gave the text the write was to give it:
 
 ```text

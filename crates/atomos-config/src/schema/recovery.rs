@@ -24,7 +24,7 @@
 //!       admission: SHA256:1x0ZKyYwZ0v5Cq8kQbH6l7mZ0qH0iWqK8m3Jx0o1uJk
 //!       signature: |
 //!         ...
-//!       acknowledged:
+//!       confirmed:
 //!         by: ada
 //!         because: ada was away for a month, and bert had to publish the fix
 //!         signature: |
@@ -49,13 +49,13 @@
 //! `admitted` `by: recovery` stands for a use recorded under `used`, signed
 //! by the key, that names that very admission by its signature's digest.
 //! Every use is said by `validate`, `build` and `test` until an
-//! administrator admitted independently of it acknowledges it, signing the
+//! administrator admitted independently of it confirms it, signing the
 //! use and the reason: an acknowledgement by the warning's identifier in
 //! `acknowledge` would silence the next use, unread, and one written by hand
 //! is anyone's.
 
 use atomos_vault::administrator::{
-    self, Acknowledgement, Day, PublicKey, RecoveryUse, Rotation, Signature,
+    self, Confirmation, Day, PublicKey, RecoveryUse, Rotation, Signature,
 };
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -110,21 +110,21 @@ pub struct Use {
     pub signature: Spanned<String>,
     /// An administrator's word that the use is known, and why it is right.
     #[serde(default)]
-    pub acknowledged: Option<Acknowledged>,
+    pub confirmed: Option<Confirmed>,
 }
 
-/// An administrator's acknowledgement of one use.
+/// An administrator's confirmation of one use.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Acknowledged {
+pub struct Confirmed {
     /// The administrator: one the list admits independently of the use --
     /// whose admission leads back neither through the one it admitted nor
-    /// through another use nobody independent acknowledged ([`dependent`]).
+    /// through another use nobody independent confirmed ([`dependent`]).
     pub by: Spanned<String>,
     /// Why the use is right: a sentence on one line, required.
     pub because: Spanned<String>,
     /// Their signature over the use and `because`, armoured as `ssh-keygen
-    /// -Y sign -n atomos-recovery-acknowledgement` writes it.
+    /// -Y sign -n atomos-recovery-confirmation` writes it.
     pub signature: Spanned<String>,
 }
 
@@ -202,7 +202,7 @@ fn key(path: &str, field: &Spanned<String>, name: &str) -> Result<PublicKey, Err
                 "ssh-ed25519 and its base64",
             ),
             format!("{:?}: {}", field.value, atomos_error::said(&error)),
-            "write the public key `atomos init` or `atomos admin recovery-key` wrote",
+            "write the public key `atomos init` or `atomos key create recovery` wrote",
         )
     })
 }
@@ -390,7 +390,7 @@ fn signer<'a>(
 /// The administrator `by` names, as atomos's record of their key: an owner
 /// the list admits, who holds `full` (decision 0096) -- the recovery key
 /// admits administrators, `full` among them, so whoever vouches for it,
-/// replaces it or acknowledges its use holds every right already.
+/// replaces it or confirms its use holds every right already.
 fn administrator_named(
     path: &str,
     list: &[Administrator],
@@ -423,7 +423,7 @@ fn administrator_named(
             ),
             format!("{:?}", by.value),
             "the recovery key admits administrators to every right, so it is an owner's to \
-             vouch for, replace and acknowledge: an owner signs it anew",
+             vouch for, replace and confirm: an owner signs it anew",
         ));
     }
     super::administrators::read(path, entry)
@@ -434,7 +434,7 @@ fn administrator_named(
 /// linked to the next by an administrator's signature, which covers the
 /// uses it made; every key once, and none an administrator's; each use
 /// signed by a recovery key of the file's that may sign it; each
-/// acknowledgement an administrator's signature, with a reason.
+/// confirmation an administrator's signature, with a reason.
 ///
 /// # Errors
 ///
@@ -463,8 +463,8 @@ pub fn validate(path: &str, recovery: &Recovery, list: &[Administrator]) -> Resu
                      by hand, is no record -- put back what the repository's history has",
                 )
             })?;
-        if let Some(acknowledged) = &used.acknowledged {
-            known(path, (acknowledged, record), (recovery, list))?;
+        if let Some(confirmed) = &used.confirmed {
+            known(path, (confirmed, record), (recovery, list))?;
         }
     }
     Ok(())
@@ -483,8 +483,8 @@ fn vouched(
         path,
         list,
         (&made.by, "recovery.made.by"),
-        "an administrator makes the recovery key, with `atomos init` or `atomos admin \
-         recovery-key`; one removed is replaced as its voucher by whoever removed them",
+        "an administrator makes the recovery key, with `atomos init` or `atomos key create \
+         recovery`; one removed is replaced as its voucher by whoever removed them",
     )?;
     Signature::read(&made.signature.value)
         .and_then(|signature| current.is_made(&signature, &admitter))
@@ -495,11 +495,11 @@ fn vouched(
                 "recovery.made.signature",
                 (
                     "not the administrator's signature over the recovery key",
-                    "the signature `atomos init` or `atomos admin recovery-key` wrote",
+                    "the signature `atomos init` or `atomos key create recovery` wrote",
                 ),
                 atomos_error::said(&error),
-                "a recovery key changed after it was made is made anew with `atomos admin \
-                 recovery-key --rotate`",
+                "a recovery key changed after it was made is made anew with `atomos key rotate \
+                 recovery`",
             )
         })
 }
@@ -533,7 +533,7 @@ fn linked(
                     "{}, and the next key was made {}",
                     rotated.replaced.value, next.created
                 ),
-                "a key is replaced by `atomos admin recovery-key --rotate`, which writes both days",
+                "a key is replaced by `atomos key rotate recovery`, which writes both days",
             ));
         }
         let covered = rotated.uses.value;
@@ -550,7 +550,7 @@ fn linked(
                     "{covered}, of {} use(s), after {before} covered before",
                     read_uses.len()
                 ),
-                "put back what `atomos admin recovery-key --rotate` wrote",
+                "put back what `atomos key rotate recovery` wrote",
             ));
         }
         before = covered;
@@ -558,8 +558,8 @@ fn linked(
             path,
             list,
             (&rotated.by, "recovery.rotated.by"),
-            "an administrator replaces the recovery key, with `atomos admin recovery-key \
-             --rotate`; one removed is replaced as its signer by whoever removed them",
+            "an administrator replaces the recovery key, with `atomos key rotate recovery`; \
+             one removed is replaced as its signer by whoever removed them",
         )?;
         Signature::read(&rotated.signature.value)
             .and_then(|signature| rotation.is_signed(&signature, &replacer))
@@ -570,8 +570,8 @@ fn linked(
                     "recovery.rotated.signature",
                     (
                         "not the administrator's signature over this replacement",
-                        "the signature `atomos admin recovery-key --rotate` wrote, over the key, \
-                         the next and the uses before",
+                        "the signature `atomos key rotate recovery` wrote, over the key, the \
+                         next and the uses before",
                     ),
                     atomos_error::said(&error),
                     "a replacement, or a use before it, changed after, or written by hand, is \
@@ -618,84 +618,84 @@ fn distinct(
                 ),
                 format!("{key}"),
                 "the recovery key is made by atomos and printed, and no administrator holds it: \
-                 replace it with `atomos admin recovery-key --rotate`",
+                 replace it with `atomos key rotate recovery`",
             ));
         }
     }
     Ok(())
 }
 
-/// Refused where `acknowledged`, of the use `record`, is not the signature
+/// Refused where `confirmed`, of the use `record`, is not the signature
 /// of an administrator the list admits, other than the one the use
 /// admitted, over the use and a reason on one line.
 fn known(
     path: &str,
-    (acknowledged, record): (&Acknowledged, &RecoveryUse),
+    (confirmed, record): (&Confirmed, &RecoveryUse),
     (recovery, list): (&Recovery, &[Administrator]),
 ) -> Result<(), Error> {
-    let because = &acknowledged.because.value;
+    let because = &confirmed.because.value;
     if because.trim().is_empty() || because.chars().any(char::is_control) {
         return Err(invalid(
             path,
-            at(&acknowledged.because),
-            "recovery.used.acknowledged.because",
+            at(&confirmed.because),
+            "recovery.used.confirmed.because",
             (
                 "no reason, or more than a line",
                 "a sentence saying why the use is right",
             ),
             format!("{because:?}"),
-            "say on one line why the recovery key was used rightly, as an acknowledgement of a \
+            "say on one line why the recovery key was used rightly, as a confirmation of a \
              warning does",
         ));
     }
     let signer_of = administrator_named(
         path,
         list,
-        (&acknowledged.by, "recovery.used.acknowledged.by"),
-        "an administrator acknowledges a use with `atomos admin recovery-key --acknowledge`",
+        (&confirmed.by, "recovery.used.confirmed.by"),
+        "an administrator confirms a use with `atomos admin confirm`",
     )?;
     if let Some(through) = dependent(recovery, list, &record.admitted, &signer_of.name) {
         return Err(invalid(
             path,
-            at(&acknowledged.by),
-            "recovery.used.acknowledged.by",
+            at(&confirmed.by),
+            "recovery.used.confirmed.by",
             (
                 "an administrator whose admission leads back through the use, or through \
-                 another nobody acknowledged",
+                 another nobody confirmed",
                 "an administrator admitted independently of it: nobody vouches for their own \
                  admission",
             ),
-            format!("{:?}, by way of {through}", acknowledged.by.value),
-            "it can be acknowledged once an administrator admitted independently of it signs, \
-             with `atomos admin recovery-key --acknowledge`",
+            format!("{:?}, by way of {through}", confirmed.by.value),
+            "it can be confirmed once an administrator admitted independently of it signs, \
+             with `atomos admin confirm`",
         ));
     }
-    let acknowledgement = Acknowledgement {
+    let confirmation = Confirmation {
         used: record.clone(),
         because: because.clone(),
     };
-    Signature::read(&acknowledged.signature.value)
-        .and_then(|signature| acknowledgement.is_signed(&signature, &signer_of))
+    Signature::read(&confirmed.signature.value)
+        .and_then(|signature| confirmation.is_signed(&signature, &signer_of))
         .map_err(|error| {
             invalid(
                 path,
-                at(&acknowledged.signature),
-                "recovery.used.acknowledged.signature",
+                at(&confirmed.signature),
+                "recovery.used.confirmed.signature",
                 (
                     "not the administrator's signature over this use and its reason",
-                    "the signature `atomos admin recovery-key --acknowledge` wrote",
+                    "the signature `atomos admin confirm` wrote",
                 ),
                 atomos_error::said(&error),
-                "an acknowledgement written or changed by hand is none: acknowledge the use with \
-                 `atomos admin recovery-key --acknowledge`",
+                "a confirmation written or changed by hand is none: confirm the use with \
+                 `atomos admin confirm`",
             )
         })
 }
 
 /// Where the admission of `name`, an administrator of `list`, leads back
 /// through `admitted` -- whom a use of the recovery key admitted -- or
-/// through an admission by the recovery key whose use nobody acknowledged,
-/// or whose acknowledger's own admission does: the administrator it leads
+/// through an admission by the recovery key whose use nobody confirmed,
+/// or whose confirmer's own admission does: the administrator it leads
 /// through, said. None where it leads back to the first administrator by
 /// way of none of them. Dates play no part: they are their signer's word.
 /// A walk that comes round to an administrator again is one too, and ends
@@ -745,20 +745,20 @@ pub fn dependent(
             continue;
         }
         // Admitted by the recovery key: clean only by way of the
-        // acknowledgement of that very use.
+        // confirmation of that very use.
         let named = Signature::read(&admission.signature.value)
             .map_or_else(|_| String::new(), |signature| signature.digest());
-        let Some(acknowledged) = recovery
+        let Some(confirmed) = recovery
             .used
             .iter()
             .find(|used| used.admitted.value == entry.name.value && used.admission.value == named)
-            .and_then(|used| used.acknowledged.as_ref())
+            .and_then(|used| used.confirmed.as_ref())
         else {
             return Some(format!(
-                "{at}, admitted by a use of the recovery key nobody acknowledged"
+                "{at}, admitted by a use of the recovery key nobody confirmed"
             ));
         };
-        at = &acknowledged.by.value;
+        at = &confirmed.by.value;
     }
 }
 
@@ -792,8 +792,8 @@ pub fn admitted(
                 "an administrator of the list",
             ),
             format!("{:?}", admission.by.value),
-            "`atomos admin recovery-key` makes the project's recovery key, and `atomos admin add \
-             --recovery` admits with it",
+            "`atomos key create recovery` makes the project's recovery key, and `atomos admin \
+             add --recovery` admits with it",
         ));
     };
     let keys = held(path, recovery)?;
@@ -851,7 +851,7 @@ pub fn admitted(
 }
 
 /// What every command that reads the project says of its recovery key on
-/// `today`: each use no administrator has acknowledged, a warning naming the
+/// `today`: each use no administrator has confirmed, a warning naming the
 /// day, whom it admitted and their key.
 ///
 /// # Errors
@@ -898,20 +898,20 @@ pub fn notices(
     Ok(recovery
         .used
         .iter()
-        .filter(|used| used.acknowledged.is_none())
+        .filter(|used| used.confirmed.is_none())
         .map(|used| {
             let anyone = list.iter().any(|entry| {
                 dependent(recovery, list, &used.admitted.value, &entry.name.value).is_none()
             });
             let how = if anyone {
                 format!(
-                    "Said until another administrator acknowledges it, signing the use and why \
-                     it was right: `atomos admin recovery-key --acknowledge {} --because <why>`",
+                    "Said until another administrator confirms it, signing the use and why \
+                     it was right: `atomos admin confirm {} --because <why>`",
                     used.admitted.value
                 )
             } else {
-                "No administrator can acknowledge it yet: each one's admission leads back \
-                 through it, or through another use nobody acknowledged. It can be acknowledged \
+                "No administrator can confirm it yet: each one's admission leads back \
+                 through it, or through another use nobody confirmed. It can be confirmed \
                  once an administrator admitted independently of it signs"
                     .to_owned()
             };
@@ -931,8 +931,8 @@ pub fn notices(
 mod tests {
     use atomos_vault::administrator::rights::Grants;
     use atomos_vault::administrator::{
-        Acknowledgement, Administrator, Appointment, PrivateKey, Recovery, RecoveryKey,
-        RecoveryUse, Rotation, Signature, covered,
+        Administrator, Appointment, Confirmation, PrivateKey, Recovery, RecoveryKey, RecoveryUse,
+        Rotation, Signature, covered,
     };
 
     use super::{notices, read};
@@ -1035,11 +1035,11 @@ mod tests {
         (record, signature)
     }
 
-    /// The use `(record, signature)` as the file writes it, acknowledged by
+    /// The use `(record, signature)` as the file writes it, confirmed by
     /// who, with which key, and why, where it is.
     fn written(
         (record, signature): &(RecoveryUse, Signature),
-        acknowledged: Option<(&str, &PrivateKey, &str)>,
+        confirmed: Option<(&str, &PrivateKey, &str)>,
     ) -> String {
         let mut out = format!(
             "    - on: {}\n      admitted: {}\n      fingerprint: {}\n      admission: {}\n      \
@@ -1050,15 +1050,15 @@ mod tests {
             record.admission,
             indented(&signature.to_string(), 8)
         );
-        if let Some((by, key, because)) = acknowledged {
-            let signed = Acknowledgement {
+        if let Some((by, key, because)) = confirmed {
+            let signed = Confirmation {
                 used: record.clone(),
                 because: because.to_owned(),
             }
             .signed_by(key)
             .expect("signed");
             out = format!(
-                "{out}      acknowledged:\n        by: {by}\n        because: {because}\n        \
+                "{out}      confirmed:\n        by: {by}\n        because: {because}\n        \
                  signature: |\n{}",
                 indented(&signed.to_string(), 10)
             );
@@ -1226,8 +1226,7 @@ mod tests {
     }
 
     #[test]
-    fn an_administrator_admitted_by_the_recovery_key_reads_and_the_use_is_said_until_acknowledged()
-    {
+    fn an_administrator_admitted_by_the_recovery_key_reads_and_the_use_is_said_until_confirmed() {
         let it = Recovered::new();
         let read_project =
             project(&it.entries(), &it.block(&[written(&it.bert_s(), None)])).expect("it reads");
@@ -1257,13 +1256,13 @@ mod tests {
             Some("recovery.used.on")
         );
 
-        // Acknowledged by an administrator other than bert, signed, it is
+        // Confirmed by an administrator other than bert, signed, it is
         // said no more; a project without one says nothing.
-        let acknowledged = written(
+        let confirmed = written(
             &it.bert_s(),
             Some(("carl", &it.carl, "ada was away, and bert had to act")),
         );
-        let read_project = project(&it.entries(), &it.block(&[acknowledged])).expect("it reads");
+        let read_project = project(&it.entries(), &it.block(&[confirmed])).expect("it reads");
         assert_eq!(
             notices(
                 "atomos.project.yaml",
@@ -1690,53 +1689,53 @@ mod tests {
     }
 
     #[test]
-    fn an_acknowledgement_is_a_signed_word_of_another_administrator() {
+    fn an_confirmation_is_a_signed_word_of_another_administrator() {
         let it = Recovered::new();
         let entries = it.entries();
         let bert_s = it.bert_s();
         let rightly = written(&bert_s, Some(("carl", &it.carl, "ada left")));
         project(&entries, &it.block(std::slice::from_ref(&rightly))).expect("it reads");
         let eve = PrivateKey::generate().expect("a key");
-        for (acknowledgement, field, said_also) in [
+        for (confirmation, field, said_also) in [
             // The attack: written by hand, under carl's name.
             (
                 rightly.replace("because: ada left", "because: nothing to see here"),
-                "recovery.used.acknowledged.signature",
+                "recovery.used.confirmed.signature",
                 "",
             ),
             (
                 written(&bert_s, Some(("carl", &eve, "ada left"))),
-                "recovery.used.acknowledged.signature",
+                "recovery.used.confirmed.signature",
                 "",
             ),
             // bert, whom the use admitted, vouching for himself.
             (
                 written(&bert_s, Some(("bert", &it.bert, "I needed it"))),
-                "recovery.used.acknowledged.by",
+                "recovery.used.confirmed.by",
                 "bert, whom the use admitted",
             ),
             (
                 written(&bert_s, Some(("eve", &eve, "ada left"))),
-                "recovery.used.acknowledged.by",
+                "recovery.used.confirmed.by",
                 "nobody the list admits",
             ),
             (
                 written(&bert_s, Some(("Carl!", &it.carl, "ada left"))),
-                "recovery.used.acknowledged.by",
+                "recovery.used.confirmed.by",
                 "",
             ),
             (
                 written(&bert_s, Some(("carl", &it.carl, "\"  \""))),
-                "recovery.used.acknowledged.because",
+                "recovery.used.confirmed.because",
                 "no reason",
             ),
             (
                 written(&bert_s, Some(("carl", &it.carl, "\"one\\ntwo\""))),
-                "recovery.used.acknowledged.because",
+                "recovery.used.confirmed.because",
                 "more than a line",
             ),
         ] {
-            let said = refused(&entries, &it.block(&[acknowledgement]));
+            let said = refused(&entries, &it.block(&[confirmation]));
             assert!(
                 said.contains(field) && said.contains(said_also),
                 "{field}: {said}"
@@ -1745,7 +1744,7 @@ mod tests {
     }
 
     #[test]
-    fn an_acknowledgement_counts_only_from_an_administrator_admitted_independently_of_the_use() {
+    fn an_confirmation_counts_only_from_an_administrator_admitted_independently_of_the_use() {
         let it = Recovered::new();
         let [dora, erin, fritz, gus] =
             std::array::from_fn(|_| PrivateKey::generate().expect("a key"));
@@ -1772,7 +1771,7 @@ mod tests {
         let refused_by = |uses: &[String], through: &str| {
             let said = refused(&entries, &it.block(uses));
             assert!(
-                said.contains("recovery.used.acknowledged.by") && said.contains(through),
+                said.contains("recovery.used.confirmed.by") && said.contains(through),
                 "{through}: {said}"
             );
         };
@@ -1787,16 +1786,16 @@ mod tests {
             "by way of bert, whom the use admitted",
         );
         // fritz, admitted by erin, whom another use admitted that nobody
-        // acknowledged.
+        // confirmed.
         refused_by(
             &[
                 written(&bert_s, Some(("fritz", &fritz, "ada left"))),
                 written(&erin_s, None),
                 written(&gus_s, None),
             ],
-            "erin, admitted by a use of the recovery key nobody acknowledged",
+            "erin, admitted by a use of the recovery key nobody confirmed",
         );
-        // erin and gus acknowledging each other's use, and erin bert's: a
+        // erin and gus confirming each other's use, and erin bert's: a
         // circle, refused where it comes round, not walked for ever.
         refused_by(
             &[
@@ -1806,7 +1805,7 @@ mod tests {
             ],
             "erin, whose admission comes round to itself",
         );
-        // erin's use acknowledged by carl, whom ada admitted: erin, and
+        // erin's use confirmed by carl, whom ada admitted: erin, and
         // fritz whom she admitted, are independent of bert's use.
         for by in [("erin", &erin), ("fritz", &fritz)] {
             let read_project = project(
@@ -1887,7 +1886,7 @@ mod tests {
     }
 
     #[test]
-    fn a_use_nobody_can_acknowledge_yet_says_so_and_stays_said() {
+    fn a_use_nobody_can_confirm_yet_says_so_and_stays_said() {
         // Every administrator there is came by the recovery key: ada, the
         // first, is gone, and only bert and carl, whom he admitted, are left.
         let it = Recovered::new();
@@ -1910,9 +1909,7 @@ mod tests {
         .expect("said");
         assert_eq!(said.len(), 1);
         assert!(
-            said[0]
-                .text
-                .contains("No administrator can acknowledge it yet")
+            said[0].text.contains("No administrator can confirm it yet")
                 && said[0]
                     .text
                     .contains("once an administrator admitted independently of it signs"),

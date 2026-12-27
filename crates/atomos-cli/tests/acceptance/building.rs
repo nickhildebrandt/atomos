@@ -152,15 +152,7 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
     // validate` asks. The gateway needs no such answer: it is pushed to from
     // `admin`, the administrators' own network, which its file names.
     crate::common::administrator::acknowledging(&copy, "files.atomos.yaml", FILES_BY_STICK);
-    super::vaulted::atomos_typed(
-        &[
-            "vault".as_ref(),
-            "set".as_ref(),
-            copy.as_os_str(),
-            "pppoe-isp".as_ref(),
-        ],
-        &[super::vaulted::PASSPHRASE, "the ISP's password"],
-    );
+    super::vaulted::atomos_stored((copy.as_os_str(), "pppoe-isp"), "the ISP's password");
     gateway
 }
 

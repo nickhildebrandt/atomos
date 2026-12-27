@@ -66,7 +66,7 @@ built it, whole, to `atomos.project.keys/<machine>/` beside the project file:
 git keeps no copy of it. A build that finds the passphrase but not the vault
 stops before it writes anything and says so: a new vault would be a machine
 that cannot open what it keeps on its pool. Only a machine that is set up
-anew, and keeps nothing, starts over with `atomos vault remove <project>
+anew, and keeps nothing, starts over with `atomos vault delete <project>
 passphrase_<machine>`; the next build then makes a new pair.
 
 Where a person types the key that opens a vault, atomos stretches it with

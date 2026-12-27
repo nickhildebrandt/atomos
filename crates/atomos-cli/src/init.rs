@@ -36,7 +36,11 @@ use atomos_output::{Output, Summary};
 /// `AGENTS.md` that cannot be read, or a file that cannot be written.
 pub(crate) fn init(
     directory: Option<&Path>,
-    (administrator, mail, recovery_key_file): (Option<&str>, Option<&str>, Option<&Path>),
+    (administrator, mail, writing): (
+        Option<&str>,
+        Option<&str>,
+        crate::admin::recovery::Writing<'_>,
+    ),
     (proprietary, people): (Option<bool>, Option<u32>),
     yes: bool,
     output: &Output,
@@ -73,7 +77,7 @@ pub(crate) fn init(
     agents_planned(&agents_file)?;
     let administrator = administrator_named(administrator, std::env::var("USER").ok())?;
     let mail = crate::admin::mail_of(mail)?;
-    crate::admin::recovery::free(recovery_key_file)?;
+    crate::admin::recovery::free_both(writing)?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
     // The project's consent, asked before anything is written: no answer, no
     // project (Q-521).
@@ -103,7 +107,7 @@ pub(crate) fn init(
     )
     .and_then(|()| {
         let own = crate::vault::administrator_key(asking)?;
-        crate::admin::recovery::made_with(&project, &own, recovery_key_file, (asking, output))
+        crate::admin::recovery::made_with(&project, &own, writing, (asking, output))
     });
     if let Err(error) = founded {
         let _ = std::fs::remove_file(&project);

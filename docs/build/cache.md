@@ -408,7 +408,7 @@ is kept with `atomos cache keep <report>`, by the feeds it names.
 **A running build holds what it uses.** It takes a lease, a file in
 `leases/` it keeps locked while it runs, and nothing it used since it began,
 nor anything its own record's roots reach, is taken -- so two builds in one
-cache, or a build and `atomos cache collect`, never take each other's
+cache, or a build and `atomos cache prune`, never take each other's
 entries. Before it takes anything a collection reads the leases again, and
 it looks at each entry once more right before it takes it: one used since
 the collection began -- by a build whose lease came after -- stays. A lease
@@ -437,7 +437,7 @@ mounted `noatime` keeps as well, and which costs nothing to find. Nothing
 used within a minute of a collection is taken, whatever its cap.
 
 **Never by a timer**: at the end of every command that builds, of every
-scan, and of `atomos cache collect`. A cache nobody builds with is left as
+scan, and of `atomos cache prune`. A cache nobody builds with is left as
 it is, and a build service that builds all day is collected all day. One
 collection runs at a time; one that finds another leaves the cache to it.
 

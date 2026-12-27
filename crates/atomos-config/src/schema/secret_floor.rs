@@ -76,7 +76,7 @@ pub enum Error {
     #[error(
         "the vault's entry {entry:?}, which {place} refers to, is shorter than the {} {} {} \
          needs: {}. Put a longer one in with `atomos vault set`, or have one made with \
-         `atomos vault generate`",
+         `atomos vault set --generate`",
         floor.least,
         floor.measure,
         floor.field,
@@ -189,7 +189,7 @@ mod tests {
             "shorter than the 12 characters networks.wifi.passphrase needs",
             "the cryptography standard of 2026-12-13",
             "atomos vault set",
-            "atomos vault generate",
+            "atomos vault set --generate",
         ] {
             assert!(said.contains(part), "{part:?} in {said}");
         }
