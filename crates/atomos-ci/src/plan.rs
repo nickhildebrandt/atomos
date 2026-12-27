@@ -33,8 +33,9 @@ use crate::partition::Part;
 /// A gibibyte, in bytes.
 pub const GIB: u64 = 1 << 30;
 
-/// The memory the rest of the machine keeps, never handed to a job: the
-/// effect stage's four gigabytes (Q-288).
+/// The memory the rest of the machine keeps, never handed to a job: four
+/// gigabytes, as the effect stage kept beside its tests until its machines'
+/// room was read from the run's own control groups (Q-288; roadmap M0.493).
 pub const RESERVE: u64 = 4 * GIB;
 
 /// cargo's own target directory, where `CARGO_TARGET_DIR` puts it, as a

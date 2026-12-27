@@ -20,8 +20,10 @@ use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use atomos_ci::admission::room::Host;
 use atomos_ci::admission::{BROKER, OVERRAN, Run, Test, run};
-use atomos_qemu::reservation::Reservation;
+use atomos_ci::machine::Kernel;
+use atomos_qemu::reservation::{Error, Reservation};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::made;
@@ -91,9 +93,38 @@ fn another_machine_of_three_gibibytes() {
     a_machine_held("another_machine_of_three_gibibytes", 3072, &[]);
 }
 
+/// A machine larger than the run's room: refused at once, saying the
+/// room, never waited for.
 #[test]
-fn a_machine_of_eight_gibibytes() {
-    a_machine_held("a_machine_of_eight_gibibytes", 8192, &[]);
+fn a_machine_larger_than_the_room() {
+    let Some(broker) = std::env::var_os(BROKER.0) else {
+        return;
+    };
+    let account = std::env::var(BROKER.1).expect("the test's account");
+    let refused =
+        Reservation::taken(8192, Some(Path::new(&broker)), Some(account)).expect_err("refused");
+    assert!(
+        matches!(&refused, Error::Refused { mebibytes: 8192, why }
+            if why == "8192 MiB is more than the run's room of 4096 MiB: it never fits, and is not waited for"),
+        "{refused:?}"
+    );
+}
+
+/// A machine that holds the whole room and is never released: its test is
+/// ended at its deadline, and its memory comes back with its end.
+#[test]
+fn a_machine_killed_while_it_holds_the_room() {
+    a_machine_held("a_machine_killed_while_it_holds_the_room", 4096, &[]);
+}
+
+/// A machine that waits for the room the killed one held.
+#[test]
+fn a_machine_that_waits_for_the_killed_one() {
+    a_machine_held(
+        "a_machine_that_waits_for_the_killed_one",
+        4096,
+        &["a_machine_killed_while_it_holds_the_room.held"],
+    );
 }
 
 #[test]
@@ -119,6 +150,13 @@ fn a_test_that_outlives_its_deadline() {
     a_machine_held("a_test_that_outlives_its_deadline", 1, &[]);
 }
 
+/// A machine within the room that the host never has free: another run
+/// holds it.
+#[test]
+fn a_machine_the_host_never_has_free() {
+    a_machine_held("a_machine_the_host_never_has_free", 4096, &[]);
+}
+
 /// How a test of a run came out.
 #[derive(Debug)]
 struct Came {
@@ -135,21 +173,39 @@ impl Came {
     }
 }
 
-/// A run of this program's tests `tests`, each with its deadline,
-/// in `room` mebibytes, three at a time, each estimated at one mebibyte --
+/// A run of this program's tests `tests`, each with its deadline, on a
+/// host of `room` mebibytes of which `free` are free, three at a time, each estimated at one mebibyte --
 /// a history planted far too low -- in `directory`, started on a thread of
 /// its own while `steer` releases its machines: how each came out, by
 /// name, and the most that ran at once.
 fn run_admitted(
     directory: &Path,
-    room: u64,
+    (room, free): (u64, u64),
     tests: &[(&str, Duration)],
     steer: impl FnOnce(),
 ) -> (Vec<Came>, usize) {
     let binary = std::env::current_exe().expect("this program");
+    // A host of the room, the run in no bounded group.
+    let kernel = Kernel {
+        meminfo: directory.join("meminfo"),
+        cgroup: directory.join("cgroup"),
+        groups: directory.join("groups"),
+        hostname: directory.join("hostname"),
+        processes: directory.join("processes"),
+    };
+    std::fs::write(
+        &kernel.meminfo,
+        format!(
+            "MemTotal: {} kB\nMemAvailable: {} kB\n",
+            room * 1024,
+            free * 1024
+        ),
+    )
+    .expect("written");
+    std::fs::write(&kernel.cgroup, "0::/run.scope\n").expect("written");
     let asked = Run {
         jobs: 3,
-        room,
+        host: Host::of(&kernel).expect("the run's group read"),
         scope: None,
         driver: binary.clone(),
         directory: directory.to_owned(),
@@ -234,24 +290,24 @@ fn release_the_next(directory: &Path, released: &mut Vec<String>) {
 /// planted too low, two machines that do not fit together, one larger
 /// than the room). Oracle: specification: no machine is granted its
 /// memory before the one that holds the room gave it back, the one larger
-/// than the room is held alone, and each test's history keeps what it
-/// reserved.
+/// than the room is refused at once, saying the room, and each test's
+/// history keeps what it reserved.
 #[test]
-fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_the_largest_runs_alone() {
+fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_one_larger_is_refused() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let here = directory.path();
     let deadline = Timeout::Start.duration();
     let mut released = Vec::new();
     let (came, most) = run_admitted(
         here,
-        4096,
+        (4096, 4096),
         &[
             ("a_machine_of_three_gibibytes", deadline),
             ("another_machine_of_three_gibibytes", deadline),
-            ("a_machine_of_eight_gibibytes", deadline),
+            ("a_machine_larger_than_the_room", deadline),
         ],
         || {
-            for _ in 0..3 {
+            for _ in 0..2 {
                 release_the_next(here, &mut released);
             }
         },
@@ -270,11 +326,11 @@ fn machines_wait_for_room_a_history_too_low_overbooks_nothing_and_the_largest_ru
     assert_eq!(
         said,
         [
-            ("a_machine_of_eight_gibibytes", "0", "8192"),
+            ("a_machine_larger_than_the_room", "0", "-"),
             ("a_machine_of_three_gibibytes", "0", "3072"),
             ("another_machine_of_three_gibibytes", "0", "3072"),
         ],
-        "each kept at what it reserved"
+        "each kept at what it reserved, the refused one at nothing"
     );
     // Granted one after another, each once the one before gave its memory
     // back: the order they were released in.
@@ -302,7 +358,7 @@ fn a_wait_for_room_moves_the_deadline_and_a_test_past_its_own_is_ended() {
     // of one mebibyte and planted estimate of one.
     let (came, _) = run_admitted(
         here,
-        4098,
+        (4098, 4098),
         &[
             ("a_machine_that_fills_the_room", Timeout::Start.duration()),
             ("a_machine_that_waits_for_the_room", second),
@@ -349,4 +405,95 @@ fn a_wait_for_room_moves_the_deadline_and_a_test_past_its_own_is_ended() {
         waiting.seconds(1) < waiting.seconds(3),
         "its own time: {waiting:?}"
     );
+}
+
+/// Verifies: REQ-CI-641. Technique: state transition (a test killed while
+/// its machine holds the whole room). Oracle: specification: a reservation
+/// is given back when its holder ends however it ends, and the machine
+/// that waited for it is granted only then.
+#[test]
+fn the_memory_of_a_killed_test_s_machine_is_given_back_and_only_then_granted_again() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let began = std::time::SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("after the epoch");
+    let (came, _) = run_admitted(
+        here,
+        // Room for one machine of 4096 MiB beside the other test's planted
+        // estimate of one.
+        (4097, 4097),
+        &[
+            (
+                "a_machine_killed_while_it_holds_the_room",
+                Duration::from_secs(1),
+            ),
+            ("a_machine_that_waits_for_the_killed_one", PATIENCE),
+        ],
+        || {
+            assert!(made(
+                &here.join("a_machine_that_waits_for_the_killed_one.held"),
+                PATIENCE
+            ));
+            std::fs::write(
+                here.join("a_machine_that_waits_for_the_killed_one.release"),
+                "",
+            )
+            .expect("released");
+        },
+    );
+    let status: Vec<(&str, &str)> = came
+        .iter()
+        .map(|came| (came.name.as_str(), came.done[0].as_str()))
+        .collect();
+    let overran = OVERRAN.to_string();
+    assert_eq!(
+        status,
+        [
+            ("a_machine_killed_while_it_holds_the_room", overran.as_str()),
+            ("a_machine_that_waits_for_the_killed_one", "0"),
+        ],
+        "{came:?}"
+    );
+    assert!(
+        !here
+            .join("a_machine_killed_while_it_holds_the_room.ended")
+            .exists(),
+        "the killed one never gave its memory back itself"
+    );
+    // The killed test held the room until it was killed at its deadline,
+    // a second after the run began at the earliest; the other machine was
+    // granted only after that.
+    let killed = (began + Duration::from_secs(1)).as_nanos();
+    let (granted, _) = held_between(here, "a_machine_that_waits_for_the_killed_one");
+    assert!(
+        killed <= granted,
+        "granted before the killed one's deadline: {came:?}"
+    );
+}
+
+/// Verifies: REQ-CI-642. Technique: boundary (a machine within the room
+/// that the host never has free, every test of the run waiting for it).
+/// Oracle: specification: a wait only for what other runs hold counts
+/// against the deadline, and the test is ended at it, 124, rather than
+/// waiting without end.
+#[test]
+fn a_wait_only_for_what_other_runs_hold_counts_against_the_deadline() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    // A host of 8 GiB, another run holding all but one of them.
+    let (came, _) = run_admitted(
+        here,
+        (8192, 1024),
+        &[("a_machine_the_host_never_has_free", Duration::from_secs(1))],
+        || {},
+    );
+    let overran = OVERRAN.to_string();
+    assert_eq!(came.len(), 1, "{came:?}");
+    assert_eq!(came[0].done[0], overran, "{came:?}");
+    assert!(
+        !here.join("a_machine_the_host_never_has_free.held").exists(),
+        "never granted"
+    );
+    assert!(came[0].seconds(3) > 0.0, "its wait said: {came:?}");
 }

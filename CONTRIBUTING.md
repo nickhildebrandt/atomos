@@ -8570,22 +8570,36 @@ reached were covered, and `audit`'s were whole.
 
 The `effect` stage runs every acceptance test as a process of its own, in
 control groups of its own whose processes are killed when it ends, as many
-at a time as the machine has room for when the tests start — three threads
-each, at least one, and of the memory free then, four gigabytes kept for the rest of the
-machine, each the most it held or reserved at once in its last five runs, ten
-gigabytes where it was never measured (round 15's 3.3, Q-288,
+at a time as the machine has room for — three threads each, at least one,
+and in **the run's room**: the least of what its own slice has left of
+its bound, the bounds of the groups above it that it shares with other
+runs, and the host's memory, read by the driver as the tests start --
+never what other runs hold, which ends -- and at every grant what the host
+has free and what every bounded group has left, beside what granted
+machines' QEMUs do not yet hold (`atomos_ci::admission::room`), the
+tests' scope laid in the run's own slice so that its bound holds them;
+each test admitted by the most it held or reserved at once in its last five
+runs, ten gigabytes where it was never measured (round 15's 3.3, Q-288,
 [measurement 0075](docs/measurements/0075-what-each-acceptance-test-holds.md));
 the next
 that fits where the next in order does not — and **admits every machine by
-what it is given**: before QEMU starts, `atomos test` reserves the memory
+all it is given and its QEMU's own**: atomos's kernel clears every page as it
+starts (`init_on_free=1`), so a guest costs its whole memory from its first
+seconds; before QEMU starts, `atomos test` reserves the memory
 of every machine of a boot in one request, and the harness each machine's,
-at the run's broker (`atomos_qemu::reservation`, `cargo xtask acceptance`,
+at the run's broker (`atomos_qemu::reservation::needed`, `cargo xtask acceptance`,
 `atomos_ci::admission`) and waits until it is free,
 a test counted at the larger of its history and its machines' reservations,
 so that a history too low never overbooks the host, a machine larger than
-the room runs alone, and a wait for room is no time of the test's own and
-moves its deadline (REQ-CI-641, REQ-CI-642; the plane floor's run on
-atomos-build17 of 2026-12-24, which history alone let past the room) —
+the room is refused at once by name, a process the kernel kills for want of
+memory in a test's groups is said after what the test said, so that a
+machine killed so is not taken for one that hung, and a wait for room is
+no time of the test's own and moves its deadline -- but for a wait while
+every test waits only for what other runs hold, which is said and counts
+against it (REQ-CI-641, REQ-CI-642; the plane floor's
+run on atomos-build17 of 2026-12-24, which history alone let past the room,
+and train N's on atomos-build23 of 2026-12-26, fourteen plane machines of
+16 GiB on a host of 251 GiB with no swap) —
 `ATOMOS_ACCEPTANCE_JOBS` caps how many instead, never the memory, which is
 counted all the same — each to a deadline of three
 times the most it took in its last five passing runs, a quarter of an hour
