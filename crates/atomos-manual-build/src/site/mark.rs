@@ -7,11 +7,11 @@
 //! and the icon a phone keeps. No font and no image program is used: the
 //! name's letters are strokes of the same geometry, each pixel covered as
 //! far as its distance from the stroke says, and the pixels are written as
-//! PNG (RFC 2083) as the site's every picture is.
+//! PNG (RFC 2083) by `atomos-png`, as the site's every picture is.
 
 use std::fmt::Write as _;
 
-use super::pictures;
+use atomos_png::picture::{self, Pixels};
 
 /// A colour, red, green and blue.
 pub(super) type Colour = [u8; 3];
@@ -419,8 +419,8 @@ pub(super) fn picture(width: u32, height: u32, drawn: &[Drawn]) -> Vec<u8> {
 ///
 /// # Errors
 ///
-/// What `png` refuses to write (`pictures::encoded`).
-pub(super) fn card(width: u32, height: u32) -> Result<Vec<u8>, png::EncodingError> {
+/// What `atomos-png` refuses to write ([`picture::encoded`]).
+pub(super) fn card(width: u32, height: u32) -> Result<Vec<u8>, picture::Error> {
     let (w, h) = (f64::from(width), f64::from(height));
     let size = h * 0.4;
     let scale = size / SIDE;
@@ -438,7 +438,7 @@ pub(super) fn card(width: u32, height: u32) -> Result<Vec<u8>, png::EncodingErro
         ON_DARK.nucleus,
     );
     drawn.extend(letters);
-    pictures::encoded(&pictures::Pixels {
+    picture::encoded(&Pixels {
         width,
         height,
         rgba: picture(width, height, &drawn),
@@ -450,8 +450,8 @@ pub(super) fn card(width: u32, height: u32) -> Result<Vec<u8>, png::EncodingErro
 ///
 /// # Errors
 ///
-/// What `png` refuses to write (`pictures::encoded`).
-pub(super) fn icon(side: u32) -> Result<Vec<u8>, png::EncodingError> {
+/// What `atomos-png` refuses to write ([`picture::encoded`]).
+pub(super) fn icon(side: u32) -> Result<Vec<u8>, picture::Error> {
     let extent = f64::from(side) * 0.8;
     let scale = extent / SIDE;
     let inset = f64::from(side) * 0.1;
@@ -463,7 +463,7 @@ pub(super) fn icon(side: u32) -> Result<Vec<u8>, png::EncodingError> {
             colour: item.colour,
         })
         .collect();
-    pictures::encoded(&pictures::Pixels {
+    picture::encoded(&Pixels {
         width: side,
         height: side,
         rgba: picture(side, side, &drawn),
@@ -476,8 +476,8 @@ pub(super) fn icon(side: u32) -> Result<Vec<u8>, png::EncodingError> {
 ///
 /// # Errors
 ///
-/// What `png` refuses to write (`pictures::encoded`).
-pub(super) fn favicon(side: u8) -> Result<Vec<u8>, png::EncodingError> {
+/// What `atomos-png` refuses to write ([`picture::encoded`]).
+pub(super) fn favicon(side: u8) -> Result<Vec<u8>, picture::Error> {
     let png = icon(u32::from(side))?;
     // An entry's header: its width and height (a byte each), no palette,
     // one plane, 32 bits a pixel, the PNG's length, and where it starts --

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing"
+description = "The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,15 +15,22 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A picture's rows inflated by the one bounded decoder, to exactly the
+# bytes its header says they are (roadmap M4.80).
+atomos-archive-decoder = { workspace = true }
 # A chunk's CRC-32, the one CRC of atomos (decision 0234).
 atomos-crc = { workspace = true }
+# A picture's rows deflated by zlib at its best, Debian's zlib through
+# flate2 (decisions 0007 and 0039); its decoding is the bounded decoder's.
+flate2 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# Chunks framed and read back, and any bytes read without a panic (§7).
+# Chunks framed and read back, pictures written and read back, and any
+# bytes read without a panic (§7).
 proptest = { workspace = true }
 
 [lints]
