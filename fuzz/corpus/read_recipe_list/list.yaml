@@ -11,6 +11,11 @@
 #             program's DT_NEEDED names them;
 #   replaced: the decision that puts atomos's own in its place, and the
 #             libraries atomos's programs link of it until then;
+#   module:   built from its pinned source by a module's own recipe and
+#             laid by that module: the recipe, one the build registers
+#             (atomos_base_line::module_recipes, its release pinned by its
+#             content and built in the build sandbox, never a Debian
+#             package), and the libraries it ships;
 #   finished: taken finished from its project, by the decision that says so,
 #             with no package of the hosts beside it;
 #   host:     it stays on the build hosts and reaches no image, by the
@@ -27,11 +32,12 @@
 # (crates/atomos-cli/tests/qemu/provided.rs, C-RECIPES-1). A planned or a
 # replaced library counts as provided until the base is laid from the
 # recipes; the effect stage prints them by program, and their number may
-# only fall (atomos_base_line::UNBUILT). The planned rows'
-# libraries and the development packages were measured on atomos-build14
-# on 2026-12-27 from a release build of every program of develop
-# cd29e401d4, each DT_NEEDED found with `dpkg -S` and its source with
-# dpkg-query (the basesdk report, "Evidence").
+# only fall (atomos_base_line::UNBUILT). A module's library is provided and
+# not counted: it is built today, and the number is what still comes from
+# Debian. The planned rows' libraries and the development packages were
+# measured on atomos-build14 on 2026-12-27 from a release build of every
+# program of develop cd29e401d4, each DT_NEEDED found with `dpkg -S` and
+# its source with dpkg-query (the basesdk report, "Evidence").
 
 # The toolchain's recipes, whose passes ship into the line's root.
 binutils:
@@ -135,6 +141,43 @@ mesa:
     row: M24.17
     libraries: [libgbm.so.1]
   development: [libgbm-dev]
+
+# OpenZFS, whose libzfs, libzfs_core and libnvpair atomos-pools links: built
+# by the `zfs` module's own recipe (atomos_modulekit::recipes::OpenZfs) from
+# the release atomos pins (atomos_zfs_model::pin, decision 0054) and laid by
+# that module in its package atomos-openzfs -- the name an image's build
+# record gives the source. Its libraries are what the recipe ships, as the
+# sysroot's pin records them (crates/atomos-sysroot/data/openzfs.pin), the
+# list's test holding the two equal: the pin is held to what the recipe
+# builds today by atomos_sysroot::laid::lay, which `cargo xtask sysroot
+# lay` -- run by `cargo xtask setup`, every run of the CI's driver and
+# every release build -- lays only where the userland's build made exactly
+# what the pin names. The effect stage judges by program, not by image:
+# the storage module lays atomos-pools (storage.rs) and the zfs module
+# these libraries (zfs.rs) under the one condition, Config::is_persistent.
+# The base line's own recipe of OpenZFS comes with M24.14.
+atomos-openzfs:
+  module:
+    recipe: openzfs
+    libraries:
+      - libnvpair.so
+      - libnvpair.so.3
+      - libnvpair.so.3.1.0
+      - libuutil.so
+      - libuutil.so.3
+      - libuutil.so.3.0.0
+      - libzfs.so
+      - libzfs.so.7
+      - libzfs.so.7.0.0
+      - libzfs_core.so
+      - libzfs_core.so.3
+      - libzfs_core.so.3.0.0
+      - libzfsbootenv.so
+      - libzfsbootenv.so.1
+      - libzfsbootenv.so.1.0.0
+      - libzpool.so
+      - libzpool.so.7
+      - libzpool.so.7.0.0
 
 # Linux-PAM, which atomos's own login replaces (D-20261227-1044), and the
 # TPM Software Stack's recipe, which 02-systembase carries (M24.19).

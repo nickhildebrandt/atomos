@@ -25,12 +25,14 @@ use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
 use atomos_config::warnings::Warning;
-use atomos_modulekit::facility::{Facility, Lay, Package, Pinned, VARIANT};
+use atomos_modulekit::facility::{Facility, Lay, Package, VARIANT};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_recipe::source::Source;
+use atomos_recipe::value::Moment;
 
 use crate::index::Catalogue;
 use crate::lock::{Lock, Locking};
@@ -182,11 +184,14 @@ impl Facility for Alone<'_> {
         Ok((laid.root, laid.made))
     }
 
-    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+    /// As an image's build takes it ([`crate::facility::Recipes::source`]):
+    /// held to its project's word by the key and the tag object the base line
+    /// carries for it.
+    fn source(&self, source: &Source, release: (&str, &Moment)) -> Result<Vec<u8>, Refusal> {
         crate::facility::source(
             self.cache,
             (self.download, self.files),
-            pinned,
+            crate::facility::carried().release(source, release)?,
             SystemTime::now(),
         )
     }
@@ -198,8 +203,12 @@ impl Facility for Alone<'_> {
         build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
     ) -> Result<(Rootfs, atomos_modulekit::facility::Made), atomos_modulekit::module::Error> {
         if self.fresh {
+            // What the recipe uses and keeps while it is built is kept beside
+            // its result, as an image's build keeps it (`facility::recipe`).
+            let scope = self.cache.scope();
             let result = build()?;
-            crate::facility::keep(self.cache, recipe.1, &result);
+            let references = scope.ended();
+            crate::facility::keep(self.cache, recipe.1, (&result, &references));
             return Ok((result, atomos_modulekit::facility::Made::Built));
         }
         let (result, made, ()) = crate::facility::recipe(self.cache, recipe, build, |_| Ok(()))?;
