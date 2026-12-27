@@ -127,7 +127,7 @@ impl Asking {
     fn first(&self, servers: &[Ipv4Addr], name: &Name, kind: Kind) -> Result<Reply, String> {
         let mut failed = Vec::new();
         for &server in servers {
-            match (self.resolver)(SocketAddrV4::new(server, asked::PORT), name, kind) {
+            match (self.resolver)(SocketAddrV4::new(server, atomos_dns::PORT), name, kind) {
                 Ok(answer) => {
                     return Ok(Reply {
                         from: server,
@@ -481,7 +481,7 @@ fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &
             let versions = feeds
                 .iter()
                 .map(|&feed| {
-                    let server = SocketAddrV4::new(reply.from, asked::PORT);
+                    let server = SocketAddrV4::new(reply.from, atomos_dns::PORT);
                     (
                         feed,
                         version((asking.resolver)(server, &feed.version(), Kind::Txt)),
