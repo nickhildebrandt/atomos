@@ -69,8 +69,14 @@ pub const PUBLICATION: &str = "run/atomos-update-receiving/publication";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Restart {
     /// A push's writer wrote a version: the machine starts it, on trial
-    /// (decision 0098).
+    /// (decision 0098) -- on a server of a cluster once its restart is
+    /// admitted, only while the other voters keep the quorum without it
+    /// (roadmap M5.244).
     Written,
+    /// A push's writer wrote a version on a server of a cluster, and the
+    /// administrator risked the cluster's quorum (`atomos publish
+    /// --risk-quorum`): the machine starts it without asking.
+    Risked,
     /// The version that runs is on trial, its boot did not complete, and a
     /// version keeps a try (decision 0067).
     Trial,
@@ -82,6 +88,7 @@ impl Restart {
     pub const fn file(self) -> &'static str {
         match self {
             Self::Written => "written",
+            Self::Risked => "risked",
             Self::Trial => "trial",
         }
     }
@@ -623,6 +630,31 @@ impl Machine {
     pub fn restart_for(&self, reason: Restart, said: &str) -> Result<(), Error> {
         let path = self.path(RESTART).join(reason.file());
         std::fs::write(&path, format!("{said}\n")).map_err(|source| Error::Write { path, source })
+    }
+
+    /// The reasons to start the machine again left in [`RESTART`]: what the
+    /// admission of a restart on a server of a cluster reads (roadmap
+    /// M5.244) -- a file of another name is no reason, and left out.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] where the directory does not list.
+    pub fn restarts(&self) -> Result<Vec<Restart>, Error> {
+        let directory = self.path(RESTART);
+        let listed = std::fs::read_dir(&directory)
+            .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+            .map_err(|source| Error::Read {
+                path: directory.clone(),
+                source,
+            })?;
+        Ok([Restart::Written, Restart::Risked, Restart::Trial]
+            .into_iter()
+            .filter(|reason| {
+                listed
+                    .iter()
+                    .any(|entry| entry.file_name() == reason.file())
+            })
+            .collect())
     }
     /// The last version the machine ran and marked good, as
     /// the unit that reads the minimum read the TPM's record of it into

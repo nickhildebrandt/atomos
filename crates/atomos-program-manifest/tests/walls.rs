@@ -144,6 +144,29 @@ fn a_reach_held_to_the_local_networks_allows_their_addresses_alone() {
     assert_eq!(values(&internet, "IPAddressAllow"), Vec::<&str>::new());
 }
 
+// Requirement: a program held to the machine's own loopback reaches IPv4
+// in the machine's namespace, every address refused but the loopback's
+// (roadmap M5.244: the updater's admission asks the cluster's etcd on the
+// server alone). Technique: the one case. Oracle:
+// systemd.resource-control(5) (`IPAddressDeny=`, `IPAddressAllow=`).
+#[test]
+fn a_reach_held_to_the_loopback_allows_its_addresses_alone() {
+    let reach = ProgramManifest {
+        network: Network::Loopback,
+        ..plain()
+    }
+    .walls()
+    .reach();
+    assert_eq!(
+        values(&reach, "RestrictAddressFamilies"),
+        ["AF_UNIX AF_INET"]
+    );
+    assert_eq!(values(&reach, "IPAddressDeny"), ["any"]);
+    assert_eq!(values(&reach, "IPAddressAllow"), ["127.0.0.0/8"]);
+    assert!(!reach.contains(&"PrivateNetwork=yes".to_owned()));
+    assert!(Network::Loopback.reaches_ip());
+}
+
 #[test]
 fn each_network_opens_its_own_families_and_its_namespace_and_addresses_follow() {
     let cases = [

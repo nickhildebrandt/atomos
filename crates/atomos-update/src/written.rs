@@ -157,6 +157,17 @@ pub enum Newest {
         /// The version that runs.
         running: String,
     },
+    /// A newer version written and in place, never started, and the version
+    /// that runs ranked below it: the restart into it was not made -- on a
+    /// server of a cluster, not admitted while the other voters did not keep
+    /// the quorum without it (roadmap M5.244). The version stays laid, and a
+    /// push of it again restarts the machine into it, nothing written again.
+    Laid {
+        /// It.
+        version: String,
+        /// Who signed it.
+        signer: String,
+    },
 }
 
 /// What the machine's hardware says of a version that is written
@@ -484,12 +495,23 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                 // Under two names, a rename cut short: a start repairs it,
                 // and nothing is done before.
                 let doubled = esp.doubled(&manifest.version);
-                if !started && !doubled && esp.counts_none(&running)? {
-                    return Ok(Newest::Unranked {
-                        version: manifest.version,
-                        signer,
-                        running,
-                    });
+                if !started && !doubled {
+                    if esp.counts_none(&running)? {
+                        return Ok(Newest::Unranked {
+                            version: manifest.version,
+                            signer,
+                            running,
+                        });
+                    }
+                    // Taken again only as the very image signed for now:
+                    // another of the same version, built anew, is not the
+                    // one laid.
+                    if laid_as_signed(&esp, &manifest)? {
+                        return Ok(Newest::Laid {
+                            version: manifest.version,
+                            signer,
+                        });
+                    }
                 }
                 return Ok(Newest::Passed {
                     tried: started,
@@ -575,6 +597,7 @@ pub fn written(
             signer,
             running,
         } => return ranked(machine, slot, (version, signer), &running),
+        Newest::Laid { version, signer } => return laid(machine, slot, (version, signer)),
         Newest::Running { version } => return Err(nothing(format!("{version} runs already"))),
         Newest::Failed { version } => {
             return Err(nothing(format!(
@@ -690,13 +713,44 @@ fn ranked(
     let esp = Esp::at(&machine.path(machine::ESP));
     clear_of_a_cut_rename(&esp, &version)?;
     esp.ranked_below(running)?;
-    let uki = esp
+    laid(machine, slot, (version, signer))
+}
+
+/// Whether the UKI in place under `manifest`'s version is the image
+/// `manifest` is signed for ([`starts_its_system`]).
+///
+/// # Errors
+///
+/// [`Error::Esp`] where the ESP's UKIs do not list, and [`Error::Device`]
+/// where the UKI does not read.
+fn laid_as_signed(esp: &Esp, manifest: &Manifest) -> Result<bool, Error> {
+    let laid = esp
+        .images_of_versions()?
+        .into_iter()
+        .find_map(|(of, path)| (of == manifest.version).then_some(path))
+        .unwrap_or_default();
+    let uki = std::fs::read(&laid).map_err(device_failed("reading the UKI laid", &laid))?;
+    Ok(starts_its_system(&uki, manifest).is_ok())
+}
+
+/// `version`, signed by `signer`, in place in `slot` of `machine` and
+/// ranked, taken as written: its UKI as the ESP holds it, and the slot's
+/// system. Judged when it was written, and said then.
+///
+/// # Errors
+///
+/// [`Error::Esp`] where the ESP's UKIs do not list.
+fn laid(
+    machine: &Machine,
+    slot: SlotName,
+    (version, signer): (String, String),
+) -> Result<Written, Error> {
+    let uki = Esp::at(&machine.path(machine::ESP))
         .images_of_versions()?
         .into_iter()
         .find_map(|(of, path)| (of == version).then_some(path))
         .unwrap_or_default();
     let [system, _] = slot.links().map(|link| machine.link(&link));
-    // Judged when it was written, and said then.
     Ok(Written {
         version,
         hardware: Hardware::default(),

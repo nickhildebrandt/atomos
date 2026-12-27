@@ -371,15 +371,19 @@ pub const CLUSTER: Policy = Policy::new(
     Duration::from_secs(3),
 );
 
-/// `atomos-testd`'s quorum: this server's etcd, its members and its
-/// metrics asked over TLS the cluster's own authority alone certifies,
-/// showing etcd's client certificate (decision 0148, amended 2026-12-26):
-/// a connection taken in three seconds, as `atomos-node` gives a member's
-/// API server -- a member stopped where it is answers nothing -- and a
-/// question answered whole in ten, from what etcd holds; no redirect.
+/// `atomos-etcd`'s, the one reader of a cluster's etcd, which the updater
+/// asks before a server of a cluster restarts and once it is back, and the
+/// test daemon before a claim or a breaker takes a voter (decision 0148,
+/// amended 2026-12-26; roadmap M5.244): this server's own member, its
+/// members, its metrics, a lease and a transaction asked over TLS the
+/// cluster's own authority alone certifies, showing etcd's client
+/// certificate -- a connection taken in three seconds, as `atomos-node`
+/// gives a member's API server, a member stopped where it is answering
+/// nothing, and a question answered whole in ten, from what etcd holds; no
+/// redirect.
 pub const QUORUM: Policy = Policy::new(
-    "atomos-testd",
-    "this server's etcd, its members and its metrics",
+    "atomos-etcd",
+    "this server's member of its cluster's etcd: its members, its metrics, a lease and a transaction",
     Duration::from_secs(10),
 )
 .steps(Steps {

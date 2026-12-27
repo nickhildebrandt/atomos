@@ -14,8 +14,9 @@
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
-    BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT,
-    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING,
+    ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, ETCD_CREDENTIALS, FALLBACK, FALLBACK_TIMER, FLOOR,
+    HARDWARE, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT,
+    RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL,
     REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
@@ -49,16 +50,24 @@ const A_PUSH: &str = "1d";
 /// set waits for it where something can set it, `settable`
 /// ([`atomos_config::schema::time::settable`]), and asks once where nothing
 /// the machine reaches can: a wait would delay that verdict and never
-/// change it.
-pub(super) fn services(pushed: bool, settable: bool) -> Vec<Service> {
+/// change it. On a server of a site's cluster, `clustered`, a restart into
+/// a version written -- or the trial's into the version before -- is
+/// admitted first, a start holds the cluster's turn it restarted on again,
+/// and gives it back once marked good (roadmap M5.244).
+pub(super) fn services(pushed: bool, settable: bool, clustered: bool) -> Vec<Service> {
     let mut services = Vec::new();
     if pushed {
         services.push(receiver());
-        services.extend(SLOTS.into_iter().map(slot_writer));
+        services.extend(SLOTS.into_iter().map(|slot| slot_writer(slot, clustered)));
         services.push(brake_clock());
-        services.push(reporter());
+        services.push(reporter(clustered));
+        if clustered {
+            services.push(admission());
+            services.push(renewal());
+            services.push(rejoin());
+        }
     }
-    services.push(fallback());
+    services.push(fallback(pushed && clustered));
     services.push(reboot());
     services.push(floor(settable));
     services.push(raise(settable));
@@ -211,7 +220,7 @@ fn receiver() -> Service {
 /// read-only `/dev`; of `/run` an empty one, with what the units before it
 /// left read-only and its reason's directory; `/efi` the one path it
 /// writes.
-fn slot_writer(slot: &'static str) -> Service {
+fn slot_writer(slot: &'static str, clustered: bool) -> Service {
     let name = name_of(&writer(slot), "@.service").to_owned();
     let mut program = of_root(
         &name,
@@ -242,6 +251,11 @@ fn slot_writer(slot: &'static str) -> Service {
     // of a writer the reboot after it leaves (measurement 0240).
     program.limits.io_counted = true;
     let mut service = deciding_a_restart(program);
+    // On a server of a cluster, the restart admitted first, which starts
+    // the reboot on its own success (roadmap M5.244).
+    if clustered {
+        service.then_starts = Some(name_of(ADMISSION, ".service").to_owned());
+    }
     service.accepting = Some(Accepting {
         at: Address::Path {
             path: pushed_at(slot),
@@ -261,6 +275,11 @@ fn slot_writer(slot: &'static str) -> Service {
     ]
     .map(str::to_owned)
     .to_vec();
+    // After a rejoin still running, so that the rejoin never gives back
+    // the turn this push's admission takes.
+    if clustered {
+        service.after.push(REJOIN.to_owned());
+    }
     service
 }
 
@@ -348,17 +367,30 @@ fn brake_clock() -> Service {
 /// connection: root, reading what the writer reads -- the ESP, the minimum
 /// and the verified root's identifier the kernel shows -- and writing
 /// nothing, for a minute at most.
-fn reporter() -> Service {
+fn reporter(clustered: bool) -> Service {
     let name = name_of(REPORTER, "@.service");
     let mut program = of_root(
         name,
         "Say this machine's report: its version, proven or not, and its boot",
     )
     .running(&[PROGRAM, "report"]);
-    program.own_run = Some(vec![Shown {
-        path: atomos_image::floor::DIRECTORY.to_owned(),
-        needed: false,
-    }]);
+    // On a server of a cluster, how its restart's admission and its look
+    // once started again stand, each in its unit's runtime directory; and
+    // the reasons a writer left, which a standing said before is no word on.
+    let standings = [ADMISSION_STANDING, REJOIN_STANDING]
+        .into_iter()
+        .map(directory_of)
+        .chain([RESTART])
+        .filter(|_| clustered);
+    program.own_run = Some(
+        std::iter::once(atomos_image::floor::DIRECTORY)
+            .chain(standings)
+            .map(|path| Shown {
+                path: path.to_owned(),
+                needed: false,
+            })
+            .collect(),
+    );
     program.limits.time = Some("1min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {
@@ -370,6 +402,147 @@ fn reporter() -> Service {
         answers: Answers::OverTheConnection,
     });
     service.after = vec![FLOOR.to_owned()];
+    service
+}
+
+/// The directory a file at `path` is in.
+fn directory_of(path: &str) -> &str {
+    path.rsplit_once('/')
+        .map_or(path, |(directory, _)| directory)
+}
+
+/// The program of a unit that asks the cluster's etcd for the updater
+/// (roadmap M5.244): `atomos-update <mode>` as [`QUORUM_ACCOUNT`] -- an
+/// account of its own, as how it stands is kept past its run, which a user
+/// of the moment may not (§12b) -- the loopback alone -- etcd's listener
+/// for HTTP clients and its client port are the loopback's -- k3s's client
+/// of etcd handed as its credentials, which systemd reads, none of them
+/// needed to start (a server whose k3s has not made them is refused by the
+/// program, saying so), and where it says how it `stands`, in a runtime
+/// directory of its own, kept past its run for the report.
+fn asking_etcd(unit: &str, description: &str, mode: &str, stands: Option<&str>) -> ProgramManifest {
+    let mut program =
+        ProgramManifest::new(name_of(unit, ".service"), description).running(&[PROGRAM, mode]);
+    program.kind = Kind::Oneshot;
+    program.user = User::Fixed(QUORUM_ACCOUNT.to_owned());
+    program.restart = Restart::Never;
+    program.network = Network::Loopback;
+    program.credentials = ETCD_CREDENTIALS
+        .iter()
+        .map(|(name, file)| ((*name).to_owned(), (*file).to_owned()))
+        .collect();
+    program.optional_credentials = ETCD_CREDENTIALS
+        .iter()
+        .map(|(name, _)| (*name).to_owned())
+        .collect();
+    if let Some(standing) = stands {
+        program.directories.runtime = vec![
+            directory_of(standing)
+                .trim_start_matches("/run/")
+                .to_owned(),
+        ];
+        program.directories.runtime_preserved = true;
+    }
+    // One start of k3s waited for, and the questions after its last look.
+    program.limits.time = Some(ADMISSION_TIME.to_owned());
+    program
+}
+
+/// How long the admission and the rejoin may run: the start of k3s they
+/// wait for, four minutes (`atomos_etcd::turn::WITHIN`), and what follows
+/// its last look -- a pause of two seconds, the members, the turn's lease
+/// and its two transactions, the members' streams, and the turn given back,
+/// ten seconds each at most -- within six minutes, so that systemd never
+/// stops one holding the turn it would give back.
+const ADMISSION_TIME: &str = "6min";
+
+/// The unit that admits a restart of a server of a site's cluster
+/// (roadmap M5.244; decision 0148, amended 2026-12-26): each writer's
+/// success, and the fallback's -- the trial's start again into the version
+/// before, which the machine decides alone, takes no second voter either --
+/// on systemd's condition that a reason to start the machine again is
+/// there; the reboot started on its own success alone -- where it is not
+/// admitted, it fails, and the machine stays. Ordered after nothing of the
+/// cluster's: a boot that hangs is started out of by the fallback, which a
+/// rejoin waiting for that boot's completion would hold for ever; each
+/// writer is ordered after the rejoin instead.
+fn admission() -> Service {
+    let mut program = asking_etcd(
+        ADMISSION,
+        "Admit a restart of this server while the cluster keeps its quorum",
+        "admission",
+        Some(ADMISSION_STANDING),
+    );
+    program.own_run = Some(vec![Shown {
+        path: RESTART.to_owned(),
+        needed: false,
+    }]);
+    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
+    service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
+    service
+}
+
+/// The unit that, at every start of a server of a site's cluster once k3s
+/// started, puts the cluster's turn again under a lease of its own where
+/// this server holds it (roadmap M5.244; decision 0148, amended
+/// 2026-12-26): the turn it restarted on outlasts its trial and its rejoin
+/// however long its start took. It says how it went in the journal alone,
+/// and fails never -- a failed unit would fail the boot's check, and start
+/// the machine out of its trial. Shown no socket of `/run`'s.
+fn renewal() -> Service {
+    let mut program = asking_etcd(
+        RENEWAL,
+        "Hold the cluster's turn this server restarted on again, under a lease of its own",
+        "renew",
+        None,
+    );
+    program.own_run = Some(Vec::new());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Agent)
+        .wanted_by("multi-user.target");
+    service.after = vec![atomos_config::project::K3S_UNIT.to_owned()];
+    service
+}
+
+/// The unit that, at every start of a server of a site's cluster once k3s
+/// started and the boot is marked good, gives the cluster's turn back where
+/// its member is back and the quorum whole (roadmap M5.244): a version on
+/// trial may still be started out of, and holds the turn until it is
+/// marked good -- a boot that does not complete gives nothing back, its
+/// start out of the trial admitted with the turn it holds. Shown no socket
+/// of `/run`'s.
+///
+/// No default dependencies: `multi-user.target`, which wants it, would be
+/// ordered after it and so after `boot-complete.target` -- a cycle with
+/// `systemd-boot-check-no-failures`, after the default target, on every
+/// counted start, which systemd would break by dropping the check or this
+/// unit (as [`raise`]). After `basic.target`, which it needs, and after the
+/// renewal, so that a turn given back is not put again.
+fn rejoin() -> Service {
+    let mut program = asking_etcd(
+        REJOIN,
+        "Give the cluster's turn back once this server is back and the quorum whole",
+        "rejoin",
+        Some(REJOIN_STANDING),
+    );
+    program.own_run = Some(Vec::new());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Agent)
+        .wanted_by("multi-user.target");
+    service.early = true;
+    service.requires = ["basic.target", "boot-complete.target"]
+        .map(str::to_owned)
+        .to_vec();
+    service.after = [
+        "basic.target",
+        atomos_config::project::K3S_UNIT,
+        RENEWAL,
+        "boot-complete.target",
+        "systemd-bless-boot.service",
+    ]
+    .map(str::to_owned)
+    .to_vec();
     service
 }
 
@@ -386,14 +559,23 @@ fn reporter() -> Service {
 /// `atomos-trial-generator` and its drop-in for a unit that stops the
 /// machine, a version that never completes a boot runs out of tries
 /// (decision 0067).
-fn fallback() -> Service {
-    deciding_a_restart(
+///
+/// On a server of a site's cluster that takes pushed versions,
+/// `clustered`, the restart is admitted first, as a writer's is ([`admission`]):
+/// a start again decided on the machine alone takes no second voter either
+/// (decision 0148, amended 2026-12-26).
+fn fallback(clustered: bool) -> Service {
+    let mut service = deciding_a_restart(
         of_root(
             FALLBACK,
             "Start a version on trial again whose boot did not complete",
         )
         .running(&[PROGRAM, "trial"]),
-    )
+    );
+    if clustered {
+        service.then_starts = Some(name_of(ADMISSION, ".service").to_owned());
+    }
+    service
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
@@ -605,9 +787,10 @@ mod tests {
 
     use atomos_config::schema::Config;
     use atomos_config::schema::update::{
-        BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM,
-        Published, RAISE, REBOOT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTER,
-        RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket, writer,
+        ADMISSION, BRAKE_CLOCK, ETCD_CREDENTIALS, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE,
+        ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT, RECEIVER, RECEIVER_SOCKET,
+        REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, SLOT_RULES, SLOTS, push_socket,
+        writer,
     };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
@@ -712,8 +895,28 @@ mod tests {
     /// What the step that writes the updater's units leaves for the machine
     /// [`machine`] says, run as a build runs a step.
     fn written(settable: bool, pushed: bool) -> Rootfs {
-        let config = machine(settable, pushed);
-        let step = units_step(&config, config.published.as_ref().expect("signed for"));
+        written_of(&machine(settable, pushed))
+    }
+
+    /// [`machine`] pushed to, its clock settable, made a server of the
+    /// site's cluster `berlin`.
+    fn clustered() -> Config {
+        let mut config = machine(true, true);
+        config.cluster = Some(atomos_config::project::Cluster {
+            name: "berlin".to_owned(),
+            network: "lan".to_owned(),
+            network_written: false,
+            members: Vec::new(),
+            address: "192.168.10.2".to_owned(),
+            entered: atomos_config::error::Location { line: 1, column: 1 },
+            objects: String::new(),
+        });
+        config
+    }
+
+    /// What the step that writes the updater's units leaves for `config`.
+    fn written_of(config: &Config) -> Rootfs {
+        let step = units_step(config, config.published.as_ref().expect("signed for"));
         assert!(step.inputs.contains_key(PUSHED), "{:?}", step.inputs);
         let mut image = Rootfs::new();
         let (sources, written) = (Sources::new("."), Written::default());
@@ -1174,6 +1377,190 @@ mod tests {
         );
     }
 
+    /// A server of a site's cluster's restart into a version written.
+    ///
+    /// Requirement: roadmap M5.244 -- a member restarts into a new version
+    /// only while the other voters keep the quorum without it, decided on
+    /// the machine; a start gives the cluster's turn back; no new privilege
+    /// but k3s's client of etcd, which systemd reads. Technique:
+    /// equivalence partitioning, a server of a cluster against a machine of
+    /// none. Oracle: systemd.unit(5) (`OnSuccess=`, `Condition...=`),
+    /// systemd.exec(5) (`User=`, `LoadCredential=`/`SetCredential=`,
+    /// `RuntimeDirectoryPreserve=`) and systemd.resource-control(5)
+    /// (`IPAddressAllow=`/`IPAddressDeny=`).
+    #[test]
+    fn a_server_of_a_cluster_restarts_once_its_admission_succeeds_and_gives_the_turn_back() {
+        let config = clustered();
+        // The program told the cluster, which it asks the administrator's
+        // word on the quorum for, read by its own reader.
+        let published = config.published.as_ref().expect("signed for");
+        let told = atomos_update::settings::read(&crate::updates::settings(&config, published))
+            .expect("read");
+        assert_eq!(told.cluster.as_deref(), Some("berlin"));
+        let rootfs = written_of(&config);
+        for slot in SLOTS {
+            assert_eq!(
+                listed(&unit(&rootfs, &writer(slot)), "OnSuccess"),
+                [ADMISSION]
+            );
+        }
+        let admission = unit(&rootfs, ADMISSION);
+        assert_eq!(listed(&admission, "OnSuccess"), [REBOOT]);
+        assert_eq!(
+            commands(&admission, "ExecStart"),
+            [inside(words(&[PROGRAM, "admission"]))]
+        );
+        let rejoin = unit(&rootfs, REJOIN);
+        assert_eq!(
+            commands(&rejoin, "ExecStart"),
+            [inside(words(&[PROGRAM, "rejoin"]))]
+        );
+        assert!(
+            has(
+                &admission,
+                "ConditionDirectoryNotEmpty=/run/atomos-update-restart"
+            ),
+            "{admission}"
+        );
+        for (text, directory) in [
+            (&admission, "atomos-update-admission"),
+            (&rejoin, "atomos-update-rejoin"),
+        ] {
+            for line in [
+                "User=atomos-quorum".to_owned(),
+                "IPAddressDeny=any".to_owned(),
+                "IPAddressAllow=127.0.0.0/8".to_owned(),
+                "RuntimeDirectoryPreserve=yes".to_owned(),
+                format!("RuntimeDirectory={directory}"),
+                "TimeoutStartSec=6min".to_owned(),
+                "TemporaryFileSystem=/run".to_owned(),
+            ]
+            .into_iter()
+            .chain(ETCD_CREDENTIALS.iter().flat_map(|(name, file)| {
+                [
+                    format!("LoadCredential={name}:{file}"),
+                    format!("SetCredential={name}:"),
+                ]
+            })) {
+                assert!(has(text, &line), "{line}:\n{text}");
+            }
+            assert!(!has(text, "User=root"), "{text}");
+        }
+        // The report reads how each stands, and the reasons a writer left.
+        let reporter = unit(&rootfs, REPORTER);
+        for directory in [
+            "/run/atomos-update-admission",
+            "/run/atomos-update-rejoin",
+            "/run/atomos-update-restart",
+        ] {
+            assert!(reporter.contains(directory), "{directory}:\n{reporter}");
+        }
+        // A machine of no cluster restarts as its writer succeeds, or its
+        // fallback, and has none of the units.
+        let alone = written(true, true);
+        for slot in SLOTS {
+            assert_eq!(listed(&unit(&alone, &writer(slot)), "OnSuccess"), [REBOOT]);
+            assert!(!listed(&unit(&alone, &writer(slot)), "After").contains(&REJOIN.to_owned()));
+        }
+        assert_eq!(listed(&unit(&alone, FALLBACK), "OnSuccess"), [REBOOT]);
+        for name in [ADMISSION, RENEWAL, REJOIN] {
+            assert!(alone.read(&format!("{DIRECTORY}/{name}")).is_none());
+        }
+        assert!(!unit(&alone, REPORTER).contains("/run/atomos-update-admission"));
+    }
+
+    /// A server of a site's cluster back from its restart.
+    ///
+    /// Requirement: roadmap M5.244 -- the turn renewed once k3s started,
+    /// so that it does not lapse while the version is on trial; given back
+    /// once the boot is marked good, never while a push's admission runs;
+    /// the trial's start again admitted as a writer's restart is; no
+    /// ordering cycle with the boot's own check. Technique:
+    /// specification-based, the units a server of a cluster starts at its
+    /// start read against the order systemd gives them. Oracle:
+    /// systemd.unit(5) (`DefaultDependencies=`,
+    /// `Requires=`, `After=`, `OnSuccess=`), systemd.special(7)
+    /// (`boot-complete.target`) and systemd-boot-check-no-failures.service(8).
+    #[test]
+    fn a_server_back_renews_the_turn_and_gives_it_back_once_its_start_is_marked_good() {
+        let rootfs = written_of(&clustered());
+        let admission = unit(&rootfs, ADMISSION);
+        let rejoin = unit(&rootfs, REJOIN);
+        // The turn given back once k3s started, the turn renewed and the
+        // boot is marked good -- a boot that does not complete gives none
+        // back -- and never while a push's admission runs: each writer
+        // waits for the rejoin. No default dependencies, which would order
+        // multi-user.target after it and so after boot-complete.target: a
+        // cycle with systemd-boot-check-no-failures, after multi-user.target
+        // and before boot-complete.target, on every counted start.
+        assert!(has(&rejoin, "DefaultDependencies=no"), "{rejoin}");
+        assert_eq!(
+            listed(&rejoin, "Requires"),
+            ["basic.target", "boot-complete.target"]
+        );
+        assert_eq!(
+            listed(&rejoin, "After"),
+            [
+                "basic.target",
+                atomos_config::project::K3S_UNIT,
+                RENEWAL,
+                "boot-complete.target",
+                "systemd-bless-boot.service"
+            ]
+        );
+        assert_eq!(listed(&rejoin, "Conflicts"), ["shutdown.target"]);
+        assert_eq!(listed(&rejoin, "Before"), ["shutdown.target"]);
+        for slot in SLOTS {
+            assert!(
+                listed(&unit(&rootfs, &writer(slot)), "After").contains(&REJOIN.to_owned()),
+                "{slot}"
+            );
+        }
+        // The admission waits for nothing of the cluster's: the fallback of a
+        // boot that hangs starts it too, and a rejoin waits for that boot.
+        assert!(listed(&admission, "After").is_empty(), "{admission}");
+        // The trial's start again admitted as a writer's is.
+        assert_eq!(listed(&unit(&rootfs, FALLBACK), "OnSuccess"), [ADMISSION]);
+        // The turn renewed once k3s started, at every start, as the same
+        // account and with the same credentials, keeping nothing past its
+        // run.
+        let renewal = unit(&rootfs, RENEWAL);
+        assert_eq!(
+            commands(&renewal, "ExecStart"),
+            [inside(words(&[PROGRAM, "renew"]))]
+        );
+        assert_eq!(
+            listed(&renewal, "After"),
+            [atomos_config::project::K3S_UNIT]
+        );
+        assert!(!has(&renewal, "DefaultDependencies=no"), "{renewal}");
+        assert!(!renewal.contains("RuntimeDirectory"), "{renewal}");
+        for name in [RENEWAL, REJOIN] {
+            assert_eq!(
+                link(
+                    &rootfs,
+                    &format!("{DIRECTORY}/multi-user.target.wants/{name}")
+                ),
+                Some(beside(name))
+            );
+        }
+        for line in [
+            "User=atomos-quorum",
+            "IPAddressDeny=any",
+            "IPAddressAllow=127.0.0.0/8",
+            "TimeoutStartSec=6min",
+            "TemporaryFileSystem=/run",
+        ] {
+            assert!(has(&renewal, line), "{line}:\n{renewal}");
+        }
+        for (name, file) in ETCD_CREDENTIALS {
+            assert!(
+                has(&renewal, &format!("LoadCredential={name}:{file}")),
+                "{renewal}"
+            );
+        }
+    }
+
     /// The slots' udev rules.
     ///
     /// Requirement: decision 0067 -- the slots' partitions are linked by where
@@ -1432,7 +1819,7 @@ mod tests {
         assert_eq!(&ON_TRIAL[1..], atomos_init::slot::ON_TRIAL);
         assert_eq!(ON_TRIAL_NAMED, atomos_init::slot::ON_TRIAL_NAMED);
         assert_eq!(&RESCUED_ON_TRIAL[1..], atomos_init::slot::RESCUED_ON_TRIAL);
-        let accepting: Vec<(String, String)> = units::services(true, true)
+        let accepting: Vec<(String, String)> = units::services(true, true, true)
             .into_iter()
             .filter(|service| service.accepting.is_some())
             .map(|service| {
@@ -2190,8 +2577,9 @@ mod tests {
     /// started by a unit or a rule the step writes, or is a person's: no
     /// mode is left that nothing starts, and no unit starts one the program
     /// does not have. Technique: the closure of the two sets over every file
-    /// the step writes, on a machine pushed to and one taken by stick alone,
-    /// and the units of the telemetry module's providers that start it.
+    /// the step writes, on a machine pushed to, one taken by stick alone and
+    /// a server of a cluster, and the units of the telemetry module's
+    /// providers that start it.
     /// Oracle: the program's own list of its modes, by which it dispatches
     /// (`atomos_update::program::MODES`), and who it says starts each -- a
     /// udev rule (`*.rules`) or a unit, as the file that starts it is one.
@@ -2199,8 +2587,11 @@ mod tests {
     fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_else() {
         use atomos_update::program::{MODES, Starter};
         let mut started: Vec<(String, Vec<String>)> = Vec::new();
-        for pushed in [true, false] {
-            let rootfs = written(true, pushed);
+        for rootfs in [
+            written(true, true),
+            written(true, false),
+            written_of(&clustered()),
+        ] {
             for (path, entry) in rootfs.entries() {
                 let Content::File(bytes) = &entry.content else {
                     continue;

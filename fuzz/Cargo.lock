@@ -739,6 +739,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-etcd"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-https",
+ "atomos-secret",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-event-loop"
 version = "0.1.0"
 dependencies = [
@@ -899,6 +911,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-escl",
+ "atomos-etcd",
  "atomos-exchange-rates",
  "atomos-feeds",
  "atomos-files-model",
@@ -2319,9 +2332,9 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-escl-simulator",
+ "atomos-etcd",
  "atomos-hardware",
  "atomos-http",
- "atomos-https",
  "atomos-image-names",
  "atomos-ingress",
  "atomos-ingress-definition",
@@ -2465,6 +2478,7 @@ dependencies = [
  "atomos-brake",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-etcd",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",

@@ -121,6 +121,13 @@ pub const UPDATE_RECEIVER: Own = Own {
     module: "updates",
 };
 
+/// What asks a cluster's etcd whether a server's restart keeps the quorum,
+/// and gives the cluster's turn back (roadmap M5.244).
+pub const UPDATE_QUORUM: Own = Own {
+    name: crate::schema::update::QUORUM_ACCOUNT,
+    module: "updates",
+};
+
 /// A graphical kiosk's compositor.
 pub const KIOSK_SCREEN: Own = Own {
     name: crate::schema::kiosk::SCREEN_ACCOUNT,
@@ -234,6 +241,7 @@ pub const ATOMOS: &[Own] = &[
     BACKUP_THIN,
     BACKUP_RESTORE,
     UPDATE_RECEIVER,
+    UPDATE_QUORUM,
     KIOSK_SCREEN,
     FEEDS_FETCHER,
     FEEDS_SETS,

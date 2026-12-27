@@ -15,6 +15,8 @@
 //! root-hash 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 //! boot good
 //! minimum 2026-12-13
+//! admission none
+//! rejoin none
 //! ```
 //!
 //! The project and the machine the image was built for, which the
@@ -25,8 +27,11 @@
 //! amended 2026-12-23); the root hash the system was verified
 //! against, as the kernel shows the verified root's identifier; whether
 //! that version is on trial -- its UKI's name on the ESP still counting its
-//! boots, while no update is written -- or good; and the day of the minimum
-//! version the TPM holds, `unread` where the floor's unit left none.
+//! boots, while no update is written -- or good; the day of the minimum
+//! version the TPM holds, `unread` where the floor's unit left none; and on
+//! a server of a site's cluster, how the admission of its restart into a
+//! version written stands, and its look once it started again (roadmap
+//! M5.244, [`Admission`], [`Rejoin`]) -- `none` on a machine of no cluster.
 //!
 //! What vouches for it is the connection it is read over: mutual TLS with
 //! the machine's receiver, whose key the administrator's command pins
@@ -66,6 +71,132 @@ impl Boot {
     }
 }
 
+/// The most of what a line of the cluster's says read: a refusal names each
+/// voter of up to seven it did not count, and why.
+pub const LONGEST_SAID: usize = 1024;
+
+/// What a server of a cluster says of the admission of its restart into a
+/// version written (roadmap M5.244): what `atomos publish` waits on once
+/// the writer wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Admission {
+    /// A machine of no cluster: its restarts are admitted by nobody.
+    None,
+    /// None asked in this boot.
+    Unasked,
+    /// Under way: what it waits for.
+    Admitting(String),
+    /// Admitted, and why: the machine starts again.
+    Admitted(String),
+    /// Not admitted within its bound, and why: the version stays laid.
+    Held(String),
+}
+
+/// What a server of a cluster says of its look once it started again
+/// (roadmap M5.244): what `atomos publish` waits on before the next member.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rejoin {
+    /// A machine of no cluster.
+    None,
+    /// Not looked yet in this boot: k3s still starting.
+    Unasked,
+    /// Under way: what it waits for.
+    Rejoining(String),
+    /// Back, the other voters keeping the quorum without it: the next
+    /// member may go.
+    Whole,
+    /// Not whole within its bound, and why.
+    Short(String),
+}
+
+/// `said` on one line of at most [`LONGEST_SAID`] characters, printable
+/// ASCII alone: each other character a space -- a control, a line's
+/// separator, a bidirectional override -- so that what etcd or a holder of
+/// the turn wrote reaches no terminal but as plain text.
+#[must_use]
+pub fn one_line(said: &str) -> String {
+    said.chars()
+        .take(LONGEST_SAID)
+        .map(|character| {
+            if character.is_ascii_graphic() {
+                character
+            } else {
+                ' '
+            }
+        })
+        .collect()
+}
+
+/// A word and what it says after a space, where `value` is so written:
+/// what it says, one line of at most [`LONGEST_SAID`] characters, none.
+fn worded(value: &str) -> (&str, Option<&str>) {
+    match value.split_once(' ') {
+        Some((word, said)) => (word, Some(said)),
+        None => (value, None),
+    }
+}
+
+/// `said`, where it is one [`one_line`] leaves as it is and not empty.
+fn kept_said(said: Option<&str>) -> Option<String> {
+    said.filter(|said| !said.is_empty() && one_line(said) == *said)
+        .map(str::to_owned)
+}
+
+impl Admission {
+    /// Its value, as its line and its unit's file say it.
+    #[must_use]
+    pub fn value(&self) -> String {
+        match self {
+            Self::None => "none".to_owned(),
+            Self::Unasked => "unasked".to_owned(),
+            Self::Admitting(said) => format!("admitting {}", one_line(said)),
+            Self::Admitted(said) => format!("admitted {}", one_line(said)),
+            Self::Held(said) => format!("held {}", one_line(said)),
+        }
+    }
+
+    /// The admission `value` says, where it is one [`Admission::value`]
+    /// writes.
+    #[must_use]
+    pub fn read(value: &str) -> Option<Self> {
+        match worded(value) {
+            ("none", None) => Some(Self::None),
+            ("unasked", None) => Some(Self::Unasked),
+            ("admitting", said) => kept_said(said).map(Self::Admitting),
+            ("admitted", said) => kept_said(said).map(Self::Admitted),
+            ("held", said) => kept_said(said).map(Self::Held),
+            _ => None,
+        }
+    }
+}
+
+impl Rejoin {
+    /// Its value, as its line and its unit's file say it.
+    #[must_use]
+    pub fn value(&self) -> String {
+        match self {
+            Self::None => "none".to_owned(),
+            Self::Unasked => "unasked".to_owned(),
+            Self::Rejoining(said) => format!("rejoining {}", one_line(said)),
+            Self::Whole => "whole".to_owned(),
+            Self::Short(said) => format!("short {}", one_line(said)),
+        }
+    }
+
+    /// The rejoin `value` says, where it is one [`Rejoin::value`] writes.
+    #[must_use]
+    pub fn read(value: &str) -> Option<Self> {
+        match worded(value) {
+            ("none", None) => Some(Self::None),
+            ("unasked", None) => Some(Self::Unasked),
+            ("rejoining", said) => kept_said(said).map(Self::Rejoining),
+            ("whole", None) => Some(Self::Whole),
+            ("short", said) => kept_said(said).map(Self::Short),
+            _ => None,
+        }
+    }
+}
+
 /// What a report says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
@@ -82,6 +213,11 @@ pub struct Report {
     /// The day of the minimum version the TPM holds: none where the floor's
     /// unit left none to read.
     pub minimum: Option<Day>,
+    /// How the admission of its restart stands, on a server of a cluster.
+    pub admission: Admission,
+    /// How its look once it started again stands, on a server of a
+    /// cluster.
+    pub rejoin: Rejoin,
 }
 
 impl Report {
@@ -102,6 +238,8 @@ impl Report {
             self.minimum
                 .map_or_else(|| "unread".to_owned(), |day| day.to_string())
         );
+        let _ = writeln!(text, "admission {}", self.admission.value());
+        let _ = writeln!(text, "rejoin {}", self.rejoin.value());
         text
     }
 
@@ -200,7 +338,21 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
                 .ok_or(refused)?,
         ),
     };
-    if lines.len() > 7 {
+    let (admission, refused) = line(
+        8,
+        "admission",
+        "how a restart's admission stands, `admission <none, unasked, admitting, admitted or \
+         held>`",
+    )?;
+    let admission = Admission::read(admission).ok_or(refused)?;
+    let (rejoin, refused) = line(
+        9,
+        "rejoin",
+        "how the look once it started again stands, `rejoin <none, unasked, rejoining, whole or \
+         short>`",
+    )?;
+    let rejoin = Rejoin::read(rejoin).ok_or(refused)?;
+    if lines.len() > 9 {
         return Err(Error::Longer);
     }
     Ok(Report {
@@ -210,12 +362,14 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         root_hash,
         boot,
         minimum,
+        admission,
+        rejoin,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Boot, Error, FIRST_LINE, Report, read};
+    use super::{Admission, Boot, Error, FIRST_LINE, Rejoin, Report, read};
 
     fn report() -> Report {
         Report {
@@ -225,6 +379,8 @@ mod tests {
             root_hash: [0xab; 32],
             boot: Boot::Good,
             minimum: Some("2026-12-13".parse().expect("a day")),
+            admission: Admission::None,
+            rejoin: Rejoin::None,
         }
     }
 
@@ -235,7 +391,7 @@ mod tests {
             written,
             format!(
                 "atomos-report\nproject office\nmachine gw\nversion 20261213T1200Z\n\
-                 root-hash {}\nboot good\nminimum 2026-12-13\n",
+                 root-hash {}\nboot good\nminimum 2026-12-13\nadmission none\nrejoin none\n",
                 "ab".repeat(32)
             )
         );
@@ -246,8 +402,63 @@ mod tests {
             ..report()
         };
         let text = unsettled.text();
-        assert!(text.ends_with("boot on-trial\nminimum unread\n"), "{text}");
+        assert!(
+            text.ends_with("boot on-trial\nminimum unread\nadmission none\nrejoin none\n"),
+            "{text}"
+        );
         assert_eq!(read(text.as_bytes()), Ok(unsettled));
+    }
+
+    #[test]
+    fn a_server_of_a_cluster_says_how_its_restart_and_its_return_stand() {
+        // Requirement: roadmap M5.244 -- `atomos publish` reads the
+        // admission's and the rejoin's standing in the report. Technique:
+        // every word, written and read back; and what is no such value.
+        // Oracle: the one way each is written.
+        for admission in [
+            Admission::None,
+            Admission::Unasked,
+            Admission::Admitting("member 2a holds the cluster's turn".to_owned()),
+            Admission::Admitted("the cluster's turn taken".to_owned()),
+            Admission::Held("not within 240 s: 1 of the 2 other voters reached".to_owned()),
+        ] {
+            for rejoin in [
+                Rejoin::None,
+                Rejoin::Unasked,
+                Rejoin::Rejoining("this server's etcd takes no connection yet".to_owned()),
+                Rejoin::Whole,
+                Rejoin::Short("not within 240 s: 0 of the 2".to_owned()),
+            ] {
+                let written = Report {
+                    admission: admission.clone(),
+                    rejoin: rejoin.clone(),
+                    ..report()
+                };
+                assert_eq!(read(written.text().as_bytes()), Ok(written));
+            }
+        }
+        // What is said is one line of printable ASCII, cut at its bound:
+        // a line's end, a line separator and a bidirectional override each
+        // a space.
+        assert_eq!(
+            Admission::Held("one\ntwo\u{2028}three\u{202e}four".to_owned()).value(),
+            "held one two three four"
+        );
+        let long = Rejoin::Short("x".repeat(2000)).value();
+        assert_eq!(long.len(), "short ".len() + super::LONGEST_SAID);
+        for value in [
+            "none ",
+            "unasked yet",
+            "admitting",
+            "admitting ",
+            "held \u{1b}",
+            "whole again",
+            "short",
+            "rejoined",
+        ] {
+            assert_eq!(Admission::read(value), None, "{value:?}");
+            assert_eq!(Rejoin::read(value), None, "{value:?}");
+        }
     }
 
     #[test]
@@ -283,6 +494,8 @@ mod tests {
         assert_eq!(refused("minimum 2026-12-13", "minimum 2026-12-32"), 7);
         assert_eq!(refused("minimum 2026-12-13", "minimum 2026-12-3"), 7);
         assert_eq!(refused("2026-12-13\n", "2026-12-13"), 7);
+        assert_eq!(refused("admission none", "admission no"), 8);
+        assert_eq!(refused("rejoin none", "rejoin whole again"), 9);
         let said = read(format!("{written}more\n").as_bytes()).expect_err("longer");
         assert_eq!(said, Error::Longer);
         assert_eq!(

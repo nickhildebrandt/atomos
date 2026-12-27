@@ -2,8 +2,10 @@
 
 //! What the build tells the updater, in the file it writes beside it: a line
 //! for each setting, its name, a space, its value -- the project and the
-//! machine an update must be signed for. Lines beginning with `#` are the
-//! header every file atomos writes carries.
+//! machine an update must be signed for, and on a server of a site's
+//! cluster the cluster, whose quorum its restarts are admitted by (roadmap
+//! M5.244). Lines beginning with `#` are the header every file atomos
+//! writes carries.
 
 /// Where the build writes it.
 pub const FILE: &str = "etc/atomos/update";
@@ -16,6 +18,11 @@ pub struct Settings {
     /// The machine, as the project names it: the class's name for each of a
     /// class's devices, which run one image.
     pub machine: String,
+    /// The site's cluster this machine is a server of, by its name: each
+    /// of its members holds a voter of its etcd (decision 0148), and a
+    /// restart is admitted only while the others keep the quorum without
+    /// it. None on a machine of no cluster.
+    pub cluster: Option<String>,
 }
 
 /// Why the settings do not read.
@@ -43,10 +50,10 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error`] for a line that is neither of the two, one said twice, or a
+/// [`Error`] for a line that is none of the three, one said twice, or a
 /// project or machine left out.
 pub fn read(text: &str) -> Result<Settings, Error> {
-    let (mut project, mut machine) = (None, None);
+    let (mut project, mut machine, mut cluster) = (None, None, None);
     for (index, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -63,6 +70,7 @@ pub fn read(text: &str) -> Result<Settings, Error> {
         let slot = match name {
             "project" => &mut project,
             "machine" => &mut machine,
+            "cluster" => &mut cluster,
             _ => return Err(refused("no setting of an update")),
         };
         if slot.replace(value.to_owned()).is_some() {
@@ -72,6 +80,7 @@ pub fn read(text: &str) -> Result<Settings, Error> {
     Ok(Settings {
         project: project.ok_or(Error::Missing { setting: "project" })?,
         machine: machine.ok_or(Error::Missing { setting: "machine" })?,
+        cluster,
     })
 }
 
@@ -91,10 +100,19 @@ machine gw\n";
             Settings {
                 project: "office".to_owned(),
                 machine: "gw".to_owned(),
+                cluster: None,
             }
         );
         // A blank line is nothing.
         assert_eq!(read(&format!("\n{WRITTEN}")).expect("read"), settings);
+        // A server of a site's cluster: its cluster said.
+        assert_eq!(
+            read(&format!("{WRITTEN}cluster lab\n"))
+                .expect("read")
+                .cluster
+                .as_deref(),
+            Some("lab")
+        );
     }
 
     #[test]
@@ -107,6 +125,7 @@ machine gw\n";
         assert!(refused("project of fice\n").contains("not a name, a space and a value"));
         assert!(refused("colour blue\n").contains("no setting of an update"));
         assert!(refused("project a\nproject b\n").contains("a setting said before"));
+        assert!(refused("cluster a\ncluster b\n").contains("a setting said before"));
         assert_eq!(
             read("machine gw\n"),
             Err(Error::Missing { setting: "project" })

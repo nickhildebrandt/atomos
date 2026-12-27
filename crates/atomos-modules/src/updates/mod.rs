@@ -55,9 +55,9 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVER, RECEIVER_KEY,
-    RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_RULES, TRIAL_GENERATOR,
-    TRIAL_WINDOW,
+    ADMINISTRATORS, BRAKE, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published, QUORUM_ACCOUNT, RECEIVER,
+    RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_RULES,
+    TRIAL_GENERATOR, TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_hardware::requirements::FLOOR_IN_IMAGE;
@@ -201,6 +201,11 @@ impl Legacy for Updates {
             step = step
                 .with("receiver", receiver_entry(&config.name.value))
                 .writes(Place::path(RECEIVER_TABLE));
+            // On a server of a site's cluster, the account its restart's
+            // admission and its rejoin ask etcd as (roadmap M5.244).
+            if config.cluster.is_some() {
+                step = step.with("quorum", QUORUM_ACCOUNT);
+            }
         }
         let mut steps = vec![Failed::carried(step, config)];
         if let Some(published) = published {
@@ -269,6 +274,12 @@ impl Legacy for Updates {
             )?;
             give_the_key(build.image, entry)?;
         }
+        if step.inputs.contains_key("quorum") {
+            account::install(
+                build.image,
+                &Account::service(&atomos_config::accounts::UPDATE_QUORUM),
+            )?;
+        }
         for (path, contents, because) in files.into_iter().chain(recovery) {
             systemfile::install(
                 build.image,
@@ -292,6 +303,11 @@ const PUSHED: &str = "versions";
 /// ([`atomos_config::schema::time::settable`]): `settable` or `unsettable`.
 const SETTABLE: &str = "clock";
 
+/// The input of a server of a site's cluster that versions are pushed to:
+/// its cluster's name, whose quorum a restart is admitted by (roadmap
+/// M5.244). None on any other machine.
+const CLUSTER: &str = "cluster";
+
 /// The step that writes the updater's units (decisions 0067 and 0098), with
 /// the udev rules that link the slots, the drop-ins laid over units on a
 /// counted boot and the generator that lays them, for a machine an
@@ -299,6 +315,7 @@ const SETTABLE: &str = "clock";
 fn units_step(config: &Config, published: &Published) -> Step {
     let pushed = config.receives_pushes();
     let settable = atomos_config::schema::time::settable(config);
+    let cluster = config.cluster.as_ref().filter(|_| pushed);
     let mut step = Failed::carried(
         Step::new(
             ID,
@@ -313,12 +330,15 @@ fn units_step(config: &Config, published: &Published) -> Step {
     .writes(Place::path(SLOT_RULES))
     .writes(Place::path(ON_TRIAL))
     .writes(Place::path(RESCUED_ON_TRIAL));
+    if let Some(cluster) = cluster {
+        step = step.with(CLUSTER, cluster.name.clone());
+    }
     // The generator's link, which an absolute path of a program always has.
     step = systemd::generator_link(TRIAL_GENERATOR)
         .map(Place::path)
         .into_iter()
         .fold(step, Step::writes);
-    for service in units::services(pushed, settable) {
+    for service in units::services(pushed, settable, cluster.is_some()) {
         for place in systemd::written_by(&service) {
             step = step.writes(place);
         }
@@ -341,7 +361,8 @@ fn units_step(config: &Config, published: &Published) -> Step {
 /// `atomos-trial-generator`.
 fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(), Error> {
     let settable = step.inputs.get(SETTABLE).map(String::as_str) == Some("settable");
-    for service in units::services(pushed, settable) {
+    let clustered = step.inputs.contains_key(CLUSTER);
+    for service in units::services(pushed, settable, clustered) {
         systemd::install(build.image, ID, &service)?;
     }
     systemd::deadline(build.image, ID, &units::fallback_deadline())?;
@@ -414,10 +435,15 @@ fn slot_rules() -> String {
 }
 
 /// What the build tells `atomos-update` of the machine: its project and its
-/// name as the project names it.
+/// name as the project names it, and on a server of a site's cluster its
+/// cluster, whose quorum its restarts are admitted by (roadmap M5.244).
 fn settings(config: &Config, published: &Published) -> String {
+    let cluster = config
+        .cluster
+        .as_ref()
+        .map_or_else(String::new, |cluster| format!("cluster {}\n", cluster.name));
     format!(
-        "project {}\nmachine {}\n",
+        "project {}\nmachine {}\n{cluster}",
         published.project, config.name.value
     )
 }

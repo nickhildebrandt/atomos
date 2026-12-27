@@ -821,3 +821,7 @@ crates/atomos-status/tests/pages.rs	Duration::from_hours(21 * 24)	what is left o
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_millis(50)	how long the answerer lets a quiet caller be in the test, the bound whose end the test expects
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_secs(10)	the answerer's patience, PATIENCE, held to the 10 s decision 0369 gives it: a value compared, never waited on
 crates/atomos-acme/src/server/nonces.rs	Duration::from_secs(60)	the lifetime of nonces handed to the code under test, whose end, a minute after the second a nonce was handed out, is the boundary the test expects
+crates/atomos-cli/src/publish/mod.rs	Duration::from_millis(30)	the patience under test for a server's rejoin, shortened so that a machine not back is given up on without the quarter of an hour
+crates/atomos-etcd/src/quorum.rs	Duration::from_millis(5)	a pause handed to the code under test, and the claim: the clock moves by it
+crates/atomos-etcd/src/turn.rs	Duration::from_mins(30)	the claim: the turn's lease is held half an hour, as decision 0148 says
+crates/atomos-update/src/quorum.rs	Duration::from_secs(1)	a standing's age before the reason left after it, set as its modification time; and the idle time of a context the test hands the code, which reads none of it

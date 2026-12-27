@@ -1432,6 +1432,16 @@ pub struct PublishArguments {
     /// trusted -- is held back without it.
     #[arg(long)]
     pub planned: bool,
+
+    /// Restart a server of a site's cluster into the version even where the
+    /// other voters of the cluster's etcd do not keep the quorum without it:
+    /// while it starts, the cluster may lose its quorum -- no change to any
+    /// object of Kubernetes, no new workload placed, every lease and leader
+    /// election stopped -- and a second server away at once loses it for
+    /// certain, until enough are back. Without it the machine waits for its
+    /// turn, then holds the restart and says why (roadmap M5.244).
+    #[arg(long)]
+    pub risk_quorum: bool,
 }
 
 /// What `atomos brake` can be asked.
