@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::worker;
+use atomos_desktop_kit::{journal, worker};
 use atomos_files_model::listing::{self, Entry, Kind};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
@@ -30,7 +30,9 @@ use atomos_files_model::navigation::Navigation;
 use atomos_files_model::order::{self, Sorted};
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_files_model::starred::Starred;
-use atomos_files_model::trash::Trash;
+use atomos_files_model::trash;
+use atomos_journal::Priority;
+use atomos_trash::Trash;
 
 use crate::item::Item;
 use crate::messages::{self, said, translated};
@@ -84,9 +86,10 @@ type Unread = String;
 impl Browser {
     /// A browser of `home`'s files, showing nothing yet.
     #[must_use]
-    pub fn new(home: &Path) -> Self {
+    pub fn new(home: &Path, mount_table: &Path) -> Self {
         let browser: Self = glib::Object::new();
         browser.imp().home.replace(home.to_path_buf());
+        browser.imp().mount_table.replace(mount_table.to_path_buf());
         browser
     }
 
@@ -350,14 +353,21 @@ impl Browser {
             }
             (Location::Folder(folder), None) => {
                 let folder = folder.clone();
-                self.read(generation, move || read_folder(&folder, &cancel));
+                self.read(generation, move || {
+                    Ok((read_folder(&folder, &cancel)?, false))
+                });
             }
             (Location::Starred, _) => {
                 let starred = starred_file();
-                self.read(generation, move || read_starred(&starred, &cancel));
+                self.read(generation, move || {
+                    Ok((read_starred(&starred, &cancel)?, false))
+                });
             }
             (Location::Trash, _) => {
-                let trash = Trash::home(&glib::user_data_dir());
+                let trash = Trash::of_this_process(
+                    &glib::user_data_dir(),
+                    &self.imp().mount_table.borrow(),
+                );
                 self.read(generation, move || read_trash(&trash));
             }
             (Location::Recent, _) => {
@@ -367,16 +377,17 @@ impl Browser {
                     .filter_map(|info| gio::File::for_uri(&info.uri()).path())
                     .take(RECENT_FILES)
                     .collect();
-                self.read(generation, move || Ok(read_paths(&paths, &cancel)));
+                self.read(generation, move || Ok((read_paths(&paths, &cancel), false)));
             }
         }
     }
 
     /// Runs `work` off the main thread, and lists what it read where the
-    /// place is still the one it read.
+    /// place is still the one it read: the items, and whether some of the
+    /// place's could not be read.
     fn read<F>(&self, generation: u64, work: F)
     where
-        F: FnOnce() -> Result<Vec<Read>, Unread> + Send + 'static,
+        F: FnOnce() -> Result<(Vec<Read>, bool), Unread> + Send + 'static,
     {
         let starred = starred_file();
         glib::spawn_future_local(glib::clone!(
@@ -384,7 +395,12 @@ impl Browser {
             self,
             async move {
                 let read = gio::spawn_blocking(move || {
-                    work().map(|read| marked(read, Starred::load(&starred).ok().as_ref()))
+                    work().map(|(read, incomplete)| {
+                        (
+                            marked(read, Starred::load(&starred).ok().as_ref()),
+                            incomplete,
+                        )
+                    })
                 })
                 .await;
                 if browser.imp().generation.get() != generation {
@@ -393,7 +409,10 @@ impl Browser {
                 match read
                     .unwrap_or_else(|_| Err(translated(atomos_files_model::messages::TROUBLE)))
                 {
-                    Ok(read) => browser.listed(&read, true),
+                    Ok((read, incomplete)) => {
+                        browser.listed(&read, true);
+                        browser.set_incomplete(incomplete);
+                    }
                     Err(why) => {
                         browser.imp().store.remove_all();
                         browser.set_failure(why);
@@ -657,27 +676,40 @@ fn read_starred(file: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> {
     Ok(read_paths(&paths, cancel))
 }
 
-/// The items of `trash`, each named and placed as where it came from.
-fn read_trash(trash: &Trash) -> Result<Vec<Read>, Unread> {
+/// The items of `trash`, each named and placed as where it came from, and
+/// whether a disk's trash could not be read.
+fn read_trash(trash: &Trash) -> Result<(Vec<Read>, bool), Unread> {
     let contents = trash
         .list(TRASH_ITEMS)
-        .map_err(|error| said(&error.text()))?;
-    Ok(contents
+        .map_err(|error| said(&trash::text(&error)))?;
+    // A disk whose trash cannot be listed is passed over, the rest shown,
+    // the view said to be incomplete (R12.2), and why to the journal.
+    for error in &contents.unlisted {
+        journal::failed(
+            Priority::Warning,
+            "a trash of another file system was not listed",
+            error,
+        );
+    }
+    let incomplete = !contents.unlisted.is_empty();
+    let read = contents
         .entries
         .into_iter()
         .filter_map(|trashed| {
-            let mut entry = listing::entry(&trashed.file).ok()?;
+            let file = trashed.file();
+            let mut entry = listing::entry(&file).ok()?;
             let original = trashed.original.as_deref();
             entry.display_name = original
                 .and_then(Path::file_name)
                 .unwrap_or(&trashed.name)
                 .to_string_lossy()
                 .into_owned();
-            let content_type = content_type(&trashed.file, &entry);
+            let content_type = content_type(&file, &entry);
             let location = original
                 .and_then(Path::parent)
                 .map_or_else(String::new, |parent| parent.to_string_lossy().into_owned());
-            Some((trashed.file, entry, content_type, location))
+            Some((file, entry, content_type, location))
         })
-        .collect())
+        .collect();
+    Ok((read, incomplete))
 }
