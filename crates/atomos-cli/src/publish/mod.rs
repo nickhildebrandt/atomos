@@ -1125,7 +1125,7 @@ mod tests {
         use atomos_register::act::Kind;
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         for (kinds, standing, ending) in [
             (&[Kind::Lock][..], "locked", "atomos device unlock gw"),
             (
@@ -1171,7 +1171,7 @@ mod tests {
     fn a_register_that_does_not_read_holds_every_push_back() {
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
-        let image = project.built("20240101T0000Z", "trixie", 1);
+        let image = project.built("20240101T0000Z", "13.1", 1);
         registered(&project, &[]);
         let root = crate::register::directory(&project.file());
         std::fs::write(
@@ -1300,13 +1300,13 @@ mod tests {
             let mut project = Project::new();
             let administrators = project.administrators.clone();
             let first = Machine::running(administrators.clone(), "20230101T0000Z");
-            let barrier = project.built("20240101T0000Z", "trixie", 1);
+            let barrier = project.built("20240101T0000Z", "13.1", 1);
             project.published(&barrier, &first).expect("published");
             let before = project.declared();
             project.changed(change);
             let after = project.declared();
             assert_ne!(before, after, "{change:?}");
-            let image = project.built("20250101T0000Z", "forky", 2);
+            let image = project.built("20250101T0000Z", "14.1", 2);
             // A machine behind the barrier is pushed it as it was built,
             // then the version of today: each declaring what its own image
             // carries.
