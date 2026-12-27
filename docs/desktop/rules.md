@@ -1400,6 +1400,17 @@ never leaves the app's process.)*
   a progress counter a timer polls, as the Archive Manager's `Control` --
   holds no object and stays as it is. A worker's panic is said to the
   journal by `worker` with its message, and answered as an error (R12.2).
+  - *For apps on the library (decision 0393):* by construction. Elements
+    and the state the runtime owns are `!Send`, so the compiler refuses a
+    worker that holds or drops either: work leaves as an owned closure
+    over plain data and returns a value (R12.1), its progress too, as
+    values sent back; a cancel flag shared as `Send` data stays as it is.
+    Clippy's ban of `glib::SendWeakRef` is GTK's and goes with the last
+    GTK program.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §14; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M0.196 | in force | concurrency | major | analysis: clippy's `disallowed-types` refusing `glib::SendWeakRef`, named once under `expect` by the kit's test; test: scenario |
 - **R12.6** *(added 2026-12-26, after the Text Editor took 4.5 s, and up
   to 38 s on a loaded machine, to read 10 MiB into a page that a document
   without one reads in 0.12 s: measurement 0418.)* A read into a text a
@@ -1417,17 +1428,10 @@ never leaves the app's process.)*
   until the view had laid out all that was read before it; before the
   frames a step would hold them, and at the default priority the person's
   input as well.
-  - *For apps on the library (decision 0393):* by construction. Elements
-    and the state the runtime owns are `!Send`, so the compiler refuses a
-    worker that holds or drops either: work leaves as an owned closure
-    over plain data and returns a value (R12.1), its progress too, as
-    values sent back; a cancel flag shared as `Send` data stays as it is.
-    Clippy's ban of `glib::SendWeakRef` is GTK's and goes with the last
-    GTK program.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §14; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M0.196 | in force | concurrency | major | analysis: clippy's `disallowed-types` refusing `glib::SendWeakRef`, named once under `expect` by the kit's test; test: scenario |
+  | CONTRIBUTING §14; M12.7 | in force | performance.time-behaviour | major | test: scenario, boundary |
 
 ## 13. Errors
 
@@ -2950,6 +2954,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   spike showing that a `PAMName=` system unit gets the logind session
   `TakeDevice` needs). The user manager reads units only from the image, and
   trusted units inherit no loader or module paths (SE-4, SE-14).
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-576; Q-591; M22.3; M22.16 | in force; not met until M22.3 | security.integrity | critical | test: decision-table, fault-injection; analysis: the image's command line and units |
 - **R22.63** *(decisions 0238 and 0239, D-20261224-0540; block
   appsondemand)* No app starts at login: the session's target wants no
   unit, and an app's unit is started by the session bus when the app is
@@ -2963,7 +2971,7 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | Q-576; Q-591; M22.3; M22.16 | in force; not met until M22.3 | security.integrity | critical | test: decision-table, fault-injection; analysis: the image's command line and units |
+  | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md); [0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md) | in force | performance.resource-utilisation | major | test: scenario |
 
 **Tests**
 
