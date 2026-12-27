@@ -285,9 +285,11 @@ fn committed(record: &Manifest) -> Vec<Property> {
 /// SHA-256 and place, with the crates the list handed with it names within
 /// it ([`crates`]), or [`CRATES`] where none was; the object a step
 /// compiled from atomos's own source the same, of no crate; a tree, as data
-/// with each of its files within it. None has a package URL: atomos
-/// publishes them in no ecosystem a feed knows, and what a feed knows of
-/// them is the crates they are built from.
+/// with each of its files within it; the firmware of a release, as firmware
+/// at the release's version with each file of it the image holds within it,
+/// supplied by its project and not by atomos. None has a package URL:
+/// atomos publishes them in no ecosystem a feed knows, and what a feed
+/// knows of them is the crates they are built from.
 fn own(reference: &str, laid: &Laid, record: &Manifest) -> Component {
     let crates = laid.crates.iter().flatten().map(|linked| Component {
         version: Some(linked.version.clone()),
@@ -308,30 +310,42 @@ fn own(reference: &str, laid: &Laid, record: &Manifest) -> Component {
         .then(|| Property::new(CRATES, UNKNOWN));
     // A program's or an object's one file is the component; a tree's are
     // within it.
-    let (kind, hashes, placed, files) = if laid.kind == manifest::Kind::Tree {
-        let files = laid.files.iter().map(|file| Component {
-            hashes: sha256(&file.sha256),
-            ..Component::new(Kind::File, file.path.clone())
-        });
-        (Kind::Data, Vec::new(), Vec::new(), files.collect())
-    } else {
-        let hashes = laid.files.iter().flat_map(|file| sha256(&file.sha256));
-        let placed = laid
-            .files
-            .iter()
-            .map(|file| Property::new(PATH, file.path.clone()));
-        (
-            Kind::Application,
-            hashes.collect(),
-            placed.collect(),
-            Vec::new(),
-        )
-    };
+    let (kind, hashes, placed, files) =
+        if matches!(laid.kind, manifest::Kind::Tree | manifest::Kind::Firmware) {
+            let files = laid.files.iter().map(|file| Component {
+                hashes: sha256(&file.sha256),
+                ..Component::new(Kind::File, file.path.clone())
+            });
+            let kind = if laid.kind == manifest::Kind::Firmware {
+                Kind::Firmware
+            } else {
+                Kind::Data
+            };
+            (kind, Vec::new(), Vec::new(), files.collect())
+        } else {
+            let hashes = laid.files.iter().flat_map(|file| sha256(&file.sha256));
+            let placed = laid
+                .files
+                .iter()
+                .map(|file| Property::new(PATH, file.path.clone()));
+            (
+                Kind::Application,
+                hashes.collect(),
+                placed.collect(),
+                Vec::new(),
+            )
+        };
     let part = laid.part.map(|part| Property::new(PART, part));
     Component {
         reference: Some(reference.to_owned()),
-        supplier: Some(Entity::named("atomos")),
-        version: Some(record.atomos.to_owned()),
+        // The firmware's supplier is its project, which the bill names by
+        // the release: atomos only laid it.
+        supplier: (laid.kind != manifest::Kind::Firmware).then(|| Entity::named("atomos")),
+        version: Some(
+            laid.version
+                .clone()
+                .unwrap_or_else(|| record.atomos.to_owned()),
+        ),
         hashes,
         properties: committed(record)
             .into_iter()
