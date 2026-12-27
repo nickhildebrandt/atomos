@@ -2132,6 +2132,10 @@ const KEYGEN_EXPOSURE: u32 = 20;
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
     let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
     let analysed = |drop_ins: bool| {
@@ -2197,6 +2201,10 @@ const AGENT_EXPOSURE: u32 = 12;
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_host_key_agent_under_its_ceiling() {
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
@@ -2237,6 +2245,10 @@ const SEALING_EXPOSURE: u32 = 17;
 
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_units_of_the_sealed_host_key_under_their_ceiling() {
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     for (unit, file) in [

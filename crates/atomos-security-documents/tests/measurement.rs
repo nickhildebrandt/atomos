@@ -63,6 +63,10 @@ fn bill(packages: usize, programs: usize, crates: usize) -> String {
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when the reader of CycloneDX changes, in a release build"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn an_image_s_bill_is_read_within_its_budget() {
     // Requirement: reading the largest bill an image makes stays within a
     // measured budget (decision 0281, R2; measurement 0238). Technique:

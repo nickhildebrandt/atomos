@@ -597,6 +597,7 @@ pub(super) fn opened(port: &Path) -> Result<Option<std::fs::File>, String> {
 ///
 /// The socket cannot be made.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -766,6 +767,7 @@ pub(crate) fn serve_time(arguments: &[String]) -> ExitCode {
 /// requests handed on to `servers` once `now` set the world's clock: until
 /// every thread of its ended, a failure where one panicked.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -849,6 +851,7 @@ fn handing_on(
 /// one lost. One the world's clock could not be set for is left too, and
 /// said why: answered, it would carry a time no world keeps.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]

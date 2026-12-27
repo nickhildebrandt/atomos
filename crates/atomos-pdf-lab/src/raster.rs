@@ -3,7 +3,7 @@
 //! A page as an engine drew it: eight bits of red, green and blue a
 //! pixel, row by row from the top left, read from the PNG file the
 //! engine wrote by the one reader of PNG, the decode helper's decoder
-//! (`atomos-picture-loader`, ci/formats.tsv): its pixels as the file holds
+//! (`atomos-picture-loader`, ci/technologies.tsv): its pixels as the file holds
 //! them, neither colour-managed nor resized, within its bound of pixels
 //! (2^28; a page of A0 at 300 dots an inch is 9933 by 14043, 139 million,
 //! and a render the lab makes is at 96 dots an inch, a tenth of that).

@@ -73,6 +73,7 @@ const HEARD_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
 /// `attach-ppp <card>`: the steps, each said; a failure where the arguments
 /// are wrong or a step that every later one needs failed.
 #[expect(
+    clippy::disallowed_macros,
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
