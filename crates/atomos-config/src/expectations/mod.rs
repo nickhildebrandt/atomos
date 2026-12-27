@@ -1455,7 +1455,10 @@ pub struct LoggedBy {
     pub unit: String,
     /// A text the line holds.
     pub contains: Option<String>,
-    /// The identifier the line carries in its `MESSAGE_ID` field.
+    /// The identifier of the message the line is an instance of: by its
+    /// `MESSAGE_ID`, or, for a message of atomos's catalogue, by the name
+    /// a program of atomos's wrote at the head of its text
+    /// (`atomos_journal::identity`).
     pub message_id: Option<String>,
     /// The severity the line is at, or more severe.
     pub severity: Option<atomos_journal::Priority>,

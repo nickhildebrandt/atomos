@@ -41,6 +41,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::compositor::{self, IDENTIFIER};
 use super::desktop::SCREEN;
+use super::entries;
 use super::pooled::as_root;
 
 /// The compositor's bound on a ping's answer: `atomos_compositor::desktop`'s
@@ -120,16 +121,18 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
         .parse()
         .unwrap_or_else(|_| panic!("ada's id is no number: {uid}"));
     let slice = atomos_peer::unit::session_slice(uid);
-    let served = compositor::written_entries(&as_root(
-        port,
-        root,
-        // By its process, as the logout's readout reads it: the session
-        // logind opens for it is its scope's, not its unit's.
-        &compositor::query_where(
-            "-b _PID=$(systemctl show --property=MainPID --value atomos-desktop.service)",
-            &[&COMPOSITOR_SHELL_PART_SERVED],
+    let served = compositor::entries_of(
+        &as_root(
+            port,
+            root,
+            // By its process, as the logout's readout reads it: the session
+            // logind opens for it is its scope's, not its unit's.
+            &compositor::query_where(
+                "-b _PID=$(systemctl show --property=MainPID --value atomos-desktop.service)",
+            ),
         ),
-    ));
+        &[&COMPOSITOR_SHELL_PART_SERVED],
+    );
     let upheld = property(port, root, "atomos-desktop.service", "Upholds");
     println!("{READ} the session's unit upholds: {upheld}");
     // What the session holds beside its parts, for the parts' share of it.
@@ -812,7 +815,7 @@ pub(crate) fn the_bar_follows_a_setting_she_changes_in_her_first_session(
 /// once reached; the bar started anew over each. Oracle: the bar shows
 /// the clock `narrow`, her own setting's, never the weekday the foreign
 /// database holds; it says so in one entry of `shell-settings-not-own`,
-/// found by its identity (`MESSAGE_ID`, decision 0256), naming the place
+/// found by its identity (`atomos_journal::identity`, decision 0256), naming the place
 /// and the owner it found; and the place stands read-only in its mount
 /// table. Her own directory back, the bar reads hers again and says no
 /// entry of it.
@@ -826,7 +829,6 @@ fn settings_not_hers_are_not_read(
     let unit = unit("panel");
     let own = unit.trim_end_matches(".service");
     let place = format!("/run/{own}/config/dconf");
-    let not_hers = SHELL_SETTINGS_NOT_OWN.id();
     let uid: u32 = as_root(port, root, "id -u ada")
         .trim()
         .parse()
@@ -867,9 +869,8 @@ fn settings_not_hers_are_not_read(
             root,
             &format!(
                 "pid=$(systemctl show --property=MainPID --value {unit}); awk '$5 == \"{place}\" \
-                 {{print $6}}' /proc/$pid/mountinfo; journalctl --no-pager --quiet -o cat -u \
-                 {unit} MESSAGE_ID={not_hers} --since=@{}",
-                since.trim()
+                 {{print $6}}' /proc/$pid/mountinfo; {}",
+                entries::command(&format!("-u {unit} --since=@{}", since.trim()), &[])
             ),
         );
         println!(
@@ -881,17 +882,16 @@ fn settings_not_hers_are_not_read(
             width.abs_diff(narrow) <= CLOCK_SLACK,
             "the bar read the settings of {foreign}: {narrow} -> {width}"
         );
-        let mut lines = seen.lines();
         assert!(
-            lines
+            seen.lines()
                 .next()
                 .is_some_and(|options| options.split(',').any(|option| option == "ro")),
             "{place} is not read-only in the bar's namespace:\n{seen}"
         );
         // One entry, naming the place and whose it found it.
-        let said: Vec<&str> = lines.collect();
+        let said = entries::texts(&seen, &[&SHELL_SETTINGS_NOT_OWN]);
         assert!(
-            matches!(said[..], [entry] if entry.contains(&place)
+            matches!(&said[..], [entry] if entry.contains(&place)
                 && entry.contains(&format!("it is uid {owner}'s, not uid {uid}'s"))),
             "the bar did not say once whose settings it was handed:\n{seen}"
         );
@@ -909,18 +909,18 @@ fn settings_not_hers_are_not_read(
         None,
         "the bar over her own settings again",
     );
-    let said = as_root(
+    let written = as_root(
         port,
         root,
         &format!(
-            "journalctl --no-pager --quiet -o cat -u {unit} MESSAGE_ID={not_hers} \
-             --since=@{}; rm -r /root/foreign /var/tmp/other",
-            since.trim()
+            "{}; rm -r /root/foreign /var/tmp/other",
+            entries::command(&format!("-u {unit} --since=@{}", since.trim()), &[])
         ),
     );
+    let said = entries::texts(&written, &[&SHELL_SETTINGS_NOT_OWN]);
     assert!(
-        back.abs_diff(narrow) <= CLOCK_SLACK && said.trim().is_empty(),
-        "the bar over her own settings again: {narrow} -> {back}:\n{said}"
+        back.abs_diff(narrow) <= CLOCK_SLACK && said.is_empty(),
+        "the bar over her own settings again: {narrow} -> {back}:\n{said:?}"
     );
 }
 
@@ -966,24 +966,35 @@ fn entry_in_the_journal(
     (messages, words): (&[&Message], &str),
     within: Duration,
 ) -> f64 {
-    let matches: Vec<String> = messages
-        .iter()
-        .map(|message| format!("MESSAGE_ID={}", message.id()))
-        .collect();
-    said_in_the_journal_of(
+    let selected = format!("SYSLOG_IDENTIFIER={IDENTIFIER}");
+    let names: Vec<&str> = messages.iter().map(|message| message.name).collect();
+    followed(
         port,
         root,
         (
-            &format!("{} SYSLOG_IDENTIFIER={IDENTIFIER}", matches.join(" ")),
-            since,
+            &entries::command(&format!("-b --since=@{since:.6} --follow {selected}"), &[]),
+            within,
         ),
-        words,
-        within,
+        |line| {
+            let said = entries::Said::of_line(line)?;
+            let at = said.at()?;
+            (at >= since
+                && messages.iter().any(|message| said.is(message))
+                && said.text().contains(words))
+            .then_some(at)
+        },
     )
+    .unwrap_or_else(|last| {
+        panic!(
+            "{words:?} was not said within {within:?} from {since} in the entries of {names:?} \
+             of {selected:?}:\n{last}"
+        )
+    })
 }
 
 /// [`said_in_the_journal`] of the entries `selected` keeps -- journalctl's
-/// matches, `_SYSTEMD_USER_UNIT=<unit>` or `MESSAGE_ID=<id>` say; every
+/// matches, `_SYSTEMD_USER_UNIT=<unit>` say, never a `MESSAGE_ID`, which a
+/// stream's entry does not carry ([`entry_in_the_journal`]); every
 /// entry where it is empty: the journal followed over one login, each line
 /// read as journald writes it, and the follow ended by the machine's own
 /// `timeout` at `within` should the line not come.
@@ -994,15 +1005,41 @@ pub(crate) fn said_in_the_journal_of(
     words: &str,
     within: Duration,
 ) -> f64 {
+    followed(
+        port,
+        root,
+        (
+            &format!(
+                "journalctl --no-pager --quiet -b -o short-unix --since=@{since:.6} --follow \
+                 {selected}"
+            ),
+            within,
+        ),
+        |line| said_from(line, since, words),
+    )
+    .unwrap_or_else(|last| {
+        panic!(
+            "{words:?} was not said within {within:?} from {since} in the entries of \
+             {selected:?}:\n{last}"
+        )
+    })
+}
+
+/// What `finds` finds first among the lines of `command`, a journalctl that
+/// follows the journal, run by root over one login and ended by the
+/// machine's own `timeout` at `within` should the line not come; else the
+/// last lines it wrote.
+fn followed(
+    port: u16,
+    root: &Path,
+    (command, within): (&str, Duration),
+    mut finds: impl FnMut(&str) -> Option<f64>,
+) -> Result<f64, String> {
     let mut follow = super::login::ssh_as(
         "root",
         port,
         root,
-        &format!(
-            "timeout {} journalctl --no-pager --quiet -b -o short-unix --since=@{since:.6} \
-             --follow {selected}",
-            within.as_secs().max(1)
-        ),
+        &format!("timeout {} {command}", within.as_secs().max(1)),
     )
     .stdin(Stdio::null())
     .stdout(Stdio::piped())
@@ -1015,7 +1052,7 @@ pub(crate) fn said_in_the_journal_of(
         .lines()
         .map_while(Result::ok)
         .find_map(|line| {
-            let at = said_from(&line, since, words);
+            let at = finds(&line);
             if last.len() == 40 {
                 last.pop_front();
             }
@@ -1024,13 +1061,7 @@ pub(crate) fn said_in_the_journal_of(
         });
     let _killed = follow.kill();
     let _ = follow.wait();
-    found.unwrap_or_else(|| {
-        panic!(
-            "{words:?} was not said within {within:?} from {since} in the entries of \
-             {selected:?}:\n{}",
-            Vec::from(last).join("\n")
-        )
-    })
+    found.ok_or_else(|| Vec::from(last).join("\n"))
 }
 
 /// The wait of a part's unit before its `restart`-th restart in a
@@ -1252,20 +1283,24 @@ pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
     // The journal followed past the bound of the ping its showing sent the
     // new process, with the same margin: the entry is its silence, never
     // said while it answers.
-    let unanswered = as_root(
+    let written = as_root(
         port,
         root,
         &format!(
-            "timeout {} journalctl --no-pager --quiet -b -o cat --since=@{asked:.6} --follow \
-             MESSAGE_ID={} SYSLOG_IDENTIFIER={IDENTIFIER} 2>/dev/null | grep -c -F {unanswered_words:?} || true",
+            "timeout {} {} 2>/dev/null || true",
             within.as_secs(),
-            COMPOSITOR_SHELL_PART_ENDED.id()
+            entries::command(
+                &format!("-b --since=@{asked:.6} --follow SYSLOG_IDENTIFIER={IDENTIFIER}"),
+                &[]
+            )
         ),
     );
-    assert_eq!(
-        unanswered.trim(),
-        "0",
-        "the overview's new process did not answer the ping its showing sent"
+    let unanswered = entries::texts(&written, &[&COMPOSITOR_SHELL_PART_ENDED]);
+    assert!(
+        !unanswered
+            .iter()
+            .any(|text| text.contains(unanswered_words.as_str())),
+        "the overview's new process did not answer the ping its showing sent: {unanswered:?}"
     );
 }
 
@@ -1585,15 +1620,19 @@ pub(crate) fn the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
         &format!("Stopped {drawing}"),
         Timeout::Start.duration(),
     );
-    let let_go = as_root(
+    let written = as_root(
         port,
         root,
         &format!(
-            "journalctl -b -o cat --since=@{since:.6} -u {drawing} MESSAGE_ID={} | grep -cF \
-             '{LET_GO}' || true",
-            COMPOSITOR_RENDER_NODE_RELEASED.id()
+            "{} || true",
+            entries::command(&format!("-b --since=@{since:.6} -u {drawing}"), &[])
         ),
     );
+    let let_go = entries::texts(&written, &[&COMPOSITOR_RENDER_NODE_RELEASED])
+        .iter()
+        .filter(|text| text.contains(LET_GO))
+        .count()
+        .to_string();
     let screen = machine
         .screen()
         .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));

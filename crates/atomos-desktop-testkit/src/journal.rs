@@ -28,7 +28,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use atomos_journal::entry::Entry;
 use atomos_journal::message::Message;
-use atomos_journal::{Journal, Priority, Stream};
+use atomos_journal::{Journal, Priority, Stream, identity};
 use atomos_testkit::timeout::Timeout;
 use gtk::glib;
 
@@ -109,7 +109,8 @@ impl fmt::Display for Recorded {
 /// The entry a test waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sought<'a> {
-    /// An instance of the catalogue's message: its `MESSAGE_ID`.
+    /// An instance of the catalogue's message, as the journal's one judge
+    /// of an entry's identity finds it (`atomos_journal::identity`).
     Message(&'static Message),
     /// An entry whose field of this name holds this value whole: `MESSAGE`,
     /// `CODE_FILE`, a field of the program's own.
@@ -125,7 +126,14 @@ impl Sought<'_> {
     /// Whether `entry` is the entry sought.
     fn finds(&self, entry: &Recorded) -> bool {
         match *self {
-            Self::Message(message) => entry.field("MESSAGE_ID") == Some(message.id().as_str()),
+            Self::Message(message) => identity::is(
+                &identity::Read {
+                    id: entry.field("MESSAGE_ID"),
+                    identifier: entry.field("SYSLOG_IDENTIFIER"),
+                    text: entry.message(),
+                },
+                message,
+            ),
             Self::Field(name, value) => entry.field(name) == Some(value),
             Self::Failure(what) => entry
                 .message()

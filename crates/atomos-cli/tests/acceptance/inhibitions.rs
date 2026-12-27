@@ -35,6 +35,7 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{as_ada, as_ada_until, every_app_stopped, settled, the_session_s_apps_run};
+use super::entries;
 use super::pooled::as_root;
 
 /// The Text Editor's identifier: its name on the bus and at logind.
@@ -107,19 +108,11 @@ const MANAGER_SAID: &str =
     "journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT=atomos-session-manager.service";
 
 /// The texts of the session manager's entries of `message` this boot,
-/// found by its `MESSAGE_ID`, never by their prose (decision 0256).
+/// found by their identity ([`entries`]), never by their prose (decision
+/// 0256).
 fn manager_entries(port: u16, root: &Path, message: &Message) -> Vec<String> {
-    as_root(
-        port,
-        root,
-        &format!(
-            "journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT={MANAGER} MESSAGE_ID={}",
-            message.id()
-        ),
-    )
-    .lines()
-    .map(str::to_owned)
-    .collect()
+    let asked = entries::command(&format!("-b _SYSTEMD_UNIT={MANAGER}"), &[]);
+    entries::texts(&as_root(port, root, &asked), &[message])
 }
 
 /// Whether the texts of the session manager's entries of `message` this
@@ -139,10 +132,12 @@ fn manager_said(
         port,
         root,
         &format!(
-            "timeout {} journalctl -b -q --no-pager --lines=all --follow -o cat \
-             _SYSTEMD_UNIT={MANAGER} MESSAGE_ID={}",
+            "timeout {} {}",
             within.as_secs().max(1),
-            message.id()
+            entries::command(
+                &format!("-b --lines=all --follow _SYSTEMD_UNIT={MANAGER}"),
+                &[]
+            )
         ),
     )
     .stdin(Stdio::null())
@@ -155,8 +150,10 @@ fn manager_said(
     let held = std::io::BufReader::new(said)
         .lines()
         .map_while(Result::ok)
-        .any(|text| {
-            texts.push(text);
+        .filter_map(|line| entries::Said::of_line(&line))
+        .filter(|said| said.is(message))
+        .any(|said| {
+            texts.push(said.text().to_owned());
             done(&texts)
         });
     let _killed = follow.kill();
