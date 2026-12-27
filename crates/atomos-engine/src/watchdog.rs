@@ -672,9 +672,9 @@ mod tests {
         let sandbox = Helper(Mutex::new(Vec::new()));
         let ((), overran) = within(&bounds, (&Silent, &sandbox, &Unwaited), None, |progress| {
             progress.began(0);
-            progress.ended(0, Ended::Ran);
+            progress.ended(0, Ended::Done);
             progress.began(1);
-            progress.ended(1, Ended::Ran);
+            progress.ended(1, Ended::Done);
         });
         assert_eq!(overran, None);
     }
@@ -699,7 +699,7 @@ mod tests {
         let sandbox = Helper(Mutex::new(Vec::new()));
         let ((), _) = within(&bounds, (&heard, &sandbox, &Unwaited), None, |progress| {
             progress.began(0);
-            progress.ended(0, Ended::Ran);
+            progress.ended(0, Ended::Done);
         });
         assert_eq!(*heard.0.lock().unwrap(), [(0, true), (0, false)]);
     }
@@ -765,7 +765,7 @@ mod tests {
                           limit, which it says to no one"
             )]
             std::thread::sleep(Duration::from_millis(1500));
-            progress.ended(0, Ended::Ran);
+            progress.ended(0, Ended::Done);
         });
         assert_eq!(overran, None, "a minute and a second in all");
         assert!(started.elapsed() >= Duration::from_millis(1500));
@@ -847,7 +847,7 @@ mod tests {
         let sandbox = Helper(Mutex::new(Vec::new()));
         let ((), overran) = within(&[], (&heard, &sandbox, &Unwaited), None, |progress| {
             progress.began(0);
-            progress.ended(0, Ended::Ran);
+            progress.ended(0, Ended::Done);
         });
         assert_eq!(overran, None);
         assert_eq!(*heard.0.lock().unwrap(), [(0, true), (0, false)]);
@@ -1127,7 +1127,7 @@ mod tests {
                 .expect("looked at")
                 < began + Duration::from_secs(2)
             {}
-            progress.ended(0, Ended::Ran);
+            progress.ended(0, Ended::Done);
         });
         assert_eq!(overran, None);
         assert!(began.elapsed() >= Duration::from_secs(2));
@@ -1235,7 +1235,7 @@ mod tests {
                 progress.began(0);
                 let had = fetcher.have(&slow).map(|_| ());
                 let given_up = fetcher.have(&still).map(|_| ());
-                progress.ended(0, Ended::Ran);
+                progress.ended(0, Ended::Done);
                 (had, given_up)
             });
         assert_eq!(overran, None, "past its limit");
