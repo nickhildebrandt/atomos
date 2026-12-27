@@ -21,7 +21,8 @@
 //!   kind -- its class and the PAM service that opened it -- as the
 //!   session's leader alone or as any of its processes ([`Role`]).
 //! - [`Rule::SessionUnit`] judges a process of a system unit run directly
-//!   in its own user's session slice ([`unit::session_group`]): listed by
+//!   in its own user's session slice ([`unit::session_group`]) -- one of
+//!   its own, or the person's instance of a session service: listed by
 //!   that unit's own group, a system unit's group that delegates nothing
 //!   being root's, so that no process moves itself into it and only root
 //!   makes or changes a system unit. The user is the kernel's word, and
@@ -73,7 +74,7 @@ use std::path::Path;
 
 use crate::session::{self, Record};
 use crate::unit::{self, Group};
-use crate::{Refusal, Role, Roots, Rule, SessionKind, UserUnit};
+use crate::{Refusal, Role, Roots, Rule, SessionKind, SessionUnit, UserUnit};
 
 /// The groups below a person's slice read at most to find a process's
 /// session, slices and units together: far more than a desktop runs, and a
@@ -92,7 +93,7 @@ pub(crate) fn named(rules: &[Rule<'_>]) -> Result<(), Refusal> {
         .iter()
         .flat_map(|rule| match rule {
             Rule::PersonUnit(unit) => vec![unit.slice, unit.name],
-            Rule::SessionUnit(unit) => vec![*unit],
+            Rule::SessionUnit(SessionUnit::Own(unit)) => vec![*unit],
             _ => Vec::new(),
         })
         .find(|word| !one_component(word));
@@ -141,7 +142,7 @@ pub(crate) fn judge(
                 in_session(uid, number(&mut pid, &mut process)?, roots, kind, role)?
             }
             Rule::SessionUnit(unit) => {
-                in_session_unit(uid, number(&mut pid, &mut process)?, roots, unit)?
+                in_session_unit(uid, number(&mut pid, &mut process)?, roots, &unit)?
             }
             Rule::ActiveLocalSession => in_front(uid, number(&mut pid, &mut process)?, roots)?,
         };
@@ -303,12 +304,16 @@ fn in_person_unit(
 /// Whether process `pid` of user `uid` is of the system unit `unit`,
 /// directly in that user's session slice, as the unit's own group lists
 /// its processes: a unit that does not run has no group, and lists nobody.
-fn in_session_unit(uid: u32, pid: u32, roots: &Roots, unit: &str) -> Result<Answer, Refusal> {
-    let group = roots
-        .groups
-        .join(unit::session_group(uid, unit).trim_start_matches('/'));
-    Ok(Answer::by(listed_in(&group, uid, unit, pid)?, || {
-        format!("not in {unit} of user {uid}'s session slice")
+fn in_session_unit(
+    uid: u32,
+    pid: u32,
+    roots: &Roots,
+    unit: &SessionUnit<'_>,
+) -> Result<Answer, Refusal> {
+    let group = roots.groups.join(unit.group(uid).trim_start_matches('/'));
+    let name = unit.name();
+    Ok(Answer::by(listed_in(&group, uid, name, pid)?, || {
+        format!("not in {name} of user {uid}'s session slice")
     }))
 }
 
