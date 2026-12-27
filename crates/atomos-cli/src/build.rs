@@ -1976,6 +1976,22 @@ mod tests {
              mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
+        // The time service and Setup's program there, the pools' program
+        // not.
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let missing = atomos_testkit::programs::laid(
+            &at.path().join("programs"),
+            [
+                (
+                    atomos_programs::TIME.name,
+                    std::path::Path::new("/bin/true"),
+                ),
+                (
+                    atomos_programs::SETUP.name,
+                    std::path::Path::new("/bin/true"),
+                ),
+            ],
+        );
         let asked = crate::program::Where {
             programs: Directory::named(&missing),
             ..crate::program::Where::default()
