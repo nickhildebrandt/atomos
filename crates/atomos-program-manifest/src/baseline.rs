@@ -67,3 +67,19 @@ pub const BASELINE: &[(&str, &str)] = &[
     // reach every device there is.
     ("DevicePolicy", "closed"),
 ];
+
+/// Why a program that opens files beneath a directory with `openat2(2)`
+/// cannot run under `RestrictSUIDSGID=`, said in every unit that leaves it
+/// out for that -- a system unit's ([`crate::Walls::decided`]) and a unit
+/// of a person's service manager alike: systemd's seccomp rule for the
+/// directive cannot read the flags `openat2` holds in a struct, so it
+/// answers the call `ENOSYS` as a whole (systemd.exec(5); systemd's
+/// `seccomp_restrict_sxid`), and the program has no other way to open
+/// beneath a directory through no link (decisions 0114 and 0205). Measured
+/// on atomos-build2, 2026-12-25: `openat2` with `RESOLVE_BENEATH` ran under
+/// `NoNewPrivileges=yes` and answered `ENOSYS` once `RestrictSUIDSGID=yes`
+/// was added. Each unit says beside it why the lift costs it nothing.
+pub const OPENS_BENEATH: &str = "it opens files beneath a directory with openat2(2), which the \
+                                 seccomp rule of RestrictSUIDSGID= answers ENOSYS as a whole, \
+                                 as it cannot read the flags openat2 holds in a struct \
+                                 (systemd.exec(5))";
