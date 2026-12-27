@@ -2,7 +2,7 @@
 
 //! The shell's two interfaces of atomos's own, which a provider serves at
 //! its application's object path (decision 0262):
-//! `de.ts13.atomos.Shell.LiveItems1` and `de.ts13.atomos.Shell.DateMenu1`.
+//! `de.ts13.atomos.DesktopShell.LiveItems1` and `de.ts13.atomos.DesktopShell.DateMenu1`.
 //! Both have one shape, the Clocks' alarm service's (decision 0138):
 //!
 //! - `GetItems` answers every item, `aa{sv}`;
@@ -26,7 +26,7 @@ pub const ITEMS_CHANGED: &str = "ItemsChanged";
 pub const LIVE_ITEMS_XML: &str = concat!(
     r#"<node>
   <interface name=""#,
-    atomos_namespace::reverse_domain!("Shell", "LiveItems1"),
+    atomos_namespace::reverse_domain!("DesktopShell", "LiveItems1"),
     r#"">
     <method name="GetItems">
       <arg name="items" type="aa{sv}" direction="out"/>
@@ -42,7 +42,7 @@ pub const LIVE_ITEMS_XML: &str = concat!(
 pub const DATE_MENU_XML: &str = concat!(
     r#"<node>
   <interface name=""#,
-    atomos_namespace::reverse_domain!("Shell", "DateMenu1"),
+    atomos_namespace::reverse_domain!("DesktopShell", "DateMenu1"),
     r#"">
     <method name="GetItems">
       <arg name="items" type="aa{sv}" direction="out"/>
@@ -57,9 +57,9 @@ pub const DATE_MENU_XML: &str = concat!(
 /// One of the two interfaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Interface {
-    /// `de.ts13.atomos.Shell.LiveItems1`.
+    /// `de.ts13.atomos.DesktopShell.LiveItems1`.
     LiveItems,
-    /// `de.ts13.atomos.Shell.DateMenu1`.
+    /// `de.ts13.atomos.DesktopShell.DateMenu1`.
     DateMenu,
 }
 

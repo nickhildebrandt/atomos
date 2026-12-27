@@ -76,7 +76,7 @@ as it ports no code:
 
 | Upstream | Content | Rust target | Notes |
 |---|---|---|---|
-| `libgvc` (`gvc-mixer-control.c`) and libpulse's `pulsecore/tagstruct.c`, `protocol-native.c` | the `PulseAudio` native protocol: packets, the tagstruct, sinks, sources, defaults, volumes | the crate | second slice; atomos's own client (decision 0241), version 35, no shared memory; the shell's volume its second user |
+| `libgvc` (`gvc-mixer-control.c`) and libpulse's `pulsecore/tagstruct.c`, `protocol-native.c` | the `PulseAudio` native protocol: packets, the tagstruct, sinks, sources, defaults, volumes | the crate | second slice; atomos's own client (decision 0241), version 35, no shared memory; the desktop shell's volume its second user |
 
 Program crate `atomos-system-settings`:
 

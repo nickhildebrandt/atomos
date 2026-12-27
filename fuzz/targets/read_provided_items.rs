@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What any provider on the session bus sends the atomos Desktop's shell:
+//! What any provider on the session bus sends the desktop shell:
 //! a list of live items or date-menu entries (decision 0262), read by
 //! `atomos-shell-model`'s `provided::read`, and a search result's
 //! description by `provided::Meta::read` (§7: every parser boundary;

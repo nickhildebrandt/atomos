@@ -21,6 +21,12 @@ window thumbnails to be handed from the compositor to the shell.
 
 ## Decision
 
+> **Amended 2026-12-27** (roadmap M22.262, block desktopshell): the
+> component this record calls "the shell" is the desktop shell, its word
+> in every current text, its name `de.ts13.atomos.DesktopShell` and its
+> protocol with the compositor `atomos_desktop_shell_v1`, so that "the
+> atomos Shell" names the adopted fish alone (D-20261223-0426).
+
 1. **The compositor draws the overview's windows and the workspaces' strip
    itself** (`atomos-compositor::desktop::{overview, expose}`): no window's
    pixels leave the compositor, and there is no readback or copy.

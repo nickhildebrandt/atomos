@@ -41,10 +41,10 @@ fn pinned() -> Pins {
                 .into(),
             },
             Pinned {
-                module: "atomos_shell_v1".to_owned(),
+                module: "atomos_desktop_shell_v1".to_owned(),
                 sides: vec![Side::Client],
                 upstream: None,
-                path: "atomos-shell-v1.xml".to_owned(),
+                path: "atomos-desktop-shell-v1.xml".to_owned(),
                 sha256: SHA.to_owned(),
                 version: None,
                 interfaces: BTreeMap::new(),
@@ -77,7 +77,7 @@ fn pins_are_read_as_they_are_written() {
     );
     assert_eq!(pins::read(&text, FILE).expect("read"), pins);
     assert_eq!(pins.protocols[0].file(), "xdg-shell.xml");
-    assert_eq!(pins.protocols[1].file(), "atomos-shell-v1.xml");
+    assert_eq!(pins.protocols[1].file(), "atomos-desktop-shell-v1.xml");
     assert_eq!(
         pins.releases[0].keys(),
         Path::new("protocols/keys/wayland-protocols.pgp")
