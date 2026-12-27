@@ -1,0 +1,9 @@
+flush ruleset
+
+table inet t {
+	set s {
+		type ifname
+		flags interval
+		elements = { "veth*" }
+	}
+}
