@@ -259,14 +259,21 @@ fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_conso
     assert!(!unit.contains("journal+console"), "{unit}");
 }
 
+/// Verifies: REQ-IMAGE-349. Technique: partition. Oracle: specification.
 #[test]
-fn the_pcr_barrier_is_laid_only_for_a_step_that_installs_the_tpm_stack() {
+fn the_pcr_barrier_is_laid_only_for_a_step_that_uses_the_tpm_stack() {
     // Decision 0065's barrier measures only where systemd reaches the TPM:
     // a step whose units open a sealed secret takes the stack and the
-    // barrier as one, and the barrier is refused a step that installs no
-    // stack -- one library short is as good as none.
+    // barrier as one, and the barrier is refused a step that does not use
+    // the stack -- one need short is as good as none (no need, one of the
+    // two, both) -- and, while Debian's packages lay the image, a step
+    // that needs the whole stack but does not install what meets it, which
+    // no need resolves to (the review's first finding): a package short is
+    // as good as none.
     use atomos_modulekit::step::Step;
-    use atomos_modules::systemd::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
+    use atomos_modules::systemd::{
+        TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, tpm_stack, using_the_tpm,
+    };
     let step = || {
         Step::new(
             atomos_modules::ssh::ID,
@@ -275,15 +282,29 @@ fn the_pcr_barrier_is_laid_only_for_a_step_that_installs_the_tpm_stack() {
         )
     };
     let drop_in = "/etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf";
-    for short in [step(), step().installs(TPM_STACK.iter().skip(1).copied())] {
+    let [feature, device] = tpm_stack();
+    let all_but_the_last = TPM_STACK[..TPM_STACK.len() - 1].iter().copied();
+    for (short, missing) in [
+        (step(), feature.text()),
+        (step().using([feature.clone()]), device.text()),
+        (step().using([device.clone()]), feature.text()),
+        (
+            step().using(tpm_stack()),
+            format!("Debian's package {}", TPM_STACK[0]),
+        ),
+        (
+            step().using(tpm_stack()).installs(all_but_the_last),
+            format!("Debian's package {}", TPM_STACK[TPM_STACK.len() - 1]),
+        ),
+    ] {
         let mut rootfs = common::image();
         let refused = hold_the_pcr_barrier(&mut rootfs, &short).expect_err("refused");
         let said = atomos_error::said(&refused);
-        assert!(said.contains("libtss2-esys-3.0.2-0t64"), "{said}");
+        assert!(said.contains(&missing), "{said}");
         assert!(!rootfs.exists(drop_in));
     }
     let mut rootfs = common::image();
-    hold_the_pcr_barrier(&mut rootfs, &step().installs(TPM_STACK.iter().copied())).expect("laid");
+    hold_the_pcr_barrier(&mut rootfs, &using_the_tpm(step())).expect("laid");
     let Some(Content::File(laid)) = rootfs.entry(drop_in).map(|entry| entry.content.clone()) else {
         panic!("the drop-in");
     };
