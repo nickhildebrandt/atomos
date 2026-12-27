@@ -33,12 +33,12 @@ pub mod rerun;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use atomos_conformance::Day;
 use atomos_conformance::lists::identity::{Target, TestIdentity};
 use atomos_conformance::quarantine::{self, Admitted, Entry, Standing};
+use atomos_syscall_process::supervision::Stop;
 
 use self::log::{Came, Read};
 use crate::process::Program;
@@ -373,7 +373,7 @@ pub struct Judging<'a> {
     /// The day of the run, UTC.
     pub today: Day,
     /// What asks the repetitions to end.
-    pub stop: Arc<AtomicBool>,
+    pub stop: Arc<Stop>,
     /// When the judging's share of the job's deadline ([`JUDGING_SHARE`])
     /// is spent: no repetition runs past it.
     pub until: Instant,
@@ -757,13 +757,13 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
     use std::time::Instant;
 
     use atomos_conformance::lists::debt::Debt;
     use atomos_conformance::lists::identity::{Target, TestIdentity};
     use atomos_conformance::quarantine::{Admitted, Captured, Entry, admit, signature};
     use atomos_conformance::{Day, Tree};
+    use atomos_syscall_process::supervision::Stop;
 
     use super::{
         Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said, Verdict,
@@ -867,7 +867,7 @@ mod tests {
             run: root,
             root,
             today: day(today),
-            stop: Arc::new(AtomicBool::new(false)),
+            stop: Arc::new(Stop::new()),
             // The share a test's programs start and run through within.
             until: Instant::now() + atomos_testkit::timeout::Timeout::Start.duration(),
             entries: Vec::new(),

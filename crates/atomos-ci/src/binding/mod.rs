@@ -48,9 +48,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_output::Output;
+use atomos_syscall_process::supervision::Said;
 
 use crate::base;
-use crate::process::{Program, Said};
+use crate::process::Program;
 use crate::repository;
 use crate::run::Outcome;
 

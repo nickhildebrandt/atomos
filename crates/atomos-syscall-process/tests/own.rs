@@ -43,7 +43,12 @@ fn main() {
         namespaced();
         return;
     }
+    if std::env::var_os(ROLE).is_some_and(|role| role == "waiter") {
+        waiter();
+        return;
+    }
     a_noted_signal_is_kept_rather_than_ending_the_process();
+    a_noted_signal_ends_a_wait_for_a_program_and_its_group();
     the_mask_is_set_and_the_one_before_handed_back();
     the_signal_a_parent_s_end_sends_is_set_and_taken_away();
     every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now();
@@ -342,6 +347,95 @@ fn a_noted_signal_is_kept_rather_than_ending_the_process() {
     assert_eq!(process::times_noted(), 3);
     // One no handler may catch is refused.
     assert_eq!(note_signals(&[Signal::KILL]), Err(Errno::INVAL));
+}
+
+/// The shell a claim of the runner's starts, given only a path.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the runner's own claims start the programs they hold it to (decision 0200, roadmap M0.294)"
+)]
+fn shell(script: &str) -> atomos_syscall_process::supervision::Program {
+    use atomos_syscall_process::supervision::{Environment, Program};
+    Program::new("/bin/sh", Environment::only([("PATH", "/usr/bin:/bin")])).args(["-c", script])
+}
+
+/// The role of a waiter: `SIGTERM` noted, a program followed on a thread of
+/// its own while this process's first thread waits for that one -- so that
+/// the kernel hands the signal the program sends to the first thread
+/// (signal(7): a process's signal goes to any thread that does not block
+/// it, its first one where that one does not), and only the noted signals'
+/// descriptor can end the wait. The program says it runs; once the wait
+/// has heard that, it is told to go on, and sends its parent -- this
+/// process -- `SIGTERM`. Says how the wait ended.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn waiter() {
+    use std::io::Write as _;
+
+    use atomos_syscall_process::supervision::{Deadline, Error, Streams};
+    note_signals(&[Signal::TERM]).expect("noted");
+    let waited = std::thread::spawn(|| {
+        let mut started = shell("echo running; read go; kill -TERM \"$PPID\"; exec sleep 60")
+            .input_kept()
+            .start(Streams::Piped, |_| {})
+            .expect("started");
+        let mut input = started.take_input();
+        let mut answer = |said: &[u8]| {
+            if said == b"running\n"
+                && let Some(mut input) = input.take()
+            {
+                input.write_all(b"go\n").expect("told to go on");
+            }
+        };
+        started.output_answered(&mut Deadline::within(WITHIN), None, &mut answer)
+    })
+    .join()
+    .expect("the wait's thread");
+    match waited {
+        Err(Error::Interrupted { signal, .. }) => println!("interrupted {signal}"),
+        other => println!("{other:?}"),
+    }
+}
+
+/// Verifies: REQ-CI-359. Technique: state-transition. Oracle: specification.
+/// A signal this process noted ends a wait for a program at once, and the
+/// program's group with it, whichever thread the kernel gave the signal to
+/// (decision 0200). Inputs: a signal noted before the wait, after
+/// [`a_noted_signal_is_kept_rather_than_ending_the_process`] noted one; one
+/// that comes during the wait, to another thread, in a waiter of its own.
+/// Decided by: the wait's verdict, within a bound far short of the
+/// program's.
+fn a_noted_signal_ends_a_wait_for_a_program_and_its_group() {
+    use atomos_syscall_process::supervision::{Bound, Error};
+    let began = std::time::Instant::now();
+    match shell("exec sleep 60").output(Bound::Within(WITHIN), None) {
+        Err(Error::Interrupted { signal, .. }) => assert_eq!(signal, Signal::TERM.as_raw()),
+        other => panic!("not ended by the noted signal: {other:?}"),
+    }
+    assert!(began.elapsed() < WITHIN);
+
+    let began = std::time::Instant::now();
+    let mut waiter = atomos_testkit::run::command(std::env::current_exe().expect("this program"))
+        .env(ROLE, "waiter")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("started");
+    let mut output = waiter.stdout.take().expect("its output");
+    let (said, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = output.read_to_string(&mut text);
+        let _ = said.send(text);
+    });
+    assert_eq!(
+        heard.recv_timeout(WITHIN).as_deref(),
+        Ok(format!("interrupted {}\n", Signal::TERM.as_raw()).as_str()),
+        "the waiter's wait did not end by the signal, or never ended"
+    );
+    assert!(waiter.wait().expect("reaped").success());
+    assert!(began.elapsed() < WITHIN);
 }
 
 fn the_mask_is_set_and_the_one_before_handed_back() {

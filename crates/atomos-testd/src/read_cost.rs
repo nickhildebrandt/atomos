@@ -601,7 +601,7 @@ fn started(program: &[String], round: u32, machine: &Machine) -> Result<String, 
     // A program the image does not have is said so, and the rest is
     // measured: one wrong name does not cost a boot its other answers.
     let ended = match ended {
-        Ok(Some(status)) => status
+        Ok(Some(exit)) => std::process::ExitStatus::from(exit)
             .code()
             .map_or_else(|| "signalled".to_owned(), |code| code.to_string()),
         Ok(None) => "timed-out".to_owned(),
@@ -669,14 +669,21 @@ fn service_started(unit: &str, round: u32, machine: &Machine) -> Result<String, 
 }
 
 /// `argv` run to its end, `patience` at most, and timed from its start to
-/// its end as [`crate::answer::Running::waited`] tells it, to within a
-/// tenth of a millisecond: how it ended -- none where it had not, and it
-/// is killed -- how long that took, and what it said on its standard
+/// its end as [`crate::answer::Running::waited`] tells it, its end heard on
+/// its pidfd: how it ended -- none where it had not, and it is ended (TERM,
+/// then KILL a grace later) -- how long that took, and what it said on its standard
 /// error, read as it ran so that no pipe it writes fills.
 fn timed(
     argv: &[&str],
     patience: Duration,
-) -> Result<(Option<std::process::ExitStatus>, Duration, String), String> {
+) -> Result<
+    (
+        Option<atomos_syscall_process::supervision::Exit>,
+        Duration,
+        String,
+    ),
+    String,
+> {
     use std::io::Read as _;
 
     let began = Instant::now();

@@ -1831,7 +1831,9 @@ fn a_step_past_its_deadline_is_ended_and_fails_the_setup() {
             },
             &output
         ),
-        Err(Error::Program(crate::process::Error::Start { .. }))
+        Err(Error::Program(
+            atomos_syscall_process::supervision::Error::Start { .. }
+        ))
     ));
 }
 

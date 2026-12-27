@@ -105,7 +105,7 @@ pub enum Error {
     Unplaced(#[from] crate::admission::Unplaced),
     /// cargo could not be run to its end.
     #[error("cargo could not build the budgets' test programs")]
-    Cargo(#[source] crate::process::Error),
+    Cargo(#[source] atomos_syscall_process::supervision::Error),
     /// cargo ran, and the programs did not build.
     #[error("the budgets' test programs did not build (exit {0})")]
     Unbuilt(i32),
@@ -144,7 +144,11 @@ pub fn read(text: &str) -> Result<Vec<Tested>, Error> {
 /// How a program's run of one test came out, by what it said: `None` where
 /// it passed the test, having run it; otherwise why it failed.
 #[must_use]
-pub fn judged(row: &Tested, exit: crate::process::Exit, output: &str) -> Option<String> {
+pub fn judged(
+    row: &Tested,
+    exit: atomos_syscall_process::supervision::Exit,
+    output: &str,
+) -> Option<String> {
     let summary = output
         .lines()
         .find(|line| line.starts_with("test result: "))
@@ -443,6 +447,7 @@ mod tests {
     use std::path::Path;
     use std::time::Instant;
 
+    use atomos_syscall_process::supervision::Exit;
     use atomos_testkit::timeout::Timeout;
 
     use super::quiet::{self, Window};
@@ -451,7 +456,7 @@ mod tests {
     use crate::flakes::Built;
     use crate::flakes::rounds::Unit;
     use crate::model::Tier;
-    use crate::process::{Exit, Program};
+    use crate::process::Program;
     use crate::run::Outcome;
     use crate::task::Within;
 

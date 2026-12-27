@@ -2447,7 +2447,7 @@ fn a_signal_in_the_sweep_or_the_hold_ends_the_run_at_once() {
         // not after the minute a sweep waits for a build, nor the twelve a
         // run waits for a sweep.
         assert!(
-            asked.elapsed() < atomos_ci::process::GRACE,
+            asked.elapsed() < atomos_syscall_process::supervision::GRACE,
             "{held}: {:?}",
             asked.elapsed()
         );
