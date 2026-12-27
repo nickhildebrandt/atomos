@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use atomos_compositor::capture::{self, Asked, Delivery};
 use atomos_compositor::compose::{Check, Composer, Target};
 use atomos_compositor::desktop::Desktop;
+use atomos_compositor::desktop::cast::Cast;
 use atomos_compositor::frame_clock::{State, extrapolate_next_interval_boundary};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
@@ -1098,6 +1099,13 @@ fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>
         ),
         Err(capture::Error::Away)
     ));
+    // Nor a cast of it (decision 0219, amended 2026-12-27).
+    let output = session.desktop().output_names()[0].clone();
+    assert!(matches!(
+        session.start_cast(Cast::Output(output), false, None, now),
+        Err(capture::Error::Away)
+    ));
+    assert_eq!(session.desktop().casts().count(), 0);
     stand_in.say(Say::Active(true, true));
     assert_eq!(
         said_by_logind(&mut session),

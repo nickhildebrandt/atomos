@@ -45,6 +45,9 @@
 //! And a run of the acceptance tests [`measured`] for coverage, each
 //! machine's programs counting onto a share of its own.
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
+//! And PipeWire's own daemon on a runtime directory of the test's own, and
+//! a consumer of a video stream of its graph that a producer's frames reach
+//! through the daemon: [`pipewire`]'s daemon and viewer.
 //! And whether a run compares with its golden files or blesses them, the
 //! one reading of `ATOMOS_BLESS`: [`golden`].
 //! And a software [`tpm`] a test asks as a program asks the machine's,
@@ -135,6 +138,7 @@ pub mod oracle;
 pub mod own_time;
 pub mod pairwise;
 pub mod peers;
+pub mod pipewire;
 mod polled;
 pub mod prefaced;
 pub mod processes;

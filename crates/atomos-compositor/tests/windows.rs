@@ -28,11 +28,11 @@ use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_server::Resource as _;
 
 use common::clock::Stepped;
-use common::desktop::{active, held, server_id, settled};
+use common::desktop::{active, held, server_id, settled, states_of_last};
 use common::returns::{
     DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
 };
-use common::world::{HEIGHT, Told, WIDTH, Window, World, background, states_of};
+use common::world::{HEIGHT, WIDTH, Window, World, background, states_of};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -418,14 +418,6 @@ const ACTIVATED: u32 = 4;
 
 /// `xdg_toplevel.state.suspended`.
 const SUSPENDED: u32 = 9;
-
-/// The states of the last toplevel configure `told` was told, activated
-/// among them.
-fn states_of_last(told: &Told) -> Vec<u32> {
-    told.toplevel
-        .last()
-        .map_or_else(Vec::new, |(_, _, states)| states_of(states))
-}
 
 /// A frame the window asked for as its three seconds ran out -- read, but
 /// no frame passed since -- is answered with the suspension too: its

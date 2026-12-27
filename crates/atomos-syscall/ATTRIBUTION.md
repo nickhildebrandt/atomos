@@ -208,6 +208,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/fs/handle.rs` -- rustix has no `name_to_handle_at(2)`
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
+- own -> `src/mapping.rs` -- memory shared with another process, mapped once and read and written in bounds and by atomic words, laid over atomos-syscall-process's one `mmap` (SC-20)
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg` or `sendmmsg` with control data (decision 0125)
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`

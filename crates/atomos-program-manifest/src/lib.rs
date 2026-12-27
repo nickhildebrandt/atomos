@@ -58,7 +58,7 @@ pub use lifecycle::{
 pub use paths::{DevSeen, Directories, GroupAccess, Shown};
 pub use resources::Limits;
 pub use session::{
-    MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
+    MESA_ENVIRONMENT, PersonSockets, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
     Screen, Session, UNKILLED, console_held,
 };
 pub use walls::{
@@ -213,8 +213,9 @@ pub struct ProgramManifest {
     /// puts something on its screen.
     pub session: Option<Session>,
     /// The person's own bus, for a program of the person's session that
-    /// serves on it or calls over it: `None` for one that speaks to none.
-    pub person_bus: Option<PersonBus>,
+    /// serves on it or calls over it, and their PipeWire where it streams
+    /// to it: `None` for one that speaks to neither.
+    pub person_sockets: Option<PersonSockets>,
     /// The virtual console it holds as the controlling terminal of a session
     /// of its own, by number, given it by systemd on its standard input: for
     /// the holder of a compositor's session's console alone
@@ -349,7 +350,7 @@ impl ProgramManifest {
             leaves_nothing: None,
             groups: Vec::new(),
             session: None,
-            person_bus: None,
+            person_sockets: None,
             console: None,
             working_directory: None,
             environment: BTreeMap::new(),

@@ -119,13 +119,15 @@ impl<S: Screen> Session<S> {
         let renderer = self.screen.renderer();
         // The read backs are the renderer's own: finished refuses no other.
         let finished = self.readbacks.finished(renderer).unwrap_or_default();
-        let read: Vec<_> = finished
-            .into_iter()
-            .filter_map(|(ticket, pixels)| {
-                let pending = self.capturing.remove(&ticket)?;
-                Some((ticket, pending, pixels))
-            })
-            .collect();
+        let mut read = Vec::new();
+        for (ticket, pixels) in finished {
+            if let Some(pending) = self.capturing.remove(&ticket) {
+                read.push((ticket, pending, pixels));
+            } else {
+                // A cast's picture, or one whose cast ended.
+                self.cast_read_back(ticket, pixels);
+            }
+        }
         let locks = self.desktop.locks();
         for (ticket, pending, pixels) in read {
             let Pending {

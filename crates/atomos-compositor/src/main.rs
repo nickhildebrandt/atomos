@@ -549,7 +549,11 @@ fn serve<S: session::Screen + 'static>(
     if matches!(&profile, Profile::Greeter { .. }) {
         say(Priority::Info, NO_INTERFACE_FOR_A_GREETER);
     } else {
-        serve_interfaces(&event_loop.handle(), bus.clone())?;
+        serve_interfaces(
+            &event_loop.handle(),
+            bus.clone(),
+            locations.runtime_directory.clone(),
+        )?;
     }
     say(Priority::Info, &session.machine().said());
     // Said at once: what starts the compositor waits for this line, or for
@@ -731,12 +735,15 @@ struct NotHers {
 }
 
 /// Serves the privileged interfaces on the session's bus at `address`, in
-/// the loop of `handle`, once a thread of their own opened them. Without a
-/// bus -- a headless run outside a session -- the compositor runs without
+/// the loop of `handle`, once a thread of their own opened them, the screen
+/// casts streamed to the person's PipeWire, whose socket the unit binds
+/// into its runtime directory `runtime`, beside the bus's. Without a bus
+/// -- a headless run outside a session -- the compositor runs without
 /// them, and says so.
 fn serve_interfaces<S: session::Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
     address: Option<String>,
+    runtime: PathBuf,
 ) -> Result<(), Error> {
     let Some(address) = address else {
         say(
@@ -745,7 +752,7 @@ fn serve_interfaces<S: session::Screen + 'static>(
         );
         return Ok(());
     };
-    interfaces::start(handle, address, Callers::machine(), say)?;
+    interfaces::start(handle, address, Callers::machine(), Some(runtime), say)?;
     Ok(())
 }
 

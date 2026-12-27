@@ -189,15 +189,40 @@ fn spanned(left: i64, top: i64, right: i64, bottom: i64) -> Rect {
     }
 }
 
+/// The mark every output shows while a screen cast runs (rulebook R22.37:
+/// every capture shows its indicator): a square of [`CAST_MARK`] logical
+/// pixels of libadwaita's red, [`CAST_MARK`] from the output's top right
+/// corner, above every window, as no program can draw over it.
+pub const CAST_MARK: i32 = 8;
+
+/// The colour of the mark a screen cast shows.
+pub const CAST_MARK_COLOUR: Colour = Colour::opaque(atomos_palette::CASTING);
+
 /// The elements of `desktop` on `view`, bottom to top: its windows, a
-/// capture's flash over them where one shows, the pointer where the view's
-/// head's cursor plane does not show it, and the handover frame over all
-/// of it where it covers anything.
+/// capture's flash over them where one shows, the mark of a screen cast
+/// while one runs, the pointer where the view's head's cursor plane does
+/// not show it, and the handover frame over all of it where it covers
+/// anything.
 #[must_use]
 pub fn elements<'a>(desktop: &'a Desktop, view: &View) -> Vec<Element<'a>> {
     let mut elements = windows(desktop, view);
     if let Some((flashed, colour)) = desktop.flash() {
         elements.push(fill(view.region(flashed), colour, Rect::of(view.size)));
+    }
+    if desktop.casts().next().is_some() {
+        let area = view.area();
+        let mark = Rectangle::new(
+            Point::new(
+                area.location.x + area.size.width - 2 * CAST_MARK,
+                area.location.y + CAST_MARK,
+            ),
+            atomos_wayland::geometry::Size::new(CAST_MARK, CAST_MARK),
+        );
+        elements.push(fill(
+            view.region(mark),
+            CAST_MARK_COLOUR,
+            Rect::of(view.size),
+        ));
     }
     if !desktop.is_cursor_on_plane_of(view.origin) {
         elements.extend(cursor(desktop, view));

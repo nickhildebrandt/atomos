@@ -35,7 +35,7 @@ impl Walls<'_> {
         if let Some(session) = &self.program.session {
             lines.extend(session.confined());
         }
-        if let Some(bus) = &self.program.person_bus {
+        if let Some(bus) = &self.program.person_sockets {
             lines.push(bus.binding());
         }
         if let Some(console) = self.program.console {

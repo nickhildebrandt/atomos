@@ -56,6 +56,7 @@
 
 mod activation;
 mod bar;
+pub mod cast;
 mod chrome;
 mod expose;
 mod focus;
@@ -440,6 +441,8 @@ pub struct Desktop {
     /// What a person sees, as the last frame of the primary output found
     /// it ([`occlusion`]).
     occlusion: occlusion::Occlusion,
+    /// The screen casts, and what they show ([`cast`]).
+    casts: cast::Casts,
     /// Where the pointer's image shows, and whether it moved since the
     /// session last put it there.
     placing: pointer::Placing,
@@ -706,6 +709,7 @@ impl Desktop {
             changed: Changed::Places,
             followed: 0,
             occlusion: occlusion::Occlusion::default(),
+            casts: cast::Casts::default(),
             placing: pointer::Placing::default(),
             pictures_gone: 0,
             rows: Vec::new(),
@@ -1236,12 +1240,7 @@ impl Desktop {
     /// icon, and the pointer's image where a client set it -- of
     /// [`Self::placed`], every surface the next frame shows.
     fn surfaces_of(&self, placed: Vec<Placed>) -> Vec<ObjectId> {
-        placed
-            .into_iter()
-            .filter_map(|placed| match placed {
-                Placed::Surface { root, .. } => Some(root),
-                Placed::Fill { .. } | Placed::Shade { .. } | Placed::Close { .. } => None,
-            })
+        roots(placed)
             .chain(self.drag_icon().map(|(icon, _)| icon))
             .chain(self.pointer.cursor_surface())
             .flat_map(|surface| surface_tree(&surface))
@@ -1297,6 +1296,15 @@ impl Desktop {
             Changed::Nothing => {}
         }
         self.changed = Changed::Nothing;
+    }
+
+    /// Reads every buffer committed since the last frame, as
+    /// [`Desktop::upload`] does, for a cast's picture: what changed is left
+    /// for the screen's next frame, which still draws it.
+    pub fn upload_kept(&mut self, renderer: &mut Renderer) {
+        let changed = self.changed;
+        self.upload(renderer);
+        self.changed = changed;
     }
 
     /// Reads the pointer's image alone, as [`Desktop::upload`] reads it --
@@ -2772,6 +2780,15 @@ delegate_single_pixel_buffer!(Desktop);
 delegate_alpha_modifier!(Desktop);
 delegate_motion!(Desktop);
 atomos_wayland::delegate_shell!(Desktop);
+
+/// The root surfaces of `placed`, bottom to top: what of it is a surface's
+/// tree.
+fn roots(placed: Vec<Placed>) -> impl Iterator<Item = WlSurface> {
+    placed.into_iter().filter_map(|placed| match placed {
+        Placed::Surface { root, .. } => Some(root),
+        Placed::Fill { .. } | Placed::Shade { .. } | Placed::Close { .. } => None,
+    })
+}
 
 #[cfg(test)]
 mod tests {

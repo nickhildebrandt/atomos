@@ -14,7 +14,7 @@ mod common;
 
 use std::sync::mpsc;
 
-use atomos_compositor::capture::{self, Asked, Delivery, Taken};
+use atomos_compositor::capture::{self, Asked, Delivery, Shown, Taken};
 use atomos_compositor::desktop::{ANIMATION_US, Drawn};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::paint;
@@ -274,7 +274,12 @@ fn a_trusted_window_s_close_button_in_the_overview_is_left_out_with_it() {
     };
     world.until_session(settled, "the overview open");
     let seen = paint::windows(world.session.desktop(), &SCREEN).len();
-    let before = drawn_by(&capture::elements(world.session.desktop(), &SCREEN, false));
+    let before = drawn_by(&capture::elements(
+        world.session.desktop(),
+        &Shown::Screen,
+        &SCREEN,
+        false,
+    ));
     let id = world.session.desktop().windows()[0]
         .toplevel
         .wl_surface()
@@ -295,7 +300,12 @@ fn a_trusted_window_s_close_button_in_the_overview_is_left_out_with_it() {
         seen + 1,
         "the person sees its close button"
     );
-    let after = drawn_by(&capture::elements(world.session.desktop(), &SCREEN, false));
+    let after = drawn_by(&capture::elements(
+        world.session.desktop(),
+        &Shown::Screen,
+        &SCREEN,
+        false,
+    ));
     assert_eq!(after, before);
 }
 
@@ -326,7 +336,7 @@ fn seen_and_left_out(world: &World, id: &ObjectId) -> usize {
             Drawn::Texture { .. } | Drawn::Fill { .. } => None,
         })
         .collect();
-    for element in capture::elements(desktop, &SCREEN, true) {
+    for element in capture::elements(desktop, &Shown::Screen, &SCREEN, true).as_slice() {
         if let Content::Texture { texture, .. } = element.content {
             assert!(
                 !seen.contains(&std::ptr::from_ref(texture)),
@@ -579,8 +589,8 @@ fn a_capture_under_way_as_the_session_locks_delivers_nothing_and_none_is_taken_w
         BLUE_READ,
         "the lock screen seen"
     );
-    let elements = capture::elements(world.session.desktop(), &SCREEN, true);
-    assert_eq!(elements.len(), 0, "{elements:?}");
+    let elements = capture::elements(world.session.desktop(), &Shown::Screen, &SCREEN, true);
+    assert_eq!(elements.as_slice().len(), 0, "{elements:?}");
     unlocked(&mut world, &mut locker, &lock);
     // Taken unlocked, the session locked and unlocked again before it is
     // read back.

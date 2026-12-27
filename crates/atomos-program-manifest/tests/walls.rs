@@ -11,8 +11,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_program_manifest::{
     AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, Group, GroupAccess,
-    Helpers, Kind, Mounting, Network, PersonBus, Prefix, ProgramManifest, RENDER_NODES, Restart,
-    Root, Screen, Session, SystemCalls, User, facts,
+    Helpers, Kind, Mounting, Network, PersonSockets, Prefix, ProgramManifest, RENDER_NODES,
+    Restart, Root, Screen, Session, SystemCalls, User, facts,
 };
 
 /// A program that asks for nothing.
@@ -259,9 +259,10 @@ fn a_session_s_walls_hold_its_console_and_what_draws_on_it_between_reach_and_bas
         .collect();
     let compositor = ProgramManifest {
         session: Some(session(Screen::NodesFromLogind)),
-        person_bus: Some(PersonBus {
+        person_sockets: Some(PersonSockets {
             uid: 1000,
-            at: "/run/kiosk/bus".to_owned(),
+            bus: "/run/kiosk/bus".to_owned(),
+            pipewire: None,
         }),
         ..plain()
     };

@@ -57,6 +57,7 @@ pub mod event;
 pub mod fs;
 pub mod io;
 pub mod landlock;
+pub mod mapping;
 pub mod mount;
 pub mod net;
 pub mod path;

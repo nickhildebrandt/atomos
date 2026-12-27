@@ -11,6 +11,7 @@
 //! daemon's longer event still reads. A field that is missing, or of
 //! another type, is the daemon breaking the protocol.
 
+use crate::client_node::{self, ClientNodeEvent};
 use crate::message::{Footer, Message};
 use crate::permissions::Permission;
 use crate::pod::{Text, Value};
@@ -88,17 +89,21 @@ pub enum Interface {
     Link,
     /// `PipeWire:Interface:Port`: a node's input or output.
     Port,
+    /// `PipeWire:Interface:ClientNode`: a node whose processing the
+    /// client does ([`crate::client_node`]).
+    ClientNode,
 }
 
 impl Interface {
     /// Every interface this client knows.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Core,
         Self::Registry,
         Self::Client,
         Self::Node,
         Self::Link,
         Self::Port,
+        Self::ClientNode,
     ];
 
     /// Its type, as the protocol names it.
@@ -111,6 +116,7 @@ impl Interface {
             Self::Node => "PipeWire:Interface:Node",
             Self::Link => "PipeWire:Interface:Link",
             Self::Port => "PipeWire:Interface:Port",
+            Self::ClientNode => "PipeWire:Interface:ClientNode",
         }
     }
 
@@ -151,6 +157,20 @@ pub enum CoreMethod {
         /// The proxy's id.
         id: u32,
     },
+    /// `Core::CreateObject`: an object of `interface` made by the factory
+    /// `factory` with `properties`, bound to the proxy `new_id`.
+    CreateObject {
+        /// The factory's name.
+        factory: Text,
+        /// The object's interface.
+        interface: Interface,
+        /// The interface's version spoken.
+        version: i32,
+        /// Its properties.
+        properties: Properties,
+        /// The proxy's id.
+        new_id: u32,
+    },
 }
 
 impl CoreMethod {
@@ -163,6 +183,22 @@ impl CoreMethod {
             Self::Pong { id, sequence } => (3, vec![integer(*id), Value::Int(*sequence)]),
             Self::GetRegistry { new_id } => (5, vec![Value::Int(OBJECT_VERSION), integer(*new_id)]),
             Self::Destroy { id } => (7, vec![integer(*id)]),
+            Self::CreateObject {
+                factory,
+                interface,
+                version,
+                properties,
+                new_id,
+            } => (
+                6,
+                vec![
+                    Value::String(factory.clone()),
+                    Value::String(Text::new(interface.word()).unwrap_or_default()),
+                    Value::Int(*version),
+                    properties.value(),
+                    integer(*new_id),
+                ],
+            ),
         };
         message(CORE, opcode, sequence, fields)
     }
@@ -465,8 +501,13 @@ pub enum Event {
     AddMemory {
         /// The memory's id.
         id: u32,
+        /// Its type (`enum spa_data_type`): `SPA_DATA_MemFd` or
+        /// `SPA_DATA_DmaBuf`.
+        kind: u32,
         /// The index of its descriptor among those of its message.
         descriptor: i64,
+        /// Its flags (`PW_MEMBLOCK_FLAG_*`): readable, writable.
+        flags: u32,
     },
     /// `Core::RemoveMem`.
     RemoveMemory(u32),
@@ -492,6 +533,8 @@ pub enum Event {
     PortInfo(PortInfo),
     /// `Node::Param` or `Port::Param`.
     Param(Param),
+    /// An event of the client's own client node.
+    ClientNode(ClientNodeEvent),
     /// An event of a node, a link or a port the connection could not read:
     /// their payloads carry PODs other clients chose, which SPA's reader
     /// takes and this one may refuse. Made by the connection in the
@@ -553,14 +596,12 @@ impl Event {
                 fields.properties()?;
                 bound
             }
-            (Interface::Core, 6) => {
-                let id = fields.word()?;
-                fields.id()?;
-                let descriptor = fields.descriptor()?;
-                // Its flags, which nothing here maps memory by.
-                fields.int()?;
-                Self::AddMemory { id, descriptor }
-            }
+            (Interface::Core, 6) => Self::AddMemory {
+                id: fields.word()?,
+                kind: fields.id()?,
+                descriptor: fields.descriptor()?,
+                flags: fields.word()?,
+            },
             // 7, the last the core defines.
             (Interface::Core, _) => Self::RemoveMemory(fields.word()?),
             (Interface::Registry, 0) => Self::Global(Global {
@@ -590,6 +631,9 @@ impl Event {
             (Interface::Node, 0) => node_info(&mut fields)?,
             (Interface::Link, _) => link_info(&mut fields)?,
             (Interface::Port, 0) => port_info(&mut fields)?,
+            (Interface::ClientNode, _) => {
+                Self::ClientNode(ClientNodeEvent::of(opcode, &mut fields)?)
+            }
             (Interface::Node | Interface::Port, _) => Self::Param(Param {
                 object: global,
                 sequence: fields.int()?,
@@ -605,6 +649,9 @@ impl Event {
 
 /// The name of the event `opcode` of `interface`, where it defines one.
 const fn event_name(interface: Interface, opcode: u8) -> Option<&'static str> {
+    if let Interface::ClientNode = interface {
+        return client_node::event_name(opcode);
+    }
     Some(match (interface, opcode) {
         (Interface::Core, 1) => "Done",
         (Interface::Core, 2) => "Ping",
@@ -762,7 +809,7 @@ fn link_info(fields: &mut Fields<'_>) -> Result<Event, Error> {
 }
 
 /// An event's fields, read in their order.
-struct Fields<'a> {
+pub(crate) struct Fields<'a> {
     /// The interface of the event.
     interface: Interface,
     /// The event's name.
@@ -789,7 +836,7 @@ impl<'a> Fields<'a> {
     }
 
     /// The error of a field that is missing or of another type.
-    const fn shape(&self) -> Error {
+    pub(crate) const fn shape(&self) -> Error {
         Error::Shape {
             interface: self.interface.word(),
             event: self.event,
@@ -797,12 +844,12 @@ impl<'a> Fields<'a> {
     }
 
     /// The next field.
-    fn value(&mut self) -> Result<Value, Error> {
+    pub(crate) fn value(&mut self) -> Result<Value, Error> {
         self.rest.next().cloned().ok_or_else(|| self.shape())
     }
 
     /// The next field, an `Int`.
-    fn int(&mut self) -> Result<i32, Error> {
+    pub(crate) fn int(&mut self) -> Result<i32, Error> {
         match self.rest.next() {
             Some(Value::Int(value)) => Ok(*value),
             _ => Err(self.shape()),
@@ -811,12 +858,12 @@ impl<'a> Fields<'a> {
 
     /// The next field, an `Int` carrying a 32-bit word: an id, a count, a
     /// permission's bits.
-    fn word(&mut self) -> Result<u32, Error> {
+    pub(crate) fn word(&mut self) -> Result<u32, Error> {
         self.int().map(i32::cast_unsigned)
     }
 
     /// The next field, an `Id`.
-    fn id(&mut self) -> Result<u32, Error> {
+    pub(crate) fn id(&mut self) -> Result<u32, Error> {
         match self.rest.next() {
             Some(Value::Id(value)) => Ok(*value),
             _ => Err(self.shape()),
@@ -832,7 +879,7 @@ impl<'a> Fields<'a> {
     }
 
     /// The next field, an `Fd`.
-    fn descriptor(&mut self) -> Result<i64, Error> {
+    pub(crate) fn descriptor(&mut self) -> Result<i64, Error> {
         match self.rest.next() {
             Some(Value::Fd(value)) => Ok(*value),
             _ => Err(self.shape()),
@@ -1026,10 +1073,12 @@ mod tests {
             (
                 Interface::Core,
                 6,
-                vec![Value::Int(2), Value::Id(1), Value::Fd(0), Value::Int(0)],
+                vec![Value::Int(2), Value::Id(2), Value::Fd(0), Value::Int(3)],
                 Event::AddMemory {
                     id: 2,
+                    kind: 2,
                     descriptor: 0,
+                    flags: 3,
                 },
             ),
             (

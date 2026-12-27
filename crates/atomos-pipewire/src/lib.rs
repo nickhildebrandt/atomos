@@ -7,9 +7,11 @@
 //! methods and events of the core, the registry, a client, a node, a link
 //! and a port ([`protocol`]); an object's properties ([`properties`]); a
 //! client's permissions ([`permissions`]); a client's view of the
-//! registry ([`registry`]); and a synchronous client on the caller's
-//! thread ([`connection`]) that reads the registry and reads and sets a
-//! client's permissions.
+//! registry ([`registry`]); a synchronous client on the caller's thread
+//! ([`connection`]) that reads the registry and reads and sets a client's
+//! permissions; a client node's methods and events ([`client_node`]); and
+//! a video stream the client produces through one ([`stream`]), the
+//! compositor's screen casts.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -24,8 +26,10 @@
 //! owner's decision alone), and no second client beside this one.
 //!
 //! It depends on nothing of this project but the kernel's interface; the
-//! codec -- [`pod`], [`message`], [`protocol`], [`properties`] -- is pure,
-//! and only [`connection`] makes a system call.
+//! codec -- [`pod`], [`message`], [`protocol`], [`properties`],
+//! [`client_node`] -- is pure, and only [`connection`] and [`stream`] make
+//! a system call: the stream maps the memory the daemon shares and wakes
+//! the nodes after it through `atomos-syscall`.
 //!
 //! ## The standard
 //!
@@ -38,6 +42,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod client_node;
 pub mod connection;
 pub mod message;
 pub mod permissions;
@@ -45,3 +50,4 @@ pub mod pod;
 pub mod properties;
 pub mod protocol;
 pub mod registry;
+pub mod stream;

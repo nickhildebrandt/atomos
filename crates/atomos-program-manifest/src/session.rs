@@ -5,7 +5,8 @@
 //! ([`Screen`]), and what its confinement holds of the machine -- its
 //! devices, in a mount namespace of its own (Q-154), and, for a
 //! compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and the
-//! person's bus a program of the person's session is shown ([`PersonBus`]),
+//! person's sockets a program of the person's session is shown
+//! ([`PersonSockets`]),
 //! a session's or not, and what else of the person's own it sees
 //! ([`PersonsOwn`]).
 
@@ -31,22 +32,26 @@ pub struct Session {
     pub screen: Screen,
 }
 
-/// The person's session bus in a unit's confinement
-/// ([`crate::ProgramManifest::person_bus`]): the socket of the
-/// person's bus, under `/run/user/<uid>` -- which `ProtectHome` hides with
-/// the rest of the person's runtime directory, its other sockets among
-/// them -- bound in read-only at a path of the unit's own, and nothing else
-/// of that directory (`BindReadOnlyPaths=`). Left out where the socket is
-/// not there as the session starts: the program then runs without the
-/// bus, and says so. systemd binds it as root and follows a link of the
-/// person's in its place, so the program judges the socket bound, not the
+/// The person's sockets in a unit's confinement
+/// ([`crate::ProgramManifest::person_sockets`]): the socket of the
+/// person's bus, and where the program streams to it, of the person's
+/// PipeWire, under `/run/user/<uid>` -- which `ProtectHome` hides with the
+/// rest of the person's runtime directory, its other sockets among them --
+/// each bound in read-only at a path of the unit's own, and nothing else
+/// of that directory (`BindReadOnlyPaths=`). Each is left out where it is
+/// not there as the session starts: the program then runs without it, and
+/// says so. systemd binds them as root and follows a link of the
+/// person's in their place, so the program judges a socket bound, not the
 /// path, before it connects (`atomos_syscall::fs::handed`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PersonBus {
-    /// The person's user id, whose runtime directory the socket is in.
+pub struct PersonSockets {
+    /// The person's user id, whose runtime directory the sockets are in.
     pub uid: u32,
-    /// Where the program finds it.
-    pub at: String,
+    /// Where the program finds the bus's.
+    pub bus: String,
+    /// Where it finds PipeWire's (`pipewire-0`), for a program that streams
+    /// to it: the compositor's screen casts (roadmap M22.81).
+    pub pipewire: Option<String>,
 }
 
 /// The variables PAM sets in a session that name what its confinement
@@ -203,11 +208,16 @@ pub(crate) fn console_reached(console: u8) -> Vec<String> {
     ]
 }
 
-impl PersonBus {
-    /// The binding that shows the person's bus to a program, alone of their
-    /// runtime directory, as its unit says it.
+impl PersonSockets {
+    /// The binding that shows the person's sockets to a program, alone of
+    /// their runtime directory, as its unit says it: one line, each socket
+    /// a path of it.
     pub(crate) fn binding(&self) -> String {
-        format!("BindReadOnlyPaths=-/run/user/{}/bus:{}", self.uid, self.at)
+        let runtime = format!("/run/user/{}", self.uid);
+        let pipewire = self.pipewire.as_ref().map_or_else(String::new, |pipewire| {
+            format!(" -{runtime}/pipewire-0:{pipewire}")
+        });
+        format!("BindReadOnlyPaths=-{runtime}/bus:{}{pipewire}", self.bus)
     }
 }
 

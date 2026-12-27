@@ -237,7 +237,7 @@ PAM):
   object destroyed on every path (SC-13, [decision
   0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md)),
   each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-18) it relies on. The crate is
+  naming the preconditions (SC-1 to SC-20) it relies on. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
@@ -261,7 +261,17 @@ PAM):
   `unlinkat`, `renameat2`, `fstatfs`, `syncfs`, `getrandom` -- moved the
   same way on 2026-12-24, so that the CI's driver replaces and moves as
   every program does (§5d rule 52); `atomos-syscall`'s own functions of
-  those names hand them on.
+  those names hand them on. And it holds the one `mmap` of atomos
+  (`raw/mapping.rs`, SC-20, defined there): one call, each use of it a
+  kind (`mapping::Kind`) with its own safety sentence, never over other
+  memory of the process (`MAP_FIXED` only inside a reservation the same
+  mapping owns), writable only as the shared kind or as secret memory, and
+  the only reads and writes of memory it maps shared -- in bounds, its
+  words atomically, aligned and borrowed no longer than the mapping lives;
+  a crate above lays its type over a kind, as `atomos-syscall`'s
+  `SharedMapping` does for the memory PipeWire's graph shares with a node,
+  of a file sealed against shrinking and within its size (roadmap M22.81;
+  the coordinator's rulings of 2026-12-27, 12:03 and 12:25).
 
   It moved out a second time, and grew by no call: Linux-PAM, the login
   daemon's binding (desktop-quality DQ-12), is `atomos-pam`, its `raw`

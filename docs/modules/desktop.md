@@ -91,10 +91,12 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   `atomos-compositor` in it, as the person. logind starts the person's own
   service manager beside the session, and the session bus in it. The
   baseline hides the person's runtime directory, `/run/user/<uid>`, from
-  the session; of it, the session has the bus's socket alone, bound in
-  read-only at `/run/atomos-desktop/bus` by the account's id
-  (`BindReadOnlyPaths=`), which the compositor's privileged interfaces are
-  served on (decision 0219). The session's unit is a step of its own, which
+  the session; of it, the session has the bus's socket and PipeWire's
+  alone, bound in read-only at `/run/atomos-desktop/bus` and
+  `/run/atomos-desktop/pipewire-0` by the account's id
+  (`BindReadOnlyPaths=`): the compositor's privileged interfaces are
+  served on the bus, and its screen casts stream to PipeWire (decision
+  0219). The session's unit is a step of its own, which
   reads the account database: it is written once the account is made.
   **How the compositor is told where the session is:** by systemd's own
   interfaces and its command line, never by the session's variables. The
