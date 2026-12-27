@@ -141,6 +141,22 @@ As it starts, the Archive Manager removes the partial files and the folders of o
 
 What to do: See that the person's cache folder can be written. A folder or a partial file left may be removed by hand while no Archive Manager runs.
 
+-- 2130397406424afeb01d5245f596f11f
+Subject: The authority ended with the system bus
+Defined-By: atomos
+
+The system bus the authority answers on ended, as it does when the machine stops, and the authority ended with it: nobody asks it any more.
+
+What to do: Nothing, where the machine is stopping. Otherwise read why the bus ended in the entries before this one.
+
+-- 1c5a6677f6104a92bd54db290cdd7dd6
+Subject: The authority could not serve
+Defined-By: atomos
+
+atomos-authority could not read how it was started, reach the system bus or keep its name there, and ended; the entry says why. Until it is started again, what asks it whether a process may act -- logind among them -- is refused.
+
+What to do: Mend what the entry names; systemd starts the authority again when it is asked next.
+
 -- d001a67102d74e6785132a8045a477d4
 Subject: The bus's launcher or broker was started wrongly
 Defined-By: atomos
