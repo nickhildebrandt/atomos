@@ -1023,7 +1023,7 @@ fn an_acknowledgement_of_the_step_changes_no_step_of_the_build() {
     let ci = project::read(&at(project::FILE), &read(project::FILE)).expect("it reads");
     let entry = &ci.machines[0];
     let planned = |text: &str| {
-        let machine = project::machine(&at(&entry.file()), text).expect("read");
+        let machine = project::image(&at(&entry.file()), text).expect("read");
         let config = project::assemble_every(
             &ci,
             &at(project::FILE),
