@@ -184,20 +184,26 @@ impl Tree {
     /// Every symbolic link under one of `places`, as [`Tree::under`] takes
     /// them, in the order of their paths.
     pub fn links_under<'a>(&'a self, places: &'a [&'a str]) -> impl Iterator<Item = &'a str> {
-        self.links
-            .iter()
-            .filter(|path| places.iter().any(|place| path.starts_with(place)))
-            .map(String::as_str)
+        roots(places).into_iter().flat_map(move |place| {
+            self.links
+                .range::<str, _>((std::ops::Bound::Included(place), std::ops::Bound::Unbounded))
+                .take_while(move |path| path.starts_with(place))
+                .map(String::as_str)
+        })
     }
 
     /// Every file under one of `places` -- a path from the root ending in
     /// `/` for a directory, or a file's own; the empty place is every file
-    /// -- in the order of their paths.
+    /// -- in the order of their paths. The paths are the tree's index:
+    /// each place's files are a run of it, found where it begins and read
+    /// to where it ends, never by asking every file of the tree.
     pub fn under<'a>(&'a self, places: &'a [&'a str]) -> impl Iterator<Item = (&'a str, &'a [u8])> {
-        self.files
-            .iter()
-            .filter(|(path, _)| places.iter().any(|place| path.starts_with(place)))
-            .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+        roots(places).into_iter().flat_map(move |place| {
+            self.files
+                .range::<str, _>((std::ops::Bound::Included(place), std::ops::Bound::Unbounded))
+                .take_while(move |(path, _)| path.starts_with(place))
+                .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+        })
     }
 
     /// Whether a file of the tree lies under `place`, found without
@@ -502,6 +508,17 @@ impl Rule {
     }
 }
 
+/// The places of `places` no other of them lies within, in order: each
+/// path under one of `places` lies under exactly one of these, and the
+/// paths under each follow those under the one before it, since no place
+/// begins another.
+fn roots<'a>(places: &[&'a str]) -> Vec<&'a str> {
+    let mut roots = places.to_vec();
+    roots.sort_unstable();
+    roots.dedup_by(|later, earlier| later.starts_with(*earlier));
+    roots
+}
+
 /// Whether `path` lies under one of `places`, as [`Tree::under`] takes
 /// them.
 fn within(path: &str, places: &[&str]) -> bool {
@@ -710,19 +727,28 @@ pub fn of(set: Set) -> Vec<Rule> {
 /// Where a rule panicked, with its panic.
 #[must_use]
 pub fn check(rules: &[Rule], tree: &Tree, scope: Scope<'_>) -> Vec<Finding> {
-    checked(rules, tree, scope, syntax::STACK).findings
+    checked(rules, tree, scope, syntax::STACK, syntax::Ending::Freed).findings
 }
 
 /// [`check`], with what each rule cost the run: the driver says the rules
 /// that cost most, so that a stage over its bound names where its time
-/// went (roadmap M0.213).
+/// went (roadmap M0.213). What the run read -- every file's tokens and
+/// syntax tree -- is let go as `ending` says: the caller alone knows
+/// whether its process ends with the run
+/// ([`syntax::Ending::WithTheProcess`]) or goes on after it
+/// ([`syntax::Ending::Freed`]).
 ///
 /// # Panics
 ///
 /// Where a rule panicked, with its panic.
 #[must_use]
-pub fn check_costed(rules: &[Rule], tree: &Tree, scope: Scope<'_>) -> Checked {
-    checked(rules, tree, scope, syntax::STACK)
+pub fn check_costed(
+    rules: &[Rule],
+    tree: &Tree,
+    scope: Scope<'_>,
+    ending: syntax::Ending,
+) -> Checked {
+    checked(rules, tree, scope, syntax::STACK, ending)
 }
 
 /// What a run of the rules found, and what each rule cost it.
@@ -780,8 +806,15 @@ fn read_by<'t>(
 }
 
 /// [`check`], on a thread of a `stack` of bytes -- or, where the machine
-/// will not give one so large, on the caller's, as deep as that goes.
-fn checked(rules: &[Rule], tree: &Tree, scope: Scope<'_>, stack: usize) -> Checked {
+/// will not give one so large, on the caller's, as deep as that goes --
+/// what it read let go as `ending` says.
+fn checked(
+    rules: &[Rule],
+    tree: &Tree,
+    scope: Scope<'_>,
+    stack: usize,
+    ending: syntax::Ending,
+) -> Checked {
     let all = || {
         // The whole's paths, which a part holds beside its own files.
         let whole = Arc::new(match scope {
@@ -789,7 +822,7 @@ fn checked(rules: &[Rule], tree: &Tree, scope: Scope<'_>, stack: usize) -> Check
             Scope::Touched(_) => tree.files.keys().cloned().collect(),
         });
         let mut spent = Vec::with_capacity(rules.len());
-        let mut findings: Vec<Finding> = syntax::memoised(|| {
+        let mut findings: Vec<Finding> = syntax::memoised(tree, ending, || {
             let mut findings = Vec::new();
             for rule in rules {
                 let began = std::time::Instant::now();
@@ -856,6 +889,7 @@ mod tests {
     use super::{
         CHANGE_RULES, Case, Class, Finding, RULES, Reach, Rule, Scope, Set, Tree, owners, syntax,
     };
+    use crate::syntax::Ending;
 
     /// The ids of the rules `set` holds, in their order.
     fn ids(set: Set) -> Vec<&'static str> {
@@ -1149,15 +1183,25 @@ mod tests {
             []
         );
         // A stack no machine maps: the same answer, on the caller's thread.
-        let checked = super::checked(&[EVERY_FILE, EVERY_FILE], &tree, Scope::Whole, 1 << 60);
+        let checked = super::checked(
+            &[EVERY_FILE, EVERY_FILE],
+            &tree,
+            Scope::Whole,
+            1 << 60,
+            Ending::Freed,
+        );
         assert_eq!(checked.findings, found);
         // Each rule's cost, by its id, in the order run.
         let ids: Vec<&str> = checked.spent.iter().map(|(id, _)| *id).collect();
         assert_eq!(ids, ["C-OURS-1", "C-OURS-1"]);
-        assert_eq!(
-            super::check_costed(&[EVERY_FILE], &tree, Scope::Whole).findings,
-            super::check(&[EVERY_FILE], &tree, Scope::Whole)
-        );
+        // Let go either way, a run's findings are the same.
+        for ending in [Ending::Freed, Ending::WithTheProcess] {
+            assert_eq!(
+                super::check_costed(&[EVERY_FILE], &tree, Scope::Whole, ending).findings,
+                super::check(&[EVERY_FILE], &tree, Scope::Whole),
+                "{ending:?}"
+            );
+        }
     }
 
     /// A rule that judges every file and link under `ours/` by itself,
@@ -1523,7 +1567,7 @@ mod tests {
         let _ = syntax::readings();
         // A stack no machine maps: the run, as `check` runs it, on this
         // thread, whose count of the readings this test reads.
-        let _ = super::checked(&rules, &tree, Scope::Whole, 1 << 60);
+        let _ = super::checked(&rules, &tree, Scope::Whole, 1 << 60, Ending::Freed);
         let readings = syntax::readings();
         assert!(
             readings
@@ -1727,6 +1771,46 @@ mod tests {
                 }
             }
             prop_assert_eq!(together, alone);
+        }
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: property, over
+        /// paths and places of a small alphabet, so that places begin one
+        /// another, repeat, and are empty. Oracle: the definition --
+        /// [`Tree::under`] and [`Tree::links_under`] hand every path one of
+        /// the places begins, each once, in the order of the paths, as a
+        /// filter over every path of the tree does.
+        #[test]
+        fn a_place_s_files_are_found_by_the_paths_index_as_a_filter_finds_them(
+            paths in proptest::collection::btree_set("[ab/]{0,4}", 0..24),
+            links in proptest::collection::btree_set("[ab/]{0,4}", 0..6),
+            places in proptest::collection::vec("[ab/]{0,3}", 0..5),
+        ) {
+            let mut tree = Tree::new();
+            for path in &paths {
+                tree.insert(path.clone(), path.as_bytes());
+            }
+            for link in &links {
+                tree.insert_link(link.clone());
+            }
+            let places: Vec<&str> = places.iter().map(String::as_str).collect();
+            let named = |path: &str| places.iter().any(|place| path.starts_with(place));
+            let found: Vec<(&str, &[u8])> = tree.under(&places).collect();
+            let filtered: Vec<(&str, &[u8])> = paths
+                .iter()
+                .filter(|path| named(path))
+                .map(|path| (path.as_str(), path.as_bytes()))
+                .collect();
+            prop_assert_eq!(found, filtered);
+            let linked: Vec<&str> = tree.links_under(&places).collect();
+            let filtered: Vec<&str> = links
+                .iter()
+                .map(String::as_str)
+                .filter(|link| named(link))
+                .collect();
+            prop_assert_eq!(linked, filtered);
         }
     }
 

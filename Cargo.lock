@@ -970,6 +970,7 @@ dependencies = [
  "atomos-tsv",
  "atomos-xml",
  "jiff",
+ "memchr",
  "proc-macro2",
  "proptest",
  "pulldown-cmark",

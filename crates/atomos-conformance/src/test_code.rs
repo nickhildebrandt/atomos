@@ -43,6 +43,7 @@
 //! held 17 tests no stage ran).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
@@ -66,8 +67,15 @@ pub(crate) struct TestCode {
 }
 
 impl TestCode {
-    /// The test code of the crates `tree` holds.
-    pub(crate) fn of(tree: &Tree) -> Self {
+    /// The test code of the crates `tree` holds, read once in a run of the
+    /// rules however many of them ask ([`syntax::derived`]).
+    pub(crate) fn of(tree: &Tree) -> Rc<Self> {
+        syntax::derived(tree, Self::read)
+    }
+
+    /// The test code of the crates `tree` holds, read from its module
+    /// graph.
+    fn read(tree: &Tree) -> Self {
         let files: BTreeSet<&str> = tree
             .under(&[CRATES])
             .map(|(path, _)| path)
@@ -448,15 +456,18 @@ fn required(features: &BTreeSet<String>, pending: &[Vec<TokenTree>]) -> BTreeSet
 
 /// The path `body`, an attribute's tokens, names, where it is `path = "..."`.
 fn path_named(body: &[TokenTree]) -> Option<String> {
+    // Only `path = ...` is parsed: not the other attributes, every line of
+    // a documentation comment among them.
+    if !matches!(body, [TokenTree::Ident(name), TokenTree::Punct(equals), ..] if name == "path" && equals.as_char() == '=')
+    {
+        return None;
+    }
     let stream: TokenStream = body.iter().cloned().collect();
-    match syn::parse2::<syn::Meta>(stream).ok()? {
-        syn::Meta::NameValue(pair) if pair.path.is_ident("path") => match pair.value {
-            syn::Expr::Lit(syn::ExprLit {
-                lit: syn::Lit::Str(text),
-                ..
-            }) => Some(text.value()),
-            _ => None,
-        },
+    match syn::parse2::<syn::MetaNameValue>(stream).ok()?.value {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(text),
+            ..
+        }) => Some(text.value()),
         _ => None,
     }
 }
