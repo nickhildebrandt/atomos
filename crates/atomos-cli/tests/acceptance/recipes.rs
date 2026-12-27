@@ -25,6 +25,9 @@ $ atomos build examples/office/gw01.atomos.yaml --recipes-only
 \u{2502} OpenZFS 2.4.5, its userland [..] the cache [..] \u{2502}
 \u{2502} OpenZFS 2.4.5, its modules for [..] [..] the cache [..] \u{2502}
 \u{2502} the XDP ingress program [..] the cache [..] \u{2502}
+\u{2502} kernel: Install Linux kernel, [..] the cache, its step's whole [..] \u{2502}
+\u{2502} lay its devices' firmware and [..] result with its recipes [..] \u{2502}
+\u{2502} the microcode [..] \u{2502}
 \u{2514}[..]
 ...
 ";
