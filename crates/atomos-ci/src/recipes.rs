@@ -5,8 +5,9 @@
 //! stage's end.
 //!
 //! A recipe is what a step builds from source in the build facility
-//! (decision 0056) -- OpenZFS for the image's kernel, the XDP ingress
-//! program -- kept under a key of its inputs alone. The acceptance tests
+//! (decision 0056) -- the firmware releases' manifest, OpenZFS for the
+//! image's kernel, the XDP ingress program -- kept under a key of its
+//! inputs alone. The acceptance tests
 //! share one store of them, `acceptance-recipes` in the target's `tmp/`
 //! (`shared_with_every_test`): built by whichever test asked first, one of
 //! them took minutes more than the others, and which one changed from run
@@ -24,10 +25,16 @@
 //!   shown, never judged: a run that builds a recipe and one that finds
 //!   them all kept take two times by construction, and a level of them
 //!   would fail the one it is there to remove. The store's entries are
-//!   written down beside it.
+//!   written down beside it, and so are the shared blob store's: the files
+//!   a recipe keeps by their hashes besides its result -- the firmware
+//!   releases' every file the kernel's step admits, which each test's build
+//!   takes its own of (the coordinator's ruling of 2026-12-27, point 6).
 //! - **`recipes held`**, at the stage's end, holds the store to what was
 //!   written down: an entry more is a recipe something kept there that was
-//!   not this job.
+//!   not this job; and every file the job left in the blob store to its
+//!   size, where the tests' own downloads may add more: one gone is a file
+//!   a recipe's result names that a test's build would have to unpack
+//!   again, which a store that is served only refuses.
 //!
 //! The job alone keeps: each test's cache holds the flag that its recipes
 //! are served only (`atomos_engine::store::RECIPES_SERVED_ONLY`, laid by
@@ -69,6 +76,12 @@ const WARMING: &str = "acceptance-warming";
 
 /// The store's entries as the job left them, in the target's `tmp/`.
 const WRITTEN: &str = "acceptance-recipes.held";
+
+/// The blob store's entries as the job left them, in the target's `tmp/`.
+const BLOBS_WRITTEN: &str = "acceptance-blobs.held";
+
+/// The blob store of the downloads every test shares, below [`DOWNLOADS`].
+const BLOBS: &str = "blobs";
 
 /// What the job could not do.
 #[derive(Debug, thiserror::Error)]
@@ -130,10 +143,11 @@ pub enum Error {
         #[source]
         source: atomos_tsv::Unwritable,
     },
-    /// The store is not as the job left it.
+    /// The stores are not as the job left them.
     #[error(
-        "the store of recipes is not as the recipes job left it -- a recipe the tests needed \
-         and no example project's build reached:\n{}",
+        "the stores of recipes and blobs are not as the recipes job left them -- a recipe the \
+         tests needed and no example project's build reached, or a file a recipe kept that \
+         went:\n{}",
         .0.join("\n")
     )]
     Changed(Vec<String>),
@@ -199,13 +213,18 @@ fn warm(
     let entries = entries(&shared.join(SHARED))?;
     let written = shared.join(WRITTEN);
     std::fs::write(&written, listed(&entries)?).map_err(|error| unmade(&written, error))?;
+    let blobs = self::entries(&shared.join(DOWNLOADS).join(BLOBS))?;
+    let written = shared.join(BLOBS_WRITTEN);
+    std::fs::write(&written, listed(&blobs)?).map_err(|error| unmade(&written, error))?;
     kept(history, tier, seconds)?;
     output.note(&format!(
-        "recipes: {} projects in {seconds:.1} s, {} entries in the store; the time written \
-         down, never judged: a run that builds a recipe and one that finds them all kept take \
-         two times by construction, and what each recipe was is said above",
+        "recipes: {} projects in {seconds:.1} s, {} entries in the store and {} in the blob \
+         store; the time written down, never judged: a run that builds a recipe and one that \
+         finds them all kept take two times by construction, and what each recipe was is said \
+         above",
         projects.len(),
         entries.len(),
+        blobs.len(),
     ));
     Ok(())
 }
@@ -316,7 +335,8 @@ fn kept(history: &Path, tier: &str, seconds: f64) -> Result<(), Error> {
 }
 
 /// The store in `shared` held to the entries [`warm`] wrote down: one more,
-/// or one fewer, is named and fails.
+/// or one fewer, is named and fails; and the blob store to its: one fewer,
+/// or of another size, is named and fails.
 ///
 /// # Errors
 ///
@@ -325,11 +345,18 @@ fn held(shared: &Path, output: &Output) -> Result<(), Error> {
     let written = shared.join(WRITTEN);
     let before = std::fs::read_to_string(&written).map_err(|error| unread(&written, error))?;
     let after = entries(&shared.join(SHARED))?;
-    let differences = differences(&read(&before), &after);
+    let blobs_written = shared.join(BLOBS_WRITTEN);
+    let blobs_before =
+        std::fs::read_to_string(&blobs_written).map_err(|error| unread(&blobs_written, error))?;
+    let blobs_after = entries(&shared.join(DOWNLOADS).join(BLOBS))?;
+    let mut differences = differences(&read(&before), &after);
+    differences.extend(lost(&read(&blobs_before), &blobs_after));
     if differences.is_empty() {
         output.note(&format!(
-            "recipes: the store holds the {} entries the recipes job left, and no test built one",
-            after.len()
+            "recipes: the store holds the {} entries the recipes job left, and no test built \
+             one; the blob store every one of the {} it left",
+            after.len(),
+            read(&blobs_before).len()
         ));
         return Ok(());
     }
@@ -417,6 +444,24 @@ fn differences(before: &BTreeMap<String, u64>, after: &BTreeMap<String, u64>) ->
     said
 }
 
+/// The entries of `before` that `after` lacks, or holds of another size, a
+/// line each: a file a recipe kept, gone or changed. One `after` holds
+/// beside them is a test's own download, and none of the job's.
+fn lost(before: &BTreeMap<String, u64>, after: &BTreeMap<String, u64>) -> Vec<String> {
+    before
+        .iter()
+        .filter_map(|(key, size)| match after.get(key) {
+            None => Some(format!(
+                "  blob {key}: kept by the recipes job, gone while the tests ran"
+            )),
+            Some(now) if now != size => Some(format!(
+                "  blob {key}: {size} bytes, now {now}: changed while the tests ran"
+            )),
+            Some(_) => None,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -426,8 +471,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Error, differences, entries, held, laid, listed, main, panicked, projects, read, unmade,
-        unread, warm,
+        Error, differences, entries, held, laid, listed, lost, main, panicked, projects, read,
+        unmade, unread, warm,
     };
 
     fn scratch() -> tempfile::TempDir {
@@ -598,6 +643,51 @@ mod tests {
             "{built}"
         );
         assert_eq!(main(&words(&["held", &named]), &output), ExitCode::FAILURE);
+    }
+
+    /// Requirement: the blob store's files the warming left -- those a
+    /// recipe kept by their hashes, the firmware releases' -- are written
+    /// down and held to their sizes at the stage's end; a test's own
+    /// download beside them is none of the job's (the coordinator's ruling
+    /// of 2026-12-27, point 6). Technique: equivalence partitioning -- a
+    /// file more, one changed, one gone. Oracle: the list written down.
+    #[test]
+    fn the_blobs_the_warming_left_are_written_down_and_held() {
+        let at = scratch();
+        let (examples, output) = examples_in(at.path());
+        let shared = at.path().join("tmp");
+        let history = at.path().join("times/recipes.tsv");
+        let blobs = shared.join("acceptance-downloads/blobs");
+        std::fs::create_dir_all(blobs.join("ab")).expect("made");
+        std::fs::write(blobs.join("ab/cdef"), "kept").expect("written");
+        warmed(("true", &examples), (&shared, &history), &output).expect("warmed");
+        assert_eq!(
+            std::fs::read_to_string(shared.join("acceptance-blobs.held")).expect("written"),
+            "abcdef\t4\n"
+        );
+        // A test's own download: none of the job's.
+        std::fs::create_dir_all(blobs.join("12")).expect("made");
+        std::fs::write(blobs.join("12/3456"), "downloaded").expect("written");
+        held(&shared, &output).expect("every blob the job left is there");
+        std::fs::remove_file(blobs.join("ab/cdef")).expect("removed");
+        let gone = atomos_error::said(&held(&shared, &output).expect_err("a blob gone"));
+        assert!(
+            gone.ends_with("\n  blob abcdef: kept by the recipes job, gone while the tests ran"),
+            "{gone}"
+        );
+        let before = BTreeMap::from([("abcdef".to_owned(), 4)]);
+        assert_eq!(
+            lost(&before, &BTreeMap::from([("abcdef".to_owned(), 5)])),
+            ["  blob abcdef: 4 bytes, now 5: changed while the tests ran"]
+        );
+        assert_eq!(lost(&before, &before), Vec::<String>::new());
+        // A list not written down is named.
+        std::fs::remove_file(shared.join("acceptance-blobs.held")).expect("removed");
+        let unread = atomos_error::said(&held(&shared, &output).expect_err("not read"));
+        assert!(
+            unread.contains("acceptance-blobs.held could not be read"),
+            "{unread}"
+        );
     }
 
     #[test]

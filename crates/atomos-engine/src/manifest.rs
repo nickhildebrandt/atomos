@@ -542,6 +542,11 @@ pub struct Laid {
     /// link none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crates: Option<Vec<Crate>>,
+    /// The version of the release it is laid from, where it is laid from
+    /// one: the firmware's ([`Kind::Firmware`]). None for what atomos built
+    /// itself, which is of the atomos that built the image.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 /// A crate a program atomos laid is built from.
@@ -597,6 +602,11 @@ pub enum Kind {
     Object,
     /// Data: every file of a directory of atomos's.
     Tree,
+    /// The devices' firmware and the microcode the kernel's step laid from
+    /// one of their projects' releases (roadmap M24.15): every file of it
+    /// the image holds, as the release's licence table names them -- the
+    /// image's own, never the release's every one.
+    Firmware,
 }
 
 impl Kind {
@@ -607,6 +617,7 @@ impl Kind {
             Self::Program => "program",
             Self::Object => "object",
             Self::Tree => "tree",
+            Self::Firmware => "firmware",
         }
     }
 }
