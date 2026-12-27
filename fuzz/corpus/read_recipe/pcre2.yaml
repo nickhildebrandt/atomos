@@ -52,6 +52,7 @@
 # The check runs RunTest.py under the host's Python 3 where one is found,
 # else the release's RunTest shell script (:1493-1510).
 name: pcre2
+project: pcre2
 version: "10.50"
 tag: pcre2-10.50
 released: 2026-12-15T09:53:37Z
