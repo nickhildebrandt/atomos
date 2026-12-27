@@ -33,19 +33,13 @@ use std::str::FromStr as _;
 
 use atomos_cryptography::tls::Fingerprint;
 use atomos_ipp::client::{self, Uri};
-
-/// The directory the two files lie in: root's, read-only to the service's
-/// unit (its `ConfigurationDirectory=`), never the service's own.
-pub const DIRECTORY: &str = "/etc/atomos-printd";
+use atomos_printd_interface::{DIRECTORY, MOST_PRINTERS};
 
 /// Where the printers are handed to the machine.
 pub const PRINTERS: &str = "/etc/atomos-printd/printers";
 
 /// Where the print rights are handed to the machine.
 pub const RIGHTS: &str = "/etc/atomos-printd/rights";
-
-/// The most printers the service serves.
-pub const MOST_PRINTERS: usize = 256;
 
 /// The most rights the service reads.
 pub const MOST_RIGHTS: usize = 16_384;
@@ -269,9 +263,11 @@ mod tests {
 
     use proptest::prelude::*;
 
+    use atomos_printd_interface::{DIRECTORY, MOST_PRINTERS};
+
     use super::{
-        DIRECTORY, LONGEST_NAME, MOST_PRINTERS, MOST_RIGHTS, Malformed, PRINTERS, Printers, RIGHTS,
-        Rights, Transport, is_name,
+        LONGEST_NAME, MOST_RIGHTS, Malformed, PRINTERS, Printers, RIGHTS, Rights, Transport,
+        is_name,
     };
 
     /// Verifies: the review of 2026-12-24 (finding 1; the coordinator: a
