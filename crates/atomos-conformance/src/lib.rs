@@ -80,6 +80,7 @@ mod hardening;
 mod helpers;
 mod inventory;
 mod journal_readers;
+mod judges;
 mod language;
 mod lengths;
 mod licence_headers;
@@ -730,6 +731,7 @@ pub const RULES: &[Rule] = &[
     settings::RULE,
     module_contract::RULE,
     provision::RULE,
+    judges::RULE,
     pauses::RULE,
     pauses::POLLS_RULE,
     durations::RULE,
@@ -1254,6 +1256,7 @@ mod tests {
         "R1.8",
         "C-MODULES-1",
         "C-SHIPPING-1",
+        "C-CLAIMS-1",
         "C-TEST-44",
         "C-CODE-44",
         "C-TEST-35",

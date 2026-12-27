@@ -40,6 +40,7 @@ use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
 use crate::systemd;
 
+mod copies;
 mod network;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
@@ -437,11 +438,17 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ("file-equals" | "file-contains", [path, _]) => {
             ByItsKind::Replaced(PathBuf::from(path), BROKEN)
         }
-        ("path-is", [path, _]) => ByItsKind::MovedAside(PathBuf::from(path)),
+        // A copied tree (roadmap M3.227) as well: moved aside, since a tree
+        // may hold more than its source and every entry of it is the
+        // source's to say.
+        ("path-is", [path, _]) | ("tree-matches-source", [path, _, _]) => {
+            ByItsKind::MovedAside(PathBuf::from(path))
+        }
         ("symlink-ends-with", [path, _]) => {
             ByItsKind::Relinked(PathBuf::from(path), PathBuf::from("/atomos-broken"))
         }
         ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
+        ("file-matches-source" | "mode-from-source", [path, _]) => copies::by_kind(kind, path),
         ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
         ("file-acl", [path, _]) => ByItsKind::Unlisted(PathBuf::from(path)),
         ("no-private-keys", [root, ..]) => ByItsKind::Planted(
@@ -1101,7 +1108,7 @@ mod tests {
     use crate::systemd;
     use crate::systemd::tests::stand_in::Manager;
 
-    fn claim(kind: &str, fields: &[&str]) -> Claim {
+    pub(super) fn claim(kind: &str, fields: &[&str]) -> Claim {
         Claim {
             id: "a:b".to_owned(),
             origin: "a:1".to_owned(),
@@ -1147,14 +1154,14 @@ mod tests {
     }
 
     /// A test's: what is asked here answers at once.
-    const QUICK: Patience = Patience {
+    pub(super) const QUICK: Patience = Patience {
         breaking: Duration::from_millis(100),
         mending: Duration::from_millis(100),
     };
 
     /// Whether a voter may be taken, where nothing that takes one is
     /// broken: never asked.
-    fn unasked() -> Result<(), String> {
+    pub(super) fn unasked() -> Result<(), String> {
         panic!("a breaker that takes no voter asked whether one may be taken")
     }
 
@@ -1170,7 +1177,7 @@ mod tests {
         )
     }
 
-    fn scratch(name: &str) -> tempfile::TempDir {
+    pub(super) fn scratch(name: &str) -> tempfile::TempDir {
         tempfile::Builder::new()
             .prefix(&format!("atomos-breaking-{name}-"))
             .tempdir()
