@@ -1007,6 +1007,7 @@ dependencies = [
  "atomos-oci",
  "atomos-output",
  "atomos-password-policy",
+ "atomos-peer",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",

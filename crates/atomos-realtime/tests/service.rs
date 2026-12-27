@@ -25,7 +25,7 @@ use atomos_journal::message::realtime::{
     REALTIME_STARVATION, REALTIME_UNGUARDED,
 };
 use atomos_journal::{Priority, Recorded, Recording};
-use atomos_peer::{Roots, group_of};
+use atomos_peer::Roots;
 use atomos_realtime::caller::SOUND_SERVER;
 use atomos_realtime::canary::{CHEEP, Watch};
 use atomos_realtime::grant::{ORDINARY, granted};
@@ -61,7 +61,7 @@ impl Machine {
         let written = written(
             directory.path(),
             (uid, pid),
-            &[&group_of(uid, &SOUND_SERVER)],
+            &[&SOUND_SERVER.group(uid)],
             Some("active"),
         );
         std::fs::write(written.users.join(uid.to_string()), SEATED).expect("the person");

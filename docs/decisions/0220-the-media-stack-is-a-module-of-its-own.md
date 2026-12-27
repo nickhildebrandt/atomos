@@ -70,6 +70,40 @@ environment file, and holds their absence by a hard check. The closure's
 figures below are GStreamer's, measured; the brief 01-ffmpegrecipe
 measures atomos Media's.
 
+**Amended 2026-12-27** (block sessionunits; D-20261223-0822, by
+[decision 0238](0238-apps-are-launched-by-d-bus-activation.md)'s
+amendment of the same day): the sound services are units of the system's
+manager, not of the person's. Points 4, 5 and 6 and the amendment of
+2026-12-22 read:
+
+- **Point 4, each sound service confined.** PipeWire, WirePlumber and the
+  PulseAudio server run for each person as `pipewire@<uid>.service`,
+  `wireplumber@<uid>.service` and `pipewire-pulse@<uid>.service`, `User=`
+  the person in their root-owned session slice, under the system's
+  baseline (`atomos_program_manifest`), which a person's manager could not
+  lay: the sound cards and the cameras `Video4Linux` serves by
+  `DeviceAllow=` (libcamera's devices with roadmap M22.92), a network of its own
+  but for WirePlumber's netlink, the person's runtime directory bound in
+  and WirePlumber's state the one place of the home it writes. PipeWire
+  makes its own sockets; no socket unit starts it, so each unit is
+  started again whenever its process ends, a clean exit too
+  (`Restart=always`). Debian's user units of
+  them, and PipeWire's filter chain, are not unpacked (dpkg's
+  `path-exclude`), so no person's manager starts one.
+- **The amendment of 2026-12-22.** A system account has no
+  `user-runtime-dir@<uid>.service` instance the units are written for:
+  the module writes them for each person alone, by the planned user ID,
+  and `ConditionUser=` and the claims
+  `media:sound/not_for_system_accounts/<account>` go.
+- **Point 6, claims.** `media:sound/starts_for_a_person/<person>` is the
+  link that starts the person's PipeWire with their first login;
+  `hardening:confined/<unit>` scores each unit under its ceiling.
+- **Point 5, the ranks.** Where GStreamer's sets are still laid, the
+  ranks of the decoders R22.18 never plays through are said in each unit
+  of the person's session (`Environment=`, from the one list
+  `atomos_program_manifest::SessionEnvironment`), not in
+  `/etc/environment.d/61-atomos-media.conf`, which is gone.
+
 ## Context
 
 The atomos Desktop plays and records through GStreamer (R22.18) and has one

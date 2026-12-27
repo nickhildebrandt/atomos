@@ -18,6 +18,9 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
     // as not being read.
     let expectations = claims(indoc! {"
         hardware: [amd_graphics, audio]
+        users:
+          - name: ada
+            service: false
     "});
     let ids: BTreeSet<&str> = expectations
         .iter()
@@ -27,8 +30,8 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
         "hardware:amd_graphics/installed",
         "hardware:audio/installed",
         // The sound server is the media stack's, which a sound card brings
-        // (decision 0220).
-        "media:sound/starts_for_a_person",
+        // for each person (decision 0220).
+        "media:sound/starts_for_a_person/ada",
     ] {
         assert!(ids.contains(expected), "missing {expected} from {ids:?}");
     }

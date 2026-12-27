@@ -158,6 +158,15 @@ fn breaker_a_request_for_another_session_is_refused() {
         "a manager's subject while logind names no display",
         &reply,
     );
+    std::fs::create_dir(&record).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let reply = rig
+        .polkitd
+        .begin(&rig.name, "3-w", Some(IN_MANAGER), &[Identity::User(uid())]);
+    refused(
+        &rig,
+        "a manager's subject while the person's record does not read",
+        &reply,
+    );
     assert!(rig.helper.heard().is_empty(), "the helper was never asked");
     let refusals = rig.said.of(&POLKIT_AGENT_REQUEST_REFUSED);
     assert!(
@@ -173,6 +182,7 @@ fn breaker_a_request_for_another_session_is_refused() {
             "process {IN_A_MANAGER_S_SLICE} is in its person's manager, and in none of its units"
         ),
         format!("the groups of process {UNPLACED} do not read"),
+        format!("process {IN_MANAGER}'s person's record could not be read"),
     ] {
         assert!(
             refusals.iter().any(|text| text.contains(&said)),

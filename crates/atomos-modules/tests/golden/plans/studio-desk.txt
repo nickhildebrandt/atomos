@@ -12,7 +12,7 @@ time	Configure time synchronisation over NTS (atomos-time)
 updates	Count a new version's boots
 drivers	Install and configure hardware: intel_graphics, audio
 keyboard	Set keyboard layout: us
-media	Install the sound stack, and confine the sound services
+media	Install the sound stack, and run the sound services for each person
 networks	Install NetworkManager to manage the interfaces
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early
 journal	Configure the journal: in memory, 90 days
