@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The KMS screen's own tests, in a file of their own beside the screen
 //! they hold (C-LENGTH-1: the module grew past 3000 lines with them).
