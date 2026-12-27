@@ -36,6 +36,8 @@ cargo xtask ci coverage --write-gaps   # ci/coverage-gaps.tsv written from what 
 cargo xtask binding atomos-pam  # a C library's binding written again from its headers; every one where none is named
 cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the deadline of each name on standard input
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
+cargo xtask stage-one <history>...  # stage 1's processor figure over the runs kept since its bound stepped
+cargo xtask keep <history> <tier> <tree> <seconds> <result> <name>  # a run the shell script timed, kept as a row of the history
 cargo xtask suites list          # every test in its suite and the stages that run it
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested
@@ -678,16 +680,33 @@ machine (CONTRIBUTING §5d rule 45). A process a job leaves running unwaited,
 which the driver ends with its group, is counted by no one: the kernel gives
 its time to the process that reaps it. Each job's is said in the run's
 summary beside the clock's and kept in `events.jsonl`; a stage's is its
-jobs' together, kept beside its time on the clock as the seventh field of
-its row of `stages.tsv`, the history's lines of six -- the shell script's,
-of acceptance tests and test steps -- saying the clock's alone.
+jobs' together, kept beside its time on the clock in its row of
+`stages.tsv`. Every row of every history the driver keeps -- the stages',
+and those of acceptance tests and test steps the shell script times,
+which it keeps through `cargo xtask keep` -- has one form: ten fields,
+which the file's first line names, its header, `# columns:` and `when`,
+`tier`, `tree`, `seconds`, `result`, `name`, `processor`, `work`,
+`load-start` and `load-end`. A field that says nothing of its run is `-`:
+a test's processor time, which the script does not measure, a stage's
+load, a whole run's work. A whole run's row keeps the machine's load a
+core at the run's start and at its end -- the one-minute load average of
+`/proc/loadavg` over the machine's processors online -- since a run's
+processor time rises on a loaded machine, its caches and its cores'
+siblings shared. A history whose first line is not the header -- one a
+machine kept before the header named its columns -- is not read: it is
+left behind, its history begun anew, and moved aside by the next row kept,
+to its name and `.left-behind-` and its inode's number, never replaced;
+the run that judges by it says once per program that its level begins
+anew (`atomos_ci::history`). Nothing before 1.0 reads two forms (decision
+0082), and the header names columns, never a version (§13a).
 
 ```text
   each job, a program  --wait4-->  its processor time
           |                                 |
           v                                 v
-  a stage: its jobs'          stages.tsv: when, tier, tree, clock,
-  together                    result, stage, processor [, work]
+  a stage: its jobs'          stages.tsv, its header first: when,
+  together                    tier, tree, seconds, result, name,
+                              processor, work, load-start, load-end
           |                                 |
           v                                 v
   the judge, on the processor:      the deadline, on the clock:
@@ -728,7 +747,20 @@ sibling thread busy, above the most that load alone made it spend
 red is the work's, never the machine's, by that measurement and not by a
 retry. Roadmap M0.213 steps it down to the goal, the owner's grant of
 2026-12-23 ("the bound first at today's value and then step by step to 60
-seconds, but mind the VMs' load").
+seconds, but mind the VMs' load"). A step is written with one figure,
+never one run's: `cargo xtask stage-one <stages.tsv>...` reads the build
+VMs' histories and takes every whole run of the commit tier kept since
+the bound last stepped -- the last commit that wrote a bound other than
+its parent's, a change of the comment alone none -- their count by
+machine, the directory each history lies in naming its machine, and a run
+that several histories of its machine hold row for row counted once (a
+build VM's lanes' histories hold copies of one another's runs); the least
+and the most, their median level and robust spread (1.4826 times the
+median distance from it), and the level and three spreads against the
+bound in force, the room it leaves; and the same again in each band of the
+load a core the runs started under -- the end's, kept beside it, counts the
+run's own jobs too: below 0.5, 0.5 to 1, above 1, and the runs kept before
+the load was.
 
 Each stage's time, each acceptance test's and each test step's are kept
 under `$XDG_STATE_HOME/atomos-ci/<machine>/` (`~/.local/state` where it is
@@ -769,8 +801,8 @@ and version the change wrote (in the release tier every file): a train of a
 hundred commits does a hundred times a lane's work. Such a stage says what its work is counted in
 (`Stage::counted`: commits; files and versions), its job says how much it
 did in a file of its slot the driver hands it (`ATOMOS_CI_WORK`), and its
-row of `stages.tsv` keeps the count in an eighth field (its seventh `-`
-where no processor time was measured). Its level at a count is what its
+row of `stages.tsv` keeps the count in its `work` column (`-` in a row of
+a stage that counts none). Its level at a count is what its
 runs held took for that much work: their times at each count they did,
 made never to fall as the work grows by the isotonic regression under
 absolute deviations (the pool-adjacent-violators algorithm, each pool at

@@ -378,8 +378,8 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
     match stage {
         // Nothing compiled: cargo deny, audit and machete read the sources
         // and the lock file, and build nothing; the stages ported to the
-        // driver (`works`) need [`OWN`] instead, the docs stage's legacy
-        // part this.
+        // driver (`works`) need [`OWN`] instead, or the rules'
+        // [`rules_need`], the docs stage's legacy part this.
         Stage::Commit
         | Stage::Format
         | Stage::Lint
@@ -487,9 +487,10 @@ pub const PASSWORD_LISTS: Need = Need {
     alone: false,
 };
 
-/// What a job of the driver's own needs: one core, and half a gibibyte --
-/// the index read whole and a file's syntax tree at a time; rustfmt and
-/// Vale, which read the sources a file at a time.
+/// What a job of the driver's own needs but the rules' ([`rules_need`]):
+/// one core, and half a gibibyte -- the commit messages, the scan for
+/// secrets, the dependencies' tools, rustfmt and Vale, which read what they
+/// judge a file or a graph at a time.
 pub const OWN: Need = Need {
     cores: 1,
     memory: GIB / 2,
@@ -497,6 +498,24 @@ pub const OWN: Need = Need {
     build: None,
     alone: false,
 };
+
+/// What the job of the rules of `set` needs: one core, and the most its
+/// process held -- the largest resident set of three runs a set, over the
+/// whole tree and over a small change's and a train's of 3,012 paths
+/// (measurement 0220, "The reading's cost") -- to the quarter gibibyte
+/// above: a run of the rules keeps every file's tokens and syntax tree it
+/// read to its end, as each is read once for all its rules
+/// (`atomos_conformance::check_costed`). The lint set held 7.05 GiB, the
+/// unsafe and docs sets 1.88 and 1.90 GiB, the deps set 0.45 GiB.
+#[must_use]
+pub const fn rules_need(set: Set) -> Need {
+    let memory = match set {
+        Set::Lint => GIB * 29 / 4,
+        Set::Unsafe | Set::Docs => 2 * GIB,
+        Set::Deps => GIB / 2,
+    };
+    Need { memory, ..OWN }
+}
 
 /// How the driver starts the flakes stage's job: in a transient scope of
 /// the user's service manager, its controllers handed to the job
@@ -574,12 +593,13 @@ fn jobs_of(
         why: why.to_owned(),
         handed: &[],
     };
+    let rules = |set| job("rules", Work::Rules(set), rules_need(set));
     match stage {
         // Stage 1, the driver's own since CI-3 (decision 0200).
         Stage::Commit => vec![job("messages", Work::Commits { arguments }, OWN)],
         Stage::Format => vec![job("rustfmt", Work::Format, OWN)],
-        Stage::Lint => vec![job("rules", Work::Rules(Set::Lint), OWN)],
-        Stage::Unsafe => vec![job("rules", Work::Rules(Set::Unsafe), OWN)],
+        Stage::Lint => vec![rules(Set::Lint)],
+        Stage::Unsafe => vec![rules(Set::Unsafe)],
         Stage::Secrets => vec![job("scan", Work::Secrets, OWN)],
         // Adopted code's checks are asked by the script (its record and
         // advisories, the driver's own `adopted` job, decision 0125 §6);
@@ -594,7 +614,7 @@ fn jobs_of(
                 Work::Legacy { arguments },
                 need_of(stage, tier, machine),
             ),
-            job("rules", Work::Rules(Set::Deps), OWN),
+            rules(Set::Deps),
             job("graph", Work::Deps(deps::Job::Graph), OWN),
             job("shipped", Work::Deps(deps::Job::Shipped), OWN),
             job("deny", Work::Deps(deps::Job::Deny { fuzz: false }), OWN),
@@ -604,10 +624,7 @@ fn jobs_of(
             job("features", Work::Deps(deps::Job::Features), OWN),
             job("binding", Work::Binding, OWN),
         ],
-        Stage::Docs => vec![
-            job("rules", Work::Rules(Set::Docs), OWN),
-            job("style", Work::Style, OWN),
-        ],
+        Stage::Docs => vec![rules(Set::Docs), job("style", Work::Style, OWN)],
         // Every crate's doc tests, the whole workspace in either tier: 50 s
         // on a build VM from nothing, 10 s built (2026-12-22), so that a
         // scope would spare less than a minute. rustdoc runs them, outside
@@ -923,7 +940,7 @@ mod tests {
 
     use super::{
         Asked, GIB, Job, OWN, Set, TARGET, Work, deps, gaps_written, gibibytes, jobs_of, listed,
-        need_of, plan,
+        need_of, plan, rules_need,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1308,17 +1325,21 @@ mod tests {
             assert!(of(stage).iter().any(|job| job.name == "rules"));
         }
         // The driver's own jobs over the tree need little -- stage 1's, the
-        // deps stage's and the generated binding's; a cargo, the replay and
-        // the shell's stages need what their stage needs.
+        // deps stage's and the generated binding's -- but the rules', which
+        // keep the whole run's reading; a cargo, the replay and the shell's
+        // stages need what their stage needs.
         let asked = Asked {
             tier: Some(Tier::Release),
             ..Asked::default()
         };
         for job in &plan(&asked, &machine(16, 64), Inputs::default()).jobs {
+            if let Work::Rules(set) = job.work {
+                assert_eq!(job.need, rules_need(set), "{}", job.id());
+                continue;
+            }
             let light = matches!(
                 job.work,
-                Work::Rules(_)
-                    | Work::Commits { .. }
+                Work::Commits { .. }
                     | Work::Format
                     | Work::Secrets
                     | Work::Style
@@ -1331,6 +1352,34 @@ mod tests {
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }
+    }
+
+    /// Verifies: REQ-CI-22. Technique: partition over the sets of the
+    /// rules. Oracle: measurement 0220, "The reading's cost": each set's
+    /// job is allotted the most its process held -- 7.05 GiB the lint
+    /// set's, 1.88 and 1.90 GiB the unsafe and docs sets', 0.45 GiB the
+    /// deps set's -- so that the allotment never starts beside it more than
+    /// the machine holds.
+    #[test]
+    fn a_set_of_the_rules_is_allotted_the_most_its_job_was_measured_to_hold() {
+        let held = |gibibytes: f64| (gibibytes * 1024.0 * 1024.0 * 1024.0).ceil();
+        for (set, most, said) in [
+            (Set::Lint, 7.05, "7.25 GiB"),
+            (Set::Unsafe, 1.88, "2 GiB"),
+            (Set::Docs, 1.90, "2 GiB"),
+            (Set::Deps, 0.45, "0.50 GiB"),
+        ] {
+            let need = rules_need(set);
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a few gibibytes, exact in a double"
+            )]
+            let allotted = need.memory as f64;
+            assert!(allotted >= held(most), "{set:?}");
+            assert_eq!(gibibytes(need.memory), said, "{set:?}");
+            assert_eq!((need.cores, need.tests, need.build), (1, false, None));
+        }
+        assert!(rules_need(Set::Lint).memory > OWN.memory);
     }
 
     #[test]
