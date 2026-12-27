@@ -1715,8 +1715,8 @@ pub struct TestArguments {
     /// (Q-187) -- `breaking`, the image booted again to break each claim and
     /// ask it, mend it and ask it again (Q-239); `disturbing`, all of it, or
     /// one of `time`, `delay`, `loss`, `cables`, `provider`, `air`, `uplink`,
-    /// `dhcp`, `dns`, `disk`, `reset` and `reboot` -- or claims, which neither
-    /// machine asks: one by its id (`tests:nightly-check`), or every claim
+    /// `dhcp`, `dns`, `disk`, `member`, `alone`, `reset` and `reboot` -- or
+    /// claims, which neither machine asks: one by its id (`tests:nightly-check`), or every claim
     /// whose id begins so where it ends in `:` or `/` (`time:nts_audited/`).
     /// Given again for each.
     #[arg(long = "leave-out", value_name = "WHAT")]
@@ -2182,6 +2182,9 @@ pub enum LeftOut {
     Reboot,
     /// Another member of its cluster gone a while (decision 0148).
     Member,
+    /// Started again with every other member of its cluster gone, and
+    /// each back again (decision 0148, amended 2026-12-27).
+    Alone,
     /// Claims: the one of this id, or -- ending in `:` or `/` -- every one
     /// whose id begins so, a kind (`time:`) or a family (`time:nts_audited/`).
     Claims(String),
@@ -2189,7 +2192,7 @@ pub enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 15] = [
+const DISTURBANCES: [(&str, LeftOut); 16] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("time", LeftOut::Time),
@@ -2205,6 +2208,7 @@ const DISTURBANCES: [(&str, LeftOut); 15] = [
     ("reset", LeftOut::Reset),
     ("reboot", LeftOut::Reboot),
     ("member", LeftOut::Member),
+    ("alone", LeftOut::Alone),
 ];
 
 impl LeftOut {

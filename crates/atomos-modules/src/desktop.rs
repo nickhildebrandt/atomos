@@ -1214,7 +1214,7 @@ pub fn consoles() -> Service {
         )
         .program(&atomos_programs::INIT, &[CONSOLES_WORD])
     });
-    service.early = true;
+    service.ordering = systemd::Ordering::Early;
     service
 }
 
