@@ -926,7 +926,7 @@ pub const PORTAL: Program = Program {
     plane: false,
     profile: "release",
     undumpable: false,
-    opens_beneath: true,
+    opens_beneath: false,
     session: None,
 };
 

@@ -16,7 +16,7 @@
 mod imp;
 
 use std::cell::Cell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -49,13 +49,14 @@ glib::wrapper! {
 
 impl Slot {
     /// A tab of the person's home folder's files, its views following
-    /// `settings`, its thumbnails asked of `thumbnails`; it shows nothing
-    /// until it is sent somewhere ([`Browser::go`], [`Browser::resume`]).
+    /// `settings`, its thumbnails asked of `thumbnails`, its trash's other
+    /// file systems found by `mount_table`; it shows nothing until it is
+    /// sent somewhere ([`Browser::go`], [`Browser::resume`]).
     #[must_use]
-    pub fn new(settings: &gio::Settings, thumbnails: &Queue) -> Self {
+    pub fn new(settings: &gio::Settings, thumbnails: &Queue, mount_table: &Path) -> Self {
         let slot: Self = glib::Object::builder()
             .property("settings", settings)
-            .property("browser", Browser::new(&glib::home_dir()))
+            .property("browser", Browser::new(&glib::home_dir(), mount_table))
             .build();
         slot.set_thumbnails(thumbnails);
         slot
@@ -111,6 +112,21 @@ impl Slot {
             .bind_property("incomplete", &*imp.incomplete_banner, "revealed")
             .sync_create()
             .build();
+        // The banner says what is missing: a search's later results, or a
+        // disk's trash.
+        let searched = imp.incomplete_banner.title();
+        browser.connect_incomplete_notify(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |browser| {
+                let title = if browser.place() == Location::Trash {
+                    translated(messages::TRASH_UNLISTED)
+                } else {
+                    searched.to_string()
+                };
+                slot.imp().incomplete_banner.set_title(&title);
+            }
+        ));
         browser.connect_state_notify(glib::clone!(
             #[weak(rename_to = slot)]
             self,

@@ -49,7 +49,7 @@ use crate::drafting::Drafts;
 use crate::messages;
 use crate::page_item::PageItem;
 use crate::page_view::PageView;
-use crate::scanning::{self, Scanning};
+use crate::scanning::{self, Panicked, Scanning};
 use crate::settings::keys;
 
 /// How long the edits are let settle before the document is kept in the
@@ -409,7 +409,12 @@ impl Window {
         let service = self.service();
         self.after(async move { service.scanners().await }, |window, found| {
             window.imp().browsing.set(false);
-            window.found(found);
+            if let Ok(found) = found {
+                window.found(found);
+            } else {
+                window.found(Ok(Vec::new()));
+                window.alert(&panicked(Work::Scan));
+            }
         });
     }
 
@@ -491,7 +496,8 @@ impl Window {
                     return;
                 }
                 match answer {
-                    Ok(capabilities) => {
+                    Err(Panicked { .. }) => window.alert(&panicked(Work::Scan)),
+                    Ok(Ok(capabilities)) => {
                         window
                             .imp()
                             .capabilities
@@ -499,7 +505,7 @@ impl Window {
                         window.update_lossy();
                         window.update_actions();
                     }
-                    Err(error) => {
+                    Ok(Err(error)) => {
                         window.refused(&error, Some(&scanner.id), None);
                     }
                 }
@@ -605,7 +611,7 @@ impl Window {
         self.after(
             async move { service.begin(asked).await },
             move |window, begun| match begun {
-                Ok((scan, stopper)) => {
+                Ok(Ok((scan, stopper))) => {
                     // Stop pressed while the scan began ends it now.
                     if window.imp().batch_stopped.get() {
                         stopper.stop();
@@ -613,11 +619,14 @@ impl Window {
                     window.imp().stopper.replace(Some(stopper));
                     window.pages_of(scan, request, kind, false);
                 }
-                Err(error) => {
+                Ok(Err(error)) => {
                     window.set_scanning(false);
                     let scanner = request.scanner.clone();
                     window.refused(&error, Some(&scanner), Some((request, kind)));
                 }
+                // The worker panicked as the scan began: the scan was the
+                // worker's, and went with it.
+                Err(Panicked { .. }) => window.scan_panicked(),
             },
         );
     }
@@ -626,25 +635,37 @@ impl Window {
     /// other until it ends; `brought` whether it brought one yet.
     fn pages_of(&self, scan: Scan, request: Request, kind: ScanType, brought: bool) {
         let resolution = request.resolution.unwrap_or(300);
+        let service = self.service();
         self.after(
-            scanning::next_page(scan),
-            move |window, (scan, step)| match step {
-                Ok(Some(scanned)) => {
+            async move { service.next_page(scan).await },
+            move |window, next| match next {
+                Ok((scan, Ok(Some(scanned)))) => {
                     match page::Scan::new(&scanned.format, scanned.bytes, resolution) {
                         Ok(taken) => window.take(Page::new(taken)),
                         Err(undecodable) => window.alert(&advice::of_page(&undecodable)),
                     }
                     window.pages_of(scan, request, kind, true);
                 }
-                Ok(None) => window.scan_ended(request, kind, brought),
-                Err(error) => {
+                Ok((_, Ok(None))) => window.scan_ended(request, kind, brought),
+                Ok((_, Err(error))) => {
                     window.imp().stopper.replace(None);
                     window.set_scanning(false);
                     let scanner = request.scanner.clone();
                     window.refused(&error, Some(&scanner), Some((request, kind)));
                 }
+                // The worker panicked while the scan ran: the scan was the
+                // worker's, and went with it.
+                Err(Panicked { .. }) => window.scan_panicked(),
             },
         );
+    }
+
+    /// Says that the worker panicked as a scan began or while it ran, the
+    /// scan gone with it.
+    fn scan_panicked(&self) {
+        self.imp().stopper.replace(None);
+        self.set_scanning(false);
+        self.alert(&panicked(Work::Scan));
     }
 
     /// After a scan `request` asked of `kind` ended, `brought` whether it
@@ -703,11 +724,16 @@ impl Window {
         let item = PageItem::new(page.clone());
         let page_of_item = page.clone();
         let shown = item.clone();
+        let service = self.service();
         self.after(
-            scanning::preview(page),
+            async move { service.preview(page).await },
             move |window, preview| match preview {
-                Ok(pixels) => shown.set_texture(Some(scanning::texture(&pixels))),
-                Err(undecodable) => {
+                Ok(Ok(pixels)) => shown.set_texture(Some(scanning::texture(&pixels))),
+                Err(Panicked { .. }) => {
+                    window.drop_page(&page_of_item);
+                    window.alert(&panicked(Work::Show));
+                }
+                Ok(Err(undecodable)) => {
                     // A page that cannot be shown is no page of the document:
                     // not kept, not saved.
                     window.drop_page(&page_of_item);
@@ -1004,14 +1030,15 @@ impl Window {
         self.after(
             async move { service.confirm_key(id, fingerprint).await },
             move |window, confirmed| match confirmed {
-                Ok(()) => {
+                Err(Panicked { .. }) => window.alert(&panicked(Work::Scan)),
+                Ok(Ok(())) => {
                     if let Some((request, kind)) = retry {
                         window.begin(request, kind);
                     } else {
                         window.device_chosen();
                     }
                 }
-                Err(error) => window.refused(&error, Some(&scanner), None),
+                Ok(Err(error)) => window.refused(&error, Some(&scanner), None),
             },
         );
     }
@@ -1235,11 +1262,13 @@ impl Window {
         let pages = self.pages();
         let version = self.imp().book.borrow().version();
         let target = path.clone();
+        let service = self.service();
         self.after(
-            scanning::save(pages, kind, path, saving),
+            async move { service.save(pages, kind, path, saving).await },
             move |window, saved| match saved {
-                Ok(_) => window.saved(version, target),
-                Err(error) => {
+                Ok(Ok(_)) => window.saved(version, target),
+                Err(Panicked { .. }) => window.alert(&panicked(Work::Save)),
+                Ok(Err(error)) => {
                     atomos_journal::say(
                         Priority::Warning,
                         &DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED,
@@ -1451,4 +1480,57 @@ fn saving(quality: u8) -> Saving {
         )
     });
     Saving { quality, created }
+}
+
+/// What a worker that panicked was doing for the person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Work {
+    /// Speaking to the scan service: a browse, a scanner's capabilities,
+    /// a key confirmed, a scan begun or its next page.
+    Scan,
+    /// Decoding a page to show it.
+    Show,
+    /// Writing the document.
+    Save,
+}
+
+/// What the person is told where a worker panicked doing `work` (the
+/// rulebook, R12.2, R13.2): the heading of the step that failed, and the
+/// next step its other failures advise -- [`scanning::joined`] has said
+/// the panic to the journal.
+fn panicked(work: Work) -> Advice {
+    match work {
+        Work::Scan => Advice::of(advice::ERROR_COMMUNICATING, advice::SERVICE_FAILED),
+        Work::Show => Advice::of(advice::FAILED_TO_SCAN, advice::PAGE_CORRUPT),
+        Work::Save => Advice::of(advice::FAILED_TO_SAVE, advice::ENCODE_FAILED),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_document_scanner_model::advice::{self, Advice};
+
+    use super::{Work, panicked};
+
+    /// Verifies: R12.2, R13.2 (the desktop's rulebook) for the Document
+    /// Scanner, whose worker's panic ended the app before (archreview-r45
+    /// P-4). Technique: equivalence partitioning -- the three kinds of
+    /// work a worker does for the window. Oracle: specification -- each
+    /// panic is said with its step's heading and a next step, as the
+    /// step's other failures are.
+    #[test]
+    fn a_worker_that_panicked_is_said_as_the_failure_of_its_step() {
+        assert_eq!(
+            panicked(Work::Scan),
+            Advice::of(advice::ERROR_COMMUNICATING, advice::SERVICE_FAILED)
+        );
+        assert_eq!(
+            panicked(Work::Show),
+            Advice::of(advice::FAILED_TO_SCAN, advice::PAGE_CORRUPT)
+        );
+        assert_eq!(
+            panicked(Work::Save),
+            Advice::of(advice::FAILED_TO_SAVE, advice::ENCODE_FAILED)
+        );
+    }
 }
