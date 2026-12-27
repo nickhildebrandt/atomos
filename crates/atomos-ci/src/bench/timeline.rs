@@ -9,6 +9,14 @@
 //! An empty file is a command that timed nothing; a program that writes
 //! none at all -- an `atomos` from before its timeline -- is a run with no
 //! phases, which the bench says, and its whole times are still compared.
+//!
+//! The whole of a timeline ([`read_whole`]) holds besides its counter events
+//! ([`Counted`]) -- each a series' numbers at a moment, as a QEMU test's
+//! record says the load it met -- and its metadata events but the tracks'
+//! names ([`Described`]), as the record says where its test ran and each
+//! console it keeps (`atomos_testkit::evidence`).
+
+use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
@@ -33,6 +41,74 @@ pub struct Timed {
     pub took: f64,
 }
 
+/// A counter event: the numbers of a series at a moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Counted {
+    /// The series.
+    pub name: String,
+    /// When, in seconds since the command began.
+    pub at: f64,
+    /// Each number by its name, in the order of their names.
+    pub values: Vec<(String, f64)>,
+}
+
+/// A metadata event that is no track's name: a fact of the timeline whole.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Described {
+    /// What it says.
+    pub name: String,
+    /// Each value by its name, in the order of their names.
+    pub values: Vec<(String, Fact)>,
+}
+
+impl Described {
+    /// The text it says by `key`, where it says one.
+    #[must_use]
+    pub fn text(&self, key: &str) -> Option<&str> {
+        self.values.iter().find_map(|(named, value)| match value {
+            Fact::Text(text) if named == key => Some(text.as_str()),
+            _ => None,
+        })
+    }
+
+    /// The whole number it says by `key`, where it says one.
+    #[must_use]
+    pub fn count(&self, key: &str) -> Option<u64> {
+        self.values.iter().find_map(|(named, value)| match value {
+            Fact::Count(count) if named == key => Some(*count),
+            _ => None,
+        })
+    }
+}
+
+/// A value a metadata event says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fact {
+    /// A text.
+    Text(String),
+    /// A whole number.
+    Count(u64),
+}
+
+/// A timeline whole: its complete events, its counter events and its
+/// metadata events but the tracks' names, each in the order written.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Whole {
+    /// Its complete events.
+    pub timed: Vec<Timed>,
+    /// Its counter events.
+    pub counted: Vec<Counted>,
+    /// Its metadata events but the tracks' names.
+    pub described: Vec<Described>,
+    /// Each value of a counter or metadata event left out, said: one that
+    /// is no number of nought or more, or neither a text nor a whole
+    /// number.
+    pub unread: Vec<String>,
+}
+
+/// The metadata event that names a track.
+const TRACK_NAMED: &str = "thread_name";
+
 /// An event of the format, as far as the bench reads one.
 #[derive(Debug, Deserialize)]
 struct Event {
@@ -55,6 +131,9 @@ struct Args {
     target: Option<String>,
     module: Option<String>,
     outcome: Option<String>,
+    /// Every other argument: a counter's numbers, a fact's values.
+    #[serde(flatten)]
+    other: BTreeMap<String, atomos_json::Value>,
 }
 
 /// Why a timeline does not read.
@@ -84,9 +163,21 @@ pub enum Unread {
 /// The text is no JSON array of trace events, closed or not, or an event
 /// begins before the command or lasts less than nothing.
 pub fn read(text: &str) -> Result<Vec<Timed>, Unread> {
+    read_whole(text).map(|whole| whole.timed)
+}
+
+/// The timeline whole of `text`: [`read`]'s complete events, and its counter
+/// and metadata events -- a counter's value that is no number of nought or
+/// more, and a fact's that is neither a text nor a whole number, left out
+/// and said in [`Whole::unread`].
+///
+/// # Errors
+///
+/// As [`read`].
+pub fn read_whole(text: &str) -> Result<Whole, Unread> {
     let text = text.trim_end();
     if text.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Whole::default());
     }
     let closed = if text.ends_with(']') {
         text.to_owned()
@@ -105,23 +196,62 @@ pub fn read(text: &str) -> Result<Vec<Timed>, Unread> {
             dur: event.dur,
         });
     }
-    Ok(events
-        .into_iter()
-        .filter(|event| event.ph == "X")
-        .map(|event| Timed {
-            route: event
-                .args
-                .route
-                .or(event.args.target)
-                .unwrap_or_else(|| event.name.clone()),
-            name: event.name,
-            phase: event.cat,
-            module: event.args.module,
-            outcome: event.args.outcome,
-            began: event.ts / 1e6,
-            took: event.dur / 1e6,
-        })
-        .collect())
+    let mut whole = Whole::default();
+    for event in events {
+        match event.ph.as_str() {
+            "X" => whole.timed.push(Timed {
+                route: event
+                    .args
+                    .route
+                    .or(event.args.target)
+                    .unwrap_or_else(|| event.name.clone()),
+                name: event.name,
+                phase: event.cat,
+                module: event.args.module,
+                outcome: event.args.outcome,
+                began: event.ts / 1e6,
+                took: event.dur / 1e6,
+            }),
+            "C" => {
+                let mut values = Vec::new();
+                for (key, value) in &event.args.other {
+                    match value.as_f64().filter(|number| *number >= 0.0) {
+                        Some(number) => values.push((key.clone(), number)),
+                        None => whole.unread.push(left_out(&event.name, key)),
+                    }
+                }
+                whole.counted.push(Counted {
+                    name: event.name,
+                    at: event.ts / 1e6,
+                    values,
+                });
+            }
+            "M" if event.name != TRACK_NAMED => {
+                let mut values = Vec::new();
+                for (key, value) in &event.args.other {
+                    let fact = match value {
+                        atomos_json::Value::String(text) => Some(Fact::Text(text.clone())),
+                        other => other.as_u64().map(Fact::Count),
+                    };
+                    match fact {
+                        Some(fact) => values.push((key.clone(), fact)),
+                        None => whole.unread.push(left_out(&event.name, key)),
+                    }
+                }
+                whole.described.push(Described {
+                    name: event.name,
+                    values,
+                });
+            }
+            _ => {}
+        }
+    }
+    Ok(whole)
+}
+
+/// The value `key` of the event `name` left out, said.
+fn left_out(name: &str, key: &str) -> String {
+    format!("the event {name:?} holds {key:?}, which is no value of its kind: left out")
 }
 
 /// What a run's timeline sums to by phase: each phase's time over every
@@ -195,6 +325,92 @@ mod tests {
             read(r#"[{"name":"x","ph":"X","ts":-5,"dur":1}"#),
             Err(super::Unread::Negative { .. })
         ));
+    }
+
+    /// Verifies: REQ-CI-6105. Technique: partition. Oracle: specification,
+    /// the Trace Event Format's counter and metadata events.
+    #[test]
+    fn a_timeline_whole_holds_its_counters_and_its_facts_beside_its_events() {
+        // Partition: a counter of numbers, one of none, a fact of a text and
+        // a number, a track's name (no fact), and each value of the wrong
+        // kind left out and said by its event and its name, the rest of its
+        // event kept.
+        let text = format!(
+            "{WRITTEN},\n\
+             {{\"args\":{{\"processors\":7,\"disks\":0}},\"name\":\"waited\",\"ph\":\"C\",\"pid\":7,\"ts\":2500000}},\n\
+             {{\"args\":{{}},\"name\":\"none\",\"ph\":\"C\",\"pid\":7,\"ts\":0}},\n\
+             {{\"args\":{{\"host\":\"build21\",\"processors\":64}},\"name\":\"record\",\"ph\":\"M\",\"pid\":7}}"
+        );
+        let whole = super::read_whole(&text).expect("read");
+        assert_eq!(whole.timed, read(WRITTEN).expect("read"));
+        assert_eq!(
+            whole.counted,
+            [
+                super::Counted {
+                    name: "waited".to_owned(),
+                    at: 2.5,
+                    values: vec![("disks".to_owned(), 0.0), ("processors".to_owned(), 7.0)],
+                },
+                super::Counted {
+                    name: "none".to_owned(),
+                    at: 0.0,
+                    values: Vec::new(),
+                },
+            ]
+        );
+        assert_eq!(whole.described.len(), 1, "a track's name is no fact");
+        let record = &whole.described[0];
+        assert_eq!(record.name, "record");
+        assert_eq!(record.text("host"), Some("build21"));
+        assert_eq!(record.count("processors"), Some(64));
+        assert_eq!(record.text("processors"), None);
+        assert_eq!(record.count("host"), None);
+        assert_eq!(record.text("workspace"), None);
+        assert!(whole.unread.is_empty(), "{:?}", whole.unread);
+        for (left, name) in [
+            (
+                r#"[{"args":{"cpu":"many","io":1},"name":"waited","ph":"C","ts":0}]"#,
+                "waited",
+            ),
+            (
+                r#"[{"args":{"cpu":-1,"io":1},"name":"waited","ph":"C","ts":0}]"#,
+                "waited",
+            ),
+            (
+                r#"[{"args":{"cpu":1.5,"io":1},"name":"record","ph":"M"}]"#,
+                "record",
+            ),
+            (
+                r#"[{"args":{"cpu":[1],"io":1},"name":"record","ph":"M"}]"#,
+                "record",
+            ),
+        ] {
+            let whole = super::read_whole(left).expect("read, the value left out");
+            assert_eq!(
+                whole.unread,
+                [format!(
+                    "the event {name:?} holds \"cpu\", which is no value of its kind: left out"
+                )],
+                "{left}"
+            );
+            let kept: Vec<&str> = whole
+                .counted
+                .iter()
+                .flat_map(|counted| counted.values.iter().map(|(key, _)| key.as_str()))
+                .chain(
+                    whole
+                        .described
+                        .iter()
+                        .flat_map(|fact| fact.values.iter().map(|(key, _)| key.as_str())),
+                )
+                .collect();
+            assert_eq!(kept, ["io"], "{left}");
+            assert_eq!(read(left).expect("read").len(), 0);
+        }
+        assert_eq!(
+            super::read_whole("").expect("empty"),
+            super::Whole::default()
+        );
     }
 
     #[test]
