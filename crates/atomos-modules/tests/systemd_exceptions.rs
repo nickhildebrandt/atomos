@@ -6,8 +6,9 @@
 
 mod common;
 
-use atomos_modules::systemd::Service;
-use atomos_program_manifest::Exception;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::systemd::{self, Service};
+use atomos_program_manifest::{Exception, Kind, ProgramManifest, Root, User};
 
 use common::units::{directives, plain, unit_of};
 
@@ -109,6 +110,61 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
     baseline.remove("RestrictRealtime");
     baseline.remove("ProtectProc");
     assert_eq!(rendered, baseline);
+}
+
+/// Requirement: a unit that makes the places of its account's home as that
+/// account (D-20261226-1659) sees and writes that home alone of `/home` --
+/// every other hidden under an empty file system, its own bound in over it
+/// -- holds no right more, says why in the unit, and is said only of a
+/// named account. Technique: equivalence partitioning of the accounts it
+/// could run as. Oracle: systemd.exec(5)'s `ProtectHome=tmpfs`, "combined
+/// with `BindPaths=`", and the refusal's words.
+#[test]
+fn a_unit_that_writes_in_its_account_s_home_sees_that_home_alone() {
+    let own = Service::declared(of_ada().excepted(Exception::OwnHome));
+    let unit = unit_of(&own);
+    let rendered = directives(&unit);
+    assert_eq!(rendered["ProtectHome"], "tmpfs", "{unit}");
+    assert_eq!(rendered["BindPaths"], "/home/ada", "{unit}");
+    assert_eq!(rendered["CapabilityBoundingSet"], "", "{unit}");
+    assert!(!rendered.contains_key("ReadWritePaths"), "{unit}");
+    assert!(
+        unit.contains(
+            "ProtectHome narrowed to tmpfs, every home hidden, and that one home bound in"
+        ),
+        "{unit}"
+    );
+    let baseline = directives(&unit_of(&Service::declared(of_ada())));
+    assert_eq!(baseline["ProtectHome"], "yes");
+    assert!(!baseline.contains_key("BindPaths"));
+    for (directive, value) in &baseline {
+        if directive != "ProtectHome" {
+            assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
+        }
+    }
+    for user in [User::Dynamic, User::Root(Root::Storage)] {
+        let mut program = plain().excepted(Exception::OwnHome);
+        program.user = user;
+        program.kind = Kind::Oneshot;
+        let unnamed = Service::declared(program);
+        let error = systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &unnamed)
+            .expect_err("refused");
+        assert!(
+            atomos_error::said(&error).contains(
+                "writes in the home of the account it runs as, and runs as no named account: it \
+                 runs as the account whose home it is"
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
+/// The plain program, run as ada.
+fn of_ada() -> ProgramManifest {
+    let mut program = plain();
+    program.user = User::Fixed("ada".to_owned());
+    program
 }
 
 /// Requirement: the feed of a home's changes makes fanotify's two calls,
