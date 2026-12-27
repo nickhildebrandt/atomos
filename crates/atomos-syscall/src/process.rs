@@ -291,6 +291,30 @@ pub fn set_dumpable(dumpable: bool) -> Result<(), Errno> {
     raw::thread::prctl(IntegerOption::SetDumpable(dumpable)).map(drop)
 }
 
+/// `mallopt(M_MMAP_THRESHOLD)`: every allocation of `bytes` or more mapped
+/// on its own by the C library's allocator, and given back to the kernel
+/// when it is freed, the threshold fixed. Without it glibc raises the
+/// threshold to the size of each mapped allocation freed, up to 32 MiB,
+/// so that the next allocations of that size come from the heap -- which
+/// keeps what they free for the process, resident, however long it runs.
+///
+/// # Errors
+///
+/// `EINVAL` for a threshold past what the C library's `int` holds, or
+/// one its allocator does not take.
+pub fn set_mapped_allocation_threshold(bytes: u32) -> Result<(), Errno> {
+    let bytes = libc::c_int::try_from(bytes).map_err(|_| Errno::INVAL)?;
+    took(raw::process::mallopt(libc::M_MMAP_THRESHOLD, bytes))
+}
+
+/// `mallopt(3)`'s answer as a result: it returns 1 where it took the value
+/// and 0, with no `errno` set, where it did not: older C libraries refused
+/// an `M_MMAP_THRESHOLD` past half their heap's largest size, and Debian
+/// 13's took 64 MiB, so no test of the call itself reaches the refusal.
+fn took(accepted: bool) -> Result<(), Errno> {
+    if accepted { Ok(()) } else { Err(Errno::INVAL) }
+}
+
 /// `umask(2)`: the mask of the permissions new files are made without set;
 /// the one before.
 #[must_use = "the mask before is what a caller puts back"]
@@ -1008,5 +1032,17 @@ mod tests {
             ended
         });
         assert!(ended, "the end is said");
+    }
+
+    /// Verifies: REQ-COMPOSITOR-10. Technique: partition. Oracle:
+    /// specification (`mallopt(3)`: 1 where the value is taken, 0 where it
+    /// is not, and no `errno`).
+    ///
+    /// The allocator's answer, both of its classes: taken is no error, and
+    /// a value it did not take is refused as an invalid argument.
+    #[test]
+    fn the_allocator_s_answer_is_no_error_where_it_took_the_value_and_einval_where_not() {
+        assert_eq!(super::took(true), Ok(()));
+        assert_eq!(super::took(false), Err(Errno::INVAL));
     }
 }
