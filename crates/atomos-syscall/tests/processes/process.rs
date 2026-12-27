@@ -11,7 +11,7 @@ use atomos_error::said;
 use atomos_syscall::fs::Mode;
 use atomos_syscall::process::{
     ChildStatus, SignalSet, block_signals, chdir, dumpable, execv, geteuid, getpid, set_dumpable,
-    setsid, sigwait, umask,
+    set_mapped_allocation_threshold, setsid, sigwait, umask,
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, limit_of, prlimit, setrlimit};
@@ -62,6 +62,10 @@ pub(crate) const TESTS: &[Test] = &[
         name: "a_child_part_s_panic_fails_its_test_with_its_place_and_words",
         body: a_child_part_s_panic_fails_its_test_with_its_place_and_words,
     },
+    Test {
+        name: "a_large_allocation_freed_goes_back_to_the_kernel_with_the_threshold_fixed",
+        body: a_large_allocation_freed_goes_back_to_the_kernel_with_the_threshold_fixed,
+    },
 ];
 
 /// The topic's child parts.
@@ -105,6 +109,14 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "panicking",
         run: panicking,
+    },
+    Part {
+        name: "threshold_fixed",
+        run: threshold_fixed,
+    },
+    Part {
+        name: "threshold_raised",
+        run: threshold_raised,
     },
 ];
 
@@ -433,4 +445,61 @@ fn a_child_part_s_panic_fails_its_test_with_its_place_and_words() -> Result<(), 
 const PANICKED_AT: u32 = line!() + 2;
 fn panicking() -> Result<(), String> {
     panic!("the child's own words, {}", 7 * 6)
+}
+
+/// Verifies: REQ-COMPOSITOR-10. Technique: partition. Oracle: observation
+/// -- an allocation past the threshold, freed, is given back to the kernel
+/// with the threshold fixed, and kept by the process without it -- glibc
+/// raising the threshold past it at the first one freed --, each read from
+/// the kernel's account of the process's anonymous memory (`RssAnon` in
+/// `/proc/self/status`); and a threshold past what the C library's `int`
+/// holds is refused.
+fn a_large_allocation_freed_goes_back_to_the_kernel_with_the_threshold_fixed() -> Result<(), Failed>
+{
+    ran("threshold_fixed", Start::bare())?.passed()?;
+    ran("threshold_raised", Start::bare())?.passed()?;
+    assert_eq!(set_mapped_allocation_threshold(u32::MAX), Err(Errno::INVAL));
+    Ok(())
+}
+
+/// Large enough that no free space an arena of the test's holds already
+/// could take it.
+const LARGE: usize = 8 << 20;
+
+/// The kernel's account of this process's anonymous memory, in KiB.
+fn anonymous() -> Result<u64, String> {
+    let status = std::fs::read_to_string("/proc/self/status")
+        .map_err(|error| format!("/proc/self/status: {}", said(&error)))?;
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("RssAnon:"))
+        .and_then(|value| value.trim().strip_suffix(" kB"))
+        .and_then(|kib| kib.trim().parse::<u64>().ok())
+        .ok_or_else(|| format!("no RssAnon in /proc/self/status: {status}"))
+}
+
+/// Allocated whole, written, and freed; then the same once more: what the
+/// process holds after the second, beyond what it held after the first, in
+/// KiB.
+fn kept() -> Result<u64, String> {
+    drop(std::hint::black_box(vec![1_u8; LARGE]));
+    let before = anonymous()?;
+    drop(std::hint::black_box(vec![1_u8; LARGE]));
+    Ok(anonymous()?.saturating_sub(before))
+}
+
+fn threshold_fixed() -> Result<(), String> {
+    set_mapped_allocation_threshold(128 << 10)
+        .map_err(|error| format!("fixed: {}", said(&error)))?;
+    let kib = kept()?;
+    check(kib < 1024, || {
+        format!("the threshold fixed, the second allocation kept {kib} KiB")
+    })
+}
+
+fn threshold_raised() -> Result<(), String> {
+    let kib = kept()?;
+    check(kib >= 4096, || {
+        format!("without it, the second allocation gave back all but {kib} KiB")
+    })
 }

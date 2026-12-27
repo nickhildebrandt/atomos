@@ -680,6 +680,11 @@ mod tests {
         "userfaultfd",
         "UFFDIO_API",
         "UFFDIO_REGISTER",
+        // the C library's allocator's threshold of what it maps on its
+        // own, `mallopt(3)`, fixed by the compositor at its start, so that
+        // a window's texture freed goes back to the kernel
+        // (REQ-COMPOSITOR-10, roadmap M22.636).
+        "mallopt",
     ];
 
     #[test]
