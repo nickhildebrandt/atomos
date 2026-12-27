@@ -90,7 +90,7 @@ const DATED_BY_ITSELF: OpenZfs<'static> = OpenZfs {
     unpacked: "r",
     aside: "modules",
     kernel_modules: &["m"],
-    headers: ("/common", "/object"),
+    headers: Some(("/common", "/object")),
     runtime: "r",
     released: 0,
 };
