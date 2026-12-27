@@ -386,6 +386,15 @@ fn of_two_programs_past_their_deadlines_the_first_late_is_named() {
     assert_eq!(done[0], "hung", "{log}");
     assert_eq!(done[3], "2", "{log}");
     assert!(done[7].ends_with("/0.0.program"), "{done:?}");
+    // Each kept, after its output, what its group was doing before the
+    // first signal: its sleep asleep, and the last lines it had said.
+    for what in [
+        "== what it was doing when its deadline of ",
+        "(sleep): state S, ",
+        "== the last 1 line(s) it had said then:\n  >      Running /bin/sh\n",
+    ] {
+        assert_eq!(log.matches(what).count(), 2, "{what:?} in {log}");
+    }
 }
 
 /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.
