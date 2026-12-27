@@ -12,16 +12,10 @@ mod common;
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::kept::STOP_REFUSED;
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, derive, wire};
+use atomos_config::expectations::{Breaker, Check, Level, derive, wire};
 use atomos_config::protection::{Held, Layer, RULESET, Taken, held};
 
-/// The claim of `config`'s claims whose id is `id`.
-fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation {
-    claims
-        .iter()
-        .find(|claim| claim.id == id)
-        .unwrap_or_else(|| panic!("no claim {id}"))
-}
+use common::claims::claim;
 
 /// What a breaker breaks with and mends with.
 fn commands(breaker: &Breaker) -> (&str, &str) {
