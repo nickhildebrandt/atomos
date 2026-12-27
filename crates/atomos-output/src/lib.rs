@@ -25,6 +25,13 @@
 //! colours and drawing ever drives the terminal: a program's escape sequence
 //! is shown as `\x1b[2J`, not obeyed.
 //!
+//! **Secret material only on a terminal** (CLI-044). What atomos made and
+//! keeps nowhere -- the project's recovery key, shown once -- is a
+//! [`Disclosure`], which [`Output::disclose`] writes only to the
+//! [`Terminal`] standard output was found to be before the command's first
+//! step ([`Output::terminal`]): a pipe, a file and a log get none, by
+//! construction, and the command names a file to write it to instead.
+//!
 //! Status goes to standard error and what a command answers -- a summary, a
 //! report, a script -- to standard output, so that a pipe gets the answer and
 //! nothing drawn. Where standard error is not a terminal nothing is drawn at
@@ -53,6 +60,182 @@ use timeline::Timed;
 pub use look::{duration, size, span};
 pub use route::{Ended, Route, Timing};
 pub use summary::Summary;
+
+/// Secret material atomos made and keeps nowhere, laid out as a summary is:
+/// the project's recovery key's words, shown once. Written only to a
+/// [`Terminal`] ([`Output::disclose`]), and nothing formats it -- it has no
+/// `Debug`:
+///
+/// ```compile_fail
+/// fn said<T: std::fmt::Debug>() {}
+/// said::<atomos_output::Disclosure>();
+/// ```
+///
+/// **No copy of it is left unwiped.** Each glyph of its texts -- a
+/// character, with the marks that combine with it -- is kept in a buffer of
+/// its own size, wiped when it goes, and its layout is made of none of
+/// them: a text given is escaped, the escaped copy taken apart into glyphs
+/// and wiped, the text given wiped too, and each glyph stands in the
+/// summary the frame is laid out of as a mark of its place -- a character
+/// of Unicode's private use, one column wide, or two for a glyph two
+/// columns wide -- so that the frame is wrapped, padded and ruled of marks.
+/// Only the frame written is made of the glyphs again: in one buffer of
+/// its exact size, wiped once it is written, straight to standard output
+/// past the buffer its stream keeps. A text that needs escaping -- a
+/// control character, which nothing atomos discloses holds -- may leave the
+/// escaped copy's first buffer behind as it grows.
+#[expect(
+    missing_debug_implementations,
+    reason = "it holds secret material: nothing is to format it into a log or a panic (CLI-044)"
+)]
+pub struct Disclosure {
+    /// Its layout: the summary of its texts, each glyph a mark.
+    summary: Summary,
+    /// What each mark stands for, the `n`th mark the `n`th glyph: empty for
+    /// the second column of a glyph two columns wide.
+    glyphs: Vec<atomos_secret::SecretString>,
+}
+
+/// The first mark: Supplementary Private Use Area-A's first character, and
+/// its last; then Area-B's. A disclosure of more glyphs than both hold --
+/// 131,068 -- marks the rest with U+FFFD, shown as it is.
+const MARKS: [(u32, u32); 2] = [(0xF_0000, 0xF_FFFD), (0x10_0000, 0x10_FFFD)];
+
+impl Disclosure {
+    /// A disclosure under a title, as [`Summary::new`].
+    #[must_use]
+    pub fn new(title: impl Into<String>) -> Self {
+        let mut glyphs = Vec::new();
+        let title = marked(title.into(), &mut glyphs);
+        Self {
+            summary: Summary::of_marks(title),
+            glyphs,
+        }
+    }
+
+    /// A row in the section begun last, as [`Summary::row`].
+    pub fn row<C: Into<String>>(&mut self, cells: impl IntoIterator<Item = C>) -> &mut Self {
+        let row: Vec<String> = cells
+            .into_iter()
+            .map(|cell| marked(cell.into(), &mut self.glyphs))
+            .collect();
+        self.summary.row_of_marks(&row);
+        self
+    }
+
+    /// A new section, as [`Summary::section`].
+    pub fn section(&mut self, heading: impl Into<String>) -> &mut Self {
+        let heading = marked(heading.into(), &mut self.glyphs);
+        self.summary.section_of_marks(heading);
+        self
+    }
+
+    /// The glyph `mark` stands for, where it is a mark.
+    fn glyph(&self, mark: char) -> Option<&str> {
+        let mut before = 0;
+        for (first, last) in MARKS {
+            let at = u32::from(mark);
+            if (first..=last).contains(&at) {
+                let index = usize::try_from(at - first).ok()? + before;
+                return self
+                    .glyphs
+                    .get(index)
+                    .map(atomos_secret::SecretBox::expose_secret);
+            }
+            before += usize::try_from(last - first + 1).ok()?;
+        }
+        None
+    }
+
+    /// `framed`, the frame laid out of marks, made of the glyphs: one
+    /// buffer of its exact size, wiped when it goes.
+    fn resolved(&self, framed: &str) -> atomos_secret::SecretString {
+        let length = framed
+            .chars()
+            .map(|character| self.glyph(character).map_or(character.len_utf8(), str::len))
+            .sum();
+        let mut out = String::with_capacity(length);
+        for character in framed.chars() {
+            match self.glyph(character) {
+                Some(glyph) => out.push_str(glyph),
+                None => out.push(character),
+            }
+        }
+        atomos_secret::SecretString::from(out)
+    }
+}
+
+/// `given`, escaped as every text shown is, as marks: each glyph -- a
+/// character and the characters of no width after it -- kept in `glyphs`,
+/// in a buffer of its own size, and a mark of it for each column it takes,
+/// white space as it is. `given` and its escaped copy are wiped.
+fn marked(mut given: String, glyphs: &mut Vec<atomos_secret::SecretString>) -> String {
+    use atomos_secret::Zeroize as _;
+    let escaped = atomos_secret::SecretString::from(escaped(&given));
+    given.zeroize();
+    let text = escaped.expose_secret();
+    let mut marks = String::new();
+    // The glyph begun: where, and how many columns it takes.
+    let mut begun: Option<(usize, usize)> = None;
+    let mut ended = |begun: &mut Option<(usize, usize)>, end: usize, marks: &mut String| {
+        if let Some((start, columns)) = begun.take() {
+            for column in 0..columns.max(1) {
+                let glyph = if column == 0 { &text[start..end] } else { "" };
+                marks.push(mark(glyphs.len()));
+                glyphs.push(atomos_secret::SecretString::from(glyph.to_owned()));
+            }
+        }
+    };
+    for ((at, character), (_, columns)) in text
+        .char_indices()
+        .zip(atomos_terminal_text::advances(text))
+    {
+        if character.is_whitespace() {
+            ended(&mut begun, at, &mut marks);
+            marks.push(character);
+            continue;
+        }
+        match begun {
+            // A glyph of no width so far takes this character in.
+            Some((start, 0)) => begun = Some((start, columns)),
+            // One of no width joins the glyph before.
+            Some(_) if columns == 0 => {}
+            _ => {
+                ended(&mut begun, at, &mut marks);
+                begun = Some((at, columns));
+            }
+        }
+    }
+    ended(&mut begun, text.len(), &mut marks);
+    marks
+}
+
+/// The mark of the `index`th glyph: a character of private use, or U+FFFD
+/// past the last.
+fn mark(index: usize) -> char {
+    let mut left = index;
+    for (first, last) in MARKS {
+        let room = usize::try_from(last - first + 1).unwrap_or(0);
+        if left < room {
+            return u32::try_from(left)
+                .ok()
+                .and_then(|left| char::from_u32(first + left))
+                .unwrap_or(char::REPLACEMENT_CHARACTER);
+        }
+        left -= room;
+    }
+    char::REPLACEMENT_CHARACTER
+}
+
+/// Standard output, found to be a terminal: what a [`Disclosure`] is
+/// written to, and nothing else is. Had only from [`Output::terminal`],
+/// asked before a command's first step, so that a command that would show
+/// a secret to a pipe refuses before it makes one.
+#[derive(Debug)]
+pub struct Terminal {
+    /// Made here alone.
+    _found: (),
+}
 
 /// How one thing a command checked came out ([`Output::outcome`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,6 +439,41 @@ impl Output {
             look::PLAIN_WIDTH
         };
         answer(&summary.framed(look, width));
+    }
+
+    /// Standard output as the terminal a [`Disclosure`] is written to, where
+    /// it is one: none where it is a pipe, a file or a socket.
+    #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
+    pub fn terminal(&self) -> Option<Terminal> {
+        std::io::stdout()
+            .is_terminal()
+            .then_some(Terminal { _found: () })
+    }
+
+    /// `disclosure`, in its frame, on `terminal`: the one way secret
+    /// material reaches standard output (CLI-044). The frame's text is
+    /// written straight to the terminal -- what standard output's stream
+    /// held flushed before it, and its buffer passed by -- and wiped once
+    /// it is written.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
+    pub fn disclose(&self, disclosure: &Disclosure, _terminal: &Terminal) {
+        use std::os::fd::AsFd as _;
+        let width = terminal_width(&std::io::stdout());
+        let text = disclosed(disclosure, !dumb() && coloured(), width);
+        let mut stream = std::io::stdout().lock();
+        let written = stream
+            .flush()
+            .and_then(|()| stream.as_fd().try_clone_to_owned())
+            .map(std::fs::File::from)
+            .and_then(|mut terminal| terminal.write_all(text.expose_secret().as_bytes()));
+        unless_the_reader_is_gone(&written);
     }
 
     /// Do something with nothing drawn: ask a question, between two steps.
@@ -521,6 +739,13 @@ impl Output {
     }
 }
 
+/// `disclosure` in its frame, `width` wide, coloured where `colour`: laid
+/// out of its marks, then made of its glyphs in the box of a secret text,
+/// wiped when it goes.
+fn disclosed(disclosure: &Disclosure, colour: bool, width: usize) -> atomos_secret::SecretString {
+    disclosure.resolved(&disclosure.summary.framed(look::Look::new(colour), width))
+}
+
 /// What a command answers, on standard output, as it is.
 ///
 /// A reader that stopped listening -- `atomos validate --plan | head` -- ends
@@ -541,7 +766,13 @@ pub fn answer(text: &str) {
 )]
 pub fn answer_bytes(bytes: &[u8]) {
     let mut out = std::io::stdout().lock();
-    if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
+    unless_the_reader_is_gone(&out.write_all(bytes).and_then(|()| out.flush()));
+}
+
+/// `written`, or the end of the command with the status a shell reports
+/// for a closed pipe, where standard output could not be written.
+fn unless_the_reader_is_gone(written: &Result<(), std::io::Error>) {
+    if written.is_err() {
         std::process::exit(THE_READER_IS_GONE);
     }
 }
@@ -598,6 +829,23 @@ mod tests {
     use tracing_subscriber::layer::SubscriberExt as _;
 
     use crate::{Ended, Outcome, Output, Summary};
+
+    /// Requirement: CLI-044 -- a disclosure has no `Debug`, and its
+    /// `compile_fail` example fails for that reason alone. Technique: the
+    /// example held to its twin, the same text for a summary, which has
+    /// one. Oracle: the twin compiles, and equals the example.
+    #[test]
+    fn a_disclosure_s_example_fails_for_its_missing_debug_alone() {
+        // twin: begin
+        fn said<T: std::fmt::Debug>() {}
+        said::<crate::Summary>();
+        // twin: end
+        atomos_testkit::twin::held(
+            include_str!("lib.rs"),
+            "atomos_output::Disclosure",
+            "crate::Summary",
+        );
+    }
 
     /// What was said, as text.
     fn said(kept: &Arc<Mutex<Vec<u8>>>) -> String {
@@ -792,6 +1040,68 @@ mod tests {
         ];
         assert_eq!(framed, format!("{}\n", expected.join("\n")));
         assert!(framed.lines().all(|line| crate::look::width(line) == 80));
+    }
+
+    /// Verifies: CLI-044 and decision 0156 -- secret material is laid out
+    /// as every summary is, and no text its layout makes holds any of it:
+    /// the frame is laid out of marks, and made of the glyphs in one buffer,
+    /// wiped. Technique: equivalence partition of a disclosure's glyphs --
+    /// ASCII, a letter of two code points, a mark of no width before its
+    /// letter, one two columns wide, white
+    /// space between words and a text wrapped -- at two widths, in colour
+    /// and without. Oracle: the frame of the summary of the same texts; the
+    /// layout holds no letter of them, and each mark is one column wide.
+    #[test]
+    fn a_disclosure_is_framed_as_a_summary_of_marks_that_hold_none_of_it() {
+        let texts: [[&str; 2]; 3] = [
+            ["1", "able"],
+            ["2", "e\u{301}clair  \u{5e45} \u{301}e"],
+            [
+                "Notice",
+                "Nobody will ask for these words, and a reason wraps them here",
+            ],
+        ];
+        let mut summary = Summary::new("Recovery key to write down");
+        let mut disclosure = crate::Disclosure::new("Recovery key to write down");
+        for row in &texts[..2] {
+            summary.row(*row);
+            disclosure.row(*row);
+        }
+        summary.section("Kept").row(texts[2]);
+        disclosure.section("Kept").row(texts[2]);
+        for width in [44, 80] {
+            let framed = super::disclosed(&disclosure, false, width);
+            assert_eq!(
+                framed.expose_secret(),
+                summary.framed(crate::look::Look::new(false), width)
+            );
+            let layout = disclosure
+                .summary
+                .framed(crate::look::Look::new(false), width);
+            let letters = texts
+                .iter()
+                .flatten()
+                .chain(&["Recovery key to write down", "Kept"])
+                .flat_map(|text| text.chars())
+                .filter(|character| character.is_alphanumeric());
+            for letter in letters {
+                assert!(!layout.contains(letter), "{letter:?} in {layout}");
+            }
+        }
+        assert!(
+            super::disclosed(&disclosure, true, 44)
+                .expose_secret()
+                .contains("\u{1b}[")
+        );
+        for index in [0, 65_533, 65_534, 131_067] {
+            assert_eq!(
+                atomos_terminal_text::columns(super::mark(index)),
+                1,
+                "mark {index}"
+            );
+            assert_ne!(super::mark(index), char::REPLACEMENT_CHARACTER);
+        }
+        assert_eq!(super::mark(131_068), char::REPLACEMENT_CHARACTER);
     }
 
     #[test]

@@ -396,6 +396,11 @@ mod tests {
         // tests' own (decision 0200); `unshare` and the card's index and
         // flags read moved beneath beside it, their `unsafe` unchanged.
         "set_interface_flags",
+        // a secret's prompt that puts the terminal back on a signal
+        // (15-clisecrets, roadmap M3.45): a signal's disposition asked,
+        // and whether a mask held a signal before it was blocked.
+        "sigaction asked",
+        "sigismember",
     ];
 
     #[test]

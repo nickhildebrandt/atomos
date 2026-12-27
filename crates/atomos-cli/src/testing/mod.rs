@@ -2059,7 +2059,8 @@ mod tests {
         // `--coverage`. Oracle: the refusal's documented sentence
         // (docs/cli.md, `atomos test --coverage`), said before QEMU is
         // looked for.
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let image = directory.path().join("gw.efi");
         std::fs::write(&image, b"MZ\0\0an image").expect("written");
@@ -2089,7 +2090,8 @@ mod tests {
         // `--vault` names an image's, and is refused, naming both -- the
         // command's own error, and the cache left as it was: no build of it
         // opened it, so none is made (decision 0091 as amended 2026-12-22).
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let named = Path::new("/srv/vaults/other.vault");
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let cache = directory.path().join("cache");
@@ -2379,7 +2381,8 @@ mod tests {
         let (uki_of, _) = an_image_carrying(directory.path(), claims);
         std::fs::write(&path, uki_of("")).expect("written");
         let configuration = directory.path().join("gw.atomos.yaml");
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let asked = super::Asked {
             breaking: false,
             ..asked_plainly(&asking)

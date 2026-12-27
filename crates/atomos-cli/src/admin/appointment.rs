@@ -198,6 +198,9 @@ pub(crate) fn rights(
         }
         _ => None,
     };
+    // The key's passphrase to be had, and its file checked without reading
+    // it -- rehearsed as run (CLI-060).
+    asking.before_opening(&[vault::Opening::AdministratorKey])?;
     if rehearsal.dry_run {
         return rehearsed(project, name, (&was, &appointment), vaulted, output);
     }
@@ -207,8 +210,7 @@ pub(crate) fn rights(
         Some(Vault::Lost) => crate::derived::rotations(project),
         _ => crate::derived::Rotations::Read(std::collections::BTreeMap::new()),
     };
-    asking.ready(&vault::opening_asks(project))?;
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
     // The register's scope judged, and kept pending, before anything is

@@ -223,7 +223,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-secret-service | yes | yes | yes | yes |
 | atomos-publicsuffix | no -- one reader and two questions, held through its public interface by the tests of `tests/` against Debian's list | yes | yes | yes |
 | atomos-session-manager | yes | yes | yes | no -- it parses nothing itself: the bus's messages are atomos-dbus's, fuzzed there, and what a call carries is taken by its type alone, each partition held by its interface tests |
-| atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
+| atomos-tui | yes | yes | yes | no -- what it reads from a file or standard input is read by `atomos_secret::whole`, fuzzed with atomos-secret; what it makes of it -- one line, UTF-8 text, a bound -- is held by its property tests, and a terminal is typed on by a person |
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |
 | atomos-version | yes | no -- three constants and a line, held by its unit tests and by every program's own test of what it says to `--version` | no -- reads nothing; the revision stated is read by `atomos-revision`, which has them | no -- reads nothing |

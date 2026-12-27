@@ -1161,9 +1161,12 @@ fn ran(
         .env("http_proxy", &arm.proxy)
         .env_remove("no_proxy")
         .env_remove("NO_PROXY");
-    // An operated project's every command, as its administrator.
+    // An operated project's every command, as its administrator: the key's
+    // passphrase read from standard input, as `--passphrase-file -` names
+    // it (CLI-026).
     if scenario.operated.is_some() {
         program = program
+            .args(["--passphrase-file", "-"])
             .env("ATOMOS_ADMIN_KEY", operator_key(arm, scenario.project))
             .input(format!("{}\n", arm.passphrase));
     }
@@ -2583,9 +2586,10 @@ mod tests {
     /// `atomos validate` saying the refusals of the round's file,
     /// `refused.<n>`, a build of the desks refused for their socket, and
     /// every other command run only as the administrator, its passphrase
-    /// on its standard input.
+    /// on its standard input, named there by `--passphrase-file -`.
     const OPERATED: &str = r#"case "$verb" in
-  admin|vault) printf '%s\n' "$ATOMOS_ADMIN_KEY" >> keys.log; exit 0 ;;
+  admin|vault) case "$(tail -n 1 asked.log) " in *" --passphrase-file - "*) ;; *) exit 10 ;; esac
+    printf '%s\n' "$ATOMOS_ADMIN_KEY" >> keys.log; exit 0 ;;
   validate)
     n=$(cat rounds 2>/dev/null || echo 0); echo $((n + 1)) > rounds
     [ -s "refused.$n" ] || exit 0
@@ -2593,6 +2597,7 @@ mod tests {
 esac
 case "$(tail -n 1 asked.log)" in "build desk.atomos.yaml "*) echo 'error: ./desk.atomos.yaml:9:14: the network staff is bound to no socket, and this image is stateless' >&2; exit 1 ;; esac
 [ -n "$ATOMOS_ADMIN_KEY" ] || exit 8
+case "$(tail -n 1 asked.log) " in *" --passphrase-file - "*) ;; *) exit 10 ;; esac
 read -r passphrase && [ ${#passphrase} = 39 ] || exit 9"#;
 
     /// What the studio's `atomos validate` refuses, round by round, the

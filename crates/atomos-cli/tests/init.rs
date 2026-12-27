@@ -267,6 +267,38 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
 }
 
 #[test]
+fn a_passphrase_file_that_cannot_be_read_is_refused_before_anything_is_written() {
+    // Verifies: CLI-030, REQ-VAULT-241 -- the file --passphrase-file names
+    // is checked before init writes its first file. Technique: the
+    // partition's class a file named that is not there. Oracle: the
+    // refusal's words, and the directory as empty as it was.
+    let (parent, at) = named_directory("lab");
+    let none = parent.path().join("none").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--people=4",
+            "--mail",
+            "ada@example.org",
+            "--passphrase-file",
+            &none,
+        ],
+        &[],
+    );
+    assert!(
+        !ok && said.contains(&format!("from {none}")) && said.contains("reading"),
+        "{said}"
+    );
+    assert!(
+        std::fs::read_dir(&at).expect("readable").next().is_none(),
+        "nothing written: {said}"
+    );
+}
+
+#[test]
 fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_refused() {
     let (_parent, at) = named_directory("kept");
     // The keys directory made by hand, and a .gitignore that says it.
@@ -347,7 +379,13 @@ fn the_project_s_consent_is_asked_and_never_given_for_anybody() {
         !ok && said.contains("was answered with none of true, false"),
         "{said}"
     );
-    assert!(!said.contains(PHRASE), "the answer is not said: {said}");
+    // Only the terminal's echo of what was typed shows it: atomos does not
+    // say it again.
+    assert_eq!(
+        said.matches(PHRASE).count(),
+        1,
+        "the answer is not said: {said}"
+    );
     assert!(
         std::fs::read_dir(&at).expect("readable").next().is_none(),
         "nothing made: {said}"
