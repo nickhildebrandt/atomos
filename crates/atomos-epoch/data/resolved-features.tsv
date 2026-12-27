@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	39254a8af48961cf
+inputs	f8466db2b5c3ea30
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -155,6 +155,7 @@ workspace	atomos-metrics 0.1.0	-
 workspace	atomos-microphones 0.1.0	-
 workspace	atomos-migrate 0.1.0	-
 workspace	atomos-migrate-simulator 0.1.0	-
+workspace	atomos-mime 0.1.0	-
 workspace	atomos-modulekit 0.1.0	-
 workspace	atomos-modules 0.1.0	-
 workspace	atomos-monitor 0.1.0	-
@@ -764,6 +765,7 @@ workspace-tests	atomos-metrics 0.1.0	-
 workspace-tests	atomos-microphones 0.1.0	-
 workspace-tests	atomos-migrate 0.1.0	-
 workspace-tests	atomos-migrate-simulator 0.1.0	-
+workspace-tests	atomos-mime 0.1.0	-
 workspace-tests	atomos-modulekit 0.1.0	-
 workspace-tests	atomos-modules 0.1.0	-
 workspace-tests	atomos-monitor 0.1.0	-
@@ -1289,6 +1291,7 @@ atomos-cli	atomos-ledger 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
 atomos-cli	atomos-metrics 0.1.0	-
+atomos-cli	atomos-mime 0.1.0	-
 atomos-cli	atomos-modulekit 0.1.0	-
 atomos-cli	atomos-modules 0.1.0	-
 atomos-cli	atomos-motion 0.1.0	-
@@ -1498,6 +1501,7 @@ atomos-manual-build	atomos-matching 0.1.0	-
 atomos-manual-build	atomos-mdns 0.1.0	-
 atomos-manual-build	atomos-metadata 0.1.0	-
 atomos-manual-build	atomos-metrics 0.1.0	-
+atomos-manual-build	atomos-mime 0.1.0	-
 atomos-manual-build	atomos-modulekit 0.1.0	-
 atomos-manual-build	atomos-modules 0.1.0	-
 atomos-manual-build	atomos-motion 0.1.0	-
