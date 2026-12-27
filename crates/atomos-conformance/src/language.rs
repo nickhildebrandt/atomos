@@ -49,17 +49,20 @@ const ALLOWED: [&str; 2] = [
 /// releases it and pinned so (roadmap M22.74); and AWS's Smithy model of
 /// S3 and its error codes, byte for byte as AWS publishes them and pinned
 /// so (decision 0348), whose documentation quotes names in the letters
-/// they are spelled with; and Unicode's normalization test of the tree's
+/// they are spelled with; Unicode's normalization test of the tree's
 /// one database, byte for byte as Unicode releases it and pinned by its
 /// SHA-256 (decision 0397), whose comments show each form in the
-/// characters it is of.
-const PATTERNS: [&str; 6] = [
+/// characters it is of; and the goldens of Pango's positions, which hold
+/// every catalogue's translations as they are laid out (roadmap M22.462),
+/// their invisible characters escaped.
+const PATTERNS: [&str; 7] = [
     "atomos-*/po/*.po",
     "atomos-*/tests/fixtures/translation/*.po",
     "atomos-*/ATTRIBUTION.md",
     "atomos-wayland-protocols/protocols/*.xml",
     "atomos-s3/model/*.json",
     "atomos-terminal-text/data/character-database/NormalizationTest.txt",
+    "atomos-desktop-testkit/tests/golden/positions/*.txt",
 ];
 
 /// `path` from the directory its crate is in: the crate's folder and the
@@ -276,10 +279,18 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("crates/atomos-alpha/po/de.po", "\u{feff}msgid \"\"\n")],
             links: &[],
         },
+        Case {
+            name: "a mark of direction unescaped in a golden of Pango's positions",
+            files: &[(
+                "crates/atomos-desktop-testkit/tests/golden/positions/fa.txt",
+                "S \u{5e9}\u{200f}\n",
+            )],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "English, typography, symbols, a catalogue's letters and marks, a proper name's \
-               place, and what is no text",
+               place, a golden of Pango's positions' letters, and what is no text",
         files: &[
             (
                 "notes.txt",
@@ -301,6 +312,10 @@ pub(crate) const RULE: Rule = Rule {
                 "crates/atomos-terminal-text/data/character-database/NormalizationTest.txt",
                 "00C0;00C0;0041 0300;00C0;0041 0300; # (\u{c0}; \u{c0}; A\u{300}; \u{c0}; \
                  A\u{300}; ) LATIN CAPITAL LETTER A WITH GRAVE\n",
+            ),
+            (
+                "crates/atomos-desktop-testkit/tests/golden/positions/de.txt",
+                "S gel\u{f6}scht\n",
             ),
             ("images/layer.bin", "\0caf\u{e9}"),
             ("empty.txt", "\n\n"),
